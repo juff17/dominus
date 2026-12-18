@@ -314,6 +314,14 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
 function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tickets: TicketOf[]; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
+  const { snapshot } = useLive()
+  const session = (id: string) => snapshot?.agents.find(x => x.id === id)
+  const showSession = (id: string) => {
+    const to = session(id)
+    if (to) void openAgent(to)
+  }
+  const author = a.openedBy
+  const watchers = a.watchers ?? []
   return (
     <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
       <button type="button" class={`icon-btn ${isDocked ? 'only-narrow' : ''}`} aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
@@ -329,6 +337,7 @@ function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tic
         </span>
       </div>
       <OpenList tickets={tickets} prs={a.prs ?? []} folder={a.cwd}>
+        {author && <OpenRow icon={ICON.session} label={`Opened by ${author.title}`} name={`Open ${author.title}, the session that opened this PR`} onClick={() => showSession(author.id)} />}
         {!ended && (a.pane || a.jobId) && (
           <OpenRow icon={ICON.terminal} label="Show in terminal" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)} />
         )}
@@ -361,19 +370,38 @@ function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tic
       </dl>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <b>Monitors</b>
-        {a.monitors.length ? (
-          a.monitors.map(m => (
-            <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span class="ellipsis grow" style={{ fontSize: 12 }}>
-                {m.description}
-              </span>
-              {m.state !== 'ended' && (
-                <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(m, nameOf(a))}>
-                  Stop
+        {a.monitors.length || watchers.length ? (
+          <>
+            {a.monitors.map(m => (
+              <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span class="ellipsis grow" style={{ fontSize: 12 }}>
+                  {m.description}
+                </span>
+                {m.state !== 'ended' && (
+                  <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(m, nameOf(a))}>
+                    Stop
+                  </button>
+                )}
+              </div>
+            ))}
+            {watchers.map(w => (
+              <div key={w.key} data-testid="session-watcher" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button type="button" class="link grow" title={`Open ${w.agentTitle}`} onClick={() => showSession(w.agentId)} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, textAlign: 'left' }}>
+                  <span class="ellipsis" style={{ fontSize: 12 }}>
+                    {w.description}
+                  </span>
+                  <span class="ellipsis sub" style={{ fontSize: 11 }}>
+                    in {w.agentTitle}
+                  </span>
                 </button>
-              )}
-            </div>
-          ))
+                {w.state !== 'ended' && (
+                  <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(w, w.agentTitle)}>
+                    Stop
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
         ) : (
           <span class="sub" style={{ fontSize: 12 }}>
             None on this session. Start one from Monitors.

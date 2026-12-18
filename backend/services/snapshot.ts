@@ -5,6 +5,7 @@ import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
+import { type Author, type Watcher, openedByOf, watchersOf } from './monitors/links.ts'
 import { type Note, readNotes } from './notes.ts'
 import { agentOf, sessionOf } from './owner.ts'
 import { canAlways } from './proposals.ts'
@@ -17,7 +18,7 @@ export function staleness(steppedAt: number, now = Date.now()): string {
   return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[] }
+export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; watchers?: Watcher[]; openedBy?: Author }
 
 export type PrsOf = (a: Pick<Agent, 'id' | 'cwd' | 'branch'>) => AgentPr[]
 const noPrs: PrsOf = () => []
@@ -97,6 +98,16 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
 
 export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a) })
 
+function linkedAgents(list: readonly Agent[], prsOf: PrsOf): ApiAgent[] {
+  const prs = new Map(list.map(a => [a.id, prsOf(a)]))
+  const urlsOf = (a: Pick<Agent, 'id'>): AgentPr[] => prs.get(a.id) ?? []
+  return list.map(a => {
+    const watchers = watchersOf(a, list, urlsOf)
+    const openedBy = openedByOf(a, list, urlsOf)
+    return { ...apiAgent(a, urlsOf), ...(watchers.length ? { watchers } : {}), ...(openedBy ? { openedBy } : {}) }
+  })
+}
+
 export function buildSnapshot(
   state: AgentdState | null,
   readProposals: () => Proposal[],
@@ -114,7 +125,7 @@ export function buildSnapshot(
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: list.map(a => apiAgent(a, listedPrsOf)),
+    agents: linkedAgents(list, listedPrsOf),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),

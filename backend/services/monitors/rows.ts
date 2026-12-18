@@ -24,10 +24,11 @@ export function refLabel(forge: ForgeId, repo: string, number: number, me = ''):
 }
 
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)
+const trimUrl = (url: string): string => url.replace(/[.,;]+$/, '')
+export const promptPrUrl = (prompt: string): string => trimUrl(PR_PROMPT.exec(prompt)?.[1] ?? '')
 export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { agent: Pick<Agent, 'prompt'> }): string {
   if (kindOf(m) !== 'pr') return ''
-  const arg = /(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? PR_PROMPT.exec(m.agent.prompt)?.[1] ?? ''
-  return arg.replace(/[.,;]+$/, '')
+  return trimUrl(/(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? promptPrUrl(m.agent.prompt))
 }
 
 export const words = (query: string): string[] => query.toLowerCase().trim().split(/\s+/).filter(Boolean)

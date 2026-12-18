@@ -191,6 +191,22 @@ test('starting PRs runs claude --bg in each one’s clone with the options in it
   }
 })
 
+test('a PR monitor is told the session that opened its PR on the line after the options', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const asked: string[] = []
+    const m = monitors(w, () => [], () => [], url => (asked.push(url), 'Opened by: session "Fix" (s1), transcript /t/s1.jsonl.'))
+    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    await m.startPrs([PR], OPTIONS)
+    const argv = calls.find(c => c[0] === 'spawn')?.[2] as string[]
+    assert.deepEqual(asked, ['https://github.com/jl/gad/pull/77'])
+    assert.equal(argv.at(-1), '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.\nOpened by: session "Fix" (s1), transcript /t/s1.jsonl.')
+  } finally {
+    done()
+  }
+})
+
 test('a PR asked for again while it starts starts no second one', async () => {
   const { dir, done } = fresh()
   try {
