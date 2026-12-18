@@ -167,7 +167,7 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
   const name = v.name || 'the new variable'
   return (
     <>
-      <input aria-label="Variable name" class="field mono" spellcheck={false} placeholder="BASE_URL" value={v.name} onInput={e => set(renamed(v, text(e)))} />
+      <input aria-label="Variable name" class="field mono" spellcheck={false} placeholder="URL" value={v.name} onInput={e => set(renamed(v, text(e)))} />
       {v.isSecret && v.value === null ? (
         <span style={{ display: 'flex', gap: 8, minWidth: 0 }}>
           <span class="field grow sub" title="Saved, never shown again" style={{ minWidth: 0, fontSize: 12 }}>
@@ -182,7 +182,7 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
           {v.isSecret ? (
             <input type="password" aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
           ) : (
-            <input aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" spellcheck={false} value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
+            <input aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" spellcheck={false} placeholder="https://example.com" value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
           )}
           {v.isSecret && v.isSaved && (
             <button type="button" class="b b-line" aria-label={`Keep the saved ${name}`} style={{ height: 32 }} onClick={() => set({ ...v, value: null })}>
