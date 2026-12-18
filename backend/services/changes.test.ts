@@ -178,6 +178,28 @@ test('a new file reads as git would write it', () => {
   assert.equal(newFileDiff('t', { text: 'a\nb\n', binary: false, isCut: false }).diff, 'diff --git a/t b/t\nnew file mode 100644\n--- /dev/null\n+++ b/t\n@@ -0,0 +1,2 @@\n+a\n+b\n')
 })
 
+test('the branch base is origin/main when the branch left it after local main fell behind', async () => {
+  const { dir, git } = repo()
+  git('add', '-A')
+  git('commit', '-qm', 'Feature rest')
+  git('switch', '-qc', 'upstream', 'main')
+  writeFileSync(join(dir, 'up.txt'), 'from the remote\n')
+  git('add', 'up.txt')
+  git('commit', '-qm', 'Upstream work')
+  git('update-ref', 'refs/remotes/origin/main', 'upstream')
+  git('switch', '-qc', 'agent', 'origin/main')
+  writeFileSync(join(dir, 'a.txt'), 'one\nTWO\nthree\n')
+  git('commit', '-qam', 'Agent work')
+  const c = await changesOf(gitAsync, dir)
+  assert.equal(c.main, 'origin/main')
+  assert.deepEqual(c.files.map(f => f.path), ['a.txt'])
+  assert.deepEqual(c.commits.map(x => x.subject), ['Agent work'])
+  git('switch', '-q', 'feature')
+  const back = await changesOf(gitAsync, dir)
+  assert.equal(back.main, 'main')
+  assert.deepEqual(back.commits.map(x => x.subject), ['Feature rest', 'Add b', 'Number two'])
+})
+
 test("the branch base is origin's default branch when the repo has both main and master", async () => {
   const { dir, git } = repo()
   git('branch', 'master', 'feature~1')

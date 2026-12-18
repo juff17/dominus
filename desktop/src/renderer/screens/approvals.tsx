@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
 import { ContextLineKind, D, type ProposalSummary, Screen, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
-import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
-import { AllViewed, DirRow, FileRow, Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf, useBarHeight } from '../diffview.tsx'
-import { FileDiff } from './approvals-filediff.tsx'
+import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
+import { splitPath, useBarHeight } from '../diffview.tsx'
+import type { FileReview, Review } from '../flags.ts'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
@@ -204,54 +203,19 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
-  const files = diff.data?.files ?? []
-  const groups = useMemo(() => splitApart(files), [diff.data])
-  const tree = useMemo(() => treeOf(groups.main), [groups])
-  const order = [...tree.flatMap(r => ('file' in r ? [r.file] : [])), ...groups.apart]
-  const stops = useMemo(() => flagStops(order), [diff.data])
-  const [flagAt, setFlagAt] = useState(-1)
-  const [shut, setShut] = useState<Set<string>>(new Set())
-  const [layout, setLayoutState] = useState<Layout>(savedLayout)
-  const setLayout = (l: Layout) => {
-    saveLayout(l)
-    setLayoutState(l)
-  }
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null), [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
-  const [narrow, setNarrow] = useState(false)
-  const [setDiffBar, barH] = useBarHeight()
-  useEffect(() => {
-    if (!diffBox) return
-    const ro = new ResizeObserver(() => setNarrow(diffBox.clientWidth > 0 && diffBox.clientWidth < SPLIT_MIN))
-    ro.observe(diffBox)
-    return () => ro.disconnect()
-  }, [diffBox])
-  const [atTop, setAtTop] = useState<string | null>(null)
-  const frame = useRef(0)
-  const onScroll = () => {
-    if (frame.current || !scroller) return
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0
-      const top = scroller.getBoundingClientRect().top
-      let at: string | null = null
-      for (const el of scroller.querySelectorAll<HTMLElement>('[data-diff-file]')) {
-        if (el.getBoundingClientRect().top - top > 40 + barH) break
-        at = el.dataset.diffFile ?? null
-      }
-      setAtTop(at)
+  const files = useMemo(() => diff.data?.files ?? [], [diff.data])
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const head = fetched?.push?.head ?? ''
+  const setViewedPaths = (paths: string[], on: boolean) => {
+    setViewed(v => (on ? new Set([...v, ...paths]) : new Set([...v].filter(x => !paths.includes(x)))))
+    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on }).then(r => {
+      const m = messageOf(r)
+      if (!m.isOk) say({ isOk: false, message: `${paths.length === 1 ? splitPath(paths[0])[1] : 'The files'} ${paths.length === 1 ? 'is' : 'are'} ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
     })
   }
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  const jump = (path: string) => {
-    setShut(s => new Set([...s].filter(x => x !== path)))
-    requestAnimationFrame(() => scroller?.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start' }))
-  }
-  const stepFlag = (dir: 1 | -1) => {
-    if (!stops.length) return
-    const at = flagAt < 0 ? (dir === 1 ? 0 : stops.length - 1) : (flagAt + dir + stops.length) % stops.length
-    setFlagAt(at)
-    jump(stops[at].path)
-    scrollToFlag(() => scroller, stops[at].flag.id)
-  }
+  const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: (path, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}`, deps: [head] }), [id, head, diff.data?.from])
+  const [setDiffBar, barH] = useBarHeight()
+  const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, scroller, review: diff.data?.review, isActive: true, barH })
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])
@@ -265,12 +229,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
-  const head = fetched?.push?.head ?? ''
   useEffect(() => {
     const m = marks.get(id)
     const kept = m && m.head === head ? m : null
     setViewed(kept?.viewed ?? new Set())
-    setShut(new Set(kept?.viewed ?? []))
   }, [head])
   useEffect(() => {
     if (head) marks.set(id, { head, viewed })
@@ -280,34 +242,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     if (!diff.data || diff.data.to !== head || synced.current === head) return
     synced.current = head
     const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
-    const apart = diff.data.files.filter(f => wholeApart(f.review)).map(f => f.path)
     setViewed(v => new Set([...v, ...kept]))
-    setShut(s => new Set([...s, ...kept, ...apart]))
   }, [diff.data, head])
-  const markViewed = (path: string, on: boolean) => {
-    setViewed(v => (on ? new Set([...v, path]) : new Set([...v].filter(x => x !== path))))
-    setShut(s => (on ? new Set([...s, path]) : new Set([...s].filter(x => x !== path))))
-    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { path, viewed: on }).then(r => {
-      const m = messageOf(r)
-      if (!m.isOk) say({ isOk: false, message: `${splitPath(path)[1]} is ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
-    })
-    if (!on || !scroller) return
-    requestAnimationFrame(() => {
-      const el = scroller.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)
-      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top + barH) el.scrollIntoView({ block: 'start' })
-    })
-  }
-  const markAllViewed = (on: boolean) => {
-    const paths = files.filter(f => viewed.has(f.path) !== on).map(f => f.path)
-    if (!paths.length) return
-    const change = (s: Set<string>) => (on ? new Set([...s, ...paths]) : new Set([...s].filter(x => !paths.includes(x))))
-    setViewed(change)
-    setShut(change)
-    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { paths, viewed: on }).then(r => {
-      const m = messageOf(r)
-      if (!m.isOk) say({ isOk: false, message: `The files are ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
-    })
-  }
   useEffect(() => {
     setDrop(new Set())
   }, [fetched?.status])
@@ -421,16 +357,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         )}
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        {p.push && order.length > 1 && (
-          <nav class="cd-files ap-tree" aria-label="Changed files">
-            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === atTop} isDone={viewed.has(r.file.path)} pick={() => jump(r.file.path)} extra={<FlagCount review={r.file.review} />} />))}
-            {groups.apart.length > 0 && <ApartHead count={groups.apart.length} />}
-            {groups.apart.map(f => (
-              <FileRow key={f.path} f={f} inDir={false} on={f.path === atTop} isDone={viewed.has(f.path)} pick={() => jump(f.path)} extra={<FlagCount review={f.review} />} />
-            ))}
-          </nav>
-        )}
-        <div ref={setScroller} onScroll={onScroll} class="stack" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {p.push && files.length > 0 && <FileTree v={v} />}
+        <div ref={setScroller} class="stack" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {failed && <div class="banner">This failed: {p.result?.message ?? 'no reason given'}. Approve tries it again; Dismiss drops it.</div>}
           {p.briefing && (
             <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
@@ -516,41 +444,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   </label>
                 ))}
               </section>
-              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10, '--ap-bar': `${barH}px` }}>
+              <section ref={v.setBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10, '--ap-bar': `${barH}px` }}>
                 <div ref={setDiffBar} class="ap-dbar">
-                  <h3 style={{ fontSize: 13 }}>
-                    Files changed{' '}
-                    <span class="sub" style={{ fontWeight: 400 }}>
-                      · {files.length} {files.length === 1 ? 'file' : 'files'} <b class="mono" style={{ color: 'var(--green)' }}>+{files.reduce((n, f) => n + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{files.reduce((n, f) => n + (f.del ?? 0), 0)}</b>
-                    </span>
-                  </h3>
-                  {diff.data?.review !== undefined && <ReviewBar review={diff.data.review ?? null} files={files} stops={stops} at={flagAt} step={stepFlag} />}
-                  <span class="grow" />
-                  {diff.error && <span class="sub">{diff.error}</span>}
-                  <AllViewed done={files.filter(f => viewed.has(f.path)).length} total={files.length} set={markAllViewed} />
-                  {files.length > 1 && (
-                    <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
-                      {shut.size ? 'Expand all' : 'Collapse all'}
-                    </button>
-                  )}
-                  <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
+                  <DiffTools v={v}>
+                    <h3 style={{ fontSize: 13 }}>Files changed</h3>
+                    {diff.error && <span class="sub">{diff.error}</span>}
+                  </DiffTools>
                 </div>
-                {order.map(f => (
-                  <FileDiff
-                    key={`${p.push?.head}:${diff.data?.from}:${f.path}`}
-                    id={id}
-                    head={p.push?.head ?? ''}
-                    f={f}
-                    layout={narrow ? Layout.Inline : layout}
-                    root={scroller}
-                    isShut={shut.has(f.path)}
-                    toggle={() => setShut(s => (s.has(f.path) ? new Set([...s].filter(x => x !== f.path)) : new Set([...s, f.path])))}
-                    isViewed={viewed.has(f.path)}
-                    setViewed={on => markViewed(f.path, on)}
-                    stops={stops}
-                    checkedAt={diff.data?.review?.checkedAt ?? null}
-                  />
-                ))}
+                <FileList v={v} />
               </section>
             </>
           )}

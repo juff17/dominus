@@ -56,14 +56,17 @@ export function treeOf<F extends TreeFile>(files: readonly F[]): TreeRow<F>[] {
   return dirs.flatMap(dir => [...(dir ? [{ dir: dir.replace(/\/$/, '') }] : []), ...(byDir.get(dir) ?? []).map(file => ({ file, inDir: Boolean(dir) }))])
 }
 
-export function DirRow({ dir }: { dir: string }) {
+export function DirRow({ dir, isShut, toggle }: { dir: string; isShut: boolean; toggle: () => void }) {
   return (
-    <span class="cd-dir">
-      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--overlay1)', strokeWidth: 2, strokeLinejoin: 'round' }}>
+    <button type="button" class="cd-dir" aria-expanded={!isShut} title={dir} onClick={toggle}>
+      <span class="sub" style={{ width: 10 }}>
+        {isShut ? '▸' : '▾'}
+      </span>
+      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: 'var(--overlay1)', strokeWidth: 2, strokeLinejoin: 'round' }}>
         <path d="M3 6.5h6l2 2h10v10H3z" />
       </svg>
-      {dir}
-    </span>
+      <span class="ellipsis">{dir}</span>
+    </button>
   )
 }
 

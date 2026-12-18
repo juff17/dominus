@@ -128,26 +128,6 @@ export function changeStarts(rows: readonly (SplitRow | InlineRow)[]): number[] 
   return starts
 }
 
-export type Mark = { top: number; height: number; kind: 'add' | 'del' }
-export function marksOf(rows: readonly (SplitRow | InlineRow)[]): Mark[] {
-  const marks: Mark[] = []
-  const total = rows.length || 1
-  let i = 0
-  while (i < rows.length) {
-    const c = changeOf(rows[i])
-    const kind = c === Change.Add ? 'add' : c ? 'del' : null
-    if (!kind) {
-      i++
-      continue
-    }
-    let end = i
-    while (end < rows.length && (changeOf(rows[end]) === Change.Add ? 'add' : changeOf(rows[end]) ? 'del' : null) === kind) end++
-    marks.push({ top: i / total, height: (end - i) / total, kind })
-    i = end
-  }
-  return marks
-}
-
 export function noteLine(row: SplitRow | InlineRow): Line | null {
   if (row.kind === RowKind.Line) return row.line.n !== null ? row.line : null
   if (row.kind === RowKind.Pair && row.right) return { kind: row.right.kind, o: row.left?.num ?? null, n: row.right.num, text: row.right.text }

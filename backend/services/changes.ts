@@ -87,8 +87,21 @@ async function whereOf(plain: Git, cwd: string): Promise<Where> {
   const name = await maybe(git, root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
   const main = head ? await mainOf(git, root) : null
   const onMain = main !== null && (name === main || `origin/${name}` === main)
-  const fork = main && !onMain ? await maybe(git, root, ['merge-base', END, main, 'HEAD']) : null
-  return { root, head, branch: name, main: fork ? main : null, fork, git }
+  const found = main && !onMain ? await forkOf(git, root, main) : null
+  return { root, head, branch: name, main: found?.ref ?? null, fork: found?.fork ?? null, git }
+}
+
+async function forkOf(git: Git, root: string, main: string): Promise<{ ref: string; fork: string } | null> {
+  const remote = main.startsWith('origin/') ? main : `origin/${main}`
+  const refs = remote === main || !(await maybe(git, root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}`])) ? [main] : [main, remote]
+  let best: { ref: string; fork: string; ahead: number } | null = null
+  for (const ref of refs) {
+    const fork = await maybe(git, root, ['merge-base', END, ref, 'HEAD'])
+    if (!fork) continue
+    const ahead = Number(await git(root, ['rev-list', '--count', END, `${fork}..HEAD`]))
+    if (!best || ahead < best.ahead) best = { ref, fork, ahead }
+  }
+  return best && { ref: best.ref, fork: best.fork }
 }
 
 async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string }> {

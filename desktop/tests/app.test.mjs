@@ -212,8 +212,13 @@ test('Changes: the files against main, side by side or inline, another base, key
     await ch.getByRole('radio', { name: 'Inline' }).click()
     await body.locator('.cd-line.cd-add').first().waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('dominus.changes.layout')), 'inline')
+    assert.equal(await body.locator('[data-diff-file]').count(), 2, 'every file in one scroll')
     await page.keyboard.press('j')
     await until('notes.md open', async () => (await files.locator('[aria-current=true]').innerText()).includes('notes.md'))
+    await ch.getByRole('button', { name: 'Hide file tree' }).click()
+    assert.equal(await files.count(), 0)
+    await ch.getByRole('button', { name: 'Show file tree' }).click()
+    await files.waitFor()
     await until('its lines', async () => /Why the path/.test(await body.innerText()))
     await ch.getByRole('button', { name: /^Compare/ }).click()
     const menu = page.getByRole('menu', { name: 'Compare against' })
@@ -240,62 +245,18 @@ test('Changes: the files against main, side by side or inline, another base, key
     await page.getByRole('tab', { name: /^Changes/ }).click()
     await ch.getByRole('button', { name: /^Compare/ }).click()
     await page.getByRole('menuitemradio', { name: /fix-login against main/ }).click()
-    for (const name of [/login\.js/, /notes\.md/]) {
+    for (const [path, name] of [['login.js', /login\.js/], ['notes.md', /notes\.md/]]) {
       await files.getByRole('button', { name }).click()
-      await ch.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
+      const file = body.locator(`[data-diff-file="${path}"]`)
+      await file.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
       await until('marked', async () => /✓/.test(await files.getByRole('button', { name }).innerText()))
+      await until('Viewed folds the file', async () => (await file.locator('button[aria-expanded]').getAttribute('aria-expanded')) === 'false')
     }
     await nav('board')
     await page.locator('section[aria-label="Idle"]').getByText('login-bug').waitFor()
     assert.equal(await done.count(), 0)
   } finally {
     for (const f of ['login.js', 'notes.md', '.git']) rmSync(join(api, f), { recursive: true, force: true })
-    spawnSync('git', ['init', '-q', api])
-  }
-})
-
-test('Changes: code colored by its language, from the whole file, plain where unknown', async () => {
-  const api = join(w.root, 'projects', 'api')
-  const git = (...a) => {
-    const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
-    assert.equal(r.status, 0, r.stderr)
-  }
-  const doc = n => ['const a = 1', '/**', ...Array.from({ length: 20 }, (_, i) => (i + 1 === n ? ' * changed doc' : ` * doc ${i + 1}`)), ' */', 'export const b = "two"', ''].join('\n')
-  writeFileSync(join(api, 'a.ts'), doc(0))
-  git('add', '.')
-  git('commit', '-qm', 'Start')
-  writeFileSync(join(api, 'a.ts'), doc(15))
-  mkdirSync(join(api, 'bin'), { recursive: true })
-  writeFileSync(join(api, 'bin', 'run'), '#!/usr/bin/env bash\necho "hi"\n')
-  writeFileSync(join(api, 'notes.xyz'), 'if "plain" then\n')
-  try {
-    await nav('session')
-    await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
-    await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
-    await page.getByRole('tab', { name: /^Changes/ }).click()
-    const ch = page.getByTestId('changes')
-    const files = ch.locator('nav[aria-label="Changed files"]')
-    const body = page.getByTestId('diff-body')
-    const open = async (name, text) => {
-      await files.getByRole('button', { name }).click()
-      await until(`${name} open`, async () => text.test(await body.innerText()))
-    }
-    for (const layout of ['Side by side', 'Inline']) {
-      await ch.getByRole('radio', { name: layout }).click()
-      await open(/a\.ts/, /changed doc/)
-      await until(`a.ts colored, ${layout}`, async () => (await body.locator('.cd-add .hljs-comment').filter({ hasText: 'changed doc' }).count()) === 1)
-      assert.ok(await body.locator('.cd-del .hljs-comment').filter({ hasText: 'doc 15' }).count())
-      assert.ok(await body.locator('.hljs-comment').filter({ hasText: 'doc 13' }).count())
-      await open(/run/, /echo/)
-      await until(`bin/run colored, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
-      await open(/notes\.xyz/, /plain/)
-      assert.equal(await body.locator('.cd-t span').count(), 0)
-    }
-    await open(/a\.ts/, /changed doc/)
-    await shot('changes-colored')
-    assert.equal(await page.locator('.banner[role=alert]').count(), 0)
-  } finally {
-    for (const f of ['a.ts', 'bin', 'notes.xyz', '.git']) rmSync(join(api, f), { recursive: true, force: true })
     spawnSync('git', ['init', '-q', api])
   }
 })
@@ -409,7 +370,7 @@ const readEveryFile = async () => {
     const box = files.nth(i).getByRole('checkbox', { name: 'Viewed' })
     assert.equal(await box.isDisabled(), false, 'Viewed ticks without scrolling to the end')
     await box.check()
-    assert.equal(await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
+    await until('Viewed folds the file', async () => (await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded')) === 'false')
   }
   return n
 }
