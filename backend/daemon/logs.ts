@@ -151,20 +151,19 @@ const waitCommand = (id: string): string => `${stable(bin('dominus-watch-logs'))
 
 export const notYours = (): Problem => new Problem(403, 'forbidden', 'Only a logs chat or a log watcher can do this')
 
-function agentPlaces(l: Logs, a: Agent): string[] {
+function agentPlaces(l: Logs, a: Agent): string[] | null {
   const chat = l.chats.chatOfAgent(a)
   if (chat) return l.chats.placesOnScreen(chat)
-  const x = l.watchers.ofAgent(a)
-  if (!x) throw notYours()
-  return x.reads
+  return l.watchers.ofAgent(a)?.reads ?? null
 }
 
 function placesFor(l: Logs, req: Request): string[] {
   const asked = req.query.getAll('place').filter(Boolean)
-  const own = req.caller ? agentPlaces(l, req.caller) : []
   if (asked.length) return asked
-  if (own.length) return own
-  throw invalid('place', req.caller ? 'Name a place: nothing is open on screen, and no reads are set' : 'place is required')
+  if (!req.caller) throw invalid('place', 'place is required')
+  const own = agentPlaces(l, req.caller)
+  if (own?.length) return own
+  throw invalid('place', own ? 'Name a place: nothing is open on screen, and no reads are set' : 'Name a place: service_status with no place lists them')
 }
 
 const chatIdOf = (text: string): string => {
@@ -248,9 +247,9 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       const query = queryOf(q.get('q') ?? '')
       const levels = levelsOf(q)
       const limit = limitOf(q, 'limit', 50)
-      if (req.caller) agentPlaces(l, req.caller)
       const selection = q.get('selection')
       if (selection) {
+        if (req.caller && !agentPlaces(l, req.caller)) throw notYours()
         const s = chats.selection(selection)
         if (!s) throw notFound('Those lines are no longer saved')
         const hits = await reading(async () => filterLines(s.lines, query, levels))
@@ -275,7 +274,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
 
     route('GET', '/v1/logs/status', RouteScope.Read, async req => {
       const asked = req.query.get('place')
-      const own = req.caller ? agentPlaces(l, req.caller) : []
+      const own = (req.caller && agentPlaces(l, req.caller)) ?? []
       const o = { pods: req.query.get('pods') === 'true', events: req.query.get('events') === 'true', find: (req.query.get('find') ?? '').slice(0, 200) }
       const text = asked ?? own[0]
       if (asked === '' || text === undefined) return ok({ inside: await hub.choices(null), details: null, reach: null })

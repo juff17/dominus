@@ -29,6 +29,8 @@ the general rules below throughout.
 | Tool | Does |
 |------|------|
 | `$HOME/.local/share/dominus/backend/bin/dominus-watch-logs` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
+| `mcp__plugin_dominus_dominus__search_logs` | Searches a service's recent Docker or Kubernetes logs, grouped by message. |
+| `mcp__plugin_dominus_dominus__service_status` | Shows a service's rollout, pods and events, or lists the places to read. |
 | `mcp__plugin_dominus_dominus__log_change_markers` | Lists log messages added on the current branch, as regexes to watch for. |
 | `mcp__plugin_dominus_dominus__kibana_discover_link` | Builds a Kibana Discover link pinned to an absolute time range, and optionally a short link. |
 
@@ -91,6 +93,7 @@ Ask only for what you cannot find in the repo, the kube contexts, or Elastic.
 
 | Need | Source |
 |------|--------|
+| One look at recent logs, pods or a rollout | `search_logs` and `service_status` (dominus MCP), without starting a watch |
 | Live, local | Docker (`dominus-watch-logs docker`) |
 | Live, remote, current pods | kubectl (`dominus-watch-logs k8s`) |
 | Past logs, pods that are gone, several services, links to share | Elastic MCP |
