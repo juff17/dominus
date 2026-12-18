@@ -4,6 +4,7 @@ import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
+import { type AgentRole, roleOf } from './roles.ts'
 import { findTranscript, readLines } from './tail.ts'
 import { promptLine, short } from './text.ts'
 import { type Names, emptyTranscript } from './transcript.ts'
@@ -154,11 +155,12 @@ export function jobTitle(j: Pick<Job, 'name' | 'nameSource'>, head: Head | null,
   return head ? titleOf(head.names, head.prompt, given) : listed || repo
 }
 
-export function stoppedAgent(projects: string, j: Job): Agent {
+export function stoppedAgent(projects: string, j: Job, recorded: AgentRole | null = null): Agent {
   const { repo, worktree } = repoOf(j.cwd)
   const { head, at } = fromTranscript(findTranscript(projects, { sessionId: j.sessionId, cwd: j.cwd }))
   const prompt = head?.prompt ?? ''
   const since = at || j.startedAt
+  const role = roleOf(recorded, head?.said)
   return {
     id: j.sessionId,
     pid: 0,
@@ -181,6 +183,7 @@ export function stoppedAgent(projects: string, j: Job): Agent {
     pane: null,
     monitor: false,
     monitors: [],
+    ...(role ? { role } : {}),
     stopped: true,
     ...(j.state === 'failed' ? { failed: true } : {}),
   }

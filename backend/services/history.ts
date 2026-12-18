@@ -40,7 +40,7 @@ export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, wher
   return null
 }
 
-export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
+export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
   return {
     kind: 'task',
     cwd,
@@ -51,6 +51,7 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readon
     effort: String(v['newAgent.task.effort'] ?? ''),
     sandbox: sandboxed('task', v),
     ...ticket,
+    label: p.role,
   }
 }
 

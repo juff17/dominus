@@ -67,7 +67,8 @@ test('every agent starts with the shared settings, sandboxed or not', () => {
     for (const key of ['model', 'effortLevel', 'outputStyle', 'enabledPlugins', 'extraKnownMarketplaces']) assert.ok(key in s, `${spec.kind}: ${key}`)
     for (const rule of file.permissions.deny) assert.ok(s.permissions.deny.includes(rule), rule)
   }
-  assert.deepEqual(settingsOf(launch(specs[0]).argv), sharedSettings(), 'unsandboxed: the shared settings as they are')
+  const shared = sharedSettings()
+  assert.deepEqual(settingsOf(launch(specs[0]).argv), { ...shared, env: { ...shared.env, DOMINUS_ROLE: 'new' } }, 'unsandboxed: the shared settings as they are, with the role it was started for')
 })
 
 test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
@@ -76,7 +77,7 @@ test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
     assert.equal(s.sandbox.network.allowAllUnixSockets, localSockets, 'sockets closed unless Allow local sockets is on')
     s.sandbox.network.allowAllUnixSockets = false
     assert.deepEqual(s.sandbox, JSON.parse(sandboxSettings(false, '/p')).sandbox)
-    assert.deepEqual(s.env, RULES.env)
+    assert.deepEqual(s.env, { ...RULES.env, DOMINUS_ROLE: 'new' })
     for (const list of ['allow', 'ask', 'deny'] as const) for (const rule of RULES.permissions[list]) assert.ok(s.permissions[list].includes(rule), `${list} ${rule}`)
   }
 })

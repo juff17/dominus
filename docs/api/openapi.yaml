@@ -2918,6 +2918,7 @@ components:
         pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
         monitor: { type: boolean, description: A monitor of its own is running now }
         watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
+        role: { type: string, enum: [worker, reviewer, tester, writer, todo, new, monitor], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
@@ -3537,7 +3538,7 @@ components:
 
     PastAgent:
       type: object
-      required: [id, jobId, title, repo, worktree, branch, ticket, cwd, prompt, startedAt, endedAt, how, kind, hasFolder]
+      required: [id, jobId, title, repo, worktree, branch, ticket, cwd, prompt, startedAt, endedAt, how, kind, role, hasFolder]
       properties:
         id: { type: string, description: The Claude Code session id }
         jobId: { type: string }
@@ -3552,6 +3553,10 @@ components:
         endedAt: { type: number, description: When its transcript last changed }
         how: { type: string, enum: [finished, closed, failed] }
         kind: { type: string, enum: [agent, monitor, drafter], description: "monitor for a PR, pipeline or log watcher, drafter for a ticket draft writer, agent for the rest" }
+        role:
+          type: [string, 'null']
+          enum: [worker, reviewer, tester, writer, todo, new, monitor, null]
+          description: What it was started to do, kept after its job is gone, or null when it had none
         hasFolder: { type: boolean, description: Whether its folder still exists }
 
     TranscriptPage:

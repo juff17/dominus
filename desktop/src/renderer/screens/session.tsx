@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { RoleTag } from './roles.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
@@ -180,9 +181,12 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
             {s.glyph}
           </span>
           <span style={{ display: 'flex', flexDirection: 'column' }}>
-            <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
-              {a.title}
-            </h1>
+            <span class="agent-title" style={{ gap: 8 }}>
+              <RoleTag role={a.role} />
+              <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+                {a.title}
+              </h1>
+            </span>
             {a.worktree && (
               <span class="sub" style={{ fontSize: 13 }} data-testid="session-worktree">
                 ⑂ {a.worktree}

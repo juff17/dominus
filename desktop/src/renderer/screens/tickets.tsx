@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
+import { TICKET_ROLE } from './role-model.ts'
+import { RoleTag } from './roles.tsx'
 import { type Column, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
@@ -177,8 +179,14 @@ export function Tickets() {
                                     {t.points !== undefined && <span class="sub">{t.points} pts</span>}
                                   </span>
                                   <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : line.color }} title={moving ? undefined : line.text}>
+                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
                                     {moving ? 'moving in Jira…' : line.text}
+                                    {!moving && line.role && (
+                                      <>
+                                        {' '}
+                                        <RoleTag role={TICKET_ROLE[line.role]} />
+                                      </>
+                                    )}
                                   </span>
                                   {t.startFailed && !t.agents[t.startFailed.role] && (
                                     <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--red)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
@@ -317,7 +325,9 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
                 <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <b>{ROLE_NAME[role]}</b>
+                  <span style={{ display: 'flex' }}>
+                    <RoleTag role={TICKET_ROLE[role]} />
+                  </span>
                   <span class="sub" style={{ display: 'flex', gap: 5, minWidth: 0, fontSize: 11.5 }}>
                     <span class="ellipsis" data-ended={e?.how} title={e && endedText(e)}>
                       {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : e ? endedText(e) : 'Not started'}

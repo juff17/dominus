@@ -5,6 +5,7 @@ import { backTo, sessionLeft } from './lastsession.ts'
 import { outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
+import type { AgentRole } from '../../../backend/agents/roles.ts'
 
 declare global {
   interface Window {
@@ -44,6 +45,7 @@ export type Agent = {
   where: string
   toReview?: number
   prs?: AgentPr[]
+  role?: AgentRole
 }
 export type ProposalSummary = {
   id: string
@@ -75,7 +77,7 @@ export type Snapshot = {
   revs?: Record<string, string>
 }
 export type Result = { isOk: boolean; message: string }
-export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: 'finished' | 'closed' | 'failed'; kind: 'agent' | 'monitor' | 'drafter'; hasFolder: boolean }
+export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: 'finished' | 'closed' | 'failed'; kind: 'agent' | 'monitor' | 'drafter'; role: AgentRole | null; hasFolder: boolean }
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }

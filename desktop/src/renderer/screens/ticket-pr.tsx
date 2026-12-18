@@ -1,13 +1,13 @@
 import { type Agent, D, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
 import { STATE } from '../ui.tsx'
-import { ROLE_NAME, type Role } from './ticket-model.ts'
+import type { Role } from './ticket-model.ts'
 import { type Ended, type Line, MONITOR_NAME, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 
 type Shown = { priority?: string; parent?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 
 export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | undefined): Line {
   const a = lead?.[1]
-  const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name} · ${ROLE_NAME[r].toLowerCase()}`, color: STATE[x.state].color })
+  const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name}`, color: STATE[x.state].color, role: r })
   if (lead && a && (a.state === 'needs' || a.state === 'working')) return agentLine(lead[0], a)
   if (t.pr) return prLine(t.pr)
   if (lead && a) return agentLine(lead[0], a)

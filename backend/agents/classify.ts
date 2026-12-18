@@ -8,6 +8,7 @@ import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
 import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
+import { type AgentRole, roleOf } from './roles.ts'
 
 export type AgentState = 'needs' | 'working' | 'done' | 'idle'
 export type Need = 'question' | 'permission' | 'input'
@@ -58,6 +59,7 @@ export type Agent = {
   monitor: boolean
   watcher?: boolean
   draftWriter?: boolean
+  role?: AgentRole
   monitors: Monitor[]
   stopped?: boolean
   failed?: boolean
@@ -250,6 +252,7 @@ export type ClassifyInput = {
   session: Session
   t: Transcript
   launched?: string
+  recorded?: AgentRole | null
   subs?: Subagent[]
   pane?: Pane | null
   reviewedAt?: number
@@ -259,7 +262,7 @@ export type ClassifyInput = {
   now?: number
 }
 
-export function classify({ session, t, launched = '', subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
+export function classify({ session, t, launched = '', recorded = null, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
@@ -269,6 +272,7 @@ export function classify({ session, t, launched = '', subs = [], pane = null, re
   const bg = session.kind === 'bg' || session.kind === 'background'
   const start = t.startPrompt?.text ?? launched
   const watcher = startedToWatch(start)
+  const role = roleOf(recorded, start)
   return {
     id: session.sessionId,
     pid: session.pid,
@@ -292,6 +296,7 @@ export function classify({ session, t, launched = '', subs = [], pane = null, re
     monitor: monitors.some(m => m.state !== 'ended'),
     watcher,
     draftWriter: startedToDraft(t.startPrompt?.text),
+    ...(role ? { role } : {}),
     monitors,
     ...(act.state === 'done' && review?.left ? { toReview: review.left } : {}),
   }

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { type History, type Past, history, matches, pastPage, projectsOf } from '../agents/history.ts'
+import { jobRoles } from '../agents/roles.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { join } from 'node:path'
 import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
@@ -21,7 +22,7 @@ const MOST_IDS = 50
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
 export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
-  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log })
+  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir) })
 }
 
 export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {

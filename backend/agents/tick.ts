@@ -17,6 +17,7 @@ import { watches } from './board.ts'
 import { type Job, allJobs, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
+import { jobRoles } from './roles.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -111,6 +112,7 @@ export function createAgentd({
   const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'))
   const place = jobPlacer(claudeDir)
+  const roles = jobRoles(claudeDir)
   const servers = tmuxOf({ log, run: runner, socket: tabsSocket })
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
@@ -167,7 +169,7 @@ export function createAgentd({
       seen.set(s.sessionId, at)
     }
     const files = byFiles ? (checker?.get(s.sessionId) ?? null) : null
-    return classify({ session: s, t, launched, subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
+    return classify({ session: s, t, launched, recorded: roles(s.jobId), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
   function refreshStopped(live: Set<string>, at: number): void {
@@ -208,7 +210,7 @@ export function createAgentd({
       const key = `${j.id}\0${j.sessionId}\0${j.state}`
       keys.add(key)
       let agent = stoppedCache.get(key)
-      if (!agent) stoppedCache.set(key, (agent = stoppedAgent(join(claudeDir, 'projects'), j)))
+      if (!agent) stoppedCache.set(key, (agent = stoppedAgent(join(claudeDir, 'projects'), j, roles(j.id))))
       return shown(j, agent.since, at) ? [agent] : []
     })
     for (const key of stoppedCache.keys()) if (!keys.has(key)) stoppedCache.delete(key)
