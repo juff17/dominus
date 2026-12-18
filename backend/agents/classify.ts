@@ -149,8 +149,11 @@ export const titleOf = (names: Names, prompt: string, given = ''): string =>
 
 export const namedBy = (source: string | undefined): boolean => !!source && source !== 'derived' && source !== 'auto'
 
-function nameOf(session: Session, t: Transcript): string {
+export type Named = { names: Names; prompt: string }
+
+function nameOf(session: Session, t: Transcript, resumed: Named | null): string {
   const given = namedBy(session.nameSource) ? session.name : ''
+  if (resumed) return titleOf(resumed.names, resumed.prompt, given)
   return titleOf(t.names, promptLine(t.prompt?.text), given)
 }
 
@@ -252,6 +255,7 @@ export type ClassifyInput = {
   session: Session
   t: Transcript
   launched?: string
+  resumed?: Named | null
   recorded?: AgentRole | null
   subs?: Subagent[]
   pane?: Pane | null
@@ -262,7 +266,7 @@ export type ClassifyInput = {
   now?: number
 }
 
-export function classify({ session, t, launched = '', recorded = null, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
+export function classify({ session, t, launched = '', resumed = null, recorded = null, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
@@ -277,7 +281,7 @@ export function classify({ session, t, launched = '', recorded = null, subs = []
     id: session.sessionId,
     pid: session.pid,
     kind: pane ? 'tab' : bg ? 'bg' : 'term',
-    title: nameOf(session, t),
+    title: nameOf(session, t, resumed),
     repo,
     worktree,
     cwd: session.cwd,

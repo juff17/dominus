@@ -34,19 +34,24 @@ export function roleOfStart(said: string | undefined): AgentRole | null {
   return BY_SKILL.find(([re]) => re.test(text))?.[1] ?? null
 }
 
-export function roleOfFlags(flags: unknown): AgentRole | null {
+export const RESUMED_ENV = 'DOMINUS_RESUMED_FROM'
+
+function settingsOfFlags(flags: unknown): Record<string, unknown> | null {
   if (!Array.isArray(flags)) return null
   const at = flags.indexOf('--settings')
   const raw = at >= 0 ? flags[at + 1] : undefined
   if (typeof raw !== 'string' || !raw.startsWith('{')) return null
   try {
     const s: unknown = JSON.parse(raw)
-    const role = isRecord(s) && isRecord(s.env) ? s.env[ROLE_ENV] : undefined
-    if (isAgentRole(role)) return role
-    return isRecord(s) && gatedForLogs(s.hooks) ? 'logs' : null
+    return isRecord(s) ? s : null
   } catch {
     return null
   }
+}
+
+function envOfFlags(flags: unknown): Record<string, unknown> | null {
+  const s = settingsOfFlags(flags)
+  return s && isRecord(s.env) ? s.env : null
 }
 
 function gatedForLogs(hooks: unknown): boolean {
@@ -54,19 +59,39 @@ function gatedForLogs(hooks: unknown): boolean {
   return before.some(m => isRecord(m) && Array.isArray(m.hooks) && m.hooks.some(h => isRecord(h) && typeof h.command === 'string' && h.command.includes(LOGS_GATE)))
 }
 
+export function roleOfFlags(flags: unknown): AgentRole | null {
+  const role = envOfFlags(flags)?.[ROLE_ENV]
+  if (isAgentRole(role)) return role
+  return gatedForLogs(settingsOfFlags(flags)?.hooks) ? 'logs' : null
+}
+
+export function resumedOfFlags(flags: unknown): string {
+  const from = envOfFlags(flags)?.[RESUMED_ENV]
+  return typeof from === 'string' ? from : ''
+}
+
+export type JobFacts = { role: AgentRole | null; resumedFrom: string }
+const NO_FACTS: JobFacts = { role: null, resumedFrom: '' }
+
+export function jobFacts(claudeDir: string): (jobId: string | null | undefined) => JobFacts {
+  const known = new Map<string, JobFacts>()
+  return jobId => {
+    if (!jobId) return NO_FACTS
+    const had = known.get(jobId)
+    if (had) return had
+    const job = readJsonFile(join(claudeDir, 'jobs', jobId, 'state.json'), onceLogger(log), 'job file unreadable')
+    if (!isRecord(job)) return NO_FACTS
+    const facts = { role: roleOfFlags(job.respawnFlags), resumedFrom: resumedOfFlags(job.respawnFlags) }
+    known.set(jobId, facts)
+    return facts
+  }
+}
+
 export type JobRoles = (jobId: string | null | undefined) => AgentRole | null
 
 export function jobRoles(claudeDir: string): JobRoles {
-  const known = new Map<string, AgentRole | null>()
-  return jobId => {
-    if (!jobId) return null
-    if (known.has(jobId)) return known.get(jobId) ?? null
-    const job = readJsonFile(join(claudeDir, 'jobs', jobId, 'state.json'), onceLogger(log), 'job file unreadable')
-    if (!isRecord(job)) return null
-    const role = roleOfFlags(job.respawnFlags)
-    known.set(jobId, role)
-    return role
-  }
+  const facts = jobFacts(claudeDir)
+  return jobId => facts(jobId).role
 }
 
 export const roleOf = (recorded: AgentRole | null | undefined, said: string | undefined): AgentRole | null => recorded ?? roleOfStart(said)

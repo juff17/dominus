@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { type LaunchSpec, Role, agentRole, launch } from './launch.ts'
-import { jobRoles, roleOf, roleOfFlags, roleOfStart } from './roles.ts'
+import { jobFacts, jobRoles, resumedOfFlags, roleOf, roleOfFlags, roleOfStart } from './roles.ts'
 
 const flagsOf = (spec: LaunchSpec): string[] => launch(spec).argv
 
@@ -73,4 +73,18 @@ test('a job’s role is read once from its state file, and a missing one gives n
   assert.equal(roles(null), null)
   assert.equal(roleOfFlags(['--settings', '{"env":{"DOMINUS_ROLE":"boss"}}']), null)
   assert.equal(roleOfFlags(['--settings', 'not json']), null)
+})
+
+test('a reopened session records the session it resumes, and a fresh one records none', t => {
+  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: null })), 's1')
+  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' })), 's1')
+  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', prompt: 'go' })), '')
+  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', blank: true })), '')
+  const root = mkdtempSync(join(tmpdir(), 'roles-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'jobs', 'j2')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ respawnFlags: flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' }) }))
+  assert.deepEqual(jobFacts(root)('j2'), { role: 'todo', resumedFrom: 's1' })
+  assert.deepEqual(jobFacts(root)('gone'), { role: null, resumedFrom: '' })
 })

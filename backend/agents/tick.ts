@@ -5,19 +5,20 @@ import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, type Alive, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
+import { type Agent, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
-import { isHeadless, launchPrompt, sessions } from './sessions.ts'
+import { type Session, isHeadless, launchPrompt, sessions } from './sessions.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { t } from '../core/text.ts'
-import { transcriptReader } from './tail.ts'
+import { findTranscript, transcriptReader } from './tail.ts'
+import type { Transcript } from './transcript.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
-import { type Job, allJobs, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
-import { jobRoles } from './roles.ts'
+import { type JobRoles, jobFacts } from './roles.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -111,9 +112,11 @@ export function createAgentd({
   const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
   const RESTARTED = restartedDir(run)
   const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
-  const transcripts = transcriptReader(join(claudeDir, 'projects'))
+  const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const place = jobPlacer(claudeDir)
-  const roles = jobRoles(claudeDir)
+  const facts = jobFacts(claudeDir)
+  const roles: JobRoles = jobId => facts(jobId).role
+  const resumedNames = new Map<string, Named | null>()
   const servers = tmuxOf({ log, run: runner, socket: tabsSocket })
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
@@ -161,6 +164,20 @@ export function createAgentd({
     return seen
   }
 
+  function resumedOf(s: Session, t: Transcript): Named | null {
+    if (t.startPrompt || t.names.custom || t.names.agent || t.names.ai) {
+      resumedNames.delete(s.sessionId)
+      return null
+    }
+    const from = facts(s.jobId).resumedFrom
+    if (!from || from === s.sessionId) return null
+    if (resumedNames.has(s.sessionId)) return resumedNames.get(s.sessionId) ?? null
+    const { head } = headOf(findTranscript(join(claudeDir, 'projects'), { sessionId: from, cwd: s.cwd }))
+    const named = head ? { names: head.names, prompt: head.prompt } : null
+    resumedNames.set(s.sessionId, named)
+    return named
+  }
+
   function agentOf({ session: s, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, at: number, byFiles: boolean): Agent {
     const t = transcripts.read(s)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId)
@@ -171,7 +188,7 @@ export function createAgentd({
       seen.set(s.sessionId, at)
     }
     const files = byFiles ? (checker?.get(s.sessionId) ?? null) : null
-    return classify({ session: s, t, launched, recorded: roles(s.jobId), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
+    return classify({ session: s, t, launched, resumed: resumedOf(s, t), recorded: roles(s.jobId), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
   function refreshStopped(live: Set<string>, at: number): void {
@@ -285,6 +302,7 @@ export function createAgentd({
     refreshStopped(live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)
+    for (const id of resumedNames.keys()) if (!live.has(id)) resumedNames.delete(id)
     refreshProcs(agents, at)
     return oneEach(agents)
   }
