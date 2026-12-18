@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, messageOf, say, useApi, useLive } from '../../api.ts'
+import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
 import { ICON, Icon, STATE } from '../../ui.tsx'
-import { AgentTerminal } from '../session.tsx'
+import { AgentTerminal, stopAgent } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
 
 type Chat = { id: string; agentId: string | null; jobId: string; state: 'none' | 'running' | 'stopped' }
@@ -96,7 +96,7 @@ const MIN_H = 140
 const DEFAULT_H = 260
 const heightOf = (key: string): number => Number(localStorage.getItem(`dominus.logs.${key}.height`)) || DEFAULT_H
 
-function Drawer({ name, isOpen, onToggle, last, children, id, dot }: { name: string; isOpen: boolean; onToggle: () => void; last: string; children: preact.ComponentChildren; id: string; dot?: string }) {
+function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; last: string; children: preact.ComponentChildren; id: string; dot?: string; actions?: preact.ComponentChildren }) {
   const [height, setHeight] = useState(() => heightOf(id))
   const me = useRef<HTMLElement>(null)
   const size = (h: number) => {
@@ -148,6 +148,7 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot }: { name: str
         <header>
           {dot && <span class="dot7" style={{ background: dot }} />}
           <b class="ellipsis grow">{name}</b>
+          {actions}
           <button type="button" class="icon-btn" aria-label={`Close ${name}`} title="Close" onClick={onToggle}>
             <Icon d={ICON.down} size={12} width={2.4} />
           </button>
@@ -162,18 +163,38 @@ const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stoppe
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat
+  const askFirst = useSetting('hub.askStopAgent') !== false
   const [keptFor, setKeptFor] = useState('')
+  const [leftFor, setLeftFor] = useState('')
   const live = agent && !agent.isStopped ? agent.id : ''
   useEffect(() => {
-    if (chat.queued.size && live) setKeptFor(live)
+    if (!chat.queued.size || !live) return
+    setKeptFor(live)
+    setLeftFor('')
   }, [chat.queued.size, live])
+  useEffect(() => {
+    if (!live) setLeftFor('')
+  }, [live])
   const isKept = live !== '' && keptFor === live
+  const isLeft = live !== '' && leftFor === live
+  const end = agent && live && (
+    <button type="button" class="icon-btn" aria-label={`End ${chat.name}`} title="End the chat" onClick={() => void stopAgent(agent, askFirst)}>
+      <Icon d={ICON.stop} size={12} width={2.4} />
+    </button>
+  )
   return (
-    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} last={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)}>
-      {agent && !agent.isStopped && (isOpen || chat.queued.size > 0 || isKept) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} />}
-      {agent && !agent.isStopped && isOpen ? null : (
+    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} last={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
+      {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
+      {live && isOpen && !isLeft ? null : (
         <div class="log-chat-empty">
-          {isStarting || state === 'running' ? (
+          {isLeft ? (
+            <>
+              <span class="sub">You left the chat. It keeps running in the background.</span>
+              <button type="button" class="b b-accent" onClick={() => setLeftFor('')}>
+                Open the chat
+              </button>
+            </>
+          ) : isStarting || state === 'running' ? (
             <span class="sub">Starting the chat…</span>
           ) : (
             <>
