@@ -55,7 +55,7 @@ export async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: stri
 export type CloseHow = 'tab+job' | 'tab' | 'job'
 export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
 
-export type CloseOptions = { before?: () => unknown; whileBusy?: boolean }
+type CloseOptions = { before?: () => unknown; whileBusy?: boolean }
 
 export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string, whileBusy = false): CloseQuestion {
   if (!whileBusy && (a.state === 'working' || a.state === 'needs')) return { refuse: t('hub.close.refuseBusy') }
