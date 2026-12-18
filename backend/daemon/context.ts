@@ -10,7 +10,7 @@ import type { HostResult } from '../services/monitors/forge.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
-export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string }
+export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
 
@@ -49,6 +49,9 @@ export type Context = {
   subscribe: (s: Stream) => () => void
   streams: () => number
   closeStreams: () => void
+  hold: (s: Stream) => () => void
+  agentClosed: (a: Pick<Agent, 'id' | 'jobId'>) => void
+  onAgentClosed: (fn: (a: Pick<Agent, 'id' | 'jobId'>) => void) => void
   act: (req: Request, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>
   settled: () => Promise<void>
 }
@@ -57,6 +60,8 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   let state: AgentdState | null = null
   let steppedAt = Date.now()
   const streams = new Set<Stream>()
+  const held = new Set<Stream>()
+  const onClosed: ((a: Pick<Agent, 'id' | 'jobId'>) => void)[] = []
   let last = ''
   const running = new Set<Promise<unknown>>()
 
@@ -161,10 +166,18 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       }
       return () => streams.delete(s)
     },
-    streams: () => streams.size,
+    streams: () => streams.size + held.size,
     closeStreams: () => {
-      for (const s of [...streams]) s.close()
+      for (const s of [...streams, ...held]) s.close()
     },
+    hold: s => {
+      held.add(s)
+      return () => void held.delete(s)
+    },
+    agentClosed: a => {
+      for (const fn of onClosed) fn(a)
+    },
+    onAgentClosed: fn => void onClosed.push(fn),
     act,
     settled: async () => {
       while (running.size) await Promise.all([...running])

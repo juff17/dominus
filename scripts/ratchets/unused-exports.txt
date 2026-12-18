@@ -5,7 +5,6 @@ backend/agents/marks.ts 3
 backend/agents/orphans.ts 1
 backend/agents/permission.ts 1
 backend/agents/proposals.ts 10
-backend/agents/read-only.ts 1
 backend/agents/sandbox-policy.ts 1
 backend/agents/stopped.ts 2
 backend/agents/tick.ts 1
@@ -45,7 +44,6 @@ backend/services/monitors/pages.ts 2
 backend/services/monitors/pipelines.ts 9
 backend/services/monitors/review-agents.ts 2
 backend/services/monitors/rows.ts 11
-backend/services/monitors/sources.ts 2
 backend/services/navigate.ts 1
 backend/services/notes.ts 1
 backend/services/proposals.ts 2

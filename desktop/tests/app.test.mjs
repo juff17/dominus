@@ -510,7 +510,7 @@ test('approvals: a comment shows its context under it, its code and links openin
   assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })
 
-test('monitors: running, PRs with the attach drawer, pipelines and their gates, a log watcher', async () => {
+test('monitors: running, PRs with the attach drawer, pipelines and their gates, the way to Watchers', async () => {
   await nav('monitors')
   await page.locator('[data-monitor="s-mon:t1"]').waitFor()
   await shot('monitors-running')
@@ -543,20 +543,8 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--bg'))
   assert.match(watch.args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
 
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
-  const form = page.locator('form[aria-label="New log watcher"]')
-  await form.waitFor()
-  await form.getByRole('radio', { name: 'qa', exact: true }).click()
-  assert.equal(await form.getByRole('radio', { name: /Docker/ }).isDisabled(), true)
-  await form.getByRole('radio', { name: 'local', exact: true }).click()
-  assert.equal(await form.getByRole('radio', { name: /Docker/ }).getAttribute('aria-checked'), 'true')
-  await form.getByRole('radio', { name: /Docker/ }).click()
-  await form.getByLabel('Watch for').fill('TimeoutError in the worker')
-  await shot('monitors-logs')
-  const logsBefore = w.calls('claude-calls').length
-  await page.getByRole('button', { name: 'Start watching' }).click()
-  const logs = await until('log-watcher', async () => w.calls('claude-calls').slice(logsBefore).find(c => c.args[0] === '--bg'))
-  assert.match(logs.args.at(-1), /log-watcher/)
+  await page.getByRole('button', { name: 'Log watchers' }).click()
+  await page.getByPlaceholder('What should I watch?').waitFor()
 
   await nav('monitors')
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Running' }).click()

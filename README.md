@@ -350,6 +350,23 @@ copy one into your own plugin or `~/.claude/skills/` and change it there.
   - dominusd keeps a copy of each one in `~/.local/state/agent-hub/diagrams/<session>/`, so it
     outlives its session. Settings › Agents can remove them when the session closes instead.
 
+### Reading logs
+
+**Logs** in the sidebar streams a service's logs from Docker on this machine or from a kubectl
+context, with an agent beside them. It only ever reads.
+
+- **Logs** shows one service, or two side by side on one clock. Filter by text, `/regex/`, or any
+  field at any depth, such as `job.scale:4` or `status>=500`. Pick lines to ask about them, comment
+  on them or watch for them.
+- **The chat** at the bottom is one read-only Claude session for each environment. Each message
+  carries what's on screen and the lines you picked.
+- **Watchers** are background agents you start in your own words. They wait without using tokens,
+  and report on the Overview when something matters.
+- Settings › Logs holds the kubeconfig, the contexts Dominus may read, the chat's own instructions,
+  and how many watchers may run at once.
+- Kubernetes history goes back as far as kubectl does: each container's newest log file, and the run
+  before its last restart.
+
 ### What's on disk
 
 ```text
@@ -395,7 +412,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | `release.sh`, which makes a release | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
-| [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
+| [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries the logs agents' prompts on real Claude by hand (`node tests/evals/logs.mjs`) | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
 
 ### Running from a checkout (dev mode)

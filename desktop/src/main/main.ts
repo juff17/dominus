@@ -10,6 +10,7 @@ import { load } from '../../../backend/settings/settings.ts'
 import { call, follow } from './api.ts'
 import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
+import * as logs from './logs.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
 import { installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
@@ -96,8 +97,12 @@ function createWindow(): void {
     e.preventDefault()
     if (/^https?:/.test(url)) void openUrl(url)
   })
-  win.webContents.on('did-start-loading', () => pty.closeAll())
-  win.webContents.on('render-process-gone', () => pty.closeAll())
+  const letGo = () => {
+    pty.closeAll()
+    logs.closeAll()
+  }
+  win.webContents.on('did-start-loading', letGo)
+  win.webContents.on('render-process-gone', letGo)
   void win.loadFile(join(HERE, 'index.html'), { hash: load()['general.homePage'] })
 }
 
@@ -145,6 +150,12 @@ ipcMain.handle('pty:open', (e, id: string, argv: string[], cwd: string, cols: nu
 ipcMain.on('pty:write', (_e, id: string, data: string) => pty.write(id, data))
 ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => pty.resize(id, cols, rows))
 ipcMain.on('pty:close', (_e, id: string) => pty.close(id))
+
+ipcMain.on('logs:open', (e, id: unknown, place: unknown) => {
+  const sender = e.sender
+  if (typeof id === 'string' && typeof place === 'string') logs.open(id, place, ev => !sender.isDestroyed() && sender.send('logs:event', id, ev))
+})
+ipcMain.on('logs:close', (_e, id: unknown) => typeof id === 'string' && logs.close(id))
 
 let windows: Promise<Backend | null> | null = null
 const backend = (): Promise<Backend | null> => {
@@ -258,6 +269,7 @@ app.on('window-all-closed', () => {
   stop?.()
   stopReleases?.()
   pty.closeAll()
+  logs.closeAll()
   log.info('desktop stopped', {})
   app.quit()
 })

@@ -36,8 +36,8 @@ info:
       process the MCP server serves. dominusd resolves that pid to one of
       the agents it watches; without the header, or with a pid that isn't
       one running agent's, the request is `403 unknown-caller`. It reaches
-      only the routes the MCP server's tools call (`daemon/auth.ts`
-      `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
+      only the routes the MCP server's tools call, a logs chat's hook and a
+      log watcher's waiting command (`daemon/auth.ts` `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
       sees and changes only its own agent's proposals and notes: another's
       is left out of a list, and asked for by id it's `404`. Your token is
       not caller-bound, so the desktop app sees everything.
@@ -70,6 +70,8 @@ tags:
   - name: Media
   - name: Notes
   - name: History
+  - name: Logs
+    description: Logs on screen, the chat about them, and the watchers that read them alone
 
 paths:
   /v1/health:
@@ -1225,42 +1227,6 @@ paths:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
-
-  /v1/monitors/logs:
-    post:
-      operationId: startLogWatcher
-      x-scope: spawn
-      summary: Watch a service's logs
-      tags: [Monitors]
-      parameters: [{ $ref: '#/components/parameters/Wait' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LogsRequest' }
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200': { $ref: '#/components/responses/Result' }
-        '202': { $ref: '#/components/responses/Accepted' }
-        '422': { $ref: '#/components/responses/Problem' }
-
-  /v1/logs/sources:
-    get:
-      operationId: getLogSources
-      x-scope: read
-      summary: Where logs can be read from for a folder, and the form's choices
-      tags: [Monitors]
-      parameters:
-        - { in: query, name: folder, schema: { type: string }, description: 'A leading ~ is your home.' }
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: The sources and choices
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LogSources' }
 
   /v1/prs:
     get:
@@ -2450,7 +2416,7 @@ paths:
       summary: Save one prompt file; text equal to the default removes the file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] } }
       requestBody:
         required: true
         content:
@@ -2476,7 +2442,7 @@ paths:
       summary: Put one prompt back to its default by removing its file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2632,6 +2598,530 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Dismissed }
         '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/places:
+    get:
+      operationId: listLogPlaces
+      x-scope: read
+      summary: What is inside one level of the path to a log
+      description: |
+        The children of `path`, or every source when it's left out: Docker on this
+        machine, then each kubectl context Settings allows. Only that level is asked
+        for. A level that can't be read answers with its `problem` and no choices.
+      tags: [Logs]
+      parameters:
+        - { in: query, name: path, schema: { type: string }, example: prod-eu/photocraft }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The level
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogChoices' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/stream:
+    get:
+      operationId: streamLogs
+      x-scope: read
+      summary: Server-sent events of one place’s log lines and status
+      description: |
+        A `text/event-stream`. dominusd reads each place once, however many ask,
+        and stops 10 seconds after the last one leaves. `open` comes first:
+        `{place, lines, status, problem, isSettled}`, with the lines already in
+        memory (5,000 at most). Then `lines` (`{lines}`, at most every 150 ms),
+        `status` (`{status}`), `problem` (`{problem}`, null once it can be read again)
+        and `settled` (the first lines are all here). An open stream keeps dominusd up.
+        The shapes are LogLine and LogStatus.
+      tags: [Logs]
+      parameters:
+        - { in: query, name: place, required: true, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/search:
+    get:
+      operationId: searchLogs
+      x-scope: read
+      summary: Search a place’s logs over a time range
+      description: |
+        Reads the source again, so it reaches as far back as Docker or kubectl
+        keeps, and stops at 20 MB or 10 seconds (`isCut`, with `why`). The newest
+        `limit` matches are kept. A caller-bound token reads only as a logs chat or a
+        log watcher; with no `place` it gets what is on that chat's screen, or what
+        that watcher reads.
+      tags: [Logs]
+      parameters:
+        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+        - { in: query, name: q, schema: { type: string, maxLength: 500 }, description: 'Words that must all be there, "a phrase", /regex/, -word, and fields such as status>=500 or job.scale:4' }
+        - { in: query, name: level, schema: { type: string, enum: [error, warn, info, debug] }, description: This level and worse }
+        - { in: query, name: levels, schema: { type: string }, description: 'These levels alone, split by commas' }
+        - { in: query, name: from, schema: { type: string }, description: 'Epoch milliseconds, ISO 8601, a local time such as 14:40, or 15m for 15 minutes ago' }
+        - { in: query, name: to, schema: { type: string } }
+        - { in: query, name: before, schema: { type: string }, description: 'The lines just before this time, going back as far as it takes to find limit of them' }
+        - { in: query, name: around, schema: { type: string }, description: 'The lines around the one with this ref' }
+        - { in: query, name: selection, schema: { type: string }, description: 'The lines of a saved selection' }
+        - { in: query, name: previous, schema: { type: boolean }, description: 'The run before the last restart (Kubernetes only)' }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 50 } }
+        - { $ref: '#/components/parameters/Caller' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: What it found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogSearch' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/status:
+    get:
+      operationId: getLogStatus
+      x-scope: read
+      summary: A service’s rollout, its pods by problem and its recent events
+      description: |
+        For a place that holds several services, or an empty one, `inside` lists
+        what it holds and `details` is null.
+      tags: [Logs]
+      parameters:
+        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+        - { in: query, name: pods, schema: { type: boolean }, description: 'Group the pods by problem, 20 of each' }
+        - { in: query, name: find, schema: { type: string }, description: 'Only pods whose name holds this' }
+        - { in: query, name: events, schema: { type: boolean }, description: 'Recent Kubernetes events' }
+        - { in: query, name: reach, schema: { type: boolean }, description: 'How far back its logs go' }
+        - { $ref: '#/components/parameters/Caller' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The place
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inside, details, reach]
+                properties:
+                  inside: { oneOf: [{ $ref: '#/components/schemas/LogChoices' }, { type: 'null' }] }
+                  details: { oneOf: [{ $ref: '#/components/schemas/LogDetails' }, { type: 'null' }] }
+                  reach: { type: [integer, 'null'] }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/chats:
+    get:
+      operationId: listLogChats
+      x-scope: read
+      summary: The logs chats Dominus has started, one for each environment
+      tags: [Logs]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The chats
+          content:
+            application/json:
+              schema: { type: object, required: [chats], properties: { chats: { type: array, items: { $ref: '#/components/schemas/LogChat' } } } }
+
+    post:
+      operationId: openLogChat
+      x-scope: spawn
+      summary: Open an environment’s logs chat, or say which one is running
+      description: |
+        A read-only background session: it may read files, search logs and answer
+        comments, and nothing else. One that was stopped is restarted in its own
+        conversation.
+      tags: [Logs]
+      parameters:
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatId]
+              properties:
+                chatId: { type: string, description: 'The environment: local, or a kubectl context', example: prod-eu }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/chats/{chatId}/view:
+    put:
+      operationId: setLogView
+      x-scope: act
+      summary: Say what is on the Logs screen, for the chat’s next message
+      tags: [Logs]
+      parameters:
+        - { in: path, name: chatId, required: true, schema: { type: string }, description: 'The environment it is for' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [panes]
+              properties:
+                panes:
+                  type: array
+                  maxItems: 2
+                  items:
+                    type: object
+                    required: [place]
+                    properties:
+                      place: { type: string }
+                      query: { type: string }
+                      levels: { type: [array, 'null'], items: { type: string, enum: [error, warn, info, debug] } }
+                      time:
+                        type: object
+                        required: [mode]
+                        properties:
+                          mode: { type: string, enum: [live, range, previous] }
+                          from: { type: integer }
+                          to: { type: [integer, 'null'] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Noted }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/selections:
+    post:
+      operationId: saveLogSelection
+      x-scope: act
+      summary: Save picked lines under a short ref, kept 7 days
+      tags: [Logs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refs]
+              properties:
+                refs: { type: array, minItems: 1, maxItems: 2000, items: { type: string }, description: The lines' refs }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The selection
+          content:
+            application/json:
+              schema: { type: object, required: [id, label, refs], properties: { id: { type: string, example: k3 }, label: { type: string, example: '2 lines · p8m 14:40:13 #k3' }, refs: { type: array, items: { type: string } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/context:
+    get:
+      operationId: getLogContext
+      x-scope: read
+      summary: What is on screen and the lines picked, as the block a logs chat gets with a message
+      description: |
+        Called by the hook the logs chat is started with. A caller-bound token gets
+        its own chat's; yours names the chat. When nothing changed since the last
+        call it says so in one line, unless `whole`.
+      tags: [Logs]
+      parameters:
+        - { in: query, name: chatId, schema: { type: string } }
+        - { in: query, name: refs, schema: { type: string }, description: 'Selections the message names, split by commas' }
+        - { in: query, name: whole, schema: { type: boolean } }
+        - { in: query, name: since, schema: { type: integer }, description: 'When the hook asking started, in ms. Too long ago, and the view is told again next time' }
+        - { $ref: '#/components/parameters/Caller' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The block
+          content:
+            application/json:
+              schema: { type: object, required: [block], properties: { block: { type: string } } }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/comments:
+    get:
+      operationId: listLogComments
+      x-scope: read
+      summary: Comments on log lines, with their threads
+      tags: [Logs]
+      parameters:
+        - { in: query, name: chatId, schema: { type: string }, description: Only this environment's }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The comments
+          content:
+            application/json:
+              schema: { type: object, required: [comments], properties: { comments: { type: array, items: { $ref: '#/components/schemas/LogComment' } } } }
+        '422': { $ref: '#/components/responses/Problem' }
+
+    post:
+      operationId: addLogComment
+      x-scope: act
+      summary: Comment on a selection
+      description: |
+        `typed` is what to type into the chat, so the agent gets the comment.
+      tags: [Logs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatId, selection, text]
+              properties:
+                chatId: { type: string }
+                selection: { type: string, example: k3 }
+                text: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The comment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogCommentSaved' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/comments/{commentId}:
+    patch:
+      operationId: changeLogComment
+      x-scope: act
+      summary: Answer a comment (its agent), or reply to it or resolve it (you)
+      description: |
+        A caller-bound token sends `answer` alone, and only for a comment in its own
+        chat. Another's is 404.
+      tags: [Logs]
+      parameters:
+        - { in: path, name: commentId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Caller' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answer: { type: string, maxLength: 600 }
+                reply: { type: string, maxLength: 4000 }
+                state: { type: string, enum: [resolved] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The comment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogCommentSaved' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/watchers:
+    get:
+      operationId: listWatchers
+      x-scope: read
+      summary: The log watchers, and their reports
+      description: |
+        Running ones, and those that ended in the last 30 days. `reports` holds every open report and the past ones of these watchers.
+      tags: [Logs]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The watchers
+          content:
+            application/json:
+              schema: { type: object, required: [watchers, reports, limit], properties: { watchers: { type: array, items: { $ref: '#/components/schemas/LogWatcher' } }, reports: { type: array, items: { $ref: '#/components/schemas/LogReport' } }, limit: { type: integer, description: How many may run at once } } }
+
+    post:
+      operationId: startWatcher
+      x-scope: spawn
+      summary: Start a background agent that reads logs and reports
+      description: |
+        It is read-only. The result's `name` is the watcher's id.
+      tags: [Logs]
+      parameters:
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, minLength: 1, maxLength: 4000, description: 'What to watch, in your own words' }
+                place: { type: string, description: 'Where it starts from; it can read other services too' }
+                selection: { type: string, description: Picked lines to show it }
+                until: { type: [integer, 'null'], description: 'When it ends by itself. Left out, when you stop it' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/watchers/{watcherId}:
+    patch:
+      operationId: updateWatcher
+      x-scope: act
+      summary: Change a watcher’s name, places, wake rules or what it is doing
+      description: |
+        A caller-bound token changes only its own watcher. A place that can't be read
+        is refused with what it holds, or why.
+      tags: [Logs]
+      parameters:
+        - { in: path, name: watcherId, required: true, schema: { type: string }, description: "The watcher's id, or `me` from its own agent" }
+        - { $ref: '#/components/parameters/Caller' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 40 }
+                reads: { type: array, minItems: 1, maxItems: 12, items: { type: string } }
+                wakeOn: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/components/schemas/LogWakeRule' } }
+                quietAbout: { type: string, maxLength: 160 }
+                doing: { type: string, maxLength: 80, description: Cleared when the agent's turn ends }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The watcher
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogWatcher' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/watchers/{watcherId}/feed:
+    get:
+      operationId: waitForWatcher
+      x-scope: read
+      summary: Wait for something a watcher asked to be woken for
+      description: |
+        Read by `dominus-watch-logs hub`, which a watcher runs in the background. A
+        `text/event-stream` with one `wake` event, `{events}`, once a rule matches;
+        then it ends. What matched while nobody waited comes at once. An `ended` event,
+        `{why}`, comes instead when a second wait replaces this one (`replaced`) or the
+        watcher stops (`ended`). `410` once the watcher has stopped.
+      tags: [Logs]
+      parameters:
+        - { in: path, name: watcherId, required: true, schema: { type: string }, description: "The watcher's id, or `me` from its own agent" }
+        - { $ref: '#/components/parameters/Caller' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+  /v1/reports:
+    get:
+      operationId: listReports
+      x-scope: read
+      summary: The open reports of every log watcher
+      tags: [Logs]
+      parameters:
+        - { in: query, name: service, schema: { type: string }, description: 'Only reports about this service. Repeat it for several' }
+        - { $ref: '#/components/parameters/Caller' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The reports
+          content:
+            application/json:
+              schema: { type: object, required: [reports], properties: { reports: { type: array, items: { $ref: '#/components/schemas/LogReport' } } } }
+
+    post:
+      operationId: createReport
+      x-scope: propose
+      summary: Report one finding (a log watcher’s agent)
+      description: |
+        Only with a caller-bound token that is a log watcher's. Longer text is
+        refused, never cut. dominusd fills in the text of the lines it cites, so a
+        quote can't be wrong. `needs_you` also leaves a note in Approvals.
+      tags: [Logs]
+      parameters:
+        - { $ref: '#/components/parameters/Caller' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, title, why]
+              properties:
+                kind: { type: string, enum: [needs_you, worth_knowing, all_fine] }
+                title: { type: string, maxLength: 80 }
+                why: { type: string, maxLength: 400 }
+                next: { type: string, maxLength: 160 }
+                lines: { type: array, maxItems: 10, items: { type: string }, description: Refs of the lines that prove it }
+                services: { type: array, maxItems: 10, items: { type: string } }
+                sameAs: { type: string, description: "Another open report with the same cause: they show as one" }
+                replaces: { type: string, description: Its own earlier report that this updates }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogReport' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/reports/{reportId}:
+    patch:
+      operationId: changeReport
+      x-scope: act
+      summary: Mark a report done or seen
+      description: |
+        Done also closes the reports shown with it.
+      tags: [Logs]
+      parameters:
+        - { in: path, name: reportId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                state: { type: string, enum: [done] }
+                isSeen: { type: boolean }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogReport' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
 
   /v1/history:
     get:
@@ -3744,48 +4234,6 @@ components:
         brief: { type: string }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
 
-    LogsRequest:
-      type: object
-      required: [env, source, folder]
-      properties:
-        env: { type: string, description: 'local, or an environment: dev, staging, prod' }
-        source: { type: string, enum: [docker, kubernetes, elastic] }
-        folder: { type: string, description: 'The folder the watcher starts in. A leading ~ is your home. One that does not exist is refused with 422.' }
-        level: { type: string }
-        for: { type: string }
-        watchFor: { type: string }
-        model: { type: string }
-        effort: { type: string }
-        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
-
-    LogSources:
-      type: object
-      required: [folder, sources, envs, levels, fors, models, efforts, defaults]
-      properties:
-        folder: { type: string }
-        sources:
-          type: array
-          items:
-            type: object
-            required: [id, isAvailable, blockedBy]
-            properties:
-              id: { type: string, enum: [docker, kubernetes, elastic] }
-              isAvailable: { type: boolean }
-              blockedBy: { type: [string, 'null'], description: 'What is missing: kubectl, kubeconfig, elastic' }
-        envs: { type: array, items: { type: string } }
-        levels: { type: array, items: { type: string } }
-        fors: { type: array, items: { type: string } }
-        models: { type: array, items: { type: string }, description: The models a watcher can run on (settings/models.ts) }
-        efforts: { type: array, items: { type: string } }
-        defaults:
-          type: object
-          required: [level, for, model, effort]
-          properties:
-            level: { type: string }
-            for: { type: string }
-            model: { type: string }
-            effort: { type: string }
-
     ForgeHost:
       type: object
       required: [forge, host, at, isOk]
@@ -4439,8 +4887,201 @@ components:
       type: object
       required: [id, path, body, default, custom]
       properties:
-        id: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] }
+        id: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] }
         path: { type: string }
         body: { type: string }
         default: { type: string }
         custom: { type: boolean, description: The file exists, so this text replaces the default }
+
+    LogLine:
+      type: object
+      required: [ref, at, place, pod, short, container, level, text, kind, head]
+      properties:
+        ref: { type: string, description: 'A short id that always leads back to this line, the same wherever it is read', example: L9f3k2ab4 }
+        at: { type: integer }
+        place: { type: string }
+        pod: { type: string, description: The pod, or the Docker container }
+        short: { type: string, description: The part of its name that tells it from its siblings }
+        container: { type: string }
+        level: { type: string, enum: [error, warn, info, debug] }
+        text: { type: string }
+        kind: { type: string, enum: [line, event], description: 'event: not a log line but something that happened to a pod, such as a restart' }
+        head: { type: [string, 'null'], description: 'For a line that carries on another, such as a stack trace, the ref of the first' }
+
+    LogStatus:
+      type: object
+      required: [place, kind, say, tone, total, ready, version, rollout, following, notReady, restarted, code, checkedAt]
+      properties:
+        place: { type: string }
+        kind: { type: string }
+        say: { type: string, example: Rollout stalled 5m }
+        tone: { type: string, enum: [ok, warn, bad, 'off'] }
+        total: { type: integer }
+        ready: { type: integer }
+        version: { type: string }
+        rollout:
+          type: [object, 'null']
+          required: [state, version, updated, ready, want, startedAt, progressAt]
+          properties:
+            state: { type: string, enum: [running, stalled], description: 'stalled: not finished, and no new pod became ready for 3 minutes' }
+            version: { type: string }
+            updated: { type: integer }
+            ready: { type: integer }
+            want: { type: integer }
+            startedAt: { type: [integer, 'null'] }
+            progressAt: { type: integer }
+        following: { type: [object, 'null'], required: ['n', of], properties: { n: { type: integer }, of: { type: integer } }, description: Set when it has more containers than are followed }
+        notReady: { type: array, items: { type: object, required: [pod, short, say], properties: { pod: { type: string }, short: { type: string }, say: { type: string } } } }
+        restarted: { type: [object, 'null'], required: [pod, short, at], properties: { pod: { type: string }, short: { type: string }, at: { type: integer } } }
+        code: { type: [string, 'null'], description: The folder its code is in }
+        checkedAt: { type: integer }
+
+    LogDetails:
+      type: object
+      required: [status, groups, events, eventsProblem]
+      properties:
+        status: { $ref: '#/components/schemas/LogStatus' }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, name, tone, count, pods]
+            properties:
+              id: { type: string }
+              name: { type: string, example: Out of memory }
+              tone: { type: string, enum: [ok, warn, bad, 'off'] }
+              count: { type: integer }
+              pods: { type: array, items: { type: object, required: [pod, short, say, age], properties: { pod: { type: string }, short: { type: string }, say: { type: string }, age: { type: string } } } }
+        events: { type: array, items: { type: object, required: [at, about, text, tone], properties: { at: { type: integer }, about: { type: string }, text: { type: string }, tone: { type: string } } } }
+        eventsProblem: { type: [string, 'null'], description: Why the Kubernetes events could not be read }
+
+    LogChoices:
+      type: object
+      required: [path, level, choices, problem, note]
+      properties:
+        path: { type: string }
+        level: { type: string, example: Namespace }
+        problem: { type: [string, 'null'] }
+        note: { type: string }
+        choices:
+          type: array
+          items:
+            type: object
+            required: [id, path, name, sub, meta, tone, isOpenable, isReadable]
+            properties:
+              id: { type: string }
+              path: { type: string }
+              name: { type: string }
+              sub: { type: string }
+              meta: { type: string }
+              tone: { type: string, enum: [ok, warn, bad, 'off'] }
+              isOpenable: { type: boolean, description: It has a level below }
+              isReadable: { type: boolean, description: Its logs can be streamed }
+
+    LogSearch:
+      type: object
+      required: [places, problems, total, groups, lines, reach, searched, isCut, why]
+      properties:
+        places: { type: array, items: { type: string } }
+        problems: { type: array, items: { type: object, required: [place, problem], properties: { place: { type: string }, problem: { type: string } } } }
+        total: { type: integer }
+        groups: { type: array, items: { type: object, required: [text, level, count, firstAt, lastAt, ref], properties: { text: { type: string }, level: { type: string }, count: { type: integer }, firstAt: { type: integer }, lastAt: { type: integer }, ref: { type: string } } } }
+        lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
+        reach: { type: [integer, 'null'], description: The oldest line it read }
+        searched: { type: object, required: ['n', of], properties: { n: { type: integer }, of: { type: integer } }, description: Containers read, of how many }
+        isCut: { type: boolean }
+        why: { type: [string, 'null'] }
+
+    LogChat:
+      type: object
+      required: [id, agentId, jobId, state]
+      properties:
+        id: { type: string, description: The environment }
+        agentId: { type: [string, 'null'] }
+        jobId: { type: string }
+        state: { type: string, enum: [none, running, stopped] }
+
+    LogComment:
+      type: object
+      required: [id, chatId, selection, lines, refs, typed, thread, state, at]
+      properties:
+        typed: { type: [string, 'null'], description: 'While it waits: what to type into the chat' }
+        id: { type: string, example: c7 }
+        chatId: { type: string }
+        selection: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
+        refs: { type: array, items: { type: string } }
+        state: { type: string, enum: [waiting, answered, resolved] }
+        at: { type: integer }
+        thread:
+          type: array
+          items:
+            type: object
+            required: [by, text, at, via]
+            properties:
+              by: { type: string, enum: [user, agent] }
+              text: { type: string }
+              at: { type: integer }
+              via: { type: [string, 'null'], description: "tool, or chat when the agent's last message was used because it didn't answer the comment" }
+
+    LogCommentSaved:
+      type: object
+      required: [comment, typed]
+      properties:
+        comment: { $ref: '#/components/schemas/LogComment' }
+        typed: { type: [string, 'null'], description: What to type into the chat }
+
+    LogWakeRule:
+      type: object
+      required: [on]
+      properties:
+        'on': { type: string, enum: [lines, pods, digest, daily] }
+        level: { type: string, enum: [error, warn, info, debug] }
+        query: { type: string, maxLength: 300 }
+        everyMins: { type: integer, minimum: 5, maximum: 1440 }
+        fields: { type: array, maxItems: 3, items: { type: string } }
+        at: { type: string, description: 'A local time, HH:MM' }
+
+    LogWatcher:
+      type: object
+      required: [id, jobId, agentId, prompt, place, name, reads, wakeOn, wakeSays, quietAbout, doing, until, startedAt, endedAt, state, why, mood, say, problems, newest]
+      properties:
+        id: { type: string }
+        jobId: { type: string }
+        agentId: { type: [string, 'null'] }
+        prompt: { type: string }
+        place: { type: string }
+        name: { type: string }
+        reads: { type: array, items: { type: string } }
+        wakeOn: { type: array, items: { $ref: '#/components/schemas/LogWakeRule' } }
+        wakeSays: { type: array, items: { type: string }, description: Each rule in words }
+        quietAbout: { type: string }
+        doing: { type: string }
+        until: { type: [integer, 'null'] }
+        startedAt: { type: integer }
+        endedAt: { type: [integer, 'null'] }
+        state: { type: string, enum: [running, stopped, failed] }
+        why: { type: string, description: Why it ended }
+        mood: { type: string, enum: [needs, know, busy, calm, 'off', failed] }
+        say: { type: string, example: All quiet }
+        problems: { type: array, items: { type: object, required: [place, problem], properties: { place: { type: string }, problem: { type: string } } } }
+        newest: { type: [string, 'null'], description: Its newest report }
+
+    LogReport:
+      type: object
+      required: [id, watcherId, watcher, kind, title, why, next, services, lines, sameAs, replaces, state, isSeen, at]
+      properties:
+        id: { type: string, example: r12 }
+        watcherId: { type: string }
+        watcher: { type: string }
+        kind: { type: string, enum: [needs_you, worth_knowing, all_fine] }
+        title: { type: string }
+        why: { type: string }
+        next: { type: string }
+        services: { type: array, items: { type: string } }
+        lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
+        sameAs: { type: [string, 'null'] }
+        replaces: { type: [string, 'null'] }
+        state: { type: string, enum: [open, done, replaced] }
+        isSeen: { type: boolean }
+        at: { type: integer }

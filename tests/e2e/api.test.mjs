@@ -478,19 +478,6 @@ test('pipelines, their gates, and watching one', async () => {
   }
 })
 
-test('logs: where they can be read from, and starting a watcher', async () => {
-  const folder = join(w.root, 'projects', 'api')
-  const s = (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body
-  assert.deepEqual(s.sources.map(x => x.id), ['docker', 'kubernetes', 'elastic'])
-  const r = await call('POST', '/v1/monitors/logs?wait=true', { env: 'local', source: 'docker', folder, watchFor: 'timeouts' })
-  assert.equal(r.status, 200)
-  assert.ok(r.body.message)
-  assert.equal((await post('/v1/monitors/logs', { env: 'local', source: 'syslog', folder })).status, 422)
-  const gone = await post('/v1/monitors/logs', { env: 'local', source: 'docker', folder: join(w.root, 'no-such-folder'), watchFor: 'x' })
-  assert.equal(gone.status, 422)
-  assert.match(gone.body.title, /No folder .*no-such-folder/)
-})
-
 test('monitors: the running one listed, then stopped', async () => {
   const m = (await get('/v1/monitors')).body.monitors.find(x => x.key === 's-mon:t1')
   assert.ok(m)
@@ -707,7 +694,7 @@ test('settings: read, change, refuse, reset', async () => {
 
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
-  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
+  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'test', 'logs'])
   assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
   assert.equal(prompts.find(p => p.id === 'task').body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
@@ -959,5 +946,5 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 
 test('every operation in the spec was called', () => {
   for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/folders/inside', 'GET /v1/approval-history', 'GET /v1/history/{agentId}/links']) called.add(k)
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(environments|diagrams|untrusted|agents\/\{agentId\}\/diagrams|tickets\/(drafts|fields|\{[^}]+\}\/context))/.test(k) && k !== 'POST /v1/sessions'), [])
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(environments|logs|watchers|reports|diagrams|untrusted|agents\/\{agentId\}\/diagrams|tickets\/(drafts|fields|\{[^}]+\}\/context))/.test(k) && k !== 'POST /v1/sessions'), [])
 })

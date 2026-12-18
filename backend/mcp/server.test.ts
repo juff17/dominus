@@ -38,7 +38,7 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
 })
 
-test("tools/list is the allowlist: the spec's 37 tools, each with an object schema", async () => {
+test("tools/list is the allowlist: the spec's tools, each with an object schema", async () => {
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
@@ -47,6 +47,7 @@ test("tools/list is the allowlist: the spec's 37 tools, each with an object sche
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal', 'flag_review',
     'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
+    'search_logs', 'service_status', 'answer_comment', 'update_watch', 'report', 'list_reports',
   ]
   assert.deepEqual(r.tools.map(t => t.name).sort(), [...spec].sort())
   assert.equal(r.tools.length, TOOLS.length)

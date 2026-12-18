@@ -27,7 +27,7 @@ function session(id, job, cwd, name, prompt) {
   writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid: Number(process.env.E2E_AGENT_PID), cwd, kind: 'bg', jobId: job, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
   const dir = join(claude, 'projects', slug(cwd))
   mkdirSync(dir, { recursive: true })
-  const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), { type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }]
+  const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), ...(!prompt ? [] : [{ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }])]
   writeFileSync(join(dir, id + '.jsonl'), entries.map(e => JSON.stringify(e) + '\\n').join(''))
 }
 const trusted = root => {
@@ -73,7 +73,7 @@ if (args[0] === 'agents') {
   process.stdout.write('backgrounded · ' + j.id + '\\n  claude attach ' + j.id + '    open in this terminal\\n')
 } else if (args[0] === '--bg') {
   const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
-  const prompt = args.at(-1)
+  const prompt = args.at(-2) === '--settings' ? '' : args.at(-1)
   const n = jobs().length + 1
   const id = 'started-' + n
   const job = 'job-started-' + n

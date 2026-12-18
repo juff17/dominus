@@ -22,7 +22,7 @@ await Promise.all([
   }),
   build({ ...common, entryPoints: [join(HERE, 'src/renderer/highlight.worker.ts')], outfile: join(OUT, 'highlight.worker.js'), platform: 'browser', format: 'iife' }),
 ])
-for (const f of ['index.html', 'app.css', 'theme.css']) copyFileSync(join(HERE, 'src/renderer', f), join(OUT, f))
+for (const f of ['index.html', 'app.css', 'logs.css', 'theme.css']) copyFileSync(join(HERE, 'src/renderer', f), join(OUT, f))
 copyFileSync(join(HERE, 'node_modules/@xterm/xterm/css/xterm.css'), join(OUT, 'xterm.css'))
 copyFileSync(join(HERE, 'node_modules/mermaid/dist/mermaid.min.js'), join(OUT, 'mermaid.min.js'))
 copyFileSync(join(HERE, 'src/main/ptybridge.py'), join(OUT, 'ptybridge.py'))

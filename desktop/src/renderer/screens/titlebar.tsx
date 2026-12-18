@@ -6,6 +6,7 @@ import { toggleTermPanel, useTermPanel } from './termpanel.tsx'
 const NAME: Record<Screen, string> = {
   board: 'Board',
   session: 'Sessions',
+  logs: 'Logs',
   monitors: 'Monitors',
   approvals: 'Approvals',
   tickets: 'Tickets',

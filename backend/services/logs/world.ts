@@ -1,0 +1,61 @@
+import type { Logger } from '../../core/log.ts'
+import type { Runner } from '../../core/proc.ts'
+import type { Streaming } from '../watchers/logs.ts'
+
+type StartStream = (cmd: readonly string[], onLine: (line: string) => void, breaks: 'newline') => Streaming
+
+export type LogWorld = {
+  run: Runner
+  start: StartStream
+  now: () => number
+  log: Logger
+  kubeconfig: () => string
+  contexts: () => readonly string[]
+  timing: LogTiming
+}
+
+export type LogTiming = { poll: number; steady: number; list: number; stalled: number; retry: number; retryMost: number; settle: number; settleMost: number; flush: number; linger: number; search: number }
+
+export const TIMING: LogTiming = {
+  poll: 10_000,
+  steady: 90_000,
+  list: 60_000,
+  stalled: 3 * 60_000,
+  retry: 2000,
+  retryMost: 60_000,
+  settle: 400,
+  settleMost: 4000,
+  flush: 150,
+  linger: 10_000,
+  search: 10_000,
+}
+
+export class LogProblem extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LogProblem'
+  }
+}
+
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (signal.aborted) return resolve()
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done)
+  })
+}
+
+const DRAIN_MS = 500
+export async function finished(s: Streaming, signal: AbortSignal = new AbortController().signal): Promise<number | null> {
+  const code = await s.exited
+  await Promise.race([s.ended, pause(DRAIN_MS, signal)])
+  if (s.proc.stdout && !s.proc.stdout.readableEnded) s.proc.stdout.destroy()
+  return code
+}
+
+export const lastLine = (text: string): string => text.trim().split(/\r?\n/).at(-1)?.trim() ?? ''

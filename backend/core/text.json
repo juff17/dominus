@@ -60,11 +60,21 @@
       },
       "logs": {
         "name": "Logs",
-        "where": "The desktop app’s Logs view and log-watcher monitors",
+        "where": "The Logs screen: what it may read, its chat and its watchers",
         "heads": {
-          "logs": "Sources & defaults",
-          "agent": "Agent",
-          "watcher": "Watcher"
+          "reading": "Reading",
+          "chat": {
+            "name": "Logs chat",
+            "sub": "One read-only chat for each environment"
+          },
+          "watchers": {
+            "name": "Watchers",
+            "sub": "Read-only agents that read logs in the background and report"
+          },
+          "watcher": {
+            "name": "Repeats and floods",
+            "sub": "For watchers, and for the log-watcher skill in a terminal"
+          }
         }
       },
       "todo": {
@@ -314,17 +324,14 @@
       },
       "newAgent.logs.model": {
         "label": "Model",
-        "sub": "Log watchers the Logs view starts"
-      },
-      "newAgent.logs.mode": {
-        "label": "Permission mode"
+        "sub": "The agent behind each watcher. The logs chat uses New agent's model instead"
       },
       "newAgent.logs.effort": {
         "label": "Effort"
       },
       "logger.dedup": {
         "label": "Hide repeats for",
-        "sub": "The same line again within this time is dropped. 0 keeps every one.",
+        "sub": "The same line again within this time is dropped. 0 keeps every one. A watcher is told again after longer and longer gaps.",
         "unit": "seconds"
       },
       "logger.floodLimit": {
@@ -534,27 +541,10 @@
         "label": "Effort",
         "sub": "They run in auto mode"
       },
-      "monitors.logs.envs": {
-        "label": "Environments",
-        "sub": "The envs the Logs form offers, always including local"
-      },
       "monitors.logs.kubeconfig": {
         "label": "Kubeconfig",
-        "sub": "The file log watchers read clusters from, along with every file in $KUBECONFIG",
+        "sub": "The file kubectl reads your clusters from. Left empty, it uses $KUBECONFIG, then ~/.kube/config",
         "empty": "~/.kube/config"
-      },
-      "monitors.logs.level": {
-        "label": "Level",
-        "sub": "What a new log watcher reports",
-        "choices": {
-          "warn": "warn and up",
-          "error": "errors only",
-          "info": "info and up"
-        }
-      },
-      "monitors.logs.for": {
-        "label": "For",
-        "sub": "How long a new log watcher runs"
       },
       "jira.board": {
         "label": "Board id"
@@ -681,6 +671,16 @@
         "label": "Notes expire after",
         "sub": "Notes agents leave for you in Approvals",
         "unit": "minutes"
+      },
+      "logs.contexts": {
+        "label": "kubectl contexts",
+        "sub": "The clusters Dominus may read logs from, by context name. It never changes anything in them.",
+        "empty": "Every context in your kubeconfig"
+      },
+      "logs.maxWatchers": {
+        "label": "Watchers at once",
+        "sub": "The most log watchers that may run at the same time, 1 to 50",
+        "unit": "watchers"
       }
     },
     "apps": {
@@ -933,12 +933,6 @@
         "failed": "Couldn't run {job}: {err}",
         "watching": "Started a pipeline monitor on {target}; it shows here once it's watching",
         "watchFailed": "Couldn't start a monitor on {target}: {err}"
-      }
-    },
-    "logs": {
-      "notes": {
-        "started": "Started a log watcher on {env}; it shows here once it's watching",
-        "startFailed": "Couldn't start a log watcher on {env}: {err}"
       }
     },
     "merged": {

@@ -10,7 +10,8 @@ import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { type AgentRole, ROLE_ENV } from './roles.ts'
-import { agentSettings, writerSettings } from './shared-settings.ts'
+import { type LogsRole, agentSettings, logsBuiltIns, logsSettings, writerSettings } from './shared-settings.ts'
+import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
 type SpecBase = {
   cwd: string
@@ -41,7 +42,9 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
-export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
+type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: 'logs'; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
+type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
+export type LaunchSpec = AgentSpec | LogsSpec
 
 const DRAFT_SKILL = 'ticket-write'
 
@@ -101,7 +104,7 @@ export const MONITORS: MonitorSkill[] = [
 ]
 export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
 
-const socketsOf = (spec: LaunchSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
+const socketsOf = (spec: AgentSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
 
 export const APPEND_SYSTEM = '--append-system-prompt'
 
@@ -109,7 +112,7 @@ const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (
 
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions('flags')}`] : [])
 
-function standingRules(spec: LaunchSpec): (string | false | undefined)[] {
+function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   if (spec.kind === 'monitor') return [...flagRules(), instructions('general')]
   if (spec.kind === 'draft') return [DRAFT_WRITER, instructions('general')]
   const role = roleOf(spec)
@@ -125,14 +128,17 @@ function standingRules(spec: LaunchSpec): (string | false | undefined)[] {
   ]
 }
 
-function options(spec: LaunchSpec): string[] {
-  const opts: string[] = []
+function chosen(spec: Pick<SpecBase, 'model' | 'mode' | 'effort'>): string[] {
   const flags = [
     ['--model', spec.model],
     ['--permission-mode', spec.mode],
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
-  for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
+  return flags.flatMap(([flag, value]) => (value && value !== 'default' ? [flag, value] : []))
+}
+
+function options(spec: AgentSpec): string[] {
+  const opts = chosen(spec)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
   opts.push('--settings', spec.kind === 'draft' ? writerSettings(env) : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
@@ -140,6 +146,7 @@ function options(spec: LaunchSpec): string[] {
 }
 
 export function agentRole(spec: LaunchSpec): AgentRole | null {
+  if (spec.kind === 'logs') return null
   if (spec.kind === 'monitor') return 'monitor'
   if (spec.kind === 'draft') return 'writer'
   const role = roleOf(spec)
@@ -148,21 +155,21 @@ export function agentRole(spec: LaunchSpec): AgentRole | null {
   return spec.kind === 'task' && spec.agent === 'todo-handoff' ? 'todo' : 'new'
 }
 
-function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
+function ticketEnv(spec: AgentSpec): Record<string, string> | undefined {
   if (spec.kind !== 'ticket' && spec.kind !== 'task') return undefined
   const role = roleOf(spec)
   return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key, ...spec.env } : undefined
 }
 
-function launchEnv(spec: LaunchSpec): Record<string, string> | undefined {
+function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
   const role = agentRole(spec)
   const ticket = ticketEnv(spec)
   return role ? { [ROLE_ENV]: role, ...ticket } : ticket
 }
 
-const sandboxed = (spec: LaunchSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))
+const sandboxed = (spec: AgentSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))
 
-function job(spec: LaunchSpec): { prompt: string; name: string } {
+function job(spec: AgentSpec): { prompt: string; name: string } {
   const mon = spec.kind === 'monitor' ? monitor(spec.skill) : undefined
   if (spec.kind === 'monitor' && mon) {
     const target = spec.target.trim()
@@ -191,7 +198,14 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   return { prompt, name }
 }
 
+function logsPlan(spec: LogsSpec): LaunchPlan {
+  const rules = spec.role === 'chat' ? [LOGS_CHAT, instructions('logs')] : [LOGS_WATCHER]
+  const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rules.filter(Boolean).join('\n\n'), '--settings', logsSettings(spec.role, spec)]
+  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
+}
+
 export function launch(spec: LaunchSpec): LaunchPlan {
+  if (spec.kind === 'logs') return logsPlan(spec)
   const opts = options(spec)
   if (spec.kind === 'task' && spec.resume) return promptless(spec, ['--resume', spec.resume, ...opts], spec.name || spec.resume)
   if (spec.kind === 'task' && spec.blank) return promptless(spec, opts, spec.name || 'new-session')

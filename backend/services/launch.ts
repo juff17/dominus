@@ -17,7 +17,7 @@ export type BgStart = {
 
 export type BgWhat = { id: string; kind: 'monitor' | 'agent'; title?: string; isAuto?: boolean; again: Again; fields?: Fields }
 
-export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string; refused?: string }
+export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string; refused?: string; isHeld?: boolean }
 
 const MESSAGES = {
   monitor: { started: 'monitor started', failed: 'monitor not started' },
@@ -38,7 +38,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   }
   const held = w.holds ?? heldStarts
   const key = `${what.id}\n${plan.name}`
-  const untrusted = (said: string): BgStarted => ({ err: said, ran: false, out: '', name: plan.name, jobId: '', refused: said })
+  const untrusted = (said: string): BgStarted => ({ err: said, ran: false, out: '', name: plan.name, jobId: '', refused: said, isHeld: true })
   const waiting = what.isAuto ? held.waiting(key) : null
   if (waiting) return untrusted(waiting)
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)

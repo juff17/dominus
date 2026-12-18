@@ -29,7 +29,7 @@ const RESPAWN_TIMEOUT_MS = 60_000
 
 const log = logger('watch')
 
-export type AgentdState = { at: number; agents: Agent[]; tabServer?: string }
+export type AgentdState = { at: number; agents: Agent[]; tabServer?: string; isListed?: boolean }
 
 const MAX_BUFFER = 8 * 1024 * 1024
 const TMUX_MS = 3000
@@ -290,10 +290,10 @@ export function createAgentd({
   }
 
   function hand(agents: Agent[]) {
-    const body = JSON.stringify([tabServer, agents])
+    const body = JSON.stringify([tabServer, jobsKnown || now() - startedAt >= JOBS_WAIT_MS, agents])
     if (body === last) return
     last = body
-    onState?.({ at: now(), agents, tabServer })
+    onState?.({ at: now(), agents, tabServer, isListed: jobsKnown || now() - startedAt >= JOBS_WAIT_MS })
   }
 
   async function markTabs(agents: Agent[], marked = marks) {

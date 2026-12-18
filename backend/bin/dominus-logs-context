@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh" || exit 0
+
+find_node 2>/dev/null || exit 0
+exec "$NODE" "$DOMINUS_BACKEND/bin/lib/logs-context.ts" "$@"

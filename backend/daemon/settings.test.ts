@@ -7,7 +7,7 @@ test('the change log keeps switch, choice and number values and leaves out lists
     'sandbox.localSockets': false,
     'general.codeColors': 'nord',
     'monitors.githubPoll': 90,
-    'monitors.logs.envs': ['local', 'qa'],
+    'logs.contexts': ['prod-eu', 'qa'],
     automations: [],
     'general.folder': '~/code',
     'nope.unknown': true,

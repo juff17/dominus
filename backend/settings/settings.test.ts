@@ -168,7 +168,7 @@ test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its o
   const expected: Record<string, string[]> = {
     prs: ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.pr.mode'],
     pipelines: ['monitors.pipelines.model', 'monitors.pipelines.effort'],
-    logs: ['newAgent.logs.model', 'newAgent.logs.effort', 'newAgent.logs.mode'],
+    logs: ['newAgent.logs.model', 'newAgent.logs.effort'],
   }
   for (const [id, list] of Object.entries(expected)) {
     const keys = SECTIONS.find(s => s.id === id)!.rows.filter(isSetting).map(r => r.key)
@@ -195,14 +195,13 @@ test('a list: words comma apart, each once and matching its row; too many or a b
   assert.equal(valid(refs, ['v1', 'v1']), false, 'each once')
 })
 
-test('Environments always has local: typed without it, it goes first; a saved list without it isn’t taken', () => {
-  const envs = row('monitors.logs.envs')
-  assert.deepEqual(parseList(envs, 'qa, eu'), ['local', 'qa', 'eu'])
-  assert.deepEqual(parseList(envs, 'eu, local'), ['eu', 'local'], 'where you put it')
-  assert.deepEqual(parseList(envs, ''), ['local'])
-  assert.equal(parseList(envs, 'qa-*'), null, 'a name, not a pattern')
-  assert.equal(valid(envs, ['qa']), false)
-  assert.equal(valid(envs, ['local']), true)
+test('Contexts: kubectl’s names, dots, colons and slashes included, and nothing that reads as an option', () => {
+  const contexts = row('logs.contexts')
+  assert.deepEqual(parseList(contexts, 'prod-eu, arn:aws:eks:eu-west-1:1:cluster/prod'), ['prod-eu', 'arn:aws:eks:eu-west-1:1:cluster/prod'])
+  assert.equal(parseList(contexts, '--kubeconfig=x'), null)
+  assert.equal(valid(row('logs.maxWatchers'), 50), true)
+  assert.equal(valid(row('logs.maxWatchers'), 51), false)
+  assert.equal(valid(row('logs.maxWatchers'), 0), false)
 })
 
 test('a folder setting takes ~ itself, and a program setting does not', () => {

@@ -102,7 +102,6 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
       fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url)]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
       run: async (pipe, gate) => (calls.push(['gate', pipe.id, gate.id]), { ok: true }),
     },
-    sources: folder => (calls.push(['sources', folder]), { elastic: 'elastic' }),
     cacheFile: join(dir, 'cache.json'),
     attachedFile: join(dir, 'attached.json'),
     reviewAgentsFile: join(dir, 'review-agents.json'),
@@ -312,51 +311,13 @@ test('a pipeline’s babysit starts in the background in its clone, with Setting
   }
 })
 
-test('a log-watcher starts in its folder with what to watch for last', async () => {
+test('a pipeline-watch asked for again while it starts starts no second one', async () => {
   const { dir, done } = fresh()
   try {
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
-    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '500s on /v2/export', model: 'haiku', effort: 'low' }
-    assert.equal((await m.startLogs(spec)).isOk, true)
-    assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
-      'spawn',
-      '/bin/claude',
-      ['--bg', '--name', 'logs qa', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', ...SYSTEM, '--settings', SHARED, `/dominus:log-watcher watch\nEnvironment: qa\nSource: kubernetes\nFolder: ${dir}\nLevel: warn\nFor: 2h\n\nWatch for:\n500s on /v2/export`],
-      dir,
-    ])
-    assert.deepEqual(m.sources(dir), { elastic: 'elastic' })
-  } finally {
-    done()
-  }
-})
-
-test('a kubernetes log-watcher is told the kubeconfig Settings name', async () => {
-  const { dir, done } = fresh()
-  try {
-    const { w, calls } = world(dir)
-    const v = w.settings()
-    w.settings = () => ({ ...v, 'monitors.logs.kubeconfig': '/k/config' }) as typeof v
-    const m = monitors(w, () => [], () => [])
-    await m.startLogs({ env: 'qa', source: 'kubernetes', folder: dir, level: 'warn', for: '2h', watchFor: 'x', model: 'haiku', effort: 'low' })
-    const argv = (calls.filter(c => c[0] === 'spawn').at(-1)?.[2] ?? []) as string[]
-    const prompt = argv.at(-1) ?? ''
-    assert.match(prompt, /\nFor: 2h\nKubeconfig: \/k\/config\n/)
-  } finally {
-    done()
-  }
-})
-
-test('a pipeline watch or log-watcher asked for again while it starts starts no second one', async () => {
-  const { dir, done } = fresh()
-  try {
-    const { w, calls } = world(dir)
-    const m = monitors(w, () => [], () => [])
-    await Promise.all([m.watchPipe(PIPE.url), m.watchPipe(PIPE.url)])
+    const [, again] = await Promise.all([m.watchPipe(PIPE.url), m.watchPipe(PIPE.url)])
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
-    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '', model: 'haiku', effort: 'low' }
-    const [, again] = await Promise.all([m.startLogs(spec), m.startLogs(spec)])
-    assert.equal(calls.filter(c => c[0] === 'spawn').length, 2)
     assert.deepEqual([again.tone, again.message], ['info', 'Starting a monitor…'])
   } finally {
     done()

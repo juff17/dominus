@@ -19,7 +19,7 @@ const WATCH = ['pipeline', 'comments', 'rebase', 'ping']
 const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const
 const PROJECT = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?(\/[\w.-]+){2,}$/i
 const REF = /^(default branch|[\w./*+-]+)$/
-const ENV = /^[\w.-]+$/
+const CONTEXT = /^[^\s,-][^\s,]{0,200}$/
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FIELD_DEFAULT = /^(customfield_\d{1,12}|[a-zA-Z]{1,60})=[\w-]{1,64}(\/[\w-]{1,64})?$/
@@ -186,15 +186,15 @@ const DEFINED = [
     choice('monitors.pipelines.effort', EFFORT, 'low'),
   ]),
   define('logs', 'monitors', [
-    head('logs'),
-    list('monitors.logs.envs', ['local', 'qa', 'stage', 'eu', 'ca', 'us'], { item: ENV, keep: ['local'] }),
+    head('reading'),
     file('monitors.logs.kubeconfig'),
-    choice('monitors.logs.level', ['warn', 'error', 'info'], 'warn'),
-    choice('monitors.logs.for', ['30m', '1h', '2h', '4h', '8h', '24h'], '2h'),
-    head('agent'),
+    list('logs.contexts', [], { item: CONTEXT, max: 40 }),
+    head('chat'),
+    prompt('logs'),
+    head('watchers'),
+    number('logs.maxWatchers', 10, { min: 1, max: 50 }),
     choice('newAgent.logs.model', MODEL, 'haiku'),
     choice('newAgent.logs.effort', EFFORT, 'low'),
-    choice('newAgent.logs.mode', MODE, 'auto'),
     head('watcher'),
     number('logger.dedup', 120, { min: 0, max: 3600, step: 30 }),
     number('logger.floodLimit', 25, { min: 5, max: 200, step: 5 }),

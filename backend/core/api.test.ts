@@ -146,7 +146,7 @@ test('events: up, each event whole even split across writes, then down when it d
   let f = fake(sock)
   await f.ready
   const seen: ApiEvent[] = []
-  const stop = events(e => seen.push(e), sock, answers(sock))
+  const stop = events(e => seen.push(e), sock, { ensure: answers(sock) })
   try {
     assert.ok(await until(() => f.streams.length === 1))
     assert.deepEqual(seen, [{ type: 'connection', data: { isUp: true } }])

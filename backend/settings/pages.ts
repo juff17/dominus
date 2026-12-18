@@ -1,6 +1,7 @@
 export const PAGES = [
   { id: 'board', label: 'Board', group: 'AGENTS' },
   { id: 'session', label: 'Sessions', group: 'AGENTS' },
+  { id: 'logs', label: 'Logs', group: 'WATCH' },
   { id: 'monitors', label: 'Monitors', group: 'WATCH' },
   { id: 'approvals', label: 'Approvals', group: 'WATCH' },
   { id: 'tickets', label: 'Tickets', group: 'WORK' },

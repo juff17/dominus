@@ -154,17 +154,20 @@ async function startApi(socketPath: string, waitMs: number, dominusd: string): P
 export type ApiEvent = { type: string; data: unknown }
 const SILENT_MS = 60_000
 
-export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'), ensure: (socketPath: string) => Promise<boolean> = ensureApi): () => void {
+export type EventsFrom = { path?: string; headers?: () => Record<string, string>; ensure?: (socketPath: string) => Promise<boolean> }
+export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'), { path = '/v1/events', headers = authHeader, ensure = ensureApi }: EventsFrom = {}): () => void {
   let stopped = false
   let current: ReturnType<typeof request> | null = null
   void (async () => {
     let wait = 500
     while (!stopped) {
       let err = ''
+      let status = 0
       if (await ensure(socketPath)) {
         if (stopped) return
         err = await new Promise<string>(done => {
-          const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
+          const req = request({ socketPath, path, method: 'GET', headers: { ...headers(), accept: 'text/event-stream' } }, res => {
+            status = res.statusCode ?? 0
             if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').startsWith('text/event-stream')) {
               let text = ''
               res.setEncoding('utf8')
@@ -218,7 +221,7 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
       } else err = "it didn't start"
       if (stopped) return
       log.warn('events dropped', { path: socketPath, err, ms: wait })
-      onEvent({ type: 'connection', data: { isUp: false, err } })
+      onEvent({ type: 'connection', data: { isUp: false, err, status } })
       await sleep(wait)
       wait = Math.min(wait * 2, 10_000)
     }
