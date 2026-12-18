@@ -36,3 +36,7 @@ const TAG_COLOR: Record<string, string> = {
 }
 
 export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? 'var(--subtext0)'
+
+const TAG_LABEL: Record<string, string> = { stage: 'check' }
+
+export const tagLabel = (tag: string): string => TAG_LABEL[tag] ?? tag

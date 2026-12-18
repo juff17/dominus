@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { eventCount, eventRows, eventText } from './event-history.ts'
+import { eventCount, eventRows, eventText, tagLabel } from './event-history.ts'
 
 const ev = (at: number, line: string) => ({ at, line, tag: line.match(/^\[([a-z-]+)\]/)?.[1] ?? '' })
 
@@ -28,4 +28,9 @@ test('a single run has no divider, and a row with no history falls back to its l
     ['@jlee: rename this'],
   )
   assert.deepEqual(eventRows([], null), [])
+})
+
+test('a stage event reads as a check, other tags show as they are', () => {
+  assert.equal(tagLabel('stage'), 'check')
+  assert.equal(tagLabel('push'), 'push')
 })
