@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
-import { type EventRow, eventCount, eventRows, tagColor } from './event-history.ts'
+import { eventRows } from './event-history.ts'
+import { Events } from './events.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
@@ -25,42 +26,6 @@ const TABS = [
   ['prs', 'PRs'],
   ['pipelines', 'Pipelines'],
 ] as const
-
-function Events({ rows }: { rows: EventRow[] }) {
-  const n = eventCount(rows)
-  return (
-    <section aria-label="Events" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h3 style={{ fontSize: 13 }}>
-        Events{n > 0 && <span class="sub" style={{ fontWeight: 400 }}> · {n}</span>}
-      </h3>
-      {n === 0 ? (
-        <span class="sub">Nothing yet.</span>
-      ) : (
-        <ul style={{ display: 'flex', flexDirection: 'column', listStyle: 'none', margin: 0, padding: 0 }}>
-          {rows.map(r =>
-            r.kind === 'run' ? (
-              <li key={r.key} class="sub" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 4px', fontSize: 11.5 }}>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
-                <span>
-                  Run {r.run} · {r.reason} {ago(r.at)} ago
-                </span>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
-              </li>
-            ) : (
-              <li key={r.key} style={{ display: 'grid', gridTemplateColumns: '56px 84px minmax(0,1fr)', gap: 10, alignItems: 'baseline', padding: '3px 0', fontSize: 12.5 }}>
-                <span class="sub">{ago(r.at)}</span>
-                <span class="mono ellipsis" style={{ fontSize: 11, fontWeight: 600, color: tagColor(r.tag) }}>
-                  {r.tag}
-                </span>
-                <span style={{ overflowWrap: 'anywhere' }}>{r.text}</span>
-              </li>
-            ),
-          )}
-        </ul>
-      )}
-    </section>
-  )
-}
 
 export function Monitors() {
   const { route } = useNav()
