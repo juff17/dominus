@@ -2,7 +2,7 @@ import { Role } from '../../agents/launch.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { t } from '../../core/text.ts'
 import { type Settings, row } from '../../settings/catalog.ts'
-import type { Failure } from './tracker.ts'
+import type { Failure, Ticket } from './tracker.ts'
 
 const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff')
 
@@ -12,6 +12,15 @@ export function roleSettings(v: Settings, role: Role): { model: string; mode: st
   const rows = rowsOf(role)
   const starter = role === Role.Review ? 'ticket-review' : role === Role.Test ? 'ticket-test' : 'ticket-work'
   return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[`${rows}.skill`], sandbox: sandboxed(starter, v) }
+}
+
+const NAME_MAX = 80
+
+export function agentName(ticket: Pick<Ticket, 'key' | 'title'>): string {
+  const title = ticket.title.replace(/\s+/g, ' ').trim()
+  const room = NAME_MAX - ticket.key.length - 2
+  const fit = title.length > room ? `${title.slice(0, room - 1).trimEnd()}…` : title
+  return `${ticket.key}: ${fit}`
 }
 
 export function moveRefused(key: string, column: string, f: Failure): string {
