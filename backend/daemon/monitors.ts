@@ -13,6 +13,10 @@ import { CLAUDE_DIR, RUN, claudeBin } from '../core/paths.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
+import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../services/monitors/handoff.ts'
+import { handoffPart } from '../core/prompts/monitor.ts'
+import { typedPart } from '../settings/prompts.ts'
+import { readTurns } from './transcript.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { readProposals } from '../agents/proposals.ts'
@@ -52,14 +56,18 @@ const POLL_TICK_MS = 5000
 
 export function openMonitors(ctx: Context): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
-  const authorLineOf = (url: string): string => {
+  const log = logger('monitors')
+  const authorLinesOf = (url: string): string => {
     const a = authorOf(url, ctx.agents(), ctx.listedPrsOf)
-    return a ? authorLine(a, findTranscript(projects, { sessionId: a.id, cwd: a.cwd })) : ''
+    const handoffs = readHandoffs(url, handoffsFile(), log)
+    if (!a) return handoffPart(handoffs, [])
+    const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd })
+    const said = transcript ? readTurns(transcript, a.cwd).flatMap(turn => (turn.role === 'user' ? [typedPart(turn.text)] : [])) : []
+    return [authorLine(a, transcript), handoffPart(handoffs, said)].filter(Boolean).join('\n')
   }
-  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLineOf)
+  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLinesOf)
   m.findClones()
   ctx.prsFrom(() => m.data.hosts)
-  const log = logger('monitors')
   setInterval(() => {
     try {
       m.poll()
@@ -67,6 +75,12 @@ export function openMonitors(ctx: Context): Monitors {
       warnOnce(log, 'prs poll failed', err)
     }
   }, POLL_TICK_MS).unref()
+  sharedEngine().onSettled(p => {
+    const settled = settledHandoff(p)
+    if (!settled) return
+    recordHandoff(settled.url, settled.handoff, Date.now(), handoffsFile(), log)
+    log.info('handoff saved', { id: p.id, kind: p.kind, chars: settled.handoff.text.length })
+  })
   sharedEngine().onSettled((p, status) => {
     const forge = p.pr?.forge === 'github' ? 'gh' : p.pr?.forge === 'gitlab' ? 'gl' : null
     if (p.kind !== 'open' || status !== 'done' || !forge) return

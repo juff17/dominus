@@ -35,6 +35,7 @@ export type Proposal = {
   pr?: ProposalPr
   thread?: ProposalThread
   body?: string
+  handoff?: string
   comment?: { path: string; line: number; side?: string; sha?: string }
   context?: string
   images?: string[]
@@ -120,7 +121,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
   return out
 }
 
-const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto', 'rebase'] as const
+const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_session', 'pane', 'tmux', 'body', 'handoff', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto', 'rebase'] as const
 const RECORD_LISTS = ['commits', 'removes', 'checks'] as const
 const RECORDS = ['pr', 'thread', 'job', 'comment', 'result', 'commit'] as const
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

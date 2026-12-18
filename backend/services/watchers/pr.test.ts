@@ -10,6 +10,7 @@ import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixtur
 import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
 import type { Job } from './forge.ts'
 import type { HostResult, Pr } from '../monitors/forge.ts'
+import { recordHandoff } from '../monitors/handoff.ts'
 import { type PrDeps, type PrForge, type PrState, type Snap, LOG, PrGitHub, PrGitLab, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
 import { ShapeError } from './reply.ts'
 import { emitter } from './shared.ts'
@@ -292,6 +293,20 @@ const SETTINGS_LINE = `[settings] comment rules, first match wins: 1. anyone: ad
 const saved = (...a: Parameters<typeof rulesWith>): string => JSON.stringify({ automations: rulesWith(...a) })
 
 describe('the watch loop', () => {
+  test('a later push by another session brings its handoff once; earlier ones and its own do not', async () => {
+    const put = (at: number, session: string, text: string) => recordHandoff(URL, { at, session, isOpening: at === 1, text }, at)
+    put(1, 'writer', 'Told in the prompt.')
+    const push = (i: number) => {
+      if (i !== 2) return
+      put(2, 'writer', 'Dropped the cache:\nit went stale.')
+      put(3, 's1', 'My own push.')
+    }
+    const [, lines] = await watch(stand([snap(), snap({ sha: B }), snap({ sha: B }), snap({ state: 'merged', sha: B })], push), '--session', 's1')
+    assert.deepEqual(lines.filter(l => l.startsWith('[handoff]')), ['[handoff] Dropped the cache: it went stale.'])
+    const [, again] = await watch(stand([snap({ state: 'merged', sha: B })]), '--session', 's1')
+    assert.deepEqual(again.filter(l => l.startsWith('[handoff]')), [])
+  })
+
   test('a whole watch', async () => {
     const [code, lines] = await watch(stand([snap({ checks: [chk(3, 'test', 'unit', 'failed')], comments: [comment('rc:1')] }), snap({ state: 'merged' })]), '--session', 's1', '--interval', '15')
     assert.equal(code, 0)

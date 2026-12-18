@@ -3821,6 +3821,10 @@ components:
           maxItems: 50
           description: 'With reason review: the comments these commits address. Their authors are read from the PR, and the strictest of their rules counts. Left out, it goes by every comment rule, and asks when one of them fixes nothing'
           items: { type: string, pattern: '^(rc|ic|rv|note):[0-9]+$' }
+        handoff:
+          type: string
+          maxLength: 1200
+          description: "What differs from the session's earlier handoff, and why. Once pushed, the PR's monitor is told it. Never posted"
 
     OpenProposal:
       type: object
@@ -3835,6 +3839,10 @@ components:
         worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
         title: { type: string, minLength: 1, maxLength: 255, description: The PR title, one line }
         body: { type: string, minLength: 1, description: 'The PR description, in Markdown. You may edit it before approving' }
+        handoff:
+          type: string
+          maxLength: 4000
+          description: What the agent that watches the PR should know about the work. Once the PR is open, its monitor starts with it. Never posted. The MCP tool requires it
         remote: { type: string, default: origin, description: The remote to push to and open it on }
         forge: { type: string, enum: [github, gitlab], description: Only when the remote's host name doesn't say which it is }
         checks:

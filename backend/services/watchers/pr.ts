@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { ApiError, AuthError, CLI, ForgeKind, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
 import { Level, errorMessage, logger } from '../../core/log.ts'
 import { OptKind, type Spec, fail, parse } from './args.ts'
-import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, supersede } from './babysit.ts'
+import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
 import { sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, JobState, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
 import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from './reply.ts'
@@ -12,6 +12,7 @@ import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
 import type { Git } from '../merge-cleanup.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
+import { supersedeOlder, tellHandoffs } from './pr-pushes.ts'
 import { takeLock } from './pr-lock.ts'
 
 export { isWatcher, takeLock } from './pr-lock.ts'
@@ -558,6 +559,10 @@ class Watch {
     return shared
   }
 
+  tellHandoffs(url: string): void {
+    if (this.path && tellHandoffs(url, this.state, this.args.session ?? '', this.emit, this.log)) savePrState(this.path, this.state)
+  }
+
   tellSettings(): void {
     const now = babysitSettings(this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab)
     if (this.args.once || now === this.said) return
@@ -570,6 +575,7 @@ class Watch {
     const mark = shared && 'mark' in shared ? shared.mark : null
     if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
       this.tellSettings()
+      this.tellHandoffs(this.args.url)
       if (this.log.enabled(Level.Debug)) this.log.debug('poll skipped', { mark })
       return null
     }
@@ -582,7 +588,8 @@ class Watch {
       const was = this.state.sha ?? null
       report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.deps.note)
       if (this.path) savePrState(this.path, this.state)
-      if (snap.state === 'open' && filled(was) && was !== snap.sha) this.supersede(textIn(snap.sha, 'the head sha'))
+      this.tellHandoffs(this.args.url)
+      if (snap.state === 'open' && filled(was) && was !== snap.sha) supersedeOlder(prKey(this.forge, this.n), textIn(snap.sha, 'the head sha'), this.emit, this.log)
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()
@@ -599,20 +606,6 @@ class Watch {
       pollFailed(this.emit, this.log, this.failures, this.errorAfter, err)
     }
     return null
-  }
-
-  supersede(head: string): void {
-    let gone: string[] = []
-    try {
-      gone = supersede(prKey(this.forge, this.n), head)
-    } catch (err) {
-      if (!isSystemError(err)) throw err
-      this.log.warn('proposals not superseded', errFields(err))
-      return
-    }
-    if (!gone.length) return
-    this.emit('superseded', `withdrew ${gone.length} waiting approval(s) for an older head's pipeline: ${gone.join(', ')}`)
-    this.log.info('proposals superseded', { head, gone: gone.length })
   }
 
   end(snap: Snap): number {

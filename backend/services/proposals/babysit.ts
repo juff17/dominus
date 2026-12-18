@@ -312,6 +312,17 @@ export function checksOf(v: unknown): CheckIn[] {
   return v as CheckIn[]
 }
 
+export const OPEN_HANDOFF_MOST = 4000
+const PUSH_HANDOFF_MOST = 1200
+
+export function handoffOf(v: unknown, most: number): { handoff?: string } {
+  if (v === undefined || v === null) return {}
+  if (typeof v !== 'string') throw invalid('handoff must be text', 'handoff')
+  const handoff = v.trim()
+  if (handoff.length > most) throw invalid(`handoff is ${handoff.length} characters, ${most} at most: shorten it`, 'handoff')
+  return handoff ? { handoff } : {}
+}
+
 function reasonOf(v: unknown): PushReason {
   if (v === undefined || v === null || v === '') return PushReason.Work
   if (typeof v !== 'string' || !(PUSH_REASONS as readonly string[]).includes(v)) throw invalid(`reason is one of ${PUSH_REASONS.join(', ')}`, 'reason')
@@ -340,6 +351,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const checksIn = checksOf(req.checks)
   const notesIn = commitNotesOf(req.commitNotes)
   const reason = reasonOf(req.reason)
+  const handoff = handoffOf(req.handoff, PUSH_HANDOFF_MOST)
   const authors = reason === PushReason.Review ? await authorsOf(cx, url, req.comments) : []
   const saved = savedNotes(cx.env, url, who.session)
   pushWorktree(req, saved)
@@ -372,7 +384,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === RebaseKind.Conflict })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {

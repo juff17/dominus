@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs'
 import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
-import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
+import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
@@ -76,6 +76,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const title = textOf(req, 'title')
   const body = textOf(req, 'body')
   const checks = checksOf(req.checks).map(c => ({ name: c.name, ok: c.isOk === true }))
+  const handoff = handoffOf(req.handoff, OPEN_HANDOFF_MOST)
   const wt = req.worktree
   if (typeof wt !== 'string' || !isAbsolute(wt)) throw invalid('worktree must be the absolute path of the git worktree to push from', 'worktree')
   if (!isDir(wt) || !existsSync(join(wt, '.git'))) throw new ProposeError(422, 'not-a-worktree', `${wt} isn't a git worktree's folder (it has no .git)`, 'worktree')
@@ -125,6 +126,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
     pr_title: title,
     pushes_to: await pushesTo(cx, wt, remote),
     body,
+    ...handoff,
     command: pushCommand(plan),
     where: `${prOf(f, branch).repo} ${branch} → ${base}`,
   }

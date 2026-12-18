@@ -175,6 +175,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/agents/client.ts`: stop requests are written whole, named `<session>.<task>`, in step with `plugins/dominus/lib/py/agent_hub/stops.py`.
 - `backend/mcp/logs.ts`: markers are escaped the way Python's re.escape does.
 - `backend/services/owner.ts`: pane ids are matched only on the tab server.
+- `backend/core/prompts/monitor.ts`: every line of a handoff in a monitor's prompt starts with `> `, because a ticket session is known by lines like `Ticket:` in its first message, and everything under `Brief:` counts as the user's. Its `[handoff]` events are split into short lines, because Claude Code cuts a Monitor line at 500 characters.
 - `backend/services/monitors/attach.ts`: the "Attach options:" line and prompt labels are parsed by the pr-babysit skill.
 - `backend/settings/prompts.ts`: `typedPart` still strips the `From the hub:` header that tasks and hand-offs started with before their rules moved to the system prompt, so older sessions keep their titles. A prompt file exists only while its text differs from `defaultOf`: saving the default or resetting removes it. `drop_blank_prompts` removes only the five agent files older installs copied, never `general.md`, because an emptied general prompt means send nothing.
 - `backend/services/navigate.ts`, `ghostty/layout.conf`: windows are found by a title holding `layout-<n>` as its own word.
