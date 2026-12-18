@@ -62,7 +62,7 @@ export function groupLines(lines: readonly LogLine[]): LineGroup[] {
 }
 
 const MOST_SPLIT = 10
-type Job = { n: number; cmd: string[]; read: (line: string) => { from: Origin; stamp: string; text: string } | null }
+type Job = { n: number; stopsPast: boolean; cmd: string[]; read: (line: string) => { from: Origin; stamp: string; text: string } | null }
 type Plan = { jobs: Job[]; n: number; of: number; heads: string[][] }
 
 const since = (from: number | null): { since?: string } => (from ? { since: new Date(from).toISOString() } : {})
@@ -75,6 +75,7 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'to
     return {
       jobs: here.map(c => ({
         n: 1,
+        stopsPast: true,
         cmd: dockerLogs(c.id, since(ask.from)),
         read: line => {
           const s = splitStamp(line)
@@ -102,13 +103,13 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'to
   const o: LogsAsk = { ...since(ask.from), previous: ask.previous }
   const isSplit = ask.to !== null && chosen.length <= MOST_SPLIT
   const isWhole = !podName && f && !isSplit && count(units) === count(chosen)
-  const jobs = isWhole ? [{ n: count(chosen), cmd: kubeLogsAll(w, context, namespace, f.selector, o) }] : chosen.map(u => ({ n: container ? 1 : u.containers, cmd: kubeLogsPod(w, context, namespace, u.pod, container ?? null, o) }))
+  const jobs = isWhole ? [{ n: count(chosen), stopsPast: false, cmd: kubeLogsAll(w, context, namespace, f.selector, o) }] : chosen.map(u => ({ n: container ? 1 : u.containers, stopsPast: container !== undefined, cmd: kubeLogsPod(w, context, namespace, u.pod, container ?? null, o) }))
   const oldest = [...chosen].sort((a, b) => b.ageS - a.ageS).slice(0, 2)
   return { jobs: jobs.map(j => ({ ...j, read })), n: count(chosen), of: count(units), heads: oldest.map(u => kubeLogsPod(w, context, namespace, u.pod, container ?? null, {})) }
 }
 
 const SLACK_MS = 2000
-type Budget = { bytes: number; until: number; isOut: boolean }
+type Budget = { bytes: number; until: number; isOut: boolean; procs: Set<{ kill: () => void }> }
 type Outcome = { errors: string[]; isDone: boolean }
 
 async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null, onLine: (from: Origin, stamp: string, text: string) => void): Promise<Outcome> {
@@ -118,7 +119,7 @@ async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null,
   let isPast = false
   const stop = () => {
     budget.isOut = true
-    proc.proc.kill('SIGTERM')
+    for (const p of budget.procs) p.kill()
   }
   const proc = w.start(
     job.cmd,
@@ -127,7 +128,7 @@ async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null,
       const r = job.read(line)
       if (r && to !== null && (readStamp(r.stamp)?.ms ?? 0) > to + SLACK_MS) {
         past.add(r.from.key)
-        if (past.size < job.n) return
+        if (!job.stopsPast || past.size < job.n) return
         isPast = true
         proc.proc.kill('SIGTERM')
         return
@@ -142,9 +143,13 @@ async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null,
     },
     'newline',
   )
+  const mine = { kill: () => void proc.proc.kill('SIGTERM') }
+  budget.procs.add(mine)
+  if (budget.isOut) mine.kill()
   const timer = setTimeout(stop, Math.max(1, budget.until - performance.now()))
   const code = await finished(proc)
   clearTimeout(timer)
+  budget.procs.delete(mine)
   if (!budget.isOut && !isPast && code && !errors.length) errors.push(lastLine(said).replace(/^error(?: from \w+)?(?: \(\w+\))?: /i, '') || `${job.cmd[0]} stopped early, exit ${code}`)
   return { errors, isDone: !budget.isOut }
 }
@@ -156,7 +161,7 @@ async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 
   const p = await plan(place, w, ask)
   const reader = new Lines()
   const raws: { order: bigint; line: LogLine }[] = []
-  const budget: Budget = { bytes: MOST_BYTES, until, isOut: false }
+  const budget: Budget = { bytes: MOST_BYTES, until, isOut: false, procs: new Set() }
   const errors: string[] = []
   let n = 0
   const queue = [...p.jobs]

@@ -326,3 +326,38 @@ test('search: lines after the range are not read to the end', async () => {
   const r = await hub.search(parsePlace(`${NS}/web`), ask('', { from: now - 70 * MIN, to: now - 50 * MIN }))
   assert.deepEqual([r.total, r.isCut, r.why], [20, false, null])
 })
+
+test('a burst bigger than what a stream keeps still reaches every listener', async () => {
+  const s = watch('local/photocraft/worker')
+  await s.stream.settled()
+  const at = Date.now()
+  const stamp = t => `${new Date(t).toISOString().slice(0, -1)}000000Z`
+  box.dockerLog('photocraft-worker-1', at, Array.from({ length: 6000 }, (_, i) => `burst ${i}`).join(`\n${stamp(at)} `))
+  await until('the last of it', () => s.has('burst 5999'), 15_000)
+  assert.equal(s.seen.lines.filter(l => l.text.startsWith('burst ')).length, 6000)
+  assert.ok(s.stream.lines.length <= 5500)
+})
+
+test('Docker: a first read that failed is tried again from a tail, not from the start of time', async () => {
+  box.docker(d => void (d.containers[1].noread = true))
+  const s = watch('local/photocraft/worker')
+  await until('the problem', () => s.stream.problem)
+  box.docker(d => void (d.containers[1].noread = false))
+  box.dockerLog('photocraft-worker-1', Date.now(), 'readable again')
+  await until('the line', () => s.has('readable again'))
+  const reads = box.calls().filter(c => c[1] === 'logs')
+  assert.ok(reads.every(c => c.includes('--tail') && c[c.indexOf('--tail') + 1] !== 'all'), JSON.stringify(reads.map(c => c.slice(2, 7))))
+})
+
+test('search: a time range over many pods with init containers reads every pod', async () => {
+  serve(...Array.from({ length: 12 }, (_, i) => ({ name: `web-7b9d4c5f6-${i.toString(36).padStart(5, '0')}`, init: ['setup'], made: Date.now() - (30 - i) * MIN })))
+  const now = Date.now()
+  for (let i = 0; i < 12; i++) {
+    const pod = `web-7b9d4c5f6-${i.toString(36).padStart(5, '0')}`
+    box.podLog(NS, pod, 'setup', now, 'set up')
+    box.podLog(NS, pod, 'web', now - 10 * MIN, `in range ${i}`)
+    box.podLog(NS, pod, 'web', now, `after ${i}`)
+  }
+  const r = await hub.search(parsePlace(`${NS}/web`), ask('in range', { from: now - 15 * MIN, to: now - 5 * MIN }))
+  assert.equal(r.total, 12)
+})

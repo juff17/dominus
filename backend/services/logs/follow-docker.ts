@@ -23,7 +23,7 @@ function changeOf(short: string, was: Inspected | undefined, now: Inspected): { 
   return isNewRun ? { text: `${short} started and stopped again, ${how}`, isBad: true } : null
 }
 
-export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal: AbortSignal, tailOf: (n: number) => number, onRestart: () => void): Promise<void> {
+export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal: AbortSignal, tailOf: (n: number) => number, onRestart: (keys?: readonly string[]) => void): Promise<void> {
   const live = new Map<string, Reading>()
   const heard = new Map<string, string>()
   let states = new Map<string, Inspected>()
@@ -32,6 +32,7 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
   let wait = w.timing.retry
 
   const openedRun = new Map<string, string>()
+  const seenFirst = new Set<string>()
   let lookedAt = 0
   let rest = w.timing.retry
   let openAt = 0
@@ -52,9 +53,9 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
   const open = (c: Container, all: readonly Container[], n: number, state: Inspected) => {
     const from = originOf(c, all)
     const last = heard.get(c.id)
-    if (last) onRestart()
+    if (last) onRestart([c.id])
     const missed = new Date(Math.min(lookedAt, Date.parse(state.startedAt) || lookedAt) - BACK_MS).toISOString()
-    const range = last ? { since: last } : isFirst ? { tail: tailOf(n) } : { since: missed }
+    const range = last ? { since: last } : isFirst || seenFirst.has(c.id) ? { tail: tailOf(n) } : { since: missed }
     const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), isDropped: false }
     entry.proc = w.start(
       dockerLogs(c.id, { follow: true, ...range }),
@@ -109,6 +110,13 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
       states = now
       for (const id of [...live.keys()]) {
         if (!here.some(c => c.id === id)) drop(id)
+      }
+      if (isFirst) for (const c of here) seenFirst.add(c.id)
+      for (const id of [...openedRun.keys()]) {
+        if (here.some(c => c.id === id)) continue
+        openedRun.delete(id)
+        heard.delete(id)
+        seenFirst.delete(id)
       }
       const follow = here.slice(0, MOST)
       for (const c of follow) {

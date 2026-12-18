@@ -34,8 +34,8 @@ export class Lines {
   private readonly heads = new Map<string, Heading>()
   private readonly cursors = new Map<string, Cursor>()
 
-  rewind(): void {
-    for (const c of this.cursors.values()) c.rewind()
+  rewind(keys?: readonly string[]): void {
+    for (const [key, c] of this.cursors) if (!keys || keys.some(k => key === k || key.startsWith(`${k}/`))) c.rewind()
   }
 
   read(from: Origin, stamp: string, raw: string): Raw | null {
@@ -117,10 +117,11 @@ export class Stream {
     }
     const started = performance.now()
     w.log.info('log stream opened', { path: this.place })
-    const run = place.source === 'docker' ? followDocker(place, sink, w, this.ctl.signal, tailOf, () => this.reader.rewind()) : followKube(place, sink, w, this.ctl.signal, tailOf, () => this.reader.rewind(), code)
+    const run = place.source === 'docker' ? followDocker(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys)) : followKube(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys), code)
     void run
       .catch((err: unknown) => {
         w.log.error('log stream failed', { path: this.place, err })
+        this.isDead = true
         sink.problem('Dominus stopped reading this: open it again')
       })
       .finally(() => w.log.info('log stream closed', { path: this.place, ms: Math.round(performance.now() - started), n: this.lines.length }))
@@ -154,13 +155,19 @@ export class Stream {
     if (!batch.length) return
     batch.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
     const lines: LogLine[] = []
-    for (const { line } of batch.slice(-KEPT)) {
+    for (const { line } of batch) {
       if (this.refs.has(line.ref)) continue
       this.refs.set(line.ref, line)
       lines.push(line)
     }
     if (!lines.length) return
     this.lines = this.lines.concat(lines)
+    if (lines.length > KEPT) {
+      const cut = this.lines.slice(0, -KEPT)
+      for (const l of cut) this.refs.delete(l.ref)
+      this.onTrim(cut)
+      this.lines = this.lines.slice(-KEPT)
+    }
     if (this.lines.length > KEPT + SLACK) {
       const old = this.lines.slice(0, -KEPT)
       for (const l of old) this.refs.delete(l.ref)
@@ -170,8 +177,16 @@ export class Stream {
     this.emit({ type: 'lines', lines })
   }
 
+  isDead = false
+
   private emit(e: StreamEvent): void {
-    for (const l of [...this.listeners]) l(e)
+    for (const l of [...this.listeners]) {
+      try {
+        l(e)
+      } catch (err) {
+        this.w.log.error('log listener failed', { path: this.place, err })
+      }
+    }
   }
 
   listen(l: Listener): () => void {

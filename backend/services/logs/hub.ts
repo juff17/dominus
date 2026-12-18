@@ -74,6 +74,12 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     if (!isReadable(place)) throw new PlaceError(`${sayPath(place.path)} holds more than one service: go down to one`)
     const key = textOf(place)
     let entry = streams.get(key)
+    if (entry?.stream.isDead) {
+      if (entry.leave) clearTimeout(entry.leave)
+      entry.stream.close()
+      streams.delete(key)
+      entry = undefined
+    }
     if (!entry) {
       entry = { stream: new Stream(place, w, kubeFolder, remember), leave: null }
       streams.set(key, entry)
@@ -232,6 +238,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     earlier: (place, before, limit, ask) => keep(earlier(place, w, before, limit, ask.query, ask.levels)),
     reach: place => {
       const key = textOf(place)
+      for (const [k, r] of reaches) if (w.now() - r.at >= REACH_MS) reaches.delete(k)
       const had = reaches.get(key)
       if (had && w.now() - had.at < REACH_MS) return had.value
       const value = reach(place, w).catch((err: unknown) => {
