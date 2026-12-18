@@ -14,16 +14,18 @@ export type Block =
   | { t: 'list'; items: Item[] }
   | { t: 'code'; lang: string; v: string }
   | { t: 'table'; head: Inline[][] | null; rows: Inline[][][] }
+  | { t: 'quote'; v: string }
 
 const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const NUMBERED = /^(\s*)\d+[.)]\s+(.*)$/
 const WRAPPED = /^\s{2,}\S/
+const QUOTE = /^\s{0,3}>\s?(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
 const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
-const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])/gu
+const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}_])/gu
 
 function emphasis(text: string): Inline[] {
   const out: Inline[] = []
@@ -32,7 +34,7 @@ function emphasis(text: string): Inline[] {
     if (m.index > at) out.push({ t: 'text', v: text.slice(at, m.index) })
     if (m[1] !== undefined) out.push({ t: 'b', c: [{ t: 'i', c: emphasis(m[1]) }] })
     else if (m[2] !== undefined || m[3] !== undefined) out.push({ t: 'b', c: emphasis(m[2] ?? m[3] ?? '') })
-    else out.push({ t: 'i', c: emphasis(m[4] ?? '') })
+    else out.push({ t: 'i', c: emphasis(m[4] ?? m[5] ?? '') })
     at = m.index + m[0].length
   }
   if (at < text.length) out.push({ t: 'text', v: text.slice(at) })
@@ -110,6 +112,14 @@ export function blocks(markdown: string): Block[] {
       for (i += isHead ? 2 : 1; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(cells(lines[i]))
       i--
       out.push({ t: 'table', head, rows })
+      continue
+    }
+    if (QUOTE.test(line)) {
+      end()
+      const body: string[] = []
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) body.push(QUOTE.exec(lines[i])?.[1] ?? '')
+      i--
+      out.push({ t: 'quote', v: body.join('\n') })
       continue
     }
     if (!line.trim()) {
