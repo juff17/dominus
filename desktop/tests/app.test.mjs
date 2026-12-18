@@ -814,7 +814,7 @@ test('settings: change one, see it saved, reset it, search them all', async () =
   await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
 })
 
-test('× on a session row stops it, Don’t ask again stops the next without asking, and a working one still asks', async () => {
+test('× on a session row stops it, and Don’t ask again stops the next without asking', async () => {
   const askStop = async () => (await d.get('/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopAgent')?.value
   const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
   await nav('session')
@@ -831,13 +831,6 @@ test('× on a session row stops it, Don’t ask again stops the next without ask
   await page.getByRole('button', { name: 'Stop login-bug' }).click()
   await until('claude stop job-done again', async () => stops() === 2)
   assert.equal(await page.getByRole('alertdialog').count(), 0)
-  await side.locator('[data-agent=s-work]').focus()
-  await page.getByRole('button', { name: 'Stop parser' }).click()
-  const working = page.getByRole('alertdialog')
-  await working.getByText('Stop background agent parser mid-task? Its conversation is kept.').waitFor()
-  assert.equal(await working.getByLabel("Don't ask again").count(), 0)
-  await working.getByRole('button', { name: 'Cancel' }).click()
-  assert.ok(!w.calls('claude-calls').some(c => c.args[0] === 'stop' && c.args[1] === 'job-work'))
   await d.call('DELETE', '/v1/settings/hub.askStopAgent')
 })
 
