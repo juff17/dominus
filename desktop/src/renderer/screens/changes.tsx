@@ -3,9 +3,11 @@ import { type Agent, D, ago, call, currentNav, enc, home, messageOf, opened, say
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Chevron, Empty, autoFocus } from '../ui.tsx'
+import { type FileReview, type Review, flagStops, markRows, scrollToFlag, splitApart } from '../flags.ts'
+import { ApartHead, FileFlagChips, FlagCount, FlagNote, ReviewBar } from '../flagview.tsx'
 import { nameOf } from './board.tsx'
 
-export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean }
+export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
 export type Changes = {
   root: string
   branch: string | null
@@ -14,6 +16,7 @@ export type Changes = {
   files: ChangeFile[]
   counts: { work: number; branch: number | null }
   commits: { sha: string; subject: string; at: number }[]
+  review?: Review
 }
 type FileDiff = { path: string; diff: string; isCut: boolean }
 export type ChangeView = { base?: string; space: boolean }
@@ -41,8 +44,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }, [Boolean(c?.files.length)])
   const shownLayout: Layout = narrow ? 'inline' : layout
   const [pathPicked, setPath] = useState<string | null>(null)
-  const tree = useMemo(() => treeOf(c?.files ?? []), [c])
-  const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
+  const groups = useMemo(() => splitApart(c?.files ?? []), [c])
+  const tree = useMemo(() => treeOf(groups.main), [groups])
+  const order = [...tree.flatMap(r => ('file' in r ? [r.file] : [])), ...groups.apart]
+  const stops = useMemo(() => flagStops(order), [c])
+  const [flagAt, setFlagAt] = useState(-1)
+  const [folds, setFolds] = useState<Record<string, ReadonlySet<number>>>({})
   const file = order.find(f => f.path === pathPicked) ?? order[0] ?? null
   const path = file?.path ?? null
   const [full, setFull] = useState<Record<string, Set<number>>>({})
@@ -66,7 +73,10 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const wholeRead = useApi<FileDiff>(diffPath && !opens ? `${diffPath}&full=true` : null, [a.cmd, a.state, tick])
   const wholeText = opens ? diff.data?.diff : wholeRead.data?.diff
   const shownColors = useColors(path, wholeText, sameRead)
-  const rows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === 'split' ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
+  const rawRows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === 'split' ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
+  const folded = path ? folds[path] : undefined
+  const marked = useMemo(() => markRows(rawRows, file?.review, folded ?? new Set()), [rawRows, file?.review, folded])
+  const rows = marked.rows
   const starts = useMemo(() => changeStarts(rows), [rows])
   const marks = useMemo(() => marksOf(rows), [rows])
   const [cur, setCur] = useState(-1)
@@ -127,14 +137,23 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     scrollToRow(starts[at])
   }, [starts, diff.data])
 
-  const keys = useRef({ step, stepFile })
-  keys.current = { step, stepFile }
+  const stepFlag = (dir: 1 | -1) => {
+    if (!stops.length) return
+    const at = flagAt < 0 ? (dir === 1 ? 0 : stops.length - 1) : (flagAt + dir + stops.length) % stops.length
+    setFlagAt(at)
+    const stop = stops[at]
+    if (stop.path !== path) open(order.find(f => f.path === stop.path) ?? order[0])
+    setPeek(stop.path)
+    scrollToFlag(() => body.current, stop.flag.id)
+  }
+  const keys = useRef({ step, stepFile, stepFlag })
+  keys.current = { step, stepFile, stepFlag }
   useEffect(() => {
     if (!isShown) return
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e) || currentNav().dialog || document.querySelector('.scrim')) return
       const k = e.key.toLowerCase()
-      const go = k === 'n' ? () => keys.current.step(1) : k === 'p' ? () => keys.current.step(-1) : k === 'j' ? () => keys.current.stepFile(1) : k === 'k' ? () => keys.current.stepFile(-1) : null
+      const go = e.key === 'f' ? () => keys.current.stepFlag(1) : e.key === 'F' ? () => keys.current.stepFlag(-1) : k === 'n' ? () => keys.current.step(1) : k === 'p' ? () => keys.current.step(-1) : k === 'j' ? () => keys.current.stepFile(1) : k === 'k' ? () => keys.current.stepFile(-1) : null
       if (!go) return
       e.preventDefault()
       go()
@@ -280,6 +299,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
         <span class="sub" style={{ fontSize: 12 }}>
           {files(c.files.length)} · <b class="mono" style={{ color: 'var(--green)' }}>+{add}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{del}</b>
         </span>
+        {c.review !== undefined && <ReviewBar review={c.review ?? null} files={c.files} stops={stops} at={flagAt} step={stepFlag} />}
         <span class="grow" />
         <AllViewed done={order.filter(isViewed).length} total={order.length} set={markAllViewed} />
         <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
@@ -340,8 +360,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
       ) : (
         <div class="cd-frame">
           <nav class="cd-files" aria-label="Changed files">
-            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === path} isDone={isViewed(r.file)} pick={() => open(r.file)} />))}
-            <span class="cd-keys">n p next change · j k next file</span>
+            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === path} isDone={isViewed(r.file)} pick={() => open(r.file)} extra={<FlagCount review={r.file.review} />} />))}
+            {groups.apart.length > 0 && <ApartHead count={groups.apart.length} />}
+            {groups.apart.map(f => (
+              <FileRow key={f.path} f={f} inDir={false} on={f.path === path} isDone={isViewed(f)} pick={() => open(f)} extra={<FlagCount review={f.review} />} />
+            ))}
+            <span class="cd-keys">n p next change · {stops.length ? 'f F next flag · ' : ''}j k next file</span>
           </nav>
 
           {file && (
@@ -357,6 +381,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
                   <span style={{ color: 'var(--green)' }}>+{file.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{file.del ?? 0}</span>
                 </span>
+                <FileFlagChips review={file.review} checkedAt={c.review?.checkedAt ?? null} />
                 <span class="grow" />
                 <label class="cd-check">
                   <input type="checkbox" checked={openViewed} onChange={e => markViewed((e.target as HTMLInputElement).checked)} />
@@ -384,7 +409,19 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                   ) : !parsed.hunks.length ? (
                     <div class="empty">{file.old ? `Renamed from ${file.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
                   ) : (
-                    <DiffRows rows={rows} colors={shownColors} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
+                    <DiffRows
+                      rows={rows}
+                      colors={shownColors}
+                      cur={curRow}
+                      onGap={openGap}
+                      plus={plus}
+                      after={r => isNoteRow(r) && noteForm()}
+                      marks={{
+                        cls: i => marked.cls.get(i) ?? '',
+                        before: i => marked.notes.get(i)?.map(f => <FlagNote key={f.id} flag={f} n={stops.findIndex(s => s.flag.id === f.id) + 1} of={stops.length} />),
+                        onFold: key => path && setFolds(f => ({ ...f, [path]: new Set([...(f[path] ?? []), key]) })),
+                      }}
+                    />
                   )}
                   {shownDiff?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
                 </div>

@@ -308,6 +308,10 @@
         "label": "View every file before a push",
         "sub": "**On**: a push, or opening a PR, can be approved only once every changed file is ticked Viewed.\n**Off**: it can be approved right away, and the Viewed ticks are optional"
       },
+      "approvals.flags": {
+        "label": "Flag the code that needs review",
+        "sub": "Agents mark the lines in their diff that need your judgement, and set boilerplate apart, in the Changes tab and in Approvals. Flags only guide you: nothing is hidden or marked Viewed, and they never go into the PR.\n**On**: agents that change code flag it before they propose a PR or a push.\n**Off**: diffs look as they always have, and agents aren't asked to flag anything"
+      },
       "newAgent.logs.model": {
         "label": "Model",
         "sub": "Log watchers the Logs view starts"
@@ -1036,6 +1040,9 @@
       "noPath": "path is required: the file whose diff to read.",
       "notChanged": "{path} isn't one of the files this agent changed.",
       "notInPush": "{path} isn't one of the files this push changes.",
+      "flagsOff": "Review flags are off in Settings, so there is nothing to flag.",
+      "flagsNeeded": "Review flags are on: call flag_review for your current diff before you propose this. Not checked yet: {paths}.",
+      "fromBase": "Came in from the base branch",
       "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can't be kept.",
       "noFolderOf": "{title} has no folder to read changes from.",
       "hubOnlyKind": "Only Dominus itself proposes a {kind}"

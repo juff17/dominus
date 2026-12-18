@@ -54,7 +54,7 @@ export function DirRow({ dir }: { dir: string }) {
   )
 }
 
-export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: boolean; on: boolean; isDone: boolean; pick: () => void }) {
+export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; inDir: boolean; on: boolean; isDone: boolean; pick: () => void; extra?: ComponentChildren }) {
   const [letter, color, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)
   return (
@@ -63,6 +63,7 @@ export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: bo
         {isDone ? '✓ ' : ''}
         {name}
       </span>
+      {extra}
       {f.binary ? (
         <span class="sub">bin</span>
       ) : (
@@ -97,7 +98,9 @@ type Row = SplitRow | InlineRow
 
 const code = (text: string, toks: Token[] | null) => (toks ? toks.map(([t, cls], i) => (cls ? <span key={i} class={cls}>{t}</span> : t)) : text)
 
-export function DiffRows({ rows, colors, cur = -1, onGap, plus, after }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren }) {
+export type RowMarks = { cls: (i: number) => string; before: (i: number) => ComponentChildren; onFold: (key: number) => void }
+
+export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren; marks?: RowMarks }) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
     s ? (
       <div class={`cd-side ${s.kind === 'del' ? 'cd-del' : s.kind === 'add' ? 'cd-add' : ''}`}>
@@ -113,25 +116,50 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after }: { rows:
     <>
       {rows.map((r, i) => {
         const key = `${r.kind}:${i}`
+        const before = marks?.before(i)
+        const withBefore = (el: ComponentChildren) =>
+          before ? (
+            <div key={key}>
+              {before}
+              {el}
+            </div>
+          ) : (
+            el
+          )
         if (r.kind === 'hunk')
-          return (
+          return withBefore(
             <div key={key} class="cd-hunk" data-row={i}>
               {r.text}
-            </div>
+            </div>,
+          )
+        if (r.kind === 'fold')
+          return withBefore(
+            <button key={key} type="button" class="cd-fold" data-row={i} onClick={() => marks?.onFold(r.key)}>
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+              </svg>
+              <b>Set apart</b>
+              <span class="ellipsis grow">
+                {r.why} · {r.count} {r.count === 1 ? 'line' : 'lines'}
+              </span>
+              <span class="cd-fold-show">Show</span>
+            </button>,
           )
         if (r.kind === 'gap') {
           const text = `⋯ ${onGap ? 'Show ' : ''}${r.count} unchanged ${r.count === 1 ? 'line' : 'lines'}`
-          return onGap ? (
-            <button key={key} type="button" class="cd-gap" data-row={i} onClick={() => onGap(r.key)}>
-              {text}
-            </button>
-          ) : (
-            <div key={key} class="cd-gap" data-row={i}>
-              {text}
-            </div>
+          return withBefore(
+            onGap ? (
+              <button key={key} type="button" class="cd-gap" data-row={i} onClick={() => onGap(r.key)}>
+                {text}
+              </button>
+            ) : (
+              <div key={key} class="cd-gap" data-row={i}>
+                {text}
+              </div>
+            ),
           )
         }
-        const curCls = i === cur ? 'cd-cur' : ''
+        const curCls = `${i === cur ? 'cd-cur' : ''} ${marks?.cls(i) ?? ''}`
         const row =
           r.kind === 'pair' ? (
             <div class={`cd-pair ${curCls}`} data-row={i}>
@@ -151,6 +179,7 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after }: { rows:
           )
         return (
           <div key={key}>
+            {before}
             {row}
             {after?.(r)}
           </div>

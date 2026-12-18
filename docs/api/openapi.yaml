@@ -826,7 +826,10 @@ paths:
       description: |
         dominusd checks the kind's fields, gathers what the action will run
         (for a push: the commits, the lease and the remote head, from
-        `worktree`), and writes the proposal file. It replaces an older
+        `worktree`), and writes the proposal file. With Settings'
+        approvals.flags on, an `open` or a `push` is refused
+        (`409 flags-needed`) until the agent's last `PUT /v1/flags` covers
+        every file of `worktree`'s diff as it is now. It replaces an older
         proposal by the same agent about the same thing (same PR or ticket,
         same kind, same comment or job), unless that one is being approved
         right now (`409 running`).
@@ -2447,7 +2450,7 @@ paths:
       summary: Save one prompt file; text equal to the default removes the file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, task, todo-handoff, ticket, review, test] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] } }
       requestBody:
         required: true
         content:
@@ -2473,7 +2476,7 @@ paths:
       summary: Put one prompt back to its default by removing its file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, task, todo-handoff, ticket, review, test] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2512,6 +2515,69 @@ paths:
                 properties:
                   path: { type: string }
         '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/flags:
+    put:
+      operationId: flagReview
+      x-scope: propose
+      summary: Flag the places in your diff that need the user, and set boilerplate apart
+      description: |
+        Replaces the calling agent's last set. Every path must be one the
+        diff of `worktree` (the agent's folder when left out) against its
+        base branch lists, and every line range must fit the file as it is
+        now, at most 400 lines: an entry that doesn't is ignored and named
+        in `ignored`, and the rest are kept. Each file's content is recorded
+        with the set, so a file that changes later counts as not checked,
+        and a flag whose lines changed is shown out of date. With Settings'
+        approvals.flags off it's refused (`409 flags-off`).
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                worktree: { type: string, description: The worktree the diff is in }
+                flags:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, kind, why]
+                    properties:
+                      path: { type: string }
+                      start: { type: integer, minimum: 1 }
+                      end: { type: integer, minimum: 1 }
+                      kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, other] }
+                      why: { type: string }
+                apart:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, why]
+                    properties:
+                      path: { type: string }
+                      start: { type: integer, minimum: 1 }
+                      end: { type: integer, minimum: 1 }
+                      why: { type: string }
+      responses:
+        '200':
+          description: Kept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files, flags, apart, ignored]
+                properties:
+                  files: { type: integer, description: How many files the diff lists, all now checked }
+                  flags: { type: integer }
+                  apart: { type: integer }
+                  ignored: { type: array, items: { type: string }, description: Each entry left out and why }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/notes:
@@ -3425,13 +3491,52 @@ components:
               del: { type: integer }
               binary: { type: boolean }
               viewed: { type: boolean, description: 'Marked Viewed as the file is at the push''s head: on a push''s whole file list only' }
+              review: { $ref: '#/components/schemas/FileReview' }
         diff: { type: string, description: Unified diff text }
         isCut: { type: boolean, description: The text stopped at 1 MB }
+        review: { $ref: '#/components/schemas/Review' }
+
+    Review:
+      type: ['object', 'null']
+      description: "The proposing agent's review flags (`PUT /v1/flags`): null with Settings' approvals.flags off, or for one commit's diff. On a push's or the Changes tab's whole file list only"
+      required: [checkedAt]
+      properties:
+        checkedAt: { type: ['integer', 'null'], description: When the agent last flagged its diff, ms since the epoch; null when it hasn't yet }
+
+    FileReview:
+      type: object
+      description: One file's flags, with review on
+      required: [isChecked, flags, apart]
+      properties:
+        isChecked: { type: boolean, description: The agent's last check saw the file as it is now; false when it is new or changed since, or there was no check }
+        flags:
+          type: array
+          items:
+            type: object
+            required: [id, start, end, kind, why, isStale]
+            properties:
+              id: { type: string }
+              start: { type: ['integer', 'null'], description: 'First line, in the new file; null: the whole file' }
+              end: { type: ['integer', 'null'] }
+              kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, other] }
+              why: { type: string }
+              isStale: { type: boolean, description: Its lines changed since it was flagged }
+        apart:
+          type: array
+          description: Boilerplate set apart. A push sets apart on its own each file that came in from the base branch
+          items:
+            type: object
+            required: [start, end, why]
+            properties:
+              start: { type: ['integer', 'null'], description: 'null: the whole file' }
+              end: { type: ['integer', 'null'] }
+              why: { type: string }
 
     Changes:
       type: object
-      required: [root, branch, main, base, files, counts, commits]
+      required: [root, branch, main, base, files, counts, commits, review]
       properties:
+        review: { $ref: '#/components/schemas/Review' }
         root: { type: string, description: The repo's top folder; paths are under it }
         branch: { type: [string, 'null'], description: HEAD's branch, null when detached }
         main: { type: [string, 'null'], description: 'What the branch base compares with (main, master, origin/main), null when there is none or the branch is it' }
@@ -3450,6 +3555,7 @@ components:
               del: { type: integer }
               binary: { type: boolean }
               viewed: { type: boolean, description: Marked Viewed as the file is now; one that changed since is not }
+              review: { $ref: '#/components/schemas/FileReview' }
         counts:
           type: object
           required: [work, branch]
@@ -4308,7 +4414,7 @@ components:
       type: object
       required: [id, path, body, default, custom]
       properties:
-        id: { type: string, enum: [general, task, todo-handoff, ticket, review, test] }
+        id: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test] }
         path: { type: string }
         body: { type: string }
         default: { type: string }

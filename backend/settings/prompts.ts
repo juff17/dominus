@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
-import { DOMINUS, GENERAL } from '../core/prompts/shared.ts'
+import { DOMINUS, FLAG_CRITERIA, GENERAL } from '../core/prompts/shared.ts'
 
 const log = logger('settings')
 
@@ -14,12 +14,12 @@ export const promptsDir = (): string =>
 export const AGENTS = ['task', 'todo-handoff', 'ticket', 'review', 'test'] as const
 export type PromptId = (typeof AGENTS)[number]
 
-export const PROMPTS = ['general', ...AGENTS] as const
+export const PROMPTS = ['general', 'flags', ...AGENTS] as const
 export type PromptFile = (typeof PROMPTS)[number]
 
 export const fileOf = (id: PromptFile): string => join(promptsDir(), `${id}.md`)
 
-export const defaultOf = (id: PromptFile): string => (id === 'general' ? GENERAL : '')
+export const defaultOf = (id: PromptFile): string => (id === 'general' ? GENERAL : id === 'flags' ? FLAG_CRITERIA : '')
 
 export const bodyOf = (id: PromptFile): string => readTextFile(fileOf(id), log, 'prompt file unreadable') ?? defaultOf(id)
 

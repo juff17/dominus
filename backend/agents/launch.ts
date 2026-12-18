@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX } from '../core/prompts/shared.ts'
 import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { type PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
@@ -107,8 +107,10 @@ export const APPEND_SYSTEM = '--append-system-prompt'
 
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === 'ticket' ? Role.Work : undefined)
 
+const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions('flags')}`] : [])
+
 function standingRules(spec: LaunchSpec): (string | false | undefined)[] {
-  if (spec.kind === 'monitor') return [instructions('general')]
+  if (spec.kind === 'monitor') return [...flagRules(), instructions('general')]
   if (spec.kind === 'draft') return [DRAFT_WRITER, instructions('general')]
   const role = roleOf(spec)
   const own = role ? ROLE_PROMPT[role] : spec.kind === 'task' && spec.agent ? spec.agent : 'task'
@@ -117,6 +119,7 @@ function standingRules(spec: LaunchSpec): (string | false | undefined)[] {
     spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
+    ...(spec.readOnly ? [] : flagRules()),
     instructions('general'),
     instructions(own),
   ]
