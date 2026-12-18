@@ -183,9 +183,12 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## Desktop app
 
-- `desktop/src/main/main.ts`: the window keeps `sandbox`, `contextIsolation` and no `nodeIntegration`. New windows are denied and only http(s) goes to the browser. Navigation is limited to the app's index.html.
+- `desktop/src/main/main.ts`: every window is made by `createWindow`, which keeps `sandbox`, `contextIsolation` and no `nodeIntegration`. `window.open` is denied and only http(s) goes to the browser. Navigation is limited to the app's index.html.
+- `desktop/src/main/popaddress.ts`, `desktop/src/main/windows.ts`: a page opens another window only through `win:popOut`, which takes an agent's id and tab or a page from a fixed list, and at most 12 at once. Never let it take a URL, a path or a hash.
+- `desktop/src/main/windows.ts`: GNOME ignores `focus()` on a window that isn't in front, so one still without the focus after 400 ms is hidden and shown again. That keeps its page and terminals, which closing and reopening it would not. Nothing relies on window position or keep-on-top, because Wayland has neither.
 - `desktop/src/preload.ts`: the preload exposes only named calls, never ipcRenderer or a generic channel.
-- `desktop/src/main/main.ts`: IPC open handlers take only absolute paths, `open:env` opens only `.env` or `DOMINUS_ENV_FILE`, clipboard writes are capped at 1 MB, and the single-instance lock stays. Every pty closes on reload or renderer crash.
+- `desktop/src/main/main.ts`: IPC open handlers take only absolute paths, `open:env` opens only `.env` or `DOMINUS_ENV_FILE`, clipboard writes are capped at 1 MB, and the single-instance lock stays. Starting Dominus again brings the main window back when only pop-outs are left.
+- `desktop/src/main/owned.ts`: a terminal or log stream belongs to the window that opened it, and is kept under that window and its id together, so no other window can write to it or close it. A reload, crash or close of a window ends only that window's own. Quitting ends them all.
 - `backend/services/navigate.ts`: only the installed desktop app is launched, because AppArmor lets only the installed Electron make its sandbox.
 - `backend/agents/sandbox-host.ts`, `install.sh`: on Ubuntu, Claude Code's seccomp helper needs bwrap to run outside `bwrap-userns-restrict`, so the sandbox uses a root-owned copy of bwrap with its own AppArmor profile, named by the managed `sandbox.bwrapPath` (only managed settings may set it). A sandboxed start is refused while that's missing and local sockets are closed, because every command would fail.
 - `desktop/src/main/api.ts`: the bundle stays two folders below the repo root.
