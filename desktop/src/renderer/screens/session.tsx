@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, AgentWhere, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
-import { RoleTag } from './roles.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
@@ -119,7 +118,7 @@ function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { s
             <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
               <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                <AgentName a={r} refsBelow />
+                <AgentName a={r} />
               </span>
               <span class="sub age" style={{ fontSize: 11 }}>
                 {ago(ageOf(r))}
@@ -182,13 +181,10 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
             {s.glyph}
           </span>
           <span style={{ display: 'flex', flexDirection: 'column' }}>
-            <span class="agent-title" style={{ gap: 8 }}>
-              <RoleTag role={a.role} />
-              <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
-                {a.title}
-              </h1>
-            </span>
-            <span style={{ fontSize: 15 }} data-testid="session-worktree">
+            <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+              {a.title}
+            </h1>
+            <span style={{ fontSize: 15 }} data-testid="session-where">
               <AgentWhere a={a} />
             </span>
             <span class="sub" style={{ fontSize: 12 }}>
