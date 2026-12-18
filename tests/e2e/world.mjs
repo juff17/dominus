@@ -276,6 +276,7 @@ export async function world({ pushesTo = '' } = {}) {
     assistant(min(16), [tool('e1', 'Edit', { file_path: join(api, 'login.js') })]),
     user(min(16), [result('e1')]),
     assistant(min(15), text('**Fixed** the login bug: the session cookie had the wrong path.'), { stop_reason: 'end_turn' }),
+    { type: 'system', subtype: 'away_summary', content: 'I fixed the login bug by correcting the cookie path. Next is a review. (turn off recaps in /config)', timestamp: iso(min(14)) },
   ])
   agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20), pid: monAgentProc.pid }, [
     user(min(30), '/dominus:pr-babysit https://github.com/jl/gad/pull/77'),

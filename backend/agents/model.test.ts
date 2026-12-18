@@ -442,6 +442,22 @@ test('a watcher keeps the prompt that names what it watches, whatever it is told
   assert.equal(classify({ session: session('idle'), t: feed([user(1, 'Fix the login'), user(5, 'Now the logout')]) }).prompt, 'Now the logout')
 })
 
+test('an agent carries its last message, whoever sent it, and a recap only until the next message', () => {
+  const recap = (s: number, content: string) => ({ type: 'system', subtype: 'away_summary', content, timestamp: ts(s) })
+  const t = feed([user(1, 'fix the\nlogin bug'), assistant(2, [{ type: 'text', text: '## Fixed\n- the **cookie** path' }], { stop_reason: 'end_turn' })])
+  let a = classify({ session: session('idle'), t })
+  assert.deepEqual(a.last, { who: 'agent', text: 'Fixed the cookie path' })
+  assert.equal(a.recap, undefined)
+  addEntry(t, recap(3, 'I fixed the login bug. (turn off recaps in /config)'))
+  a = classify({ session: session('idle'), t })
+  assert.equal(a.recap, 'I fixed the login bug.')
+  addEntry(t, user(4, 'x'.repeat(400)))
+  a = classify({ session: session('busy'), t })
+  assert.equal(a.last?.who, 'you')
+  assert.equal(Array.from(a.last?.text ?? '').length, 280)
+  assert.equal(a.recap, undefined)
+})
+
 test('an agent shows the role it was started for, through renames and later prompts, and none without one', () => {
   const later = [user(1, '/dominus:review https://x/pull/1'), user(5, 'look again')]
   assert.equal(classify({ session: session('idle', { name: 'renamed', nameSource: 'user' }), t: feed(later) }).role, 'reviewer')

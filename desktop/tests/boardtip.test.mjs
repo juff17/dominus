@@ -25,9 +25,11 @@ test('a card or monitor row shows its task on hover, in every lane', async () =>
   await tip.waitFor()
   assert.match(await tip.innerText(), /Refactor the parser/)
   await shot('board-tooltip')
+  assert.match(await tip.innerText(), /You\s*Refactor the parser/)
+  assert.match(await tip.innerText(), /⑂ worktree-refactor-the-parser/)
   for (const [at, text] of [
     ['section[aria-label="Needs you"] [data-agent=s-perm]', /Fix the flaky checkout test/],
-    ['section[aria-label=Done] [data-agent=s-done]', /Fix the login bug/],
+    ['section[aria-label=Done] [data-agent=s-done]', /Recap\s*I fixed the login bug by correcting the cookie path\. Next is a review\.\s*Agent\s*Fixed the login bug: the session cookie/],
     ['section[aria-label=Monitors] [data-monitor="s-mon:t1"]', /PR #77 pipeline/],
   ]) {
     await page.locator(at).hover()

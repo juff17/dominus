@@ -66,6 +66,8 @@ export type Agent = {
   lane: State | null
   where: string
   toReview?: number
+  last?: { who: 'you' | 'agent'; text: string }
+  recap?: string
   prs?: AgentPr[]
   tickets?: string[]
   role?: AgentRole
