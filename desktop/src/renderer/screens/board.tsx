@@ -11,43 +11,26 @@ export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-export function AgentWhere({ a, refsBelow = false }: { a: Agent; refsBelow?: boolean }) {
-  const branch = ownBranch(a)
+export function AgentWhere({ a }: { a: Agent }) {
   const refs = [...(a.prs ?? []).map(p => ({ icon: ICON.pr, text: p.ref })), ...(a.tickets ?? []).map(key => ({ icon: ICON.tickets, text: key }))]
-  if (!a.worktree && !refs.length) return null
+  if (!a.role && !refs.length) return null
   return (
-    <span class={`sub agent-worktree agent-where ${refsBelow ? 'refs-below' : ''}`}>
-      <span class="agent-where-row">
-        {a.worktree && (
-          <span class="agent-branch" title={a.branch ? `⑂ ${a.branch}` : undefined}>
-            <span class="ellipsis">
-              ⑂ {a.worktree}
-              {branch && ` · ${branch}`}
-            </span>
-          </span>
-        )}
-        {refs.length > 0 && (
-          <span class="agent-refs">
-            {refs.map(r => (
-              <span key={r.text} class="agent-ref">
-                <Icon d={r.icon} size={11} width={2} />
-                <span class="mono">{r.text}</span>
-              </span>
-            ))}
-          </span>
-        )}
-      </span>
+    <span class="sub agent-where">
+      <RoleTag role={a.role} />
+      {refs.map(r => (
+        <span key={r.text} class="agent-ref">
+          <Icon d={r.icon} size={11} width={2} />
+          <span class="mono">{r.text}</span>
+        </span>
+      ))}
     </span>
   )
 }
-export function AgentName({ a, refsBelow = false }: { a: Agent; refsBelow?: boolean }) {
+export function AgentName({ a }: { a: Agent }) {
   return (
     <span class="agent-name">
-      <span class="agent-title">
-        <RoleTag role={a.role} />
-        <span class="ellipsis">{a.title}</span>
-      </span>
-      <AgentWhere a={a} refsBelow={refsBelow} />
+      <span class="ellipsis">{a.title}</span>
+      <AgentWhere a={a} />
     </span>
   )
 }
