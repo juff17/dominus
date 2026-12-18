@@ -36,12 +36,23 @@ test('the Changes tab hides the details panel until Details opens it', async () 
   await folder.waitFor()
 })
 
-test('Stop is offered only on an agent that is Done or Idle', async () => {
+test('Stop is offered on an agent that needs you as well as one that is Done', async () => {
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
   const stop = page.locator('section[aria-label=Session] header').getByRole('button', { name: 'Stop agent', exact: true })
-  assert.equal(await stop.count(), 0)
+  await stop.waitFor()
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await stop.waitFor()
+})
+
+test('× on a working agent asks first, and Cancel leaves it running', async () => {
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-work]').focus()
+  await page.getByRole('button', { name: 'Stop parser' }).click()
+  const ask = page.getByRole('alertdialog')
+  await ask.getByText('Stop background agent parser mid-task? Its conversation is kept.').waitFor()
+  assert.equal(await ask.getByLabel("Don't ask again").count(), 0)
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  assert.ok(!t.w.calls('claude-calls').some(c => c.args[0] === 'stop' && c.args[1] === 'job-work'))
 })

@@ -55,8 +55,10 @@ export async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: stri
 export type CloseHow = 'tab+job' | 'tab' | 'job'
 export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
 
-export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string): CloseQuestion {
-  if (a.state === 'working' || a.state === 'needs') return { refuse: t('hub.close.refuseBusy') }
+type CloseOptions = { before?: () => unknown; whileBusy?: boolean }
+
+export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string, whileBusy = false): CloseQuestion {
+  if (!whileBusy && (a.state === 'working' || a.state === 'needs')) return { refuse: t('hub.close.refuseBusy') }
   const live = a.monitors.filter(m => m.state !== 'ended').length
   const words = { place, title: a.title, also: live ? t('hub.close.alsoMonitors', { n: live }) : '' }
   if (a.pane && a.jobId) return { how: 'tab+job', text: t('hub.close.tabJob', words) }
@@ -72,10 +74,10 @@ export function closable(a: Agent): Closable {
   return a.state === 'working' || a.state === 'needs' ? 'busy' : 'never'
 }
 
-export function closeHolds(a: Agent, now: Agent | undefined, place: string): { how: CloseHow } | { refuse: string; reason: 'gone' | 'busy' | 'changed' } {
-  const q = closeQuestion(a, place)
+export function closeHolds(a: Agent, now: Agent | undefined, place: string, whileBusy = false): { how: CloseHow } | { refuse: string; reason: 'gone' | 'busy' | 'changed' } {
+  const q = closeQuestion(a, place, whileBusy)
   if (q.refuse !== undefined) return { refuse: q.refuse, reason: 'busy' }
-  const again = now ? closeQuestion(now, place) : null
+  const again = now ? closeQuestion(now, place, whileBusy) : null
   if (!now || again?.how !== q.how || now.pane?.window !== a.pane?.window || now.jobId !== a.jobId) {
     return { refuse: again?.refuse ?? '', reason: !now ? 'gone' : again?.refuse !== undefined ? 'busy' : 'changed' }
   }
@@ -100,7 +102,7 @@ export { stopMonitorCheck, type Monitored }
 
 export type AgentServices = {
   answer(a: Agent, allow: boolean): Promise<Result>
-  close(a: Agent, place: string, before?: () => unknown): Promise<Result>
+  close(a: Agent, place: string, o?: CloseOptions): Promise<Result>
   restart(a: Agent): Promise<Result>
   restartAllCheck(): Check & { ids: string[] }
   restartAll(ids: readonly string[]): Promise<Result>
@@ -158,13 +160,13 @@ export function agentServices(w: AgentWorld): AgentServices {
     return allow ? ok(t('hub.notes.allowed', { what })) : warn(t('hub.notes.denied', { what }), true)
   }
 
-  async function close(a: Agent, place: string, before?: () => unknown): Promise<Result> {
-    const q = closeHolds(a, w.agents().find(x => x.id === a.id), place)
+  async function close(a: Agent, place: string, o: CloseOptions = {}): Promise<Result> {
+    const q = closeHolds(a, w.agents().find(x => x.id === a.id), place, o.whileBusy)
     if ('refuse' in q) {
       w.log.info('agent closed', { id: a.id, ok: false, reason: q.reason })
       return info(q.refuse, 'cannot-close')
     }
-    await before?.()
+    await o.before?.()
     const done = (r: RunResult, what: string): Result => {
       w.log.info('agent closed', { id: a.id, how: q.how, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
       return r.ok ? ok(what) : bad(t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }))

@@ -819,8 +819,6 @@ test('× on a session row stops it, and Don’t ask again stops the next without
   const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
-  await side.locator('[data-agent=s-work]').focus()
-  assert.equal(await page.getByRole('button', { name: 'Stop parser' }).count(), 0)
   await side.locator('[data-agent=s-done]').focus()
   await page.getByRole('button', { name: 'Stop login-bug' }).click()
   const q = page.getByRole('alertdialog')
