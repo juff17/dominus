@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { Usage } from './args.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
 import { GitHub } from './forge.ts'
-import { LOG, SetupError, basePath, main, parseTarget, sessionState } from './pipeline.ts'
+import { LOG, SetupError, basePath, isPipelineTarget, parseTarget, sessionState } from './pipeline.ts'
+import { main } from './watch.ts'
 import { takeLock } from './shared.ts'
 
 const SHA = 'c0ffee0011223344556677889900aabbccddeeff'
@@ -85,12 +86,15 @@ describe('the target', () => {
     assert.deepEqual(parsed('https://gitlab.com/grp/app@v1.2.0'), ['GitLab', 'gitlab.com', 'grp/app', null, 'v1.2.0'])
     assert.equal(parsed('git.acme.io/team/app@main', 'gitlab')[0], 'GitLab')
   })
-  test('what it can’t read is a setup error, a PR pointing at pr-babysit', () => {
+  test('the one watcher takes a PR link as a babysit and anything else as a pipeline', () => {
+    for (const argv of [[GH_URL], ['--session', 's1', 'gitlab.com/grp/app@main'], ['-C', '/p', '--until', 'fails', GL_URL]]) assert.equal(isPipelineTarget(argv), true, String(argv))
+    for (const argv of [['https://github.com/o/app/pull/4', '-C', '/p'], ['--session', 's1', 'https://gitlab.com/grp/app/-/merge_requests/9'], ['--once']]) assert.equal(isPipelineTarget(argv), false, String(argv))
+  })
+  test('what it can’t read is a setup error', () => {
     assert.throws(() => parseTarget('git.acme.io/team/app@main'), /can't tell whether git\.acme\.io is GitHub or GitLab/)
-    for (const text of ['', 'main', 'https://github.com/o/app', 'github.com/app@main', 'gitlab.com/grp/app@', 'https://gitlab.com/grp/app/-/jobs/5', 'github.com/o/app@main extra words']) {
+    for (const text of ['', 'main', 'https://github.com/o/app', 'github.com/app@main', 'gitlab.com/grp/app@', 'https://gitlab.com/grp/app/-/jobs/5', 'github.com/o/app@main extra words', 'https://github.com/o/app/pull/4']) {
       assert.throws(() => parseTarget(text), (e: unknown) => e instanceof SetupError, text)
     }
-    for (const url of ['https://github.com/o/app/pull/4', 'https://gitlab.com/grp/app/-/merge_requests/9']) assert.throws(() => parseTarget(url), /is a PR, not a pipeline: watch it with \/pr-babysit/)
   })
 })
 
@@ -150,7 +154,7 @@ describe('--once against a fake gh and glab', () => {
   test('setup problems and a refused token end with one line and exit 2', async () => {
     b.routes({ ...glRoutes('running', undefined, null), [`${GL}/pipelines?ref=gone&order_by=id&sort=desc&per_page=1`]: [] })
     for (const [target, want] of [
-      ['https://github.com/o/app/pull/4', '[setup] https://github.com/o/app/pull/4 is a PR'],
+      ['github.com/o/app', '[setup] not a PR or pipeline URL, or host/project@ref: github.com/o/app'],
       ['gitlab.com/grp/app@gone', '[setup] no pipeline on gone in gitlab.com/grp/app'],
       ['https://gitlab.com/grp/app/-/pipelines/404', '[setup] cannot read the pipeline on gitlab.com through glab: HTTP 404'],
     ]) {
@@ -351,7 +355,7 @@ describe('a watch over several polls', () => {
   test('a watch that can’t start leaves a tray note', async () => {
     const [code, lines] = await watch('gitlab.com/grp/app@gone', [{ ...glRoutes(), [`${GL}/pipelines?ref=gone&order_by=id&sort=desc&per_page=1`]: [] }])
     assert.deepEqual([code, lines], [2, ['[setup] no pipeline on gone in gitlab.com/grp/app']])
-    assert.deepEqual(notes().map(n => [n.title, n.message]), [['pipeline-watch gitlab.com/grp/app@gone', 'Watch stopped: no pipeline on gone in gitlab.com/grp/app']])
+    assert.deepEqual(notes().map(n => [n.title, n.message]), [['pr-babysit gitlab.com/grp/app@gone', 'Watch stopped: no pipeline on gone in gitlab.com/grp/app']])
   })
 
   test('a new session clears old state but not a live session’s, and a busy one says so', async () => {

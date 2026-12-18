@@ -43,7 +43,7 @@
       },
       "pipelines": {
         "name": "Pipelines",
-        "where": "The desktop app’s Pipelines view and pipeline-watch monitors",
+        "where": "The desktop app’s Pipelines view and the pipelines pr-babysit watches",
         "heads": {
           "pipelines": "Pipelines",
           "agent": "Agent"
@@ -524,7 +524,7 @@
       },
       "monitors.pipelines.model": {
         "label": "Model",
-        "sub": "For pipeline-watch monitors, started from Pipelines or on their own"
+        "sub": "For pr-babysit monitors of a pipeline, started from Pipelines or on their own"
       },
       "monitors.pipelines.effort": {
         "label": "Effort",

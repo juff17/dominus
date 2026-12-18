@@ -426,8 +426,8 @@ test('a stopped monitor leaves at once: by the hub, or by TaskStop', () => {
 })
 
 test('a watcher keeps the prompt that names what it watches, whatever it is told later', () => {
-  const said = [user(1, '/dominus:pipeline-watch gh ci@main'), user(5, 'The computer restarted, arm it again')]
-  assert.equal(classify({ session: session('idle'), t: feed(said) }).prompt, '/dominus:pipeline-watch gh ci@main')
+  const said = [user(1, '/dominus:pr-babysit gh ci@main'), user(5, 'The computer restarted, arm it again')]
+  assert.equal(classify({ session: session('idle'), t: feed(said) }).prompt, '/dominus:pr-babysit gh ci@main')
   assert.equal(classify({ session: session('idle'), t: feed([user(1, 'Fix the login'), user(5, 'Now the logout')]) }).prompt, 'Now the logout')
 })
 
@@ -561,7 +561,7 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
   const mk = (id: string, state: AgentState, prompt: string) => ({ id, title: id, state, since: 1, monitor: false, monitors: [], prompt })
   const l = lanes([
     mk('pr', 'done', '/dominus:pr-babysit https://github.com/o/r/pull/1'),
-    mk('pipe', 'idle', '/dominus:pipeline-watch github.com/o/r@main'),
+    mk('pipe', 'idle', '/dominus:pr-babysit github.com/o/r@main'),
     mk('ask', 'needs', '/dominus:pr-babysit https://github.com/o/r/pull/2'),
     mk('task', 'done', 'fix the build'),
   ])

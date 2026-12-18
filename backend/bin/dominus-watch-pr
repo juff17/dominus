@@ -2,4 +2,4 @@
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 find_node || exit 127
-exec "$NODE" "$DOMINUS_BACKEND/services/watchers/pr.ts" "$@"
+exec "$NODE" "$DOMINUS_BACKEND/services/watchers/watch.ts" "$@"

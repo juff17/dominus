@@ -401,7 +401,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       const err = await spawnMonitor(
         {
           kind: 'monitor',
-          skill: 'pipe',
+          skill: 'pr',
           target,
           lines: ['Until: finished', ...(o.auto ? [AUTO_LINE] : [])],
           cwd: cloneOf(target) || defaultFolder(v),

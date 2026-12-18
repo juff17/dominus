@@ -155,7 +155,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/services/monitors/attach.ts`: the "Attach options:" line and prompt labels are parsed by the pr-babysit skill.
 - `backend/settings/prompts.ts`: `typedPart` still strips the `From the hub:` header that tasks and hand-offs started with before their rules moved to the system prompt, so older sessions keep their titles. A prompt file exists only while its text differs from `defaultOf`: saving the default or resetting removes it. `drop_blank_prompts` removes only the five agent files, never `general.md`, because an emptied general prompt means send nothing.
 - `backend/services/navigate.ts`, `ghostty/layout.conf`: windows are found by a title holding `layout-<n>` as its own word.
-- `backend/services/watchers/pipeline.ts`: the pipeline watcher reads pr-babysit's "Warn after failed checks" on purpose.
+- `backend/services/watchers/pipeline.ts`: pr-babysit's watch of a pipeline with no PR reads its "Warn after failed checks" too.
 
 ## Desktop app
 

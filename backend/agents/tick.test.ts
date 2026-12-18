@@ -133,10 +133,10 @@ test('a monitor just started stays out of Working before its transcript exists, 
   }
   assert.deepEqual(await placed(), ['working'], 'a session with no job record is any agent')
   mkdirSync(job, { recursive: true })
-  writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: '/dominus:pipeline-watch https://github.com/o/r/actions/runs/1\nUntil: finished' }))
+  writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: '/dominus:pr-babysit https://github.com/o/r/actions/runs/1\nUntil: finished' }))
   assert.deepEqual(await placed(), [])
   const agent = (await d.tick()).find(a => a.id === 'newmon')
-  assert.deepEqual([agent?.watcher, agent?.prompt], [true, '/dominus:pipeline-watch https://github.com/o/r/actions/runs/1'])
+  assert.deepEqual([agent?.watcher, agent?.prompt], [true, '/dominus:pr-babysit https://github.com/o/r/actions/runs/1'])
   write('waiting')
   assert.deepEqual(await placed(), ['needs'])
   write('busy')
@@ -383,7 +383,7 @@ const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'backgroun
 mkdirSync(join(box.claude, 'projects', '-p-ci'), { recursive: true })
 writeFileSync(
   join(box.claude, 'projects', '-p-ci', 'stopped-monitor.jsonl'),
-  `${JSON.stringify({ type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: '<command-name>/pipeline-watch</command-name>\n<command-args>gh ci@main</command-args>' } })}\n`,
+  `${JSON.stringify({ type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: '<command-name>/pr-babysit</command-name>\n<command-args>gh ci@main</command-args>' } })}\n`,
 )
 
 const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE - 3_600_000, state: 'blocked' }
@@ -431,7 +431,7 @@ test('a stopped monitor session carries its first prompt, so it stays out of Idl
   const { d } = agentd({ jobs: [...JOBS, MONITOR_JOB] })
   const agents = await listedTick(d)
   const mon = agents.find(a => a.id === 'stopped-monitor')
-  assert.equal(mon?.prompt, '/pipeline-watch gh ci@main')
+  assert.equal(mon?.prompt, '/pr-babysit gh ci@main')
   assert.deepEqual(
     lanes(agents).idle.filter(a => a.stopped).map(a => a.id),
     ['stopped-session'],

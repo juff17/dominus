@@ -134,7 +134,7 @@ test('search matches the title, repo, worktree, branch or ticket', () => {
 
 test('a session started on a watch skill is a monitor, one on a draft writer is a drafter, the rest are agents', () => {
   assert.equal(kindOf('/dominus:pr-babysit https://github.com/a/b/pull/1'), 'monitor')
-  assert.equal(kindOf('/pipeline-watch github.com/a/b@main'), 'monitor')
+  assert.equal(kindOf('/pr-babysit github.com/a/b@main'), 'monitor')
   assert.equal(kindOf('/dominus:log-watcher payments'), 'monitor')
   assert.equal(kindOf('/dominus:ticket-write write draft dk3j9x2a'), 'drafter')
   assert.equal(kindOf('/dominus:ticket-write revise draft dk3j9x2a\nnotes'), 'drafter')

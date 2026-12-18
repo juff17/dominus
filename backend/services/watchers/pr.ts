@@ -5,7 +5,7 @@ import { ApiError, AuthError, CLI, loginHint, parsePrUrl, parseRemote, quote } f
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
 import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, supersede } from './babysit.ts'
-import { cli, sessionOr } from './cli.ts'
+import { sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
 import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
@@ -14,7 +14,7 @@ import type { Git } from '../merge-cleanup.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
 import { takeLock } from './pr-lock.ts'
 
-export { TAKEOVER_S, holderPath, isWatcher, takeLock } from './pr-lock.ts'
+export { isWatcher, takeLock } from './pr-lock.ts'
 import { babysitSettings } from './pr-settings.ts'
 import {
   type Emit,
@@ -43,7 +43,7 @@ import {
 } from './shared.ts'
 
 export const LOG = logger('watch_pr')
-export const COMMAND = 'dominus-watch-pr'
+const COMMAND = 'dominus-watch-pr'
 
 export type Comment = { id: unknown; author: unknown; where: unknown; body: unknown; url: unknown; resolved: unknown; thread?: unknown }
 export type Review = { id: unknown; author: unknown; state: unknown; url: unknown }
@@ -298,9 +298,9 @@ export class PrGitLab extends GitLab {
   }
 }
 
-export const makeForge: Make = (kind, host, project) => (kind === 'github' ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
+const makeForge: Make = (kind, host, project) => (kind === 'github' ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
 
-export function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
+function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
   const p = parsePrUrl(url)
   return p ? [forgeFor(makeForge, p.repo) as PrGitHub | PrGitLab, p.number] : null
 }
@@ -447,8 +447,8 @@ export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: st
   return byPath.size === 1 ? [...byPath][0] : null
 }
 
-export const APPROVAL_CHECK = 2
-export const FULL_READ_S = 300
+const APPROVAL_CHECK = 2
+const FULL_READ_S = 300
 export const TOLD = new Set<string>()
 
 export type Outcomes = (key: string, session: string, tell?: Tell) => Outcome[]
@@ -657,8 +657,8 @@ function spec(): Spec {
   const stuck = s['prBabysit.stuckAfter']
   return {
     prog: COMMAND,
-    description: 'Watch a GitHub or GitLab PR and print one line per event worth acting on.',
-    positionals: [{ dest: 'url', help: 'PR URL' }],
+    description: 'Watch a GitHub or GitLab PR and print one line per event worth acting on. Given a pipeline link or host/project@ref instead, watch that pipeline (options: --until finished|fails, --forge github|gitlab, --interval, --session, --once).',
+    positionals: [{ dest: 'url', help: 'PR URL, or a pipeline URL or host/project@ref' }],
     options: [
       { flags: ['-C'], dest: 'cwd', dflt: '.', help: 'local clone of the PR\'s repo (default: .)' },
       { flags: ['--interval'], dest: 'interval', int: true, dflt: interval, help: `seconds between polls (default ${interval}, from Settings)` },
@@ -760,5 +760,3 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
     throw err
   }
 }
-
-if (import.meta.main) await cli(LOG, (argv, write) => main(argv, { write }), process.argv.slice(2))
