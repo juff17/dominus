@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
-import type { AgainResult } from '../agents/holds.ts'
+import { type AgainResult, heldStarts } from '../agents/holds.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
@@ -38,7 +38,8 @@ const stable = (program: string): string => {
   return isRunnable(link) ? link : program
 }
 const picked = (v: string, fallback: string): string => (v === 'default' ? fallback : v)
-const started = (r: Result<{ name: string; jobId?: string }>): ActionResult => ({ ...actionBody(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) })
+const started = (r: Result<{ name: string; jobId?: string; isHeld?: boolean }>): ActionResult => ({ ...actionBody(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}), ...(r.data?.isHeld ? { isHeld: true } : {}) })
+const holdKey = (id: string): string => `log watcher ${id}`
 
 export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const log = logger('logs')
@@ -76,19 +77,18 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const loginFile = join(centerDir(), 'login')
   const login = loginId(join(RUN, 'login'))
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
+  const nameOf = (x: { name: string }): string => `watch ${x.name}`.slice(0, 60)
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again))
+    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
   }
   const watchers = watcherService({
     hub,
     reports,
     agents: () => ctx.state()?.agents ?? null,
     start: begin,
-    resume: (x, prompt) => {
-      const go = (): Promise<ActionResult> => begin(x, prompt, async () => (watchers.get(x.id)?.state === 'running' ? go() : { isOk: false, message: `${x.name} has ended: start it again from Logs` }), x.session || x.jobId)
-      return go()
-    },
+    resume: (x, prompt, again) => begin(x, prompt, again, x.session || x.jobId),
+    dropHold: x => heldStarts.drop(`${holdKey(x.id)}\n${nameOf(x)}`),
     close: async a => actionBody(await svc.close(a, '')),
     note: (x, title, message) => {
       const { file } = writeNote(title, message, { session: x.session, pane: '', pid: process.pid })

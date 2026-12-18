@@ -42,6 +42,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
     close: async a => (calls.push(['close', a.id]), { isOk: true, message: '' }),
     note: (_x, title, message) => `n${notes.push(`${title}: ${message}`)}`,
     dropNote: id => void calls.push(['dropNote', id]),
+    dropHold: x => void calls.push(['dropHold', x.id]),
     command: id => `wait ${id}`,
     folder: () => '/code',
     limit: () => 10,
@@ -291,5 +292,102 @@ test('a start that waits for the user to trust the repo makes the whole watcher 
   isTrusted = true
   assert.equal((await trust()).isOk, true)
   assert.deepEqual(s.w.views().map(x => [x.state, x.jobId, x.prompt]), [['running', 'job-1', ask.prompt]])
+  s.w.close()
+})
+
+test('a resume held until its folder is trusted waits for it, once, and runs through the same resume', async () => {
+  let trusted = false
+  let trust: () => Promise<{ isOk: boolean; message: string }> = async () => ({ isOk: false, message: '' })
+  const s = setup(undefined, {
+    resume: async (x, prompt, again) => {
+      s.calls.push(['resume', x.session || x.jobId, prompt])
+      trust = again
+      return trusted ? { isOk: true, message: '', jobId: 'job-2' } : { isOk: false, message: 'Trust the folder on the Board', isHeld: true }
+    },
+  })
+  await s.w.start(ask)
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  for (let i = 0; i < 20; i++) {
+    await s.w.step()
+    s.at.now += 30_000
+  }
+  assert.deepEqual([s.calls.filter(c => c[0] === 'resume').length, s.w.views()[0]?.state, s.w.views()[0]?.say], [1, 'running', 'Waiting for you to trust its folder, on the Board'])
+  trusted = true
+  assert.equal((await trust()).isOk, true)
+  assert.deepEqual([s.calls.filter(c => c[0] === 'resume').length, s.w.get(s.w.views()[0]?.id ?? '')?.jobId], [2, 'job-2'])
+  s.w.close()
+})
+
+test('a watcher that ends while it waits for trust takes its hold off the Board', async () => {
+  const s = setup(undefined, { resume: async () => ({ isOk: false, message: 'Trust it', isHeld: true }) })
+  await s.w.start(ask)
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  s.at.now += 30_000
+  await s.w.step()
+  s.at.now += 30_000
+  await s.w.step()
+  s.w.closed('s1', 'job-1')
+  assert.deepEqual(s.calls.filter(c => c[0] === 'dropHold').length, 1)
+})
+
+test('an idle session that can’t be stopped to start it again ends as failed, with a note, instead of trying for ever', async () => {
+  const s = setup(undefined, { close: async () => ({ isOk: false, message: 'refused' }) })
+  await s.w.start(ask)
+  for (let i = 0; i < 400; i++) {
+    s.at.now += 2000
+    await s.w.step()
+  }
+  assert.deepEqual([s.w.views()[0]?.state, s.notes.length], ['failed', 1])
+})
+
+test('a session started or resumed for a watcher that ended meanwhile is closed when it shows', async () => {
+  let go: (r: { isOk: boolean; message: string; jobId: string }) => void = () => {}
+  const s = setup(undefined, { start: () => new Promise(r => (go = r)) })
+  const starting = s.w.start(ask)
+  s.at.now += 100_000
+  await s.w.step()
+  assert.equal(s.w.views()[0]?.state, 'failed')
+  go({ isOk: true, message: '', jobId: 'job-9' })
+  assert.equal((await starting).watcher, null)
+  s.state.agents = [agent({ id: 's9', jobId: 'job-9' })]
+  await s.w.step()
+  assert.deepEqual(s.calls.filter(c => c[0] === 'close'), [['close', 's9']])
+})
+
+test('the note about a place it can’t read is the same one after a restart, and goes when it can read again', async () => {
+  const a = setup()
+  await a.w.start(ask)
+  await a.w.step()
+  for (const l of listeners) l({ type: 'problem', problem: 'Log in again' })
+  await a.w.step()
+  a.at.now += 181_000
+  await a.w.step()
+  assert.equal(a.notes.length, 1)
+  a.w.close()
+  const b = setup(a.dir)
+  b.at.now = a.at.now + 1000
+  await b.w.step()
+  for (const l of listeners) l({ type: 'problem', problem: 'Log in again' })
+  b.at.now += 200_000
+  await b.w.step()
+  assert.deepEqual(b.notes, [])
+  for (const l of listeners) l({ type: 'problem', problem: null })
+  await b.w.step()
+  assert.deepEqual(b.calls.filter(c => c[0] === 'dropNote'), [['dropNote', 'n1']])
+  b.w.close()
+})
+
+test('a watcher with nothing to read yet is not called quiet', async () => {
+  const s = setup()
+  const { watcher } = await s.w.start({ ...ask, place: '' })
+  assert.ok(watcher)
+  s.w.take(watcher, () => {}, () => {})
+  s.at.now += 200_000
+  await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.mood, s.w.views()[0]?.say], ['busy', 'Nothing to read yet'])
   s.w.close()
 })

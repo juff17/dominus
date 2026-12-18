@@ -108,7 +108,7 @@ export type AgentServices = {
   restartAll(ids: readonly string[]): Promise<Result>
   stopMonitorCheck(m: Monitored): Check
   stopMonitor(m: Monitored): Promise<Result>
-  start(spec: LaunchSpec, again?: Again): Promise<Result<{ name: string; jobId?: string }>>
+  start(spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId?: string; isHeld?: boolean }>>
   seen(a: Pick<Agent, 'id'>): void
 }
 
@@ -230,7 +230,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     return { spec: { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
   }
 
-  async function start(asked: LaunchSpec, again?: Again): Promise<Result<{ name: string; jobId: string }>> {
+  async function start(asked: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string }>> {
     let spec = asked
     let plan = launch(spec)
     if (plan.refused && spec.kind === 'task' && spec.worktree && isCheckout(spec.cwd)) {
@@ -239,13 +239,13 @@ export function agentServices(w: AgentWorld): AgentServices {
       spec = made.spec
       plan = launch(spec)
     }
-    return startPlan(plan, spec, again)
+    return startPlan(plan, spec, again, key)
   }
 
-  async function startPlan(plan: LaunchPlan, spec: LaunchSpec, again?: Again): Promise<Result<{ name: string; jobId: string }>> {
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: plan.name, kind: 'agent', title: spec.kind === 'task' && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
+  async function startPlan(plan: LaunchPlan, spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string; isHeld?: boolean }>> {
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: key ?? plan.name, kind: 'agent', title: spec.kind === 'task' && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
-    if (r.refused) return { ...bad(r.refused), data }
+    if (r.refused) return { ...bad(r.refused), data: { ...data, ...(r.isHeld ? { isHeld: true } : {}) } }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }
     if (r.err) return { ...bad(t('hub.notes.bgFailed', { err: brief(clean(r.out).trim()) })), data }
     return { ...ok(t('hub.notes.startedBg', { name: plan.name, out: brief(clean(r.out).trim(), 60) })), data }

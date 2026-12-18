@@ -10,7 +10,7 @@ import type { HostResult } from '../services/monitors/forge.ts'
 import { type PrsOf, type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
-export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string }
+export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
 
