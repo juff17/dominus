@@ -18,6 +18,15 @@ export const READ_ONLY =
 export const DRAFT_WRITER =
   "You write a ticket draft and never touch the repo: editing files, committing and pushing are denied, so don't try, and don't change files with shell commands either. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app. Once it's saved, end your turn: never wait or poll for the user's notes, because Dominus resumes this session with a new message when one comes."
 
+export const REVIEW_FLAGS =
+  "Review flags are on. Before you propose a PR or a push, and again after any later change to the code, call the dominus flag_review tool once with your whole diff against the base branch: flag each place that needs the user's judgement, with a short reason, and set boilerplate apart. Line numbers are the file's lines as they are now. Each call replaces the last, so send every flag each time, or none when nothing needs the user. propose_open and propose_push are refused until the diff is checked. In a rebase, flag only the branch's own changes and the conflicts you resolved, never code that came in from the base branch. Flags are for the user only: never put them in the PR description, a comment or a commit. What to flag:"
+
+export const FLAG_CRITERIA = [
+  'Flag code where a mistake would matter: auth, permissions and tenant isolation (auth), data loss and migrations (data), a public API or contract change (contract), concurrency (concurrency), error handling (errors), a business rule (rule), a conflict you resolved (conflict), and any choice you were unsure of (unsure). Keep each reason to one short sentence that says what to check.',
+  'Set apart what needs no judgement: generated files, lockfiles, snapshots, renames, import and formatting changes, and repetitive wiring.',
+  'Flag only what needs a person. A change with nothing risky has no flags.',
+].join('\n\n')
+
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`
 
 export const GENERAL = [

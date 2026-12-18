@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
-import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
+import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
+import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
+import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf } from '../diffview.tsx'
+import { FileDiff } from './approvals-filediff.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
@@ -28,8 +30,8 @@ type Proposal = ProposalSummary & {
   onto: string | null
   images: string[]
 }
-type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean }
-type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
+type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
+type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean; review?: Review }
 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!' }
 const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete' }
@@ -204,8 +206,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const [busy, setBusy] = useState(false)
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
-  const tree = useMemo(() => treeOf(files), [diff.data])
-  const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
+  const groups = useMemo(() => splitApart(files), [diff.data])
+  const tree = useMemo(() => treeOf(groups.main), [groups])
+  const order = [...tree.flatMap(r => ('file' in r ? [r.file] : [])), ...groups.apart]
+  const stops = useMemo(() => flagStops(order), [diff.data])
+  const [flagAt, setFlagAt] = useState(-1)
   const [shut, setShut] = useState<Set<string>>(new Set())
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
@@ -241,6 +246,13 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     setShut(s => new Set([...s].filter(x => x !== path)))
     requestAnimationFrame(() => scroller?.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start' }))
   }
+  const stepFlag = (dir: 1 | -1) => {
+    if (!stops.length) return
+    const at = flagAt < 0 ? (dir === 1 ? 0 : stops.length - 1) : (flagAt + dir + stops.length) % stops.length
+    setFlagAt(at)
+    jump(stops[at].path)
+    scrollToFlag(() => scroller, stops[at].flag.id)
+  }
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])
@@ -269,8 +281,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     if (!diff.data || diff.data.to !== head || synced.current === head) return
     synced.current = head
     const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
+    const apart = diff.data.files.filter(f => wholeApart(f.review)).map(f => f.path)
     setViewed(v => new Set([...v, ...kept]))
-    setShut(s => new Set([...s, ...kept]))
+    setShut(s => new Set([...s, ...kept, ...apart]))
   }, [diff.data, head])
   const markViewed = (path: string, on: boolean) => {
     setViewed(v => (on ? new Set([...v, path]) : new Set([...v].filter(x => x !== path))))
@@ -411,7 +424,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {p.push && order.length > 1 && (
           <nav class="cd-files ap-tree" aria-label="Changed files">
-            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === atTop} isDone={viewed.has(r.file.path)} pick={() => jump(r.file.path)} />))}
+            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === atTop} isDone={viewed.has(r.file.path)} pick={() => jump(r.file.path)} extra={<FlagCount review={r.file.review} />} />))}
+            {groups.apart.length > 0 && <ApartHead count={groups.apart.length} />}
+            {groups.apart.map(f => (
+              <FileRow key={f.path} f={f} inDir={false} on={f.path === atTop} isDone={viewed.has(f.path)} pick={() => jump(f.path)} extra={<FlagCount review={f.review} />} />
+            ))}
           </nav>
         )}
         <div ref={setScroller} onScroll={onScroll} class="stack" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -508,6 +525,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                       · {files.length} {files.length === 1 ? 'file' : 'files'} <b class="mono" style={{ color: 'var(--green)' }}>+{files.reduce((n, f) => n + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{files.reduce((n, f) => n + (f.del ?? 0), 0)}</b>
                     </span>
                   </h3>
+                  {diff.data?.review !== undefined && <ReviewBar review={diff.data.review ?? null} files={files} stops={stops} at={flagAt} step={stepFlag} />}
                   <span class="grow" />
                   {diff.error && <span class="sub">{diff.error}</span>}
                   <AllViewed done={files.filter(f => viewed.has(f.path)).length} total={files.length} set={markAllViewed} />
@@ -530,6 +548,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                     toggle={() => setShut(s => (s.has(f.path) ? new Set([...s].filter(x => x !== f.path)) : new Set([...s, f.path])))}
                     isViewed={viewed.has(f.path)}
                     setViewed={on => markViewed(f.path, on)}
+                    stops={stops}
+                    checkedAt={diff.data?.review?.checkedAt ?? null}
                   />
                 ))}
               </section>
@@ -583,68 +603,6 @@ function Place({ comment: c, cwd, body, isEditable, setBody }: { comment: Commen
         </div>
         {lines.slice(at + 1).map((l, i) => row(l, at + 1 + i))}
       </div>
-    </section>
-  )
-}
-
-function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setViewed }: { id: string; head: string; f: DiffFile; layout: Layout; root: HTMLElement | null; isShut: boolean; toggle: () => void; isViewed: boolean; setViewed: (on: boolean) => void }) {
-  const box = useRef<HTMLElement>(null)
-  const [isNear, setNear] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el || !root || isNear) return
-    const io = new IntersectionObserver(es => es.some(e => e.isIntersecting) && setNear(true), { root, rootMargin: '600px 0px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [root, isNear])
-  const url = `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}`
-  const d = useApi<Diff>(isNear ? url : null, [head])
-  const whole = useApi<Diff>(isNear && !f.binary ? `${url}&full=true` : null, [head])
-  const colors = useColors(f.path, whole.data?.diff, `${head}:${f.path}`)
-  const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
-  const rows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
-  const [dir, name] = splitPath(f.path)
-  const [, color, statusName] = statusOf(f)
-  return (
-    <section ref={box} class="ap-file" data-diff-file={f.path} aria-label={f.path}>
-      <div class="cd-head ap-fhead">
-        <button type="button" class="ap-fold" aria-expanded={!isShut} onClick={toggle} title={f.old ? `${f.old} → ${f.path}` : f.path}>
-          <span class="sub" style={{ width: 12 }}>
-            {isShut ? '▸' : '▾'}
-          </span>
-          <span class="mono ellipsis" style={{ fontSize: 12.5 }}>
-            <span class="muted">{dir}</span>
-            <b>{name}</b>
-          </span>
-        </button>
-        <span class="chip" style={{ color, fontFamily: 'var(--font-ui)' }}>
-          {statusName}
-        </span>
-        <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
-        </span>
-        <span class="grow" />
-        <label class="cd-check">
-          <input type="checkbox" checked={isViewed} onChange={e => setViewed((e.target as HTMLInputElement).checked)} />
-          Viewed
-        </label>
-      </div>
-      {!isShut && (
-        <div class="cd-scroll" data-testid="diff">
-          {d.error && !d.data ? (
-            <div class="empty">{d.error}</div>
-          ) : !d.data ? (
-            <div class="empty">Reading the diff…</div>
-          ) : parsed.isBinary || f.binary ? (
-            <div class="empty">A binary file: it changed, and there's no text to show.</div>
-          ) : !parsed.hunks.length ? (
-            <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
-          ) : (
-            <DiffRows rows={rows} colors={colors} />
-          )}
-          {d.data?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
-        </div>
-      )}
     </section>
   )
 }

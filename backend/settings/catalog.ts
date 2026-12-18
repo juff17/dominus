@@ -206,6 +206,8 @@ const DEFINED = [
     order('approvals.groupBy', ['mr', 'ticket', 'branch']),
     head('review'),
     bool('approvals.requireViewed', true),
+    bool('approvals.flags', false),
+    prompt('flags', 'approvals.flags'),
     head('notes'),
     number('tray.noteMins', 30, { min: 1, max: 10080 }),
   ]),

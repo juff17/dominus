@@ -20,7 +20,7 @@ export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | OrderRow | Fi
 export type SettingValue = Setting['default']
 
 export type Heading = { head: string; sub?: string }
-export type PromptLine = { prompt: PromptFile }
+export type PromptLine = { prompt: PromptFile; when?: string }
 export type LoginId = 'jira' | 'gh' | 'glab'
 export type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
 export type PickerId = 'board' | 'environments'
@@ -112,7 +112,7 @@ type LoginDef = { loginId: LoginId; when?: string }
 type PickerDef = { pickerId: PickerId }
 type Def = Setting | Heading | PromptLine | LoginDef | PickerDef
 export const head = (id: string): Heading => ({ head: id })
-export const prompt = (id: PromptFile): PromptLine => ({ prompt: id })
+export const prompt = (id: PromptFile, when?: string): PromptLine => ({ prompt: id, ...(when ? { when } : {}) })
 export const login = (id: LoginId, when?: string): LoginDef => ({ loginId: id, ...(when ? { when } : {}) })
 export const picker = (id: PickerId): PickerDef => ({ pickerId: id })
 export const define = <D extends Def>(id: string, group: SectionGroup, rows: D[]) => ({ id, group, rows })

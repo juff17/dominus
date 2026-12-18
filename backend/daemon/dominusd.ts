@@ -17,6 +17,7 @@ import { alivePid, readCmdline } from '../core/procfs.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { changeRoutes } from './changes.ts'
+import { flagRoutes } from './flags.ts'
 import { type Context, createContext } from './context.ts'
 import { BOUND_ROUTES, MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
@@ -83,6 +84,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
     ...changeRoutes(ctx),
+    ...flagRoutes(ctx),
     ...proposalRoutes(ctx),
     ...approvalHistoryRoutes(ctx, approved),
     ...monitorRoutes(ctx, monitors),

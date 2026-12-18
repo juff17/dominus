@@ -5,6 +5,7 @@ import { type Base, ChangesError, changesOf, fileDiffOf, isCommit, reviewFiles }
 import { gitAsync } from '../services/diff.ts'
 import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
+import { worktreeReview } from './flags.ts'
 import { Problem, type Route, bool, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
 
 function baseOf(q: URLSearchParams): Base | undefined {
@@ -39,7 +40,8 @@ export function changeRoutes(ctx: Context): Route[] {
       const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: yes(req.query, 'space') }), { level: 'debug', failLevel: 'debug' }))
       const marks = viewedOf(VIEWED, a.id)
       const files = await Promise.all(c.files.map(async f => ({ ...f, viewed: f.path in marks && marks[f.path] === (await sigOf(c.root, f.path)) })))
-      return ok({ ...c, files })
+      if (isCommit(c.base)) return ok({ ...c, files, review: null })
+      return ok({ ...c, ...(await worktreeReview(a.id, c.root, files)) })
     }),
 
     route('PUT', '/v1/agents/{agentId}/changes/viewed', 'act', async req => {

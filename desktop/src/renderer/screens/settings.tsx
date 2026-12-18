@@ -39,7 +39,7 @@ type Row = {
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string; default: string; custom: boolean }
 
-const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
+const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', flags: 'What needs a person', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function Settings() {
@@ -383,7 +383,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <b style={{ fontWeight: 600 }}>{label}</b>
           <span class="sub" style={{ fontSize: 12 }}>
-            Added to the system prompt of each new agent. {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
+            {id === 'flags' ? 'What agents flag and set apart. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
           </span>
         </div>
         {p?.custom && (

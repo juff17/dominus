@@ -4,7 +4,7 @@ import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
 import { alwaysPlaces, canAlways, proposalServices } from '../services/proposals.ts'
 import { changeOf, gitAsync } from '../services/diff.ts'
-import { errorMessage } from '../core/log.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { runExec } from '../services/proposals/engine.ts'
@@ -17,6 +17,10 @@ import { VIEWED } from '../core/paths.ts'
 import { sessionOf } from '../services/owner.ts'
 import { headSigs, markAllViewed, viewedOf } from '../services/viewed.ts'
 import { ownsProposal } from './caller.ts'
+import { isFlagsOn, uncheckedOf, withReview } from './flags.ts'
+import { headReader, worktreeLines } from '../services/flags.ts'
+import { reviewFiles } from '../services/changes.ts'
+import { sigOf } from '../services/viewed.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
 
@@ -66,6 +70,8 @@ function waiting(id: string): Proposal {
 }
 
 
+const log = logger('dominusd')
+
 const HUB_ONLY: ReadonlySet<string> = new Set(['worktree'])
 
 const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === 'pending' || p.status === 'failed')
@@ -96,6 +102,31 @@ const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmu
 const needCaller = (req: { caller: Agent | null }): Agent => {
   if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', "Only the MCP server's token names an agent")
   return req.caller
+}
+
+async function pushReview<F extends { path: string }>(p: Proposal, id: string, files: F[], same: ReadonlyMap<string, string>) {
+  if (!isFlagsOn() || !id) return { review: null, files }
+  const worktree = String(p.worktree ?? '')
+  let root = ''
+  let own: Set<string> | null = null
+  try {
+    const r = await reviewFiles(gitAsync, worktree)
+    root = r.root
+    if (p.kind === 'push') own = new Set(r.paths)
+  } catch (err) {
+    log.warn('review flags unread', { id: p.id, err: errorMessage(err) })
+    return { review: null, files }
+  }
+  const head = headReader(gitAsync, root, p.head ?? '')
+  const here = worktreeLines(root)
+  const fromBase = t('desktop.api.fromBase')
+  return withReview(
+    id,
+    files,
+    path => (same.has(path) ? sigOf(root, path) : head.sig(path)),
+    path => (same.has(path) ? here(path) : head.lines(path)),
+    f => (own && !own.has(f.path) ? [{ start: null, end: null, why: fromBase }] : []),
+  )
 }
 
 export function proposalRoutes(ctx: Context): Route[] {
@@ -149,7 +180,8 @@ export function proposalRoutes(ctx: Context): Route[] {
         ctx.log.warn('viewed marks unread', { id: p.id, err: errorMessage(err) })
         return new Map<string, string>()
       })
-      return ok({ ...d, files: d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) })) })
+      const files = d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) }))
+      return ok({ ...d, ...(await pushReview(p, id, files, sigs)) })
     }),
 
     route('GET', '/v1/proposals/{proposalId}/images/{n}', 'read', req => {
@@ -208,6 +240,13 @@ export function proposalRoutes(ctx: Context): Route[] {
       const a = needCaller(req)
       const o = objectBody(await req.body())
       if (HUB_ONLY.has(String(o.kind))) throw invalid('kind', t('desktop.api.hubOnlyKind', { kind: String(o.kind) }))
+      if ((o.kind === 'open' || o.kind === 'push') && isFlagsOn() && typeof o.worktree === 'string' && o.worktree) {
+        const left = await uncheckedOf(gitAsync, a.id, o.worktree).catch((err: unknown) => {
+          if (err instanceof Problem) return []
+          throw err
+        })
+        if (left.length) throw conflict('flags-needed', t('desktop.api.flagsNeeded', { paths: left.slice(0, 10).join(', ') + (left.length > 10 ? ` and ${left.length - 10} more` : '') }))
+      }
       let made: Awaited<ReturnType<typeof eng.propose>>
       try {
         made = await eng.propose(o, whoOf(a))

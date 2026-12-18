@@ -106,6 +106,7 @@ export function createAgentd({
   const SESSIONS = join(claudeDir, 'sessions')
   const REVIEWED = join(state, 'reviewed')
   const VIEWED = join(state, 'viewed')
+  const FLAGS = join(state, 'flags')
   const STOPPED = join(run, 'stopped')
   const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
   const RESTARTED = restartedDir(run)
@@ -151,6 +152,7 @@ export function createAgentd({
       for (const [path, removed] of [
         [REVIEWED, pruneGone(REVIEWED, name => name, kept, at)],
         [VIEWED, pruneGone(VIEWED, name => name.split('.')[0] ?? '', kept, at)],
+        [FLAGS, pruneGone(FLAGS, name => name.split('.')[0] ?? '', kept, at)],
         [STOPPED, pruneGone(STOPPED, name => name.split('.')[0] ?? '', kept, at)],
         [STOP_REQUESTS, pruneStopRequests(STOP_REQUESTS, at)],
       ] as const)

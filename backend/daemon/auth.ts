@@ -31,6 +31,7 @@ export const BOUND_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/proposals',
   'POST /v1/proposals/{proposalId}/withdraw',
   'POST /v1/proposals/{proposalId}/self-approve',
+  'PUT /v1/flags',
   'POST /v1/notes',
   'DELETE /v1/notes/{noteId}',
 ])

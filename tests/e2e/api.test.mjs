@@ -707,9 +707,9 @@ test('settings: read, change, refuse, reset', async () => {
 
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
-  assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
+  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
   assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
-  assert.equal(prompts[1].body, '', 'the others open blank')
+  assert.equal(prompts.find(p => p.id === 'task').body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
   assert.equal(saved.custom, true)
@@ -857,11 +857,11 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     req.end()
   })
   assert.equal(stream, 403)
-  const shared = w.env.E2E_AGENT_PID
-  for (const caller of [undefined, 'x', '1', shared]) {
+  for (const caller of [undefined, 'x', '1', w.env.E2E_AGENT_PID]) {
     const r = await call('GET', '/v1/snapshot', undefined, caller ? { ...auth, 'dominus-caller': caller } : auth)
     assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
   }
+  assert.equal((await put('/v1/flags', { flags: [] })).body.type, 'unknown-caller')
 
   const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
   w.box.write(join(run, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })
