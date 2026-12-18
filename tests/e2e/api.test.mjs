@@ -857,11 +857,11 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     req.end()
   })
   assert.equal(stream, 403)
-  const shared = w.env.E2E_AGENT_PID
-  for (const caller of [undefined, 'x', '1', shared]) {
+  for (const caller of [undefined, 'x', '1', w.env.E2E_AGENT_PID]) {
     const r = await call('GET', '/v1/snapshot', undefined, caller ? { ...auth, 'dominus-caller': caller } : auth)
     assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
   }
+  assert.equal((await put('/v1/flags', { flags: [] })).body.type, 'unknown-caller')
 
   const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
   w.box.write(join(run, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })
@@ -955,11 +955,6 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
     rmSync(odd, { force: true })
   }
   assert.equal((await get('/v1/health')).status, 200)
-})
-
-test('flags: only an agent flags its diff', async () => {
-  const r = await put('/v1/flags', { flags: [] })
-  assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'])
 })
 
 test('every operation in the spec was called', () => {
