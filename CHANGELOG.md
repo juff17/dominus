@@ -6,6 +6,179 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.3.0] - 2026-12-18
+
+### New
+
+- **Choose how many agents each group shows.** Groups in Sessions, Monitors included, now list
+  everything. To cut long groups, turn on Limit agents shown per group in Settings › Agents and set
+  the most to show.
+- **See each agent's role.** Board, Sessions and Tickets label agents Worker, Reviewer, Tester,
+  Writer, Todo, General or Monitor, and the label survives renames, restarts and reopening.
+- **Automations.** One screen, under Work, for what Dominus does on its own, with a tab each for Jira,
+  GitHub, GitLab and Sessions. Each rule says when, for whom, what to do, and whether it asks you first.
+- **Rules for one person or repo.** Ignore a bot's review comments, or let pushes to one repo go out on
+  their own. A username is checked on GitHub or GitLab once, when you add it.
+- **Close a session when its PR is closed without merging.** It's off until you add the rule.
+- **Automatic testers can use a test environment.** Pick one on a Tester rule in Automations, and the
+  tester gets its URL, accounts and instructions. Like a tester you start by hand, it runs unsandboxed.
+- **PR and ticket under the title.** Board and Sessions show an agent's role, PR and ticket on the line
+  under its title, in place of its branch, and wrap a PR or ticket to the next line when it doesn't fit.
+- **Page through drafts with the arrow keys.** With a draft open, ← and → open the one before or
+  after it in the list. A small arrow at each side shows there is one to go to.
+- **Home page.** Pick the page the desktop app opens on in Settings › General. It can be any page in
+  the sidebar, and it's Board until you change it.
+- **The Hub, a home screen of widgets.** Approvals, the Board, sessions, PRs, pipelines, tickets and
+  more on one screen. Edit layout moves, resizes, adds and removes them, and saves as you go.
+- **Set a default for any Jira list field.** Settings › Jira has Field defaults in place of Sprint team, so
+  a squad, severity or any other list can be filled in for you. Your Sprint team choice carries over.
+- **Choose how Jira comments go out.** Automations › Jira has a rule for comments agents write on a ticket:
+  ask you, let the agent decide, or post on their own. They still ask you until you change it, and Approve
+  always now works on them.
+- **Diagrams stay after a session closes.** Diagrams lists them under the session's name until you
+  remove them. To have them go with the session, turn on Remove diagrams when their session closes in
+  Settings › Agents.
+- **Copy a diagram or open its folder.** Two new buttons above each diagram copy it as an image and
+  show its file in your file manager.
+- **Logs.** Stream a service's logs from Docker or a kubectl context, filter by any field at any depth,
+  and put two services side by side on one clock. Pods are grouped by problem, so 5 and 5,000 read the
+  same.
+- **Ask about log lines.** Pick lines and ask the logs chat about them, or comment on them and get the
+  answer under the line. The chat knows what's on your screen, and it can't change anything.
+- **Watchers.** Tell a background agent what to look for in your own words. It waits without using
+  tokens and reports what matters on one Overview, and what needs you shows in Approvals too.
+- **Scheduled retries.** A GitHub retry approved while its run is still going waits under
+  Scheduled in Approvals and runs by itself when the run ends. Cancel it there.
+- **See a monitor's session.** Picking a monitor on Monitors › Running opens its live session in
+  a drawer under Events, like a log watcher's. Fold it away or drag its edge to resize it.
+- **Flags on the code that needs your review.** With the new setting in Approvals on, agents mark the lines that need your
+  judgement and set boilerplate apart, in the Changes tab and in Open PR and push approvals.
+- **Start the tester when your review is requested.** In Automations, press Add next to Review requested
+  and pick the tester from the menu. It tests the PR in its own worktree and reports in its session.
+- **New session knows Dominus.** It gets the sandbox rules and your instructions, so it sends PRs
+  through Approvals. Sessions reopened from Past do too, and a ticket's keeps its role.
+- **Stop an agent while it works.** Working and Needs you sessions now have Stop too. Stopping one
+  mid-task always asks first, even with Don't ask again on.
+- **Test environments.** Save a URL, login and instructions in Settings › Environments, and pick one
+  when you start a tester. It uses secrets by name, so their values stay out of the chat.
+- **Trust a repo from Dominus.** New agent can trust a repo and start in one click. Any other
+  agent Claude Code refuses there waits on the Board under Needs you, with the same button.
+
+### Improved
+
+- **Agents clear their own out-of-date approvals and notes.** Once a proposal or note no longer applies,
+  its agent takes it down, including notes a monitor left for its session. It can't touch another
+  agent's.
+- **Approvals keeps its buttons on one line.** Push, Reject and the other main buttons stay one click
+  away, and the session, PR and Approve always sit in a ⋯ menu. The labels under the title are gone.
+- **Approvals previews a new PR's description.** It opens as formatted text, and a Preview and Markdown
+  switch, like the one on ticket drafts, takes you to the editor.
+- **Auto-approve and automation settings moved to Automations.** They start at their defaults, so set
+  yours again there, Tickets' column rules too.
+- **Automations is a list you can scan.** Every rule is one line with a short name and whether it's on.
+  Pick one to see what it does and change it beside the list.
+- **Each person, repo and Jira column has its own settings.** For new PRs, someone's own settings now
+  win over Everyone else's, and Everyone else no longer includes you.
+- **Hover any card on the Board.** Needs you, Done, Idle and Monitors now show the same popup as
+  Working: the task, branch, model and context, or a monitor's latest event.
+- **More in the Board popup.** Hovering an agent now shows its recap, the last message and who sent
+  it, its worktree, and its PR and ticket, beside the model and context.
+- **Read every changed file in one scroll.** Changes and an approval's diff share one viewer: files
+  scroll in one list and fold on their own. The file tree marks the file you're reading, folds its
+  folders and hides.
+- **Closing a session opens the next one.** Close or stop the session you have open and the one below it
+  in the list opens, or the top one if it was last. It used to show the closed session under Past.
+- **Ticket writers rest between your notes.** A writer ends its turn once its draft is saved, instead of
+  checking for notes until you file it. Your next note resumes the same session, even days later.
+- **Ticket draft sessions stay off the Board.** Like monitors, they show on the Board and in Sessions
+  only while they need you. Follow the rest of their work in Tickets › Drafts.
+- **Pick folders from a list instead of typing the whole path.** In New agent, Logs and Settings, the
+  folder field lists what's inside as you type. Press Tab or click to go in, Enter to use a folder.
+- **Scroll back through every past session.** Past in Sessions and the Approvals history load more as
+  you scroll, counts stop at 200+, and search in Sessions now finds any past session.
+- **Watchers replace + Log watcher in Monitors.** Start one from Logs. The log-watcher skill still works
+  in a terminal. Environments, Level and For are gone from Settings › Logs.
+- **A PR monitor knows which session wrote the PR.** It's told that session and its transcript, so it can
+  look up why a change was made. Its details panel has an "Opened by" row that opens that session.
+- **A session lists the monitors watching its PRs.** A babysit running in another session shows under
+  Monitors in its details panel. Click it to open that session, or stop it from there.
+- **Monitors and Tickets use the same ⋯ menu as Approvals.** A monitor keeps Go to session on show, with
+  its PR or pipeline, its Jira ticket and Stop in the menu. On Tickets, Refresh and the board are in it.
+- **Notes and the Approvals history use the same ⋯ menu as Approvals.** It holds the session, the PR
+  and now the Jira ticket, when there is one. Dismiss stays one click away on a note.
+- **A past session's side panel opens its tickets and PRs, merged ones too.** It also opens the editor
+  and folder while its folder exists. Remove from History and Reopen in new worktree sit in a ⋯ menu.
+- **Dropdowns look the same everywhere.** Every dropdown and ⋯ menu now opens as the same dark, rounded
+  list, with your current choice in green and a ✓ beside it.
+- **One monitor for PRs and pipelines.** pr-babysit now watches a pipeline with no PR too. A failure
+  that needs a fix on an open PR carries on as that PR's babysit, with its comments and rebases.
+- **One name for PRs.** Settings, headings, lists and agents' instructions call both GitHub's and GitLab's
+  PRs. One GitLab merge request is still an MR with its own ref, like MR !12, and GitLab's own settings say MRs.
+- **Past in Sessions shows only your agents.** Finished monitors and ticket draft writers are left out.
+  Press Show monitors and drafters under Past to list them too.
+- **Sharper review flags.** The default flags prompt sets boilerplate apart and names high-risk areas.
+- **Chats open with your own words.** Every agent gets Dominus's rules and your instructions in the
+  system prompt, not above your message or under the ticket's facts.
+- **Swap a ticket skill and keep the flow.** With any skill, the worker still opens its PR from a
+  ticket branch, and the tester's screenshots still reach Jira.
+- **Suggestions you can change.** Asking through AskUserQuestion is now in your instructions for every
+  agent. If you've edited those, add it yourself.
+- **Sessions reopens the session you left.** Go to another page and back, and the same session is still
+  open. After a restart, Sessions opens the first one in the list.
+- **Go from Sessions to a monitor.** Hover a row under Monitors in the Sessions list and press the new
+  button beside the × to open it in Monitors. Clicking the row still opens its session.
+- **The Monitors header in Sessions stays purple.** It no longer turns orange when a monitor waits for
+  an approval. The row itself still says so.
+- **The sidebar starts collapsed.** Each time the app opens, the sidebar shows only icons. The button at
+  its top expands it until you close the app.
+- **Ticket agents are named for their ticket.** Workers, reviewers and testers show as
+  `TB-94: Ticket title` on the Board and in Sessions.
+
+### Fixed
+
+- **No gap above file names in Approvals.** As you scroll a diff, the file's header now stays at the
+  very top, so lines of code no longer show above it.
+- **Approvals names the PR or MR.** Names there now read PR!9 or MR!9 instead of a bare number, and searching
+  the history for it finds it.
+- **Automations menus match the rest of the app.** The lists in each rule open as dark, rounded menus
+  with your current choice in green, and leave out choices another rule already uses.
+- **A branch shows only its own changes.** A branch started from an `origin/main` newer than your
+  local main listed everything main gained since. It now compares with whichever main it left last.
+- **Context used drops right after a compact.** A session's ring no longer keeps the old figure until
+  your next message. It shows an estimate, and the next reply gives the exact one.
+- **Scripted `claude -p` runs no longer pop up as "New session".** They came and went on the Board and
+  in Sessions with no name, often from tests or from Dominus's own short lookups.
+- **Past finds sessions that moved into a worktree.** They're listed by that worktree and branch, and
+  Reopen starts them there instead of being refused in the folder they started in.
+- **Idle sessions keep their title.** A session Claude shut down for being idle no longer turns into
+  "New session", its first prompt or a worktree-like name until you open it. History shows the same
+  titles.
+- **Fill any common Jira field in a ticket draft.** Text, number, date, person, ticket and list fields
+  each have an input, whatever your project calls them. Optional ones are under More fields.
+- **A refused ticket shows what to fix.** If Jira names a field when it refuses a ticket, the draft brings
+  that field up for you to fill.
+- **Bugs get your sprint and defaults.** A ticket goes to Jira with its sprint already set, and a value
+  saved in Settings works on every issue type, even when Jira lists it separately for bugs.
+- **A removed diagram stays removed.** It no longer comes back when you reopen its session or the app.
+- **The Logs chat and log watchers stay in Logs.** They no longer show in Sessions, on the Board, in
+  the command palette or in Session history. Open them from the Logs screen as before.
+- **Leaving the Logs chat shows its button again.** Exiting the chat no longer leaves Claude's agent
+  list in the drawer. You get Open the chat back, and the chat keeps running. A new End the chat
+  button in the drawer's header stops it.
+- **Monitors keep up when several PRs merge at once.** A pipeline watch no longer starts on a PR
+  that's already babysat, and a retry on a PR's old head is refused, so it can't cancel the newer run.
+- **Babysitters stop chasing every merge.** They read a failure's log before deciding what it is,
+  and rebase once the head's pipeline has ended.
+- **Monitors come back after a reboot.** With Restart stopped agents on, each monitor that was running
+  picks up where it left off, in the same session. If one can't, a note in Approvals says why.
+- **Monitors starts closed in Sessions.** Opening the group no longer leaves it open the next time
+  Dominus starts.
+- **A new monitor no longer flashes up in Working.** It stays under Monitors from its first second, and
+  shows in Needs you only when it waits for your answer.
+- **A reopened session keeps its name.** It no longer shows as New session until you send it a message.
+- **Sessions list every PR they opened.** One opened through Approvals now shows in the
+  session's Open list with the ticket its branch names, even from a folder that isn't a git repo.
+
 ## [0.2.1] - 2026-12-15
 
 ### New
