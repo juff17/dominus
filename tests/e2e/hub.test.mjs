@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { check } from './openapi.mjs'
@@ -58,6 +58,7 @@ test('a saved layout reads back, and a kind this release doesn’t know survives
 })
 
 test('a layout that breaks a rule gets 422 and the saved one stays', async () => {
+  await call('PUT', '/v1/hub', mine)
   const bad = { version: 1, widgets: [{ id: 'a', type: 'approvals', wide: { x: 0, y: 0, w: 1, h: 1 } }] }
   const r = await call('PUT', '/v1/hub', bad)
   assert.equal(r.status, 422)
@@ -69,7 +70,10 @@ test('an unreadable file gives the starting layout, and reset removes the file',
   writeFileSync(file, '{ not json')
   const r = await call('GET', '/v1/hub')
   assert.equal(r.body.isDefault, true)
+  assert.equal(r.body.isUnreadable, true)
   await call('PUT', '/v1/hub', mine)
+  assert.equal(readFileSync(`${file}.broken`, 'utf8'), '{ not json')
+  assert.equal((await call('GET', '/v1/hub')).body.isUnreadable, false)
   const del = await call('DELETE', '/v1/hub')
   assert.equal(del.status, 204)
   assert.equal(existsSync(file), false)

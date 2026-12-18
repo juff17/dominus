@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact'
-import { Screen, go, openAgent, useApi, useLive } from '../../api.ts'
+import { Component, type ComponentChildren } from 'preact'
+import { D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
 import { ICON, Icon, useEscape } from '../../ui.tsx'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
@@ -9,12 +9,26 @@ import { type Peek, PeekKind } from './widgets.tsx'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
   const close = () => set(null)
-  useEscape(close)
+  useEscape(() => peek.kind !== PeekKind.Ticket && close())
   return (
     <div class="hub-peek" data-peek={peek.kind}>
-      <PeekBody peek={peek} set={set} close={close} />
+      <PanelGuard key={`${peek.kind}:${peek.id}`} close={close}>
+        <PeekBody peek={peek} set={set} close={close} />
+      </PanelGuard>
     </div>
   )
+}
+
+class PanelGuard extends Component<{ close: () => void; children: ComponentChildren }, { why: string }> {
+  override state = { why: '' }
+  override componentDidCatch(err: unknown): void {
+    const e = err instanceof Error ? err : new Error(String(err))
+    D().hub.widgetFailed('panel', 'peek', e.message, e.stack ?? '')
+    this.setState({ why: e.message })
+  }
+  override render() {
+    return this.state.why ? <Gone close={this.props.close} text={`This panel stopped: ${this.state.why}`} /> : this.props.children
+  }
 }
 
 function Shell({ title, close, open, openName, children }: { title: string; close: () => void; open: () => void; openName: string; children: ComponentChildren }) {
@@ -52,6 +66,7 @@ function Gone({ close, text }: { close: () => void; text: string }) {
 function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
   const { snapshot } = useLive()
   const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
+  if (!snapshot) return <Gone close={close} text="Connecting to dominusd…" />
   if (peek.kind === PeekKind.Approval) {
     const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
     if (!list.some(p => p.id === peek.id)) return <Gone close={close} text="Nothing waits here any more." />
@@ -83,7 +98,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
-  if (!t) return tickets.data ? <Gone close={close} text="This ticket isn’t on the board any more." /> : <Gone close={close} text="Reading the board…" />
+  if (!t) return <Gone close={close} text={tickets.data ? 'This ticket isn’t on the board any more.' : tickets.error ? `Couldn’t read the board: ${tickets.error}` : 'Reading the board…'} />
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   return (
     <div class="hub-peek-box hub-peek-drawer">

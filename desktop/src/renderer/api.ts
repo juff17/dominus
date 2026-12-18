@@ -353,7 +353,7 @@ const sharing = new Map<string, Promise<Reply>>()
 function sharedGet<T>(path: string): Promise<Reply<T>> {
   const was = sharing.get(path)
   if (was) return was as Promise<Reply<T>>
-  const p = call<T>('GET', path)
+  const p = call<T>('GET', path).catch((err: unknown): Reply<T> => ({ status: 0, type: '', body: { title: err instanceof Error ? err.message : String(err) } as T }))
   sharing.set(path, p)
   setTimeout(() => {
     if (sharing.get(path) === p) sharing.delete(path)

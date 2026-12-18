@@ -39,7 +39,7 @@ const dominus = {
     },
   },
   hub: {
-    widgetFailed: (type: string, err: string, stack: string) => ipcRenderer.send('hub:widgetFailed', type, err, stack),
+    widgetFailed: (type: string, id: string, err: string, stack: string) => ipcRenderer.send('hub:widgetFailed', type, id, err, stack),
   },
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),

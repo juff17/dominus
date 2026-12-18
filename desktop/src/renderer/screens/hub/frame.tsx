@@ -7,7 +7,7 @@ import { ICON, Icon } from '../../ui.tsx'
 export type Hot = { text: string; color: string }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
 export type ShownKind = (typeof ShownKind)[keyof typeof ShownKind]
-export type Shown = { kind: ShownKind; text?: string; act?: { name: string; run: () => void } }
+export type Shown = { kind: typeof ShownKind.Loading } | { kind: Exclude<ShownKind, typeof ShownKind.Loading>; text: string; act?: { name: string; run: () => void } }
 export type MenuChoice = { id: string; name: string }
 
 export type Chrome = {
@@ -92,7 +92,7 @@ export function Frame({ chrome: c, count, hot, shown, children }: { chrome: Chro
             </button>
           )}
         </header>
-        <div class="hw-body">{shown ? <ShownState shown={shown} /> : children}</div>
+        <div class="hw-body" inert={c.editing}>{shown ? <ShownState shown={shown} /> : children}</div>
       </section>
       {menu && (
         <div class="hw-menu" data-menu="1" role="menu">
@@ -225,17 +225,17 @@ export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { t
 
 export const empty = (text: string): Shown => ({ kind: ShownKind.Empty, text })
 
-type GuardProps = { name: string; type: string; chrome: Chrome; children: ComponentChildren }
-export class Guard extends Component<GuardProps, { failed: boolean; n: number }> {
-  override state = { failed: false, n: 0 }
+type GuardProps = { chrome: Chrome; children: ComponentChildren }
+export class Guard extends Component<GuardProps, { why: string; n: number }> {
+  override state = { why: '', n: 0 }
   override componentDidCatch(err: unknown): void {
     const e = err instanceof Error ? err : new Error(String(err))
-    D().hub.widgetFailed(this.props.type, e.message, e.stack ?? '')
-    this.setState({ failed: true })
+    D().hub.widgetFailed(this.props.chrome.w.type, this.props.chrome.w.id, e.message, e.stack ?? '')
+    this.setState({ why: e.message || 'unknown error' })
   }
   override render() {
-    if (!this.state.failed) return <WidgetKey n={this.state.n}>{this.props.children}</WidgetKey>
-    return <Frame chrome={this.props.chrome} shown={{ kind: ShownKind.Error, text: 'This widget stopped.', act: { name: 'Reload', run: () => this.setState(s => ({ failed: false, n: s.n + 1 })) } }} />
+    if (!this.state.why) return <WidgetKey n={this.state.n}>{this.props.children}</WidgetKey>
+    return <Frame chrome={this.props.chrome} shown={{ kind: ShownKind.Error, text: `This widget stopped: ${this.state.why}`, act: { name: 'Reload', run: () => this.setState(s => ({ why: '', n: s.n + 1 })) } }} />
   }
 }
 

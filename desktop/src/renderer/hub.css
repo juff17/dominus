@@ -12,6 +12,7 @@
 
 .hub-add { position: absolute; right: 10px; top: 40px; z-index: 70; width: 640px; max-width: calc(100% - 20px); padding: 12px 14px 14px; border-radius: 10px; background: #1d2221; border: 1px solid var(--surface1); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); columns: 2; column-gap: 18px; }
 .hub-add-group { break-inside: avoid; margin-bottom: 10px; }
+.hub-full { column-span: all; margin: 0 0 8px; }
 .hub-add-group h3 { padding: 3px 0; font-size: 11.5px; font-weight: 600; }
 .hub-add-row { display: flex; align-items: center; gap: 9px; min-height: 38px; }
 

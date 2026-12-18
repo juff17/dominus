@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { COLS, type Cell, type Change, GAP_PX, type Grid, type Layout, MAX_UNDO, ROW_PX, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, editLayout, gridOf, heightPx, kindOf, pitchPx, removeWidget, sameLayout, setOption, sizeFor } from '../../../../../backend/services/hub/layout.ts'
-import { State, call, go, messageOf, useApi, useLive } from '../../api.ts'
+import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, ROW_PX, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, editLayout, gridOf, heightPx, isArrow, kindOf, nudge, pitchPx, removeWidget, sameLayout, setOption, sizeFor } from '../../../../../backend/services/hub/layout.ts'
+import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { type Chrome, Guard, type MenuChoice } from './frame.tsx'
 import { PeekPanel } from './panel.tsx'
 import { OPENS, type Peek, VIEWS, useNeedsCount } from './widgets.tsx'
 
-type HubView = Layout & { isDefault: boolean }
+type HubView = Layout & { isDefault: boolean; isUnreadable: boolean }
 type Failed = { message: string; retry: () => void }
 type Notice = { text: string; back: Layout }
-type Hold = { id: string; how: 'move' | 'size' }
+type Hold = { id: string; how: Drag }
+type Sent = { ok: boolean; message: string; saved?: Layout }
 
 const NOTICE_MS = 8000
 const EDIT_ROOM_ROWS = 6
 const EDGE_PX = 10
-const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 const stripped = (v: HubView): Layout => ({ version: v.version, widgets: v.widgets })
+const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 function useSize(): [(el: HTMLElement | null) => void, number] {
   const [width, setWidth] = useState(0)
@@ -45,20 +46,30 @@ export function Hub() {
   const [failed, setFailed] = useState<Failed | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [peek, setPeek] = useState<Peek | null>(null)
-  const [measure, width] = useSize()
+  const [measure, inner] = useSize()
   const seen = useRef('')
   const dragging = useRef(false)
+  const pending = useRef(0)
+  const isFailed = useRef(false)
+  const mounted = useRef(true)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const latest = useRef(0)
 
+  useEffect(
+    () => () => {
+      mounted.current = false
+    },
+    [],
+  )
+
   useEffect(() => {
-    const got = read.data ? stripped(read.data) : read.error && !layout ? START : null
-    if (!got || dragging.current) return
+    if (!read.data || dragging.current || pending.current || isFailed.current) return
+    const got = stripped(read.data)
     const text = JSON.stringify(got)
     if (text === seen.current) return
     seen.current = text
     setLayout(got)
-  }, [read.data, read.error])
+  }, [read.data])
 
   useEffect(() => {
     if (!notice) return
@@ -66,59 +77,86 @@ export function Hub() {
     return () => clearTimeout(id)
   }, [notice])
 
-  const grid: Grid = gridOf(width)
+  const grid: Grid = gridOf(inner + EDGE_PX * 2)
   const cols = COLS[grid]
-  const inner = Math.max(0, width - EDGE_PX * 2)
   const pitch = pitchPx(inner, cols)
   const counts = useNeedsCount()
 
-  const send = (run: () => Promise<{ ok: boolean; message: string; saved?: Layout }>, retry: () => void) => {
+  const fail = (message: string, retry: () => void) => {
+    isFailed.current = true
+    if (mounted.current) setFailed({ message, retry })
+    else say({ isOk: false, message: `Couldn’t save the Hub layout: ${message}` })
+  }
+
+  const send = (run: () => Promise<Sent>, retry: () => void) => {
     const n = ++latest.current
-    queue.current = queue.current.then(async () => {
-      const r = await run()
-      if (n !== latest.current) return
-      if (!r.ok) {
-        setFailed({ message: r.message, retry })
-        return
-      }
-      setFailed(null)
-      if (r.saved && !dragging.current) {
-        const text = JSON.stringify(r.saved)
-        if (text !== seen.current) {
-          seen.current = text
-          setLayout(r.saved)
-        }
-      }
-    })
+    pending.current++
+    queue.current = queue.current
+      .then(run)
+      .then(
+        r => {
+          if (n !== latest.current) return
+          if (!r.ok) return fail(r.message, retry)
+          isFailed.current = false
+          if (!mounted.current) return
+          setFailed(null)
+          if (r.saved && !dragging.current) {
+            const text = JSON.stringify(r.saved)
+            if (text !== seen.current) {
+              seen.current = text
+              setLayout(r.saved)
+            }
+          }
+        },
+        (err: unknown) => {
+          if (n === latest.current) fail(reasonOf(err), retry)
+        },
+      )
+      .finally(() => {
+        pending.current--
+      })
   }
 
   const save = (next: Layout, before?: Layout) => {
     if (before) setPast(p => [...p, before].slice(-MAX_UNDO))
     setLayout(next)
     seen.current = JSON.stringify(next)
-    const put = async () => {
+    const put = async (): Promise<Sent> => {
       const r = await call<HubView>('PUT', '/v1/hub', next)
       return r.status === 200 ? { ok: true, message: '', saved: stripped(r.body) } : { ok: false, message: messageOf(r).message }
     }
     send(put, () => save(next))
   }
 
-  const reset = () => {
-    if (!layout) return
-    setPast(p => [...p, layout].slice(-MAX_UNDO))
+  const clear = () => {
     setLayout(START)
     seen.current = JSON.stringify(START)
-    const del = async () => {
+    const del = async (): Promise<Sent> => {
       const r = await call('DELETE', '/v1/hub')
       return r.status === 204 ? { ok: true, message: '' } : { ok: false, message: messageOf(r).message }
     }
-    send(del, reset)
+    send(del, clear)
+  }
+  const reset = () => {
+    if (!layout) return
+    setPast(p => [...p, layout].slice(-MAX_UNDO))
+    clear()
   }
 
-  if (!layout || !width) {
+  if (!layout || !inner) {
     return (
-      <main class="hub" aria-label="Hub" ref={measure}>
+      <main class="hub" aria-label="Hub">
         <HubHead counts={counts} editing={false} canUndo={false} edit={() => {}} done={() => {}} undo={() => {}} reset={() => {}} adding={false} setAdding={() => {}} add={() => {}} layout={null} />
+        <div class="hub-scroll" ref={measure}>
+          {read.error && !layout && (
+            <div class="hw-msg" data-shown="error">
+              <span class="sub">Couldn’t read the Hub layout: {read.error}. Nothing is shown or saved until it can be read.</span>
+              <button type="button" class="b b-line" onClick={read.reload}>
+                Try now
+              </button>
+            </div>
+          )}
+        </div>
       </main>
     )
   }
@@ -156,7 +194,7 @@ export function Hub() {
     const move = (ev: PointerEvent) => {
       const dx = Math.round((ev.clientX - x0) / pitch)
       const dy = Math.round((ev.clientY - y0) / ROW_PX)
-      const change: Change = how === 'move' ? { x: cell.x + dx, y: cell.y + dy } : { w: cell.w + dx, h: cell.h + dy }
+      const change: Change = how === Drag.Move ? { x: cell.x + dx, y: cell.y + dy } : { w: cell.w + dx, h: cell.h + dy }
       now = editLayout(from, grid, cell.id, change)
       setLayout(now)
     }
@@ -173,26 +211,21 @@ export function Hub() {
     view.addEventListener('pointercancel', up)
   }
   const keys = (cell: Cell) => (e: KeyboardEvent) => {
-    const k = ARROWS[e.key]
-    if (!k) return
+    if (!isArrow(e.key)) return
     e.preventDefault()
-    const [dx, dy] = k
-    let next = layout
-    for (let step = 1; step <= bottom + 1 && sameLayout(next, layout); step++) {
-      next = editLayout(layout, grid, cell.id, e.shiftKey ? { w: cell.w + dx, h: cell.h + dy } : { x: cell.x + dx, y: cell.y + dy * step })
-      if (e.shiftKey || dx) break
-    }
+    const next = nudge(layout, grid, cell.id, e.key, e.shiftKey)
     if (!sameLayout(next, layout)) save(next, layout)
   }
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null && a.lane !== State.Idle)
   const choicesOf = (type: WidgetType): MenuChoice[] => {
     const k = WIDGETS[type]
     if (!k.option) return []
-    if (k.option.pick === 'session') return [...k.option.choices, ...agents.map(a => ({ id: a.id, name: a.title }))]
+    if (k.option.pick === Pick.Session) return [...k.option.choices, ...agents.map(a => ({ id: a.id, name: a.title }))]
     return [...k.option.choices]
   }
-  const chromeOf = (cell: Cell): Chrome => {
-    const w = layout.widgets.find(x => x.id === cell.id) as Layout['widgets'][number]
+  const chromeOf = (cell: Cell): Chrome | null => {
+    const w = layout.widgets.find(x => x.id === cell.id)
+    if (!w) return null
     const k = WIDGETS[cell.type]
     const s = sizeFor(k, cols)
     const opens = OPENS[cell.type]
@@ -210,14 +243,14 @@ export function Hub() {
       choices: choicesOf(cell.type),
       setOption: id => save(setOption(layout, cell.id, id === defaultOption(k) ? '' : id), editing ? layout : undefined),
       drop: () => drop(cell.id),
-      grab: drag(cell, 'move'),
-      pull: drag(cell, 'size'),
+      grab: drag(cell, Drag.Move),
+      pull: drag(cell, Drag.Size),
       keys: keys(cell),
     }
   }
   const tall = heightPx(bottom + (editing ? EDIT_ROOM_ROWS : 0))
   return (
-    <main class="hub" aria-label="Hub" ref={measure} data-grid={grid}>
+    <main class="hub" aria-label="Hub" data-grid={grid}>
       <HubHead
         counts={counts}
         editing={editing}
@@ -246,15 +279,21 @@ export function Hub() {
           </button>
         </div>
       )}
-      <div class="hub-scroll">
+      {read.data?.isUnreadable && (
+        <div class="banner hub-failed" role="alert">
+          <span class="grow">Your saved layout couldn’t be read, so this is the starting one. Your next change keeps the old file aside as hub.json.broken.</span>
+        </div>
+      )}
+      <div class="hub-scroll" ref={measure}>
         <div class={`hub-grid${editing ? ' editing' : ''}`} style={{ height: tall, ...(editing ? { backgroundImage: `repeating-linear-gradient(90deg, #1b1f1e 0 ${pitch - GAP_PX}px, transparent 0 ${pitch}px)` } : {}) }}>
           {cells.map(cell => {
             const chrome = chromeOf(cell)
+            if (!chrome) return null
             const View = VIEWS[cell.type]
             const isHeld = hold?.id === cell.id
             return (
               <div key={cell.id} class="hub-slot" style={{ left: cell.x * pitch, top: cell.y * ROW_PX, width: chrome.px, height: heightPx(cell.h), zIndex: isHeld ? 20 : 'auto', transition: editing && !isHeld ? 'left .14s, top .14s' : 'none' }}>
-                <Guard name={chrome.kind.name} type={cell.type} chrome={chrome}>
+                <Guard chrome={chrome}>
                   <View chrome={chrome} peek={setPeek} peeked={peek} />
                 </Guard>
               </div>
@@ -327,8 +366,10 @@ const GROUPS = Object.values(WidgetGroup)
 
 function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => void }) {
   const ready = Object.values(WIDGETS).filter(k => !k.waitsFor)
+  const isFull = layout.widgets.length >= MAX_WIDGETS
   return (
     <section class="hub-add" aria-label="Add a widget">
+      {isFull && <p class="sub hub-full">The Hub holds {MAX_WIDGETS} widgets. Remove one to add another.</p>}
       {GROUPS.map(g => {
         const items = ready.filter(k => k.group === g)
         if (!items.length) return null
@@ -337,7 +378,7 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
             <h3 class="sub">{g}</h3>
             {items.map(k => {
               const n = layout.widgets.filter(w => w.type === k.type).length
-              const off = !!k.isOne && n > 0
+              const off = isFull || (!!k.isOne && n > 0)
               return (
                 <div key={k.type} class="hub-add-row">
                   <span class="grow">
@@ -352,7 +393,7 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
                     </span>
                   </span>
                   <button type="button" class="hw-k" disabled={off} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
-                    {off ? 'Added' : n ? 'Add another' : 'Add'}
+                    {k.isOne && n > 0 ? 'Added' : n ? 'Add another' : 'Add'}
                   </button>
                 </div>
               )

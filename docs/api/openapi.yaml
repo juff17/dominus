@@ -2406,9 +2406,10 @@ paths:
                 allOf:
                   - { $ref: '#/components/schemas/HubLayout' }
                   - type: object
-                    required: [isDefault]
+                    required: [isDefault, isUnreadable]
                     properties:
                       isDefault: { type: boolean, description: True when no layout is saved and this is the starting one }
+                      isUnreadable: { type: boolean, description: "True when a saved layout couldn't be read. The next save keeps it aside as hub.json.broken" }
     put:
       operationId: saveHub
       x-scope: act
@@ -2431,9 +2432,10 @@ paths:
                 allOf:
                   - { $ref: '#/components/schemas/HubLayout' }
                   - type: object
-                    required: [isDefault]
+                    required: [isDefault, isUnreadable]
                     properties:
                       isDefault: { type: boolean }
+                      isUnreadable: { type: boolean }
         '422': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: resetHub

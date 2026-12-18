@@ -1,11 +1,10 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
-import { type WidgetType, defaultOption } from '../../../../../backend/services/hub/layout.ts'
-import { type Agent, type Note, type ProposalSummary, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
+import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType, defaultOption } from '../../../../../backend/services/hub/layout.ts'
+import { type Agent, ForgeId, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { STATE } from '../../ui.tsx'
 import { nameOf } from '../board.tsx'
 import { Canvas, type DrawnIn } from '../diagrams.tsx'
-import type { DraftList } from '../draft-model.ts'
-import { DraftState } from '../draft-model.ts'
+import { type DraftList, DraftState } from '../draft-model.ts'
 import { KIND, type PipeList, type Pipeline, type Pr, type PrList, type Running, STATE_COLOR, STATE_GLYPH } from '../monitors.tsx'
 import type { Ticket, View as TicketView } from '../tickets.tsx'
 import { type Chrome, type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
@@ -93,7 +92,7 @@ function Sessions({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
   const show = optionOf(chrome)
   const all = (snapshot?.agents ?? []).filter(a => a.lane !== null)
-  const list = all.filter(a => show === 'all' || a.lane === State.Needs || (show === 'live' && a.lane === State.Working)).sort(byLane)
+  const list = all.filter(a => show === SessionsShow.All || a.lane === State.Needs || (show === SessionsShow.Live && a.lane === State.Working)).sort(byLane)
   const needs = all.filter(a => a.lane === State.Needs).length
   const on = isOn(peeked, PeekKind.Agent)
   const cols: Col<Agent>[] = [
@@ -115,7 +114,7 @@ const FOUR_LANES_PX = 826
 
 function Board({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
-  const four = chrome.px >= FOUR_LANES_PX && optionOf(chrome) !== 'off'
+  const four = chrome.px >= FOUR_LANES_PX && optionOf(chrome) !== BoardIdle.Off
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null)
   const of = (states: State[]) => agents.filter(a => a.lane !== null && states.includes(a.lane)).sort((a, b) => b.stateSince - a.stateSince)
   const lanes: [string, string, Agent[]][] = [
@@ -127,7 +126,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Agent)
   return (
     <Frame chrome={{ ...chrome, isBare: true }} shown={snapshot ? null : { kind: ShownKind.Loading }}>
-      <div class="hw-lanes" style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(0, 1fr))`, paddingTop: chrome.editing ? 0 : 0 }}>
+      <div class="hw-lanes" style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(0, 1fr))` }}>
         {lanes.map(([name, color, list]) => (
           <section key={name} aria-label={name} class="hw-lane">
             <h3 style={{ color }}>
@@ -157,7 +156,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
   )
 }
 
-const prRef = (p: Pr) => `${p.forge === 'gl' ? '!' : '#'}${p.number}`
+const prRef = (p: Pr) => `${p.forge === ForgeId.Gl ? '!' : '#'}${p.number}`
 const CHECK: Record<string, [string, string]> = { passed: ['✓', G], success: ['✓', G], failed: ['✗', R], running: ['◐', U], pending: ['◐', U], manual: ['■', O] }
 const checksOf = (p: Pr): [string, string] => {
   const [g, c] = CHECK[p.pipeline.state] ?? ['○', S]
@@ -175,7 +174,7 @@ const reviewOf = (p: Pr): [string, string] => {
 function Prs({ chrome }: WidgetProps) {
   const r = useRead<PrList>('/v1/prs')
   const show = optionOf(chrome)
-  const list = (r.data?.prs ?? []).filter(p => show === 'all' || (show === 'mine' ? p.mine : p.review))
+  const list = (r.data?.prs ?? []).filter(p => show === PrsShow.All || (show === PrsShow.Mine ? p.mine : p.review))
   const toReview = (r.data?.prs ?? []).filter(p => p.review).length
   const cols: Col<Pr>[] = [
     { key: 'ref', width: '40px', cell: p => txt(prRef(p), S, true) },
@@ -212,7 +211,7 @@ function Pipelines({ chrome }: WidgetProps) {
   const show = optionOf(chrome)
   const live = (r.data?.pipelines ?? []).filter(p => !p.isAged)
   const waits = (p: Pipeline) => p.gates.some(g => !g.isSkipped)
-  const list = live.filter(p => show === 'all' || waits(p) || p.state === 'failed')
+  const list = live.filter(p => show === PipelinesShow.All || waits(p) || p.state === 'failed')
   const gates = live.filter(waits).length
   const cols: Col<Pipeline>[] = [
     { key: 'target', width: 'minmax(0, 124px)', cell: p => txt(`${p.project.split('/').pop()} ${p.prRef ?? p.ref}`, T, true) },
@@ -243,9 +242,9 @@ function Pipelines({ chrome }: WidgetProps) {
 function Monitors({ chrome }: WidgetProps) {
   const r = useRead<{ monitors: Running[] }>('/v1/monitors')
   const show = optionOf(chrome)
-  const running = (r.data?.monitors ?? []).filter(m => m.group !== 'ended')
-  const list = running.filter(m => show === 'all' || m.group === 'needs')
-  const needs = running.filter(m => m.group === 'needs').length
+  const running = (r.data?.monitors ?? []).filter(m => m.group !== RunGroup.Ended)
+  const list = running.filter(m => show === MonitorsShow.All || m.group === RunGroup.Needs)
+  const needs = running.filter(m => m.group === RunGroup.Needs).length
   const cols: Col<Running>[] = [
     { key: 'g', width: '12px', cell: m => glyph(STATE_GLYPH[m.state], STATE_COLOR[m.state]) },
     { key: 'kind', width: '36px', cell: m => txt(KIND[m.kind], S, true) },
@@ -256,7 +255,7 @@ function Monitors({ chrome }: WidgetProps) {
   const shown = readShown(r) ?? (list.length ? null : empty('Nothing is being watched.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(needs, 'needs you')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => void go({ screen: Screen.Monitors, tab: 'running', id: m.key })} isHot={m => m.group === 'needs'} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => void go({ screen: Screen.Monitors, tab: 'running', id: m.key })} isHot={m => m.group === RunGroup.Needs} />
     </Frame>
   )
 }
@@ -267,7 +266,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
   const show = optionOf(chrome)
-  const list = (r.data?.tickets ?? []).filter(t => show === 'all' || !agentsOn(t).length)
+  const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || !agentsOn(t).length)
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (t: Ticket) => agentsOn(t).map(id => snapshot?.agents.find(a => a.id === id)).find(Boolean)
   const stateOf = (t: Ticket): [string, string, string] => {
@@ -287,20 +286,20 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const setup = r.data && !r.data.board && r.data.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null
   const shown = readShown(r) ?? setup ?? (list.length ? null : empty('No tickets here.'))
   return (
-    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === 'all' ? fresh : 0, 'free', U)} shown={shown}>
+    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.All ? fresh : 0, 'free', U)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={t => t.key} label={t => `${t.key} ${t.title}`} open={t => peek({ kind: PeekKind.Ticket, id: t.key })} isOn={t => on(t.key)} />
     </Frame>
   )
 }
 
-const DRAFT: Record<string, [string, string, string]> = { writing: ['✻', U, 'writing'], revising: ['✻', U, 'revising'], ready: ['✓', G, 'ready'], filing: ['◐', U, 'filing'], refused: ['✗', R, 'refused'], filed: ['✓', S, 'filed'] }
+const DRAFT: Record<DraftState, [string, string, string]> = { writing: ['✻', U, 'writing'], revising: ['✻', U, 'revising'], ready: ['✓', G, 'ready'], filing: ['◐', U, 'filing'], refused: ['✗', R, 'refused'], filed: ['✓', S, 'filed'] }
 type DraftRow = DraftList['drafts'][number]
 
 function Drafts({ chrome }: WidgetProps) {
   const r = useRead<DraftList>('/v1/tickets/drafts')
   const list = (r.data?.drafts ?? []).filter(d => d.state !== DraftState.Filed)
   const ready = list.filter(d => d.state === DraftState.Ready).length
-  const st = (d: DraftRow) => DRAFT[d.state] ?? ['○', S, d.state]
+  const st = (d: DraftRow) => DRAFT[d.state]
   const cols: Col<DraftRow>[] = [
     { key: 'g', width: '12px', cell: d => glyph(st(d)[0], st(d)[1]) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: d => txt(d.title || d.ask, T, false, 500) },
@@ -340,7 +339,7 @@ function TodoList({ chrome }: WidgetProps) {
 }
 
 const waitingLongest = (agents: readonly Agent[]): Agent | undefined => agents.filter(a => a.lane === State.Needs).sort((a, b) => a.stateSince - b.stateSince)[0]
-const sessionFor = (option: string, agents: readonly Agent[]): Agent | undefined => (option === 'waiting' ? waitingLongest(agents) : agents.find(a => a.id === option))
+const sessionFor = (option: string, agents: readonly Agent[]): Agent | undefined => (option === TerminalSession.Waiting ? waitingLongest(agents) : agents.find(a => a.id === option))
 
 type Turn = { role: 'user' | 'assistant' | 'tool'; at: number; text: string }
 const TURNS = 30
@@ -355,7 +354,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
   const shown: Shown | null = !snapshot
     ? { kind: ShownKind.Loading }
     : !a
-      ? option === 'waiting'
+      ? option === TerminalSession.Waiting
         ? empty('No session waits for you.')
         : { kind: ShownKind.Gone, text: 'This session has closed. Pick another in the ⋯ menu.' }
       : readShown(r)
@@ -451,16 +450,18 @@ export const OPENS: Record<WidgetType, { name: string; screen: Screen; tab?: str
   automations: { name: 'Automations', screen: Screen.Automations },
 }
 
-export function useNeedsCount(): { needs: number; working: number; broken: number; watching: number } {
+type Count = number | '–'
+export function useNeedsCount(): { needs: Count; working: Count; broken: Count; watching: Count } {
   const { snapshot } = useLive()
   const pipes = useRead<PipeList>('/v1/pipelines')
-  const live = (pipes.data?.pipelines ?? []).filter(p => !p.isAged)
+  const live = pipes.data ? pipes.data.pipelines.filter(p => !p.isAged) : null
   const c = snapshot?.counts
-  const gates = live.filter(p => p.gates.some(g => !g.isSkipped)).length
+  const gates = live ? live.filter(p => p.gates.some(g => !g.isSkipped)).length : 0
+  const unknown = '–'
   return {
-    needs: (c?.needs ?? 0) + (snapshot?.untrusted?.length ?? 0) + (c?.proposals ?? 0) + gates,
-    working: c?.working ?? 0,
-    broken: live.filter(p => p.state === 'failed').length,
-    watching: c?.watching ?? 0,
+    needs: c ? c.needs + (snapshot?.untrusted?.length ?? 0) + c.proposals + gates : unknown,
+    working: c ? c.working : unknown,
+    broken: live ? live.filter(p => p.state === 'failed').length : unknown,
+    watching: c ? c.watching : unknown,
   }
 }

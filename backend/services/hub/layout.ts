@@ -22,8 +22,18 @@ export type WidgetType = (typeof WidgetType)[keyof typeof WidgetType]
 export const WidgetGroup = { Agents: 'Agents', Waiting: 'Waiting for you', Code: 'Code', Planning: 'Planning', Logs: 'Logs', Activity: 'Activity' } as const
 export type WidgetGroup = (typeof WidgetGroup)[keyof typeof WidgetGroup]
 
-const Pick = { Session: 'session', Service: 'service' } as const
+export const Pick = { Session: 'session', Service: 'service' } as const
 type Pick = (typeof Pick)[keyof typeof Pick]
+
+export const BoardIdle = { Auto: 'auto', Off: 'off' } as const
+export const SessionsShow = { All: 'all', Live: 'live', Needs: 'needs' } as const
+export const PrsShow = { All: 'all', Mine: 'mine', Review: 'review' } as const
+export const PipelinesShow = { All: 'all', Hot: 'hot' } as const
+export const MonitorsShow = { All: 'all', Needs: 'needs' } as const
+export const TicketsShow = { All: 'all', Free: 'free' } as const
+export const TerminalSession = { Waiting: 'waiting' } as const
+const LogTailService = { Worst: 'worst' } as const
+const OutsideShow = { All: 'all', Ci: 'ci', Git: 'git', Jira: 'jira', Logs: 'logs' } as const
 
 type Size = readonly [number, number]
 type Choice = { readonly id: string; readonly name: string }
@@ -43,25 +53,25 @@ export type WidgetKind = {
 
 const choices = (...pairs: [string, string][]): Choice[] => pairs.map(([id, name]) => ({ id, name }))
 
-export const WIDGETS: Readonly<Record<WidgetType, WidgetKind>> = {
-  board: { type: 'board', name: 'Board', group: 'Agents', say: 'Sessions as cards in lanes', min: [8, 7], def: [8, 12], max: [18, 24], option: { name: 'Idle lane', choices: choices(['auto', 'When it fits'], ['off', 'Never']) } },
-  sessions: { type: 'sessions', name: 'Sessions', group: 'Agents', say: 'Every session in one list', min: [4, 4], def: [5, 12], max: [9, 24], option: { name: 'Show', choices: choices(['all', 'All'], ['live', 'Needs you and working'], ['needs', 'Needs you']) } },
-  terminal: { type: 'terminal', name: 'Terminal', group: 'Agents', say: 'One session, live', min: [6, 8], def: [8, 14], max: [18, 30], option: { name: 'Session', choices: choices(['waiting', 'The one waiting longest']), pick: 'session' } },
+export const WIDGETS = {
+  board: { type: 'board', name: 'Board', group: 'Agents', say: 'Sessions as cards in lanes', min: [8, 7], def: [8, 12], max: [18, 24], option: { name: 'Idle lane', choices: choices([BoardIdle.Auto, 'When it fits'], [BoardIdle.Off, 'Never']) } },
+  sessions: { type: 'sessions', name: 'Sessions', group: 'Agents', say: 'Every session in one list', min: [4, 4], def: [5, 12], max: [9, 24], option: { name: 'Show', choices: choices([SessionsShow.All, 'All'], [SessionsShow.Live, 'Needs you and working'], [SessionsShow.Needs, 'Needs you']) } },
+  terminal: { type: 'terminal', name: 'Terminal', group: 'Agents', say: 'One session, live', min: [6, 8], def: [8, 14], max: [18, 30], option: { name: 'Session', choices: choices([TerminalSession.Waiting, 'The one waiting longest']), pick: Pick.Session } },
   console: { type: 'console', name: 'Console', group: 'Agents', say: 'Talk or type to the hub', min: [6, 6], def: [8, 10], max: [18, 24], isOne: true, waitsFor: 'a hub session that’s always there' },
   approvals: { type: 'approvals', name: 'Approvals', group: 'Waiting for you', say: 'What agents want to send out', min: [4, 4], def: [5, 8], max: [9, 20] },
   notes: { type: 'notes', name: 'Notes', group: 'Waiting for you', say: 'What agents told you', min: [4, 4], def: [5, 5], max: [8, 14] },
-  prs: { type: 'prs', name: 'PRs', group: 'Code', say: 'Yours, and the ones you review', min: [4, 4], def: [5, 9], max: [10, 24], option: { name: 'Show', choices: choices(['all', 'All'], ['mine', 'Mine'], ['review', 'To review']) } },
-  pipelines: { type: 'pipelines', name: 'Pipelines', group: 'Code', say: 'Stages, and what waits', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices(['all', 'All'], ['hot', 'Waiting or broken']) } },
-  monitors: { type: 'monitors', name: 'Monitors', group: 'Code', say: 'What your watchers saw last', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices(['all', 'All'], ['needs', 'Needs you']) } },
-  tickets: { type: 'tickets', name: 'Tickets', group: 'Planning', say: 'Your board, and who works on what', min: [4, 4], def: [5, 10], max: [10, 24], option: { name: 'Show', choices: choices(['all', 'All'], ['free', 'Nobody on it']) } },
+  prs: { type: 'prs', name: 'PRs', group: 'Code', say: 'Yours, and the ones you review', min: [4, 4], def: [5, 9], max: [10, 24], option: { name: 'Show', choices: choices([PrsShow.All, 'All'], [PrsShow.Mine, 'Mine'], [PrsShow.Review, 'To review']) } },
+  pipelines: { type: 'pipelines', name: 'Pipelines', group: 'Code', say: 'Stages, and what waits', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices([PipelinesShow.All, 'All'], [PipelinesShow.Hot, 'Waiting or broken']) } },
+  monitors: { type: 'monitors', name: 'Monitors', group: 'Code', say: 'What your watchers saw last', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices([MonitorsShow.All, 'All'], [MonitorsShow.Needs, 'Needs you']) } },
+  tickets: { type: 'tickets', name: 'Tickets', group: 'Planning', say: 'Your board, and who works on what', min: [4, 4], def: [5, 10], max: [10, 24], option: { name: 'Show', choices: choices([TicketsShow.All, 'All'], [TicketsShow.Free, 'Nobody on it']) } },
   drafts: { type: 'drafts', name: 'Drafts', group: 'Planning', say: 'Ticket drafts agents write', min: [4, 4], def: [5, 5], max: [8, 14] },
   todo: { type: 'todo', name: 'Todo', group: 'Planning', say: 'Your list, across repos', min: [4, 4], def: [5, 6], max: [8, 24] },
   logs: { type: 'logs', name: 'Logs', group: 'Logs', say: 'Pods and errors per service', min: [4, 4], def: [5, 6], max: [10, 20], waitsFor: 'the Logs redesign' },
-  'log-tail': { type: 'log-tail', name: 'Log tail', group: 'Logs', say: 'One service, line by line', min: [6, 6], def: [8, 10], max: [18, 30], option: { name: 'Service', choices: choices(['worst', 'The one with the most errors']), pick: 'service' }, waitsFor: 'the Logs redesign' },
-  outside: { type: 'outside', name: 'Outside', group: 'Activity', say: 'What CI, people and Jira did', min: [4, 5], def: [8, 11], max: [10, 30], option: { name: 'Show', choices: choices(['all', 'All'], ['ci', 'CI'], ['git', 'Git'], ['jira', 'Jira'], ['logs', 'Logs']) }, waitsFor: 'a kept list of outside changes' },
+  'log-tail': { type: 'log-tail', name: 'Log tail', group: 'Logs', say: 'One service, line by line', min: [6, 6], def: [8, 10], max: [18, 30], option: { name: 'Service', choices: choices([LogTailService.Worst, 'The one with the most errors']), pick: Pick.Service }, waitsFor: 'the Logs redesign' },
+  outside: { type: 'outside', name: 'Outside', group: 'Activity', say: 'What CI, people and Jira did', min: [4, 5], def: [8, 11], max: [10, 30], option: { name: 'Show', choices: choices([OutsideShow.All, 'All'], [OutsideShow.Ci, 'CI'], [OutsideShow.Git, 'Git'], [OutsideShow.Jira, 'Jira'], [OutsideShow.Logs, 'Logs']) }, waitsFor: 'a kept list of outside changes' },
   diagrams: { type: 'diagrams', name: 'Diagrams', group: 'Activity', say: 'The newest drawing', min: [4, 6], def: [5, 9], max: [12, 24] },
   automations: { type: 'automations', name: 'Automations', group: 'Activity', say: 'What your rules did', min: [4, 4], def: [5, 7], max: [9, 20], waitsFor: 'a record of what rules did' },
-}
+} as const satisfies { readonly [K in WidgetType]: WidgetKind & { readonly type: K } } as Readonly<Record<WidgetType, WidgetKind>>
 
 export const kindOf = (type: string): WidgetKind | undefined => (Object.hasOwn(WIDGETS, type) ? WIDGETS[type as WidgetType] : undefined)
 export const defaultOption = (k: WidgetKind): string => k.option?.choices[0]?.id ?? ''
@@ -72,7 +82,7 @@ export const COLS: Readonly<Record<Grid, number>> = { wide: 18, narrow: 12 }
 const WIDE_FROM_PX = 1180
 export const ROW_PX = 26
 export const GAP_PX = 8
-const MAX_WIDGETS = 40
+export const MAX_WIDGETS = 40
 export const MAX_UNDO = 30
 const LAYOUT_VERSION = 1
 
@@ -80,7 +90,9 @@ type Place = { x: number; y: number; w: number; h: number }
 export type Widget = { id: string; type: string; option?: string; wide: Place; narrow?: Place }
 export type Layout = { version: typeof LAYOUT_VERSION; widgets: Widget[] }
 export type Cell = Place & { id: string; type: WidgetType }
-export type Change = Partial<Place>
+export const Drag = { Move: 'move', Size: 'size' } as const
+export type Drag = (typeof Drag)[keyof typeof Drag]
+export type Change = { x: number; y: number } | { w: number; h: number }
 export type Problem = { field: string; message: string }
 
 export const gridOf = (px: number): Grid => (px >= WIDE_FROM_PX ? Grid.Wide : Grid.Narrow)
@@ -110,10 +122,9 @@ export function sizeFor(k: WidgetKind, cols: number): { minW: number; maxW: numb
 
 function fit(cell: Cell, change: Change, cols: number): Cell {
   const s = sizeFor(WIDGETS[cell.type], cols)
-  const resizing = change.w !== undefined || change.h !== undefined
-  const w = clamp(change.w ?? cell.w, s.minW, resizing ? Math.min(s.maxW, cols - cell.x) : s.maxW)
-  const x = resizing ? cell.x : clamp(change.x ?? cell.x, 0, cols - w)
-  return { ...cell, x, y: Math.max(0, change.y ?? cell.y), w, h: clamp(change.h ?? cell.h, s.minH, s.maxH) }
+  if ('w' in change) return { ...cell, w: clamp(change.w, s.minW, Math.min(s.maxW, cols - cell.x)), h: clamp(change.h, s.minH, s.maxH) }
+  const w = clamp(cell.w, s.minW, s.maxW)
+  return { ...cell, x: clamp(change.x, 0, cols - w), y: Math.max(0, change.y), w }
 }
 
 const changed = (cells: readonly Cell[], id: string, change: Change, cols: number): Cell[] => settle(cells.map(c => (c.id === id ? fit(c, change, cols) : c)), id)
@@ -148,10 +159,13 @@ function withNarrow(layout: Layout): Layout {
     const k = kindOf(w.type)
     return k && w.narrow ? [{ id: w.id, type: k.type, ...w.narrow }] : []
   })
-  const missing = layout.widgets.filter(w => !w.narrow && kindOf(w.type)).sort((a, b) => readingOrder(a.wide, b.wide))
+  const missing = layout.widgets.flatMap(w => {
+    const k = kindOf(w.type)
+    return !w.narrow && k ? [{ w, k }] : []
+  })
+  missing.sort((a, b) => readingOrder(a.w.wide, b.w.wide))
   const made = new Map<string, Place>()
-  for (const w of missing) {
-    const k = kindOf(w.type) as WidgetKind
+  for (const { w, k } of missing) {
     const s = sizeFor(k, cols)
     const size = { w: clamp(k.def[0], s.minW, s.maxW), h: k.def[1] }
     const at = spotFor(placed, size.w, size.h, cols)
@@ -164,6 +178,26 @@ function withNarrow(layout: Layout): Layout {
 
 export function editLayout(layout: Layout, grid: Grid, id: string, change: Change): Layout {
   return withCells(layout, grid, changed(cellsOf(layout, grid), id, change, COLS[grid]))
+}
+
+export const Arrow = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' } as const
+type Arrow = (typeof Arrow)[keyof typeof Arrow]
+const STEP: Record<Arrow, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+export const isArrow = (key: string): key is Arrow => Object.hasOwn(STEP, key)
+
+export function nudge(layout: Layout, grid: Grid, id: string, arrow: Arrow, isResize: boolean): Layout {
+  const cells = cellsOf(layout, grid)
+  const cell = cells.find(c => c.id === id)
+  if (!cell) return layout
+  const [dx, dy] = STEP[arrow]
+  if (isResize) return editLayout(layout, grid, id, { w: cell.w + dx, h: cell.h + dy })
+  if (dx) return editLayout(layout, grid, id, { x: cell.x + dx, y: cell.y })
+  const bottom = Math.max(0, ...cells.map(c => c.y + c.h))
+  for (let step = 1; step <= bottom + 1; step++) {
+    const next = editLayout(layout, grid, id, { x: cell.x, y: cell.y + dy * step })
+    if (!sameLayout(next, layout)) return next
+  }
+  return layout
 }
 
 function newId(type: string, taken: ReadonlySet<string>, seed = Date.now()): string {
@@ -234,6 +268,11 @@ function placeProblems(v: unknown, field: string, k: WidgetKind | undefined, col
   return out
 }
 
+const placeOf = (v: unknown): Place => {
+  const { x, y, w, h } = v as Place
+  return { x, y, w, h }
+}
+
 export function check(raw: unknown): { layout: Layout; problems: [] } | { layout: null; problems: Problem[] } {
   const problems: Problem[] = []
   if (!isObj(raw)) return { layout: null, problems: [{ field: 'body', message: 'The layout must be an object' }] }
@@ -261,7 +300,7 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
     if (!k && option !== undefined && (typeof option !== 'string' || option.length > 200)) problems.push({ field: `${at}.option`, message: 'option must be text' })
     problems.push(...placeProblems(wide, `${at}.wide`, k, COLS.wide))
     if (narrow !== undefined) problems.push(...placeProblems(narrow, `${at}.narrow`, k, COLS.narrow))
-    widgets.push({ id: String(id), type, ...(option !== undefined ? { option: String(option) } : {}), wide: wide as Place, ...(narrow !== undefined ? { narrow: narrow as Place } : {}) })
+    widgets.push({ id: String(id), type, ...(option !== undefined ? { option: String(option) } : {}), wide: placeOf(wide), ...(narrow !== undefined ? { narrow: placeOf(narrow) } : {}) })
   })
   if (problems.length) return { layout: null, problems }
   const ones = Object.values(WIDGETS).filter(k => k.isOne && widgets.filter(w => w.type === k.type).length > 1)
