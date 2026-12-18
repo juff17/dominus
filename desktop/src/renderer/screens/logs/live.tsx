@@ -128,6 +128,7 @@ export function Live() {
   const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === 'line' ? [r.line] : []))
   const whole = (refs: ReadonlySet<string>): LogLine[] => all.filter(l => refs.has(l.ref) || (l.head !== null && refs.has(l.head)))
   const pickedLines = picked.size ? whole(picked) : []
+  const isPickShown = rowLines.some(l => picked.has(l.ref))
 
   const pick = (line: LogLine, isRange: boolean) => {
     const from = lastPick.current
@@ -432,7 +433,7 @@ export function Live() {
               Follow new lines
             </button>
           )}
-          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
+          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} canWatch={isPickShown} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
                 setPicked(new Set())
                 lastPick.current = null
               }} />}

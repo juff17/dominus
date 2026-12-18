@@ -86,7 +86,7 @@ export function Pair({ row, a }: { row: Extract<PairRow, { kind: 'pair' }>; a: L
   )
 }
 
-export function Toolbar({ n, onAsk, onComment, onWatch, onCopy, onClear, busy }: { n: number; onAsk: () => void; onComment: () => void; onWatch: () => void; onCopy: () => void; onClear: () => void; busy: boolean }) {
+export function Toolbar({ n, onAsk, onComment, canWatch, onWatch, onCopy, onClear, busy }: { n: number; onAsk: () => void; onComment: () => void; canWatch: boolean; onWatch: () => void; onCopy: () => void; onClear: () => void; busy: boolean }) {
   return (
     <div class="log-toolbar" role="toolbar" aria-label="Selected lines">
       <b>
@@ -98,7 +98,7 @@ export function Toolbar({ n, onAsk, onComment, onWatch, onCopy, onClear, busy }:
       <button type="button" onClick={onComment}>
         Comment
       </button>
-      <button type="button" onClick={onWatch}>
+      <button type="button" disabled={!canWatch} title={canWatch ? undefined : 'Pick a line you can see to watch for it'} onClick={onWatch}>
         Watch for this
       </button>
       <button type="button" onClick={onCopy}>
