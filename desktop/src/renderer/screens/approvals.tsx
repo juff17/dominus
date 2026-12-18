@@ -3,7 +3,7 @@ import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
 import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
-import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf } from '../diffview.tsx'
+import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf, useBarHeight } from '../diffview.tsx'
 import { FileDiff } from './approvals-filediff.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
@@ -216,17 +216,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     saveLayout(l)
     setLayoutState(l)
   }
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null), [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
   const [narrow, setNarrow] = useState(false)
-  const [diffBar, setDiffBar] = useState<HTMLElement | null>(null)
-  const [barH, setBarH] = useState(0)
-  useEffect(() => {
-    if (!diffBar) return
-    const ro = new ResizeObserver(() => setBarH(diffBar.offsetHeight))
-    ro.observe(diffBar)
-    return () => ro.disconnect()
-  }, [diffBar])
+  const [setDiffBar, barH] = useBarHeight()
   useEffect(() => {
     if (!diffBox) return
     const ro = new ResizeObserver(() => setNarrow(diffBox.clientWidth > 0 && diffBox.clientWidth < SPLIT_MIN))

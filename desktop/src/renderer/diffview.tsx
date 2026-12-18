@@ -6,6 +6,18 @@ import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
 
+export function useBarHeight() {
+  const [bar, setBar] = useState<HTMLElement | null>(null)
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    if (!bar) return
+    const ro = new ResizeObserver(() => setHeight(bar.offsetHeight))
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [bar])
+  return [setBar, height] as const
+}
+
 const STATUS: Record<string, [string, string]> = {
   M: ['var(--yellow)', 'Modified'],
   A: ['var(--green)', 'Added'],
