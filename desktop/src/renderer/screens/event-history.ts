@@ -20,6 +20,79 @@ export function eventRows(history: readonly MonitorRun[], fallback: MonitorEvent
 
 export const eventCount = (rows: readonly EventRow[]): number => rows.filter(r => r.kind === 'event').length
 
+type Event = Extract<EventRow, { kind: 'event' }>
+export type Mark = '✓' | '✗' | '⊘' | '⏳' | '⏸' | ''
+export type Check = { name: string; mark: Mark }
+export type CheckGroup = { kind: 'checks'; key: string; at: number; sha: string; checks: Check[]; events: Event[] }
+export type EventItem = EventRow | CheckGroup
+
+const CHECK = /^(.*?) ([✓✗⊘⏳⏸])(?: \(.*\))?$/u
+
+export const checkText = (text: string): string => text.split(' | ')[0]
+
+export function progressOf(text: string): Check[] {
+  const at = text.indexOf(' | ')
+  if (at < 0) return []
+  return text
+    .slice(at + 3)
+    .split(' · ')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => {
+      const m = s.match(CHECK)
+      return m ? { name: m[1], mark: m[2] as Mark } : { name: s, mark: '' }
+    })
+}
+
+const shaOf = (text: string): string => checkText(text).match(/ for ([0-9a-f]{7,40})$/)?.[1] ?? ''
+
+export function foldChecks(rows: readonly EventRow[]): EventItem[] {
+  const out: EventItem[] = []
+  let i = 0
+  while (i < rows.length) {
+    const r = rows[i]
+    if (r.kind !== 'event' || r.tag !== 'stage') {
+      out.push(r)
+      i++
+      continue
+    }
+    const sha = shaOf(r.text)
+    const group: Event[] = []
+    while (i < rows.length) {
+      const n = rows[i]
+      if (n.kind !== 'event' || n.tag !== 'stage' || shaOf(n.text) !== sha) break
+      group.push(n)
+      i++
+    }
+    if (group.length === 1) out.push(r)
+    else out.push({ kind: 'checks', key: `checks:${r.key}`, at: r.at, sha, checks: progressOf(r.text), events: group })
+  }
+  return out
+}
+
+export const isShown = (r: EventItem): boolean => r.kind !== 'run'
+
+export function pageOf(items: readonly EventItem[], shown: number): { visible: EventItem[]; left: number; total: number } {
+  const total = items.filter(isShown).length
+  const visible: EventItem[] = []
+  let n = 0
+  for (const r of items) {
+    if (isShown(r) && ++n > shown) break
+    visible.push(r)
+  }
+  while (visible.length && visible[visible.length - 1].kind === 'run') visible.pop()
+  return { visible, left: Math.max(0, total - shown), total }
+}
+
+export function checksHead(checks: readonly Check[]): string {
+  const failed = checks.filter(c => c.mark === '✗').map(c => c.name)
+  if (failed.length) return `${failed.join(', ')} failed`
+  if (checks.some(c => c.mark === '⏸')) return 'waiting for approval'
+  if (checks.some(c => c.mark === '⏳' || c.mark === '')) return 'checks running'
+  if (checks.some(c => c.mark === '⊘')) return 'checks canceled'
+  return 'checks passed'
+}
+
 const TAG_COLOR: Record<string, string> = {
   push: 'var(--blue)',
   pipeline: 'var(--green)',

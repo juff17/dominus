@@ -124,7 +124,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
       </section>
       {!chosen && sel && <Empty>That monitor has gone. Pick another on the left.</Empty>}
       {chosen && (
-        <MonitorPanes history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} name={mon?.description ?? chosen.title}>
+        <MonitorPanes id={chosen.key} history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} name={mon?.description ?? chosen.title}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
             <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

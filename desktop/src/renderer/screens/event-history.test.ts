@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { eventCount, eventRows, eventText, tagLabel } from './event-history.ts'
+import { checksHead, checkText, eventCount, eventRows, eventText, foldChecks, pageOf, progressOf, tagLabel } from './event-history.ts'
 
 const ev = (at: number, line: string) => ({ at, line, tag: line.match(/^\[([a-z-]+)\]/)?.[1] ?? '' })
 
@@ -33,4 +33,57 @@ test('a single run has no divider, and a row with no history falls back to its l
 test('a stage event reads as a check, other tags show as they are', () => {
   assert.equal(tagLabel('stage'), 'check')
   assert.equal(tagLabel('push'), 'push')
+})
+
+const stage = (at: number, text: string) => ({ kind: 'event' as const, key: `k${at}`, at, tag: 'stage', text })
+const push = (at: number, text: string) => ({ kind: 'event' as const, key: `k${at}`, at, tag: 'push', text })
+
+test('a progress line reads as checks with their marks, unmarked ones not started', () => {
+  assert.deepEqual(progressOf('lint passed for feab753 | quality ✓ · hub (26) ✗ · test ✓ (unit, e2e) · deploy'), [
+    { name: 'quality', mark: '✓' },
+    { name: 'hub (26)', mark: '✗' },
+    { name: 'test', mark: '✓' },
+    { name: 'deploy', mark: '' },
+  ])
+  assert.deepEqual(progressOf('lint passed'), [])
+  assert.equal(checkText('lint passed for feab753 | quality ✓'), 'lint passed for feab753')
+})
+
+test('check updates in a row for one commit fold into one item, a lone one stays a row', () => {
+  const items = foldChecks([
+    stage(9, 'unit passed for feab753 | lint ✓ · api ✗ · unit ✓'),
+    stage(8, 'api failed for feab753 | lint ✓ · api ✗ · unit ⏳'),
+    stage(7, 'lint passed for feab753 | lint ✓ · api ⏳ · unit ⏳'),
+    push(6, 'head moved to feab753'),
+    stage(5, 'lint passed for 3a91c0e | lint ✓'),
+    stage(4, 'lint passed for 1111111 | lint ✓'),
+  ])
+  assert.deepEqual(
+    items.map(i => (i.kind === 'checks' ? `checks ${i.sha} ${i.events.length} at ${i.at}` : i.kind === 'event' ? i.text : 'run')),
+    ['checks feab753 3 at 9', 'head moved to feab753', 'lint passed for 3a91c0e | lint ✓', 'lint passed for 1111111 | lint ✓'],
+  )
+  const first = items[0]
+  assert.ok(first.kind === 'checks')
+  assert.equal(checksHead(first.checks), 'api failed')
+})
+
+test('a folded group is named for its newest state', () => {
+  assert.equal(checksHead(progressOf('x | a ✓ · b ⏳')), 'checks running')
+  assert.equal(checksHead(progressOf('x | a ✓ · b')), 'checks running')
+  assert.equal(checksHead(progressOf('x | a ✓ · b ⏸')), 'waiting for approval')
+  assert.equal(checksHead(progressOf('x | a ✓ · b ⊘')), 'checks canceled')
+  assert.equal(checksHead(progressOf('x | a ✓ · b ✓')), 'checks passed')
+})
+
+test('a page shows the newest items, counts a fold as one, and never ends on a run divider', () => {
+  const rows = eventRows([
+    { task: 'a', startedAt: 1, ended: { reason: 'expired', at: 5 }, events: [{ at: 2, tag: 'setup', line: 'watching' }] },
+    { task: 'b', startedAt: 6, ended: null, events: [7, 8, 9].map(at => ({ at, tag: 'push', line: `head ${at}` })) },
+  ])
+  const page = pageOf(foldChecks(rows), 3)
+  assert.equal(page.total, 4)
+  assert.equal(page.left, 1)
+  assert.deepEqual(page.visible.map(r => r.kind), ['event', 'event', 'event'])
+  assert.equal(pageOf(foldChecks(rows), 10).visible.length, 5)
+  assert.equal(pageOf(foldChecks(rows), 10).left, 0)
 })
