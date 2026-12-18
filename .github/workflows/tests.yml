@@ -195,6 +195,34 @@ jobs:
           path: desktop/test-results
           if-no-files-found: ignore
 
+  windows:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - desktop: gnome
+            package: gnome-shell
+          - desktop: kde
+            package: kwin-wayland
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y --no-install-recommends dbus-daemon libglib2.0-bin tmux ${{ matrix.package }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: node node_modules/electron/install.js
+        working-directory: desktop
+      - run: npm run test:windows -- ${{ matrix.desktop }}
+        working-directory: desktop
+
   mods:
     runs-on: ubuntu-latest
     timeout-minutes: 15

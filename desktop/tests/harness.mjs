@@ -6,7 +6,8 @@ import { world } from '../../tests/e2e/world.mjs'
 
 const APP = join(import.meta.dirname, '..')
 const SHOTS = join(APP, 'test-results', 'shots')
-export const isHeadless = !process.env.DISPLAY
+export const onDesktop = process.env.DOMINUS_TEST_DESKTOP ?? ''
+export const isHeadless = !process.env.DISPLAY && !onDesktop
 
 export async function until(what, fn, ms = 15000) {
   const end = Date.now() + ms
@@ -26,11 +27,11 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   let page
   let stderr = ''
   const start = async () => {
-    const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
+    const display = onDesktop ? ['--ozone-platform=wayland', '--disable-gpu'] : isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
     app = await _electron.launch({
       executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
       args: ['--no-sandbox', ...display, ...args, `--user-data-dir=${join(w.root, 'electron')}`, APP],
-      env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
+      env: { ...w.env, ...(onDesktop ? { WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY } : isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
     })
     pid = app.process().pid
     app.process().stderr?.on('data', b => (stderr += b))
