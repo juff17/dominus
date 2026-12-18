@@ -3549,6 +3549,25 @@ components:
         event: { type: ['object', 'null'] }
         startedAt: { type: number }
         ended: { type: ['object', 'null'] }
+        history:
+          type: array
+          description: Every run of this monitor under its name, oldest first, the shown one included; holds up to the last hub.maxEvents events across them
+          items:
+            type: object
+            required: [task, startedAt, ended, events]
+            properties:
+              task: { type: string }
+              startedAt: { type: number }
+              ended: { type: ['object', 'null'] }
+              events:
+                type: array
+                items:
+                  type: object
+                  required: [line, tag, at]
+                  properties:
+                    line: { type: string }
+                    tag: { type: string }
+                    at: { type: number }
 
     RunningMonitor:
       type: object

@@ -481,6 +481,45 @@ test('a re-armed monitor shows once', () => {
   assert.equal(a.monitors[0].task, 'c7')
 })
 
+test('a re-armed monitor keeps the events of its earlier runs, even ones that ended hours before', () => {
+  const later = 3 * 3600
+  const t = feed([
+    ...babysit,
+    user(7, notification('b5sky', '[push] head moved to 9c1e2ab')),
+    user(9, notification('b5sky', '[Monitor expired after 30m]')),
+    assistant(later, [tool('m2', 'Monitor', { command: 'python3 -u /s/watch_pr.py x', description: 'PR #1 pipeline' })]),
+    user(later + 1, [result('m2', 'Monitor started (task c7, expires in 30m)')]),
+    user(later + 2, notification('c7', '[push] head moved to 43f34f4')),
+  ])
+  const [m] = classify({ session: session('idle'), t, alive: () => true, now: at(later + 3) }).monitors
+  assert.equal(m.task, 'c7')
+  assert.deepEqual(
+    m.history.map(r => [r.task, r.ended?.reason ?? null, r.events.map(e => e.line)]),
+    [
+      ['b5sky', 'expired', ['[watch] attached https://github.com/u/r/pull/1 -> main', '[push] head moved to 9c1e2ab']],
+      ['c7', null, ['[push] head moved to 43f34f4']],
+    ],
+  )
+})
+
+test('a monitor’s history holds the newest hub.maxEvents events across its runs', () => {
+  const lines = (task: string, from: number, n: number) => Array.from({ length: n }, (_, i) => user(from + i, notification(task, `[stage] step ${from + i}`)))
+  const t = feed([
+    ...babysit,
+    ...lines('b5sky', 10, 40),
+    user(60, notification('b5sky', '[Monitor expired after 30m]')),
+    assistant(61, [tool('m2', 'Monitor', { command: 'python3 -u /s/watch_pr.py x', description: 'PR #1 pipeline' })]),
+    user(62, [result('m2', 'Monitor started (task c7, expires in 30m)')]),
+    ...lines('c7', 70, 30),
+  ])
+  const [m] = classify({ session: session('idle'), t, alive: () => true, now: at(120) }).monitors
+  assert.deepEqual(
+    m.history.map(r => r.events.length),
+    [20, 30],
+  )
+  assert.equal(m.history[0].events[0].line, '[stage] step 30')
+})
+
 test('an older monitor of the same name still running shows once the newer one is stopped or has ended', () => {
   const twice = [
     ...babysit,

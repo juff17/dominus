@@ -171,7 +171,7 @@ const DEFINED = [
   define('monitors', SectionGroup.Monitors, [
     head('running'),
     number('hub.endedFor', 5, { min: 1, max: 60 }),
-    number('hub.maxEvents', 20, { min: 5, max: 100, step: 5 }),
+    number('hub.maxEvents', 50, { min: 5, max: 200, step: 5 }),
     bool('hub.askStopMonitor', true),
   ]),
   define('prs', SectionGroup.Monitors, [
