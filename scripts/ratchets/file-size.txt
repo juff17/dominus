@@ -1,4 +1,3 @@
-backend/services/proposals/babysit.ts 532
 backend/services/tickets/service.ts 506
 backend/services/watchers/logs.ts 674
 backend/services/watchers/pr.ts 705

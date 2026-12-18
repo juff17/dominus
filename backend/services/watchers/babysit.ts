@@ -161,6 +161,12 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
 }
 
 export function outcome(p: Dict, tell?: Tell): Outcome | null {
+  if (p.status === 'scheduled') {
+    if (filled(p.reported)) return null
+    const r = filled(p.result) ? p.result : {}
+    const event = { text: `${show(need(p, 'kind'))} ${show(need(p, 'id'))} (${show(need(p, 'title'))}) scheduled: ${show(opt(r, 'message', ''))}. Dominus runs it then; don't propose it again`, ran: false }
+    return markReported(p, () => tell?.(event), 'scheduled') ? event : null
+  }
   if (p.status === 'pending' || filled(p.reported)) {
     if (filled(p.reported) && p.status !== 'failed') removeProposal(need(p, 'id'))
     return null
@@ -195,10 +201,10 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
   return removeProposal(need(p, 'id'), told) ? event : null
 }
 
-function markReported(p: Dict, before: () => void): boolean {
+function markReported(p: Dict, before: () => void, status = 'failed'): boolean {
   if (busy(p.id)) return false
   const now = loadProposal(p.id)
-  if (now?.status !== 'failed' || !deepEq(now.result, p.result) || filled(now.reported)) return false
+  if (now?.status !== status || !deepEq(now.result, p.result) || filled(now.reported)) return false
   before()
   now.reported = true
   saveProposal(now)
@@ -222,10 +228,12 @@ export function babysits(p: Dict): boolean {
   return typeof kind === 'string' && BABYSIT_KINDS.has(kind)
 }
 
-function withdraw(key: string, why: string, pick: (p: Dict) => boolean): string[] {
+const withdraw = (key: string, why: string, pick: (p: Dict) => boolean): string[] => withdrawWhere(p => p.pr.key === key, why, pick)
+
+function withdrawWhere(ofKey: (p: Dict & { pr: Dict }) => boolean, why: string, pick: (p: Dict) => boolean): string[] {
   const gone: string[] = []
   for (const p of every()) {
-    if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || !pick(p)) continue
+    if (!isDict(p) || !isDict(p.pr) || !ofKey(p as Dict & { pr: Dict }) || !pick(p)) continue
     const pid = show(p.id)
     try {
       if (removeProposal(pid)) {
@@ -240,13 +248,17 @@ function withdraw(key: string, why: string, pick: (p: Dict) => boolean): string[
   return gone
 }
 
-export const expire = (key: string, why: string): string[] => withdraw(key, why, p => ['pending', 'failed', 'handed'].includes(p.status as string) && babysits(p))
+export const expire = (key: string, why: string): string[] => withdraw(key, why, p => ['pending', 'failed', 'handed', 'scheduled'].includes(p.status as string) && babysits(p))
 
 const JOB_KINDS: ReadonlySet<unknown> = new Set(['retry', 'manual', 'deploy'])
 
 export function supersede(key: string, head: string): string[] {
-  return withdraw(key, 'superseded', p => {
+  const hash = key.lastIndexOf('#')
+  const runs = hash > 0 ? `${key.slice(0, hash)}/pipelines/` : null
+  const n = key.slice(hash + 1)
+  const ofPr = (p: Dict & { pr: Dict }): boolean => p.pr.key === key || (runs !== null && String(p.pr.key).startsWith(runs) && isDict(p.job) && String(p.job.pr_number ?? '') === n)
+  return withdrawWhere(ofPr, 'superseded', p => {
     const sha = isDict(p.job) ? p.job.sha : null
-    return p.status === 'pending' && JOB_KINDS.has(p.kind) && typeof sha === 'string' && sha !== '' && sha !== head
+    return (p.status === 'pending' || p.status === 'scheduled') && JOB_KINDS.has(p.kind) && typeof sha === 'string' && sha !== '' && sha !== head
   })
 }

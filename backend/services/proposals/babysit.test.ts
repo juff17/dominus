@@ -7,6 +7,7 @@ import { type TestContext, test } from 'node:test'
 import { type FakeForge, clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { BABYSIT_KINDS, handBack, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
+import { job } from './job.ts'
 import { decide } from './policy.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { SAFE_GIT } from './forge.ts'
@@ -29,7 +30,7 @@ const noFetch: Fetch = async () => {
 }
 
 const kindOf = (name: string): Kind => {
-  const k = BABYSIT_KINDS.find(x => x.kinds.includes(name))
+  const k = [...BABYSIT_KINDS, job].find(x => x.kinds.includes(name))
   if (!k) throw new Error(`no kind ${name}`)
   return k
 }
@@ -63,7 +64,7 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
     writeFileSync(path, JSON.stringify(values))
     return path
   }
-  return { root, forge, exec, env, cx, history, propose, approve, notes }
+  return { root, forge, exec, env, cx, history, propose, approve, notes, runCx }
 }
 
 function pushable(b: ReturnType<typeof box>, local?: string) {
@@ -297,8 +298,9 @@ test('a GitLab deploy is a play', async t => {
   assert.equal(b.forge.posts()[0].path, `${GL_PROJ}/jobs/17/play`)
 })
 
-const GH_JOBS = {
+const GH_JOBS: Record<string, unknown> = {
   'repos/u/gad/pulls/91': { head: { sha: GH_SHA } },
+  'repos/u/gad/actions/runs/5': { id: 5, status: 'completed' },
   'repos/u/gad/actions/runs/900': { id: 900, head_sha: GH_SHA },
   'repos/u/gad/actions/jobs/77': { name: 'unit', head_sha: GH_SHA, run_id: 5 },
 }
@@ -325,9 +327,23 @@ test('a GitHub retry reruns the job under its real name', async t => {
   assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
   assert.deepEqual(b.forge.paths(), [
     ['gh', 'GET', 'repos/u/gad/pulls/91'],
+    ['gh', 'GET', 'repos/u/gad/actions/runs/5'],
     ['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun'],
   ])
   assert.deepEqual(b.forge.posts()[0].argv, ['api', '--hostname', 'github.com', '-X', 'POST', 'repos/u/gad/actions/jobs/77/rerun'])
+})
+
+test('a GitHub retry approved while its run still goes is scheduled, and reruns once the run ends', async t => {
+  const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': { id: 5, status: 'in_progress' } })
+  const p = await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '77', name: 'unit' } })
+  b.forge.reset()
+  assert.deepEqual(await b.approve(p), { message: 'Runs when run 5 ends: GitHub retries a job only once its whole run has ended', isLater: true })
+  assert.deepEqual(b.forge.posts(), [])
+  assert.equal(await job.isDue?.(p, b.runCx()), false)
+  b.forge.serve({ 'repos/u/gad/actions/runs/5': { id: 5, status: 'completed' } })
+  assert.equal(await job.isDue?.(p, b.runCx()), true)
+  assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
+  assert.deepEqual(b.forge.posts().map(c => c.path), ['repos/u/gad/actions/jobs/77/rerun'])
 })
 
 test('an outside status or a workflow run is never a retry', async t => {
@@ -457,13 +473,25 @@ test('a job on a pipeline outside a PR names the pipeline, and must be one of it
 })
 
 test('a GitHub run outside a PR retries only its own jobs', async t => {
-  const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/jobs/78': { name: 'other', run_id: 6 } })
+  const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': { id: 5, event: 'push', status: 'completed', pull_requests: [] }, 'repos/u/gad/actions/jobs/78': { name: 'other', run_id: 6 } })
   const p = await b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } })
   assert.deepEqual([p.title, p.where, p.pr.key], ['gad run #5 · Retry job: unit', 'gad run #5', 'github.com/u/gad/pipelines/5'])
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '78', name: 'other' } }), refused('invalid', /isn't one of run 5's/))
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
-  assert.deepEqual(b.forge.paths(), [['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun']])
+  assert.deepEqual(b.forge.paths(), [['gh', 'GET', 'repos/u/gad/actions/runs/5'], ['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun']])
+})
+
+test('a retry on a PR’s run is refused once the PR has a newer head, so it never cancels the newer run', async t => {
+  const run = { id: 5, event: 'pull_request', status: 'completed', pull_requests: [{ number: 91 }] }
+  const old = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': run, 'repos/u/gad/pulls/91': { head: { sha: 'f'.repeat(40) } } })
+  await assert.rejects(old.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } }), refused('invalid', /^unit is from a1b2c3d, but the PR is at fffffff now\. Retry the newest head's run instead$/))
+  const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': run })
+  const p = await b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } })
+  assert.equal((p.job as Record<string, unknown>).pr_number, 91)
+  b.forge.serve({ 'repos/u/gad/pulls/91': { head: { sha: 'f'.repeat(40) } } })
+  await assert.rejects(b.approve(p), /^Error: unit is from a1b2c3d, but the PR is at fffffff now; nothing was run$/)
+  assert.deepEqual(b.forge.posts(), [])
 })
 
 test('on a pipeline, a retry runs on its own unless Approvals says otherwise, once a job; a manual job always asks', async t => {

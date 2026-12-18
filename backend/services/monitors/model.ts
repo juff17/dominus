@@ -29,7 +29,7 @@ import type { Watching } from './watching.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { attachDefaults } from './options.ts'
-import { MonitorKind, RunGroup, type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
+import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows, sameUrl } from './rows.ts'
 
 const log = logger('monitors')
 
@@ -79,6 +79,7 @@ export type MonitorsData = {
 export type Monitors = {
   data: MonitorsData
   running: () => RunRow[]
+  babysitting: () => string[]
   findClones: () => void
   refresh: () => Promise<void>
   refreshPrs: () => Promise<void>
@@ -418,6 +419,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   return {
     data: d,
     running,
+    babysitting: () => [...starting, ...babysitting([...agents()])],
     findClones,
     refresh: async () => {
       await refreshPrs()

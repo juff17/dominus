@@ -12,7 +12,7 @@ const log = logger('tray')
 
 export const APPROVALS = file('approvals')
 
-export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed' } as const
+export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed', Scheduled: 'scheduled' } as const
 export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus]
 export type ProposalPr = { url?: string; host?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number; isPipeline?: boolean }
 export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string }
@@ -79,9 +79,9 @@ const isProposal = (v: unknown): v is Proposal =>
   'kind' in v &&
   typeof v.kind === 'string' &&
   'status' in v &&
-  (v.status === 'pending' || v.status === 'failed' || v.status === 'handed')
+  (v.status === 'pending' || v.status === 'failed' || v.status === 'handed' || v.status === 'scheduled')
 
-export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !== ProposalStatus.Handed
+export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !== ProposalStatus.Handed && p.status !== ProposalStatus.Scheduled
 
 export const MONITORS_ONLY: ReadonlySet<string> = new Set(['manual', 'deploy'])
 export const onApprovals = (p: Pick<Proposal, 'kind' | 'status'>): boolean => waitsOnYou(p) && !MONITORS_ONLY.has(p.kind)

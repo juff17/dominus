@@ -77,7 +77,7 @@ export function projectsOf(forge: ForgeId, host: string, configured: readonly st
   return [...out.values()]
 }
 
-export type Choosing = { running: readonly RunRow[]; prs: readonly Pr[]; started: ReadonlySet<string>; now: number }
+export type Choosing = { running: readonly RunRow[]; babysitting?: readonly string[]; prs: readonly Pr[]; started: ReadonlySet<string>; now: number }
 
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const live = c.running.filter(r => r.group !== RunGroup.Ended && !r.standIn)
@@ -87,12 +87,17 @@ export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
       return t?.id ? [`${t.host}/${t.project}#${t.id}`.toLowerCase()] : []
     }),
   )
-  const babysat = live.flatMap(r => {
-    const ref = r.kind === MonitorKind.Pr && r.url ? parsePrUrl(r.url) : null
-    if (!ref) return []
-    const head = r.pr?.head ?? c.prs.find(p => sameUrl(p.url) === sameUrl(r.url))?.head ?? ''
-    return [{ ...ref, head }]
-  })
+  const headOf = (url: string): string => c.prs.find(p => sameUrl(p.url) === sameUrl(url))?.head ?? ''
+  const babysat = [
+    ...live.flatMap(r => {
+      const ref = r.kind === MonitorKind.Pr && r.url ? parsePrUrl(r.url) : null
+      return ref ? [{ ...ref, head: r.pr?.head ?? headOf(r.url) }] : []
+    }),
+    ...(c.babysitting ?? []).flatMap(url => {
+      const ref = parsePrUrl(url)
+      return ref ? [{ ...ref, head: headOf(url) }] : []
+    }),
+  ]
   const isBabysat = (m: Mine) =>
     babysat.some(b => b.forge === m.forge && b.host === m.host.toLowerCase() && b.repo.toLowerCase() === m.project.toLowerCase() && ((m.pr && b.number === m.pr) || (b.head && b.head === m.ref)))
   return mine.filter(
@@ -109,6 +114,7 @@ export type AutoWatchWorld = {
   hosts: () => readonly HostResult[]
   refreshPrs: () => Promise<void>
   running: () => RunRow[]
+  babysitting: () => string[]
   checkouts: () => ReadonlyMap<string, string>
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   watch: (url: string) => Promise<Result>
@@ -149,7 +155,7 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const kept = readStateFile({ file: w.file, parse: parseStarted, log: w.log, unreadable: 'autowatch file unreadable' })
     const remembered = Object.fromEntries(Object.entries(kept).filter(([, at]) => now - at < KEEP_MS))
     const prs = w.hosts().flatMap(h => h.prs)
-    const picked = toWatch(found.flat(), { running: w.running(), prs, started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
+    const picked = toWatch(found.flat(), { running: w.running(), babysitting: w.babysitting(), prs, started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
     const done: string[] = []
     for (const m of picked) {
       remembered[pipeKey(m)] = now

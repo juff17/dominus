@@ -62,8 +62,8 @@ export const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, 
 
 const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
 
-function waiting(id: string): Proposal {
-  const p = readApprovals().find(x => x.id === id)
+function waiting(id: string, orScheduled = false): Proposal {
+  const p = readApprovals().find(x => x.id === id) ?? (orScheduled ? readProposals().find(x => x.id === id && x.status === 'scheduled') : undefined)
   if (p) return p
   const settled = readOne(id)
   if (settled) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: settled.status }))
@@ -72,6 +72,7 @@ function waiting(id: string): Proposal {
 
 
 const log = logger('dominusd')
+const SCHEDULE_TICK_MS = 30_000
 
 const HUB_ONLY: ReadonlySet<string> = new Set(['worktree'])
 
@@ -141,11 +142,19 @@ export function proposalRoutes(ctx: Context): Route[] {
   }
   const isProposalFile = (name: string) => name.endsWith('.json')
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
+  setInterval(() => {
+    eng
+      .tick()
+      .then(n => {
+        if (n) ctx.publish()
+      })
+      .catch((err: unknown) => log.error('scheduled approvals failed', { err: errorMessage(err) }))
+  }, SCHEDULE_TICK_MS).unref()
   return [
     route('GET', '/v1/proposals', RouteScope.Read, req => {
-      const { proposals, handed } = ctx.snapshot({ revs: false })
+      const { proposals, handed, scheduled } = ctx.snapshot({ revs: false })
       const mine = (list: typeof proposals) => (req.caller ? list.filter(p => p.agentId === req.caller?.id) : list)
-      return ok({ proposals: mine(proposals), handed: mine(handed) })
+      return ok({ proposals: mine(proposals), handed: mine(handed), scheduled: mine(scheduled) })
     }),
 
     route('GET', '/v1/proposal-records', RouteScope.Read, () => ok({ proposals: readProposals().map(proposalRecord) })),
@@ -279,8 +288,8 @@ export function proposalRoutes(ctx: Context): Route[] {
     }),
 
     route('POST', '/v1/proposals/{proposalId}/reject', RouteScope.Approve, async req => {
-      const p = waiting(req.params.proposalId)
-      if (p.status !== ProposalStatus.Pending) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
+      const p = waiting(req.params.proposalId, true)
+      if (p.status !== ProposalStatus.Pending && p.status !== ProposalStatus.Scheduled) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
       return ok(body(await svc.reject(p)))
     }),
 

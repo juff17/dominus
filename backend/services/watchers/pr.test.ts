@@ -421,6 +421,17 @@ describe('the watch loop', () => {
     assert.deepEqual([existsSync(good), existsSync(bad), existsSync(later)], [false, true, false])
   })
 
+  test('a scheduled retry is told once, stays for Dominus to run, and goes when the PR merges', async () => {
+    const held = propose('4-retry-held', { kind: 'retry', status: 'scheduled', title: 'Retry job: unit', result: { message: 'Runs when run 5 ends' } })
+    let kept = false
+    const forge = stand([snap(), snap(), snap({ state: 'merged' })], n => {
+      if (n === 2) kept = existsSync(held)
+    })
+    const [, lines] = await watch(forge, '--session', 's1', '--interval', '15')
+    assert.deepEqual(lines.filter(l => l.startsWith('[approval]')), ["[approval] retry 4-retry-held (Retry job: unit) scheduled: Runs when run 5 ends. Dominus runs it then; don't propose it again"])
+    assert.deepEqual([kept, existsSync(held)], [true, false])
+  })
+
   test('a merged PR withdraws its waiting proposals', async () => {
     propose('p1', { kind: 'retry', status: 'pending' })
     propose('p2', { kind: 'retry', status: 'pending', pr: { key: 'github.com/u/gad#910' } })
@@ -436,16 +447,18 @@ describe('the watch loop', () => {
     propose('old-failed', { kind: 'retry', status: 'failed', job: { id: '11', sha: A }, reported: true })
     propose('a-reply', { kind: 'reply', status: 'pending' })
     propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/u/gad#910' } })
+    propose('its-run', { kind: 'retry', status: 'pending', job: { id: '13', sha: A, pr_number: 91 }, pr: { key: 'github.com/u/gad/pipelines/5' } })
+    propose('other-run', { kind: 'retry', status: 'pending', job: { id: '14', sha: A, pr_number: 910 }, pr: { key: 'github.com/u/gad/pipelines/6' } })
     const dir = join(b.run, 'agent-hub', 'approvals')
     let left: string[] = []
     const forge = stand([snap(), snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
       if (n === 1) left = readdirSync(dir).sort()
     })
     const [, lines] = await watch(forge, '--session', 's1')
-    assert.deepEqual(left, ['a-reply.json', 'new-deploy.json', 'no-sha.json', 'old-failed.json', 'other-pr.json'])
+    assert.deepEqual(left, ['a-reply.json', 'new-deploy.json', 'no-sha.json', 'old-failed.json', 'other-pr.json', 'other-run.json'])
     assert.deepEqual(
       lines.filter(l => l.startsWith('[push]') || l.startsWith('[superseded]')),
-      [`[push] head moved to bbbbbbbb`, `[superseded] withdrew 2 waiting approval(s) for an older head's pipeline: old-deploy, old-manual`],
+      [`[push] head moved to bbbbbbbb`, `[superseded] withdrew 3 waiting approval(s) for an older head's pipeline: its-run, old-deploy, old-manual`],
     )
   })
 

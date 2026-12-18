@@ -47,7 +47,7 @@ backend/services/monitors/rows.ts 9
 backend/services/navigate.ts 1
 backend/services/notes.ts 1
 backend/services/proposals.ts 2
-backend/services/proposals/babysit.ts 9
+backend/services/proposals/babysit.ts 6
 backend/services/proposals/engine.ts 4
 backend/services/proposals/forge.ts 1
 backend/services/proposals/jira.ts 8

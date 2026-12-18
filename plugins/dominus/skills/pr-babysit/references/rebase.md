@@ -9,7 +9,11 @@ with it. You never push. The user reviews and pushes.
 Keep the branch on the newest base: rebase on every `[behind]` and
 `[conflict]`, as the latest `[settings]` line allows. It names two settings:
 
-- **clean rebase**: on, rebase whenever the branch is behind. Off, don't
+- **clean rebase**: on, rebase a branch that is behind once the current
+  head's pipeline has ended (its `[pipeline]` line), not while it still runs.
+  A rebase restarts CI, so rebasing on every `[behind]` while other PRs merge
+  means no pipeline ever finishes. When the host requires a rebase before
+  merge, or the branch conflicts, rebase at once. Off, don't
   rebase a branch that is only behind: note the count for the briefing, and
   notify once if the host requires a rebase before merge.
 - **conflicted rebase**: on, resolve conflicts as the steps below say. Off,
@@ -25,8 +29,9 @@ counts as conflicted, so never fold a fix into a rebased commit: commit it on
 top.
 
 `[behind]` comes again while the PR stays behind, each time it falls further
-behind or its head moves (your push landed, but the base moved on). Rebase
-again the same way: the new push replaces the one still waiting, so the user
+behind or its head moves (your push landed, but the base moved on). Note the
+count and wait for the head's `[pipeline]` line, then rebase once onto the
+newest base. The new push replaces the one still waiting, so the user
 approves one push onto the newest base.
 
 ## Steps
@@ -55,7 +60,11 @@ fork's own commits.
      Redo the rebase with their answer.
    - Never use `git rebase --skip`, and never resolve a whole file with
      `--ours` / `--theirs` without reading it.
-6. Verify: run the repo's linter and unit tests. If something fails because of
+6. Verify: run every check CI runs that finishes in a few minutes: the
+   linter, type check, unit tests and any ratchet or quality scripts (in
+   dominus, `npm run ratchets`). Run a slow suite, such as end-to-end or
+   desktop tests, only when the branch or the conflict touches what it tests,
+   and give it a timeout. If something fails because of
    the rebase, fix it as part of the conflict resolution and run them again.
    If it fails on the base branch as well, say so and don't fix it.
 7. Propose the push (SKILL.md step 6), then brief with the rebase item format in [briefing.md](briefing.md):

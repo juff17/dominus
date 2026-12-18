@@ -27,6 +27,17 @@ export function refLabel(forge: ForgeId, repo: string, number: number, me = ''):
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)
 const trimUrl = (url: string): string => url.replace(/[.,;]+$/, '')
 export const promptPrUrl = (prompt: string): string => trimUrl(PR_PROMPT.exec(prompt)?.[1] ?? '')
+const LAST_TAGS: ReadonlySet<string> = new Set(['merged', 'closed', 'unwatched', 'busy', 'setup', 'auth'])
+
+export function babysitting(agents: readonly Pick<Agent, 'prompt' | 'monitors' | 'stopped' | 'failed'>[]): string[] {
+  return agents.flatMap(a => {
+    const url = promptPrUrl(a.prompt)
+    if (!url || a.stopped || a.failed) return []
+    const last = a.monitors.reduce<Agent['monitors'][number] | null>((m, x) => (!m || x.startedAt > m.startedAt ? x : m), null)
+    return last?.state === 'ended' && LAST_TAGS.has(last.event?.tag ?? '') ? [] : [url]
+  })
+}
+
 export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { agent: Pick<Agent, 'prompt'> }): string {
   if (kindOf(m) !== MonitorKind.Pr) return ''
   return trimUrl(/(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? promptPrUrl(m.agent.prompt))
@@ -118,6 +129,7 @@ function placeProposals(proposals: readonly Proposal[], agents: readonly Agent[]
   const handed = new Map<string, Proposal[]>()
   const alone = new Map<string, Alone>()
   for (const p of proposals) {
+    if (p.status === 'scheduled') continue
     const m = monitorFor(p, agents, monitors)
     if (m) {
       const to = waitsOnYou(p) ? waits : handed
