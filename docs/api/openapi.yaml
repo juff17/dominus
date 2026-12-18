@@ -4841,7 +4841,7 @@ components:
             properties:
               id: { type: string }
               name: { type: string }
-              of: { type: string, enum: [act, opt], description: The part of the rule that holds it }
+              of: { type: string, enum: [act, opt, env], description: The part of the rule that holds it }
               start: { type: string, description: What a new rule has }
               options: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
         answers:
