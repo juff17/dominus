@@ -18,10 +18,12 @@ export function staleness(steppedAt: number, now = Date.now()): string {
   return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; watchers?: Watcher[]; openedBy?: Author }
+export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; tickets: string[]; watchers?: Watcher[]; openedBy?: Author }
+export type TicketsOf = () => Readonly<Record<string, readonly string[]>>
 
 export type PrsOf = (a: Pick<Agent, 'id' | 'cwd' | 'branch'>) => AgentPr[]
 const noPrs: PrsOf = () => []
+const noTickets: TicketsOf = () => ({})
 
 export type ProposalSummary = {
   id: string
@@ -96,15 +98,15 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
   }
 }
 
-export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a) })
+export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = []): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets] })
 
-function linkedAgents(list: readonly Agent[], prsOf: PrsOf): ApiAgent[] {
+function linkedAgents(list: readonly Agent[], prsOf: PrsOf, tickets: Readonly<Record<string, readonly string[]>> = {}): ApiAgent[] {
   const prs = new Map(list.map(a => [a.id, prsOf(a)]))
   const urlsOf = (a: Pick<Agent, 'id'>): AgentPr[] => prs.get(a.id) ?? []
   return list.map(a => {
     const watchers = watchersOf(a, list, urlsOf)
     const openedBy = openedByOf(a, list, urlsOf)
-    return { ...apiAgent(a, urlsOf), ...(watchers.length ? { watchers } : {}), ...(openedBy ? { openedBy } : {}) }
+    return { ...apiAgent(a, urlsOf, tickets[a.id]), ...(watchers.length ? { watchers } : {}), ...(openedBy ? { openedBy } : {}) }
   })
 }
 
@@ -115,8 +117,10 @@ export function buildSnapshot(
   revs: () => Record<string, string> = () => ({}),
   prsOf: PrsOf = noPrs,
   listedPrsOf: PrsOf = prsOf,
+  ticketsOf: TicketsOf = noTickets,
 ): Snapshot {
   const list = state?.agents ?? []
+  const tickets = ticketsOf()
   const all = readProposals()
     .map(p => summary(p, list, prsOf))
     .sort((a, b) => b.at - a.at)
@@ -125,7 +129,7 @@ export function buildSnapshot(
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: linkedAgents(list, listedPrsOf),
+    agents: linkedAgents(list, listedPrsOf, tickets),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),

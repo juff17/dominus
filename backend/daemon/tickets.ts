@@ -1,4 +1,5 @@
 import type { History, Past } from '../agents/history.ts'
+import type { Agent } from '../agents/classify.ts'
 import { ROLES, type Role } from '../agents/launch.ts'
 import { jsonCall } from '../core/forge.ts'
 import { errorMessage, logger } from '../core/log.ts'
@@ -92,7 +93,18 @@ export function openTickets(ctx: Context): Tickets {
   const m = startModel(setupOf(w), prefsOf(settings()))
   const svc = ticketsService(m, w)
   svc.load()
+  ctx.ticketsFrom(() => agentTickets(m.links, ctx.agents(), ctx.openedBy))
   return { m, svc, envFile: w.envFile, isOpened: false }
+}
+
+export function agentTickets(links: TicketsModel['links'], agents: readonly Agent[], openedBy: Context['openedBy']): Record<string, string[]> {
+  const linked = ticketsOfAgents({ links, agents: [...agents] })
+  return Object.fromEntries(
+    agents.flatMap(({ id }) => {
+      const keys = [...new Set([linked[id]?.key ?? '', ...openedBy(id).map(o => o.ticket)].filter(Boolean))]
+      return keys.length ? [[id, keys]] : []
+    }),
+  )
 }
 
 type SessionTicket = { key: string; url: string | null }
