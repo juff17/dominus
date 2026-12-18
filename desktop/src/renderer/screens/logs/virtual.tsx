@@ -14,12 +14,13 @@ type Props<T extends { key: string }> = {
   layoutKey: string
   head?: ComponentChildren
   target?: string | null
+  onTarget?: () => void
   foot?: number
 }
 
 const HEAD = 34
 
-export function VirtualList<T extends { key: string }>({ rows, estimate, children, label, isFollowing, onFollow, layoutKey, head, target, foot = 0 }: Props<T>) {
+export function VirtualList<T extends { key: string }>({ rows, estimate, children, label, isFollowing, onFollow, layoutKey, head, target, onTarget, foot = 0 }: Props<T>) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const heights = useRef(new Map<string, number>())
@@ -103,6 +104,7 @@ export function VirtualList<T extends { key: string }>({ rows, estimate, childre
       const i = rows.findIndex(r => r.key.split('|').includes(target))
       if (i >= 0) {
         shownTarget.current = target
+        onTarget?.()
         onFollow(false)
         el.scrollTop = Math.max(0, (offsets[i] ?? 0) - el.clientHeight / 3)
         hold()

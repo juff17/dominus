@@ -16,13 +16,15 @@ const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false
 
 export type Stream = Loaded & { loadEarlier: () => Promise<void>; isEarlier: boolean }
 
-export function useStream(path: readonly string[], time: PaneTime, isPaused: boolean): Stream {
+export function useStream(path: readonly string[], time: PaneTime, isPaused: boolean, keep: ReadonlySet<string> = new Set()): Stream {
   const place = isReadable(path) ? placeOf(path) : ''
   const [, tick] = useState(0)
   const live = useRef<Loaded>(EMPTY)
   const fixed = useRef<Loaded | null>(null)
   const paused = useRef(isPaused)
   paused.current = isPaused
+  const kept = useRef(keep)
+  kept.current = keep
   const [isEarlier, setEarlier] = useState(false)
   const bump = () => tick(n => n + 1)
   const turn = useRef(0)
@@ -31,7 +33,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   const withLines = (lines: readonly LogLine[]): Pick<Loaded, 'lines' | 'hasAll'> => {
     const had = live.current
     if (!paused.current) extra.current = 0
-    const all = merged(had.lines, lines, most())
+    const all = merged(had.lines, lines, most(), kept.current)
     const oldest = had.lines[0]
     return { lines: all, hasAll: had.hasAll && (!oldest || (all[0]?.at ?? 0) <= oldest.at) }
   }

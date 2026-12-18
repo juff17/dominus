@@ -18,6 +18,8 @@ function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiti
   for (const l of queueListeners) l()
 }
 
+export const sendTo = (env: string, text: string, isSent: boolean): void => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }]))
+
 export function useChat(env: string): ChatHandle {
   const { data, reload } = useApi<{ chats: Chat[] }>('/v1/logs/chats')
   const { snapshot } = useLive()
@@ -81,7 +83,7 @@ export function useChat(env: string): ChatHandle {
     isStarting,
     queued: new Set(state === 'running' || isStarting ? queue.map(q => q.text) : []),
     open,
-    type: (text, isSent) => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }])),
+    type: (text, isSent) => sendTo(env, text, isSent),
     onTyper: t => {
       if (t) typer.current = { env, type: t }
       else if (typer.current?.env === env) typer.current = null
@@ -162,9 +164,8 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   const { agent, state, isStarting } = chat
   return (
     <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} last={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)}>
-      {agent && !agent.isStopped && isOpen ? (
-        <AgentTerminal key={agent.id} a={agent} onTyper={chat.onTyper} />
-      ) : (
+      {agent && !agent.isStopped && (isOpen || chat.queued.size > 0) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} />}
+      {agent && !agent.isStopped && isOpen ? null : (
         <div class="log-chat-empty">
           {isStarting || state === 'running' ? (
             <span class="sub">Starting the chat…</span>

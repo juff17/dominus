@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status, UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { ICON, Icon, Search, autoFocus } from '../../ui.tsx'
@@ -244,8 +244,15 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
   const [to, setTo] = useState(local(now))
   const [reach, setReach] = useState<number | null | undefined>(undefined)
   useEffect(() => {
-    if (!isReadable(path)) return
-    void call<Details>('GET', `/v1/logs/status?reach=true&place=${enc(placeOf(path))}`).then(r => setReach(r.status === 200 ? r.body.reach : null))
+    if (!isReadable(path)) return setReach(null)
+    setReach(undefined)
+    let isGone = false
+    void call<Details>('GET', `/v1/logs/status?reach=true&place=${enc(placeOf(path))}`).then(r => {
+      if (!isGone) setReach(r.status === 200 ? r.body.reach : null)
+    })
+    return () => {
+      isGone = true
+    }
   }, [placeOf(path)])
   const since = (at: number): PaneTime => ({ mode: 'range', from: at, to: null })
   const crashed = !isLocal(path) ? (status?.notReady.find(p => /restart/.test(p.say)) ?? status?.restarted ?? null) : null
@@ -317,17 +324,22 @@ const UNTIL: readonly [string, string, number][] = [
 ]
 
 type StartWatch = { prompt: string; place: string; selection?: string; until: number | null }
-export function WatchForm({ place, from, selection, label, onStarted, isBig = false }: { place: string; from: string; selection?: string; label?: string; onStarted: (id: string) => void; isBig?: boolean }) {
+export function WatchForm({ place, from, selection, label, onStarted, isBig = false, focus = 0 }: { place: string; from: string; selection?: string; label?: string; onStarted: (id: string) => void; isBig?: boolean; focus?: number }) {
   const [text, setText] = useState(selection ? 'Tell me if this happens again.' : '')
   const [until, setUntil] = useState('stop')
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
+  const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (focus) box.current?.focus()
+  }, [focus])
   const start = () =>
     once(async () => {
+      const from = currentNav().route
       const mins = UNTIL.find(u => u[0] === until)?.[2] ?? 0
       const body: StartWatch = { prompt: text.trim(), place, ...(selection ? { selection } : {}), until: mins ? Math.floor(Date.now() / MIN) * MIN + mins * MIN : null }
       const r = await act('POST', '/v1/watchers', body, keyOf(body))
-      if (r.isOk && currentNav().route.screen === 'logs') onStarted(String((r.body as { name?: string }).name ?? ''))
+      if (r.isOk && currentNav().route === from) onStarted(String((r.body as { name?: string }).name ?? ''))
     })
   return (
     <form
@@ -339,7 +351,10 @@ export function WatchForm({ place, from, selection, label, onStarted, isBig = fa
       }}
     >
       <label class="log-ask">
-        <textarea ref={isBig ? undefined : autoFocus} rows={isBig ? 1 : 3} maxLength={4000} aria-label="What should I watch?" placeholder="What should I watch?" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (e.target as HTMLTextAreaElement).form?.requestSubmit())} />
+        <textarea ref={el => {
+            box.current = el
+            if (!isBig) autoFocus(el)
+          }} rows={isBig ? 1 : 3} maxLength={4000} aria-label="What should I watch?" placeholder="What should I watch?" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (e.target as HTMLTextAreaElement).form?.requestSubmit())} />
         {label && <span class="mono small" style={{ color: 'var(--patina)' }}>[{label}]</span>}
       </label>
       <div class="log-watchfoot">

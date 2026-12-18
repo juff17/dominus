@@ -15,9 +15,17 @@ const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--text)', debug: 'va
 
 const placeName = (place: string): string => pathOf(place).slice(0, 3).map(nameOf).join(' / ')
 const open = (id: string) => void go({ screen: 'logs', tab: 'watchers', id: id || undefined })
+const useKnown = (): ((id: string) => boolean) => {
+  const { data } = useWatchers()
+  return id => data?.watchers.some(w => w.id === id) ?? false
+}
+const reply = (id: string) => {
+  localStorage.setItem(CHAT_KEY, 'open')
+  open(id)
+}
 
 export function Watchers({ at }: { at: string }) {
-  const { data } = useWatchers()
+  const { data, error } = useWatchers()
   const { snapshot } = useLive()
   const [isNew, setNew] = useState(0)
   if (!data)
@@ -26,7 +34,7 @@ export function Watchers({ at }: { at: string }) {
         <header class="log-head">
           <Tabs at="watchers" />
         </header>
-        <Empty>Reading the watchers…</Empty>
+        <Empty>{error ?? 'Reading the watchers…'}</Empty>
       </>
     )
   const one = data.watchers.find(w => w.id === at)
@@ -76,8 +84,8 @@ export function Watchers({ at }: { at: string }) {
 }
 
 function Ended({ list, reports, on }: { list: Watcher[]; reports: Report[]; on?: string }) {
-  const [isOpen, setOpen] = useState(false)
-  const isShown = isOpen || list.some(w => w.id === on)
+  const [isOpen, setOpen] = useState<boolean | null>(null)
+  const isShown = isOpen ?? list.some(w => w.id === on)
   return (
     <>
       <button type="button" class="log-sidehead link" aria-expanded={isShown} onClick={() => setOpen(!isShown)}>
@@ -131,6 +139,7 @@ function Lines({ r }: { r: Report }) {
 }
 
 function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; isOwn: boolean }) {
+  const isKnown = useKnown()
   const line = r.lines.at(-1)
   const place = line ? pathOf(line.place).slice(0, 3) : pathOf(r.services[0] ?? '').slice(0, 3)
   return (
@@ -146,15 +155,15 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
           class="log-act"
           onClick={() => {
             if (line) showLine(line, place)
-            else setLive({ paths: [place], isSplit: false, time: { mode: 'live' }, target: null })
+            else setLive({ paths: [place], isSplit: false, query: '', off: [], time: { mode: 'live' }, target: null })
             void go({ screen: 'logs', tab: 'live' })
           }}
         >
           Open in Logs
         </button>
       )}
-      {!isOwn && (
-        <button type="button" class="log-act" onClick={() => open(r.watcherId)}>
+      {!isOwn && isKnown(r.watcherId) && (
+        <button type="button" class="log-act" onClick={() => reply(r.watcherId)}>
           Reply
         </button>
       )}
@@ -196,11 +205,15 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
               <div class="log-cardfoot">
                 <Actions r={r} others={others} isOwn={false} />
                 <span class="from">
-                  {[...new Map([r, ...others].map(x => [x.watcherId, x.watcher]))].map(([id, name]) => (
-                    <button type="button" key={id} class="quiet-link link" onClick={() => open(id)}>
-                      {name}
-                    </button>
-                  ))}
+                  {[...new Map([r, ...others].map(x => [x.watcherId, x.watcher]))].map(([id, name]) =>
+                    list.some(w => w.id === id) ? (
+                      <button type="button" key={id} class="quiet-link link" onClick={() => open(id)}>
+                        {name}
+                      </button>
+                    ) : (
+                      <span key={id}>{name}</span>
+                    ),
+                  )}
                   <span>{moment(r.at)}</span>
                 </span>
               </div>
@@ -214,7 +227,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
       </div>
       <div class="log-homefoot">
         <div class="log-column">
-          <WatchForm key={focus} isBig place="" from="It finds the services to read itself. Name one to start there." onStarted={open} />
+          <WatchForm focus={focus} isBig place="" from="It finds the services to read itself. Name one to start there." onStarted={open} />
         </div>
       </div>
     </section>

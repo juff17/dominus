@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
 import { D, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
-import { LogsChat, useChat } from './chat.tsx'
+import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
 import { ChoiceList, Path, TONE } from './path.tsx'
 import { Pop } from './pop.tsx'
 import { useWatchers } from './reports.ts'
@@ -50,8 +50,9 @@ export function Live() {
   const [isBusy, setBusy] = useState(false)
   const first = s.paths[0] ?? []
   const second = s.isSplit ? (s.paths[1] ?? []) : []
-  const a = useStream(first, s.time, !isFollowing)
-  const b = useStream(second, s.time, !isFollowing)
+  const keep = useMemo(() => new Set([...picked, ...(draft ? [draft.at] : [])]), [picked, draft?.at])
+  const a = useStream(first, s.time, !isFollowing, keep)
+  const b = useStream(second, s.time, !isFollowing, keep)
   const env = first[0] ?? 'local'
   const chat = useChat(env)
   const comments = useApi<{ comments: Comment[] }>('/v1/logs/comments').data?.comments ?? []
@@ -66,19 +67,28 @@ export function Live() {
   const aRows = useMemo(() => lineRows(a.lines, shape), [a.lines, query, s.off, open, s.looks.hasEvents])
   const bRows = useMemo(() => lineRows(b.lines, shape), [b.lines, query, s.off, open, s.looks.hasEvents])
   const pairs = useMemo(() => (s.isSplit ? pairRows(aRows, bRows) : []), [aRows, bRows, s.isSplit])
-  const notes = comments.filter(c => c.state !== 'resolved')
+  const notes = comments.filter(c => c.state !== 'resolved' && c.chatId === env)
   const older = useMemo(() => {
     const off = notesOff([...aRows, ...bRows], notes)
-    return notes.filter(c => c.chatId === env && off.has(c.id))
+    return notes.filter(c => off.has(c.id))
   }, [aRows, bRows, comments, env])
   const isDraftShown = draft !== null && [...aRows, ...(s.isSplit ? bRows : [])].some(r => refsIn(r).includes(draft.at))
   const targetKey = useMemo(() => (s.target ? ([...aRows, ...bRows].find(r => refsIn(r).includes(s.target ?? ''))?.key ?? null) : null), [aRows, bRows, s.target])
   const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
 
+  const shownPaths = useRef(s.paths)
   useEffect(() => {
-    setPicked(new Set())
-    setDraft(null)
-    setFollowing(s.target === null)
+    const was = shownPaths.current.map(placeOf)
+    shownPaths.current = s.paths
+    const kept = [first, ...(s.isSplit ? [second] : [])].map(placeOf).filter(p => p && was.includes(p))
+    const isKept = (ref: string): boolean => {
+      const l = all.find(x => x.ref === ref)
+      return l !== undefined && kept.some(p => l.place === p || l.place.startsWith(`${p}/`))
+    }
+    setPicked(p => new Set([...p].filter(isKept)))
+    setDraft(d => (d && isKept(d.at) ? d : null))
+    lastPick.current = null
+    if (!kept.includes(placeOf(first))) setFollowing(s.target === null)
   }, [placeKey])
   useEffect(() => {
     if (s.time.mode === 'live' && s.target === null) setFollowing(true)
@@ -97,7 +107,6 @@ export function Live() {
   const panes = [first, ...(s.isSplit ? [second] : [])].filter(isReadable).map(placeOf)
   const viewKey = JSON.stringify({ panes, q: error ? '' : s.query, off: s.off, time: s.time })
   useEffect(() => {
-    if (!panes.length) return
     const on = (['error', 'warn', 'info', 'debug'] as const).filter(l => !s.off.includes(l))
     const body = { panes: panes.map(place => ({ place, query: error ? '' : s.query, levels: s.off.length ? on : null, time: s.time })) }
     if (!isUp) return
@@ -113,6 +122,7 @@ export function Live() {
       clearTimeout(t)
     }
   }, [viewKey, env, isUp])
+  useEffect(() => () => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, { panes: [] }), [env])
 
   const all = s.isSplit ? [...a.lines, ...b.lines] : a.lines
   const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === 'line' ? [r.line] : []))
@@ -143,15 +153,18 @@ export function Live() {
     say({ isOk: false, message: messageOf(r).message })
     return null
   }
-  const tell = async (text: string, isSent: boolean) => {
+  const tell = async (text: string, isSent: boolean): Promise<boolean> => {
     setLive({ isChatOpen: true })
-    if (await chat.open()) chat.type(text, isSent)
+    if (!(await chat.open())) return false
+    chat.type(text, isSent)
+    return true
   }
   const onAsk = async () => {
     const sel = await select()
     if (!sel) return
+    if (!(await tell(`[${sel.label}] `, false))) return
     setPicked(new Set())
-    await tell(`[${sel.label}] `, false)
+    lastPick.current = null
   }
   const onComment = async () => {
     const at = pickedLines.at(-1)?.ref
@@ -172,14 +185,20 @@ export function Live() {
   }
   const sendComment = async (text: string): Promise<boolean> => {
     if (!draft) return false
-    const r = await call<{ typed: string }>('POST', '/v1/logs/comments', { chatId: env, selection: draft.selection, text })
+    const at = all.find(l => l.ref === draft.at)
+    const home = at ? envOfLine(at) : env
+    const r = await call<{ typed: string }>('POST', '/v1/logs/comments', { chatId: home, selection: draft.selection, text })
     if (r.status !== 201) {
       say({ isOk: false, message: messageOf(r).message })
       return false
     }
     setDraft(null)
     setPicked(new Set())
-    void tell(r.body.typed, true)
+    if (home === env) void tell(r.body.typed, true)
+    else {
+      sendTo(home, r.body.typed, true)
+      say({ isOk: true, message: `Saved. It goes to the ${home} chat when you next open a ${home} service` })
+    }
     return true
   }
 
@@ -363,6 +382,7 @@ export function Live() {
               onFollow={onFollow}
               layoutKey={listKey}
               target={targetKey}
+              onTarget={() => setLive({ target: null })}
               foot={hasToolbar ? 56 : 0}
             >
               {r => (r.kind === 'pair' ? <Pair row={r} a={actions} /> : note(r))}
@@ -376,6 +396,7 @@ export function Live() {
               onFollow={onFollow}
               layoutKey={listKey}
               target={targetKey}
+              onTarget={() => setLive({ target: null })}
               foot={hasToolbar ? 56 : 0}
               head={s.time.mode === 'live' && a.lines.length > 0 ? <Earlier stream={a} /> : undefined}
             >
@@ -411,7 +432,10 @@ export function Live() {
               Follow new lines
             </button>
           )}
-          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => setPicked(new Set())} />}
+          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
+                setPicked(new Set())
+                lastPick.current = null
+              }} />}
         </section>
         {first.length > 0 && <LogsChat chat={chat} isOpen={s.isChatOpen} onToggle={() => setLive({ isChatOpen: !s.isChatOpen })} />}
       </div>

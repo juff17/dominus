@@ -219,6 +219,7 @@ const decoded = (seg: string): string => {
     return seg
   }
 }
+export const envOfLine = (line: Pick<LogLine, 'place'>): string => decoded(line.place.split('/')[0] ?? '')
 export const pathOf = (place: string): string[] => place.split('/').filter(Boolean).map(decoded)
 export const placeOf = (path: readonly string[]): string => path.map(s => s.replace(/[%/\s]/g, c => encodeURIComponent(c))).join('/')
 export const nameOf = (seg: string): string => (seg === '_other' ? 'other containers' : seg.replace(/^(statefulset|daemonset|cronjob|job|deployment):/, ''))
@@ -236,13 +237,15 @@ export function podColor(name: string): string {
 
 export const plainText = (lines: readonly LogLine[]): string => lines.map(l => `${new Date(l.at).toISOString()} ${l.short} ${l.text}`).join('\n')
 
-export function merged(a: readonly LogLine[], b: readonly LogLine[], most: number): LogLine[] {
-  if (!a.length) return b.slice(-most)
+export function merged(a: readonly LogLine[], b: readonly LogLine[], most: number, keep: ReadonlySet<string> = new Set()): LogLine[] {
   const have = new Set(a.map(l => l.ref))
-  const fresh = b.filter(l => !have.has(l.ref))
+  const fresh = a.length ? b.filter(l => !have.has(l.ref)) : [...b]
   if (!fresh.length) return a as LogLine[]
   const last = a.at(-1)?.at ?? 0
   const all = a.concat(fresh)
   if ((fresh[0]?.at ?? 0) < last) all.sort((x, y) => x.at - y.at)
-  return all.length > most ? all.slice(-most) : all
+  if (all.length <= most) return all
+  const cut = all.length - most
+  const held = keep.size ? all.slice(0, cut).filter(l => keep.has(l.ref) || (l.head !== null && keep.has(l.head))) : []
+  return held.length ? [...held, ...all.slice(cut)] : all.slice(cut)
 }

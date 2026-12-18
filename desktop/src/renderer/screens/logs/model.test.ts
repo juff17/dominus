@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Level, type LogLine, fieldTree, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayField, termFor, withNotes, withTerm } from './model.ts'
+import { type Level, type LogLine, envOfLine, fieldTree, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayField, termFor, withNotes, withTerm } from './model.ts'
 
 let n = 0
 const line = (text: string, o: Partial<LogLine> = {}): LogLine => ({ ref: `L${++n}`, at: n * 1000, place: 'p', pod: 'a-1', short: 'a', container: 'c', level: 'info', text, kind: 'line', head: null, ...o })
@@ -101,4 +101,16 @@ test('a regex that could hang the window is refused with a reason', () => {
 test('a path that can’t be decoded, or ends in a slash, is still a path', () => {
   assert.deepEqual(pathOf('50%/x'), ['50%', 'x'])
   assert.deepEqual(pathOf('local/'), ['local'])
+})
+
+test('lines someone is commenting on or has picked stay when older lines are trimmed', () => {
+  const lines = Array.from({ length: 6 }, (_, i) => line(String(i), { at: i }))
+  const kept = merged(lines.slice(0, 3), lines.slice(3), 3, new Set([lines[1]?.ref ?? '']))
+  assert.deepEqual(kept.map(l => l.text), ['1', '3', '4', '5'])
+  assert.deepEqual(merged(lines.slice(0, 3), lines.slice(3), 3).map(l => l.text), ['3', '4', '5'])
+})
+
+test('a line knows the environment it came from, so a comment goes to that chat', () => {
+  assert.equal(envOfLine({ place: 'prod-eu/photocraft/api/api-1/api' }), 'prod-eu')
+  assert.equal(envOfLine({ place: 'arn:aws:eks:eu-west-1:1:cluster%2Fprod/ns/api' }), 'arn:aws:eks:eu-west-1:1:cluster/prod')
 })

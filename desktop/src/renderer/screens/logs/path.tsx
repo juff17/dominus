@@ -42,7 +42,7 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
   const full = path.map(nameOf).join(' / ')
   const leaf = path.length - 1
   const isCut = isShort && leaf > 1
-  const shown = levels.map((_, i) => i).filter(i => !isCut || i === 0 || i >= leaf)
+  const shown = levels.map((_, i) => i).filter(i => !isCut || i === 0 || i >= leaf || i === open)
   const between = levels.slice(1, leaf)
   const service = Math.min(path.length, 3) - 1
   return (
