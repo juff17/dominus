@@ -21,11 +21,14 @@ test('a prompt names a hub skill with the plugin’s name or, from before the pl
 
 test('both forms keep a session a watcher, and its kind and target readable', () => {
   const agent = (prompt: string) => ({ state: 'idle', since: 0, monitors: [], prompt }) as Pick<Agent, 'state' | 'since' | 'monitors' | 'prompt'>
-  for (const p of ['/dominus:pipeline-watch g/r@main', '/pipeline-watch g/r@main']) {
+  for (const p of ['/dominus:pr-babysit g/r@main', '/pr-babysit g/r@main']) {
     assert.ok(watches(agent(p)), p)
     assert.equal(kindOf({ kind: 'other', agent: { prompt: p } }), 'pipe')
     assert.equal(pipeTargetOf(p), 'g/r@main')
   }
+  const watching = (command: string) => kindOf({ kind: 'pr-babysit', command, agent: { prompt: 'watch it' } })
+  assert.equal(watching('dominus-watch-pr https://h/o/r/actions/runs/1 --until finished'), 'pipe')
+  assert.equal(watching('dominus-watch-pr https://h/o/r/pull/1 -C /p'), 'pr')
   for (const p of ['/dominus:pr-babysit https://h/o/r/pull/1', '/pr-babysit https://h/o/r/pull/1'])
     assert.equal(monitorUrl({ kind: 'pr-babysit', command: '', agent: { prompt: p } }), 'https://h/o/r/pull/1')
 })

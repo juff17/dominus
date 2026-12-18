@@ -471,7 +471,7 @@ test('pipelines, their gates, and watching one', async () => {
   assert.equal((await post('/v1/pipelines/nope/dismiss')).status, 404)
   const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
   assert.equal(watch.body.isOk, true, watch.body.message)
-  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pipeline-watch/)
+  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
   assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
   for (const target of ['main', 'https://github.com/jl/dotfiles/pull/3', 'github.com/jl/dotfiles@main\nrm -rf ~']) {
     assert.equal((await post('/v1/monitors/pipeline', { target })).status, 422, target)

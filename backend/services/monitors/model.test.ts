@@ -278,7 +278,7 @@ test('a gate runs through the client, says so, and the pipelines are fetched aga
   }
 })
 
-test('a pipeline-watch starts in the background in its clone, with Settings’ pipeline model and effort', async () => {
+test('a pipeline’s babysit starts in the background in its clone, with Settings’ pipeline model and effort', async () => {
   const { dir, done } = fresh()
   try {
     const { w, calls } = world(dir)
@@ -288,7 +288,7 @@ test('a pipeline-watch starts in the background in its clone, with Settings’ p
     assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'pipeline platform/api #4512', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', ...SYSTEM, '--settings', SHARED, '/dominus:pipeline-watch https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished'],
+      ['--bg', '--name', 'pipeline platform/api #4512', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished'],
       '/p/platform-api',
     ])
   } finally {
@@ -331,7 +331,7 @@ test('a kubernetes log-watcher is told the kubeconfig Settings name', async () =
   }
 })
 
-test('a pipeline-watch or log-watcher asked for again while it starts starts no second one', async () => {
+test('a pipeline watch or log-watcher asked for again while it starts starts no second one', async () => {
   const { dir, done } = fresh()
   try {
     const { w, calls } = world(dir)

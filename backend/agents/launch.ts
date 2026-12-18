@@ -71,7 +71,7 @@ export const slug = (s: string): string =>
     .join('-')
     .slice(0, 40) || 'agent'
 
-export type MonitorId = 'pr' | 'pipe' | 'logs'
+export type MonitorId = 'pr' | 'logs'
 export type MonitorSkill = {
   id: MonitorId
   skill: string
@@ -86,20 +86,16 @@ export const MONITORS: MonitorSkill[] = [
     args: t => t,
     name: t => {
       const num = t.match(/(?:pull|merge_requests)\/(\d+)/)?.[1]
-      return num ? `#${num}` : basename(t)
+      if (num) return `monitor #${num}`
+      if (/\/(?:-\/pipelines|actions\/runs)\/\d|@/.test(t)) return `pipeline ${short(t.replace(/^https?:\/\/[^/]+\//, '').replace(/\/(-\/pipelines|actions\/runs)\//, ' #'), 40)}`
+      return `monitor ${basename(t)}`
     },
-  },
-  {
-    id: 'pipe',
-    skill: 'pipeline-watch',
-    args: t => t,
-    name: t => `pipeline ${short(t.replace(/^https?:\/\/[^/]+\//, '').replace(/\/(-\/pipelines|actions\/runs)\//, ' #'), 40)}`,
   },
   {
     id: 'logs',
     skill: 'log-watcher',
     args: t => `watch ${t}`,
-    name: t => short(t, 30),
+    name: t => `monitor ${short(t, 30)}`,
   },
 ]
 export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
@@ -152,7 +148,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
     const target = spec.target.trim()
     const extra = spec.extra?.replace(/\s+/g, ' ').trim()
     const first = [`${skillCommand(mon.skill)} ${mon.args(target)}`.trim(), extra].filter(Boolean).join(' ')
-    const name = spec.name || (mon.id === 'pipe' ? mon.name(target) : `monitor ${mon.name(target)}`)
+    const name = spec.name || mon.name(target)
     const images = imagesLine(imageList(spec.images))
     const head = [first, ...(spec.lines ?? []), images].filter(Boolean).join('\n')
     return { prompt: spec.typed ? withTyped(head, spec.typed.label, spec.typed.text) : head, name }

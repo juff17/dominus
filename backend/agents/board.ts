@@ -10,9 +10,9 @@ export type Counts = Record<Lane, number> & { watching: number; monitors: number
 
 type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWriter' | 'prompt'>
 
-const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher'))
+const WATCHER = new RegExp(skillAt('pr-babysit|log-watcher'))
 export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim())
-const WATCH_KINDS = new Set(['pr-babysit', 'pipeline-watch', 'log-watcher'])
+const WATCH_KINDS = new Set(['pr-babysit', 'log-watcher'])
 export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWatch(a.prompt) || a.monitors.some(m => m.state !== 'ended' && WATCH_KINDS.has(m.kind))
 
 const DRAFT_WRITER = /^\/\S+ (?:write|revise) draft d[a-z0-9]{6,24}(?!\S)/

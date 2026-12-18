@@ -27,7 +27,7 @@ export function AgentName({ a }: { a: Agent }) {
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
 export const ageOf = (a: Agent): number => (a.state === 'working' ? a.stateSince : a.since)
 export const whereOf = (a: Agent): string => a.where
-const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
+const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
 const MON_STATE = { action: ['▲', 'needs action', 'var(--peach)'], watching: ['◉', 'watching', 'var(--rose)'], stale: ['◌', 'stale', 'var(--subtext0)'], ended: ['✓', 'ended', 'var(--subtext0)'] } as const
 
