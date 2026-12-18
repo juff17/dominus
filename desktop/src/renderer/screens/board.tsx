@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
@@ -48,12 +49,13 @@ export function Board() {
   const [q, setQ] = useState('')
   const [view, setView] = useState<'Lanes' | 'List'>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
-  const [hover, setHover] = useState<{ a: Agent; x: number; y: number; isAbove: boolean } | null>(null)
-  const hoverOn = (a: Agent, el: HTMLElement) => {
+  const [hover, setHover] = useState<Hover | null>(null)
+  const hoverOn = (id: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect()
     const isAbove = r.bottom + 200 > innerHeight
-    setHover({ a, x: Math.max(8, Math.min(r.left + r.width * 0.4, innerWidth - 316)), y: isAbove ? r.top - 6 : r.bottom + 6, isAbove })
+    setHover({ id, x: Math.max(8, Math.min(r.left + r.width * 0.4, innerWidth - 316)), y: isAbove ? r.top - 6 : r.bottom + 6, isAbove })
   }
+  const hoverProps = (id: string) => ({ onMouseEnter: (e: MouseEvent) => hoverOn(id, e.currentTarget as HTMLElement), onMouseLeave: () => setHover(h => (h?.id === id ? null : h)) })
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
@@ -63,10 +65,11 @@ export function Board() {
   const untrusted = (snapshot.untrusted ?? []).filter(r => !ql || [r.folder, ...r.starts.map(s => s.title)].some(s => s.toLowerCase().includes(ql)))
   const needCount = needs.length + untrusted.length
   const working = by('working')
-  const tip = hover ? working.find(a => a.id === hover.a.id) : undefined
   const done = by('done')
   const idle = by('idle')
   const monitors = watchers.flatMap(a => a.monitors.filter(m => m.state !== 'ended').map(m => ({ a, m })))
+  const tipAgent = hover ? snapshot.agents.find(a => a.id === hover.id) : undefined
+  const tipMon = hover && !tipAgent ? monitors.find(({ m }) => `mon:${m.key}` === hover.id) : undefined
   const toggle = (l: Lane) => setHidden(h => (h.has(l) ? new Set([...h].filter(x => x !== l)) : new Set([...h, l])))
   const chip = (l: Lane, n: number, label: string) => {
     const s = STATE[l]
@@ -124,7 +127,7 @@ export function Board() {
                 </span>
               </h2>
               {needs.map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
+                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                     <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
                       ▲
@@ -151,7 +154,7 @@ export function Board() {
           )}
 
           {!hidden.has('working') && (
-            <section class="lane" aria-label="Working" onMouseLeave={() => setHover(null)}>
+            <section class="lane" aria-label="Working">
               <h2 style={{ color: 'var(--blue)' }}>
                 <span>✻ Working</span>
                 <span class="pill" style={{ background: STATE.working.wash }}>
@@ -159,9 +162,9 @@ export function Board() {
                 </span>
               </h2>
               {working.map(a => {
-                const sel = hover?.a.id === a.id
+                const sel = hover?.id === a.id
                 return (
-                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} onMouseEnter={e => hoverOn(a, e.currentTarget as HTMLElement)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
@@ -178,25 +181,6 @@ export function Board() {
                 )
               })}
               {!working.length && <Empty>Nothing running.</Empty>}
-              {hover && tip && (
-                <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
-                  <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                    {tip.title.toUpperCase()} · TASK
-                  </span>
-                  <span class="tip-text">{tip.prompt || tip.cmd}</span>
-                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {tip.branch && (
-                      <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
-                        <span class="ellipsis">⑂ {tip.branch}</span>
-                      </span>
-                    )}
-                    {tip.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{tip.model}</span>}
-                    <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
-                      ctx {Math.round(ctxPct(tip))}%
-                    </span>
-                  </span>
-                </div>
-              )}
             </section>
           )}
 
@@ -209,7 +193,7 @@ export function Board() {
                 </span>
               </h2>
               {done.slice(0, 4).map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} style={{ gap: 5 }}>
+                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ gap: 5 }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span class="ellipsis" style={{ fontWeight: 600 }}>
                       <AgentName a={a} />
@@ -232,7 +216,7 @@ export function Board() {
                     {done.length - 4} older
                   </span>
                   {done.slice(4).map(a => (
-                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
+                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
                       <span style={{ color: 'var(--green)' }}>✓</span>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
@@ -255,7 +239,7 @@ export function Board() {
               {idle.map(a => {
                 const s = a.isStopped ? STATE.stopped : STATE.idle
                 return (
-                  <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
+                  <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
                     <span style={{ display: 'flex', gap: 6 }}>
                       <span style={{ fontWeight: 600 }}>{s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
@@ -287,7 +271,7 @@ export function Board() {
           {monitors.map(({ a, m }) => {
             const [glyph, state, color] = MON_STATE[m.state]
             return (
-              <div key={m.key} class="row mon-row" data-monitor={m.key} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
+              <div key={m.key} class="row mon-row" data-monitor={m.key} {...hoverProps(`mon:${m.key}`)} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
                 <span style={{ color, fontWeight: 600 }}>
                   {glyph} {state}
                 </span>
@@ -315,7 +299,68 @@ export function Board() {
           {!monitors.length && <span class="sub" style={{ padding: '4px 8px' }}>No monitors running.</span>}
         </div>
       </section>
+      {hover && (tipAgent || tipMon) && (
+        <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
+          {tipAgent ? <AgentTip a={tipAgent} /> : tipMon && <MonitorTip a={tipMon.a} m={tipMon.m} />}
+        </div>
+      )}
     </main>
+  )
+}
+
+type Hover = { id: string; x: number; y: number; isAbove: boolean }
+const TIP_HEAD = { needs: 'NEEDS YOU', working: 'TASK', done: 'DONE', idle: 'IDLE' } as const
+
+function TipChip({ children }: { children: ComponentChildren }) {
+  return (
+    <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
+      <span class="ellipsis">{children}</span>
+    </span>
+  )
+}
+
+function TipHead({ children }: { children: ComponentChildren }) {
+  return (
+    <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+      {children}
+    </span>
+  )
+}
+
+function AgentTip({ a }: { a: Agent }) {
+  const head = a.isStopped ? 'STOPPED' : TIP_HEAD[a.lane ?? a.state]
+  return (
+    <>
+      <TipHead>
+        {a.title.toUpperCase()} · {head}
+      </TipHead>
+      <span class="tip-text">{a.prompt || a.cmd}</span>
+      {a.lane === 'needs' && a.cmd && a.prompt && <span class="tip-text mono" style={{ fontSize: 11.5, color: 'var(--peach)' }}>{a.cmd}</span>}
+      <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {a.branch && <TipChip>⑂ {a.branch}</TipChip>}
+        {a.model && <TipChip>{a.model}</TipChip>}
+        <TipChip>ctx {Math.round(ctxPct(a))}%</TipChip>
+        {a.toReview ? <TipChip>{a.toReview} to review</TipChip> : null}
+      </span>
+    </>
+  )
+}
+
+function MonitorTip({ a, m }: { a: Agent; m: Monitor }) {
+  const [, state] = MON_STATE[m.state]
+  return (
+    <>
+      <TipHead>
+        {monKind(m)} · {state.toUpperCase()}
+      </TipHead>
+      <span class="tip-text">{m.description}</span>
+      {m.event?.line && <span class="tip-text sub" style={{ fontSize: 11.5 }}>{m.event.line}</span>}
+      <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <TipChip>{a.title}</TipChip>
+        {a.repo && <TipChip>{a.repo}</TipChip>}
+        <TipChip>started {ago(m.startedAt)} ago</TipChip>
+      </span>
+    </>
   )
 }
 
