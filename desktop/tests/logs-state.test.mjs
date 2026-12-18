@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
-import { withLogs } from '../../tests/fixtures/logs/box.mjs'
+import { addLong, withLogs } from '../../tests/fixtures/logs/box.mjs'
 import { launch, until } from './harness.mjs'
 
 let t
 let d
 let page
 let box
+let long
 const procs = []
 const WORKER = 'prod-eu/photocraft/upscale-worker'
 const BUSY = 'stage-eu/photocraft/upscale-worker'
@@ -37,7 +38,12 @@ async function moveTo(...path) {
 }
 
 before(async () => {
-  t = await launch({ prepare: w => void (box = withLogs(w, { pace: '0.1' })) })
+  t = await launch({
+    prepare: w => {
+      box = withLogs(w, { pace: '0.1' })
+      long = addLong(box)
+    },
+  })
   ;({ page, d } = t)
   page.setDefaultTimeout(8000)
   flood(3, 'stage line')
@@ -190,4 +196,47 @@ test('Open in Logs reaches a line inside a folded trace, and the right service w
   if (await button(/^Overview/).count()) await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()
+})
+
+test('in a narrow window, a level hidden behind “…” opens its own menu', async () => {
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(960, 700))
+  await until('a narrow window', () => page.evaluate(() => innerWidth === 960))
+  await open(decodeURIComponent(long))
+  await page.getByRole('button', { name: /^Levels in between/ }).click()
+  await pops().getByRole('button', { name: /Namespace/ }).click()
+  await page.getByRole('dialog', { name: 'Choose a namespace' }).or(pops().getByRole('textbox', { name: /Find a namespace/ })).first().waitFor()
+  await page.keyboard.press('Escape')
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
+})
+
+test('a comment being written stays when a second stream opens beside it', async () => {
+  await open(WORKER)
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('keep me')
+  await page.getByRole('button', { name: 'Open a second stream beside this one' }).click()
+  assert.equal(await page.getByRole('textbox', { name: 'Comment on these lines' }).inputValue(), 'keep me')
+  await button('Cancel').click()
+  await page.getByRole('button', { name: 'Close the right stream' }).click()
+})
+
+test('+ on the Overview keeps what was typed in the watch box', async () => {
+  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  const box_ = page.getByPlaceholder('What should I watch?')
+  await box_.fill('half typed')
+  await button('New watcher').click()
+  assert.equal(await box_.inputValue(), 'half typed')
+  assert.equal(await box_.evaluate(el => el === document.activeElement), true)
+  await box_.fill('')
+})
+
+test('Open in Logs for a report without lines clears the filter it would hide behind', async () => {
+  await open(WORKER)
+  await page.getByRole('textbox', { name: 'Filter these logs' }).fill('nothing-matches-this')
+  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
+  await line('GET /v1/renders').first().waitFor()
+  assert.equal(await page.getByRole('textbox', { name: 'Filter these logs' }).inputValue(), '')
 })
