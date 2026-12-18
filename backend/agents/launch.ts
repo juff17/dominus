@@ -146,7 +146,7 @@ function options(spec: AgentSpec): string[] {
 }
 
 export function agentRole(spec: LaunchSpec): AgentRole | null {
-  if (spec.kind === 'logs') return null
+  if (spec.kind === 'logs') return 'logs'
   if (spec.kind === 'monitor') return 'monitor'
   if (spec.kind === 'draft') return 'writer'
   const role = roleOf(spec)

@@ -3,13 +3,14 @@ import { WATCHER_HEAD } from '../core/prompts/logs.ts'
 import { t } from '../core/text.ts'
 import type { Agent, AgentState, Monitor, MonitorState } from './classify.ts'
 import { laneOrder } from './order.ts'
+import { isHiddenRole } from './roles.ts'
 
 export type Lane = AgentState
 export type Lanes<A> = Record<Lane, A[]>
 export type StripMonitor<A> = Monitor & { agent: A }
 export type Counts = Record<Lane, number> & { watching: number; monitors: number }
 
-type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWriter' | 'prompt'>
+type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWriter' | 'prompt' | 'role'>
 
 const WATCHER = new RegExp(skillAt('pr-babysit|log-watcher'))
 export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim()) || (prompt ?? '').startsWith(`${WATCHER_HEAD} w`)
@@ -20,7 +21,7 @@ const DRAFT_WRITER = /^\/\S+ (?:write|revise) draft d[a-z0-9]{6,24}(?!\S)/
 export const startedToDraft = (prompt: string | undefined): boolean => DRAFT_WRITER.test((prompt ?? '').trim())
 const writesDraft = (a: Placed): boolean => Boolean(a.draftWriter) || startedToDraft(a.prompt)
 
-export const laneOf = (a: Placed): Lane | null => (a.state === 'needs' || !(watches(a) || writesDraft(a)) ? a.state : null)
+export const laneOf = (a: Placed): Lane | null => (isHiddenRole(a.role) ? null : a.state === 'needs' || !(watches(a) || writesDraft(a)) ? a.state : null)
 
 export function lanes<A extends Placed & Pick<Agent, 'id' | 'title'>>(agents: readonly A[]): Lanes<A> {
   const by = (state: Lane) => agents.filter(a => laneOf(a) === state).sort(laneOrder(state))

@@ -26,6 +26,18 @@ test('every launch records the role it was started for', () => {
   }
 })
 
+test('a logs chat and a log watcher are tagged logs, and so is one started before the tag', () => {
+  const logs = { cwd: '/p', name: 'local logs', gate: '/bin/dominus-logs-gate' }
+  for (const role of ['chat', 'watcher'] as const) {
+    const spec: LaunchSpec = { kind: 'logs', role, ...logs }
+    assert.equal(agentRole(spec), 'logs')
+    assert.equal(roleOfFlags(flagsOf(spec)), 'logs', role)
+  }
+  const old = { hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: "'/bin/dominus-logs-gate' chat '' || exit 2" }] }] } }
+  assert.equal(roleOfFlags(['--settings', JSON.stringify(old)]), 'logs')
+  assert.equal(roleOfFlags(['--settings', JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'my-gate' }] }] } })]), null)
+})
+
 test('a reopened session keeps its old role, or none, unless it is a ticket’s', () => {
   assert.equal(agentRole({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' }), 'todo')
   assert.equal(agentRole({ kind: 'task', cwd: '/p', resume: 's1', label: null }), null)

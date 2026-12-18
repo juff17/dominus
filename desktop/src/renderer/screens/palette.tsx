@@ -31,7 +31,7 @@ export function Palette() {
     [
       'AGENTS',
       (snapshot?.agents ?? [])
-        .filter(a => !a.isWatcher && has(nameOf(a), a.repo, a.prompt))
+        .filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt))
         .map(a => {
           const s = a.isStopped ? STATE.stopped : STATE[a.state]
           return { id: a.id, glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a) }
