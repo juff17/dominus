@@ -24,7 +24,7 @@ function world(t: { after: (fn: () => void) => void }) {
   return { root, projects, transcript, h: history({ file: join(root, 'history.json'), projects, log }) }
 }
 
-const job = (id: string, state: string, cwd = '/r/payments', over: Partial<Job> = {}): Job => ({ id: `job-${id}`, sessionId: id, name: '', nameSource: '', cwd, startedAt: 1000, live: state === 'running', state, ...over })
+const job = (id: string, state: string, cwd = '/r/payments', over: Partial<Job> = {}): Job => ({ id: `job-${id}`, sessionId: id, name: '', nameSource: '', cwd, branch: '', startedAt: 1000, live: state === 'running', state, ...over })
 
 test("how a job ended: done is finished, failed is failed, and stopped or vanished is closed", () => {
   assert.deepEqual(['done', 'failed', 'stopped', 'running'].map(howOf), ['finished', 'failed', 'closed', 'closed'])
@@ -55,6 +55,19 @@ test('finished and closed agents are listed newest first with their title, workt
   )
   assert.deepEqual(list.map(p => p.endedAt), [3_000_000, 2_000_000])
   assert.equal(list.find(p => p.id === 'a')?.hasFolder, false)
+})
+
+test('a session that moved into a worktree is listed there, on its branch, once its job says so', t => {
+  const w = world(t)
+  const wt = join(w.root, 'r', 'dominus', '.claude', 'worktrees', 'logs-and-watchers')
+  mkdirSync(wt, { recursive: true })
+  w.transcript('m', wt, 'Redesign the log watcher', 'HEAD')
+  w.h.record([job('m', 'done', '/r')])
+  assert.deepEqual(w.h.list(new Set()).map(p => [p.cwd, p.repo, p.worktree, p.branch, p.hasFolder]), [['/r', 'r', '', 'HEAD', false]])
+  w.h.record([job('m', 'done', wt, { branch: 'worktree-logs-and-watchers' })])
+  const moved = history({ file: join(w.root, 'history.json'), projects: w.projects, log }).list(new Set())
+  assert.deepEqual(moved.map(p => [p.cwd, p.repo, p.worktree, p.branch, p.hasFolder]), [[wt, 'dominus', 'logs-and-watchers', 'worktree-logs-and-watchers', true]])
+  assert.ok(matches(moved[0], 'logs-and-watchers'))
 })
 
 test('history survives a restart: a new reader finds what the last one recorded', t => {

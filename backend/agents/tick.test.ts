@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import type { Runner } from '../core/proc.ts'
+import type { Job } from './stopped.ts'
 import type { AgentdState } from './tick.ts'
 
 type Box = { root: string; claude: string; env: Record<string, string>; cleanup(): void }
@@ -31,7 +32,7 @@ claudeWorld(box, BASE, {
   goneCmd: `python3 -u /s/watch_logs.py gone-${process.pid}`,
 })
 
-type Fake = { fail?: boolean; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean }
+type Fake = { fail?: boolean; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
 
 function fakeTmux({ fail = false }: Fake = {}) {
   const calls: string[][] = []
@@ -95,6 +96,7 @@ function agentd(opts: Fake = {}) {
     readOnly: opts.readOnly,
     onState: s => states.push(s),
     onStep: at => steps.push(at),
+    onJobs: opts.onJobs,
   })
   return { d, run, tmux, procs, jobs, restarted, states, steps, tick: (ms: number) => (clock += ms) }
 }
@@ -337,6 +339,23 @@ test('a background job with no process shows as a stopped agent in Idle, by its 
   )
   assert.deepEqual(agents.map(a => a.id).sort(), [...IDS, 'stopped-session'].sort())
   assert.deepEqual(restarted, [])
+})
+
+test('a job that moved into a worktree is placed there, on its branch, as Claude Code recorded it', async t => {
+  setRestart(false)
+  const wt = '/p/dominus/.claude/worktrees/logs-and-watchers'
+  const dir = join(box.claude, 'jobs', 'moved1')
+  mkdirSync(dir, { recursive: true })
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ cwd: '/p', worktreePath: wt, worktreeBranch: 'worktree-logs-and-watchers' }))
+  const seen: Job[][] = []
+  const moved = { id: 'moved1', sessionId: 'moved-session', kind: 'background', name: 'log watcher redesign', cwd: '/p', startedAt: BASE - 3_600_000, state: 'blocked' }
+  const { d } = agentd({ jobs: [...JOBS, moved], onJobs: jobs => seen.push(jobs) })
+  const a = (await listedTick(d)).find(x => x.id === 'moved-session')
+  assert.deepEqual([a?.cwd, a?.repo, a?.worktree, a?.branch], [wt, 'dominus', 'logs-and-watchers', 'worktree-logs-and-watchers'])
+  const listed = seen.at(-1)?.find(j => j.id === 'moved1')
+  assert.deepEqual([listed?.cwd, listed?.branch], [wt, 'worktree-logs-and-watchers'])
+  assert.deepEqual(seen.at(-1)?.find(j => j.id === 'stop1')?.cwd, '/p/dominus/.claude/worktrees/fix-it')
 })
 
 test('agentd asks claude for its jobs every five seconds, and keeps the last list when it fails', async () => {

@@ -1,6 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
-import { isRecord } from '../core/json.ts'
-import { logger, warnOnce } from '../core/log.ts'
+import { join } from 'node:path'
+import { isRecord, readJsonFile, str } from '../core/json.ts'
+import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
 import { findTranscript, readLines } from './tail.ts'
@@ -14,7 +15,7 @@ export const FAILED_KEEP_MS = 3 * 24 * 3600_000
 export const STARTING_MS = 30_000
 const FINISHED = new Set(['done', 'stopped'])
 
-export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; startedAt: number; live: boolean; state: string }
+export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string }
 
 export const isFinished = (j: Pick<Job, 'state'>): boolean => FINISHED.has(j.state)
 
@@ -32,12 +33,46 @@ export function allJobs(json: unknown): Job[] | null {
         name: typeof v.name === 'string' ? v.name : '',
         nameSource: typeof v.nameSource === 'string' ? v.nameSource : '',
         cwd: typeof v.cwd === 'string' ? v.cwd : '',
+        branch: '',
         startedAt: typeof v.startedAt === 'number' ? v.startedAt : 0,
         live: typeof v.pid === 'number' && v.pid > 0,
         state,
       },
     ]
   })
+}
+
+type Place = { at: number; cwd: string; branch: string }
+
+function modifiedAt(file: string): number {
+  try {
+    return statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0
+  } catch (err) {
+    warnOnce(log, 'job file unreadable', err, { path: file })
+    return 0
+  }
+}
+
+export function jobPlacer(claudeDir: string): (jobs: readonly Job[]) => Job[] {
+  const places = new Map<string, Place>()
+  const placeOf = (id: string): Place => {
+    const file = join(claudeDir, 'jobs', id, 'state.json')
+    const at = modifiedAt(file)
+    const had = places.get(id)
+    if (had && had.at === at) return had
+    const v = at ? readJsonFile(file, onceLogger(log), 'job file unreadable') : undefined
+    const place = { at, cwd: isRecord(v) ? str(v.worktreePath) : '', branch: isRecord(v) ? str(v.worktreeBranch) : '' }
+    places.set(id, place)
+    return place
+  }
+  return jobs => {
+    const ids = new Set(jobs.map(j => j.id))
+    for (const id of places.keys()) if (!ids.has(id)) places.delete(id)
+    return jobs.map(j => {
+      const p = placeOf(j.id)
+      return p.cwd ? { ...j, cwd: p.cwd, branch: p.branch } : j
+    })
+  }
 }
 
 export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>, now: number): Job[] =>
@@ -132,7 +167,7 @@ export function stoppedAgent(projects: string, j: Job): Agent {
     repo,
     worktree,
     cwd: j.cwd,
-    branch: '',
+    branch: j.branch,
     state: 'idle',
     need: null,
     via: '',

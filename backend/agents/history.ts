@@ -11,7 +11,7 @@ import { findTranscript } from './tail.ts'
 export type How = 'finished' | 'closed' | 'failed'
 export type PastKind = 'agent' | 'monitor' | 'drafter'
 
-export type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; isHidden?: boolean }
+export type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; isHidden?: boolean }
 
 export type Past = {
   id: string
@@ -57,12 +57,12 @@ function parse(v: unknown): Store {
   const raw = isRecord(v) && isRecord(v.agents) ? v.agents : {}
   for (const [id, e] of Object.entries(raw)) {
     if (!isRecord(e) || !str(e.cwd)) continue
-    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(e.isHidden === true ? { isHidden: true } : {}) }
+    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(str(e.branch) ? { branch: str(e.branch) } : {}), ...(e.isHidden === true ? { isHidden: true } : {}) }
   }
   return { v: 1, agents }
 }
 
-const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.isHidden === b.isHidden
+const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.branch === b.branch && a.isHidden === b.isHidden
 
 export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
 
@@ -87,7 +87,7 @@ export function history(w: HistoryWorld): History {
     for (const j of jobs) {
       const had = s.agents[j.sessionId]
       const live = !isFinished(j) && j.live
-      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(had?.isHidden && !live ? { isHidden: true } : {}) }
+      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}) }
       if (!next.cwd || (had && same(had, next))) continue
       s.agents[j.sessionId] = next
       changed = true
@@ -176,7 +176,7 @@ export function history(w: HistoryWorld): History {
 
 export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
   const { repo, worktree } = repoOf(k.cwd)
-  const branch = head?.branch ?? ''
+  const branch = k.branch || head?.branch || ''
   return {
     id: k.id,
     jobId: k.jobId,

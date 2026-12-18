@@ -14,7 +14,7 @@ import { t } from '../core/text.ts'
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
-import { type Job, allJobs, isFinished, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { type Job, allJobs, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 
@@ -110,6 +110,7 @@ export function createAgentd({
   const RESTARTED = restartedDir(run)
   const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'))
+  const place = jobPlacer(claudeDir)
   const servers = tmuxOf({ log, run: runner, socket: tabsSocket })
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
@@ -185,6 +186,7 @@ export function createAgentd({
     let all: Job[] | null = null
     try {
       all = allJobs(JSON.parse(text))
+      if (all) all = place(all)
     } catch (err) {
       warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       return
