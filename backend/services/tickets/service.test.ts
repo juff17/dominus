@@ -22,6 +22,7 @@ import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
+process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'tickets-settings-')), 'settings.json')
 const RULES = (role: keyof typeof ROLE_LINE): string => systemPrompt([FOLDER_LINE, TICKET_CORE, ROLE_LINE[role], GENERAL])
 const systemOf = (argv: readonly string[] = []): string => argv[argv.indexOf('--append-system-prompt') + 1] ?? ''
 

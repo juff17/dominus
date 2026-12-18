@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { SANDBOX_MODES, STARTER_SETTING, type Starter, anySandboxed, sandboxMode, sandboxed } from './sandbox-policy.ts'
 import { row } from '../settings/catalog.ts'
 import { load } from '../settings/settings.ts'
+
+process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-policy-')), 'settings.json')
 
 const STARTERS = Object.keys(STARTER_SETTING) as Starter[]
 

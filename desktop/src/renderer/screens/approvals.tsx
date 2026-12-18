@@ -3,7 +3,7 @@ import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
 import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
-import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf } from '../diffview.tsx'
+import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf, useBarHeight } from '../diffview.tsx'
 import { FileDiff } from './approvals-filediff.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
@@ -216,9 +216,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     saveLayout(l)
     setLayoutState(l)
   }
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null), [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
   const [narrow, setNarrow] = useState(false)
+  const [setDiffBar, barH] = useBarHeight()
   useEffect(() => {
     if (!diffBox) return
     const ro = new ResizeObserver(() => setNarrow(diffBox.clientWidth > 0 && diffBox.clientWidth < SPLIT_MIN))
@@ -234,7 +234,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       const top = scroller.getBoundingClientRect().top
       let at: string | null = null
       for (const el of scroller.querySelectorAll<HTMLElement>('[data-diff-file]')) {
-        if (el.getBoundingClientRect().top - top > 40) break
+        if (el.getBoundingClientRect().top - top > 40 + barH) break
         at = el.dataset.diffFile ?? null
       }
       setAtTop(at)
@@ -294,7 +294,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     if (!on || !scroller) return
     requestAnimationFrame(() => {
       const el = scroller.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)
-      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' })
+      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top + barH) el.scrollIntoView({ block: 'start' })
     })
   }
   const markAllViewed = (on: boolean) => {
@@ -516,8 +516,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   </label>
                 ))}
               </section>
-              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10, '--ap-bar': `${barH}px` }}>
+                <div ref={setDiffBar} class="ap-dbar">
                   <h3 style={{ fontSize: 13 }}>
                     Files changed{' '}
                     <span class="sub" style={{ fontWeight: 400 }}>
