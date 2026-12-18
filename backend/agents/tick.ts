@@ -290,10 +290,10 @@ export function createAgentd({
   }
 
   function hand(agents: Agent[]) {
-    const body = JSON.stringify([tabServer, jobsKnown, agents])
+    const body = JSON.stringify([tabServer, jobsKnown || now() - startedAt >= JOBS_WAIT_MS, agents])
     if (body === last) return
     last = body
-    onState?.({ at: now(), agents, tabServer, isListed: jobsKnown })
+    onState?.({ at: now(), agents, tabServer, isListed: jobsKnown || now() - startedAt >= JOBS_WAIT_MS })
   }
 
   async function markTabs(agents: Agent[], marked = marks) {

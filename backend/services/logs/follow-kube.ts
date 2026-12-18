@@ -36,6 +36,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   let openAt = 0
   let refused: string | null = null
   let unsure: number | null = null
+  let isUnsureTold = false
   let wake: (() => void) | null = null
   let woke = false
 
@@ -64,7 +65,8 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     const floor = Math.min(newest, listedBefore || newest)
     const start = unsure === null ? floor : Math.max(Math.min(unsure, floor), floor - FURTHEST_BACK_MS)
     if (unsure !== null && unsure < start - 1000) {
-      sink.event({ place: placeText(place.path), pod: '', short: '', container: '' }, `Lines from ${new Date(unsure).toISOString().slice(11, 19)} to ${new Date(start).toISOString().slice(11, 19)} UTC of a pod that couldn’t be read are left out`, w.now(), true)
+      if (!isUnsureTold) sink.event({ place: placeText(place.path), pod: '', short: '', container: '' }, `Lines from ${new Date(unsure).toISOString().slice(11, 19)} to ${new Date(start).toISOString().slice(11, 19)} UTC of a pod that couldn’t be read are left out`, w.now(), true)
+      isUnsureTold = true
       unsure = start
     }
     const from = newest ? start : w.now()
@@ -208,7 +210,10 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       woke = false
       report()
       const isSteady = live.size > 0 && [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)
-      if (isSteady) unsure = null
+      if (isSteady) {
+        unsure = null
+        isUnsureTold = false
+      }
       if (isSteady || !units.some(u => u.isRunning)) refused = null
       sink.problem(refused)
       wait = w.timing.retry

@@ -97,7 +97,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
         off()
         if (mine.stream.listening || mine.leave) return
         mine.leave = setTimeout(() => {
-          streams.delete(key)
+          if (streams.get(key) === mine) streams.delete(key)
           mine.stream.close()
         }, w.timing.linger)
         mine.leave.unref()

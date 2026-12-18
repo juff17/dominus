@@ -113,6 +113,8 @@ export type WatcherWorld = {
   start: (w: Pick<Watcher, 'id' | 'name' | 'cwd'>, prompt: string, again: () => Promise<Started>) => Promise<Started>
   resume: (w: Watcher, prompt: string, again: () => Promise<Started>) => Promise<Started>
   dropHold: (w: Watcher) => void
+  isHeld: (w: Watcher) => boolean
+  isTrusted: (dir: string) => boolean
   close: (a: Agent) => Promise<{ isOk: boolean; message: string }>
   note: (w: Watcher, title: string, message: string) => string
   dropNote: (id: string) => void
@@ -157,7 +159,7 @@ export function watcherService(w: WatcherWorld) {
   const met = new Set<string>()
   const unwaitedSince = new Map<string, number>()
   const blind = new Map<string, number>()
-  const held = new Set<string>()
+  const held = new Map<string, Watcher>()
   const orphans = new Map<string, number>()
   let savedSeenAt = w.now()
 
@@ -192,8 +194,9 @@ export function watcherService(w: WatcherWorld) {
       if (a && !a.stopped) {
         const r = await w.close(a)
         if (r.isOk) orphans.delete(jobId)
-        else w.log.warn('left session not closed', { id: jobId, err: r.message })
-      } else if (a?.stopped || w.now() - at > ORPHAN_MS) orphans.delete(jobId)
+        else w.log.debug('left session not closed yet', { id: jobId, err: r.message })
+      } else if (a?.stopped) orphans.delete(jobId)
+      if (w.now() - at > ORPHAN_MS) orphans.delete(jobId)
     }
   }
 
@@ -204,7 +207,11 @@ export function watcherService(w: WatcherWorld) {
     unwaitedSince.delete(x.id)
     waiting.delete(x.id)
     met.delete(x.id)
-    if (held.delete(x.id)) w.dropHold(x)
+    const wasHeld = held.get(x.id)
+    if (wasHeld) {
+      held.delete(x.id)
+      w.dropHold(wasHeld)
+    }
     see(x.id)
     w.log[state === 'failed' ? 'error' : 'info']('log watcher ended', { id: x.id, state, reason: why })
     if (!isAsked) w.note(x, `${x.name} stopped watching`, `${why}. Start it again from Logs, Watchers.`)
@@ -351,6 +358,7 @@ export function watcherService(w: WatcherWorld) {
   async function resumeOne(id: string, why: string): Promise<Started> {
     const x = saved.get(id)
     if (!x || x.state !== 'running') return { isOk: false, message: `${x?.name ?? 'That watcher'} has ended: start it again from Logs` }
+    if (x.until && w.now() >= x.until) return { isOk: false, message: `${x.name} has reached its end time` }
     if (busy.has(id)) return { isOk: false, message: 'It is being resumed already' }
     busy.add(id)
     try {
@@ -373,7 +381,7 @@ export function watcherService(w: WatcherWorld) {
         return { isOk: false, message: `${x.name} has ended` }
       }
       if (r.isHeld) {
-        held.add(id)
+        held.set(id, after)
         saved.put({ ...after, why: r.message })
         w.log.info('log watcher waits for trust', { id, path: x.cwd })
         return r
@@ -411,8 +419,16 @@ export function watcherService(w: WatcherWorld) {
     const x = saved.get(id)
     if (!x || x.state !== 'running' || busy.has(id)) return
     const now = w.now()
+    if (x.until && now >= x.until && held.has(id)) {
+      end(x, 'stopped', 'It ran until you said', true)
+      return
+    }
     if (held.has(id)) {
       watch(x).step()
+      if (w.isHeld(held.get(id) ?? x)) return
+      held.delete(id)
+      if (w.isTrusted(x.cwd)) await resumeOne(id, 'Its folder is trusted now.')
+      else end(x, 'stopped', 'Its start was dismissed on the Board', true)
       return
     }
     if (!x.jobId) {

@@ -211,7 +211,7 @@ export function chatService(w: ChatWorld) {
       const said = lastWords(c, w.turnsOf(a).filter(t => t.at >= asked - 2000))
       if (!said || comments.get(c.id)?.state !== 'waiting') continue
       w.log.info('comment answered from the chat', { id: c.id })
-      answer(c.id, cut(said, FALLBACK_MOST), 'chat')
+      answer(askedAs(c), cut(said, FALLBACK_MOST), 'chat')
     }
   }
 

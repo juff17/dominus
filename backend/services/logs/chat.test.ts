@@ -106,3 +106,17 @@ test('an old view is forgotten', () => {
   s.at.now += 13 * 3600_000
   assert.deepEqual(s.c.placesOnScreen('prod'), [])
 })
+
+test('a reply the chat answers in plain text is marked answered', async () => {
+  const s = setup()
+  s.state.agents = [agent()]
+  await s.c.open('prod')
+  const { selection } = s.c.select(['L1'])
+  const first = s.c.comment('prod', selection.id, 'why?')
+  s.c.answer(first.comment.id, 'The db.')
+  s.at.now += 10_000
+  const second = s.c.reply(first.comment.id, 'and api-2?')
+  s.turns.push({ role: 'user', text: second.typed, at: s.at.now }, { role: 'assistant', text: 'api-2 too.', at: s.at.now + 1 })
+  s.c.settle()
+  assert.equal(s.c.commentOf(first.comment.id)?.state, 'answered')
+})

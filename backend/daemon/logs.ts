@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { type AgainResult, heldStarts } from '../agents/holds.ts'
+import { isTrusted } from '../agents/trust.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
@@ -93,6 +94,8 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
     start: begin,
     resume: (x, prompt, again) => begin(x, prompt, again, x.session || x.jobId),
     dropHold: x => heldStarts.drop(`${holdKey(x.id)}\n${nameOf(x)}`),
+    isHeld: x => heldStarts.waiting(`${holdKey(x.id)}\n${nameOf(x)}`) !== null,
+    isTrusted: dir => isTrusted(dir),
     close: async a => actionBody(await svc.close(a, '')),
     note: (x, title, message) => {
       const { file } = writeNote(title, message, { session: x.session, pane: '', pid: process.pid })

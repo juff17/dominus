@@ -43,6 +43,8 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
     note: (_x, title, message) => `n${notes.push(`${title}: ${message}`)}`,
     dropNote: id => void calls.push(['dropNote', id]),
     dropHold: x => void calls.push(['dropHold', x.id]),
+    isHeld: () => true,
+    isTrusted: () => false,
     command: id => `wait ${id}`,
     folder: () => '/code',
     limit: () => 10,
@@ -390,4 +392,56 @@ test('a watcher with nothing to read yet is not called quiet', async () => {
   await s.w.step()
   assert.deepEqual([s.w.views()[0]?.mood, s.w.views()[0]?.say], ['busy', 'Nothing to read yet'])
   s.w.close()
+})
+
+test('a watcher held for trust still ends at its end time, and takes its hold off the Board', async () => {
+  const s = setup(undefined, { resume: async () => ({ isOk: false, message: 'Trust it', isHeld: true }) })
+  await s.w.start({ ...ask, until: s.at.now + 400_000 })
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  s.at.now += 30_000
+  await s.w.step()
+  s.at.now += 30_000
+  await s.w.step()
+  s.at.now += 200_000
+  await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.state, s.calls.filter(c => c[0] === 'dropHold').length], ['stopped', 1])
+})
+
+test('a hold dismissed on the Board ends the watcher; a folder trusted some other way resumes it', async () => {
+  for (const [isTrusted, state] of [[false, 'stopped'], [true, 'running']] as const) {
+    let isHeld = true
+    let n = 0
+    const s = setup(undefined, { resume: async () => (++n === 1 ? { isOk: false, message: 'Trust it', isHeld: true } : { isOk: true, message: '', jobId: 'job-2' }), isHeld: () => isHeld, isTrusted: () => isTrusted })
+    await s.w.start(ask)
+    s.at.now += 200_000
+    await s.w.step()
+    s.state.agents = [agent({ stopped: true })]
+    s.at.now += 30_000
+    await s.w.step()
+    s.at.now += 30_000
+    await s.w.step()
+    isHeld = false
+    await s.w.step()
+    assert.deepEqual([s.w.views()[0]?.state, n], [state, isTrusted ? 2 : 1])
+    s.w.close()
+  }
+})
+
+test('a left session that can’t be closed yet is given up after a while, not tried for ever', async () => {
+  let closes = 0
+  let go: (r: { isOk: boolean; message: string; jobId: string }) => void = () => {}
+  const s = setup(undefined, { start: () => new Promise(r => (go = r)), close: async () => (closes++, { isOk: false, message: 'working' }) })
+  const starting = s.w.start(ask)
+  s.at.now += 100_000
+  await s.w.step()
+  go({ isOk: true, message: '', jobId: 'job-9' })
+  await starting
+  s.state.agents = [agent({ id: 's9', jobId: 'job-9', state: 'working' })]
+  for (let i = 0; i < 300; i++) {
+    s.at.now += 2000
+    await s.w.step()
+  }
+  assert.ok(closes < 160, String(closes))
 })
