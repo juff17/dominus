@@ -141,7 +141,9 @@ function pidIn(path: string): number {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS): Promise<'none' | 'stopped' | 'killed'> {
+export const StopResult = { None: 'none', Stopped: 'stopped', Killed: 'killed' } as const
+export type StopResult = (typeof StopResult)[keyof typeof StopResult]
+export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS): Promise<StopResult> {
   const pid = pidIn(pidFile)
   if (!pid || !alivePid(pid)) return 'none'
   let cmdline = ''
@@ -204,10 +206,10 @@ export function startApp(dir = currentDir(root)): string {
 
 export async function restart({ daemonOnly = false } = {}): Promise<number> {
   const daemon = await stopFrom(file('dominusdPid'), isDominusd, 'dominusd')
-  say(`  dominusd: ${daemon === 'none' ? 'not running' : daemon}`)
+  say(`  dominusd: ${daemon === StopResult.None ? 'not running' : daemon}`)
   if (daemonOnly) return 0
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
-  if (app !== 'none') say(`  desktop app: ${app}`)
+  if (app !== StopResult.None) say(`  desktop app: ${app}`)
   const dir = currentDir(root)
   if (dir && isCheckout(dir)) rebuildApp(dir)
   const why = startApp(dir)

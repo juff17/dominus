@@ -218,7 +218,9 @@ export function Hit({ text, q }: { text: string; q: string }) {
 
 export type Pasted = { n: number; path: string; url: string }
 
-export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo' | 'ticket'): Promise<{ path: string; url: string }[]> {
+export const ImageFor = { Agent: 'agent', Todo: 'todo', Ticket: 'ticket' } as const
+export type ImageFor = (typeof ImageFor)[keyof typeof ImageFor]
+export async function pastedImages(e: ClipboardEvent, forWhat: ImageFor): Promise<{ path: string; url: string }[]> {
   const files = Array.from(e.clipboardData?.items ?? []).flatMap(item => {
     const f = item.type.startsWith('image/') ? item.getAsFile() : null
     return f ? [{ f, type: item.type }] : []
@@ -234,7 +236,7 @@ export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo' 
   return out
 }
 
-export function usePasted(forWhat: 'agent' | 'todo' | 'ticket') {
+export function usePasted(forWhat: ImageFor) {
   const [images, setImages] = useState<Pasted[]>([])
   const last = useRef(0)
   const live = useRef(images)

@@ -1,28 +1,26 @@
 import { isRecord, rec, str } from '../../core/json.ts'
-import { type ForgeApp, type Gate, type Place, REST, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
-
-export type Policy = Gate | 'off'
+import { App, ForgeApp, Gate, type Place, Policy, REST, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
 
 type Decision = { policy: Policy; rules: readonly Rule[]; isFixed: boolean; off: Place | null }
 
 type Sent = { kind: string; pr?: unknown; [field: string]: unknown }
 
-const STRICTER: readonly Gate[] = ['auto', 'agent', 'ask']
+const STRICTER: readonly Gate[] = [Gate.Auto, Gate.Agent, Gate.Ask]
 const strictest = (gates: readonly Gate[]): Gate => gates.reduce((a, b) => (STRICTER.indexOf(a) >= STRICTER.indexOf(b) ? a : b), 'auto')
 
-const ASKS: Decision = { policy: 'ask', rules: [], isFixed: true, off: null }
+const ASKS: Decision = { policy: Policy.Ask, rules: [], isFixed: true, off: null }
 
 function decided(parts: readonly (Rule | undefined)[]): Decision {
   const rules = [...new Set(parts.filter((r): r is Rule => r?.gate !== undefined))]
   const isFixed = !parts.length || rules.length < new Set(parts).size
-  return { policy: isFixed ? 'ask' : strictest(rules.map(r => r.gate as Gate)), rules, isFixed, off: null }
+  return { policy: isFixed ? Policy.Ask : strictest(rules.map(r => r.gate as Gate)), rules, isFixed, off: null }
 }
 
-const offOr = (r: Rule | undefined, place: Place): Decision => (r?.gate ? decided([r]) : { policy: 'off', rules: [], isFixed: true, off: place })
+const offOr = (r: Rule | undefined, place: Place): Decision => (r?.gate ? decided([r]) : { policy: Policy.Off, rules: [], isFixed: true, off: place })
 
 function replyTo(rules: readonly Rule[], app: ForgeApp, author: string): Decision {
   const comment = byPerson(rules, app, 'comment', author)
-  if (comment?.act === 'ignore') return { policy: 'off', rules: [], isFixed: true, off: comment }
+  if (comment?.act === 'ignore') return { policy: Policy.Off, rules: [], isFixed: true, off: comment }
   if (comment?.act === 'reply') return decided([comment])
   const answer = byPerson(rules, app, 'answer', author)
   return offOr(answer, { app, event: 'answer' })
@@ -54,7 +52,7 @@ function push(p: Sent, rules: readonly Rule[], app: ForgeApp, repo: string): Dec
 
 export function decide(p: Sent, rules: readonly Rule[]): Decision {
   const pr = isRecord(p.pr) ? p.pr : {}
-  const app: ForgeApp = pr.forge === 'gitlab' ? 'gitlab' : 'github'
+  const app: ForgeApp = pr.forge === 'gitlab' ? ForgeApp.Gitlab : ForgeApp.Github
   const repo = `${str(pr.host)}/${str(pr.project)}`
   if ((p.kind === 'push' || p.kind === 'open') && !sameRepo(str(p.pushes_to), repo)) return ASKS
   switch (p.kind) {
@@ -71,9 +69,9 @@ export function decide(p: Sent, rules: readonly Rule[]): Decision {
     case 'move':
       return offOr(find(rules, app, 'pushed', 'local'), { app, event: 'pushed' })
     case 'jira':
-      return decided([find(rules, 'jira', 'comment', REST)])
+      return decided([find(rules, App.Jira, 'comment', REST)])
     case 'worktree':
-      return decided([find(rules, 'sessions', 'ends', 'unsaved')])
+      return decided([find(rules, App.Sessions, 'ends', 'unsaved')])
     default:
       return ASKS
   }

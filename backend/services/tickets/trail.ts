@@ -1,9 +1,9 @@
 import type { Agent } from '../../agents/classify.ts'
-import type { How, Past } from '../../agents/history.ts'
+import { How, type Past } from '../../agents/history.ts'
 import { ROLES, type Role } from '../../agents/launch.ts'
 import { type AgentPr, type RemotesOf, prsOfAgent } from '../monitors/agent-prs.ts'
-import type { HostResult, Pipeline, Pr, Reviews } from '../monitors/forge.ts'
-import type { PrState } from '../monitors/merges.ts'
+import { BranchState, type HostResult, type Pipeline, type Pr, type Reviews } from '../monitors/forge.ts'
+import { PrState } from '../monitors/merges.ts'
 import { sameUrl } from '../monitors/rows.ts'
 import { type Link, type Links, isLinked } from './board.ts'
 
@@ -61,10 +61,10 @@ function markLink(link: Link, w: TrailWorld): Link | null {
   for (const pr of found) {
     const i = marks.findIndex(m => sameUrl(m.url) === sameUrl(pr.url))
     if (i < 0) {
-      marks.push({ ...pr, state: 'open', at: w.now })
+      marks.push({ ...pr, state: PrState.Open, at: w.now })
       changed = true
-    } else if (marks[i].state !== 'open' || marks[i].title !== pr.title) {
-      marks[i] = { ...marks[i], title: pr.title, state: 'open' }
+    } else if (marks[i].state !== PrState.Open || marks[i].title !== pr.title) {
+      marks[i] = { ...marks[i], title: pr.title, state: PrState.Open }
       changed = true
     }
   }
@@ -91,7 +91,7 @@ export function goneMarks(links: Record<string, Links>, hosts: readonly HostResu
   for (const roles of Object.values(links))
     for (const role of ROLES)
       for (const m of roles[role]?.prs ?? []) {
-        if (m.state !== 'open') continue
+        if (m.state !== PrState.Open) continue
         const h = hostOf(hosts, m)
         if (!h?.ok || h.prs.some(p => sameUrl(p.url) === sameUrl(m.url))) continue
         out.set(sameUrl(m.url), m)
@@ -116,7 +116,7 @@ export function prView(links: Links | undefined, hosts: readonly HostResult[], m
   const marks = ROLES.flatMap(r => links?.[r]?.prs ?? [])
   const newest = marks.sort((a, b) => b.at - a.at || b.number - a.number)[0]
   if (!newest) return null
-  const live: Pr | undefined = newest.state === 'open' ? hostOf(hosts, newest)?.prs.find(p => sameUrl(p.url) === sameUrl(newest.url)) : undefined
+  const live: Pr | undefined = newest.state === PrState.Open ? hostOf(hosts, newest)?.prs.find(p => sameUrl(p.url) === sameUrl(newest.url)) : undefined
   return {
     url: newest.url,
     ref: newest.ref,
@@ -128,9 +128,9 @@ export function prView(links: Links | undefined, hosts: readonly HostResult[], m
     isLive: !!live,
     pipeline: live?.pipeline ?? null,
     reviews: live?.reviews ?? null,
-    behind: live?.branch.state === 'behind' ? (live.branch.behind ?? 0) : null,
-    hasConflict: live?.branch.state === 'conflict',
-    monitors: newest.state === 'open' ? monitors(newest.url) : [],
+    behind: live?.branch.state === BranchState.Behind ? (live.branch.behind ?? 0) : null,
+    hasConflict: live?.branch.state === BranchState.Conflict,
+    monitors: newest.state === PrState.Open ? monitors(newest.url) : [],
   }
 }
 
@@ -140,7 +140,7 @@ export function endedOf(links: Links | undefined, w: Pick<TrailWorld, 'live' | '
     const link = links?.[role]
     if (!link || w.live(link)) continue
     const p = pastOf(link, w.pasts)
-    out[role] = p ? { id: p.id, how: p.how, at: p.endedAt, branch: p.branch, hasFolder: p.hasFolder } : { id: '', how: 'closed', at: 0, branch: '', hasFolder: false }
+    out[role] = p ? { id: p.id, how: p.how, at: p.endedAt, branch: p.branch, hasFolder: p.hasFolder } : { id: '', how: How.Closed, at: 0, branch: '', hasFolder: false }
   }
   return out
 }

@@ -5,19 +5,18 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BWRAP, bwrapAllowed, nestedUsernsBlocked, realHost } from '../../backend/agents/sandbox-host.ts'
-import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
+import { type AptInfo, Kind, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DIAGRAM_DIR = join(REPO, 'plugins', 'diagram-pane')
 const DESKTOP_DIR = join(REPO, 'desktop')
-export type Kind = 'dev' | 'release'
 export const ELECTRON = join(DESKTOP_DIR, 'node_modules', 'electron', 'dist', 'electron')
 export const RELEASE_ELECTRON = join(DESKTOP_DIR, 'electron', 'electron')
 export const dominusBin = (): string => join(homedir(), '.local', 'bin', 'dominus')
 export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
-export const electronGlob = (kind: Kind): string => (kind === 'dev' ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
-const profileOf = (kind: Kind): string => (kind === 'dev' ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
+export const electronGlob = (kind: Kind): string => (kind === Kind.Dev ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
+const profileOf = (kind: Kind): string => (kind === Kind.Dev ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
 
 const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -73,7 +72,7 @@ const read = (file: string): string => {
   }
 }
 
-export const electronReady = (kind: Kind): boolean => (kind === 'dev' ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON))
+export const electronReady = (kind: Kind): boolean => (kind === Kind.Dev ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON))
 
 export const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launcherFile()).includes(`"${dominusBin()}"`)
 
@@ -107,7 +106,7 @@ export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
 
 const BINARY: Record<string, string> = { bubblewrap: 'bwrap', 'libsecret-tools': 'secret-tool' }
 
-export function probe(pkgs: string[], kind: Kind = 'dev'): Probe {
+export function probe(pkgs: string[], kind: Kind = Kind.Dev): Probe {
   const apt = onPath('apt-get')
   const listed = apt ? installed(pkgs) : new Set<string>()
   const info = Object.fromEntries(pkgs.filter(p => apt && !listed.has(p)).map(p => [p, aptInfo(p)]))
@@ -122,7 +121,7 @@ export function probe(pkgs: string[], kind: Kind = 'dev'): Probe {
     claude: claude !== null,
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),
-    diagrams: plugins.has(DIAGRAMS) && (kind === 'release' || packagesCurrent(DIAGRAM_DIR)),
+    diagrams: plugins.has(DIAGRAMS) && (kind === Kind.Release || packagesCurrent(DIAGRAM_DIR)),
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),
     desktop: desktopReady(kind),
     electron: electronReady(kind),

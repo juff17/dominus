@@ -3,14 +3,14 @@ import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
 
 import { onPath } from '../../core/forge.ts'
-import { errorMessage, logger } from '../../core/log.ts'
+import { Level, errorMessage, logger } from '../../core/log.ts'
 import { isBenign, isContinuation, isError, isExceptionLine, normalize } from '../../core/logline.ts'
 import { run as runProgram } from '../../core/proc.ts'
-import { type Spec, Usage, fail, parse } from './args.ts'
+import { LogsSource, OptKind, type Spec, Usage, fail, parse } from './args.ts'
 import { cli } from './cli.ts'
 import { ShapeError, cut, filled, isDict, items, length, need, opt, parseJson, show, textIn } from './reply.ts'
 import { Exit, type Sleep, type Write, errFields, isShape, onExit, settings, sleepS, stoppedByUser } from './shared.ts'
-import { Lines } from './lines.ts'
+import { Breaks, Hit, Lines } from './lines.ts'
 
 export const LOG = logger('watch_logs')
 export const COMMAND = 'dominus-watch-logs'
@@ -35,7 +35,7 @@ export function lineOut(write: Write, limits: Pick<Limits, 'line'>): Out {
   return line => {
     const shown = limits.line > 0 && length(line) > limits.line ? cut(line, limits.line) : line
     write(shown)
-    if (LOG.enabled('debug')) LOG.debug('event', { text: shown })
+    if (LOG.enabled(Level.Debug)) LOG.debug('event', { text: shown })
   }
 }
 
@@ -96,9 +96,9 @@ export class Filter {
     this.windowStart = clock()
   }
 
-  classify(text: string): 'match' | 'error' | null {
-    if (this.match.some(p => p.test(text))) return 'match'
-    if (!this.onlyMatch && isError(text) && !isBenign(text)) return 'error'
+  classify(text: string): Hit | null {
+    if (this.match.some(p => p.test(text))) return Hit.Match
+    if (!this.onlyMatch && isError(text) && !isBenign(text)) return Hit.Error
     return null
   }
 
@@ -108,7 +108,7 @@ export class Filter {
     const tag = this.classify(text)
     const [left, keep] = this.continuing.get(source) ?? [0, false]
     const exceptionLine = isExceptionLine(text)
-    if (left && tag !== 'match' && (isContinuation(text) || exceptionLine)) {
+    if (left && tag !== Hit.Match && (isContinuation(text) || exceptionLine)) {
       const ends = exceptionLine && left < this.limits.trace
       this.continuing.set(source, ends ? [0, false] : [left - 1, keep])
       if (keep) this.send(`    ${text.trim()}`)
@@ -134,7 +134,7 @@ export class Filter {
       this.continuing.set(source, [this.limits.trace, false])
       return
     }
-    this.continuing.set(source, tag === 'error' ? [this.limits.trace, true] : [0, false])
+    this.continuing.set(source, tag === Hit.Error ? [this.limits.trace, true] : [0, false])
     if (this.send(`[${tag}] ${source}: ${text}`)) this.remember(key, tag, norm, t)
   }
 
@@ -199,7 +199,7 @@ let stopsChildren = false
 
 export type Streaming = { proc: ChildProcess; exited: Promise<number | null>; ended: Promise<void>; code: () => number | null; done: () => boolean }
 
-export function startStream(cmd: readonly string[], onLine: (line: string) => void, breaks: 'any' | 'newline' = 'any'): Streaming {
+export function startStream(cmd: readonly string[], onLine: (line: string) => void, breaks: 'any' | 'newline' = Breaks.Any): Streaming {
   const prog = cmd[0] ?? ''
   if (prog.includes('/') ? !existsSync(prog) : !onPath(prog)) throw new NotInstalled(prog)
   if (!stopsChildren) {
@@ -672,9 +672,9 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
 }
 
 const common = (dedup: number): Spec['options'] => [
-  { flags: ['--match'], dest: 'match', kind: 'append', dflt: [] },
-  { flags: ['--only-match'], dest: 'only_match', kind: 'flag' },
-  { flags: ['--ignore'], dest: 'ignore', kind: 'append', dflt: [] },
+  { flags: ['--match'], dest: 'match', kind: OptKind.Append, dflt: [] },
+  { flags: ['--only-match'], dest: 'only_match', kind: OptKind.Flag },
+  { flags: ['--ignore'], dest: 'ignore', kind: OptKind.Append, dflt: [] },
   { flags: ['--since'], dest: 'since' },
   { flags: ['--dedup'], dest: 'dedup', int: true, dflt: dedup },
 ]
@@ -682,7 +682,7 @@ const common = (dedup: number): Spec['options'] => [
 const TOP: Spec = { prog: COMMAND, positionals: [{ dest: 'source' }], options: [], description: 'Stream a service\'s logs and print only the lines worth acting on.' }
 
 export type LogsDeps = { write: Write; limits?: Limits; docker?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void>; k8s?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void> }
-export type LogsArgs = { source: 'docker' | 'k8s'; containers: string[]; match: string[]; only_match: boolean; ignore: string[]; since: string | null; dedup: number } & K8sArgs
+export type LogsArgs = { source: LogsSource; containers: string[]; match: string[]; only_match: boolean; ignore: string[]; since: string | null; dedup: number } & K8sArgs
 
 export function parseLogs(argv: readonly string[]): LogsArgs {
   const dedup = settings()['logger.dedup']
@@ -721,10 +721,10 @@ export async function main(argv: readonly string[], deps: LogsDeps): Promise<num
     return 0
   }
   const filt = new Filter(args, out, limits)
-  const target = args.source === 'docker' ? args.containers : (args.deployment ?? args.selector)
+  const target = args.source === LogsSource.Docker ? args.containers : (args.deployment ?? args.selector)
   LOG.info('watch started', { source: args.source, target, dedup: args.dedup })
   try {
-    if (args.source === 'docker') await (deps.docker ?? ((a: LogsArgs, f: Filter, o: Out) => runDocker(a.containers, a.since, f, o, sleepS)))(args, filt, out)
+    if (args.source === LogsSource.Docker) await (deps.docker ?? ((a: LogsArgs, f: Filter, o: Out) => runDocker(a.containers, a.since, f, o, sleepS)))(args, filt, out)
     else await (deps.k8s ?? ((a: LogsArgs, f: Filter, o: Out) => runK8s(a, f, o)))(args, filt, out)
   } catch (err) {
     if (err instanceof Exit) return err.code

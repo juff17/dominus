@@ -10,11 +10,12 @@ import type { ApprovalHistory } from '../services/approval-history.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { pastLinks } from '../services/past-links.ts'
 import type { Links } from '../services/tickets/board.ts'
-import { type ReopenWorld, WHERE, reopen, reopenRefusal } from '../services/history.ts'
+import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, conflict, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
 import { transcriptPage } from './transcript.ts'
+import { RouteScope } from './auth.ts'
 
 const RUN_MS = 30_000
 const MOST = 5000
@@ -58,7 +59,7 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
   }
 
   return [
-    route('GET', '/v1/history', 'read', req => {
+    route('GET', '/v1/history', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').trim().toLowerCase()
       const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
       const ids = req.query.get('ids')
@@ -66,20 +67,20 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
       return ok(pastPage(found, { hasHelpers: ids !== null || req.query.get('helpers') === '1', limit }))
     }),
 
-    route('GET', '/v1/history/{agentId}/transcript', 'read', req => {
+    route('GET', '/v1/history/{agentId}/transcript', RouteScope.Read, req => {
       const p = need(req.params.agentId)
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
       return ok(transcriptPage(p, req.query.get('cursor'), limit))
     }),
 
-    route('GET', '/v1/history/{agentId}/links', 'read', req => {
+    route('GET', '/v1/history/{agentId}/links', RouteScope.Read, req => {
       const p = need(req.params.agentId)
       return ok(pastLinks(p, { openPrs: ctx.prsOf(p), linked: src.approved.linkedTo(p.id), links: src.links(), ticketUrl: src.ticketUrl }))
     }),
 
-    route('POST', '/v1/history/{agentId}/reopen', 'spawn', async req => {
+    route('POST', '/v1/history/{agentId}/reopen', RouteScope.Spawn, async req => {
       const p = need(req.params.agentId)
-      const where = oneOf(objectBody(await req.body()), 'where', WHERE) ?? 'same'
+      const where = oneOf(objectBody(await req.body()), 'where', WHERE) ?? Where.Same
       const refused = reopenRefusal(p, where)
       if (refused) throw conflict(refused.code, refused.message)
       return ctx.act(req, 'reopen agent', { id: p.id, where }, async () => {
@@ -88,7 +89,7 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
       })
     }),
 
-    route('DELETE', '/v1/history/{agentId}', 'act', req => {
+    route('DELETE', '/v1/history/{agentId}', RouteScope.Act, req => {
       const p = need(req.params.agentId)
       past.hide(p.id)
       ctx.log.info('history entry removed', { id: p.id })

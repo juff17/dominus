@@ -1,13 +1,14 @@
-import { imagesDir, saveImage, sweepImages } from '../core/images.ts'
+import { Kind, imagesDir, saveImage, sweepImages } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, ok, route } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 const AGENT_IMAGES_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 export function sweepPasted(todos = loadTodos()): void {
-  sweepImages(imagesDir('agent'), new Set(), AGENT_IMAGES_KEPT_MS)
+  sweepImages(imagesDir(Kind.Agent), new Set(), AGENT_IMAGES_KEPT_MS)
   sweepImages(IMAGES_DIR, new Set(todos.flatMap(i => imagesOf(i).map(image => image.path))), IMAGES_KEPT_MS)
 }
 
@@ -15,7 +16,7 @@ const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg',
 
 export function mediaRoutes(ctx: Context): Route[] {
   return [
-    route('POST', '/v1/images', 'act', async req => {
+    route('POST', '/v1/images', RouteScope.Act, async req => {
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
       const ext = TYPES[type]
       if (!ext) throw new Problem(415, 'not-an-image', t('desktop.api.notAnImage'))

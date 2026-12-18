@@ -1,4 +1,4 @@
-import type { LogLine } from '../../core/logline.ts'
+import { type LogLine, LogLineKind } from '../../core/logline.ts'
 
 const two = (n: number): string => String(n).padStart(2, '0')
 const clock = (ms: number, withMs = false): string => {
@@ -31,7 +31,7 @@ export function cut(text: string, most: number): string {
 
 export const lineText = (l: LogLine, most: number, now = Date.now()): string => {
   const who = l.container && l.container !== l.short ? `${l.short}/${l.container}` : l.short
-  return cut(unfenced(`${l.ref} ${when(l.at, now, true)} ${who} ${l.kind === 'event' ? 'EVENT' : l.level.toUpperCase()} ${l.text.replace(/\n/g, ' ')}`), most)
+  return cut(unfenced(`${l.ref} ${when(l.at, now, true)} ${who} ${l.kind === LogLineKind.Event ? 'EVENT' : l.level.toUpperCase()} ${l.text.replace(/\n/g, ' ')}`), most)
 }
 
 const MOST_NAMED = 3

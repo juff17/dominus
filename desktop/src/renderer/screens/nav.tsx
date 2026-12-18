@@ -1,6 +1,6 @@
 import { PAGES } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
-import { type Screen, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { Dialog, Screen, Sidebar, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { ICON, Icon, NOTE } from '../ui.tsx'
@@ -9,7 +9,8 @@ import { useWatching } from './logs/reports.ts'
 
 const GEAR_PATH = artPath(GEAR)
 
-type Tone = 'peach' | 'rose' | 'note' | 'grey'
+const Tone = { Peach: 'peach', Rose: 'rose', Note: 'note', Grey: 'grey' } as const
+type Tone = (typeof Tone)[keyof typeof Tone]
 type Badge = { text: ComponentChildren; tone: Tone; label?: string }
 const TONE: Record<Tone, [string, string]> = {
   peach: ['rgba(255, 160, 77, 0.16)', 'var(--peach)'],
@@ -18,24 +19,24 @@ const TONE: Record<Tone, [string, string]> = {
   grey: ['var(--surface0)', 'var(--subtext0)'],
 }
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
-const count = (text: string | number | undefined, tone: Tone = 'grey'): Badge[] => (text ? [{ text, tone }] : [])
+const count = (text: string | number | undefined, tone: Tone = Tone.Grey): Badge[] => (text ? [{ text, tone }] : [])
 
 export function Nav() {
   const { snapshot, isUp } = useLive()
   const { route, sidebar } = useNav()
-  const shut = sidebar === 'shut'
+  const shut = sidebar === Sidebar.Shut
   const c = snapshot?.counts
   const needs = (c?.needs ?? 0) + (snapshot?.untrusted?.length ?? 0)
   const todoOpen = useTodoCount()
   const draftsReady = useUnseenDrafts()
   const watching = useWatching()
   const badges: Partial<Record<Screen, Badge[]>> = {
-    board: count(needs ? `▲ ${needs}` : '', 'peach'),
+    board: count(needs ? `▲ ${needs}` : '', Tone.Peach),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
-    logs: watching.needs ? count(`▲ ${watching.needs}`, 'peach') : count(watching.running ? `◉ ${watching.running}` : '', 'rose'),
-    monitors: count(c?.watching ? `◉ ${c.watching}` : '', 'rose'),
-    approvals: [...count(c?.proposals, 'peach'), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note' as const, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
-    tickets: count(draftsReady, 'note'),
+    logs: watching.needs ? count(`▲ ${watching.needs}`, Tone.Peach) : count(watching.running ? `◉ ${watching.running}` : '', Tone.Rose),
+    monitors: count(c?.watching ? `◉ ${c.watching}` : '', Tone.Rose),
+    approvals: [...count(c?.proposals, Tone.Peach), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
+    tickets: count(draftsReady, Tone.Note),
     todo: count(todoOpen),
   }
   const item = (key: Screen, label: string) => {
@@ -77,12 +78,12 @@ export function Nav() {
           </svg>
         </button>
       </div>
-      <button type="button" class="link search" aria-label="Search or run" title="Search or run" onClick={() => openDialog('palette')}>
+      <button type="button" class="link search" aria-label="Search or run" title="Search or run" onClick={() => openDialog(Dialog.Palette)}>
         <Icon d={ICON.search} size={16} width={2} />
         {!shut && <span class="grow">Search or run…</span>}
       </button>
       <div class="starts">
-        <button type="button" class="new" aria-label="New agent" title="New agent" onClick={() => openDialog('newAgent', {})}>
+        <button type="button" class="new" aria-label="New agent" title="New agent" onClick={() => openDialog(Dialog.NewAgent, {})}>
           <Icon d={ICON.plus} size={16} width={2.5} />
           {!shut && <span>New agent</span>}
         </button>
@@ -95,7 +96,7 @@ export function Nav() {
         </div>
       ))}
       <div style={{ flex: 1 }} />
-      {item('settings', 'Settings')}
+      {item(Screen.Settings, 'Settings')}
     </nav>
   )
 }

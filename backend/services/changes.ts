@@ -1,6 +1,6 @@
 import { lstat, open, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { errorMessage, logger } from '../core/log.ts'
+import { Level, errorMessage, logger } from '../core/log.ts'
 import { type DiffFile, type Git, isGitFailure, parseNameStatus, parseNumstat } from './diff.ts'
 
 const log = logger('dominusd')
@@ -28,8 +28,10 @@ const COMMITS = 30
 
 export const isCommit = (s: string): boolean => /^[0-9a-f]{4,64}$/i.test(s)
 
+export const ChangesErrorType = { NotARepo: 'not-a-repo', NoMain: 'no-main', GitFailed: 'git-failed' } as const
+export type ChangesErrorType = (typeof ChangesErrorType)[keyof typeof ChangesErrorType]
 export class ChangesError extends Error {
-  type: 'not-a-repo' | 'no-main' | 'git-failed'
+  type: ChangesErrorType
   constructor(type: ChangesError['type'], message: string) {
     super(message)
     this.type = type
@@ -77,7 +79,7 @@ async function whereOf(plain: Git, cwd: string): Promise<Where> {
   try {
     root = (await plain(cwd, ['rev-parse', '--show-toplevel'])).trim()
   } catch (err) {
-    if (isGitFailure(err) && /not a git repository \(or any/i.test(err.message)) throw new ChangesError('not-a-repo', `${cwd} isn't in a git repository`)
+    if (isGitFailure(err) && /not a git repository \(or any/i.test(err.message)) throw new ChangesError(ChangesErrorType.NotARepo, `${cwd} isn't in a git repository`)
     throw err
   }
   const git = await guarded(plain, root)
@@ -93,11 +95,11 @@ async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string
   const { git } = w
   if (base === 'work') return { from: w.head ?? EMPTY_TREE, to: '' }
   if (base === 'branch') {
-    if (!w.fork) throw new ChangesError('no-main', w.head ? 'There is no main or master branch to compare this branch with' : 'There are no commits yet')
+    if (!w.fork) throw new ChangesError(ChangesErrorType.NoMain, w.head ? 'There is no main or master branch to compare this branch with' : 'There are no commits yet')
     return { from: w.fork, to: '' }
   }
   const sha = await maybe(git, w.root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])
-  if (!sha) throw new ChangesError('git-failed', `There's no commit ${base}`)
+  if (!sha) throw new ChangesError(ChangesErrorType.GitFailed, `There's no commit ${base}`)
   return { from: (await maybe(git, w.root, ['rev-parse', '--verify', '--quiet', `${sha}^`])) ?? EMPTY_TREE, to: sha }
 }
 
@@ -117,7 +119,7 @@ async function isEmpty(full: string): Promise<boolean> {
     const st = await lstat(full)
     return st.size === 0 && (st.isFile() || st.isCharacterDevice())
   } catch (err) {
-    if (log.enabled('debug')) log.debug('untracked file unread', { path: full, err: errorMessage(err) })
+    if (log.enabled(Level.Debug)) log.debug('untracked file unread', { path: full, err: errorMessage(err) })
     return false
   }
 }
@@ -191,7 +193,7 @@ async function countUntracked(root: string, path: string): Promise<{ add: number
     return c
   } catch (err) {
     counted.delete(full)
-    if (log.enabled('debug')) log.debug('line count unread', { path: full, err: errorMessage(err) })
+    if (log.enabled(Level.Debug)) log.debug('line count unread', { path: full, err: errorMessage(err) })
     return { add: 0, binary: false }
   }
 }
@@ -238,7 +240,7 @@ async function commitsOf(w: Where): Promise<Commit[]> {
 
 const failed = (err: unknown): never => {
   if (err instanceof ChangesError) throw err
-  throw new ChangesError('git-failed', err instanceof Error ? err.message : String(err))
+  throw new ChangesError(ChangesErrorType.GitFailed, err instanceof Error ? err.message : String(err))
 }
 
 export async function changesOf(git: Git, cwd: string, { base, space = false }: ChangeOptions = {}): Promise<Changes> {

@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { HOME, type PageId } from '../../../backend/settings/pages.ts'
+import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import type { Dominus } from '../preload.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
-import { outcomeOf } from './outcome.ts'
+import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
 import type { AgentRole } from '../../../backend/agents/roles.ts'
+
+export const ContextLineKind = { Add: 'add', Del: 'del', None: '' } as const
+export type ContextLineKind = (typeof ContextLineKind)[keyof typeof ContextLineKind]
+export const StandIn = { Left: 'left', Gone: 'gone', Handed: 'handed' } as const
+export type StandIn = (typeof StandIn)[keyof typeof StandIn]
+export const RunGroup = { Needs: 'needs', Watching: 'watching', Ended: 'ended' } as const
+export type RunGroup = (typeof RunGroup)[keyof typeof RunGroup]
+export const ReviewAgentState = { Started: 'started', NoClone: 'no-clone', Failed: 'failed' } as const
+export type ReviewAgentState = (typeof ReviewAgentState)[keyof typeof ReviewAgentState]
+export const Until = { Merged: 'merged', Pipeline: 'pipeline', Hours8: '8h', Hours24: '24h' } as const
+export type Until = (typeof Until)[keyof typeof Until]
+export const Whose = { Mine: 'mine', Reviewer: 'reviewer' } as const
+export type Whose = (typeof Whose)[keyof typeof Whose]
 
 declare global {
   interface Window {
@@ -14,11 +27,18 @@ declare global {
 }
 export const D = (): Dominus => window.dominus
 
-export type State = 'needs' | 'working' | 'done' | 'idle'
+export const State = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
+export type State = (typeof State)[keyof typeof State]
 export type MonitorEvent = { line: string; tag: string; at: number }
-export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: 'watching' | 'action' | 'stale' | 'ended'; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null }
+export const MonitorState = { Watching: 'watching', Action: 'action', Stale: 'stale', Ended: 'ended' } as const
+export type MonitorState = (typeof MonitorState)[keyof typeof MonitorState]
+export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: MonitorState; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null }
 type Watcher = { key: string; description: string; state: Monitor['state']; agentId: string; agentTitle: string }
-export type AgentPr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; ref: string }
+export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
+export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
+export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }
+export const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
+export type Need = (typeof Need)[keyof typeof Need]
 export type Agent = {
   id: string
   pid?: number
@@ -29,7 +49,7 @@ export type Agent = {
   cwd: string
   branch?: string
   state: State
-  need: 'question' | 'permission' | 'input' | null
+  need: Need | null
   via?: string
   cmd: string
   since: number
@@ -81,7 +101,11 @@ export type Snapshot = {
   revs?: Record<string, string>
 }
 export type Result = { isOk: boolean; message: string }
-export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: 'finished' | 'closed' | 'failed'; kind: 'agent' | 'monitor' | 'drafter'; role: AgentRole | null; hasFolder: boolean }
+const PastKind = { Agent: 'agent', Monitor: 'monitor', Drafter: 'drafter' } as const
+type PastKind = (typeof PastKind)[keyof typeof PastKind]
+const How = { Finished: 'finished', Closed: 'closed', Failed: 'failed' } as const
+type How = (typeof How)[keyof typeof How]
+export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: How; kind: PastKind; role: AgentRole | null; hasFolder: boolean }
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }
@@ -339,8 +363,8 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
     void call<T>('GET', path).then(r => {
       if (gone) return
       const outcome = outcomeOf(r)
-      if (outcome !== 'failed') {
-        setState({ path, data: outcome === 'ok' ? r.body : null, error: null, notApplicable: outcome === 'ok' ? null : messageOf(r).message, isLoading: false })
+      if (outcome !== CallOutcome.Failed) {
+        setState({ path, data: outcome === CallOutcome.Ok ? r.body : null, error: null, notApplicable: outcome === CallOutcome.Ok ? null : messageOf(r).message, isLoading: false })
         setFailure(owner, null)
         return
       }
@@ -363,10 +387,15 @@ export function useSetting(key: string): unknown {
   return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 
-export type Screen = PageId | 'settings'
+export const Screen = { ...PageId, Settings: 'settings' } as const
+export type Screen = (typeof Screen)[keyof typeof Screen]
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean }
-type Nav = { route: Route; dialog: null | 'newAgent' | 'palette' | 'releaseNotes'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null; lastSession?: string }
-let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: 'shut', opened: 0, lastAgent: null }
+export const Sidebar = { Open: 'open', Shut: 'shut' } as const
+export type Sidebar = (typeof Sidebar)[keyof typeof Sidebar]
+export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
+export type Dialog = (typeof Dialog)[keyof typeof Dialog]
+type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; sidebar: Sidebar; opened: number; lastAgent: string | null; lastSession?: string }
+let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: Sidebar.Shut, opened: 0, lastAgent: null }
 const navListeners = new Set<() => void>()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
@@ -397,7 +426,7 @@ export const guarded = (): boolean => leaving !== null
 export const asking = (): boolean => question !== null || leaving !== null
 export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
-export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === 'open' ? 'shut' : 'open' })
+export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === Sidebar.Open ? Sidebar.Shut : Sidebar.Open })
 export const currentNav = (): Nav => nav
 
 export function usePinned<T extends { id: string }>(items: readonly T[], key: 'id' | 'agentId'): T | null | undefined {
@@ -424,9 +453,9 @@ export function useNav(): Nav {
 }
 
 export function openAgent(a: Agent, tab?: string): Promise<boolean> {
-  return go({ screen: 'session', agentId: a.id, tab }).then(opened => {
+  return go({ screen: Screen.Session, agentId: a.id, tab }).then(opened => {
     if (!opened) return false
-    if (a.state === 'done') void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
+    if (a.state === State.Done) void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
     setNav({ lastAgent: a.id })
     return true
   })

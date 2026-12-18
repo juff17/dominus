@@ -1,7 +1,11 @@
+export const LogsSource = { Docker: 'docker', K8s: 'k8s' } as const
+export type LogsSource = (typeof LogsSource)[keyof typeof LogsSource]
+export const OptKind = { Value: 'value', Flag: 'flag', Append: 'append' } as const
+export type OptKind = (typeof OptKind)[keyof typeof OptKind]
 export type Opt = {
   flags: string[]
   dest: string
-  kind?: 'value' | 'flag' | 'append'
+  kind?: OptKind
   int?: boolean
   choices?: readonly string[]
   required?: boolean
@@ -39,7 +43,7 @@ export function usage(spec: Spec): string {
   const parts = ['[-h]']
   for (const o of spec.options) {
     const flag = o.flags[0]
-    const text = o.kind === 'flag' ? flag : `${flag} ${metavarOf(o)}`
+    const text = o.kind === OptKind.Flag ? flag : `${flag} ${metavarOf(o)}`
     parts.push(o.required ? text : `[${text}]`)
   }
   for (const p of spec.positionals) parts.push(p.many ? `${p.dest} [${p.dest} ...]` : p.dest)
@@ -56,7 +60,7 @@ export function help(spec: Spec): string {
   }
   lines.push('options:', '  -h, --help            show this help message and exit')
   for (const o of spec.options) {
-    const left = o.kind === 'flag' ? o.flags.join(', ') : o.flags.map(f => `${f} ${metavarOf(o)}`).join(', ')
+    const left = o.kind === OptKind.Flag ? o.flags.join(', ') : o.flags.map(f => `${f} ${metavarOf(o)}`).join(', ')
     lines.push(`  ${left.padEnd(20)} ${o.help ?? ''}`.trimEnd())
   }
   return `${lines.join('\n')}\n`
@@ -76,7 +80,7 @@ function findLong(spec: Spec, name: string): Opt {
 
 export function parse(spec: Spec, argv: readonly string[]): Parsed {
   const out: Parsed = {}
-  for (const o of spec.options) out[o.dest] = o.kind === 'flag' ? false : o.kind === 'append' ? (o.dflt === undefined ? null : o.dflt) : (o.dflt ?? null)
+  for (const o of spec.options) out[o.dest] = o.kind === OptKind.Flag ? false : o.kind === OptKind.Append ? (o.dflt === undefined ? null : o.dflt) : (o.dflt ?? null)
   for (const p of spec.positionals) out[p.dest] = null
   const seen = new Set<Opt>()
   const words: string[] = []
@@ -85,7 +89,7 @@ export function parse(spec: Spec, argv: readonly string[]): Parsed {
 
   const take = (o: Opt, value: string | undefined, next: () => string | undefined) => {
     seen.add(o)
-    if (o.kind === 'flag') {
+    if (o.kind === OptKind.Flag) {
       if (value !== undefined) throw fail(spec, `argument ${shown(o)}: takes no value, not ${JSON.stringify(value)}`)
       out[o.dest] = true
       return
@@ -99,7 +103,7 @@ export function parse(spec: Spec, argv: readonly string[]): Parsed {
       typed = n
     }
     if (o.choices && !o.choices.includes(v)) throw fail(spec, `argument ${shown(o)}: invalid choice: ${JSON.stringify(v)} (choose from ${o.choices.join(', ')})`)
-    if (o.kind === 'append') out[o.dest] = [...((out[o.dest] as unknown[] | null) ?? []), typed]
+    if (o.kind === OptKind.Append) out[o.dest] = [...((out[o.dest] as unknown[] | null) ?? []), typed]
     else out[o.dest] = typed
   }
 

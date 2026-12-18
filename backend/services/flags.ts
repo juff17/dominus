@@ -3,14 +3,15 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { Level, errCode, logger, warnOnce } from '../core/log.ts'
 import type { Git } from './diff.ts'
 import { sigOf } from './viewed.ts'
 
 const log = logger('dominusd')
 
-const KINDS = ['auth', 'data', 'contract', 'concurrency', 'errors', 'rule', 'unsure', 'conflict', 'other'] as const
-type FlagKind = (typeof KINDS)[number]
+const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
+type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
+const KINDS: readonly FlagKind[] = Object.values(FlagKind)
 
 type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: string; text?: string }
 type Apart = { path: string; start?: number; end?: number; why: string }
@@ -199,7 +200,7 @@ export function headReader(git: Git, root: string, head: string): { sig: (path: 
       blobs.set(
         path,
         (got = Promise.resolve(git(root, ['show', `${head}:${path}`])).catch(err => {
-          if (log.enabled('debug')) log.debug('head file unread', { path, head, err: err instanceof Error ? err.message : String(err) })
+          if (log.enabled(Level.Debug)) log.debug('head file unread', { path, head, err: err instanceof Error ? err.message : String(err) })
           return null
         })),
       )

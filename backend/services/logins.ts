@@ -1,9 +1,11 @@
 import type { Logger } from '../core/log.ts'
 import type { Runner } from '../core/proc.ts'
-import { CLI_DEFAULT_HOST, CLI_INSTALL, type Cli, loginArgv } from '../settings/scopes.ts'
+import { CLI_DEFAULT_HOST, CLI_INSTALL, Cli, loginArgv } from '../settings/scopes.ts'
 
-export type LoginState = 'checking' | 'in' | 'out' | 'missing' | 'failed'
-export type TokenSource = 'keyring' | 'file' | 'env'
+export const LoginState = { Checking: 'checking', In: 'in', Out: 'out', Missing: 'missing', Failed: 'failed' } as const
+export type LoginState = (typeof LoginState)[keyof typeof LoginState]
+const TokenSource = { Keyring: 'keyring', File: 'file', Env: 'env' } as const
+type TokenSource = (typeof TokenSource)[keyof typeof TokenSource]
 
 export type HostLogin = {
   cli: Cli
@@ -51,8 +53,8 @@ export function parseStatus(text: string): Block | null {
 
 const sourceOf = (where: string): { source: TokenSource; envVar: string } => {
   const env = ENV_TOKEN.exec(where)
-  if (env) return { source: 'env', envVar: env[1] }
-  return { source: /keyring/i.test(where) ? 'keyring' : 'file', envVar: '' }
+  if (env) return { source: TokenSource.Env, envVar: env[1] }
+  return { source: /keyring/i.test(where) ? TokenSource.Keyring : TokenSource.File, envVar: '' }
 }
 
 const refusalIn = (text: string): string =>
@@ -65,23 +67,23 @@ const refusalIn = (text: string): string =>
 export async function checkLogin(run: Runner, cli: Cli, host: string, now: () => number = Date.now, timeoutMs = 20_000): Promise<HostLogin> {
   const r = await run([cli, 'auth', 'status', '--hostname', host], { timeout: timeoutMs, env: { ...process.env, GH_PROMPT_DISABLED: '1', GLAB_CHECK_UPDATE: 'false', NO_COLOR: '1' } })
   const base = { cli, host, account: '', source: null, envVar: '', missingScopes: [], err: '', at: now() }
-  if (r.code === 'ENOENT' || /\bENOENT\b/.test(r.err)) return { ...base, state: 'missing' }
-  if (r.code === 'ETIMEDOUT') return { ...base, state: 'failed', err: `no answer in ${Math.round(timeoutMs / 1000)} s` }
+  if (r.code === 'ENOENT' || /\bENOENT\b/.test(r.err)) return { ...base, state: LoginState.Missing }
+  if (r.code === 'ETIMEDOUT') return { ...base, state: LoginState.Failed, err: `no answer in ${Math.round(timeoutMs / 1000)} s` }
   const text = `${r.out}\n${r.err}`
   const b = parseStatus(text)
   if (b?.isOk) {
     const needed = NEEDED_SCOPES[cli]
     const missingScopes = b.scopes?.length ? needed.filter(s => !b.scopes?.includes(s)) : []
-    return { ...base, state: 'in', account: b.account, ...sourceOf(b.where), missingScopes }
+    return { ...base, state: LoginState.In, account: b.account, ...sourceOf(b.where), missingScopes }
   }
-  if (r.ok && !b) return { ...base, state: 'in' }
-  return { ...base, state: 'out', ...(b ? sourceOf(b.where) : {}), account: b?.account ?? '', err: b?.said || refusalIn(text) }
+  if (r.ok && !b) return { ...base, state: LoginState.In }
+  return { ...base, state: LoginState.Out, ...(b ? sourceOf(b.where) : {}), account: b?.account ?? '', err: b?.said || refusalIn(text) }
 }
 
 export const viewOf = (l: HostLogin): LoginView => {
   const argv = loginArgv(l.cli, l.host)
-  const scopesArgv = l.cli === 'gh' && l.missingScopes.length ? ['gh', 'auth', 'refresh', '--hostname', l.host, ...l.missingScopes.flatMap(s => ['-s', s])] : []
-  return { ...l, argv, command: argv.join(' '), scopesArgv, install: CLI_INSTALL[l.cli].split(' ')[0], isEnterprise: l.cli === 'gh' && l.host !== CLI_DEFAULT_HOST.gh }
+  const scopesArgv = l.cli === Cli.Gh && l.missingScopes.length ? ['gh', 'auth', 'refresh', '--hostname', l.host, ...l.missingScopes.flatMap(s => ['-s', s])] : []
+  return { ...l, argv, command: argv.join(' '), scopesArgv, install: CLI_INSTALL[l.cli].split(' ')[0], isEnterprise: l.cli === Cli.Gh && l.host !== CLI_DEFAULT_HOST.gh }
 }
 
 export type LoginTarget = { cli: Cli; host: string }
@@ -125,7 +127,7 @@ export function logins({ run, targets, log, changed, now = Date.now, staleMs = 1
         return l
       })
       .catch((err: unknown) => {
-        const l: HostLogin = { cli: t.cli, host: t.host, state: 'failed', account: '', source: null, envVar: '', missingScopes: [], err: err instanceof Error ? err.message : String(err), at: now() }
+        const l: HostLogin = { cli: t.cli, host: t.host, state: LoginState.Failed, account: '', source: null, envVar: '', missingScopes: [], err: err instanceof Error ? err.message : String(err), at: now() }
         known.set(k, l)
         log.warn('login not checked', { id: t.host, cli: t.cli, ms: now() - started, err: l.err })
         return l
@@ -142,7 +144,7 @@ export function logins({ run, targets, log, changed, now = Date.now, staleMs = 1
   const current = (t: LoginTarget): LoginView => {
     const k = keyOf(t)
     const l = known.get(k)
-    if (busy.has(k) || !l) return viewOf({ cli: t.cli, host: t.host, state: 'checking', account: l?.account ?? '', source: l?.source ?? null, envVar: l?.envVar ?? '', missingScopes: [], err: '', at: l?.at ?? 0 })
+    if (busy.has(k) || !l) return viewOf({ cli: t.cli, host: t.host, state: LoginState.Checking, account: l?.account ?? '', source: l?.source ?? null, envVar: l?.envVar ?? '', missingScopes: [], err: '', at: l?.at ?? 0 })
     return viewOf(l)
   }
 
@@ -162,7 +164,7 @@ export function logins({ run, targets, log, changed, now = Date.now, staleMs = 1
     },
     stale(only) {
       const l = known.get(keyOf(only))
-      if (l?.state === 'in' && !busy.has(keyOf(only)) && now() - l.at > recheckMs) void one(only)
+      if (l?.state === LoginState.In && !busy.has(keyOf(only)) && now() - l.at > recheckMs) void one(only)
     },
     version: () => [...known.values()].map(l => [l.cli, l.host, l.state, l.at, l.account, l.missingScopes.length]).concat([[...busy.keys()]]),
   }

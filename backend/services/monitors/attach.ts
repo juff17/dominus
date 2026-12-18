@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { isRecord } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import { settingsFile } from '../../settings/settings.ts'
+import { Until } from '../../settings/catalog.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 
 export type Watch = { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }
@@ -10,8 +11,7 @@ export type WatchKey = keyof Watch
 export const WATCH_KEYS: readonly WatchKey[] = ['pipeline', 'comments', 'rebase', 'ping']
 export const DEFAULT_WATCH: Watch = { pipeline: true, comments: true, rebase: true, ping: false }
 
-export const UNTILS = ['merged', 'pipeline', '8h', '24h'] as const
-export type Until = (typeof UNTILS)[number]
+export const UNTILS: readonly Until[] = Object.values(Until)
 
 export type AttachOptions = { watch: Watch; until: Until; model: string; effort: string; brief: string }
 
@@ -21,7 +21,7 @@ export const watchOf = (on: readonly string[]): Watch => ({
   rebase: on.includes('rebase'),
   ping: on.includes('ping'),
 })
-export const untilOf = (v: string): Until => UNTILS.find(u => u === v) ?? 'merged'
+export const untilOf = (v: string): Until => UNTILS.find(u => u === v) ?? Until.Merged
 
 export const BRIEF_LABEL = 'Brief:'
 const UNTIL_WORDS: Record<Until, string> = {

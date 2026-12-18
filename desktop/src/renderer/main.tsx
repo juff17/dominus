@@ -2,7 +2,7 @@ import { render } from 'preact'
 import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
-import { currentNav, D, holdToast, openDialog, opened, pin, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { D, Dialog, currentNav, holdToast, openDialog, opened, pin, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -55,10 +55,10 @@ function App() {
       const key = e.key.toLowerCase()
       if (key === 'k') {
         e.preventDefault()
-        openDialog('palette')
+        openDialog(Dialog.Palette)
       } else if (key === 'n') {
         e.preventDefault()
-        openDialog('newAgent', {})
+        openDialog(Dialog.NewAgent, {})
       }
     }
     window.addEventListener('keydown', onKey)
@@ -108,9 +108,9 @@ function App() {
           </div>
         </div>
         <TermPanel />
-        {dialog === 'newAgent' && <NewAgent />}
-        {dialog === 'palette' && <Palette />}
-        {dialog === 'releaseNotes' && update && <ReleaseNotes {...update} />}
+        {dialog === Dialog.NewAgent && <NewAgent />}
+        {dialog === Dialog.Palette && <Palette />}
+        {dialog === Dialog.ReleaseNotes && update && <ReleaseNotes {...update} />}
         {question && <AskDialog key={question.text} q={question} />}
         <div class="toasts">
           {update && warning?.kind !== 'skew' && <UpdateNotice {...update} />}

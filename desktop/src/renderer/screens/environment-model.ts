@@ -1,6 +1,8 @@
 type Variable = { name: string; isSecret: boolean; value?: string }
 export type Environment = { id: string; name: string; instructions: string; variables: Variable[] }
-export type Environments = { environments: Environment[]; store: 'keyring' | 'file'; hasKeyring: boolean }
+const Store = { Keyring: 'keyring', File: 'file' } as const
+type Store = (typeof Store)[keyof typeof Store]
+export type Environments = { environments: Environment[]; store: Store; hasKeyring: boolean }
 
 export type DraftVariable = { key: number; name: string; from: string; isSecret: boolean; isSaved: boolean; value: string | null }
 export type Draft = { id: string | null; name: string; instructions: string; variables: DraftVariable[] }
@@ -57,7 +59,7 @@ export const secretsOf = (e: Environment): string => {
 }
 
 export const keptIn = (d: Pick<Environments, 'store' | 'hasKeyring'>): string => {
-  if (d.store === 'keyring') return 'Agents use a secret by its name, and its value stays in your system keyring.'
+  if (d.store === Store.Keyring) return 'Agents use a secret by its name, and its value stays in your system keyring.'
   if (d.hasKeyring) return 'Agents use a secret by its name. Some values are still in a private file on this computer. Save their environment again to move them to your system keyring.'
   return 'Agents use a secret by its name. Its value stays in a private file, as this computer has no system keyring. Run ./install.sh again to add one.'
 }

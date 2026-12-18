@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
-import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { ContextLineKind, D, type ProposalSummary, Screen, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
 import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
-import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf, useBarHeight } from '../diffview.tsx'
+import { AllViewed, DirRow, FileRow, Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, treeOf, useBarHeight } from '../diffview.tsx'
 import { FileDiff } from './approvals-filediff.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
@@ -11,7 +11,7 @@ import { ProposalBody } from './approval-body.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
-import { ApprovalsHead } from './approval-history.tsx'
+import { ApprovalsHead, ApprovalsTab } from './approval-history.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
@@ -51,7 +51,7 @@ export function Waiting() {
   return (
     <div class="page">
       <aside class="side" aria-label="Waiting for you" style={{ width: 300, padding: '18px 12px' }}>
-        <ApprovalsHead tab="waiting">Nothing runs under your name until you approve it here.</ApprovalsHead>
+        <ApprovalsHead tab={ApprovalsTab.Waiting}>Nothing runs under your name until you approve it here.</ApprovalsHead>
         {groups.map(g => (
           <div key={g.repo} data-repo={g.repo} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span class="sub ellipsis" style={{ padding: '8px 8px 2px', fontSize: 11, fontWeight: 700, letterSpacing: '.06em' }}>
@@ -76,7 +76,7 @@ export function Waiting() {
                   const top = h ? [h.action, h.detail].filter(Boolean).join(' · ') : p.title
                   const sub = [p.work.agent, p.kind].filter(Boolean).join(' · ')
                   return (
-                    <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
+                    <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
                       <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--red)' : 'var(--peach)' }}>
                         {bad ? '✗' : (GLYPH[p.kind] ?? '▲')}
                       </span>
@@ -107,7 +107,7 @@ export function Waiting() {
               const agent = snapshot?.agents.find(a => a.id === n.agentId)
               const on = n.file === note?.file
               return (
-                <button type="button" key={n.file} data-note={n.file} class={`link row ${on ? 'sel' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: `${NOTE_ID}${n.file}` })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
+                <button type="button" key={n.file} data-note={n.file} class={`link row ${on ? 'sel' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: `${NOTE_ID}${n.file}` })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
                   <span class="glyph-box" style={{ background: NOTE.wash, color: NOTE.color }}>
                     <Icon d={ICON.note} size={14} width={2.2} />
                   </span>
@@ -340,9 +340,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const next = () => {
     drafts.delete(id)
     marks.delete(id)
-    if (currentNav().route.screen !== 'approvals' || currentNav().route.id !== id) return
+    if (currentNav().route.screen !== Screen.Approvals || currentNav().route.id !== id) return
     const after = list[i + 1] ?? list[i - 1]
-    go({ screen: 'approvals', id: after && after.id !== id ? after.id : undefined })
+    go({ screen: Screen.Approvals, id: after && after.id !== id ? after.id : undefined })
   }
   const work = now?.work ?? p.work
   const item = groupWork(list, nameOrder).flatMap(g => g.items).find(x => x.rows.some(r => r.id === id))
@@ -380,10 +380,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             {[where, p.kind, `proposed ${ago(p.at)} ago`, list.length > 1 ? `${i + 1} of ${list.length}` : ''].filter(Boolean).join(' · ')}
           </span>
         </span>
-        <button type="button" class="b b-line" aria-label="Previous proposal" disabled={i <= 0} onClick={() => go({ screen: 'approvals', id: list[i - 1]?.id })}>
+        <button type="button" class="b b-line" aria-label="Previous proposal" disabled={i <= 0} onClick={() => go({ screen: Screen.Approvals, id: list[i - 1]?.id })}>
           ←
         </button>
-        <button type="button" class="b b-line" aria-label="Next proposal" disabled={i >= list.length - 1} onClick={() => go({ screen: 'approvals', id: list[i + 1]?.id })}>
+        <button type="button" class="b b-line" aria-label="Next proposal" disabled={i >= list.length - 1} onClick={() => go({ screen: Screen.Approvals, id: list[i + 1]?.id })}>
           →
         </button>
       </header>
@@ -541,7 +541,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                     id={id}
                     head={p.push?.head ?? ''}
                     f={f}
-                    layout={narrow ? 'inline' : layout}
+                    layout={narrow ? Layout.Inline : layout}
                     root={scroller}
                     isShut={shut.has(f.path)}
                     toggle={() => setShut(s => (s.has(f.path) ? new Set([...s].filter(x => x !== f.path)) : new Set([...s, f.path])))}
@@ -560,7 +560,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   )
 }
 
-type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: boolean }
+type ContextLine = { old: number | null; new: number | null; kind: ContextLineKind; text: string; at?: boolean }
 type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
 
 function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment: Comment; cwd?: string; forge?: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
@@ -570,7 +570,7 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
     <span key={i} class={`ln ${l.kind}`} style={l.at ? { boxShadow: 'inset 3px 0 var(--patina)' } : undefined}>
       <span class="n">{l.old ?? ''}</span>
       <span class="n">{l.new ?? ''}</span>
-      <span style={{ width: 14, flexShrink: 0 }}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
+      <span style={{ width: 14, flexShrink: 0 }}>{l.kind === ContextLineKind.Add ? '+' : l.kind === ContextLineKind.Del ? '−' : ' '}</span>
       <span>{l.text}</span>
     </span>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import type { Choice, Choices, Status, Tone } from '../../../../../backend/services/logs/types.ts'
+import { type Choice, type Choices, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { enc, useApi } from '../../api.ts'
 import { ICON, Icon, autoFocus } from '../../ui.tsx'
 import { isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './model.ts'
@@ -145,11 +145,11 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
         <input ref={autoFocus} aria-label={`Find a ${title.toLowerCase()}`} placeholder={parent.length ? `Find in ${nameOf(parent.at(-1) ?? '')}` : 'Find a context, or type a whole path'} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && submit()} />
       </label>
       <div class="log-list">
-        {any && !q && <Row name={any.name} meta="merged by time" tone="ok" isOn={any.isOn} onClick={any.pick} />}
+        {any && !q && <Row name={any.name} meta="merged by time" tone={Tone.Ok} isOn={any.isOn} onClick={any.pick} />}
         {list.map(c => (
           <Row key={c.id} name={c.name} sub={c.sub} meta={c.meta} tone={c.tone} isOn={c.id === current} isDeep={c.isOpenable && !c.isReadable} onClick={() => pick(pathOf(c.path), c.isOpenable)} />
         ))}
-        {typed && <Row name={`Open ${typed.map(nameOf).join(' / ')}`} tone="off" onClick={() => pick(typed, true)} />}
+        {typed && <Row name={`Open ${typed.map(nameOf).join(' / ')}`} tone={Tone.Off} onClick={() => pick(typed, true)} />}
         {!data && isLoading && <span class="log-hint">Looking…</span>}
         {(data?.problem || error) && <span class="log-hint bad">{data?.problem ?? error}</span>}
         {data && !data.problem && !list.length && !typed && <span class="log-hint">{q ? 'Nothing has that name.' : 'Nothing here.'}</span>}
@@ -167,7 +167,7 @@ function Row({ name, sub = '', meta = '', tone, isOn = false, isDeep = false, on
         {name} <span class="sub small">{sub}</span>
       </span>
       {meta && (
-        <span class="ellipsis small meta" style={{ color: tone === 'warn' || tone === 'bad' ? TONE[tone] : undefined }}>
+        <span class="ellipsis small meta" style={{ color: tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined }}>
           {meta}
         </span>
       )}

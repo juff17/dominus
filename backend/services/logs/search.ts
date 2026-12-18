@@ -1,8 +1,8 @@
 import { runInNewContext } from 'node:vm'
-import { type Level, type LogLine, type Query, LEVELS, hasRegex, matches, normalize } from '../../core/logline.ts'
+import { LEVELS, type Level, type LogLine, LogLineKind, type Query, hasRegex, matches, normalize } from '../../core/logline.ts'
 import { containers, dockerLogs, found, inPlace, originOf } from './docker.ts'
 import { type LogsAsk, allowed, chooseFollowed, kubeLogsAll, kubeLogsPod, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
-import { type Place, nameOf, placeText } from './place.ts'
+import { type Place, SourceId, nameOf, placeText } from './place.ts'
 import { readStamp, splitStamp } from './stamp.ts'
 import { Lines } from './stream.ts'
 import type { Origin } from './types.ts'
@@ -49,7 +49,7 @@ export function filterLines(lines: readonly LogLine[], query: Query, levels: rea
 export function groupLines(lines: readonly LogLine[]): LineGroup[] {
   const by = new Map<string, LineGroup>()
   for (const l of lines) {
-    if (l.head || l.kind === 'event') continue
+    if (l.head || l.kind === LogLineKind.Event) continue
     const key = `${l.level} ${normalize(l.text)}`
     const g = by.get(key)
     if (g) {
@@ -68,7 +68,7 @@ type Plan = { jobs: Job[]; n: number; of: number; heads: string[][] }
 const since = (from: number | null): { since?: string } => (from ? { since: new Date(from).toISOString() } : {})
 
 async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'to' | 'previous'>): Promise<Plan> {
-  if (place.source === 'docker') {
+  if (place.source === SourceId.Docker) {
     const all = await containers(w)
     const here = found(inPlace(all, place), place)
     if (ask.previous) throw new LogProblem('Docker keeps one log for a container, the runs before its last restart included')

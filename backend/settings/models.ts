@@ -1,16 +1,18 @@
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-export type Effort = (typeof EFFORTS)[number]
+export const Effort = { Low: 'low', Medium: 'medium', High: 'high', Xhigh: 'xhigh', Max: 'max' } as const
+export type Effort = (typeof Effort)[keyof typeof Effort]
+export const EFFORTS: readonly Effort[] = Object.values(Effort)
+
+export const ModelId = { Fable: 'fable', Opus: 'opus', Sonnet: 'sonnet', Haiku: 'haiku' } as const
+export type ModelId = (typeof ModelId)[keyof typeof ModelId]
 
 export type Model = { id: string; label: string; api: string; filer?: boolean; efforts: readonly Effort[] }
 
 export const MODELS = [
-  { id: 'fable', label: 'fable 5.2', api: 'claude-fable-5-2', filer: true, efforts: EFFORTS },
-  { id: 'opus', label: 'opus 5.5', api: 'claude-opus-5-5', efforts: EFFORTS },
-  { id: 'sonnet', label: 'sonnet 5.5', api: 'claude-sonnet-5-5', filer: true, efforts: EFFORTS },
-  { id: 'haiku', label: 'haiku 5.5', api: 'claude-haiku-5-5', filer: true, efforts: EFFORTS },
+  { id: ModelId.Fable, label: 'fable 5.2', api: 'claude-fable-5-2', filer: true, efforts: EFFORTS },
+  { id: ModelId.Opus, label: 'opus 5.5', api: 'claude-opus-5-5', efforts: EFFORTS },
+  { id: ModelId.Sonnet, label: 'sonnet 5.5', api: 'claude-sonnet-5-5', filer: true, efforts: EFFORTS },
+  { id: ModelId.Haiku, label: 'haiku 5.5', api: 'claude-haiku-5-5', filer: true, efforts: EFFORTS },
 ] as const satisfies readonly Model[]
-
-export type ModelId = (typeof MODELS)[number]['id']
 
 export const MODEL_IDS: ModelId[] = MODELS.map(m => m.id)
 

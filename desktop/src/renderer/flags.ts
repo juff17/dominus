@@ -1,6 +1,7 @@
-import type { InlineRow, SplitRow } from './diffrows.ts'
+import { type InlineRow, LineKind, RowKind, type SplitRow } from './diffrows.ts'
 
-export type FlagKind = 'auth' | 'data' | 'contract' | 'concurrency' | 'errors' | 'rule' | 'unsure' | 'conflict' | 'other'
+export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
+export type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean }
 export type ShownApart = { start: number | null; end: number | null; why: string }
 export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
@@ -23,17 +24,17 @@ type Row = SplitRow | InlineRow
 export const wholeApart = (r: FileReview | undefined): ShownApart | null => r?.apart.find(a => a.start === null) ?? null
 
 function newLineOf(r: Row): number | null {
-  if (r.kind === 'line') return r.line.n
-  if (r.kind === 'pair') return r.right && r.right.kind !== 'del' ? r.right.num : null
+  if (r.kind === RowKind.Line) return r.line.n
+  if (r.kind === RowKind.Pair) return r.right && r.right.kind !== LineKind.Del ? r.right.num : null
   return null
 }
 
-const isCode = (r: Row): boolean => r.kind === 'line' || r.kind === 'pair'
+const isCode = (r: Row): boolean => r.kind === RowKind.Line || r.kind === RowKind.Pair
 
 function positions(rows: readonly Row[]): (number | null)[] {
   let prev = 0
   return rows.map(r => {
-    if (r.kind === 'gap') {
+    if (r.kind === RowKind.Gap) {
       prev = r.key + r.count - 1
       return null
     }
@@ -71,7 +72,7 @@ export function markRows(rows: readonly Row[], review: FileReview | undefined, o
       if (first < 0) first = i
     })
     if (first < 0) {
-      const gap = rows.findIndex(r => r.kind === 'gap' && (f.start as number) >= r.key && (f.start as number) < r.key + r.count)
+      const gap = rows.findIndex(r => r.kind === RowKind.Gap && (f.start as number) >= r.key && (f.start as number) < r.key + r.count)
       first = Math.max(gap, 0)
     }
     addNote(first, f)

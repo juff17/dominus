@@ -12,7 +12,7 @@ import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
-import { installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
+import { SkewStep, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
@@ -51,7 +51,7 @@ async function checkSkew(): Promise<void> {
     const r = await call('GET', '/v1/health')
     const daemon = r.status === 200 ? String((r.body as { build?: unknown }).build ?? '') : ''
     const step = skewStep(app.getVersion(), daemon, restartedDaemon)
-    if (step === 'same') {
+    if (step === SkewStep.Same) {
       const plugin = isDev() ? '' : installedPlugin()
       if (plugin && plugin !== app.getVersion()) {
         log.warn('plugin skew', { id: plugin, app: app.getVersion() })
@@ -60,7 +60,7 @@ async function checkSkew(): Promise<void> {
       return
     }
     log.warn('version skew', { id: daemon, app: app.getVersion(), step })
-    if (step === 'notice') return notices.show({ kind: 'skew', app: app.getVersion(), daemon })
+    if (step === SkewStep.Notice) return notices.show({ kind: 'skew', app: app.getVersion(), daemon })
     restartedDaemon = true
     await runCli(['restart', '--daemon'], { wait: true })
   } catch (err) {

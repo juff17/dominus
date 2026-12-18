@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { skillCommand } from '../../core/hub-skills.ts'
 import { todoFiler } from '../../core/prompts/todo-filer.ts'
 import { handoffNote, handoffRules } from '../../core/prompts/todo-handoff.ts'
-import { type Image, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
+import { type Image, Kind, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
 import { dir, file } from '../../core/contract.ts'
 import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
 import { LockHeld, lockSync } from '../../core/lock.ts'
@@ -17,6 +17,8 @@ import { readCmdline } from '../../core/procfs.ts'
 import { load as settings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { expandHome } from '../../core/paths.ts'
+import { PromptId } from '../../settings/prompts.ts'
+import { Merge } from '../../core/prompts/merge.ts'
 
 const log = logger('todo')
 
@@ -55,15 +57,19 @@ export type TypeName = (typeof TYPES)[number]['name']
 const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', task: 'action' }
 
 export type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
-export type Handoff = { name: string; where: 'tab' | 'bg'; pane: string; at: number; server?: string; jobId?: string }
+export const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
+export type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
+export type Handoff = { name: string; where: HandoffWhere; pane: string; at: number; server?: string; jobId?: string }
 
+export const ItemBy = { Claude: 'claude', You: 'you' } as const
+export type ItemBy = (typeof ItemBy)[keyof typeof ItemBy]
 export type Item = {
   id: string
   title: string
   cat: string
   type?: string | null
   note: string
-  by?: 'claude' | 'you'
+  by?: ItemBy
   created: number
   done: number | null
   root: string
@@ -80,7 +86,7 @@ export type Item = {
   images?: Image[]
 }
 
-export const IMAGES_DIR = imagesDir('todo')
+export const IMAGES_DIR = imagesDir(Kind.Todo)
 export const IMAGES_KEPT_MS = 24 * 60 * 60 * 1000
 export const imagesOf = (item: Pick<Item, 'images'>): Image[] => imageList(item.images)
 
@@ -94,7 +100,8 @@ export const keepDoneMs = (v: Pick<Settings, 'todo.keepDone'>): number => v['tod
 export const FILING_TIMEOUT_MS = 5 * 60 * 1000
 export const filingTimeoutMs = (v: Pick<Settings, 'todo.filing.limit'>): number => Math.max(FILING_TIMEOUT_MS, (v['todo.filing.limit'] + 2) * 60 * 1000)
 
-export type FilingState = 'filing' | 'failed' | ''
+export const FilingState = { Filing: 'filing', Failed: 'failed', None: '' } as const
+export type FilingState = (typeof FilingState)[keyof typeof FilingState]
 
 export function filerAlive(pid: number | undefined, read = (pid: number): string => readCmdline(pid)): boolean {
   if (!pid || pid < 1) return false
@@ -109,12 +116,12 @@ export function filerAlive(pid: number | undefined, read = (pid: number): string
 }
 
 export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = FILING_TIMEOUT_MS, alive = filerAlive): FilingState {
-  if (!item.filing) return ''
+  if (!item.filing) return FilingState.None
   const { error, started, pid, state } = item.filing
   if (state) return state
-  if (error) return 'failed'
-  if (pid) return alive(pid) ? 'filing' : 'failed'
-  return now - started > timeout ? 'failed' : 'filing'
+  if (error) return FilingState.Failed
+  if (pid) return alive(pid) ? FilingState.Filing : FilingState.Failed
+  return now - started > timeout ? FilingState.Failed : FilingState.Filing
 }
 
 function pick<N extends string>(word: string, aliases: Record<string, N>, names: readonly { name: N }[]): N | undefined {
@@ -374,7 +381,7 @@ const handoffAbout = (item: Item): string => [`a ${item.cat} in ${item.repo}`, i
 
 export function handoffSpec(
   item: Item,
-  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = 'ask' }: HandoffOptions = {},
+  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = Merge.Ask }: HandoffOptions = {},
   exists: Exists = existsSync,
 ): HandoffSpec | undefined {
   const own = worktree && inGit(item, exists)
@@ -387,7 +394,7 @@ export function handoffSpec(
   const images = imagesOf(item)
   return {
     kind: 'task',
-    agent: 'todo-handoff',
+    agent: PromptId.TodoHandoff,
     cwd,
     name,
     prompt: handoffTask(item),

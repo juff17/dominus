@@ -1,4 +1,4 @@
-import { type ForgeId, failure, quote } from '../../core/forge.ts'
+import { ForgeId, failure, quote } from '../../core/forge.ts'
 import { isRecord, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
@@ -7,7 +7,8 @@ import type { HostResult, Pr } from './forge.ts'
 import { sameUrl } from './rows.ts'
 
 export type MergedPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; head: string }
-export type PrState = 'merged' | 'closed' | 'open'
+export const PrState = { Merged: 'merged', Closed: 'closed', Open: 'open' } as const
+export type PrState = (typeof PrState)[keyof typeof PrState]
 export type GonePr = { pr: MergedPr; state: Exclude<PrState, 'open'> }
 
 export type MergesWorld = {
@@ -19,16 +20,16 @@ export type MergesWorld = {
 export const MOST_TRIES = 5
 
 export const statePath = (pr: Pick<MergedPr, 'forge' | 'repo' | 'number'>): string =>
-  pr.forge === 'gl' ? `projects/${quote(pr.repo)}/merge_requests/${pr.number}` : `repos/${pr.repo}/pulls/${pr.number}`
+  pr.forge === ForgeId.Gl ? `projects/${quote(pr.repo)}/merge_requests/${pr.number}` : `repos/${pr.repo}/pulls/${pr.number}`
 
 export function stateOf(forge: ForgeId, answer: unknown): PrState {
   const a = rec(answer)
-  if (forge === 'gl') {
+  if (forge === ForgeId.Gl) {
     const s = str(a.state)
-    return s === 'merged' ? 'merged' : s === 'closed' ? 'closed' : 'open'
+    return s === 'merged' ? PrState.Merged : s === 'closed' ? PrState.Closed : PrState.Open
   }
-  if (a.merged === true || str(a.merged_at)) return 'merged'
-  return str(a.state) === 'closed' ? 'closed' : 'open'
+  if (a.merged === true || str(a.merged_at)) return PrState.Merged
+  return str(a.state) === 'closed' ? PrState.Closed : PrState.Open
 }
 
 const hostKey = (h: Pick<HostResult, 'forge' | 'host'>): string => `${h.forge} ${h.host.toLowerCase()}`
@@ -100,7 +101,7 @@ export function mergeWatch(w: MergesWorld): Merges {
         }
         unsure.delete(url)
         w.log.debug('pr left the list', { id: pr.url, state })
-        if (state !== 'open') ended.push({ pr, state })
+        if (state !== PrState.Open) ended.push({ pr, state })
       })
       return ended
     },

@@ -3,11 +3,13 @@ import { file } from '../core/contract.ts'
 import { isRecord, readJsonFile, writeAtomic } from '../core/json.ts'
 import { logger, onceLogger } from '../core/log.ts'
 
-export const SCOPES = ['read', 'act', 'propose', 'spawn', 'approve', 'admin', 'local', 'terminal'] as const
-export type Scope = (typeof SCOPES)[number]
-export const MINTABLE: readonly Scope[] = ['read', 'act']
-export const BOUND_SCOPES: readonly Scope[] = ['read', 'act', 'propose']
-export type RouteScope = Scope | 'public'
+export const Scope = { Read: 'read', Act: 'act', Propose: 'propose', Spawn: 'spawn', Approve: 'approve', Admin: 'admin', Local: 'local', Terminal: 'terminal' } as const
+export type Scope = (typeof Scope)[keyof typeof Scope]
+export const SCOPES: readonly Scope[] = Object.values(Scope)
+export const MINTABLE: readonly Scope[] = [Scope.Read, Scope.Act]
+export const BOUND_SCOPES: readonly Scope[] = [Scope.Read, Scope.Act, Scope.Propose]
+export const RouteScope = { ...Scope, Public: 'public' } as const
+export type RouteScope = (typeof RouteScope)[keyof typeof RouteScope]
 
 export const BOUND_ROUTES: ReadonlySet<string> = new Set([
   'GET /v1/health',

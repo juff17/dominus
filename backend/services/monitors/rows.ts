@@ -1,8 +1,8 @@
-import type { Agent, MonitorState } from '../../agents/classify.ts'
+import { type Agent, AgentKind, AgentState, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../owner.ts'
-import type { ForgeId } from '../../core/forge.ts'
+import { ForgeId } from '../../core/forge.ts'
 import { prRef } from '../../core/pr-label.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
@@ -14,9 +14,9 @@ export type PrRef = { forge: ForgeId; host: string; repo: string; number: number
 
 export function parsePrUrl(url: string): PrRef | null {
   const gh = /^https?:\/\/([^/]+)\/([^?#]+?)\/pull\/(\d+)/i.exec(url)
-  if (gh) return { forge: 'gh', host: gh[1].toLowerCase(), repo: gh[2], number: Number(gh[3]) }
+  if (gh) return { forge: ForgeId.Gh, host: gh[1].toLowerCase(), repo: gh[2], number: Number(gh[3]) }
   const gl = /^https?:\/\/([^/]+)\/([^?#]+?)(?:\/-)?\/merge_requests\/(\d+)/i.exec(url)
-  return gl ? { forge: 'gl', host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
+  return gl ? { forge: ForgeId.Gl, host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
 }
 
 export function refLabel(forge: ForgeId, repo: string, number: number, me = ''): string {
@@ -28,7 +28,7 @@ const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`
 const trimUrl = (url: string): string => url.replace(/[.,;]+$/, '')
 export const promptPrUrl = (prompt: string): string => trimUrl(PR_PROMPT.exec(prompt)?.[1] ?? '')
 export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { agent: Pick<Agent, 'prompt'> }): string {
-  if (kindOf(m) !== 'pr') return ''
+  if (kindOf(m) !== MonitorKind.Pr) return ''
   return trimUrl(/(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? promptPrUrl(m.agent.prompt))
 }
 
@@ -50,11 +50,14 @@ export const matches = (fields: readonly string[], ws: readonly string[]): boole
 
 export const filtering = (query: string): boolean => words(query).length > 0
 
-export type RunGroup = 'needs' | 'watching' | 'ended'
-export const RUN_GROUPS: readonly RunGroup[] = ['needs', 'watching', 'ended']
-export type MonitorKind = 'pr' | 'pipe' | 'logs' | 'other'
+export const RunGroup = { Needs: 'needs', Watching: 'watching', Ended: 'ended' } as const
+export type RunGroup = (typeof RunGroup)[keyof typeof RunGroup]
+export const RUN_GROUPS: readonly RunGroup[] = [RunGroup.Needs, RunGroup.Watching, RunGroup.Ended]
+export const MonitorKind = { Pr: 'pr', Pipe: 'pipe', Logs: 'logs', Other: 'other' } as const
+export type MonitorKind = (typeof MonitorKind)[keyof typeof MonitorKind]
 
-export type StandIn = 'left' | 'gone' | 'handed'
+const StandIn = { Left: 'left', Gone: 'gone', Handed: 'handed' } as const
+type StandIn = (typeof StandIn)[keyof typeof StandIn]
 
 export type RunRow = {
   key: string
@@ -73,11 +76,11 @@ export type RunRow = {
   standIn?: StandIn
 }
 
-const GROUP: Record<MonitorState, RunGroup> = { action: 'needs', watching: 'watching', stale: 'watching', ended: 'ended' }
-const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'log-watcher': 'logs' }
+const GROUP: Record<MonitorState, RunGroup> = { action: RunGroup.Needs, watching: RunGroup.Watching, stale: RunGroup.Watching, ended: RunGroup.Ended }
+const KIND: Record<string, MonitorKind> = { 'pr-babysit': MonitorKind.Pr, 'log-watcher': MonitorKind.Logs }
 const SKILL_KIND: [RegExp, MonitorKind][] = [
-  [new RegExp(skillAt('pr-babysit')), 'pr'],
-  [new RegExp(skillAt('log-watcher')), 'logs'],
+  [new RegExp(skillAt('pr-babysit')), MonitorKind.Pr],
+  [new RegExp(skillAt('log-watcher')), MonitorKind.Logs],
 ]
 
 const BABYSIT_PROMPT = new RegExp(`${skillAt('pr-babysit')}\\s+(\\S+)`)
@@ -87,8 +90,8 @@ export const pipeTargetOf = (prompt: string, command = ''): string => pipeOnly(W
 
 type Kinded = Pick<StripMonitor<Agent>, 'kind'> & { command?: string; agent: Pick<Agent, 'prompt'> }
 export function kindOf(m: Kinded): MonitorKind {
-  const kind = KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? 'other'
-  return kind === 'pr' && pipeTargetOf(m.agent.prompt, m.command) ? 'pipe' : kind
+  const kind = KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? MonitorKind.Other
+  return kind === MonitorKind.Pr && pipeTargetOf(m.agent.prompt, m.command) ? MonitorKind.Pipe : kind
 }
 
 export const matchUrl = (url: string): string => sameUrl(url)
@@ -125,7 +128,7 @@ function placeProposals(proposals: readonly Proposal[], agents: readonly Agent[]
     const key = agent ? `left:${agent.id}` : `gone:${p.pr?.url ? sameUrl(p.pr.url) : p.id}`
     const had = alone.get(key)
     if (had) had.ps.push(p)
-    else alone.set(key, { standIn: agent ? 'left' : 'gone', agent, ps: [p] })
+    else alone.set(key, { standIn: agent ? StandIn.Left : StandIn.Gone, agent, ps: [p] })
   }
   return { waits, handed, alone }
 }
@@ -134,13 +137,13 @@ function unknownSession(p: Proposal, at: number): Agent {
   return {
     id: '',
     pid: 0,
-    kind: 'bg',
+    kind: AgentKind.Bg,
     title: p.title ?? p.id,
     repo: p.pr?.repo ?? '',
     worktree: '',
     cwd: '',
     branch: '',
-    state: 'needs',
+    state: AgentState.Needs,
     need: null,
     via: '',
     cmd: '',
@@ -167,20 +170,20 @@ function prName(ref: PrRef, url: string, index: PrIndex): { target: string; pr: 
 function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIndex): RunRow {
   const first = ps[0]
   const waits = ps.filter(waitsOnYou)
-  const standIn: StandIn = waits.length || was === 'gone' ? was : 'handed'
+  const standIn: StandIn = waits.length || was === StandIn.Gone ? was : StandIn.Handed
   const at = Math.max(0, ...ps.map(p => p.at ?? 0))
   const url = first.pr?.url ?? ''
   const ref = url ? parsePrUrl(url) : null
   const named = ref ? prName(ref, url, index) : null
   const target = named?.target || `${first.pr?.repo ?? ''} ${first.pr?.ref ?? ''}`.trim() || (first.title ?? first.id)
-  const left = standIn === 'left'
+  const left = standIn === StandIn.Left
   const m: StripMonitor<Agent> = {
     key,
     task: '',
     description: first.title ?? '',
     kind: 'pr-babysit',
     command: '',
-    state: waits.length ? 'action' : left ? 'ended' : 'watching',
+    state: waits.length ? MonitorState.Action : left ? MonitorState.Ended : MonitorState.Watching,
     busy: false,
     event: null,
     startedAt: at,
@@ -190,8 +193,8 @@ function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIn
   return {
     key,
     m,
-    group: waits.length ? 'needs' : left ? 'ended' : 'watching',
-    kind: 'pr',
+    group: waits.length ? RunGroup.Needs : left ? RunGroup.Ended : RunGroup.Watching,
+    kind: MonitorKind.Pr,
     url,
     forge: ref?.forge ?? '',
     target,
@@ -213,7 +216,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
   const rows: RunRow[] = []
   for (const m of monitors) {
     const kind = kindOf(m)
-    const pipeTarget = kind === 'pipe' ? pipeTargetOf(m.agent.prompt, m.command) : ''
+    const pipeTarget = kind === MonitorKind.Pipe ? pipeTargetOf(m.agent.prompt, m.command) : ''
     const pipe = pipeTarget ? parsePipeTarget(pipeTarget) : null
     const url = pipe ? pipe.url : monitorUrl(m)
     const ref = url && !pipe ? parsePrUrl(url) : null
@@ -223,7 +226,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
     if (ws.length && !matches(fields, ws)) continue
     const match = [...(url ? [matchUrl(url)] : []), ...(pipeTarget ? [matchTarget(pipeTarget)] : []), matchName(m.agent.title)]
     const own = waits.get(m.key) ?? []
-    const group = own.length && m.state !== 'ended' ? 'needs' : GROUP[m.state]
+    const group = own.length && m.state !== MonitorState.Ended ? 'needs' : GROUP[m.state]
     rows.push(
       {
         key: m.key,
@@ -247,15 +250,16 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
     if (ws.length && !matches([r.target, r.m.agent.repo, ...a.ps.map(p => p.title ?? '')], ws)) continue
     rows.push({ ...r, hit: hitsIn(r.target, ws) })
   }
-  const rank = (r: RunRow): number => (r.waits.length && r.group !== 'ended' ? RANK.action : RANK[r.m.state])
+  const rank = (r: RunRow): number => (r.waits.length && r.group !== RunGroup.Ended ? RANK.action : RANK[r.m.state])
   const order = (r: RunRow): number => RUN_GROUPS.indexOf(r.group) * 10 + rank(r)
   const latest = (r: RunRow): number => Math.max(r.m.event?.at ?? r.m.startedAt, ...[...r.waits, ...r.handed].map(p => p.at ?? 0))
   return rows.sort((a, b) => order(a) - order(b) || latest(b) - latest(a))
 }
 
-export type Role = 'mine' | 'reviewer'
+export const Role = { Mine: 'mine', Reviewer: 'reviewer' } as const
+export type Role = (typeof Role)[keyof typeof Role]
 
-const inRole = (pr: Pr, role: Role): boolean => (role === 'mine' ? pr.mine : pr.review)
+const inRole = (pr: Pr, role: Role): boolean => (role === Role.Mine ? pr.mine : pr.review)
 
 export function rolePrs(hosts: readonly HostResult[], role: Role, drafts: boolean): { pr: Pr; me: string }[] {
   return hosts
@@ -264,6 +268,6 @@ export function rolePrs(hosts: readonly HostResult[], role: Role, drafts: boolea
 }
 
 export const roleCounts = (hosts: readonly HostResult[], drafts: boolean): Record<Role, number> => ({
-  mine: rolePrs(hosts, 'mine', drafts).length,
-  reviewer: rolePrs(hosts, 'reviewer', drafts).length,
+  mine: rolePrs(hosts, Role.Mine, drafts).length,
+  reviewer: rolePrs(hosts, Role.Reviewer, drafts).length,
 })

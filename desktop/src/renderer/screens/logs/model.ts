@@ -1,13 +1,15 @@
-import { type FieldValue, type Level, type LogLine, type Query, QueryError, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
+import { type FieldValue, type Level, type LogLine, type Query, QueryError, TermKind, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
 
 export type { Level, LogLine }
-export type LineRow = { key: string; kind: 'line'; line: LogLine; folded: readonly string[]; more: number; isOpen: boolean; isMore: boolean }
-export type EventRow = { key: string; kind: 'event'; line: LogLine }
+export const RowKind = { Line: 'line', Event: 'event', Note: 'note', Draft: 'draft', Pair: 'pair' } as const
+export type RowKind = (typeof RowKind)[keyof typeof RowKind]
+export type LineRow = { key: string; kind: typeof RowKind.Line; line: LogLine; folded: readonly string[]; more: number; isOpen: boolean; isMore: boolean }
+export type EventRow = { key: string; kind: typeof RowKind.Event; line: LogLine }
 export type Asked = { id: string; refs: readonly string[] }
-export type NoteRow = { key: string; kind: 'note'; id: string }
-export type DraftRow = { key: string; kind: 'draft' }
+export type NoteRow = { key: string; kind: typeof RowKind.Note; id: string }
+export type DraftRow = { key: string; kind: typeof RowKind.Draft }
 export type Row = LineRow | EventRow | NoteRow | DraftRow
-export type PairRow = { key: string; kind: 'pair'; at: number; isFirst: boolean; left: LineRow | EventRow | null; right: LineRow | EventRow | null } | NoteRow | DraftRow
+export type PairRow = { key: string; kind: typeof RowKind.Pair; at: number; isFirst: boolean; left: LineRow | EventRow | null; right: LineRow | EventRow | null } | NoteRow | DraftRow
 
 export function readQuery(text: string): { query: Query; error: string } {
   try {
@@ -28,7 +30,7 @@ export function lineRows(lines: readonly LogLine[], s: Shape): (LineRow | EventR
   const under = new Map<string, LineRow[]>()
   const isPlain = !s.query.terms.length && !s.off.size
   for (const line of lines) {
-    if (line.kind === 'event') {
+    if (line.kind === RowKind.Event) {
       if (s.hasEvents) out.push({ key: line.ref, kind: 'event', line })
       continue
     }
@@ -47,7 +49,7 @@ export function lineRows(lines: readonly LogLine[], s: Shape): (LineRow | EventR
   return under.size ? out.flatMap(r => [r, ...(under.get(r.key) ?? [])]) : out
 }
 
-export const refsIn = (row: LineRow | EventRow | null): string[] => (row?.kind === 'line' ? [row.key, ...row.folded] : [])
+export const refsIn = (row: LineRow | EventRow | null): string[] => (row?.kind === RowKind.Line ? [row.key, ...row.folded] : [])
 
 export function notesOff(rows: readonly (LineRow | EventRow)[], notes: readonly Asked[]): Set<string> {
   const shown = new Set(rows.flatMap(refsIn))
@@ -91,7 +93,9 @@ export function pairRows(left: readonly (LineRow | EventRow)[], right: readonly 
   return out
 }
 
-export type Part = { text: string; tone: 'ink' | 'key' | 'value' }
+export const PartTone = { Ink: 'ink', Key: 'key', Value: 'value' } as const
+export type PartTone = (typeof PartTone)[keyof typeof PartTone]
+export type Part = { text: string; tone: PartTone }
 const PAIR = /([A-Za-z_][\w.-]*)=("(?:[^"\\]|\\.)*"|\S+)/g
 const STARTS = /^\s*[A-Za-z_][\w.-]*=/
 const MESSAGE = ['msg', 'message', 'event', 'error']
@@ -117,21 +121,21 @@ function readParts(line: LogLine): Part[] {
     const before = json ? line.text.slice(0, line.text.indexOf('{')).trim() : ''
     const message = [before, key ? String(fields[key]) : ''].filter(Boolean).join(' ')
     const rest = Object.entries(fields).filter(([k]) => !SAID.has(k) || (k !== key && MESSAGE.includes(k)))
-    return [...(message ? [{ text: `${message} `, tone: 'ink' } as Part] : []), ...rest.flatMap(([k, v]): Part[] => [{ text: `${k}=`, tone: 'key' }, { text: `${said(v)} `, tone: 'value' }])]
+    return [...(message ? [{ text: `${message} `, tone: PartTone.Ink } as Part] : []), ...rest.flatMap(([k, v]): Part[] => [{ text: `${k}=`, tone: PartTone.Key }, { text: `${said(v)} `, tone: PartTone.Value }])]
   }
   const out: Part[] = []
   let at = 0
   for (const m of line.text.matchAll(PAIR)) {
-    if (m.index > at) out.push({ text: line.text.slice(at, m.index), tone: 'ink' })
-    out.push({ text: `${m[1]}=`, tone: 'key' }, { text: m[2] ?? '', tone: 'value' })
+    if (m.index > at) out.push({ text: line.text.slice(at, m.index), tone: PartTone.Ink })
+    out.push({ text: `${m[1]}=`, tone: PartTone.Key }, { text: m[2] ?? '', tone: PartTone.Value })
     at = m.index + m[0].length
   }
-  if (at < line.text.length) out.push({ text: line.text.slice(at), tone: 'ink' })
+  if (at < line.text.length) out.push({ text: line.text.slice(at), tone: PartTone.Ink })
   return out
 }
 
 export function marksOf(text: string, query: Query): { text: string; isHit: boolean }[] {
-  const words = query.terms.flatMap(t => (!t.not && t.kind === 'text' && t.text ? [t.text] : []))
+  const words = query.terms.flatMap(t => (!t.not && t.kind === TermKind.Text && t.text ? [t.text] : []))
   if (!words.length) return [{ text, isHit: false }]
   const lower = text.toLowerCase()
   const out: { text: string; isHit: boolean }[] = []
@@ -154,7 +158,7 @@ const MOST_VALUES = 500
 export function fieldTree(lines: readonly LogLine[]): FieldNode[] {
   const seen = new Map<string, Map<string, number>>()
   for (const line of lines.slice(-MOST_READ)) {
-    if (line.kind === 'event' || line.head) continue
+    if (line.kind === RowKind.Event || line.head) continue
     for (const [path, v] of Object.entries(fieldsOf(line))) {
       const values = seen.get(path) ?? new Map<string, number>()
       const key = String(v)

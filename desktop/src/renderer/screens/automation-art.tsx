@@ -1,5 +1,5 @@
 import { ICON, Icon } from '../ui.tsx'
-import type { Answer, Topic } from './automation-model.ts'
+import { type Answer, Picks, type Topic } from './automation-model.ts'
 
 const FACE = {
   me: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c.8-3.8 3.8-5.5 7.5-5.5s6.7 1.7 7.5 5.5',
@@ -33,14 +33,14 @@ export const FieldIcon = ({ id }: { id: string }) => (FIELD[id] ? <Icon d={FIELD
 const hueOf = (name: string): string => HUES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length]
 
 function iconOf(o: Topic, which: string): string {
-  if (o.pick === 'repos') return ICON.folder
+  if (o.pick === Picks.Repos) return ICON.folder
   if (which === o.first?.value) return FACE.me
   if (which === o.last?.value) return FACE.all
   return which.endsWith('[bot]') ? FACE.bot : ''
 }
 
 export function Face({ o, which, name, at, of }: { o: Topic; which: string; name: string; at: number; of: number }) {
-  if (o.pick === 'columns')
+  if (o.pick === Picks.Columns)
     return (
       <svg class="auto-spot" width="28" height="18" viewBox="0 0 28 18" aria-hidden="true">
         {Array.from({ length: of }, (_, i) => (

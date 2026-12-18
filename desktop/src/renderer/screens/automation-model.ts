@@ -1,16 +1,24 @@
-export type App = 'jira' | 'github' | 'gitlab' | 'sessions'
-export type ForgeApp = 'github' | 'gitlab'
-type Gate = 'ask' | 'agent' | 'auto'
-export type Answer = 'off' | 'on' | Gate
+export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab', Sessions: 'sessions' } as const
+export type App = (typeof App)[keyof typeof App]
+export const ForgeApp = { Github: 'github', Gitlab: 'gitlab' } as const
+export type ForgeApp = (typeof ForgeApp)[keyof typeof ForgeApp]
+const Gate = { Ask: 'ask', Agent: 'agent', Auto: 'auto' } as const
+type Gate = (typeof Gate)[keyof typeof Gate]
+export const Answer = { Off: 'off', On: 'on', ...Gate } as const
+export type Answer = (typeof Answer)[keyof typeof Answer]
 export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; env?: string; gate?: Gate; isOn: boolean; board?: string }
 type Choice = { value: string; label: string }
-export type Field = { id: string; name: string; of: 'act' | 'opt' | 'env'; start: string; options: Choice[] }
+const FieldOf = { Act: 'act', Opt: 'opt', Env: 'env' } as const
+type FieldOf = (typeof FieldOf)[keyof typeof FieldOf]
+export type Field = { id: string; name: string; of: FieldOf; start: string; options: Choice[] }
+export const Picks = { Fixed: 'fixed', People: 'people', Repos: 'repos', Columns: 'columns' } as const
+export type Picks = (typeof Picks)[keyof typeof Picks]
 export type Topic = {
   id: string
   event: string
   name: string
   about: string
-  pick: 'fixed' | 'people' | 'repos' | 'columns'
+  pick: Picks
   which: string
   act: string
   off: string | null
@@ -34,7 +42,7 @@ export type Change = { answer: Answer } | { field: Field; value: string }
 type Summary = { answer: Answer; label: string; more: number }
 
 export const newer = (read: View, put: View | null): View => (put && put.savedAt > read.savedAt ? put : read)
-export const isForge = (app: App): app is ForgeApp => app === 'github' || app === 'gitlab'
+export const isForge = (app: App): app is ForgeApp => app === App.Github || app === App.Gitlab
 
 const eventRules = (v: View, app: App, event: string): Rule[] => v.rules.filter(r => r.app === app && r.event === event && (event !== 'column' || r.board === v.board?.id))
 
@@ -43,7 +51,7 @@ function topicRules(v: View, app: App, o: Topic): Rule[] {
   return o.off !== null || o.last?.value === 'rest' ? all : all.filter(r => r.act === o.act && (!o.which || r.which === o.which))
 }
 
-const answerOf = (o: Topic, r: Rule | null): Answer => (!r?.isOn || r.act === o.off ? 'off' : (r.gate ?? 'on'))
+const answerOf = (o: Topic, r: Rule | null): Answer => (!r?.isOn || r.act === o.off ? Answer.Off : (r.gate ?? Answer.On))
 
 function fieldValue(f: Field, r: Rule | null): string {
   const now = r?.[f.of]
@@ -56,8 +64,8 @@ function repoName(repo: string, all: readonly string[]): string {
 }
 
 function rowName(v: View, app: App, o: Topic, which: string): string {
-  if (o.pick === 'people') return which.replace(/^@/, '')
-  if (o.pick === 'repos') return repoName(which, isForge(app) ? v.repos[app] : [])
+  if (o.pick === Picks.People) return which.replace(/^@/, '')
+  if (o.pick === Picks.Repos) return repoName(which, isForge(app) ? v.repos[app] : [])
   return `A column no longer on the board (${which})`
 }
 
@@ -67,10 +75,10 @@ export function rowsOf(v: View, app: App, o: Topic): Row[] {
     const rule = mine.find(r => r.which === which) ?? null
     return { which, name, rule, answer: answerOf(o, rule), values: o.fields.map(f => fieldValue(f, rule)), isAdded }
   }
-  if (o.pick === 'fixed') return [row(o.which, '')]
-  const listed = o.pick === 'columns' ? (v.board?.columns ?? []) : [o.first, o.last].flatMap(x => (x ? [{ id: x.value, name: '' }] : []))
+  if (o.pick === Picks.Fixed) return [row(o.which, '')]
+  const listed = o.pick === Picks.Columns ? (v.board?.columns ?? []) : [o.first, o.last].flatMap(x => (x ? [{ id: x.value, name: '' }] : []))
   const added = mine.filter(r => !listed.some(x => x.id === r.which)).map(r => row(r.which, rowName(v, app, o, r.which), true))
-  if (o.pick === 'columns') return [...listed.map(c => row(c.id, c.name)), ...added]
+  if (o.pick === Picks.Columns) return [...listed.map(c => row(c.id, c.name)), ...added]
   const first = o.first ? [row(o.first.value, o.first.label)] : []
   const last = o.last ? [row(o.last.value, added.length ? o.last.others : o.last.alone)] : []
   return [...first, ...added, ...last]
@@ -82,19 +90,19 @@ function edited(o: Topic, r: Rule, change: Change): Rule {
     return rest
   }
   if ('field' in change) return { ...r, [change.field.of]: change.value }
-  if (change.answer === 'off') {
+  if (change.answer === Answer.Off) {
     if (o.off === null) return { ...r, isOn: false }
     const { gate: _gate, ...rest } = r
     return { ...rest, act: o.off }
   }
   const act = r.act === o.off ? o.act : r.act
-  return { ...r, act, isOn: true, ...(change.answer === 'on' ? {} : { gate: change.answer }) }
+  return { ...r, act, isOn: true, ...(change.answer === Answer.On ? {} : { gate: change.answer }) }
 }
 
 function blank(v: View, app: App, o: Topic, which: string, id: string): Rule {
-  const opt = o.fields.find(f => f.of === 'opt')?.start
-  const gate = o.answers.find(a => a.value !== 'off')?.value as Gate | undefined
-  return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === 'columns' && v.board ? { board: v.board.id } : {}) }
+  const opt = o.fields.find(f => f.of === FieldOf.Opt)?.start
+  const gate = o.answers.find(a => a.value !== Answer.Off)?.value as Gate | undefined
+  return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === Picks.Columns && v.board ? { board: v.board.id } : {}) }
 }
 
 function withRule(v: View, app: App, o: Topic, r: Rule): Rule[] {
@@ -115,20 +123,20 @@ export const withoutRow = (v: View, app: App, o: Topic, row: Row): Rule[] => eve
 
 export const isListed = (rows: readonly Row[], which: string): boolean => rows.some(r => r.which.toLowerCase() === which.toLowerCase())
 
-export const answerLabel = (o: Topic, a: Answer): string => o.answers.find(x => x.value === a)?.label ?? (a === 'off' ? 'Off' : 'On')
+export const answerLabel = (o: Topic, a: Answer): string => o.answers.find(x => x.value === a)?.label ?? (a === Answer.Off ? 'Off' : 'On')
 
 export function summaryOf(o: Topic, rows: readonly Row[]): Summary {
-  const on = rows.filter(r => r.answer !== 'off')
+  const on = rows.filter(r => r.answer !== Answer.Off)
   const last = rows.at(-1)
-  const answer = (o.answers.length && last?.answer !== 'off' ? last?.answer : on[0]?.answer) ?? 'off'
-  const more = answer === 'off' ? 0 : (o.answers.length ? rows.length : on.length) - 1
+  const answer = (o.answers.length && last?.answer !== Answer.Off ? last?.answer : on[0]?.answer) ?? Answer.Off
+  const more = answer === Answer.Off ? 0 : (o.answers.length ? rows.length : on.length) - 1
   return { answer, label: answerLabel(o, answer), more }
 }
 
-export const onCount = (v: View, app: AppView): number => app.groups.flatMap(g => g.topics).filter(o => rowsOf(v, app.id, o).some(r => r.answer !== 'off')).length
+export const onCount = (v: View, app: AppView): number => app.groups.flatMap(g => g.topics).filter(o => rowsOf(v, app.id, o).some(r => r.answer !== Answer.Off)).length
 
 export function matches(v: View, app: ForgeApp, o: Topic, rows: readonly Row[], typed: string, most = 6): { which: string; name: string; note: string }[] {
   const q = typed.trim().replace(/^@/, '').toLowerCase()
-  const all = o.pick === 'people' ? v.people[app].map(p => ({ which: `@${p.name}`, name: p.name, note: p.isBot ? 'Bot' : '' })) : v.repos[app].map(r => ({ which: r, name: repoName(r, v.repos[app]), note: '' }))
+  const all = o.pick === Picks.People ? v.people[app].map(p => ({ which: `@${p.name}`, name: p.name, note: p.isBot ? 'Bot' : '' })) : v.repos[app].map(r => ({ which: r, name: repoName(r, v.repos[app]), note: '' }))
   return all.filter(x => x.name.toLowerCase().includes(q) && !isListed(rows, x.which)).slice(0, most)
 }

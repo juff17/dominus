@@ -41,11 +41,12 @@ export function watchReleases(have: string, notify: (n: Notice) => void): () => 
   return () => clearInterval(timer)
 }
 
-export type SkewStep = 'same' | 'restart' | 'notice'
+export const SkewStep = { Same: 'same', Restart: 'restart', Notice: 'notice' } as const
+export type SkewStep = (typeof SkewStep)[keyof typeof SkewStep]
 
 export function skewStep(app: string, daemon: string, restarted: boolean): SkewStep {
-  if (!app || !daemon || app === daemon) return 'same'
-  return restarted ? 'notice' : 'restart'
+  if (!app || !daemon || app === daemon) return SkewStep.Same
+  return restarted ? SkewStep.Notice : SkewStep.Restart
 }
 
 export function pluginVersion(text: string, id = 'dominus@dominus'): string {

@@ -5,13 +5,14 @@ import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { chosenFolderSetting, defaultFolder, load as settings } from '../settings/settings.ts'
-import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
+import { CATEGORIES, FilingState, type Item, ItemBy, STORE, TYPES, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, replaceFiling, repoOf, taskType } from '../services/todos/store.ts'
 import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { MODEL_IDS } from '../settings/models.ts'
+import { RouteScope } from './auth.ts'
 
 const log = logger('todo')
 
@@ -22,7 +23,7 @@ export function todoView(i: Item, now = Date.now(), agentId: string | null = nul
     category: i.cat,
     type: i.type ?? null,
     note: i.note,
-    by: i.by ?? 'you',
+    by: i.by ?? ItemBy.You,
     createdAt: i.created,
     doneAt: i.done,
     root: i.root,
@@ -104,7 +105,7 @@ function todosVersion(ctx: Context): () => unknown {
     if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) {
       const items = load()
       const timeout = filingTimeoutMs(settings())
-      seen = { file, bucket, filing: items.some(i => filingState(i, Date.now(), timeout) === 'filing'), handed: items.filter(i => i.handoff).map(i => ({ handoff: i.handoff })) }
+      seen = { file, bucket, filing: items.some(i => filingState(i, Date.now(), timeout) === FilingState.Filing), handed: items.filter(i => i.handoff).map(i => ({ handoff: i.handoff })) }
     }
     return [file, seen.filing ? bucket : 0, seen.handed.map(handedIds(ctx))]
   }
@@ -116,16 +117,16 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
   ctx.resource('/v1/repos', () => fileVersion(STORE))
   const handing = new Set<string>()
   return [
-    route('GET', '/v1/todos', 'read', req => {
+    route('GET', '/v1/todos', RouteScope.Read, req => {
       const showDone = req.query.get('done') !== 'false'
       const items = load().filter(i => showDone || !i.done)
       const agentOf = handedIds(ctx)
       return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
 
-    route('GET', '/v1/repos', 'read', () => ok({ repos: knownRepos(load()) })),
+    route('GET', '/v1/repos', RouteScope.Read, () => ok({ repos: knownRepos(load()) })),
 
-    route('POST', '/v1/todos', 'act', async req => {
+    route('POST', '/v1/todos', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
       if (!fields.title) throw invalid('title', 'title is required')
@@ -134,7 +135,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const old = replaces ? load().find(x => x.id === replaces) : undefined
       if (old) todoSvc.stopFiler(old)
       const from = req.caller ? { session: req.caller.id, ...(req.caller.pane ? { pane: req.caller.pane.pane, paneServer: ctx.state()?.tabServer ?? '' } : {}) } : {}
-      const mine = { ...fields, ...from, title: fields.title, by: 'you' as const, ...(images || replaces ? { images: images ?? [] } : {}) }
+      const mine = { ...fields, ...from, title: fields.title, by: ItemBy.You, ...(images || replaces ? { images: images ?? [] } : {}) }
       let item = replaces ? replaceFiling(replaces, mine) : undefined
       if (!item) {
         const folder = folderOf(str(o, 'folder', { empty: true }))
@@ -145,7 +146,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok(todoView(item), 201)
     }),
 
-    route('PATCH', '/v1/todos/{todoId}', 'act', async req => {
+    route('PATCH', '/v1/todos/{todoId}', RouteScope.Act, async req => {
       need(req.params.todoId)
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
@@ -162,7 +163,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok(todoView(item, Date.now(), handedIds(ctx)(item)))
     }),
 
-    route('DELETE', '/v1/todos/{todoId}', 'act', req => {
+    route('DELETE', '/v1/todos/{todoId}', RouteScope.Act, req => {
       const id = req.params.todoId
       need(id)
       const ifFiling = req.query.get('ifFiling') === 'true'
@@ -172,7 +173,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return none()
     }),
 
-    route('POST', '/v1/todos/file', 'spawn', async req => {
+    route('POST', '/v1/todos/file', RouteScope.Spawn, async req => {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
       const folder = folderOf(str(o, 'folder', { empty: true }))
@@ -180,11 +181,11 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok(body(todoSvc.file(folder, text, images)))
     }),
 
-    route('POST', '/v1/todos/{todoId}/retry', 'spawn', async req => {
+    route('POST', '/v1/todos/{todoId}/retry', RouteScope.Spawn, async req => {
       return ok(body(todoSvc.retry(need(req.params.todoId))))
     }),
 
-    route('POST', '/v1/todos/handoff', 'spawn', async req => {
+    route('POST', '/v1/todos/handoff', RouteScope.Spawn, async req => {
       const o = objectBody(await req.body())
       const ids = [...new Set(strings(o, 'todoIds') ?? [])]
       if (!ids.length) throw invalid('todoIds', 'todoIds must name at least one todo')

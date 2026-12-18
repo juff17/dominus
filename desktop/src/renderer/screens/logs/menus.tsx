@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { Status, UnitGroup } from '../../../../../backend/services/logs/types.ts'
+import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { ICON, Icon, Search } from '../../ui.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { TONE } from './path.tsx'
-import { Pop } from './pop.tsx'
-import type { PaneTime } from './stream.ts'
+import { Align, Pop } from './pop.tsx'
+import { type PaneTime, TimeMode } from './stream.ts'
 
 const EVERY_MS = 10_000
 type Details = { details: { status: Status; groups: UnitGroup[] } | null; reach: number | null }
@@ -19,7 +19,7 @@ export function Pods({ path, status, isOpen, onOpen, onPick }: { path: readonly 
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class="log-btn pods" aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle} style={{ color: status.tone === 'warn' || status.tone === 'bad' ? TONE[status.tone] : undefined }}>
+        <button type="button" class="log-btn pods" aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle} style={{ color: status.tone === Tone.Warn || status.tone === Tone.Bad ? TONE[status.tone] : undefined }}>
           <span class="ellipsis">{status.say}</span>
           {status.following && (
             <span class="sub small wide-only">
@@ -68,7 +68,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
     <div class="log-pods">
       <div class="log-pods-head">
         <b>{r ? `Rolling out ${r.version || 'a new version'}` : serviceName(path)}</b>
-        <span class="sub">{r ? `${r.updated.toLocaleString('en-US')} of ${r.want.toLocaleString('en-US')} replaced, ${r.ready.toLocaleString('en-US')} ready${r.state === 'stalled' ? ', stalled' : ''}` : status.say}</span>
+        <span class="sub">{r ? `${r.updated.toLocaleString('en-US')} of ${r.want.toLocaleString('en-US')} replaced, ${r.ready.toLocaleString('en-US')} ready${r.state === RolloutState.Stalled ? ', stalled' : ''}` : status.say}</span>
         {status.following && (
           <span class="sub small">
             Dominus follows {status.following.n} of its {status.following.of.toLocaleString('en-US')} containers, the ones with problems first. Pick a pod to follow it.
@@ -138,7 +138,7 @@ export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen 
       <Pop
         label="Levels and fields"
         width={420}
-        align="right"
+        align={Align.Right}
         isOpen={isOpen}
         onOpen={onOpen}
         button={({ toggle }) => (
@@ -213,15 +213,15 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
 const MIN = 60_000
 const local = (ms: number): string => new Date(ms - new Date(ms).getTimezoneOffset() * MIN).toISOString().slice(0, 16)
 
-const sayTime = (t: PaneTime): string => (t.mode === 'live' ? 'Live' : t.mode === 'previous' ? 'Before the restart' : `${moment(t.from)} to ${t.to ? moment(t.to) : 'now'}`)
+const sayTime = (t: PaneTime): string => (t.mode === TimeMode.Live ? 'Live' : t.mode === TimeMode.Previous ? 'Before the restart' : `${moment(t.from)} to ${t.to ? moment(t.to) : 'now'}`)
 
 export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { time: PaneTime; onTime: (t: PaneTime) => void; path: readonly string[]; status: Status | null; isOpen: boolean; onOpen: (o: boolean) => void; onPick: (path: string[]) => void }) {
-  const isLive = time.mode === 'live'
+  const isLive = time.mode === TimeMode.Live
   return (
     <Pop
       label="Time"
       width={310}
-      align="right"
+      align={Align.Right}
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
@@ -258,7 +258,7 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
   const crashed = !isLocal(path) ? (status?.notReady.find(p => /restart/.test(p.say)) ?? status?.restarted ?? null) : null
   const started = status?.rollout?.startedAt
   const rows: { name: string; sub: string; isOn?: boolean; run: () => void }[] = [
-    { name: 'Live', sub: 'follows new lines', isOn: time.mode === 'live', run: () => pick({ mode: 'live' }) },
+    { name: 'Live', sub: 'follows new lines', isOn: time.mode === TimeMode.Live, run: () => pick({ mode: 'live' }) },
     { name: 'Last 15 minutes', sub: '', run: () => pick(since(now - 15 * MIN)) },
     { name: 'Last hour', sub: '', run: () => pick(since(now - 60 * MIN)) },
     ...(started ? [{ name: 'Since this rollout', sub: moment(started), run: () => pick(since(started)) }] : []),

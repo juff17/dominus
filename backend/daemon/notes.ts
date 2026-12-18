@@ -3,12 +3,13 @@ import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST, dropNote, isWebUrl, re
 import { ownsNote } from './caller.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, invalid, none, notFound, objectBody, ok, route, str } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 const FIELDS = new Set(['title', 'message', 'detail', 'url'])
 
 export function noteRoutes(ctx: Context): Route[] {
   return [
-    route('POST', '/v1/notes', 'propose', async req => {
+    route('POST', '/v1/notes', RouteScope.Propose, async req => {
       const o = objectBody(await req.body())
       for (const k of Object.keys(o)) if (!FIELDS.has(k)) throw invalid(k, `${k} is not a field of a note`)
       const field = (key: string, most: number, required: boolean) => {
@@ -35,7 +36,7 @@ export function noteRoutes(ctx: Context): Route[] {
       return { ...ok({ id: note.file, title: note.title, message: note.message, ...(note.detail ? { detail: note.detail } : {}), ...(note.url ? { url: note.url } : {}), at: note.at }, 201), headers: { location: `/v1/notes/${encodeURIComponent(note.file)}` } }
     }),
 
-    route('DELETE', '/v1/notes/{noteId}', 'act', req => {
+    route('DELETE', '/v1/notes/{noteId}', RouteScope.Act, req => {
       const id = req.params.noteId
       const note = readNotes().find(n => n.file === id)
       if (!note || (req.caller && !ownsNote(req.caller, note, ctx.agents()))) throw notFound(t('desktop.api.noteGone'))

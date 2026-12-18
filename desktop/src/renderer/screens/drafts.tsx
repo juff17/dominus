@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
-import { act, ago, go, useApi, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, Scrim, Seg, Thumbs, autoFocus, usePasted } from '../ui.tsx'
-import { type Draft, type DraftList, STATE, titleOf } from './draft-model.ts'
+import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
+import { Empty, ICON, Icon, ImageFor, Scrim, Seg, Thumbs, autoFocus, usePasted } from '../ui.tsx'
+import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-model.ts'
 import { DraftCard } from './draft-card.tsx'
 import { neighboursOf } from './draft-paging.ts'
 
@@ -12,8 +12,10 @@ export function useUnseenDrafts(): number {
 }
 
 const LAYOUT_KEY = 'dominus.drafts.layout'
-function useLayout(): ['cards' | 'list', (v: 'cards' | 'list') => void] {
-  const [v, setV] = useState<'cards' | 'list'>(() => (localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'cards'))
+const DraftsLayout = { Cards: 'cards', List: 'list' } as const
+type DraftsLayout = (typeof DraftsLayout)[keyof typeof DraftsLayout]
+function useLayout(): [DraftsLayout, (v: DraftsLayout) => void] {
+  const [v, setV] = useState<DraftsLayout>(() => (localStorage.getItem(LAYOUT_KEY) === 'list' ? DraftsLayout.List : DraftsLayout.Cards))
   return [
     v,
     next => {
@@ -31,20 +33,20 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
   const { data, error } = useDrafts()
   const [layout, setLayout] = useLayout()
   if (!data) return <Empty>{error ?? 'Reading the drafts…'}</Empty>
-  const open = data.drafts.filter(d => d.state !== 'filed')
-  const filed = data.drafts.filter(d => d.state === 'filed')
+  const open = data.drafts.filter(d => d.state !== DraftState.Filed)
+  const filed = data.drafts.filter(d => d.state === DraftState.Filed)
   const shown = history ? filed : open
-  const pick = (d: Draft) => go({ screen: 'tickets', tab: history ? 'history' : 'drafts', id: d.id })
+  const pick = (d: Draft) => go({ screen: Screen.Tickets, tab: history ? 'history' : 'drafts', id: d.id })
   const card = data.drafts.find(d => d.id === chosen)
   return (
     <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-        <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${open.length}`, history: `History ${filed.length}` }} onChange={v => go({ screen: 'tickets', tab: v })} />
+        <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${open.length}`, history: `History ${filed.length}` }} onChange={v => go({ screen: Screen.Tickets, tab: v })} />
         <span class="sub" style={{ fontSize: 12 }}>
           {history ? 'Filed from here, newest first. Read-only: the ticket lives in Jira now.' : 'Only you see these. Each one waits here until you submit it to Jira.'}
         </span>
         <span class="grow" />
-        {!history && <Seg label="Layout" value={layout} options={['cards', 'list'] as const} names={{ cards: 'Cards', list: 'List' }} onChange={setLayout} />}
+        {!history && <Seg label="Layout" value={layout} options={[DraftsLayout.Cards, DraftsLayout.List] as const} names={{ cards: 'Cards', list: 'List' }} onChange={setLayout} />}
       </div>
       {!shown.length ? (
         <Empty>{history ? 'Nothing filed from here yet.' : 'No drafts. Create ticket writes one for you to review.'}</Empty>
@@ -67,7 +69,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
             </button>
           ))}
         </section>
-      ) : layout === 'list' ? (
+      ) : layout === DraftsLayout.List ? (
         <section aria-label="Drafts" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div aria-hidden="true" class="sub" style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, padding: '0 14px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em' }}>
             {['STATE', 'TITLE', 'REPO', 'ATTACHED', 'VERSION', 'UPDATED'].map(h => (
@@ -137,7 +139,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
           ))}
         </div>
       )}
-      {card && <DraftCard key={card.id} d={card} {...neighboursOf(shown, card.id)} pick={pick} close={() => go({ screen: 'tickets', tab: history ? 'history' : 'drafts' })} />}
+      {card && <DraftCard key={card.id} d={card} {...neighboursOf(shown, card.id)} pick={pick} close={() => go({ screen: Screen.Tickets, tab: history ? 'history' : 'drafts' })} />}
     </div>
   )
 }
@@ -145,7 +147,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
 const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 70px 100px'
 
 const cardTone = (d: Draft): Record<string, string> =>
-  d.state === 'refused' ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--patina)', background: '#1f2625' } : {}
+  d.state === DraftState.Refused ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--patina)', background: '#1f2625' } : {}
 
 type Choice = { value: string; label: string }
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }
@@ -158,7 +160,7 @@ export function CreateTicket({ close }: { close: () => void }) {
   const [skill, setSkill] = useState('')
   const [repo, setRepo] = useState('')
   const repos = useApi<{ repos: Repo[] }>('/v1/repos').data?.repos ?? []
-  const { images, paste, remove } = usePasted('ticket')
+  const { images, paste, remove } = usePasted(ImageFor.Ticket)
   const [busy, once] = useOnce()
   const chosen = skill || String(row?.value ?? '')
   const submit = () =>
@@ -166,7 +168,7 @@ export function CreateTicket({ close }: { close: () => void }) {
       if (!ask.trim()) return
       const r = await act('POST', '/v1/tickets/drafts', { ask, skill: chosen, repo, images: images.map(i => i.path) })
       if (!r.isOk) return
-      go({ screen: 'tickets', tab: 'drafts' })
+      go({ screen: Screen.Tickets, tab: 'drafts' })
       close()
     })
   return (

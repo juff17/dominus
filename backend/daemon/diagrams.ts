@@ -13,6 +13,7 @@ import { type Diagram, type DiagramSource, type PaneState, askClose, closing, id
 import { load as settings } from '../settings/settings.ts'
 import type { Context } from './context.ts'
 import { type Route, none, notFound, ok, route } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 export const CLOSED_FOR_MS = 10 * 60_000
 
@@ -182,7 +183,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
   }
 
   return [
-    route('GET', '/v1/diagrams', 'read', () => {
+    route('GET', '/v1/diagrams', RouteScope.Read, () => {
       const open = [...new Set(onBoard())].map(id => ({ id, title: ctx.agent(id)?.title ?? '', isOpen: true, isInHistory: false, diagrams: shownIn(id) }))
       const board = new Set(onBoard())
       const closed = (removesOnClose() ? [] : store.sessions())
@@ -195,20 +196,20 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
       return ok({ sessions: [...open, ...closed].filter(s => s.diagrams.length).map(s => ({ ...s, diagrams: s.diagrams.map(listed) })) })
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams', 'read', req => {
+    route('GET', '/v1/agents/{agentId}/diagrams', RouteScope.Read, req => {
       const id = req.params.agentId
       const shown = shownIn(id)
       if (!shown.length && !ctx.agent(id)) throw notFound(t('desktop.api.agentGone'))
       return ok({ diagrams: shown.map(listed) })
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/source', 'read', req => {
+    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/source', RouteScope.Read, req => {
       const { source } = need(req.params)
       if (!source) throw notFound(t('desktop.api.diagramGone'))
       return ok(source)
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', 'read', req => {
+    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', RouteScope.Read, req => {
       const x = need(req.params)
       if (!x.path) {
         ctx.log.warn('diagram image refused', { id: x.id })
@@ -224,7 +225,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
       return { status: 200, bytes, type: extname(x.path) === '.svg' ? 'image/svg+xml' : 'image/png' }
     }),
 
-    route('DELETE', '/v1/agents/{agentId}/diagrams/{diagramId}', 'act', req => {
+    route('DELETE', '/v1/agents/{agentId}/diagrams/{diagramId}', RouteScope.Act, req => {
       const { id } = need(req.params)
       const session = req.params.agentId
       store.remove(session, [id])

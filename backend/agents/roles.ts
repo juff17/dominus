@@ -5,8 +5,9 @@ import { logger, onceLogger } from '../core/log.ts'
 
 const log = logger('watch')
 
-const AGENT_ROLES = ['worker', 'reviewer', 'tester', 'writer', 'todo', 'new', 'monitor', 'logs'] as const
-export type AgentRole = (typeof AGENT_ROLES)[number]
+export const AgentRole = { Worker: 'worker', Reviewer: 'reviewer', Tester: 'tester', Writer: 'writer', Todo: 'todo', New: 'new', Monitor: 'monitor', Logs: 'logs' } as const
+export type AgentRole = (typeof AgentRole)[keyof typeof AgentRole]
+const AGENT_ROLES: readonly AgentRole[] = Object.values(AgentRole)
 
 export const ROLE_ENV = 'DOMINUS_ROLE'
 const LOGS_GATE = 'dominus-logs-gate'
@@ -20,11 +21,11 @@ const ROLE_FACT = /^Role: (worker|reviewer|tester)$/m
 const startsWith = (skills: string): RegExp => new RegExp(`^/${HUB_PLUGIN}:(?:${skills})(?=\\s|$)`)
 
 const BY_SKILL: [RegExp, AgentRole][] = [
-  [startsWith('ticket-work'), 'worker'],
-  [startsWith('review'), 'reviewer'],
-  [startsWith('test'), 'tester'],
-  [startsWith('ticket-write'), 'writer'],
-  [startsWith('pr-babysit|pipeline-watch|log-watcher'), 'monitor'],
+  [startsWith('ticket-work'), AgentRole.Worker],
+  [startsWith('review'), AgentRole.Reviewer],
+  [startsWith('test'), AgentRole.Tester],
+  [startsWith('ticket-write'), AgentRole.Writer],
+  [startsWith('pr-babysit|pipeline-watch|log-watcher'), AgentRole.Monitor],
 ]
 
 export function roleOfStart(said: string | undefined): AgentRole | null {

@@ -1,8 +1,8 @@
 import type { Agent } from '../../agents/classify.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
-import { find } from '../../settings/automations.ts'
+import { App, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import type { Closable } from '../agents.ts'
+import { Closable } from '../agents.ts'
 import type { Result } from '../result.ts'
 import { type Link, isLinked } from './board.ts'
 import { STARTING_MS } from './draft-service.ts'
@@ -21,7 +21,7 @@ export type FiledWorld = {
 export async function closeFiledWriters(w: FiledWorld): Promise<void> {
   const due = w.store.all().filter(d => d.closing.length)
   if (!due.length) return
-  if (!find(w.settings().automations, 'jira', 'filed', 'draft')) {
+  if (!find(w.settings().automations, App.Jira, 'filed', 'draft')) {
     for (const d of due) w.store.put({ ...d, closing: [] })
     return
   }
@@ -40,9 +40,9 @@ async function isSettled(d: Draft, link: Link, agents: readonly Agent[], w: File
   if (!a) return w.now() - link.at >= STARTING_MS
   if (a.stopped) return true
   const can = w.closable(a)
-  if (can === 'busy') return false
+  if (can === Closable.Busy) return false
   const fields = { id: a.id, draft: d.id, key: d.filed?.key }
-  if (can === 'never') {
+  if (can === Closable.Never) {
     w.log.info('ticket writer not closed', { ...fields, why: 'nothing to close' })
     return true
   }

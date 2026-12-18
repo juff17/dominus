@@ -5,10 +5,10 @@ import { runGroup, runningNow } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
-import { type Rule, placeOf } from '../../settings/automations.ts'
+import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
-import { type Policy, decide } from './policy.ts'
+import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -18,7 +18,8 @@ export const RUNNING = 'Already running'
 export const DEADLINE_S = 170
 export const SEND_S = 90
 
-export type By = 'user' | 'auto' | 'agent'
+export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
+export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
 export type Approval = { body?: string; drop?: readonly string[]; by?: By }
 export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
@@ -179,15 +180,15 @@ export function engine(w: World): Engine {
   const isRunning = (p: Stored): boolean => busy.has(p.id) || runningNow(p.running)
 
   function finish(p: Stored, status: string, ok: boolean, message: string, by: By, extra: Record<string, unknown> = {}): Settled {
-    const auto = by === 'auto'
+    const auto = by === By.Auto
     const fields = { id: p.id, kind: p.kind, status, ok, auto, by }
     if (ok) log.info('proposal settled', fields)
     else log.error('proposal failed', { ...fields, err: message })
     p.status = status
     delete p.running
     p.result = { ok, message, at: w.now(), auto, ...extra }
-    if (by === 'agent') p.approved_by = 'agent'
-    p.reported = by === 'agent'
+    if (by === By.Agent) p.approved_by = 'agent'
+    p.reported = by === By.Agent
     if (w.store.load(p.id)) w.store.save(p)
     if (status === 'done' || status === 'rejected') dropCopies(p)
     if (status === 'done' || status === 'failed') {
@@ -208,7 +209,7 @@ export function engine(w: World): Engine {
   }
 
   async function approve(id: string, a: Approval = {}): Promise<Settled> {
-    const by = a.by ?? 'user'
+    const by = a.by ?? By.User
     if (busy.has(id)) {
       log.warn('approval already running', { id })
       return { ok: false, message: RUNNING, id }
@@ -254,7 +255,7 @@ export function engine(w: World): Engine {
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
     if (!kind || p.kind === 'deploy') return false
-    if (decide(p, w.rules()).policy !== 'agent') return false
+    if (decide(p, w.rules()).policy !== Policy.Agent) return false
     return !kind.mustAsk?.(p, proposeCx())
   }
 
@@ -276,10 +277,10 @@ export function engine(w: World): Engine {
       tmux: who.tmux,
     }
     const said = decide(p, w.rules())
-    const policy: Policy = said.policy !== 'off' && kind.mustAsk?.(p, cx) ? 'ask' : said.policy
+    const policy: Policy = said.policy !== Policy.Off && kind.mustAsk?.(p, cx) ? Policy.Ask : said.policy
     let replaced: string | null
     try {
-      if (policy === 'off') throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
+      if (policy === Policy.Off) throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
       replaced = replaceOlder(p)
     } catch (err) {
       dropCopies(p)
@@ -287,7 +288,7 @@ export function engine(w: World): Engine {
     }
     w.store.save(p)
     log.info('proposed', { id: p.id, kind: p.kind, mode: policy, pr: p.pr.key, replaced })
-    const started = policy === 'auto' ? approve(p.id, { by: 'auto' }) : null
+    const started = policy === Policy.Auto ? approve(p.id, { by: By.Auto }) : null
     return { p, policy, replaced, started }
   }
 
@@ -309,7 +310,7 @@ export function engine(w: World): Engine {
     const p = w.store.load(id)
     if (!p) return { ok: false, message: 'That approval is gone', id }
     if (p.status !== 'pending') return { ok: false, message: `Already ${p.status}`, id }
-    return finish(p, 'rejected', true, 'Rejected', 'user')
+    return finish(p, 'rejected', true, 'Rejected', By.User)
   }
 
   async function dismiss(id: string): Promise<Settled> {

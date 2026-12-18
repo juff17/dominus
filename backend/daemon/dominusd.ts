@@ -10,7 +10,7 @@ import { moveOld } from '../agents/marks.ts'
 import { buildVersion, onNewBuild } from '../core/build.ts'
 import { file } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
-import { errCode, logger } from '../core/log.ts'
+import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
@@ -19,7 +19,7 @@ import { agentRoutes, servicesOf } from './agents.ts'
 import { changeRoutes } from './changes.ts'
 import { flagRoutes } from './flags.ts'
 import { type Context, createContext } from './context.ts'
-import { BOUND_ROUTES, MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
+import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, isScope, tokens } from './auth.ts'
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
@@ -62,7 +62,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const approved = openApprovalHistory(ctx)
   const logs = openLogs(ctx, agents)
   return [
-    route('POST', '/v1/tokens', 'admin', async req => {
+    route('POST', '/v1/tokens', RouteScope.Admin, async req => {
       const o = objectBody(await req.body())
       const name = str(o, 'name', { required: true }) ?? ''
       if (name.length > 80) throw invalid('name', 'a name of 80 characters at most')
@@ -76,15 +76,15 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
       ctx.log.info('token minted', { id: name, scopes: asked })
       return ok({ token, scopes: asked }, 201)
     }),
-    route('GET', '/v1/tokens', 'admin', () => ok({ tokens: tok.list() })),
-    route('DELETE', '/v1/tokens/{tokenName}', 'admin', req => {
+    route('GET', '/v1/tokens', RouteScope.Admin, () => ok({ tokens: tok.list() })),
+    route('DELETE', '/v1/tokens/{tokenName}', RouteScope.Admin, req => {
       if (!tok.revoke(req.params.tokenName)) throw new Problem(404, 'not-found', 'No token has that name')
       ctx.log.info('token revoked', { id: req.params.tokenName })
       return none()
     }),
-    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
-    route('GET', '/v1/snapshot', 'read', req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
-    route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
+    route('GET', '/v1/health', RouteScope.Public, () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
+    route('GET', '/v1/snapshot', RouteScope.Read, req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
+    route('GET', '/v1/agents', RouteScope.Read, () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
     ...changeRoutes(ctx),
     ...flagRoutes(ctx),
@@ -170,12 +170,12 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
     let status = 500
     try {
       const { route: r, params } = matchRoute(table, method, url.pathname)
-      if (r.scope !== 'public' && !scopes) {
+      if (r.scope !== RouteScope.Public && !scopes) {
         const reply = unauthorized()
         status = reply.status
         return send(res, reply)
       }
-      if (r.scope !== 'public' && !scopes?.has(r.scope)) throw forbidden(r.scope)
+      if (r.scope !== RouteScope.Public && !scopes?.has(r.scope)) throw forbidden(r.scope)
       if (grant?.isCallerBound && !BOUND_ROUTES.has(`${r.method} ${r.path}`)) throw notBound()
       const caller = grant?.isCallerBound ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
       const request = requestOf(req, params, url, scopes ?? new Set(), caller)
@@ -196,7 +196,7 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
       else res.end()
     } finally {
       settled()
-      if (log.enabled('debug')) log.debug('request served', { method, path: url.pathname, status, ms: Math.round(performance.now() - started) })
+      if (log.enabled(Level.Debug)) log.debug('request served', { method, path: url.pathname, status, ms: Math.round(performance.now() - started) })
     }
   }
 }

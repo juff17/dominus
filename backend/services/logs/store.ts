@@ -2,8 +2,8 @@ import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir } from '../../core/contract.ts'
 import { isRecord, num, readJson, rec, records, str } from '../../core/json.ts'
-import { type Logger, errorMessage } from '../../core/log.ts'
-import { LEVELS, type LogLine } from '../../core/logline.ts'
+import { Level, type Logger, errorMessage } from '../../core/log.ts'
+import { LEVELS, type LogLine, LogLineKind } from '../../core/logline.ts'
 import { writeStateFile } from '../../core/state-file.ts'
 
 export const DAY = 24 * 3600_000
@@ -70,9 +70,9 @@ function lineOf(v: unknown): LogLine | null {
     pod: str(v.pod),
     short: str(v.short),
     container: str(v.container),
-    level: LEVELS.find(l => l === v.level) ?? 'info',
+    level: LEVELS.find(l => l === v.level) ?? Level.Info,
     text: v.text,
-    kind: v.kind === 'event' ? 'event' : 'line',
+    kind: v.kind === 'event' ? LogLineKind.Event : LogLineKind.Line,
     head: typeof v.head === 'string' ? v.head : null,
   }
 }

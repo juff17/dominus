@@ -79,14 +79,18 @@ export function envSet(source: EnvSource = {}): Record<JiraKey, boolean> {
 
 export type JiraValues = Partial<Record<JiraKey, string | null>>
 
+const EnvStore = { Keyring: 'keyring', File: 'file', Env: 'env', None: 'none' } as const
+type EnvStore = (typeof EnvStore)[keyof typeof EnvStore]
+export const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
+export type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
 export type JiraLoginView = {
   file: string
   site: string
   email: string
-  kind: 'scoped' | 'classic'
+  kind: TokenKind
   isTokenSet: boolean
   fromEnv: JiraKey[]
-  store: 'keyring' | 'file' | 'env' | 'none'
+  store: EnvStore
   hasKeyring: boolean
 }
 
@@ -99,8 +103,8 @@ export function jiraLogin(source: EnvSource = {}): JiraLoginView {
     file: source.file ?? envFile(),
     site: env.JIRA_SITE ?? '',
     email: env.JIRA_EMAIL ?? '',
-    kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
-    isTokenSet: store !== 'none',
+    kind: env.JIRA_TOKEN_KIND === 'classic' ? TokenKind.Classic : TokenKind.Scoped,
+    isTokenSet: store !== EnvStore.None,
     fromEnv: JIRA_KEYS.filter(k => !!environ[k]),
     store,
     hasKeyring: !!keyring,
@@ -130,12 +134,14 @@ export function setEnvLines(text: string, changes: Partial<Record<string, string
 
 export const exampleFile = (): string => join(CONF, '..', '.env.example')
 
-export function moveToKeyring(file = envFile(), keyring: Keyring | null = keyringNow()): 'moved' | 'none' | 'no-keyring' | 'refused' {
+export const KeyringMove = { Moved: 'moved', None: 'none', NoKeyring: 'no-keyring', Refused: 'refused' } as const
+export type KeyringMove = (typeof KeyringMove)[keyof typeof KeyringMove]
+export function moveToKeyring(file = envFile(), keyring: Keyring | null = keyringNow()): KeyringMove {
   const token = parseEnv(readTextFile(file, log, 'env file unreadable') ?? '').JIRA_API_TOKEN
-  if (!token) return 'none'
-  if (!keyring) return 'no-keyring'
+  if (!token) return KeyringMove.None
+  if (!keyring) return KeyringMove.NoKeyring
   writeEnv({ JIRA_API_TOKEN: token }, file, exampleFile(), keyring)
-  return inKeyring(parseEnv(readTextFile(file, log, 'env file unreadable') ?? '')) ? 'moved' : 'refused'
+  return inKeyring(parseEnv(readTextFile(file, log, 'env file unreadable') ?? '')) ? KeyringMove.Moved : KeyringMove.Refused
 }
 
 export function writeEnv(changes: JiraValues, file = envFile(), example = exampleFile(), keyring: Keyring | null = keyringNow()): void {

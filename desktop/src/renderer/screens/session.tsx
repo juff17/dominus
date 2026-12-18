@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
-import { AgentName, AgentWhere, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { AgentName, AgentWhere, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
 import { Term, type Typer } from './terminal.tsx'
@@ -15,10 +15,10 @@ import { OpenList, OpenRow } from './openlist.tsx'
 import { type TicketOf, useTicketsOf } from './worklinks.ts'
 
 const GROUPS: [State, string][] = [
-  ['needs', 'NEEDS YOU'],
-  ['working', 'WORKING'],
-  ['done', 'DONE'],
-  ['idle', 'IDLE'],
+  [Lane.Needs, 'NEEDS YOU'],
+  [Lane.Working, 'WORKING'],
+  [Lane.Done, 'DONE'],
+  [Lane.Idle, 'IDLE'],
 ]
 
 const ORDER = GROUPS.map(([state]) => state)
@@ -31,9 +31,9 @@ export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
   stopping.add(a.id)
   try {
     const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
-    const live = a.monitors.filter(m => m.state !== 'ended').length
+    const live = a.monitors.filter(m => m.state !== MonitorState.Ended).length
     const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
-    const working = a.state === 'working'
+    const working = a.state === Lane.Working
     const mid = working ? ' mid-task' : ''
     if (how !== 'job' || askFirst || working) {
       const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
@@ -63,7 +63,7 @@ export function Session() {
     const before = listed.current
     if (!(await stopAgent(x, askFirst))) return
     const { route: at } = currentNav()
-    if (at.screen !== 'session' || at.agentId !== x.id) return
+    if (at.screen !== Screen.Session || at.agentId !== x.id) return
     const now = listed.current.agents
     const next = nextAfter(before.matching, x.id, now) ?? nextAfter(before.agents, x.id, now)
     if (next) void openAgent(next)
@@ -144,7 +144,7 @@ const CHANGES_EVERY_MS = 8000
 
 function noteBlockOf(a: Agent): string {
   if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
-  if (a.need === 'permission' || a.need === 'question' || a.need === 'input') return `${nameOf(a)} is waiting on you: answer it in Terminal first`
+  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} is waiting on you: answer it in Terminal first`
   return ''
 }
 
@@ -380,7 +380,7 @@ function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tic
                 <span class="ellipsis grow" style={{ fontSize: 12 }}>
                   {m.description}
                 </span>
-                {m.state !== 'ended' && (
+                {m.state !== MonitorState.Ended && (
                   <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(m, nameOf(a))}>
                     Stop
                   </button>
@@ -397,7 +397,7 @@ function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tic
                     in {w.agentTitle}
                   </span>
                 </button>
-                {w.state !== 'ended' && (
+                {w.state !== MonitorState.Ended && (
                   <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(w, w.agentTitle)}>
                     Stop
                   </button>

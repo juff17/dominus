@@ -1,11 +1,13 @@
-import { CallFailed, type ForgeId, failure } from '../core/forge.ts'
+import { CallFailed, ForgeId, failure } from '../core/forge.ts'
 import { rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
-import { type ForgeApp, type Person, type Rule, USER, appOf, personOf } from '../settings/automations.ts'
+import { ForgeApp, type Person, type Rule, USER, appOf, personOf } from '../settings/automations.ts'
 import type { HostResult } from './monitors/forge.ts'
 
 export type Host = { forge: ForgeId; host: string }
-export type Looked = { status: 'found'; person: Person } | { status: 'missing'; bot: string } | { status: 'unchecked' | 'off' | 'invalid' }
+const LookedStatus = { Unchecked: 'unchecked', Off: 'off', Invalid: 'invalid' } as const
+type LookedStatus = (typeof LookedStatus)[keyof typeof LookedStatus]
+export type Looked = { status: 'found'; person: Person } | { status: 'missing'; bot: string } | { status: LookedStatus }
 
 export type PeopleWorld = {
   hosts: () => readonly Host[]
@@ -42,13 +44,13 @@ export function unknownNames(app: ForgeApp, rules: readonly Rule[], known: reado
 const isMissing = (err: unknown): boolean => /HTTP 404|"status":\s*"404"|Not Found/i.test(err instanceof CallFailed ? `${err.message} ${err.out}` : String(err))
 
 async function ask(w: PeopleWorld, h: Host, name: string): Promise<Person | null> {
-  if (h.forge === 'gl') {
-    const hit = records(await w.call('gl', h.host, `users?username=${encodeURIComponent(name)}`)).find(u => str(u.username).toLowerCase() === name.toLowerCase())
-    return hit ? { app: 'gitlab', name: str(hit.username), isBot: hit.bot === true } : null
+  if (h.forge === ForgeId.Gl) {
+    const hit = records(await w.call(ForgeId.Gl, h.host, `users?username=${encodeURIComponent(name)}`)).find(u => str(u.username).toLowerCase() === name.toLowerCase())
+    return hit ? { app: ForgeApp.Gitlab, name: str(hit.username), isBot: hit.bot === true } : null
   }
   try {
-    const u = rec(await w.call('gh', h.host, `users/${encodeURIComponent(name)}`))
-    return u.type === 'User' || u.type === 'Bot' ? { app: 'github', name: str(u.login), isBot: u.type === 'Bot' } : null
+    const u = rec(await w.call(ForgeId.Gh, h.host, `users/${encodeURIComponent(name)}`))
+    return u.type === 'User' || u.type === 'Bot' ? { app: ForgeApp.Github, name: str(u.login), isBot: u.type === 'Bot' } : null
   } catch (err) {
     if (isMissing(err)) return null
     throw err
@@ -72,7 +74,7 @@ async function askAll(w: PeopleWorld, hosts: readonly Host[], name: string): Pro
 
 export async function lookUp(w: PeopleWorld, app: ForgeApp, typed: string): Promise<Looked> {
   const name = typed.trim().replace(/^@/, '')
-  if (!USER.test(name)) return { status: 'invalid' }
+  if (!USER.test(name)) return { status: LookedStatus.Invalid }
   const saved = w.saved().find(p => p.app === app && isNamed(name)(p))
   if (saved) return { status: 'found', person: saved }
   const keep = (person: Person): Looked => {
@@ -83,10 +85,10 @@ export async function lookUp(w: PeopleWorld, app: ForgeApp, typed: string): Prom
   const seen = seenPeople(w.seen()).find(p => p.app === app && isNamed(name)(p))
   if (seen) return keep(seen)
   const hosts = w.hosts().filter(h => appOf(h.forge) === app)
-  if (!hosts.length) return { status: 'off' }
+  if (!hosts.length) return { status: LookedStatus.Off }
   const hit = await askAll(w, hosts, name)
   if (typeof hit === 'object') return keep(hit)
-  if (hit === 'unchecked') return { status: 'unchecked' }
-  const bot = app === 'github' && !name.endsWith('[bot]') ? await askAll(w, hosts, `${name}[bot]`) : 'missing'
+  if (hit === 'unchecked') return { status: LookedStatus.Unchecked }
+  const bot = app === ForgeApp.Github && !name.endsWith('[bot]') ? await askAll(w, hosts, `${name}[bot]`) : 'missing'
   return { status: 'missing', bot: typeof bot === 'object' ? bot.name : '' }
 }

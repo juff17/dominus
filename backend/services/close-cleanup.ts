@@ -2,13 +2,15 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
-import { find } from '../settings/automations.ts'
+import { App, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { type Git, real, whatWouldBeLost } from './merge-cleanup.ts'
 import { branchAt, isSessionTree } from './proposals/worktree.ts'
 
+const TreeOutcomeKind = { Off: 'off', None: 'none', Shared: 'shared' } as const
+type TreeOutcomeKind = (typeof TreeOutcomeKind)[keyof typeof TreeOutcomeKind]
 export type TreeOutcome =
-  | { kind: 'off' | 'none' | 'shared' }
+  | { kind: TreeOutcomeKind }
   | { kind: 'removed'; path: string; branch: string }
   | { kind: 'asked'; path: string; lost: string[] }
   | { kind: 'failed'; path: string; err: string }
@@ -37,20 +39,20 @@ const inside = (cwd: string, path: string): boolean => {
 
 export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOutcome> {
   const rules = w.settings().automations
-  const removes = { saved: !!find(rules, 'sessions', 'ends', 'saved'), unsaved: !!find(rules, 'sessions', 'ends', 'unsaved') }
-  if (!removes.saved && !removes.unsaved) return { kind: 'off' }
+  const removes = { saved: !!find(rules, App.Sessions, 'ends', 'saved'), unsaved: !!find(rules, App.Sessions, 'ends', 'unsaved') }
+  if (!removes.saved && !removes.unsaved) return { kind: TreeOutcomeKind.Off }
   const tree = a.cwd ? sessionTree(a.cwd) : null
-  if (!tree || !isSessionTree(tree.repo, tree.path) || !statSync(tree.path, { throwIfNoEntry: false })?.isDirectory()) return { kind: 'none' }
+  if (!tree || !isSessionTree(tree.repo, tree.path) || !statSync(tree.path, { throwIfNoEntry: false })?.isDirectory()) return { kind: TreeOutcomeKind.None }
   const { repo, path } = tree
   if (w.agents().some(o => o.id !== a.id && !o.stopped && inside(o.cwd, path))) {
     w.log.info('session worktree kept', { id: a.id, path, why: 'another session uses it' })
-    return { kind: 'shared' }
+    return { kind: TreeOutcomeKind.Shared }
   }
   const list = w.git(['-C', repo, 'worktree', 'list', '--porcelain'])
   const branch = list.ok ? branchAt(list.out, path) : null
   if (!branch) {
     w.log.info('session worktree kept', { id: a.id, path, why: list.ok ? 'not a worktree on a branch' : 'worktrees unreadable' })
-    return { kind: 'none' }
+    return { kind: TreeOutcomeKind.None }
   }
   const lost = whatWouldBeLost(w.git, path, undefined)
   if (lost === null) {
@@ -59,7 +61,7 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   }
   if (!removes[lost.length ? 'unsaved' : 'saved']) {
     w.log.info('session worktree kept', { id: a.id, path, why: 'no rule deletes it', lost })
-    return { kind: 'off' }
+    return { kind: TreeOutcomeKind.Off }
   }
   if (lost.length) {
     try {

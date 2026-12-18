@@ -5,7 +5,7 @@ import { logger } from '../../core/log.ts'
 import { authHeader } from '../../core/token.ts'
 import { callerPid } from '../../mcp/caller.ts'
 import { cut, fenced, lineText, unfenced, when } from '../../services/logs/say.ts'
-import type { WakeEvent } from '../../services/logs/wake.ts'
+import { type WakeEvent, WakeEventKind } from '../../services/logs/wake.ts'
 
 const log = logger('logs_wait')
 const LINE_MOST = 600
@@ -14,10 +14,10 @@ const REFUSED_MOST = 6
 export function wakeText(list: readonly WakeEvent[], now = Date.now()): string {
   const say = (e: WakeEvent): string => {
     const at = e.place ? `${e.place} ` : ''
-    if (e.kind === 'line' && e.line) return `[match] ${at}${lineText(e.line, LINE_MOST, now)}${e.count > 1 ? ` (${e.count} like it since you were last told)` : ''}`
-    if (e.kind === 'repeat') return `[repeat] ${at}${e.count} more like: ${cut(unfenced(e.text), 200)}`
-    if (e.kind === 'pods') return `[pods] ${when(e.at, now)} ${at}${unfenced(e.text)}`
-    if (e.kind === 'digest') return `[digest] ${at}${unfenced(e.text)}`
+    if (e.kind === WakeEventKind.Line && e.line) return `[match] ${at}${lineText(e.line, LINE_MOST, now)}${e.count > 1 ? ` (${e.count} like it since you were last told)` : ''}`
+    if (e.kind === WakeEventKind.Repeat) return `[repeat] ${at}${e.count} more like: ${cut(unfenced(e.text), 200)}`
+    if (e.kind === WakeEventKind.Pods) return `[pods] ${when(e.at, now)} ${at}${unfenced(e.text)}`
+    if (e.kind === WakeEventKind.Digest) return `[digest] ${at}${unfenced(e.text)}`
     return `[${e.kind}] ${unfenced(e.text)}`
   }
   return `${fenced(list.map(say).join('\n'))}\nCheck what matters, report or don't, then start the waiting command again.`

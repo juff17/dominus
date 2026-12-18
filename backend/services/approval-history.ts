@@ -6,7 +6,7 @@ import type { Logger } from '../core/log.ts'
 import { prLabel, prRef } from '../core/pr-label.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
-import type { By } from './proposals/engine.ts'
+import { By } from './proposals/engine.ts'
 import type { Stored } from './proposals/types.ts'
 import type { ProposalSummary, Work } from './snapshot.ts'
 
@@ -14,9 +14,10 @@ export const KEEP_MS = 90 * 24 * 3600_000
 const MAX_KEPT = 5000
 const MAX_TEXT = 20_000
 
-const OUTCOMES = ['done', 'rejected', 'failed', 'handed'] as const
-type Outcome = (typeof OUTCOMES)[number]
-const APPROVERS = ['user', 'auto', 'agent'] as const satisfies readonly By[]
+const Outcome = { Done: 'done', Rejected: 'rejected', Failed: 'failed', Handed: 'handed' } as const
+type Outcome = (typeof Outcome)[keyof typeof Outcome]
+const OUTCOMES: readonly Outcome[] = Object.values(Outcome)
+const APPROVERS = [By.User, By.Auto, By.Agent] as const satisfies readonly By[]
 
 type SettledCommit = { sha: string; subject: string; added: number; removed: number; isDropped: boolean }
 export type SettledApproval = {
@@ -53,7 +54,7 @@ export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => Pr
   const result = rec(stored.result)
   const url = str(result.url)
   const dropped = new Set(Array.isArray(result.drop) ? result.drop : [])
-  const mr = p.kind === 'open' && outcome === 'done' ? openedMr(p, url) : null
+  const mr = p.kind === 'open' && outcome === Outcome.Done ? openedMr(p, url) : null
   return {
     id: p.id,
     kind: p.kind,
@@ -87,7 +88,7 @@ function entryFrom(e: Record<string, unknown>): SettledApproval[] {
       id: str(e.id),
       kind: str(e.kind),
       outcome,
-      by: APPROVERS.find(b => b === e.by) ?? 'user',
+      by: APPROVERS.find(b => b === e.by) ?? By.User,
       proposedAt: num(e.proposedAt),
       settledAt: num(e.settledAt),
       title: str(e.title),
@@ -132,7 +133,7 @@ export type LinkedPr = Opened & { title: string }
 function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
   const out = new Map<string, Opened[]>()
   for (const e of all) {
-    if (e.kind !== 'open' || e.outcome !== 'done' || !e.agentId || !e.url) continue
+    if (e.kind !== 'open' || e.outcome !== Outcome.Done || !e.agentId || !e.url) continue
     out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url: e.url, ticket: e.work.ticket }])
   }
   return out
@@ -140,7 +141,7 @@ function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
 
 const linkedIn = (all: readonly SettledApproval[], session: string): LinkedPr[] =>
   all.flatMap(e => {
-    if (e.agentId !== session || e.outcome !== 'done' || (e.kind !== 'open' && e.kind !== 'push')) return []
+    if (e.agentId !== session || e.outcome !== Outcome.Done || (e.kind !== 'open' && e.kind !== 'push')) return []
     const url = e.work.mr?.url || (e.kind === 'open' ? e.url : '')
     return url ? [{ url, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }] : []
   })

@@ -9,7 +9,9 @@ import { isObj } from './http.ts'
 
 const log = logger('dominusd')
 
-export type Turn = { role: 'user' | 'assistant' | 'tool'; at: number; text: string }
+const TurnRole = { User: 'user', Assistant: 'assistant', Tool: 'tool' } as const
+type TurnRole = (typeof TurnRole)[keyof typeof TurnRole]
+export type Turn = { role: TurnRole; at: number; text: string }
 export type TranscriptPage = { turns: Turn[]; nextCursor: string | null }
 
 const atOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
@@ -35,7 +37,7 @@ export function turnsOf(line: string, cwd = ''): Turn[] {
     if (b.type === 'text' && typeof b.text === 'string' && b.text.trim() && !b.text.startsWith('<')) out.push({ role, at, text: b.text.trim() })
     if (b.type === 'tool_use' && typeof b.name === 'string') {
       const input = isObj(b.input) ? b.input : {}
-      out.push({ role: 'tool', at, text: describeTool({ name: b.name, input }, cwd) || b.name })
+      out.push({ role: TurnRole.Tool, at, text: describeTool({ name: b.name, input }, cwd) || b.name })
     }
   }
   return out

@@ -1,7 +1,7 @@
 import { type Command, LexError, Lexer, ShlexError, shlexSplit } from './bash.ts'
 import { envFile } from './envfile.ts'
 import { fnmatchcase, iglob } from './fnmatch.ts'
-import { logger } from './log.ts'
+import { Level, logger } from './log.ts'
 import { TEST_ENV_REASON, TEST_ENV_WORD, protectedFiles, testEnvFiles } from './protected.ts'
 import {
   expanduser,
@@ -945,6 +945,6 @@ export function decide(input: string): string | null {
     LOG.info('jira token read denied', fields())
     return JIRA_REASON
   }
-  if (LOG.enabled('debug')) LOG.debug('command allowed', fields())
+  if (LOG.enabled(Level.Debug)) LOG.debug('command allowed', fields())
   return null
 }

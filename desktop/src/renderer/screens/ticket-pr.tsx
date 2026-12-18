@@ -1,15 +1,15 @@
-import { refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, D, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
+import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
+import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
 import { STATE } from '../ui.tsx'
 import type { Role } from './ticket-model.ts'
-import { type Ended, type Line, MONITOR_NAME, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
+import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 
 type Shown = { priority?: string; parent?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 
 export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | undefined): Line {
   const a = lead?.[1]
   const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name}`, color: STATE[x.state].color, role: r })
-  if (lead && a && (a.state === 'needs' || a.state === 'working')) return agentLine(lead[0], a)
+  if (lead && a && (a.state === State.Needs || a.state === State.Working)) return agentLine(lead[0], a)
   if (t.pr) return prLine(t.pr)
   if (lead && a) return agentLine(lead[0], a)
   const ended = lastEnded(t.ended ?? {})
@@ -44,14 +44,14 @@ const PR_STATE: Record<TicketPr['state'] | 'draft', { name: string; color: strin
 }
 
 export function PrSection({ pr }: { pr: TicketPr }) {
-  const st = PR_STATE[pr.state === 'open' && pr.isDraft ? 'draft' : pr.state]
+  const st = PR_STATE[pr.state === PrState.Open && pr.isDraft ? 'draft' : pr.state]
   const rows: [string, Line][] = []
   if (pr.isLive && pr.pipeline) rows.push(['Checks', checksText(pr.pipeline)])
   if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), color: pr.reviews.changes ? 'var(--peach)' : 'var(--text)' }])
   if (pr.isLive) rows.push(['Branch', branchText(pr)])
   return (
-    <section aria-label={refWord(pr.ref) === 'MR' ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 18px 0' }}>
-      <h3 style={{ fontSize: 13 }}>{refWord(pr.ref) === 'MR' ? 'Merge request' : 'Pull request'}</h3>
+    <section aria-label={refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 18px 0' }}>
+      <h3 style={{ fontSize: 13 }}>{refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'}</h3>
       <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span class="pill" style={{ background: st.wash, color: st.color, fontWeight: 600 }}>
@@ -82,7 +82,7 @@ export function PrSection({ pr }: { pr: TicketPr }) {
                 <span class="sub">Monitors</span>
                 <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
                   {pr.monitors.map(m => (
-                    <button key={m.key} type="button" class="link" style={{ color: m.state === 'action' ? 'var(--peach)' : 'var(--patina)' }} onClick={() => go({ screen: 'monitors', tab: 'running', id: m.key })}>
+                    <button key={m.key} type="button" class="link" style={{ color: m.state === 'action' ? 'var(--peach)' : 'var(--patina)' }} onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: m.key })}>
                       {MONITOR_NAME[m.kind] ?? 'Monitor'} →
                     </button>
                   ))}

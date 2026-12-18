@@ -1,8 +1,9 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
-import type { Board, BoardChoice, Column, Failure, Person, Phase, Sprint, Ticket, Tracker, Why } from './tracker.ts'
+import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { TokenKind } from '../../settings/env.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
 
@@ -45,7 +46,7 @@ export class JiraFailed extends Error {
 export const fail = (e: unknown): Failure =>
   e instanceof JiraFailed
     ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter, ...(e.fields?.length ? { fields: e.fields } : {}) }
-    : { ok: false, why: 'failed', err: errorMessage(e) }
+    : { ok: false, why: Why.Failed, err: errorMessage(e) }
 
 const basic = (c: JiraLogin): string => `Basic ${Buffer.from(`${c.email}:${c.token}`).toString('base64')}`
 
@@ -81,31 +82,31 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
       const why = jiraSays(await r.text().catch(() => ''))
       return why ? `: ${why}` : ''
     }
-    if (r.status === 401 || r.status === 403) throw new JiraFailed('auth', `HTTP ${r.status} on ${path}${await said()}`, r.status)
+    if (r.status === 401 || r.status === 403) throw new JiraFailed(Why.Auth, `HTTP ${r.status} on ${path}${await said()}`, r.status)
     if (r.status === 429) {
       const after = Number(r.headers?.get('Retry-After'))
-      throw new JiraFailed('limited', 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
+      throw new JiraFailed(Why.Limited, 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
     }
     text = await r.text()
     if (!r.ok) {
       const why = jiraSays(text)
-      throw new JiraFailed('failed', `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, Object.keys(rec(errorBody(text).errors)))
+      throw new JiraFailed(Why.Failed, `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, Object.keys(rec(errorBody(text).errors)))
     }
   } catch (e) {
     if (e instanceof JiraFailed) throw e
-    throw new JiraFailed('failed', `Jira didn't answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
+    throw new JiraFailed(Why.Failed, `Jira didn't answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
   }
   try {
     return text ? JSON.parse(text) : null
   } catch {
-    throw new JiraFailed('failed', `Not JSON from ${path}`, r.status)
+    throw new JiraFailed(Why.Failed, `Not JSON from ${path}`, r.status)
   }
 }
 
 export async function cloudBase(fetch: FetchLike, c: JiraLogin, timeoutMs?: number): Promise<{ base: string; cloudId: string }> {
   const info = rec(await jiraCall(fetch, c, `${trimSite(c.site)}/_edge/tenant_info`, { auth: false, timeoutMs }))
   const id = str(info.cloudId)
-  if (!id || !/^[A-Za-z0-9-]+$/.test(id)) throw new JiraFailed('failed', `No cloud id from ${trimSite(c.site)}/_edge/tenant_info`)
+  if (!id || !/^[A-Za-z0-9-]+$/.test(id)) throw new JiraFailed(Why.Failed, `No cloud id from ${trimSite(c.site)}/_edge/tenant_info`)
   return { base: `https://api.atlassian.com/ex/jira/${id}`, cloudId: id }
 }
 
@@ -114,9 +115,9 @@ export type LoginCheck = { ok: true; name: string } | { ok: false; why: Why; err
 export async function checkLogin(fetch: FetchLike, c: JiraLogin, timeoutMs = 10000): Promise<LoginCheck> {
   const login = { ...c, site: trimSite(c.site) }
   const gone = [!login.site && 'site', !login.email && 'email', !login.token && 'token'].filter(Boolean)
-  if (gone.length) return { ok: false, why: 'missing', err: `no ${gone.join(', ')}` }
+  if (gone.length) return { ok: false, why: Why.Missing, err: `no ${gone.join(', ')}` }
   try {
-    const base = login.kind === 'classic' ? login.site : (await cloudBase(fetch, login, timeoutMs)).base
+    const base = login.kind === TokenKind.Classic ? login.site : (await cloudBase(fetch, login, timeoutMs)).base
     const me = rec(await jiraCall(fetch, login, `${base}/rest/api/3/myself`, { timeoutMs }))
     return { ok: true, name: str(me.displayName) || str(me.accountId) }
   } catch (e) {
@@ -132,16 +133,16 @@ export const siteUrl = (site: string): string => {
 }
 export const browseUrl = (site: string, key: string): string => `${trimSite(site)}/browse/${encodeURIComponent(key)}`
 
-const PHASE: Record<string, Phase> = { new: 'todo', indeterminate: 'doing', done: 'done' }
+const PHASE: Record<string, Phase> = { new: Phase.Todo, indeterminate: Phase.Doing, done: Phase.Done }
 
 export function columnPhase(categories: string[], index: number, count: number): { phase: Phase; started: boolean } {
   const known = categories.filter(c => c in PHASE)
   if (known.length) {
     const all = (c: string) => known.every(k => k === c)
-    const phase: Phase = all('new') ? 'todo' : all('done') ? 'done' : 'doing'
+    const phase: Phase = all('new') ? Phase.Todo : all('done') ? Phase.Done : Phase.Doing
     return { phase, started: known.length === categories.length && all('indeterminate') }
   }
-  const phase: Phase = index === 0 ? 'todo' : index === count - 1 ? 'done' : 'doing'
+  const phase: Phase = index === 0 ? Phase.Todo : index === count - 1 ? Phase.Done : Phase.Doing
   return { phase, started: false }
 }
 
@@ -250,7 +251,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
 
   let asking: Promise<string> | null = null
   async function base(): Promise<string> {
-    if (config.kind === 'classic') return site
+    if (config.kind === TokenKind.Classic) return site
     if (!cloudId) {
       asking ??= cloudBase(fetch, config, timeoutMs).then(({ cloudId: id }) => {
         cloudId = id
@@ -268,7 +269,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
 
   const missing = (): Failure | null => {
     const gone = [!site && 'JIRA_SITE', !config.email && 'JIRA_EMAIL', !config.token && 'JIRA_API_TOKEN'].filter(Boolean)
-    return gone.length ? { ok: false, why: 'missing', err: gone.join(', ') } : null
+    return gone.length ? { ok: false, why: Why.Missing, err: gone.join(', ') } : null
   }
 
   function whoami(): Promise<Person> {
@@ -406,11 +407,11 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}/transitions`
         const all = list(rec(await call(`${url}?expand=transitions.fields`)).transitions).map(rec)
         const reach = all.filter(x => statusIds.includes(str(rec(x.to).id)) && x.isAvailable !== false)
-        if (!reach.length) return { ok: false, why: 'failed', err: `no transition to statuses ${statusIds.join(', ')}`, refused: 'no-transition' }
+        if (!reach.length) return { ok: false, why: Why.Failed, err: `no transition to statuses ${statusIds.join(', ')}`, refused: Refusal.NoTransition }
         const pick = reach.find(x => !fieldsNeeded(x).length)
         if (!pick) {
           const fields = fieldsNeeded(reach[0] ?? {})
-          return { ok: false, why: 'failed', err: `the transition needs ${fields.join(', ')}`, refused: 'needs-fields', fields }
+          return { ok: false, why: Why.Failed, err: `the transition needs ${fields.join(', ')}`, refused: Refusal.NeedsFields, fields }
         }
         log.debug('transition picked', { id: key, transition: str(pick.id), n: reach.length })
         await jiraCall(fetch, config, url, { method: 'POST', body: JSON.stringify({ transition: { id: str(pick.id) } }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
@@ -442,7 +443,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       }
     },
     async board({ fresh = false, reconcile = [] } = {}) {
-      const gone = missing() ?? (config.boardId ? null : { ok: false as const, why: 'missing' as const, err: 'board' })
+      const gone = missing() ?? (config.boardId ? null : { ok: false as const, why: Why.Missing, err: 'board' })
       if (gone) return gone
       const started = now()
       log.debug('board fetch start', { board: config.boardId, fresh })
@@ -477,7 +478,7 @@ export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
     site: trimSite(env.JIRA_SITE ?? ''),
     email: env.JIRA_EMAIL ?? '',
     token: env.JIRA_API_TOKEN ?? '',
-    kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
+    kind: env.JIRA_TOKEN_KIND === 'classic' ? TokenKind.Classic : TokenKind.Scoped,
     cloudId: v['jira.cloudId'],
     boardId: v['jira.board'],
     teamId: v['jira.teamId'],

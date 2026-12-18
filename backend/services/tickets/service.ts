@@ -19,15 +19,15 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { CheckState, FetchState, type Link, type Links, type Prefs, STARTING_MS, type Setup, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, columnRules } from './rules.ts'
-import { type Board, type BoardChoice, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, scoutText } from './tracker.ts'
+import { type Board, type BoardChoice, type Result as TrackerResult, type Ticket, type TicketWriter, type Tracker, Why, factLines, handoffFacts, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
-import { type Result, bad, ok, warn } from '../result.ts'
+import { type Result, Tone, bad, ok, warn } from '../result.ts'
 import type { Again } from '../../agents/holds.ts'
-import { type BgStarted, startInBackground } from '../launch.ts'
+import { type BgStarted, BgWhatKind, startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
@@ -105,7 +105,7 @@ const LINK_DAYS = 30
 
 export const setupOf = (w: Pick<World, 'envSet' | 'settings'>, mcp: boolean | null = null): Setup => {
   const v = w.settings()
-  return { env: w.envSet(), board: v['jira.board'], boardName: v['jira.boardName'], mcp, check: { state: 'idle' } }
+  return { env: w.envSet(), board: v['jira.board'], boardName: v['jira.boardName'], mcp, check: { state: CheckState.Idle } }
 }
 
 export const prefsOf = (v: Settings): Prefs => ({
@@ -225,7 +225,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   function reread(): void {
     const fresh = setupOf(io, s.setup.mcp)
     const boardChanged = fresh.board !== s.setup.board
-    s.setup = { ...fresh, check: boardChanged ? { state: 'idle' } : s.setup.check }
+    s.setup = { ...fresh, check: boardChanged ? { state: CheckState.Idle } : s.setup.check }
     s.prefs = prefsOf(io.settings())
     if (boardChanged) {
       s.board = null
@@ -238,15 +238,15 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     void checkMcp()
     const lacking = missing(s.setup)
     if (JIRA_NEEDED.some(k => !s.setup.env[k])) return warn(t('desktop.api.ticketsSetup', { missing: lacking.join(', ') }))
-    s.setup.check = { state: 'running' }
+    s.setup.check = { state: CheckState.Running }
     const r = await tracker().me()
     if (!r.ok) {
-      s.setup.check = { state: 'failed', why: r.why, err: r.err }
+      s.setup.check = { state: CheckState.Failed, why: r.why, err: r.err }
       log.warn('setup check failed', { why: r.why, err: r.err })
       return bad(r.err, r.why)
     }
     s.me = r.value
-    s.setup.check = { state: 'ok', name: r.value.name }
+    s.setup.check = { state: CheckState.Ok, name: r.value.name }
     log.info('setup checked', { ok: true })
     if (!missing(s.setup).length) return refresh()
     return ok('')
@@ -294,12 +294,12 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     }
     reread()
     if (missing(s.setup).length && !s.board) return warn(t('desktop.api.ticketsSetup', { missing: missing(s.setup).join(', ') }))
-    const checking = !s.board && s.setup.check.state !== 'ok'
+    const checking = !s.board && s.setup.check.state !== CheckState.Ok
     if (checking) {
-      s.setup.check = { state: 'running' }
+      s.setup.check = { state: CheckState.Running }
       void checkMcp()
     }
-    s.fetch = { ...s.fetch, state: 'loading' }
+    s.fetch = { ...s.fetch, state: FetchState.Loading }
     const keys = [...owed]
     owed.clear()
     for (let tries = 0; ; tries++) {
@@ -310,7 +310,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         ;[me, r] = await Promise.all([s.me ? null : tr.me(), tr.board({ fresh: fresh || tries > 0, reconcile: keys })])
       } catch (err) {
         log.error('board not read', { err: errorMessage(err) })
-        r = { ok: false, why: 'failed', err: errorMessage(err) }
+        r = { ok: false, why: Why.Failed, err: errorMessage(err) }
         me = null
       }
       if (me?.ok) s.me = me.value
@@ -321,12 +321,12 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       if (r.ok) {
         takeBoard(s, r.value, io.now())
         rememberName(r.value.name)
-        if (s.setup.check.state !== 'ok') s.setup.check = { state: 'ok', name: s.me?.name ?? '' }
+        if (s.setup.check.state !== CheckState.Ok) s.setup.check = { state: CheckState.Ok, name: s.me?.name ?? '' }
         saveCache()
         return ok('')
       }
-      s.fetch = { state: 'failed', why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
-      if (!s.board && (checking || r.why === 'auth')) s.setup.check = { state: 'failed', why: r.why, err: r.err }
+      s.fetch = { state: FetchState.Failed, why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
+      if (!s.board && (checking || r.why === Why.Auth)) s.setup.check = { state: CheckState.Failed, why: r.why, err: r.err }
       for (const key of keys) owed.add(key)
       return bad(r.err, r.why)
     }
@@ -357,8 +357,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     s.fetchedAt = 0
     const joined = current
     let read = await (joined ?? refresh({ fresh: true }))
-    if (joined && (s.board as Board | null)?.id !== board.id && read.tone === 'bad') read = await refresh({ fresh: true })
-    return read.tone === 'bad' ? read : ok(t('tickets.notes.boardPicked', { name: board.name }))
+    if (joined && (s.board as Board | null)?.id !== board.id && read.tone === Tone.Bad) read = await refresh({ fresh: true })
+    return read.tone === Tone.Bad ? read : ok(t('tickets.notes.boardPicked', { name: board.name }))
   }
 
   const moves = ticketMoves({ tracker, board: () => s.board, moving: s.moving, now: io.now, saved: saveCache, reread: key => void refresh({ reconcile: [key] }), log })
@@ -381,7 +381,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
 
   function spawnBg(spec: TicketSpec, key: string, title: string, isAuto: boolean, again: Again): Promise<BgStarted> {
-    const what = { id: key, kind: 'agent' as const, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
+    const what = { id: key, kind: BgWhatKind.Agent, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
     return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
   }
 

@@ -3,10 +3,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type BgSpawn, type MonitorSpec, launch } from '../../agents/launch.ts'
+import { type BgSpawn, MonitorId, type MonitorSpec, launch } from '../../agents/launch.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
-import { type ForgeId, keepsData } from '../../core/forge.ts'
+import { ForgeId, Why, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
@@ -17,19 +17,19 @@ import type { Settings } from '../../settings/catalog.ts'
 import { savedRecents } from '../../settings/prefs.ts'
 import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
 import type { Again } from '../../agents/holds.ts'
-import { startInBackground } from '../launch.ts'
-import { type Result, bad, ok, warn } from '../result.ts'
+import { BgWhatKind, startInBackground } from '../launch.ts'
+import { type Result, Tone, bad, ok, warn } from '../result.ts'
 import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, attachedFile, monitorsDir, readAttached, recordAttached } from './attach.ts'
-import { isDue, openers } from './autostart.ts'
+import { DueAct, isDue, openers } from './autostart.ts'
 import { projectsOf } from './autowatch.ts'
 import { configuredHosts, inUse, pipeQueries, readCache, writeCache } from './cache.ts'
 import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import type { Watching } from './watching.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
-import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
+import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { attachDefaults } from './options.ts'
-import { type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
+import { MonitorKind, RunGroup, type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
 
 const log = logger('monitors')
 
@@ -95,7 +95,7 @@ export type Monitors = {
 
 const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
 
-const FORGES: readonly ForgeId[] = ['gh', 'gl']
+const FORGES: readonly ForgeId[] = [ForgeId.Gh, ForgeId.Gl]
 const MOST_RUNNING = 20
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
 
@@ -172,7 +172,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   }
   const refreshPipes = serial(fetchPipes)
 
-  const paused = (h: HostResult | undefined): boolean => !!h && !h.ok && h.why === 'limited' && (h.until ?? 0) > w.now()
+  const paused = (h: HostResult | undefined): boolean => !!h && !h.ok && h.why === Why.Limited && (h.until ?? 0) > w.now()
   const lastRead: Record<ForgeId, number> = { gh: w.now(), gl: w.now() }
   const reading = new Set<ForgeId>()
 
@@ -208,7 +208,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       d.refreshing = reading.size > 0
     }
   }
-  const prsOf: Record<ForgeId, () => Promise<void>> = { gh: serial(() => fetchPrs('gh')), gl: serial(() => fetchPrs('gl')) }
+  const prsOf: Record<ForgeId, () => Promise<void>> = { gh: serial(() => fetchPrs(ForgeId.Gh)), gl: serial(() => fetchPrs(ForgeId.Gl)) }
   const refreshPrs = async (forges: readonly ForgeId[] = FORGES): Promise<void> => {
     findClones()
     await Promise.all(forges.map(f => prsOf[f]()))
@@ -220,7 +220,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       if (!w.plugin()) return { err: pluginMissing(), jobId: '' }
       const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, {
         id,
-        kind: 'agent',
+        kind: BgWhatKind.Agent,
         title: spec.name,
         isAuto: true,
         again,
@@ -239,14 +239,14 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       log.error('monitor not started', { id, skill: spec.skill, err: 'plugin missing' })
       return pluginMissing()
     }
-    const what = { id, kind: 'monitor' as const, title: o.title, isAuto: o.isAuto, again: o.again, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...o.fields } }
+    const what = { id, kind: BgWhatKind.Monitor, title: o.title, isAuto: o.isAuto, again: o.again, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...o.fields } }
     return (await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, what)).err
   }
 
   async function once(key: string, start: () => Promise<Result>): Promise<Result> {
     if (starting.has(key)) {
       log.debug('monitor already starting', { id: key })
-      return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: 1 }) }
+      return { isOk: true, tone: Tone.Info, message: t('monitors.notes.starting', { n: 1 }) }
     }
     starting.add(key)
     try {
@@ -264,7 +264,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return spawnMonitor(
       {
         kind: 'monitor',
-        skill: 'pr',
+        skill: MonitorId.Pr,
         target: pr.url,
         cwd,
         model: o.model,
@@ -317,7 +317,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = [], auto = false): Promise<Result> {
     const { started, failed, busy } = await launchPrs(all, o, images, auto)
-    if (busy === all.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
+    if (busy === all.length) return { isOk: true, tone: Tone.Info, message: t('monitors.notes.starting', { n: all.length }) }
     const refs = started.map(p => prRef(p.forge, p.number)).join(', ')
     const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
     if (!failed.length) return ok(said)
@@ -329,7 +329,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   async function autoStartPrs(): Promise<void> {
     const v = w.settings()
-    const live = running().filter(r => r.kind === 'pr' && !r.standIn && r.group !== 'ended').length
+    const live = running().filter(r => r.kind === MonitorKind.Pr && !r.standIn && r.group !== RunGroup.Ended).length
     const had = new Set([
       ...running()
         .filter(r => r.pr && !r.standIn)
@@ -338,7 +338,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     ])
     const due = inUse(d.hosts, v)
       .flatMap(h => h.prs)
-      .filter(pr => isDue(pr, v.automations, 'monitor', w.now()) && !had.has(sameUrl(pr.url)))
+      .filter(pr => isDue(pr, v.automations, DueAct.Monitor, w.now()) && !had.has(sameUrl(pr.url)))
     const waits = new Map<string, string>()
     if (due.length) {
       log.debug('monitors auto-starting', { n: due.length })
@@ -392,7 +392,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       const err = await spawnMonitor(
         {
           kind: 'monitor',
-          skill: 'pr',
+          skill: MonitorId.Pr,
           target,
           lines: ['Until: finished', ...(o.auto ? [AUTO_LINE] : [])],
           cwd: cloneOf(target) || defaultFolder(v),
@@ -410,8 +410,8 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     const words = { job: gate.name, ref: pipe.pr ? pipe.prRef : pipe.ref }
     const r = await w.pipelines.run(pipe, gate)
     await refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
-    if (r.ok) return ok(t(gate.kind === 'deployment' ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
-    if (r.why === 'changed') return warn(t('monitors.pipes.notes.changed', { ...words, why: r.err }))
+    if (r.ok) return ok(t(gate.kind === GateKind.Deployment ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
+    if (r.why === GateResultWhy.Changed) return warn(t('monitors.pipes.notes.changed', { ...words, why: r.err }))
     return bad(t('monitors.pipes.notes.failed', { ...words, err: r.err }))
   }
 

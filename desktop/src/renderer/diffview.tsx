@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
-import { type InlineRow, type Line, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
+import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
@@ -34,8 +34,9 @@ export const statusOf = (f: TreeFile): [string, string, string] => {
 }
 
 const LAYOUT_KEY = 'dominus.changes.layout'
-export type Layout = 'split' | 'inline'
-export const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === 'inline' ? 'inline' : 'split')
+export const Layout = { Split: 'split', Inline: 'inline' } as const
+export type Layout = (typeof Layout)[keyof typeof Layout]
+export const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === 'inline' ? Layout.Inline : Layout.Split)
 export const saveLayout = (l: Layout) => localStorage.setItem(LAYOUT_KEY, l)
 export const SPLIT_MIN = 640
 
@@ -115,10 +116,10 @@ export type RowMarks = { cls: (i: number) => string; before: (i: number) => Comp
 export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren; marks?: RowMarks }) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
     s ? (
-      <div class={`cd-side ${s.kind === 'del' ? 'cd-del' : s.kind === 'add' ? 'cd-add' : ''}`}>
+      <div class={`cd-side ${s.kind === LineKind.Del ? 'cd-del' : s.kind === LineKind.Add ? 'cd-add' : ''}`}>
         <span class="cd-n">{s.num}</span>
-        <span class="cd-sign">{s.kind === 'del' ? '−' : s.kind === 'add' ? '+' : ''}</span>
-        <span class="cd-t">{code(s.text, tokensFor(s.kind === 'del' || !right ? colors?.old : colors?.new, s.num, s.text))}</span>
+        <span class="cd-sign">{s.kind === LineKind.Del ? '−' : s.kind === LineKind.Add ? '+' : ''}</span>
+        <span class="cd-t">{code(s.text, tokensFor(s.kind === LineKind.Del || !right ? colors?.old : colors?.new, s.num, s.text))}</span>
         {right && plus?.(noteLine(r))}
       </div>
     ) : (
@@ -138,13 +139,13 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
           ) : (
             el
           )
-        if (r.kind === 'hunk')
+        if (r.kind === RowKind.Hunk)
           return withBefore(
             <div key={key} class="cd-hunk" data-row={i}>
               {r.text}
             </div>,
           )
-        if (r.kind === 'fold')
+        if (r.kind === RowKind.Fold)
           return withBefore(
             <button key={key} type="button" class="cd-fold" data-row={i} onClick={() => marks?.onFold(r.key)}>
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
@@ -157,7 +158,7 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
               <span class="cd-fold-show">Show</span>
             </button>,
           )
-        if (r.kind === 'gap') {
+        if (r.kind === RowKind.Gap) {
           const text = `⋯ ${onGap ? 'Show ' : ''}${r.count} unchanged ${r.count === 1 ? 'line' : 'lines'}`
           return withBefore(
             onGap ? (
@@ -173,19 +174,19 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
         }
         const curCls = `${i === cur ? 'cd-cur' : ''} ${marks?.cls(i) ?? ''}`
         const row =
-          r.kind === 'pair' ? (
+          r.kind === RowKind.Pair ? (
             <div class={`cd-pair ${curCls}`} data-row={i}>
               {sideOf(r.left, r, false)}
               {sideOf(r.right, r, true)}
             </div>
           ) : (
-            <div class={`cd-line ${r.line.kind === 'del' ? 'cd-del' : r.line.kind === 'add' ? 'cd-add' : ''} ${curCls}`} data-row={i}>
+            <div class={`cd-line ${r.line.kind === LineKind.Del ? 'cd-del' : r.line.kind === LineKind.Add ? 'cd-add' : ''} ${curCls}`} data-row={i}>
               <span class="cd-n">{r.line.o ?? ''}</span>
               <span class="cd-n">{r.line.n ?? ''}</span>
               <span class="cd-sign" style={{ width: 16 }}>
-                {r.line.kind === 'del' ? '−' : r.line.kind === 'add' ? '+' : ''}
+                {r.line.kind === LineKind.Del ? '−' : r.line.kind === LineKind.Add ? '+' : ''}
               </span>
-              <span class="cd-t">{code(r.line.text, r.line.kind === 'del' ? tokensFor(colors?.old, r.line.o, r.line.text) : tokensFor(colors?.new, r.line.n, r.line.text))}</span>
+              <span class="cd-t">{code(r.line.text, r.line.kind === LineKind.Del ? tokensFor(colors?.old, r.line.o, r.line.text) : tokensFor(colors?.new, r.line.n, r.line.text))}</span>
               {plus?.(noteLine(r))}
             </div>
           )
@@ -206,8 +207,8 @@ export function LayoutSeg({ layout, narrow, setLayout }: { layout: Layout; narro
     <div class="box" role="radiogroup" aria-label="Diff layout">
       {(['split', 'inline'] as const).map(l => (
         // biome-ignore lint/a11y/useSemanticElements: a segmented control, as Seg in ui.tsx
-        <button type="button" key={l} class="seg" role="radio" aria-checked={layout === l} disabled={narrow && l === 'split'} title={narrow && l === 'split' ? 'Too narrow here: shown inline until the window is wider' : undefined} onClick={() => setLayout(l)}>
-          {l === 'split' ? 'Side by side' : 'Inline'}
+        <button type="button" key={l} class="seg" role="radio" aria-checked={layout === l} disabled={narrow && l === Layout.Split} title={narrow && l === Layout.Split ? 'Too narrow here: shown inline until the window is wider' : undefined} onClick={() => setLayout(l)}>
+          {l === Layout.Split ? 'Side by side' : 'Inline'}
         </button>
       ))}
     </div>

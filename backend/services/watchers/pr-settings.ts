@@ -1,4 +1,4 @@
-import { type ForgeApp, REST, type Rule, find, live, personOf } from '../../settings/automations.ts'
+import { ForgeApp, Gate, REST, type Rule, find, live, personOf } from '../../settings/automations.ts'
 import { settings } from './shared.ts'
 
 const PUSHED: Record<string, string> = {
@@ -43,13 +43,13 @@ export function babysitSettings(app: ForgeApp): string {
   const gate = (event: string, which: string): string => find(rules, app, event, which)?.gate ?? 'off'
   return [
     firstMatch('comment rules', live(rules, app, 'comment'), r => COMMENT[r.act]),
-    firstMatch('reply rules', live(rules, app, 'answer'), r => (r.act === 'leave' ? 'never propose a reply, keep it for the briefing' : ANSWER[r.gate ?? 'ask'])),
+    firstMatch('reply rules', live(rules, app, 'answer'), r => (r.act === 'leave' ? 'never propose a reply, keep it for the briefing' : ANSWER[r.gate ?? Gate.Ask])),
     rebaseLine(REBASE, gate('behind', 'clean')),
     rebaseLine(CONFLICT, gate('behind', 'conflict')),
     rebaseLine(CI, gate('fails', 'monitored')),
     onOff('retries', find(rules, app, 'flaky', 'pr')),
     onOff('moves', find(rules, app, 'pushed', 'local')),
-    app === 'gitlab' ? onOff('manual jobs', find(rules, app, 'manual', 'pr')) : '',
+    app === ForgeApp.Gitlab ? onOff('manual jobs', find(rules, app, 'manual', 'pr')) : '',
   ]
     .filter(Boolean)
     .join(', ')

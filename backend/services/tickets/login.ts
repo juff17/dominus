@@ -1,4 +1,4 @@
-import { JIRA_KEYS, type JiraKey, type JiraValues, envValueProblem, readEnv, writeEnv } from '../../settings/env.ts'
+import { JIRA_KEYS, type JiraKey, type JiraValues, TokenKind, envValueProblem, readEnv, writeEnv } from '../../settings/env.ts'
 import { type FetchLike, type LoginCheck, checkLogin, siteUrl } from './jira.ts'
 
 export type LoginIo = {
@@ -9,7 +9,9 @@ export type LoginIo = {
   read?: (file: string) => string | undefined
 }
 
-export type Saved = { ok: true; check: LoginCheck | null } | { ok: false; why: 'invalid' | 'refused'; err: string; check?: LoginCheck }
+export const SaveRefusal = { Invalid: 'invalid', Refused: 'refused' } as const
+export type SaveRefusal = (typeof SaveRefusal)[keyof typeof SaveRefusal]
+export type Saved = { ok: true; check: LoginCheck | null } | { ok: false; why: SaveRefusal; err: string; check?: LoginCheck }
 
 export function cleanChanges(changes: JiraValues): JiraValues | string {
   const out: JiraValues = {}
@@ -34,15 +36,15 @@ export function effective(changes: JiraValues, io: Pick<LoginIo, 'file' | 'envir
 
 export async function saveLogin(input: JiraValues, io: LoginIo): Promise<Saved> {
   const changes = cleanChanges(input)
-  if (typeof changes === 'string') return { ok: false, why: 'invalid', err: changes }
-  if (!Object.keys(changes).length) return { ok: false, why: 'invalid', err: 'name at least one Jira value to change' }
+  if (typeof changes === 'string') return { ok: false, why: SaveRefusal.Invalid, err: changes }
+  if (!Object.keys(changes).length) return { ok: false, why: SaveRefusal.Invalid, err: 'name at least one Jira value to change' }
   const v = effective(changes, io)
   const complete = !!(v.JIRA_SITE && v.JIRA_EMAIL && v.JIRA_API_TOKEN)
   const settingSomething = Object.values(changes).some(x => !!x)
   let check: LoginCheck | null = null
   if (complete && settingSomething) {
-    check = await checkLogin(io.fetch, { site: v.JIRA_SITE, email: v.JIRA_EMAIL, token: v.JIRA_API_TOKEN, kind: v.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped' })
-    if (!check.ok) return { ok: false, why: 'refused', err: check.err, check }
+    check = await checkLogin(io.fetch, { site: v.JIRA_SITE, email: v.JIRA_EMAIL, token: v.JIRA_API_TOKEN, kind: v.JIRA_TOKEN_KIND === 'classic' ? TokenKind.Classic : TokenKind.Scoped })
+    if (!check.ok) return { ok: false, why: SaveRefusal.Refused, err: check.err, check }
   }
   writeEnv(changes, io.file, io.example)
   return { ok: true, check }

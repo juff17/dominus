@@ -1,21 +1,21 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
-import { type Agent, act, call, go, openDialog, useLive, useSetting } from '../../api.ts'
+import { type Agent, Dialog, Screen, act, call, go, openDialog, useLive, useSetting } from '../../api.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
 import { stopAgent } from '../session.tsx'
 import { WatcherChat } from './chat.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
-import { type Card, type Mood, type Report, type Watcher, cardsOf, handoff, headline, useWatchers } from './reports.ts'
+import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
-import { Tabs } from './tabs.tsx'
+import { LogsTab, Tabs } from './tabs.tsx'
 
 const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
 const KIND = { needs_you: 'var(--peach)', worth_knowing: 'var(--blue)', all_fine: 'var(--overlay0)' } as const
 const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--text)', debug: 'var(--overlay2)' } as const
 
 const placeName = (place: string): string => pathOf(place).slice(0, 3).map(nameOf).join(' / ')
-const open = (id: string) => void go({ screen: 'logs', tab: 'watchers', id: id || undefined })
+const open = (id: string) => void go({ screen: Screen.Logs, tab: 'watchers', id: id || undefined })
 const Known = createContext<ReadonlySet<string>>(new Set())
 const useKnown = (): ((id: string) => boolean) => {
   const known = useContext(Known)
@@ -34,7 +34,7 @@ export function Watchers({ at }: { at: string }) {
     return (
       <>
         <header class="log-head">
-          <Tabs at="watchers" />
+          <Tabs at={LogsTab.Watchers} />
         </header>
         <Empty>{error ?? 'Reading the watchers…'}</Empty>
       </>
@@ -42,13 +42,13 @@ export function Watchers({ at }: { at: string }) {
   const one = data.watchers.find(w => w.id === at)
   const agentOf = (w: Watcher) => snapshot?.agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
   const cards = cardsOf(data.reports)
-  const needs = cards.filter(c => c.first.kind === 'needs_you')
-  const running = data.watchers.filter(w => w.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
-  const ended = data.watchers.filter(w => w.state !== 'running').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+  const needs = cards.filter(c => c.first.kind === ReportKind.NeedsYou)
+  const running = data.watchers.filter(w => w.state === WatcherState.Running).sort((a, b) => b.startedAt - a.startedAt)
+  const ended = data.watchers.filter(w => w.state !== WatcherState.Running).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
   return (
     <>
       <header class="log-head">
-        <Tabs at="watchers" />
+        <Tabs at={LogsTab.Watchers} />
       </header>
       <Known.Provider value={new Set(data.watchers.map(w => w.id))}>
       <div class="log-watchers">
@@ -105,16 +105,16 @@ function Ended({ list, reports, on }: { list: Watcher[]; reports: Report[]; on?:
 function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Report[]; agent: Agent | undefined; isOn: boolean }) {
   const askFirst = useSetting('hub.askStopAgent') !== false
   const newest = reports.find(r => r.id === w.newest)
-  const isBusy = w.mood === 'busy' && w.doing !== ''
+  const isBusy = w.mood === Mood.Busy && w.doing !== ''
   const last = w.problems[0] ? `Can’t read ${placeName(w.problems[0].place)}` : isBusy || !newest ? w.say : newest.title
-  const canStop = w.state === 'running' && agent && !agent.isStopped
+  const canStop = w.state === WatcherState.Running && agent && !agent.isStopped
   return (
     <div class={`log-item${canStop ? ' has-x' : ''}`}>
       <button type="button" aria-current={isOn ? 'page' : undefined} onClick={() => open(w.id)} title={`${w.name}: ${last}`}>
         <span class="dot8" style={{ background: w.problems.length ? 'var(--red)' : MOOD[w.mood] }} />
         <span class="log-itemtext">
           <span class="ellipsis name">{w.name}</span>
-          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--red)' : w.mood === 'needs' ? '#ffc48f' : undefined }}>
+          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--red)' : w.mood === Mood.Needs ? '#ffc48f' : undefined }}>
             {last}
           </span>
         </span>
@@ -148,8 +148,8 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
   const place = line ? pathOf(line.place).slice(0, 3) : pathOf(r.services[0] ?? '').slice(0, 3)
   return (
     <div class="log-acts">
-      {r.kind === 'needs_you' && r.state === 'open' && (
-        <button type="button" class="b b-fill b-big" onClick={() => openDialog('newAgent', { prompt: handoff(r, others) })}>
+      {r.kind === ReportKind.NeedsYou && r.state === ReportState.Open && (
+        <button type="button" class="b b-fill b-big" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(r, others) })}>
           Start an agent on it
         </button>
       )}
@@ -160,7 +160,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
           onClick={() => {
             if (line) showLine(line, place)
             else setLive({ paths: [place], isSplit: false, query: '', off: [], time: { mode: 'live' }, target: null })
-            void go({ screen: 'logs', tab: 'live' })
+            void go({ screen: Screen.Logs, tab: 'live' })
           }}
         >
           Open in Logs
@@ -171,7 +171,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
           Reply
         </button>
       )}
-      {r.state === 'open' && (
+      {r.state === ReportState.Open && (
         <button type="button" class="log-act" onClick={() => void act('PATCH', `/v1/reports/${r.id}`, { state: 'done' })}>
           Done
         </button>
@@ -185,8 +185,8 @@ const seen = (r: Report) => {
 }
 
 function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watcher[]; focus: number; running: number }) {
-  const needs = cards.filter(c => c.first.kind === 'needs_you')
-  const know = cards.filter(c => c.first.kind === 'worth_knowing')
+  const needs = cards.filter(c => c.first.kind === ReportKind.NeedsYou)
+  const know = cards.filter(c => c.first.kind === ReportKind.WorthKnowing)
   const [isOn, setOn] = useState('')
   return (
     <section class="log-home" aria-label="Overview">
@@ -240,7 +240,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
 
 function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; others?: readonly Report[]; isOn: boolean; isOwn: boolean; onToggle: () => void }) {
   return (
-    <article class={`log-report${isOn ? ' on' : ''}${isOwn ? ' own' : ''}${r.state === 'open' ? '' : ' past'}`} aria-label={r.title}>
+    <article class={`log-report${isOn ? ' on' : ''}${isOwn ? ' own' : ''}${r.state === ReportState.Open ? '' : ' past'}`} aria-label={r.title}>
       <button
         type="button"
         class="log-reporthead"
@@ -263,7 +263,7 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
         <span class="when">
           {moment(r.at)}
           {!isOwn && <span class="ellipsis">{r.watcher}</span>}
-          {r.state !== 'open' && <span>{r.state === 'done' ? 'done' : 'updated'}</span>}
+          {r.state !== ReportState.Open && <span>{r.state === ReportState.Done ? 'done' : 'updated'}</span>}
         </span>
       </button>
       {isOn && (
@@ -282,7 +282,7 @@ const CHAT_KEY = 'dominus.logs.watcherChat'
 function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; reports: Report[] }) {
   const askFirst = useSetting('hub.askStopAgent') !== false
   const list = [...reports].sort((a, b) => b.at - a.at)
-  const [isOn, setOn] = useState(() => list.find(r => r.state === 'open')?.id ?? '')
+  const [isOn, setOn] = useState(() => list.find(r => r.state === ReportState.Open)?.id ?? '')
   const [isDetails, setDetails] = useState(false)
   const [isChat, setChat] = useState(() => localStorage.getItem(CHAT_KEY) !== 'shut')
   useEffect(() => {
@@ -294,7 +294,7 @@ function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; repo
     setChat(!isChat)
   }
   const places = w.reads.length ? [...new Set(w.reads.map(p => nameOf(pathOf(p)[0] ?? '')))].join(', ') : 'finding what to read'
-  const canStop = w.state === 'running' && agent && !agent.isStopped
+  const canStop = w.state === WatcherState.Running && agent && !agent.isStopped
   return (
     <section class="log-one" aria-label={w.name}>
       <header>

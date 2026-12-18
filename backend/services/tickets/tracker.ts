@@ -1,6 +1,8 @@
 import { isRecord } from '../../core/json.ts'
+import type { FieldKind } from './field-kind.ts'
 
-export type Phase = 'todo' | 'doing' | 'done'
+export const Phase = { Todo: 'todo', Doing: 'doing', Done: 'done' } as const
+export type Phase = (typeof Phase)[keyof typeof Phase]
 
 export type Column = { id: string; name: string; phase: Phase; statusIds: string[]; started: boolean }
 
@@ -44,8 +46,10 @@ export function isBoard(v: unknown): v is Board {
   return v.columns.every(isColumn) && v.unassigned.every(isTicket) && v.mine.every(isTicket)
 }
 
-export type Why = 'missing' | 'auth' | 'limited' | 'failed'
-export type Refusal = 'no-transition' | 'needs-fields'
+export const Why = { Missing: 'missing', Auth: 'auth', Limited: 'limited', Failed: 'failed' } as const
+export type Why = (typeof Why)[keyof typeof Why]
+export const Refusal = { NoTransition: 'no-transition', NeedsFields: 'needs-fields' } as const
+export type Refusal = (typeof Refusal)[keyof typeof Refusal]
 export type Failure = { ok: false; why: Why; err: string; retryAfter?: number; status?: number; refused?: Refusal; fields?: string[] }
 export type Result<T> = { ok: true; value: T } | Failure
 
@@ -72,10 +76,11 @@ export type Tracker = {
 }
 
 type FieldOption = { id: string; name: string }
-export type FieldKind = 'team' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: FieldOption[]; kind?: FieldKind; isExtra?: boolean }
 export type IssueType = { id: string; name: string; fields: FieldSpec[]; sprint?: { id: string; required: boolean } }
-export type SprintChoice = { id: string; name: string; state: 'active' | 'future' }
+export const SprintState = { Active: 'active', Future: 'future' } as const
+export type SprintState = (typeof SprintState)[keyof typeof SprintState]
+export type SprintChoice = { id: string; name: string; state: SprintState }
 export type TeamChoice = { id: string; name: string }
 export type TicketFields = { project: string; types: IssueType[]; sprints: SprintChoice[]; teams: TeamChoice[]; defaults: Record<string, string>; teamsErr?: string }
 
@@ -105,7 +110,7 @@ export type TicketWriter = {
 export function startedColumn(columns: readonly Column[]): Column | undefined {
   let last = -1
   columns.forEach((c, i) => {
-    if (c.phase === 'todo') last = i
+    if (c.phase === Phase.Todo) last = i
   })
   const next = columns[last + 1]
   return next?.started ? next : undefined

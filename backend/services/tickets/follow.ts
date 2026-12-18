@@ -2,7 +2,7 @@ import type { ForgeId } from '../../core/forge.ts'
 import { failure } from '../../core/forge.ts'
 import type { Logger } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
-import { statePath, stateOf } from '../monitors/merges.ts'
+import { PrState, stateOf, statePath } from '../monitors/merges.ts'
 import { sameUrl } from '../monitors/rows.ts'
 import type { Links } from './board.ts'
 import { type Unmatched, branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'
@@ -63,7 +63,7 @@ export function followPrs(w: FollowWorld): Follow {
         const started = w.now()
         try {
           const state = stateOf(m.forge, await w.call(m.forge, m.host, statePath(m)))
-          if (state === 'open') {
+          if (state === PrState.Open) {
             w.log.debug('ticket pr still open', { id: m.url, ms: w.now() - started })
             continue
           }

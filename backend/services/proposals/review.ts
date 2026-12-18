@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { isRecord, rec, str } from '../../core/json.ts'
-import { ApiError, AuthError, type Repo, api, parsePrUrl } from '../../core/forge.ts'
+import { ApiError, AuthError, ForgeKind, type Repo, api, parsePrUrl } from '../../core/forge.ts'
 import { prRef, prWord } from '../../core/pr-label.ts'
 import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
 import { headed, prBranch, subjectOf } from './headline.ts'
@@ -10,10 +10,11 @@ import { ProposeError } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
-type Side = 'RIGHT' | 'LEFT'
+const Side = { Right: 'RIGHT', Left: 'LEFT' } as const
+type Side = (typeof Side)[keyof typeof Side]
 
 async function pinned(cx: Caller, f: Repo, number: number): Promise<Record<string, unknown>> {
-  if (f.kind === 'github') return { sha: await headNow(cx, f, number) }
+  if (f.kind === ForgeKind.Github) return { sha: await headNow(cx, f, number) }
   const refs = rec(rec(await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)).diff_refs)
   const keys = ['base_sha', 'start_sha', 'head_sha'] as const
   if (!keys.every(k => refs[k])) throw new ProposeError(422, 'forge-failed', 'GitLab gave no diff refs for the MR; try again once its diff is ready')
@@ -36,7 +37,7 @@ export function keptLine(diff: string, line: number, side: Side): [number, numbe
     if (text.startsWith('+')) now += 1
     else if (text.startsWith('-')) old += 1
     else {
-      if ((side === 'RIGHT' ? now : old) === line) return [old, now]
+      if ((side === Side.Right ? now : old) === line) return [old, now]
       old += 1
       now += 1
     }
@@ -44,7 +45,9 @@ export function keptLine(diff: string, line: number, side: Side): [number, numbe
   return null
 }
 
-export type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: true }
+const ContextLineKind = { Add: 'add', Del: 'del', None: '' } as const
+type ContextLineKind = (typeof ContextLineKind)[keyof typeof ContextLineKind]
+export type ContextLine = { old: number | null; new: number | null; kind: ContextLineKind; text: string; at?: true }
 
 const CONTEXT = 3
 const MOST_TEXT = 400
@@ -64,12 +67,12 @@ export function excerpt(diff: string, line: number, side: Side, n = CONTEXT): Co
     const hunk = hunks.at(-1)
     if (!hunk || text.startsWith('\\')) continue
     const body = Array.from(text.slice(1)).slice(0, MOST_TEXT).join('')
-    if (text.startsWith('+')) hunk.push({ old: null, new: now++, kind: 'add', text: body })
-    else if (text.startsWith('-')) hunk.push({ old: old++, new: null, kind: 'del', text: body })
-    else hunk.push({ old: old++, new: now++, kind: '', text: body })
+    if (text.startsWith('+')) hunk.push({ old: null, new: now++, kind: ContextLineKind.Add, text: body })
+    else if (text.startsWith('-')) hunk.push({ old: old++, new: null, kind: ContextLineKind.Del, text: body })
+    else hunk.push({ old: old++, new: now++, kind: ContextLineKind.None, text: body })
   }
   for (const hunk of hunks) {
-    const i = hunk.findIndex(l => (side === 'RIGHT' ? l.new : l.old) === line)
+    const i = hunk.findIndex(l => (side === Side.Right ? l.new : l.old) === line)
     if (i < 0) continue
     return hunk.slice(Math.max(0, i - n), i + n + 1).map((l, j) => (j === Math.min(i, n) ? { ...l, at: true } : l))
   }
@@ -109,7 +112,7 @@ async function gitlabPlace(cx: Caller, f: Repo, number: number, path: string, li
     }
     if (!Array.isArray(files)) return {}
     for (const file of files) {
-      if (!isRecord(file) || (side === 'RIGHT' ? file.new_path : file.old_path) !== path) continue
+      if (!isRecord(file) || (side === Side.Right ? file.new_path : file.old_path) !== path) continue
       const diff = file.diff ? String(file.diff) : ''
       const kept = keptLine(diff, line, side)
       const around = excerpt(diff, line, side)
@@ -129,11 +132,11 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const sideIn = req.side ?? 'new'
   if (sideIn !== 'new' && sideIn !== 'old') throw invalid('side is new (the new file, the default) or old (the old one)', 'side')
-  const side: Side = sideIn === 'new' ? 'RIGHT' : 'LEFT'
+  const side: Side = sideIn === 'new' ? Side.Right : Side.Left
   const pr = prInfo(url)
   const { repo: f, number } = parseUrl(url)
   const comment: Record<string, unknown> = { path, line, side, ...(await pinned(cx, f, number)) }
-  Object.assign(comment, f.kind === 'github' ? await githubContext(cx, f, number, path, line, side) : await gitlabPlace(cx, f, number, path, line, side))
+  Object.assign(comment, f.kind === ForgeKind.Github ? await githubContext(cx, f, number, path, line, side) : await gitlabPlace(cx, f, number, path, line, side))
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
   const head = headed({ subject: subjectOf(await prBranch(cx, url), pr), action: 'Comment', detail: `${path}:${line}` })
   return { kind: 'comment', ...head, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
@@ -143,7 +146,7 @@ async function runComment(p: Stored, cx: Sender): Promise<Ran> {
   const { repo: f, number } = forgeOf(p)
   const c = rec(p.comment)
   const body = str(p.body)
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     await send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line })
   } else {
     const refs = rec(c.refs)
@@ -170,7 +173,7 @@ export function commentLink(p: { pr?: { url?: unknown } | null; comment?: unknow
   if (!parsed || typeof c.path !== 'string') return null
   const { repo: f, number } = parsed
   const path = String(c.new_path || c.path)
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     const hash = createHash('sha256').update(path, 'utf8').digest('hex')
     return `https://${f.host}/${f.project}/pull/${number}/files#diff-${hash}${c.side === 'LEFT' ? 'L' : 'R'}${String(c.line)}`
   }
@@ -199,7 +202,7 @@ export function buildGeneral(req: Record<string, unknown>) {
 async function runGeneral(p: Stored, cx: Sender): Promise<Ran> {
   const { repo: f, number } = forgeOf(p)
   const body = str(p.body)
-  if (f.kind === 'github') await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
+  if (f.kind === ForgeKind.Github) await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
   else await send(cx, f, `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
   return { message: `Posted the comment on ${f.project}${prRef(f.kind, number)}` }
 }

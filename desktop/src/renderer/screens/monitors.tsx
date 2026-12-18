@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
@@ -10,8 +10,8 @@ export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended
 export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
 export const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
-export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: 'left' | 'gone' | 'handed' | null }
-type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: 'started' | 'no-clone' | 'failed'; note: string } | null }
+export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: RunGroup; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: StandIn | null }
+type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
 type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
@@ -32,7 +32,7 @@ export function Monitors() {
   const prs = useApi<PrList>('/v1/prs')
   const pipes = useApi<PipeList>('/v1/pipelines')
   const { snapshot } = useLive()
-  const live = running.data?.monitors.filter(m => m.group !== 'ended') ?? []
+  const live = running.data?.monitors.filter(m => m.group !== RunGroup.Ended) ?? []
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.counts.proposals ?? 0
@@ -53,7 +53,7 @@ export function Monitors() {
         <span class="sub" style={{ fontSize: 12 }}>
           {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
         </span>
-        <button type="button" class="b b-line" onClick={() => void go({ screen: 'logs', tab: 'watchers' })}>
+        <button type="button" class="b b-line" onClick={() => void go({ screen: Screen.Logs, tab: 'watchers' })}>
           Log watchers
         </button>
         <button type="button" class="b b-line" onClick={() => void refresh()}>
@@ -62,7 +62,7 @@ export function Monitors() {
       </header>
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
-          <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: 'monitors', tab: id })}>
+          <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
             {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'rgba(255, 160, 77, 0.16)', color: 'var(--peach)' } : undefined}>{count(id)}</span>}
           </button>
         ))}
@@ -76,7 +76,7 @@ export function Monitors() {
 
 function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
-  const first = list.find(m => m.group === 'needs') ?? list[0]
+  const first = list.find(m => m.group === RunGroup.Needs) ?? list[0]
   const chosen = sel ? list.find(m => m.key === sel) : first
   useEffect(() => {
     if (!sel && first) pin({ id: first.key })
@@ -101,7 +101,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
             <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color, padding: '0 8px' }}>{name}</h2>
               {rows.map(m => (
-                <button type="button" key={m.key} class={`link row ${m.key === chosen?.key ? 'sel' : ''}`} aria-current={m.key === chosen?.key ? 'page' : undefined} data-monitor={m.key} onClick={() => go({ screen: 'monitors', tab: 'running', id: m.key })} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
+                <button type="button" key={m.key} class={`link row ${m.key === chosen?.key ? 'sel' : ''}`} aria-current={m.key === chosen?.key ? 'page' : undefined} data-monitor={m.key} onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: m.key })} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
                   <span style={{ color: STATE_COLOR[m.state] }}>{STATE_GLYPH[m.state]}</span>
                   <span class="kind" style={{ justifySelf: 'start' }}>
                     {KIND[m.kind]}
@@ -174,7 +174,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
                     <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
                   </span>
                   {p.isOnApprovals ? (
-                    <button type="button" class="b b-accent" onClick={() => go({ screen: 'approvals', id: p.id })}>
+                    <button type="button" class="b b-accent" onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
                       Review
                     </button>
                   ) : (
@@ -253,12 +253,12 @@ function PrsView({ data }: { data: PrList | null }) {
   const { snapshot } = useLive()
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
-  const [whose, setWhose] = useState<'mine' | 'reviewer'>('mine')
+  const [whose, setWhose] = useState<Whose>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
   useEscape(() => setMarked(m => (m.size ? new Set() : m)))
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
-  const [until, setUntil] = useState<'merged' | 'pipeline' | '8h' | '24h'>('merged')
+  const [until, setUntil] = useState<Until>('merged')
   const [model, setModel] = useState('sonnet')
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
@@ -274,7 +274,7 @@ function PrsView({ data }: { data: PrList | null }) {
   }, [attach])
   if (!data) return <Empty>Reading your PRs…</Empty>
   const ql = q.toLowerCase()
-  const prs = data.prs.filter(p => (whose === 'mine' ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
+  const prs = data.prs.filter(p => (whose === Whose.Mine ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   const start = async () => {
@@ -289,7 +289,7 @@ function PrsView({ data }: { data: PrList | null }) {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
       <section aria-label="Your PRs" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Seg label="Whose" value={whose} options={['mine', 'reviewer'] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
+          <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
           <Search label="Filter PRs" placeholder="Filter" value={q} onInput={setQ} width={220} />
           <span class="grow" />
           {data.hosts.filter(h => !h.isOk).map(h => (
@@ -328,7 +328,7 @@ function PrsView({ data }: { data: PrList | null }) {
                       </span>
                       <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
                       {p.reviewAgent && (
-                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === 'started' ? 'var(--patina)' : 'var(--yellow)' }}>
+                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--patina)' : 'var(--yellow)' }}>
                           {p.reviewAgent.note}
                         </span>
                       )}
@@ -340,9 +340,9 @@ function PrsView({ data }: { data: PrList | null }) {
                       {reviewText(p.reviews)}
                     </td>
                     <td style={{ color: p.branch.state === 'conflict' ? 'var(--red)' : p.branch.state === 'behind' ? 'var(--yellow)' : 'var(--subtext0)' }}>{branchText(p.branch)}</td>
-                    <td style={{ color: mon ? (mon.state === 'action' ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
+                    <td style={{ color: mon ? (mon.state === MonitorState.Action ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
                       {mon ? (
-                        <button type="button" class="link" onClick={() => go({ screen: 'monitors', tab: 'running', id: mon.key })}>{mon.state === 'action' ? '▲ needs you' : mon.state === 'stale' ? '◌ stale' : '◉ watching'}</button>
+                        <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })}>{mon.state === MonitorState.Action ? '▲ needs you' : mon.state === MonitorState.Stale ? '◌ stale' : '◉ watching'}</button>
                       ) : (
                         <>
                           <button type="button" class="link" onClick={() => mark(p.url, true)}>+ attach</button>
@@ -405,7 +405,7 @@ function PrsView({ data }: { data: PrList | null }) {
             </fieldset>
             <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr', gap: '10px 12px', alignItems: 'center' }}>
               <span class="lbl">Until</span>
-              <Pick label="Until" value={until} options={['merged', 'pipeline', '8h', '24h'] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
+              <Pick label="Until" value={until} options={[Until.Merged, Until.Pipeline, Until.Hours8, Until.Hours24] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
               <span class="lbl">Model</span>
               <Pick menu label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
               <span class="lbl">Effort</span>

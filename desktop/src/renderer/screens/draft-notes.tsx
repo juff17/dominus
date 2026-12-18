@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
 import { autoFocus } from '../ui.tsx'
-import type { Said, Thread } from './draft-threads.ts'
+import { type Said, type Thread, Who } from './draft-threads.ts'
 
 type Show = (n: number) => void
 
@@ -10,7 +10,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
   return (
     <div data-say={x.key} class={isFlashed ? 'flash' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderRadius: 6 }}>
       <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
-        <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
+        <b style={{ color: x.who === Who.You ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
         <span>
           {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
           {made && (

@@ -1,6 +1,11 @@
 export type Fields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string; custom?: Record<string, string> }
 type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
-export type WriterState = 'starting' | 'working' | 'waiting' | 'needs' | 'ended' | 'none'
+export const WriterState = { Starting: 'starting', Working: 'working', Waiting: 'waiting', Needs: 'needs', Ended: 'ended', None: 'none' } as const
+export type WriterState = (typeof WriterState)[keyof typeof WriterState]
+export const DraftBy = { Agent: 'agent', You: 'you' } as const
+export type DraftBy = (typeof DraftBy)[keyof typeof DraftBy]
+export const DraftState = { Writing: 'writing', Ready: 'ready', Revising: 'revising', Filing: 'filing', Refused: 'refused', Filed: 'filed' } as const
+export type DraftState = (typeof DraftState)[keyof typeof DraftState]
 export type Draft = {
   id: string
   board: { id: string; name: string; project: string }
@@ -8,13 +13,13 @@ export type Draft = {
   repo: string
   skill: string
   images: string[]
-  state: 'writing' | 'ready' | 'revising' | 'filing' | 'refused' | 'filed'
+  state: DraftState
   updatedAt: number
   version: number
   label: string
   title: string
   body: string
-  versions: { n: number; label: string; by: 'agent' | 'you'; at: number; why: string; from: number }[]
+  versions: { n: number; label: string; by: DraftBy; at: number; why: string; from: number }[]
   fields: Fields
   notes: DraftNote[]
   writer: { state: WriterState; agentId: string | null; name: string }
@@ -23,10 +28,13 @@ export type Draft = {
   isUnseen: boolean
 }
 export type DraftList = { drafts: Draft[]; unseen: number }
-type FieldKind = 'team' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
+export const FieldKind = { Team: 'team', Choice: 'choice', Text: 'text', Number: 'number', Date: 'date', Datetime: 'datetime', Words: 'words', Person: 'person', Issue: 'issue' } as const
+export type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: { id: string; name: string }[]; kind?: FieldKind; isExtra?: boolean }
 type Team = { id: string; name: string }
-export type TicketFields = { project: string; types: { id: string; name: string; fields: FieldSpec[] }[]; sprints: { id: string; name: string; state: 'active' | 'future' }[]; teams: Team[]; defaults: Record<string, string>; teamsErr?: string }
+export const SprintState = { Active: 'active', Future: 'future' } as const
+export type SprintState = (typeof SprintState)[keyof typeof SprintState]
+export type TicketFields = { project: string; types: { id: string; name: string; fields: FieldSpec[] }[]; sprints: { id: string; name: string; state: SprintState }[]; teams: Team[]; defaults: Record<string, string>; teamsErr?: string }
 
 export const STATE: Record<Draft['state'], { glyph: string; name: string; color: string }> = {
   writing: { glyph: '✻', name: 'Writing…', color: 'var(--blue)' },

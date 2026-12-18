@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Again, AgainResult } from '../../agents/holds.ts'
-import { ROLES, Role, type TicketSpec, slug } from '../../agents/launch.ts'
+import { ROLES, Role, SpecKind, type TicketSpec, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
@@ -18,7 +18,8 @@ import { roleSettings } from '../tickets/roles.ts'
 import { monitorsDir } from './attach.ts'
 import { remoteKey, repoKey } from './checkout.ts'
 import type { HostResult, Pr } from './forge.ts'
-import { isDue } from './autostart.ts'
+import { DueAct, isDue } from './autostart.ts'
+import { ForgeId } from '../../core/forge.ts'
 
 export const reviewAgentsFile = (): string => join(monitorsDir(), 'review-agents.json')
 
@@ -36,7 +37,9 @@ const WORST = ['failed', 'no-clone', 'started'] as const
 
 const keyOf = (url: string, role: PrRole): string => (role === Role.Review ? url : `${url}#${role}`)
 
-export type ReviewState = { state: 'started' | 'no-clone' | 'failed'; note: string }
+const ReviewAgentState = { Started: 'started', NoClone: 'no-clone', Failed: 'failed' } as const
+type ReviewAgentState = (typeof ReviewAgentState)[keyof typeof ReviewAgentState]
+export type ReviewState = { state: ReviewAgentState; note: string }
 
 const startedOf = (raw: unknown): Started =>
   isRecord(raw)
@@ -50,7 +53,7 @@ export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started =
 export const MOST_STARTS = 5
 
 const askedRule = (pr: Pr, role: PrRole, rules: readonly Rule[]): Rule | undefined => (pr.asked && !pr.mine ? live(rules, appOf(pr.forge), 'asked').find(r => r.act === role) : undefined)
-const wants = (pr: Pr, role: PrRole, rules: readonly Rule[], now: number): boolean => !!askedRule(pr, role, rules) || (role === Role.Review && isDue(pr, rules, 'review', now))
+const wants = (pr: Pr, role: PrRole, rules: readonly Rule[], now: number): boolean => !!askedRule(pr, role, rules) || (role === Role.Review && isDue(pr, rules, DueAct.Review, now))
 
 export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[], now: number, started: Started, busy: (key: string) => boolean): Due[] {
   return hosts
@@ -59,15 +62,15 @@ export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[],
     .filter(({ pr, role }) => !started[keyOf(pr.url, role)] && !busy(keyOf(pr.url, role)) && wants(pr, role, rules, now))
 }
 
-export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge === 'gh' ? `refs/pull/${pr.number}/head` : `refs/merge-requests/${pr.number}/head`)
+export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge === ForgeId.Gh ? `refs/pull/${pr.number}/head` : `refs/merge-requests/${pr.number}/head`)
 
 export const prWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>, role: PrRole): string =>
-  join(clone, '.claude', 'worktrees', `${role}-${pr.forge === 'gh' ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
+  join(clone, '.claude', 'worktrees', `${role}-${pr.forge === ForgeId.Gh ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
 
 export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${prRef(pr.forge, pr.number)}`
 
 const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
-  kind: 'ticket' as const,
+  kind: SpecKind.Ticket,
   fix: false,
   url: pr.url,
   lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
@@ -164,7 +167,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
       }
     if (err) {
       testEnv?.failed()
-      missed.set(key, { state: 'failed', note: t(`${WORDS[role]}.failed`, { err }), at: w.now() })
+      missed.set(key, { state: ReviewAgentState.Failed, note: t(`${WORDS[role]}.failed`, { err }), at: w.now() })
       w.log.error('review agent not started', { id: pr.url, role, err, ms: w.now() - began })
       return
     }
@@ -196,7 +199,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     const now = w.now()
     const recent = (key: string) => {
       const m = missed.get(key)
-      return m?.state === 'failed' && now - m.at < RETRY_MS
+      return m?.state === ReviewAgentState.Failed && now - m.at < RETRY_MS
     }
     const due = reviewsDue(hosts, w.settings().automations, now, started, key => starting.has(key) || recent(key))
     const go: Promise<void>[] = []
@@ -205,8 +208,8 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
       const key = keyOf(pr.url, role)
       const clone = checkouts.get(repoKey(pr.host, pr.repo))
       if (!clone) {
-        if (missed.get(key)?.state !== 'no-clone') w.log.info('review agent skipped', { id: pr.url, role, why: 'no clone' })
-        missed.set(key, { state: 'no-clone', note: t(`${WORDS[role]}.noClone`, { repo: pr.repo }), at: now })
+        if (missed.get(key)?.state !== ReviewAgentState.NoClone) w.log.info('review agent skipped', { id: pr.url, role, why: 'no clone' })
+        missed.set(key, { state: ReviewAgentState.NoClone, note: t(`${WORDS[role]}.noClone`, { repo: pr.repo }), at: now })
         continue
       }
       if (starting.size >= MOST_STARTS) break
@@ -220,9 +223,9 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     const each = PR_ROLES.flatMap((role): ReviewState[] => {
       const key = keyOf(url, role)
       const m = missed.get(key)
-      return started[key] ? [{ state: 'started', note: t(`${WORDS[role]}.started`) }] : m ? [{ state: m.state, note: m.note }] : []
+      return started[key] ? [{ state: ReviewAgentState.Started, note: t(`${WORDS[role]}.started`) }] : m ? [{ state: m.state, note: m.note }] : []
     })
-    return { state: WORST.find(s => each.some(e => e.state === s)) ?? 'started', note: each.map(e => e.note).join(' · ') }
+    return { state: WORST.find(s => each.some(e => e.state === s)) ?? ReviewAgentState.Started, note: each.map(e => e.note).join(' · ') }
   }
 
   function states(): Map<string, ReviewState> {

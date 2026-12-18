@@ -1,7 +1,7 @@
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
-import { type Kind, type Place, kindSegment, nameOf, placeText, splitKind } from './place.ts'
-import type { ClusterEvent, Rollout, Status, Tone, Unit } from './types.ts'
+import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from './place.ts'
+import { type ClusterEvent, type Rollout, RolloutState, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
 
 type World = Pick<LogWorld, 'run' | 'kubeconfig' | 'contexts' | 'now'>
@@ -59,7 +59,7 @@ export async function namespaces(w: World, context: string): Promise<string[]> {
 }
 
 export type Workload = { kind: Kind; name: string; meta: string; tone: Tone }
-const KIND_OF: Record<string, Kind> = { Deployment: 'deployment', StatefulSet: 'statefulset', DaemonSet: 'daemonset', CronJob: 'cronjob', Job: 'job' }
+const KIND_OF: Record<string, Kind> = { Deployment: Kind.Deployment, StatefulSet: Kind.Statefulset, DaemonSet: Kind.Daemonset, CronJob: Kind.Cronjob, Job: Kind.Job }
 const COLUMNS = ['KIND:.kind', 'NAME:.metadata.name', 'WANT:.spec.replicas', 'READY:.status.readyReplicas', 'DESIRED:.status.desiredNumberScheduled', 'HAVE:.status.numberReady', 'LAST:.status.lastScheduleTime', 'OWNER:.metadata.ownerReferences[0].kind', 'DONE:.status.succeeded', 'ACTIVE:.status.active', 'FAILED:.status.failed'].join(',')
 
 export async function workloads(w: World, context: string, namespace: string): Promise<Workload[]> {
@@ -70,12 +70,12 @@ export async function workloads(w: World, context: string, namespace: string): P
     .flatMap((l): Workload[] => {
       const [k = '', name = '', want = '', ready = '', desired = '', have = '', last = '', owner = '', done = '', active = '', failed = ''] = cells(l)
       const kind = KIND_OF[k]
-      if (!kind || !name || (kind === 'job' && owner === 'CronJob')) return []
-      if (kind === 'cronjob') return [{ kind, name, meta: last ? `ran ${last.slice(11, 16)}` : 'not run yet', tone: 'off' }]
-      if (kind === 'job') return [{ kind, name, ...(done ? { meta: 'finished', tone: 'off' as const } : failed && !active ? { meta: 'failed', tone: 'bad' as const } : { meta: 'running', tone: 'ok' as const }) }]
-      const n = Number(kind === 'daemonset' ? desired : want) || 0
-      const up = Number(kind === 'daemonset' ? have : ready) || 0
-      return [{ kind, name, meta: `${up}/${n}`, tone: n === 0 ? 'off' : up >= n ? 'ok' : up ? 'warn' : 'bad' }]
+      if (!kind || !name || (kind === Kind.Job && owner === 'CronJob')) return []
+      if (kind === Kind.Cronjob) return [{ kind, name, meta: last ? `ran ${last.slice(11, 16)}` : 'not run yet', tone: Tone.Off }]
+      if (kind === Kind.Job) return [{ kind, name, ...(done ? { meta: 'finished', tone: Tone.Off } : failed && !active ? { meta: 'failed', tone: Tone.Bad } : { meta: 'running', tone: Tone.Ok }) }]
+      const n = Number(kind === Kind.Daemonset ? desired : want) || 0
+      const up = Number(kind === Kind.Daemonset ? have : ready) || 0
+      return [{ kind, name, meta: `${up}/${n}`, tone: n === 0 ? Tone.Off : up >= n ? Tone.Ok : up ? Tone.Warn : Tone.Bad }]
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -114,16 +114,16 @@ export function readWorkload(v: unknown): Found | null {
   const spec = rec(o.spec)
   const status = rec(o.status)
   const meta = rec(o.metadata)
-  const image = str(records(rec(rec(rec(kind === 'cronjob' ? rec(spec.jobTemplate).spec : spec).template).spec).containers)[0]?.image)
-  const isDaemon = kind === 'daemonset'
-  const want = isDaemon ? num(status.desiredNumberScheduled) : kind === 'cronjob' || kind === 'job' ? 0 : (typeof spec.replicas === 'number' ? spec.replicas : 1)
+  const image = str(records(rec(rec(rec(kind === Kind.Cronjob ? rec(spec.jobTemplate).spec : spec).template).spec).containers)[0]?.image)
+  const isDaemon = kind === Kind.Daemonset
+  const want = isDaemon ? num(status.desiredNumberScheduled) : kind === Kind.Cronjob || kind === Kind.Job ? 0 : (typeof spec.replicas === 'number' ? spec.replicas : 1)
   const ready = isDaemon ? num(status.numberReady) : num(status.readyReplicas)
   const updated = isDaemon ? num(status.updatedNumberScheduled) : num(status.updatedReplicas)
   const total = isDaemon ? want : num(status.replicas)
   const available = isDaemon ? num(status.numberAvailable) : num(status.availableReplicas ?? status.readyReplicas)
   const isSeen = num(status.observedGeneration) >= num(meta.generation)
-  const isRolling = (kind === 'deployment' || kind === 'statefulset' || isDaemon) && want > 0 && (!isSeen || updated < want || total > updated)
-  const isSettling = kind === 'deployment' && want > 0 && available < updated && updated >= want && total === updated
+  const isRolling = (kind === Kind.Deployment || kind === Kind.Statefulset || isDaemon) && want > 0 && (!isSeen || updated < want || total > updated)
+  const isSettling = kind === Kind.Deployment && want > 0 && available < updated && updated >= want && total === updated
   const progress = records(status.conditions).find(c => c.type === 'Progressing')
   const isDoneBefore = progress?.reason === 'NewReplicaSetAvailable'
   return {
@@ -143,7 +143,7 @@ export function readWorkload(v: unknown): Found | null {
 export async function workload(w: World, context: string, namespace: string, seg: string): Promise<Found> {
   const named = splitKind(seg)
   const name = named?.name ?? seg
-  const first = named?.kind ?? 'deployment'
+  const first = named?.kind ?? Kind.Deployment
   const look = async (kinds: string): Promise<Found | null> => {
     const out = await get(w, context, namespace, [kinds, name, '--ignore-not-found', '-o', 'json'], true)
     if (!out.trim()) return null
@@ -152,7 +152,7 @@ export async function workload(w: World, context: string, namespace: string, seg
   }
   const found = (await look(first)) ?? (named ? null : await look('statefulset,daemonset,cronjob,job'))
   if (!found) throw new LogProblem(`${context} has no ${named?.kind ?? 'workload'} ${name} in ${namespace}`)
-  return found.kind === 'cronjob' ? { ...found, selector: await lastJobs(w, context, namespace, found.name) } : found
+  return found.kind === Kind.Cronjob ? { ...found, selector: await lastJobs(w, context, namespace, found.name) } : found
 }
 
 const JOBS_KEPT = 3
@@ -173,14 +173,14 @@ export function parseTable(out: string): Record<string, string>[] {
 }
 
 const GROUPS: readonly [RegExp, string, string, Tone][] = [
-  [/OOMKilled/, 'oom', 'Out of memory', 'bad'],
-  [/CrashLoopBackOff|Error|RunContainerError|CreateContainer/, 'crash', 'Crashing', 'bad'],
-  [/ImagePull|ErrImage|InvalidImageName/, 'image', 'Can’t pull the image', 'bad'],
-  [/Evicted|NodeLost|Unknown|Failed/, 'lost', 'Lost', 'bad'],
-  [/Pending|SchedulingGated/, 'pending', 'Waiting for a node', 'warn'],
-  [/ContainerCreating|PodInitializing|^Init:/, 'starting', 'Starting', 'warn'],
-  [/Terminating/, 'stopping', 'Stopping', 'off'],
-  [/Completed|Succeeded/, 'finished', 'Finished', 'off'],
+  [/OOMKilled/, 'oom', 'Out of memory', Tone.Bad],
+  [/CrashLoopBackOff|Error|RunContainerError|CreateContainer/, 'crash', 'Crashing', Tone.Bad],
+  [/ImagePull|ErrImage|InvalidImageName/, 'image', 'Can’t pull the image', Tone.Bad],
+  [/Evicted|NodeLost|Unknown|Failed/, 'lost', 'Lost', Tone.Bad],
+  [/Pending|SchedulingGated/, 'pending', 'Waiting for a node', Tone.Warn],
+  [/ContainerCreating|PodInitializing|^Init:/, 'starting', 'Starting', Tone.Warn],
+  [/Terminating/, 'stopping', 'Stopping', Tone.Off],
+  [/Completed|Succeeded/, 'finished', 'Finished', Tone.Off],
 ]
 
 export function shortPod(pod: string, workload: string): string {
@@ -255,7 +255,7 @@ export async function clusterEvents(w: World, context: string, namespace: string
         const series = rec(e.series)
         const n = num(series.count) || num(e.count)
         const at = timeOf(series.lastObservedTime) || timeOf(e.lastTimestamp) || timeOf(e.eventTime) || timeOf(rec(e.metadata).creationTimestamp)
-        return { at, about: name, text: `${str(e.reason)}: ${oneLine(str(e.message))}${n > 1 ? ` (${n} times)` : ''}`.slice(0, 400), tone: e.type === 'Warning' ? 'warn' : 'ok' }
+        return { at, about: name, text: `${str(e.reason)}: ${oneLine(str(e.message))}${n > 1 ? ` (${n} times)` : ''}`.slice(0, 400), tone: e.type === 'Warning' ? Tone.Warn : Tone.Ok }
       })
     }),
   )
@@ -266,7 +266,7 @@ const WORST: Record<Tone, number> = { bad: 0, warn: 1, ok: 2, off: 3 }
 export function chooseFollowed(units: readonly Unit[], had: ReadonlySet<string> = new Set(), most = MOST_FOLLOWED): Unit[] {
   const live = units.filter(u => u.isStarted)
   if (live.reduce((n, u) => n + u.containers, 0) <= most) return live
-  const isTrouble = (u: Unit) => u.tone === 'bad' || u.tone === 'warn'
+  const isTrouble = (u: Unit) => u.tone === Tone.Bad || u.tone === Tone.Warn
   const ranked = [...live].sort((a, b) => Number(isTrouble(b)) - Number(isTrouble(a)) || WORST[a.tone] - WORST[b.tone] || Number(had.has(b.pod)) - Number(had.has(a.pod)) || a.ageS - b.ageS)
   const out: Unit[] = []
   let n = 0
@@ -301,21 +301,21 @@ const since = (ms: number): string => {
 export const ageText = (s: number): string => (s >= 86_400 ? `${Math.floor(s / 86_400)}d` : since(s * 1000))
 
 export function kubeStatus(place: Place, f: Found | null, units: readonly Unit[] | null, o: { now: number; progressAt: number; stalledMs: number; following: Status['following']; restarted: Status['restarted']; code: string | null }): Status {
-  const troubled = (units ?? []).filter(u => u.tone === 'bad' || u.tone === 'warn')
+  const troubled = (units ?? []).filter(u => u.tone === Tone.Bad || u.tone === Tone.Warn)
   const base = { place: placeText(place.path), following: o.following, restarted: o.restarted, code: o.code, checkedAt: o.now, notReady: troubled.slice(0, 10).map(u => ({ pod: u.pod, short: u.short, say: u.say || u.groupName })) }
   if (!f) {
     const u = units?.[0]
     const ready = (units ?? []).filter(x => x.ready).length
-    return { ...base, kind: 'pod', say: u ? (u.ready ? `ready${u.say ? `, ${u.say}` : ''}` : u.say || u.groupName) : 'gone', tone: u?.tone ?? 'off', total: units?.length ?? 0, ready, version: '', rollout: null }
+    return { ...base, kind: 'pod', say: u ? (u.ready ? `ready${u.say ? `, ${u.say}` : ''}` : u.say || u.groupName) : 'gone', tone: u?.tone ?? Tone.Off, total: units?.length ?? 0, ready, version: '', rollout: null }
   }
-  if (f.kind === 'cronjob' || f.kind === 'job') {
+  if (f.kind === Kind.Cronjob || f.kind === Kind.Job) {
     const running = (units ?? []).filter(u => u.ready).length
-    return { ...base, kind: f.kind, say: running ? 'running now' : (troubled[0]?.groupName ?? 'not running now'), tone: troubled.length ? (troubled[0]?.tone ?? 'off') : running ? 'ok' : 'off', total: units?.length ?? 0, ready: running, version: f.version, rollout: null }
+    return { ...base, kind: f.kind, say: running ? 'running now' : (troubled[0]?.groupName ?? 'not running now'), tone: troubled.length ? (troubled[0]?.tone ?? Tone.Off) : running ? Tone.Ok : Tone.Off, total: units?.length ?? 0, ready: running, version: f.version, rollout: null }
   }
   const missing = Math.max(0, f.want - f.ready)
-  const rollout: Rollout | null = f.rollout ? { ...f.rollout, progressAt: o.progressAt, state: f.isPastDeadline || o.now - o.progressAt > o.stalledMs ? 'stalled' : 'running' } : null
+  const rollout: Rollout | null = f.rollout ? { ...f.rollout, progressAt: o.progressAt, state: f.isPastDeadline || o.now - o.progressAt > o.stalledMs ? RolloutState.Stalled : RolloutState.Running } : null
   const say = rollout
-    ? rollout.state === 'stalled'
+    ? rollout.state === RolloutState.Stalled
       ? `Rollout stalled ${since(o.now - o.progressAt)}`
       : rollout.updated < rollout.want
         ? `Rolling out, ${rollout.updated} of ${rollout.want}`
@@ -325,7 +325,7 @@ export function kubeStatus(place: Place, f: Found | null, units: readonly Unit[]
       : missing
         ? `${missing.toLocaleString('en-US')} of ${f.want.toLocaleString('en-US')} not ready`
         : `${f.ready.toLocaleString('en-US')} ready`
-  const tone: Tone = rollout ? (rollout.state === 'stalled' ? 'warn' : 'ok') : f.want === 0 ? 'off' : missing === f.want ? 'bad' : missing ? 'warn' : 'ok'
+  const tone: Tone = rollout ? (rollout.state === RolloutState.Stalled ? Tone.Warn : Tone.Ok) : f.want === 0 ? Tone.Off : missing === f.want ? Tone.Bad : missing ? Tone.Warn : Tone.Ok
   return { ...base, kind: f.kind, say, tone, total: f.want, ready: f.ready, version: f.version, rollout }
 }
 

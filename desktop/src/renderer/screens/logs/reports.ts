@@ -2,11 +2,15 @@ import { useApi } from '../../api.ts'
 import { fenced, lineText, unfenced } from '../../../../../backend/services/logs/say.ts'
 import type { LogLine } from './model.ts'
 
+export const ReportState = { Open: 'open', Done: 'done', Replaced: 'replaced' } as const
+export type ReportState = (typeof ReportState)[keyof typeof ReportState]
+export const ReportKind = { NeedsYou: 'needs_you', WorthKnowing: 'worth_knowing', AllFine: 'all_fine' } as const
+export type ReportKind = (typeof ReportKind)[keyof typeof ReportKind]
 export type Report = {
   id: string
   watcherId: string
   watcher: string
-  kind: 'needs_you' | 'worth_knowing' | 'all_fine'
+  kind: ReportKind
   title: string
   why: string
   next: string
@@ -14,11 +18,14 @@ export type Report = {
   lines: LogLine[]
   sameAs: string | null
   replaces: string | null
-  state: 'open' | 'done' | 'replaced'
+  state: ReportState
   isSeen: boolean
   at: number
 }
-export type Mood = 'needs' | 'know' | 'busy' | 'calm' | 'off' | 'failed'
+export const Mood = { Needs: 'needs', Know: 'know', Busy: 'busy', Calm: 'calm', Off: 'off', Failed: 'failed' } as const
+export type Mood = (typeof Mood)[keyof typeof Mood]
+export const WatcherState = { Running: 'running', Stopped: 'stopped', Failed: 'failed' } as const
+export type WatcherState = (typeof WatcherState)[keyof typeof WatcherState]
 export type Watcher = {
   id: string
   jobId: string
@@ -33,7 +40,7 @@ export type Watcher = {
   until: number | null
   startedAt: number
   endedAt: number | null
-  state: 'running' | 'stopped' | 'failed'
+  state: WatcherState
   why: string
   mood: Mood
   say: string
@@ -46,7 +53,7 @@ export type Card = { first: Report; others: Report[] }
 const RANK = { needs_you: 0, worth_knowing: 1, all_fine: 2 } as const
 
 export function cardsOf(reports: readonly Report[]): Card[] {
-  const open = reports.filter(r => r.state === 'open' && r.kind !== 'all_fine')
+  const open = reports.filter(r => r.state === ReportState.Open && r.kind !== ReportKind.AllFine)
   const ids = new Map(reports.map(r => [r.id, r]))
   const rootOf = (r: Report): string => {
     let at = r
@@ -88,5 +95,5 @@ export const useWatchers = () => useApi<WatcherList>('/v1/watchers')
 export function useWatching(): { needs: number; running: number } {
   const { data } = useWatchers()
   if (!data) return { needs: 0, running: 0 }
-  return { needs: cardsOf(data.reports).filter(c => c.first.kind === 'needs_you').length, running: data.watchers.filter(w => w.state === 'running').length }
+  return { needs: cardsOf(data.reports).filter(c => c.first.kind === ReportKind.NeedsYou).length, running: data.watchers.filter(w => w.state === WatcherState.Running).length }
 }

@@ -32,18 +32,20 @@ import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
-import { startInBackground } from '../services/launch.ts'
+import { BgWhatKind, startInBackground } from '../services/launch.ts'
 import { servicesOf } from './agents.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
-import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
+import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
 import { type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { MonitorState } from '../agents/classify.ts'
+import { RouteScope } from './auth.ts'
 
 
 const POLL_TICK_MS = 5000
@@ -96,7 +98,7 @@ function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
       const err = await resume(id, s)
       return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }
     }
-    return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: 'monitor', title: s.title, isAuto: true, again, fields: { resumed: true } })).err
+    return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
   const resumer = monitorResumer({
     agents: () => ctx.state()?.agents ?? null,
@@ -132,7 +134,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     prsOf: a => prsOfAgent(a, m.data.hosts, remotes),
     closable,
     close: a => svc.close(a, ''),
-    babysitLive: (pr, session) => m.running().some(r => r.kind === 'pr' && r.m.agent.id === session && r.m.state !== 'ended' && sameUrl(r.url) === sameUrl(pr.url)),
+    babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
     file: join(monitorsDir(), 'merge-cleanup.json'),
     now: Date.now,
   })
@@ -178,7 +180,7 @@ export function prsView(m: Monitors) {
   const watched = new Map(
     m
       .running()
-      .filter(r => r.pr && r.m.state !== 'ended' && !r.standIn)
+      .filter(r => r.pr && r.m.state !== MonitorState.Ended && !r.standIn)
       .map(r => [sameUrl(r.pr!.url), r.key]),
   )
   const d = m.data
@@ -287,8 +289,8 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
   })
   return [
-    route('GET', '/v1/monitors', 'read', () => ok(runningView(m))),
-    route('POST', '/v1/monitors/{monitorKey}/stop', 'act', async req => {
+    route('GET', '/v1/monitors', RouteScope.Read, () => ok(runningView(m))),
+    route('POST', '/v1/monitors/{monitorKey}/stop', RouteScope.Act, async req => {
       const key = req.params.monitorKey
       const found = monitorsOf(ctx.agents()).find(x => x.key === key)
       if (!found) throw notFound(t('desktop.api.monitorGone'))
@@ -304,12 +306,12 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       return ok(actionBody(await stopMonitor(found, w)))
     }),
 
-    route('GET', '/v1/prs', 'read', async req => {
+    route('GET', '/v1/prs', RouteScope.Read, async req => {
       if (req.query.get('refresh') === 'true') await m.refresh()
       return ok(prsView(m))
     }),
 
-    route('POST', '/v1/prs/refresh', 'act', async req =>
+    route('POST', '/v1/prs/refresh', RouteScope.Act, async req =>
       ctx.act(req, 'refresh prs', {}, async () => {
         await m.refresh()
         const bad = m.data.hosts.filter(h => !h.ok).length
@@ -317,7 +319,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       }),
     ),
 
-    route('POST', '/v1/monitors/pr', 'spawn', async req => {
+    route('POST', '/v1/monitors/pr', RouteScope.Spawn, async req => {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR')
@@ -335,35 +337,35 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
     }),
 
-    route('GET', '/v1/pipelines', 'read', async req => {
+    route('GET', '/v1/pipelines', RouteScope.Read, async req => {
       if (req.query.get('refresh') === 'true') await m.refreshPipes()
       return ok(pipesView(m))
     }),
 
-    route('POST', '/v1/monitors/pipeline', 'spawn', async req => {
+    route('POST', '/v1/monitors/pipeline', RouteScope.Spawn, async req => {
       const target = (str(objectBody(await req.body()), 'target', { required: true }) ?? '').trim()
       if (/[\x00-\x1f\x7f]/.test(target) || !parsePipeTarget(target)) throw invalid('target', t('monitors.pipes.notes.notATarget'))
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', 'approve', async req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', RouteScope.Approve, async req => {
       const pipe = pipeOf(m, req.params.pipelineKey)
       const gate = gateOf(pipe, req.params.gateKey)
       return ctx.act(req, 'run gate', { id: gateKey(pipe, gate) }, async () => actionBody(await m.runGate(pipe, gate)))
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/skip', 'act', req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/skip', RouteScope.Act, req => {
       const pipe = pipeOf(m, req.params.pipelineKey)
       m.skipGate(pipe, gateOf(pipe, req.params.gateKey))
       return none()
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/dismiss', RouteScope.Act, req => {
       m.dismiss(pipeKey(pipeOf(m, req.params.pipelineKey)), true)
       return none()
     }),
 
-    route('DELETE', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
+    route('DELETE', '/v1/pipelines/{pipelineKey}/dismiss', RouteScope.Act, req => {
       m.dismiss(req.params.pipelineKey, false)
       return none()
     }),

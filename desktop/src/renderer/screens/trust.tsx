@@ -33,10 +33,12 @@ export function TrustNotice({ folder, brings }: { folder: string; brings: Brings
   )
 }
 
+export const TrustAct = { Trust: 'trust', Dismiss: 'dismiss' } as const
+export type TrustAct = (typeof TrustAct)[keyof typeof TrustAct]
 export function TrustCard({ r }: { r: UntrustedRepo }) {
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
-  const run = async (what: 'trust' | 'dismiss') => {
+  const run = async (what: TrustAct) => {
     if (sending.current) return
     sending.current = true
     setBusy(true)
@@ -77,10 +79,10 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
       <p>{whatRuns(r.brings)}</p>
       <BringsList brings={r.brings} />
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" class="b b-fill" disabled={busy} onClick={() => void run('trust')}>
+        <button type="button" class="b b-fill" disabled={busy} onClick={() => void run(TrustAct.Trust)}>
           {n === 1 ? 'Trust and start' : `Trust and start ${n}`}
         </button>
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void run('dismiss')}>
+        <button type="button" class="b b-line" disabled={busy} onClick={() => void run(TrustAct.Dismiss)}>
           Dismiss
         </button>
       </div>

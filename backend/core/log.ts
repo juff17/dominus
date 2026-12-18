@@ -2,7 +2,8 @@ import { closeSync, constants, fstatSync, mkdirSync, openSync, renameSync, statS
 import { join } from 'node:path'
 import { file } from './contract.ts'
 
-export type Level = 'debug' | 'info' | 'warn' | 'error'
+export const Level = { Debug: 'debug', Info: 'info', Warn: 'warn', Error: 'error' } as const
+export type Level = (typeof Level)[keyof typeof Level]
 export type Fields = Record<string, unknown>
 
 export const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
@@ -126,15 +127,15 @@ export function logger(component: string, base: Fields = {}): Logger {
   return {
     component,
     enabled: level => LEVELS[level] >= threshold(),
-    debug: (message, fields) => at('debug', message, fields),
-    info: (message, fields) => at('info', message, fields),
-    warn: (message, fields) => at('warn', message, fields),
-    error: (message, fields) => at('error', message, fields),
+    debug: (message, fields) => at(Level.Debug, message, fields),
+    info: (message, fields) => at(Level.Info, message, fields),
+    warn: (message, fields) => at(Level.Warn, message, fields),
+    error: (message, fields) => at(Level.Error, message, fields),
     child: fields => logger(component, { ...base, ...fields }),
     span(name, fields, fn, { level = 'info', failLevel = 'error' } = {}) {
       const started = performance.now()
       const ms = () => Math.round(performance.now() - started)
-      at('debug', `${name} start`, fields)
+      at(Level.Debug, `${name} start`, fields)
       const done = () => at(level, `${name} done`, { ...fields, ms: ms() })
       const failed = (e: unknown): never => {
         at(failLevel, `${name} failed`, { ...fields, ms: ms(), err: errorMessage(e), stack: e instanceof Error ? e.stack : undefined })

@@ -23,7 +23,10 @@ export type Probe = {
   bwrapProfile: boolean
 }
 
-export type DesktopStep = 'install' | 'build' | 'off' | 'keep'
+export const Kind = { Dev: 'dev', Release: 'release' } as const
+export type Kind = (typeof Kind)[keyof typeof Kind]
+export const DesktopStep = { Install: 'install', Build: 'build', Off: 'off', Keep: 'keep' } as const
+export type DesktopStep = (typeof DesktopStep)[keyof typeof DesktopStep]
 
 export type Plan = {
   apt: string[]
@@ -69,7 +72,7 @@ export function planOf(c: Choices, probe: Probe): Plan {
     diagrams: !probe.diagrams,
     refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
-    desktop: !c.desktop ? 'off' : probe.desktop && !probe.apparmor ? 'build' : 'install',
+    desktop: !c.desktop ? DesktopStep.Off : probe.desktop && !probe.apparmor ? DesktopStep.Build : DesktopStep.Install,
     electron: !c.desktop && (!probe.electron || probe.apparmor),
     apparmor: probe.apparmor,
     bwrap: c.sandbox && probe.bwrapProfile,
@@ -77,7 +80,7 @@ export function planOf(c: Choices, probe: Probe): Plan {
 }
 
 export const nothingToInstall = (p: Plan): boolean =>
-  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install' && !p.electron && !p.bwrap
+  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== DesktopStep.Install && !p.electron && !p.bwrap
 
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
@@ -95,12 +98,14 @@ export function bytes(n: number): string {
   return `${(n / 1e9).toFixed(1)} GB`
 }
 
-export type Line = { text: string; dim?: string; size?: string; tone?: 'head' | 'dim' }
+export const LineTone = { Head: 'head', Dim: 'dim' } as const
+export type LineTone = (typeof LineTone)[keyof typeof LineTone]
+export type Line = { text: string; dim?: string; size?: string; tone?: LineTone }
 
-export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>, kind: 'dev' | 'release' = 'dev'): Line[] {
+export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>, kind: Kind = Kind.Dev): Line[] {
   const lines: Line[] = [{ text: 'The following will be installed:' }, { text: '' }]
   if (p.apt.length) {
-    lines.push({ text: 'System packages', dim: 'apt, needs sudo', tone: 'head' })
+    lines.push({ text: 'System packages', dim: 'apt, needs sudo', tone: LineTone.Head })
     const width = Math.max(...p.apt.map(n => n.length))
     const vwidth = Math.max(...p.apt.map(n => probe.aptInfo[n]?.version.length ?? 0))
     for (const name of p.apt) {
@@ -115,26 +120,26 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   }
   if (p.bwrap)
     lines.push(
-      { text: 'Agent sandbox', dim: 'AppArmor stops it on Ubuntu, needs sudo', tone: 'head' },
+      { text: 'Agent sandbox', dim: 'AppArmor stops it on Ubuntu, needs sudo', tone: LineTone.Head },
       { text: '  bwrap copy', dim: `${BWRAP}, with its own AppArmor profile ${BWRAP_PROFILE}` },
       { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}, a managed setting: every Claude Code sandbox uses the copy` },
     )
   if (p.claude)
-    lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
-  if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
+    lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: LineTone.Head }, { text: '  claude' })
+  if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: LineTone.Head })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
-  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === 'dev' ? 'for the desktop app\'s Diagrams, with mermaid from npm' : 'for the desktop app\'s Diagrams' })
+  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === Kind.Dev ? 'for the desktop app\'s Diagrams, with mermaid from npm' : 'for the desktop app\'s Diagrams' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
-  if (p.desktop === 'install') {
-    if (kind === 'dev') lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' })
-    else lines.push({ text: 'Desktop app', dim: 'in this release', tone: 'head' })
+  if (p.desktop === DesktopStep.Install) {
+    if (kind === Kind.Dev) lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: LineTone.Head }, { text: '  Electron and its npm packages', dim: 'npm ci' })
+    else lines.push({ text: 'Desktop app', dim: 'in this release', tone: LineTone.Head })
     lines.push({ text: '  Dominus in the app menu', dim: '~/.local/share/applications, it runs ~/.local/bin/dominus' })
-    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === 'dev' ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
+    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === Kind.Dev ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
   }
   if (p.electron) {
-    lines.push({ text: 'Electron, to draw diagrams', dim: kind === 'dev' ? 'desktop/\'s npm packages, without the app' : 'in this release, without the app', tone: 'head' })
-    if (kind === 'dev') lines.push({ text: '  Electron and its npm packages', dim: 'npm ci in desktop/' })
-    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === 'dev' ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
+    lines.push({ text: 'Electron, to draw diagrams', dim: kind === Kind.Dev ? 'desktop/\'s npm packages, without the app' : 'in this release, without the app', tone: LineTone.Head })
+    if (kind === Kind.Dev) lines.push({ text: '  Electron and its npm packages', dim: 'npm ci in desktop/' })
+    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === Kind.Dev ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
   }
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
   if (known.length) {
@@ -146,10 +151,10 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     )
   }
   if (p.byHand.length)
-    lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
+    lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: LineTone.Dim })
   if (!known.length && !p.byHand.length) lines.push({ text: '' })
-  const where = kind === 'dev' ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
-  lines.push({ text: `${where}, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: 'dim' })
+  const where = kind === Kind.Dev ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
+  lines.push({ text: `${where}, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: LineTone.Dim })
   return lines
 }
 
@@ -163,7 +168,7 @@ export function planFile(p: Plan): string {
     ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),
     p.electron ? 'electron' : '',
-    p.desktop === 'keep' ? '' : `desktop ${p.desktop}`,
+    p.desktop === DesktopStep.Keep ? '' : `desktop ${p.desktop}`,
   ]
   return `${steps.filter(Boolean).join('\n')}\n`
 }
@@ -171,7 +176,7 @@ export function planFile(p: Plan): string {
 export type JiraReview = { site: string; email: string; kind: 'scoped' | 'classic' }
 
 export const jiraLines = (j: JiraReview, file: string): Line[] => [
-  { text: 'Jira login for Tickets', dim: `saved to ${file}, kept at 0600`, tone: 'head' },
+  { text: 'Jira login for Tickets', dim: `saved to ${file}, kept at 0600`, tone: LineTone.Head },
   { text: '  site', dim: j.site },
   { text: '  email', dim: j.email },
   { text: '  token', dim: `set, ${j.kind} (not shown)` },

@@ -2,10 +2,10 @@ import { errorMessage } from '../../core/log.ts'
 import type { LogLine } from '../../core/logline.ts'
 import { type Container, containers, dockerStatus, found, inPlace, shortOf, toneOf, unitOf, upCount } from './docker.ts'
 import { MOST_FOLLOWED, ageText, allowed, clusterEvents, contexts, kubeStatus, namespaces, onePod, podContainers, pods, workload, workloadSegment, workloads } from './kube.ts'
-import { LOCAL, type Place, PlaceError, childOf, hasBelow, isReadable, levelOf, nameOf, sayPath, textOf } from './place.ts'
+import { LOCAL, type Place, PlaceError, SourceId, childOf, hasBelow, isReadable, levelOf, nameOf, sayPath, textOf } from './place.ts'
 import { type Found, type SearchAsk, earlier, reach, search } from './search.ts'
 import { type Listener, Stream } from './stream.ts'
-import type { Choice, Choices, ClusterEvent, Status, Tone, Unit, UnitGroup } from './types.ts'
+import { type Choice, type Choices, type ClusterEvent, type Status, Tone, type Unit, type UnitGroup } from './types.ts'
 import { LogProblem, type LogWorld } from './world.ts'
 
 const MOST_FOUND = 30_000
@@ -51,11 +51,11 @@ function groupUnits(units: readonly Unit[], find = '', newest = ''): UnitGroup[]
 }
 
 const choice = (place: Place | null, id: string, o: Partial<Choice> & { source?: Place['source'] }): Choice => {
-  const child: Place = place ? childOf(place, id) : { source: o.source ?? 'kubernetes', path: [id] }
-  return { id, path: textOf(child), name: o.name ?? nameOf(id), sub: o.sub ?? '', meta: o.meta ?? '', tone: o.tone ?? 'ok', isOpenable: hasBelow(child), isReadable: isReadable(child) }
+  const child: Place = place ? childOf(place, id) : { source: o.source ?? SourceId.Kubernetes, path: [id] }
+  return { id, path: textOf(child), name: o.name ?? nameOf(id), sub: o.sub ?? '', meta: o.meta ?? '', tone: o.tone ?? Tone.Ok, isOpenable: hasBelow(child), isReadable: isReadable(child) }
 }
 
-const worst = (list: readonly Container[]): Tone => list.map(toneOf).sort((a, b) => TONE_RANK[a] - TONE_RANK[b])[0] ?? 'off'
+const worst = (list: readonly Container[]): Tone => list.map(toneOf).sort((a, b) => TONE_RANK[a] - TONE_RANK[b])[0] ?? Tone.Off
 const groupBy = <T>(list: readonly T[], key: (x: T) => string): Map<string, T[]> => {
   const out = new Map<string, T[]>()
   for (const x of list) out.set(key(x), [...(out.get(key(x)) ?? []), x])
@@ -68,7 +68,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
   const reaches = new Map<string, { at: number; value: Promise<number | null> }>()
   const reachable = new Map<string, string>()
 
-  const codeOf = (place: Place): string | null => (place.source === 'docker' ? (streams.get(textOf(place))?.stream.status?.code ?? null) : kubeFolder())
+  const codeOf = (place: Place): string | null => (place.source === SourceId.Docker ? (streams.get(textOf(place))?.stream.status?.code ?? null) : kubeFolder())
 
   function open(place: Place, listener: Listener): { stream: Stream; close: () => void } {
     if (!isReadable(place)) throw new PlaceError(`${sayPath(place.path)} holds more than one service: go down to one`)
@@ -129,9 +129,9 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     let local: Choice
     try {
       const all = await containers(w)
-      local = choice(null, LOCAL, { source: 'docker', sub: 'Docker on this machine', meta: upCount(all), tone: all.some(c => c.state === 'running') ? 'ok' : 'off' })
+      local = choice(null, LOCAL, { source: SourceId.Docker, sub: 'Docker on this machine', meta: upCount(all), tone: all.some(c => c.state === 'running') ? Tone.Ok : Tone.Off })
     } catch (err) {
-      local = choice(null, LOCAL, { source: 'docker', sub: err instanceof Error ? err.message : '', tone: 'off' })
+      local = choice(null, LOCAL, { source: SourceId.Docker, sub: err instanceof Error ? err.message : '', tone: Tone.Off })
     }
     let names: string[] = []
     try {
@@ -140,14 +140,14 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
       if (!(err instanceof LogProblem)) throw err
       problem = err.message
     }
-    return { path: '', level: 'Where', problem, note: 'Other sources, such as ECS or Loki, will be listed here too.', choices: [local, ...names.map(n => choice(null, n, { sub: 'kubectl context', meta: reachable.get(n) ?? '', tone: reachable.get(n) === 'not connected' ? 'off' : 'ok' }))] }
+    return { path: '', level: 'Where', problem, note: 'Other sources, such as ECS or Loki, will be listed here too.', choices: [local, ...names.map(n => choice(null, n, { sub: 'kubectl context', meta: reachable.get(n) ?? '', tone: reachable.get(n) === 'not connected' ? Tone.Off : Tone.Ok }))] }
   }
 
   async function dockerChoices(place: Place): Promise<Choice[]> {
     const all = await containers(w)
     if (place.path.length === 1) {
       return [...groupBy(all, c => c.project)]
-        .map(([project, list]) => choice(place, project, { sub: list.find(c => c.folder)?.folder ?? '', meta: upCount(list), tone: list.some(c => c.state === 'running') ? (worst(list) === 'bad' ? 'bad' : 'ok') : 'off' }))
+        .map(([project, list]) => choice(place, project, { sub: list.find(c => c.folder)?.folder ?? '', meta: upCount(list), tone: list.some(c => c.state === 'running') ? (worst(list) === Tone.Bad ? Tone.Bad : Tone.Ok) : Tone.Off }))
         .sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone] || a.name.localeCompare(b.name))
     }
     const here = found(inPlace(all, place), place)
@@ -162,7 +162,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
       try {
         const names = await namespaces(w, context)
         reachable.set(context, `${names.length} namespace${names.length === 1 ? '' : 's'}`)
-        return names.map(n => choice(place, n, { tone: 'off' }))
+        return names.map(n => choice(place, n, { tone: Tone.Off }))
       } catch (err) {
         reachable.set(context, 'not connected')
         throw err
@@ -177,14 +177,14 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
         .slice(0, 200)
         .map(u => choice(place, u.pod, { name: u.short, sub: u.pod, meta: u.say || u.groupName.toLowerCase(), tone: u.tone }))
     }
-    return (await podContainers(w, context, namespace, pod ?? '')).map(c => choice(place, c.name, { sub: c.isInit ? 'init container' : '', tone: 'off' }))
+    return (await podContainers(w, context, namespace, pod ?? '')).map(c => choice(place, c.name, { sub: c.isInit ? 'init container' : '', tone: Tone.Off }))
   }
 
   async function choices(place: Place | null): Promise<Choices> {
     if (!place) return wheres()
     const base = { path: textOf(place), level: levelOf(place, 1), note: '' }
     try {
-      return { ...base, choices: place.source === 'docker' ? await dockerChoices(place) : await kubeChoices(place), problem: null }
+      return { ...base, choices: place.source === SourceId.Docker ? await dockerChoices(place) : await kubeChoices(place), problem: null }
     } catch (err) {
       if (!(err instanceof LogProblem || err instanceof PlaceError)) throw err
       return { ...base, choices: [], problem: err.message }
@@ -195,7 +195,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     if (!isReadable(place)) throw new PlaceError(`${sayPath(place.path)} holds more than one service: go down to one`)
     const now = w.now()
     const live = streams.get(textOf(place))?.stream.status ?? null
-    if (place.source === 'docker') {
+    if (place.source === SourceId.Docker) {
       const all = await containers(w)
       const here = found(inPlace(all, place), place)
       return { status: live ?? dockerStatus(place, here, all, now, null), groups: o.pods ? groupUnits(here.map(c => unitOf(c, all)), o.find) : [], events: [], eventsProblem: null }
@@ -206,7 +206,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     const units = f ? await pods(w, context, namespace, f) : [await onePod(w, context, namespace, podName ?? '', seg)]
     const of = units.reduce((n, u) => n + u.containers, 0)
     const status = live ?? kubeStatus(place, f, units, { now, progressAt: f?.progressAt || now, stalledMs: w.timing.stalled, following: of > MOST_FOLLOWED ? { n: MOST_FOLLOWED, of } : null, restarted: null, code: kubeFolder() })
-    const troubled = units.filter(u => u.tone === 'bad' || u.tone === 'warn').slice(0, TROUBLED_ASKED)
+    const troubled = units.filter(u => u.tone === Tone.Bad || u.tone === Tone.Warn).slice(0, TROUBLED_ASKED)
     let events: ClusterEvent[] = []
     let eventsProblem: string | null = null
     if (o.events) {

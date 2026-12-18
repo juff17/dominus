@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, act, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, D, Screen, act, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
@@ -10,7 +10,7 @@ type Group = DrawnIn & { name: string; agent?: Agent }
 type Item = { group: Group; d: Diagram }
 
 const pathOf = (session: string, d: Diagram): string => `/v1/agents/${enc(session)}/diagrams/${enc(d.id)}`
-const show = (x: Item) => go({ screen: 'diagrams', agentId: x.group.id, id: x.d.id })
+const show = (x: Item) => go({ screen: Screen.Diagrams, agentId: x.group.id, id: x.d.id })
 
 export function Diagrams() {
   const { snapshot } = useLive()
@@ -83,7 +83,7 @@ function Viewer({ group, d, prev, next, n, of }: { group: Group; d: Diagram; pre
         <ZoomControls zoom={zoom} setZoom={setZoom} />
         <PictureActions session={group.id} d={d} />
         {(agent || group.isInHistory) && (
-          <button type="button" class="b b-line" onClick={() => void (agent ? openAgent(agent) : go({ screen: 'session', agentId: group.id }))}>
+          <button type="button" class="b b-line" onClick={() => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: group.id }))}>
             Go to session
           </button>
         )}
@@ -156,7 +156,7 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
         </div>
         <ZoomControls zoom={zoom} setZoom={setZoom} />
         <PictureActions session={agent.id} d={d} />
-        <button type="button" class="b b-line" title="Open it in Diagrams" onClick={() => go({ screen: 'diagrams', agentId: agent.id, id: d.id })}>
+        <button type="button" class="b b-line" title="Open it in Diagrams" onClick={() => go({ screen: Screen.Diagrams, agentId: agent.id, id: d.id })}>
           Full view
         </button>
       </header>

@@ -9,7 +9,9 @@ function ruleFor(pr: Pick<Pr, 'forge' | 'author' | 'mine'>, rules: readonly Rule
   return pr.mine ? mine.find(r => r.which === ME) : (mine.find(r => sameLogin(personOf(r.which), pr.author)) ?? mine.find(r => r.which === ANYONE))
 }
 
-export function isDue(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: 'monitor' | 'review', now: number): boolean {
+export const DueAct = { Monitor: 'monitor', Review: 'review' } as const
+export type DueAct = (typeof DueAct)[keyof typeof DueAct]
+export function isDue(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: DueAct, now: number): boolean {
   const r = ruleFor(pr, rules, act)
   return !!r?.isOn && pr.createdAt > 0 && now - pr.createdAt < Number(r.opt) * DAY_MS
 }

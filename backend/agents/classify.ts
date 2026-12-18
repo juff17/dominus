@@ -10,10 +10,14 @@ import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, Trans
 import { startedToDraft, startedToWatch } from './board.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 
-export type AgentState = 'needs' | 'working' | 'done' | 'idle'
-export type Need = 'question' | 'permission' | 'input'
-export type AgentKind = 'tab' | 'bg' | 'term'
-export type MonitorState = 'action' | 'watching' | 'stale' | 'ended'
+export const AgentState = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
+export type AgentState = (typeof AgentState)[keyof typeof AgentState]
+export const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
+export type Need = (typeof Need)[keyof typeof Need]
+export const AgentKind = { Tab: 'tab', Bg: 'bg', Term: 'term' } as const
+export type AgentKind = (typeof AgentKind)[keyof typeof AgentKind]
+export const MonitorState = { Action: 'action', Watching: 'watching', Stale: 'stale', Ended: 'ended' } as const
+export type MonitorState = (typeof MonitorState)[keyof typeof MonitorState]
 
 export type Monitor = {
   key: string
@@ -172,8 +176,9 @@ export function askingAbout(t: Transcript, subs: Subagent[] = [], started = 0): 
   return agents.length === 1 ? { tool: agents[0], via: '' } : null
 }
 
-type Status = 'waiting' | 'busy' | 'idle'
-const statusOf = (session: Session): Status => (session.status === 'waiting' ? 'waiting' : session.status === 'busy' ? 'busy' : 'idle')
+const Status = { Waiting: 'waiting', Busy: 'busy', Idle: 'idle' } as const
+type Status = (typeof Status)[keyof typeof Status]
+const statusOf = (session: Session): Status => (session.status === 'waiting' ? Status.Waiting : session.status === 'busy' ? Status.Busy : Status.Idle)
 
 type Activity = { state: AgentState; need: Need | null; via: string; cmd: string; since: number }
 
@@ -181,25 +186,25 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
   const asked = askingAbout(t, subs, session.startedAt)
   if (!asked) {
     const what = session.waitingFor ?? text.t('agents.cmd.inputNeeded')
-    return { state: 'needs', need: 'input', via: '', cmd: text.t('agents.cmd.waiting', { what }), since }
+    return { state: AgentState.Needs, need: Need.Input, via: '', cmd: text.t('agents.cmd.waiting', { what }), since }
   }
-  if (asked.tool.name === 'AskUserQuestion') return { state: 'needs', need: 'question', via: asked.via, cmd: describeTool(asked.tool), since }
+  if (asked.tool.name === 'AskUserQuestion') return { state: AgentState.Needs, need: Need.Question, via: asked.via, cmd: describeTool(asked.tool), since }
   const cmd = text.t('agents.cmd.allow', { tool: describeTool(asked.tool, session.cwd) })
-  return { state: 'needs', need: 'permission', via: asked.via, cmd, since }
+  return { state: AgentState.Needs, need: Need.Permission, via: asked.via, cmd, since }
 }
 
 function working(session: Session, t: Transcript, since: number): Activity {
   const started = session.startedAt ?? 0
   const tool = t.tools.find(c => c.at >= started)
-  if (!tool) return { state: 'working', need: null, via: '', cmd: text.t('agents.cmd.thinking'), since }
-  return { state: 'working', need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
+  if (!tool) return { state: AgentState.Working, need: null, via: '', cmd: text.t('agents.cmd.thinking'), since }
+  return { state: AgentState.Working, need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
 }
 
 function resting(t: Transcript, reviewedAt: number, since: number, review: Review | null): Activity {
   const finished = t.turnEndAt !== 0 && t.turnEndAt >= (t.prompt?.at ?? 0)
   const cmd = plain(t.reply?.text) || (t.prompt ? `> ${promptLine(t.prompt.text)}` : text.t('agents.cmd.newSession'))
   const done = finished && (review ? review.left > 0 || t.turnEndAt > Math.max(reviewedAt, review.at) : t.turnEndAt > reviewedAt)
-  return { state: done ? 'done' : 'idle', need: null, via: '', cmd, since: finished ? t.turnEndAt : since }
+  return { state: done ? AgentState.Done : AgentState.Idle, need: null, via: '', cmd, since: finished ? t.turnEndAt : since }
 }
 
 type Shown = { m: TranscriptMonitor; ended: Ended | null }
@@ -217,10 +222,10 @@ function latestMonitors(monitors: Shown[]): Shown[] {
 type MonitorContext = { session: Session; status: Status; state: AgentState; reviewedAt: number; alive: Alive; stopped: Set<string>; now: number }
 
 function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: Ended | null, context: MonitorContext): MonitorState {
-  if (ended) return 'ended'
-  if (context.state === 'needs') return 'action'
-  if (context.status === 'idle' && event && NEEDS_YOU.has(event.tag) && event.at > context.reviewedAt) return 'action'
-  return context.alive(m.command, m.runningAt) === false ? 'stale' : 'watching'
+  if (ended) return MonitorState.Ended
+  if (context.state === AgentState.Needs) return MonitorState.Action
+  if (context.status === Status.Idle && event && NEEDS_YOU.has(event.tag) && event.at > context.reviewedAt) return MonitorState.Action
+  return context.alive(m.command, m.runningAt) === false ? MonitorState.Stale : MonitorState.Watching
 }
 
 function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
@@ -242,7 +247,7 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
       kind: monitorKind(m.command),
       command: m.command,
       state: monitorState(m, event, ended, context),
-      busy: context.status === 'busy',
+      busy: context.status === Status.Busy,
       event,
       startedAt: m.at,
       ended,
@@ -271,7 +276,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
   const act =
-    status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
+    status === Status.Waiting ? waiting(session, t, subs, stateSince) : status === Status.Busy ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   const bg = session.kind === 'bg' || session.kind === 'background'
   const start = t.startPrompt?.text ?? launched
@@ -280,7 +285,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
   return {
     id: session.sessionId,
     pid: session.pid,
-    kind: pane ? 'tab' : bg ? 'bg' : 'term',
+    kind: pane ? AgentKind.Tab : bg ? AgentKind.Bg : AgentKind.Term,
     title: nameOf(session, t, resumed),
     repo,
     worktree,
@@ -297,11 +302,11 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     model: t.model,
     jobId: session.jobId ?? null,
     pane,
-    monitor: monitors.some(m => m.state !== 'ended'),
+    monitor: monitors.some(m => m.state !== MonitorState.Ended),
     watcher,
     draftWriter: startedToDraft(t.startPrompt?.text),
     ...(role ? { role } : {}),
     monitors,
-    ...(act.state === 'done' && review?.left ? { toReview: review.left } : {}),
+    ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),
   }
 }

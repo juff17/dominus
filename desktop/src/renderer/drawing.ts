@@ -1,4 +1,5 @@
-export type Kind = 'mermaid' | 'svg'
+export const Kind = { Mermaid: 'mermaid', Svg: 'svg' } as const
+export type Kind = (typeof Kind)[keyof typeof Kind]
 
 type Mermaid = {
   initialize(config: object): void
@@ -64,7 +65,7 @@ let drawn = 0
 export type Picture = { svg: string; width: number; height: number }
 
 export async function drawSource(kind: Kind, source: string): Promise<Picture> {
-  if (kind === 'svg') return sized(source)
+  if (kind === Kind.Svg) return sized(source)
   const mermaid = await loadMermaid()
   const { svg } = await mermaid.render(`diagram-${++drawn}`, source)
   return sized(svg)

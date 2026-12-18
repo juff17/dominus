@@ -1,7 +1,8 @@
 import { closeSync, constants, fstatSync, mkdirSync, openSync, renameSync, statSync, writeSync } from 'node:fs'
 import { file } from './contract.ts'
 
-export type Level = 'debug' | 'info' | 'warn' | 'error'
+export const Level = { Debug: 'debug', Info: 'info', Warn: 'warn', Error: 'error' } as const
+export type Level = (typeof Level)[keyof typeof Level]
 export type Fields = Record<string, unknown>
 
 const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
@@ -101,9 +102,9 @@ export function logger(component: string): Logger {
   }
   return {
     enabled: level => LEVELS[level] >= threshold(),
-    debug: (message, fields) => at('debug', message, fields),
-    info: (message, fields) => at('info', message, fields),
-    warn: (message, fields) => at('warn', message, fields),
-    error: (message, fields) => at('error', message, fields),
+    debug: (message, fields) => at(Level.Debug, message, fields),
+    info: (message, fields) => at(Level.Info, message, fields),
+    warn: (message, fields) => at(Level.Warn, message, fields),
+    error: (message, fields) => at(Level.Error, message, fields),
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, currentNav, enc, home, messageOf, opened, say, useApi } from '../api.ts'
-import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
-import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
+import { type InlineRow, type Line, LineKind, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
+import { AllViewed, DiffRows, DirRow, FileRow, Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Chevron, Empty, autoFocus } from '../ui.tsx'
 import { type FileReview, type Review, flagStops, markRows, scrollToFlag, splitApart } from '../flags.ts'
 import { ApartHead, FileFlagChips, FlagCount, FlagNote, ReviewBar } from '../flagview.tsx'
@@ -25,6 +25,8 @@ export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${
 
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 
+export const Land = { First: 'first', Last: 'last' } as const
+export type Land = (typeof Land)[keyof typeof Land]
 export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
   const c = list.data
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
@@ -42,7 +44,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     ro.observe(el)
     return () => ro.disconnect()
   }, [Boolean(c?.files.length)])
-  const shownLayout: Layout = narrow ? 'inline' : layout
+  const shownLayout: Layout = narrow ? Layout.Inline : layout
   const [pathPicked, setPath] = useState<string | null>(null)
   const groups = useMemo(() => splitApart(c?.files ?? []), [c])
   const tree = useMemo(() => treeOf(groups.main), [groups])
@@ -73,14 +75,14 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const wholeRead = useApi<FileDiff>(diffPath && !opens ? `${diffPath}&full=true` : null, [a.cmd, a.state, tick])
   const wholeText = opens ? diff.data?.diff : wholeRead.data?.diff
   const shownColors = useColors(path, wholeText, sameRead)
-  const rawRows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === 'split' ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
+  const rawRows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === Layout.Split ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
   const folded = path ? folds[path] : undefined
   const marked = useMemo(() => markRows(rawRows, file?.review, folded ?? new Set()), [rawRows, file?.review, folded])
   const rows = marked.rows
   const starts = useMemo(() => changeStarts(rows), [rows])
   const marks = useMemo(() => marksOf(rows), [rows])
   const [cur, setCur] = useState(-1)
-  const want = useRef<'first' | 'last' | null>(null)
+  const want = useRef<Land | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState<{ path: string; line: Line; text: string } | null>(null)
   const [sending, setSending] = useState(false)
@@ -105,7 +107,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     })
   }
 
-  const open = (f: ChangeFile, land: 'first' | 'last' | null = null) => {
+  const open = (f: ChangeFile, land: Land | null = null) => {
     want.current = land
     setPath(f.path)
     setCur(-1)
@@ -122,7 +124,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     }
     const i = order.findIndex(f => f.path === path)
     const next = order[i + dir]
-    if (next) open(next, dir === 1 ? 'first' : 'last')
+    if (next) open(next, dir === 1 ? Land.First : Land.Last)
   }
   const stepFile = (dir: 1 | -1) => {
     const i = order.findIndex(f => f.path === path)
@@ -131,7 +133,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }
   useLayoutEffect(() => {
     if (!want.current || !diff.data || !starts.length) return
-    const at = want.current === 'first' ? 0 : starts.length - 1
+    const at = want.current === Land.First ? 0 : starts.length - 1
     want.current = null
     setCur(at)
     scrollToRow(starts[at])
@@ -427,7 +429,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 </div>
                 <div class="cd-strip" aria-hidden="true">
                   {marks.map(m => (
-                    <span key={`${m.top}:${m.kind}`} style={{ top: `${m.top * 100}%`, height: `${m.height * 100}%`, background: m.kind === 'del' ? 'var(--red)' : 'var(--green)' }} />
+                    <span key={`${m.top}:${m.kind}`} style={{ top: `${m.top * 100}%`, height: `${m.height * 100}%`, background: m.kind === LineKind.Del ? 'var(--red)' : 'var(--green)' }} />
                   ))}
                 </div>
               </div>

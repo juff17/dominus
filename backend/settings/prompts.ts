@@ -11,15 +11,17 @@ const log = logger('settings')
 export const promptsDir = (): string =>
   process.env.AGENT_HUB_PROMPTS || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dominus', 'prompts')
 
-export const AGENTS = ['task', 'todo-handoff', 'ticket', 'review', 'test', 'logs'] as const
-export type PromptId = (typeof AGENTS)[number]
+export const PromptId = { Task: 'task', TodoHandoff: 'todo-handoff', Ticket: 'ticket', Review: 'review', Test: 'test', Logs: 'logs' } as const
+export type PromptId = (typeof PromptId)[keyof typeof PromptId]
+export const AGENTS: readonly PromptId[] = Object.values(PromptId)
 
-export const PROMPTS = ['general', 'flags', ...AGENTS] as const
-export type PromptFile = (typeof PROMPTS)[number]
+export const PromptFile = { General: 'general', Flags: 'flags', ...PromptId } as const
+export type PromptFile = (typeof PromptFile)[keyof typeof PromptFile]
+export const PROMPTS: readonly PromptFile[] = Object.values(PromptFile)
 
 export const fileOf = (id: PromptFile): string => join(promptsDir(), `${id}.md`)
 
-export const defaultOf = (id: PromptFile): string => (id === 'general' ? GENERAL : id === 'flags' ? FLAG_CRITERIA : '')
+export const defaultOf = (id: PromptFile): string => (id === PromptFile.General ? GENERAL : id === PromptFile.Flags ? FLAG_CRITERIA : '')
 
 export const bodyOf = (id: PromptFile): string => readTextFile(fileOf(id), log, 'prompt file unreadable') ?? defaultOf(id)
 

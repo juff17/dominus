@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import type { Agent } from '../agents/classify.ts'
+import { type Agent, Need } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
@@ -19,13 +19,14 @@ import { tmuxOf } from '../core/tmux.ts'
 import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
 import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
-import { type AgentServices, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
+import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
-import { sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
+import { SandboxMode, Starter, sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
+import { RouteScope } from './auth.ts'
 
 const RUN_MS = 30_000
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
@@ -81,7 +82,7 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
     mode: oneOf(o, 'permissionMode', MODE) ?? v['newAgent.task.mode'],
     effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
-    sandbox: sandboxed('task', v, bool(o, 'isSandboxed')),
+    sandbox: sandboxed(Starter.Task, v, bool(o, 'isSandboxed')),
     worktree,
     ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),
     ...(images.length ? { images: images as Image[] } : {}),
@@ -92,7 +93,7 @@ export function sessionSpec(v: Settings = settings()): TaskSpec & { cwd: string 
   const folder = defaultFolderSetting(v)
   const cwd = expandHome(folder)
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
-  const notRepo = sandboxMode(v) === 'each' && repoRoot(cwd) === null
+  const notRepo = sandboxMode(v) === SandboxMode.Each && repoRoot(cwd) === null
   return {
     kind: 'task',
     blank: true,
@@ -100,7 +101,7 @@ export function sessionSpec(v: Settings = settings()): TaskSpec & { cwd: string 
     model: v['newAgent.task.model'],
     mode: v['newAgent.task.mode'],
     effort: v['newAgent.task.effort'],
-    sandbox: sandboxed('task', v) && !notRepo,
+    sandbox: sandboxed(Starter.Task, v) && !notRepo,
     worktree: false,
   }
 }
@@ -123,7 +124,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
   const store = storePaths()
 
   return [
-    route('POST', '/v1/agents', 'spawn', async req => {
+    route('POST', '/v1/agents', RouteScope.Spawn, async req => {
       const asked = await req.body()
       const spec = taskSpec(asked)
       const isTrusting = trusts(objectBody(asked))
@@ -137,7 +138,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       })
     }),
 
-    route('POST', '/v1/sessions', 'spawn', req => {
+    route('POST', '/v1/sessions', RouteScope.Spawn, req => {
       const spec = sessionSpec()
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
@@ -147,33 +148,33 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       })
     }),
 
-    route('POST', '/v1/agents/{agentId}/answer', 'approve', async req => {
+    route('POST', '/v1/agents/{agentId}/answer', RouteScope.Approve, async req => {
       const a = need(ctx, req.params.agentId)
       const o = objectBody(await req.body())
       const decision = oneOf(o, 'decision', ['allow', 'deny'] as const, true)
-      if (a.need !== 'permission') throw conflict('not-waiting', t('hub.notes.answerKeys'))
+      if (a.need !== Need.Permission) throw conflict('not-waiting', t('hub.notes.answerKeys'))
       const cmd = str(o, 'cmd', { empty: true })
       const since = typeof o.since === 'number' ? o.since : undefined
       if ((cmd !== undefined && cmd !== a.cmd) || (since !== undefined && since !== a.since)) throw conflict('changed', t('desktop.api.promptChanged'))
       return ok(body(await svc.answer(a, decision === 'allow')))
     }),
 
-    route('POST', '/v1/agents/{agentId}/go', 'local', async req => {
+    route('POST', '/v1/agents/{agentId}/go', RouteScope.Local, async req => {
       const a = need(ctx, req.params.agentId)
       const r = await go(a, { argv: terminalArgv(a, `show-${process.pid}-${Date.now().toString(36)}`), cwd: a.cwd || homedir() })
       return ok({ isOk: r.ok, message: r.message })
     }),
 
-    route('POST', '/v1/agents/{agentId}/seen', 'act', req => {
+    route('POST', '/v1/agents/{agentId}/seen', RouteScope.Act, req => {
       svc.seen(need(ctx, req.params.agentId))
       return none()
     }),
 
-    route('POST', '/v1/agents/{agentId}/close', 'act', async req => {
+    route('POST', '/v1/agents/{agentId}/close', RouteScope.Act, async req => {
       const a = need(ctx, req.params.agentId)
       const o = objectBody(await req.body())
       const place = (str(o, 'place') ?? '').slice(0, 80)
-      const how = oneOf(o, 'how', ['tab+job', 'tab', 'job'] as const)
+      const how = oneOf(o, 'how', [CloseHow.TabJob, CloseHow.Tab, CloseHow.Job] as const)
       const q = closeQuestion(a, place, true)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
@@ -183,13 +184,13 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok(body(r))
     }),
 
-    route('POST', '/v1/agents/{agentId}/restart', 'spawn', async req => {
+    route('POST', '/v1/agents/{agentId}/restart', RouteScope.Spawn, async req => {
       const a = need(ctx, req.params.agentId)
       if (!a.stopped || !a.jobId) throw conflict('not-stopped', t('hub.notes.notStopped', { title: a.title }))
       return ctx.act(req, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
     }),
 
-    route('POST', '/v1/agents/restart-stopped', 'spawn', async req => {
+    route('POST', '/v1/agents/restart-stopped', RouteScope.Spawn, async req => {
       const c = svc.restartAllCheck()
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
       const asked = strings(objectBody(await req.body()), 'agentIds')
@@ -197,27 +198,27 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ctx.act(req, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
     }),
 
-    route('GET', '/v1/agents/{agentId}/terminal', 'local', req => {
+    route('GET', '/v1/agents/{agentId}/terminal', RouteScope.Local, req => {
       const a = need(ctx, req.params.agentId)
       const argv = terminalArgv(a, `desk-${process.pid}-${Date.now().toString(36)}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
       return ok({ argv, cwd: a.cwd || homedir() })
     }),
 
-    route('GET', '/v1/agents/{agentId}/shell', 'local', req => {
+    route('GET', '/v1/agents/{agentId}/shell', RouteScope.Local, req => {
       const a = need(ctx, req.params.agentId)
       const argv = shellArgv(a, `desk-shell-${process.pid}-${Date.now().toString(36)}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
       return ok({ argv, cwd: a.cwd || homedir() })
     }),
 
-    route('GET', '/v1/agents/{agentId}/transcript', 'read', req => {
+    route('GET', '/v1/agents/{agentId}/transcript', RouteScope.Read, req => {
       const a = need(ctx, req.params.agentId)
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
     }),
 
-    route('GET', '/v1/folders', 'read', req => {
+    route('GET', '/v1/folders', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').toLowerCase()
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 12) || 12))
       const list = recents(store.recents, ctx.agents(), homedir())
@@ -225,23 +226,23 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok({ folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: repoRoot(path) !== null, branch: null })) })
     }),
 
-    route('GET', '/v1/folders/check', 'read', req => {
+    route('GET', '/v1/folders/check', RouteScope.Read, req => {
       const path = req.query.get('path') ?? ''
       const dir = expandHome(path)
       const exists = path !== '' && (statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false)
       return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null, untrusted: exists ? untrustedOf(dir) : null })
     }),
 
-    route('POST', '/v1/untrusted/{repoId}/trust', 'spawn', req =>
+    route('POST', '/v1/untrusted/{repoId}/trust', RouteScope.Spawn, req =>
       ctx.act(req, 'trust repo', { id: req.params.repoId }, async () => (await heldStarts.trust(req.params.repoId)) ?? { isOk: false, message: t('agents.trust.gone') }),
     ),
 
-    route('POST', '/v1/untrusted/{repoId}/dismiss', 'spawn', req => {
+    route('POST', '/v1/untrusted/{repoId}/dismiss', RouteScope.Spawn, req => {
       if (!heldStarts.dismiss(req.params.repoId)) throw notFound(t('agents.trust.gone'))
       return none()
     }),
 
-    route('GET', '/v1/folders/inside', 'read', req => {
+    route('GET', '/v1/folders/inside', RouteScope.Read, req => {
       const path = req.query.get('path') ?? ''
       const files = req.query.get('files')
       return ok({ path, ...foldersIn(expandHome(path), files === 'any' || files === 'exec' ? files : undefined) })

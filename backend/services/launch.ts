@@ -15,7 +15,9 @@ export type BgStart = {
   holds?: Pick<Holds, 'hold' | 'waiting' | 'drop'>
 }
 
-export type BgWhat = { id: string; kind: 'monitor' | 'agent'; title?: string; isAuto?: boolean; again: Again; fields?: Fields }
+export const BgWhatKind = { Monitor: 'monitor', Agent: 'agent' } as const
+export type BgWhatKind = (typeof BgWhatKind)[keyof typeof BgWhatKind]
+export type BgWhat = { id: string; kind: BgWhatKind; title?: string; isAuto?: boolean; again: Again; fields?: Fields }
 
 export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string; refused?: string; isHeld?: boolean }
 

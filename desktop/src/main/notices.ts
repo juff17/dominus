@@ -1,4 +1,6 @@
-type Warning = { kind: 'skew'; app: string; daemon: string } | { kind: 'plugin'; app: string; plugin: string }
+const WarningKind = { Skew: 'skew', Plugin: 'plugin' } as const
+type WarningKind = (typeof WarningKind)[keyof typeof WarningKind]
+type Warning = { kind: typeof WarningKind.Skew; app: string; daemon: string } | { kind: typeof WarningKind.Plugin; app: string; plugin: string }
 export type Notice = { kind: 'update'; version: string } | Warning
 type Update = { version: string; isInstalling: boolean }
 export type Notices = { update: Update | null; warning: Warning | null }

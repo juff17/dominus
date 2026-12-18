@@ -1,7 +1,9 @@
-import type { Draft } from './draft-model.ts'
+import { type Draft, DraftBy } from './draft-model.ts'
 
 type Version = Draft['versions'][number]
-export type Said = { key: string; at: number; who: 'You' | 'Agent'; text: string; quote: string; tail: string; made: { n: number; label: string } | null }
+export const Who = { You: 'You', Agent: 'Agent' } as const
+export type Who = (typeof Who)[keyof typeof Who]
+export type Said = { key: string; at: number; who: Who; text: string; quote: string; tail: string; made: { n: number; label: string } | null }
 export type Thread = { id: string; says: Said[]; canReply: boolean }
 
 const partsOf = (label: string): [number, number] => {
@@ -32,7 +34,7 @@ export function threadsOf(d: Pick<Draft, 'notes' | 'versions' | 'version'>, asOf
   const byAge = [...d.notes].sort((a, b) => a.at - b.at)
   const answering = new Set(byAge.flatMap(n => (n.answered ? [madeIn(n.answered)?.n] : [])))
   for (const v of d.versions)
-    if (v.at <= savedAt && !isLater(v.n) && v.by === 'agent' && v.why && !answering.has(v.n)) say(`v${v.n}`, { key: `v${v.n}`, at: v.at, who: 'Agent', text: v.why, quote: '', tail: '', made: { n: v.n, label: v.label } })
+    if (v.at <= savedAt && !isLater(v.n) && v.by === DraftBy.Agent && v.why && !answering.has(v.n)) say(`v${v.n}`, { key: `v${v.n}`, at: v.at, who: Who.Agent, text: v.why, quote: '', tail: '', made: { n: v.n, label: v.label } })
   for (const n of byAge) {
     if (n.at > savedAt) continue
     const id = n.replyTo ?? n.id
@@ -40,8 +42,8 @@ export function threadsOf(d: Pick<Draft, 'notes' | 'versions' | 'version'>, asOf
     const v = a && madeIn(a)
     const isAnswered = !!a && a.at <= savedAt
     if (isAnswered && isLater(a.version)) continue
-    say(id, { key: n.id, at: n.at, who: 'You', text: n.text, quote: n.quote ?? '', tail: isAnswered ? '' : !a ? 'waiting for the agent' : v ? `answered in v${v.label}` : 'answered later', made: null })
-    if (isAnswered) say(id, { key: `${n.id}-answer`, at: a.at, who: 'Agent', text: a.reply || v?.why || (v ? '' : 'No change needed.'), quote: '', tail: '', made: v ? { n: v.n, label: v.label } : null })
+    say(id, { key: n.id, at: n.at, who: Who.You, text: n.text, quote: n.quote ?? '', tail: isAnswered ? '' : !a ? 'waiting for the agent' : v ? `answered in v${v.label}` : 'answered later', made: null })
+    if (isAnswered) say(id, { key: `${n.id}-answer`, at: a.at, who: Who.Agent, text: a.reply || v?.why || (v ? '' : 'No change needed.'), quote: '', tail: '', made: v ? { n: v.n, label: v.label } : null })
   }
   for (const t of threads.values()) t.says = [t.says[0], ...t.says.slice(1).sort((a, b) => a.at - b.at)]
   return [...threads.values()].sort((a, b) => a.says[0].at - b.says[0].at)

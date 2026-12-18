@@ -3,21 +3,28 @@ import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
-import { type Column, ROLE_NAME, type Role } from './ticket-model.ts'
-import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Column, Phase, ROLE_NAME, Role } from './ticket-model.ts'
+import { type Agent, D, Screen, State, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
 import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
 import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
+import { DraftState } from './draft-model.ts'
 
-type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
-type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
+const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
+type Lane = (typeof Lane)[keyof typeof Lane]
+type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
+type CheckState = (typeof CheckState)[keyof typeof CheckState]
+type Check = { state: CheckState; name?: string; why?: string; err?: string }
+const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
+type FetchState = (typeof FetchState)[keyof typeof FetchState]
 type View = {
   showDone: boolean
   missing: string[]
   setup: { env: Record<string, boolean>; envFile: string; board: string; boardName: string; mcp: boolean | null; check: Check }
-  fetch: { state: 'idle' | 'loading' | 'failed'; why?: string; err?: string }
+  fetch: { state: FetchState; why?: string; err?: string }
   fetchedAt: number
   board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
   tickets: Ticket[]
@@ -34,8 +41,8 @@ export function Tickets() {
   const [placed, setPlaced] = useState<Record<string, string>>({})
   const [creating, setCreating] = useState(false)
   const drafts = useDrafts().data
-  const openDrafts = drafts?.drafts.filter(d => d.state !== 'filed').length ?? 0
-  const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
+  const openDrafts = drafts?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
+  const pending = !!data && (data.fetch.state === FetchState.Loading || data.setup.check.state === CheckState.Running || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === FetchState.Idle))
   useEffect(() => {
     if (!pending) return
     const id = setTimeout(reload, 1000)
@@ -77,7 +84,7 @@ export function Tickets() {
           )}
           <span class="grow" />
           <span class="sub" style={{ fontSize: 12 }}>
-            {data.fetch.state === 'loading' ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
+            {data.fetch.state === FetchState.Loading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
           </span>
           <MoreActions links={menu} />
           {data.board && (
@@ -89,15 +96,15 @@ export function Tickets() {
         </header>
         {data.board && (
           <div role="tablist" aria-label="Tickets views" class="tabs">
-            <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: 'tickets' })}>
+            <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: Screen.Tickets })}>
               Board
             </button>
-            <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: 'tickets', tab: 'drafts' })}>
+            <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: Screen.Tickets, tab: 'drafts' })}>
               Drafts {openDrafts > 0 && <span class="pill">{openDrafts}</span>}
             </button>
           </div>
         )}
-        {data.fetch.state === 'failed' && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
+        {data.fetch.state === FetchState.Failed && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
         {data.board && inDrafts ? (
           <Drafts history={tab === 'history'} chosen={route.id} />
         ) : data.board ? (
@@ -106,9 +113,9 @@ export function Tickets() {
               const rows = data.tickets.filter(t => t.lane === lane)
               const cols = data.board?.columns ?? []
               return (
-                <section key={lane} aria-label={lane === 'mine' ? 'Mine' : 'Unassigned'} style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: lane === 'mine' ? '1.2 1 0' : '1 1 0' }}>
+                <section key={lane} aria-label={lane === Lane.Mine ? 'Mine' : 'Unassigned'} style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: lane === Lane.Mine ? '1.2 1 0' : '1 1 0' }}>
                   <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                    {lane === 'mine' ? 'MINE' : 'UNASSIGNED'} · {rows.length}
+                    {lane === Lane.Mine ? 'MINE' : 'UNASSIGNED'} · {rows.length}
                   </h2>
                   <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length || 1}, minmax(180px, 1fr))`, gap: 10 }}>
                     {cols.map(c => {
@@ -143,10 +150,10 @@ export function Tickets() {
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
                           </span>
-                          {(c.phase !== 'done' || data.showDone) &&
+                          {(c.phase !== Phase.Done || data.showDone) &&
                             cards.map(t => {
                               const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
-                              const lead = agents.find(([, a]) => a?.state === 'needs') ?? agents.find(([, a]) => a?.state === 'working') ?? agents[0]
+                              const lead = agents.find(([, a]) => a?.state === State.Needs) ?? agents.find(([, a]) => a?.state === State.Working) ?? agents[0]
                               const line = statusLine(t, lead)
                               const on = t.key === chosen?.key
                               const moving = t.isMoving || t.key in placed
@@ -167,8 +174,8 @@ export function Tickets() {
                                     setDrag(null)
                                     setOver('')
                                   }}
-                                  onClick={() => go({ screen: 'tickets', id: t.key })}
-                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : undefined }}
+                                  onClick={() => go({ screen: Screen.Tickets, id: t.key })}
+                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
                                 >
                                   <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
                                     <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
@@ -196,7 +203,7 @@ export function Tickets() {
                                 </button>
                               )
                             })}
-                          {c.phase === 'done' && !data.showDone && cards.length > 0 && (
+                          {c.phase === Phase.Done && !data.showDone && cards.length > 0 && (
                             <span class="sub" style={{ fontSize: 12 }}>
                               {cards.length} done
                             </span>
@@ -210,7 +217,7 @@ export function Tickets() {
             })}
           </div>
         ) : (
-          data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== 'failed' && <Empty>Reading the board…</Empty>
+          data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== FetchState.Failed && <Empty>Reading the board…</Empty>
         )}
       </main>
       {chosen && <Drawer key={chosen.key} t={chosen} agentOf={agentOf} />}
@@ -235,11 +242,11 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
   const keysMissing = JIRA_KEYS.filter(k => !u.env[k])
   const c = u.check
   const check: [keyof typeof MARK, string] =
-    c.state === 'ok'
+    c.state === CheckState.Ok
       ? ['ok', `Jira says you are ${c.name ?? ''}`]
-      : c.state === 'failed'
+      : c.state === CheckState.Failed
         ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
-        : ['wait', c.state === 'running' ? 'Asking Jira who you are…' : 'Not run yet']
+        : ['wait', c.state === CheckState.Running ? 'Asking Jira who you are…' : 'Not run yet']
   const rows: [string, keyof typeof MARK, string][] = [
     ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Jira'] as [string, keyof typeof MARK, string]),
     ['Team board', u.board ? 'ok' : 'no', u.board ? u.boardName || `board ${u.board}` : 'not chosen'],
@@ -265,7 +272,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Jira first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'jira' })}>
+        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: Screen.Settings, id: 'jira' })}>
           Set up Jira in Settings…
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
@@ -284,11 +291,11 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
   const [environmentId, setEnvironmentId] = useState('')
   const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
   const setDetail = (role: Role, text: string | undefined) => setDetails(x => ({ ...x, [role]: text }))
-  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : go({ screen: 'tickets' })))
+  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : go({ screen: Screen.Tickets })))
   const start = (role: Role) =>
     void once(async () => {
       const context = details[role] ?? ''
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === 'work' ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}), ...(role === 'test' && environment ? { environmentId: environment.id } : {}) })
+      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === Role.Work ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}), ...(role === Role.Test && environment ? { environmentId: environment.id } : {}) })
       if (r.isOk) setDetail(role, undefined)
     })
   return (
@@ -303,7 +310,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
             Jira ↗
           </button>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={() => go({ screen: 'tickets' })}>
+          <button type="button" class="icon-btn" aria-label="Close" onClick={() => go({ screen: Screen.Tickets })}>
             ×
           </button>
         </span>
@@ -321,7 +328,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           const detail = details[role]
           const isOpen = detail !== undefined
           return (
-            <div key={role} data-role={role} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
+            <div key={role} data-role={role} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
                 <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -359,12 +366,12 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
                 </span>
               )}
               {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={text => setDetail(role, text)} />}
-              {!a && role === 'test' && environment && <EnvironmentFacts e={environment} leavesSandbox={environments.leavesSandbox} />}
+              {!a && role === Role.Test && environment && <EnvironmentFacts e={environment} leavesSandbox={environments.leavesSandbox} />}
               {!a && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: role === 'test' ? 5 : 8 }}>
-                  {role !== 'work' && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
+                <div style={{ display: 'flex', alignItems: 'center', gap: role === Role.Test ? 5 : 8 }}>
+                  {role !== Role.Work && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
                   <span class="grow" />
-                  {role === 'test' && environments.isLoaded && <EnvironmentMenu list={environments.list} isAllowed={environments.isAllowed} value={environment?.id ?? ''} set={setEnvironmentId} />}
+                  {role === Role.Test && environments.isLoaded && <EnvironmentMenu list={environments.list} isAllowed={environments.isAllowed} value={environment?.id ?? ''} set={setEnvironmentId} />}
                   <button type="button" class="b b-fill" disabled={busy} onClick={() => start(role)}>
                     Start {name}
                   </button>

@@ -1,6 +1,6 @@
-import type { Agent } from '../../agents/classify.ts'
+import { type Agent, MonitorState } from '../../agents/classify.ts'
 import { monitorsOf } from '../../agents/board.ts'
-import { type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../../agents/stop.ts'
+import { StopTone, type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../../agents/stop.ts'
 import type { Logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
@@ -12,14 +12,14 @@ export type StopMonitorWorld = StopWorld & { agents(): readonly Agent[]; log: Pi
 const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
 
 export function stopMonitorCheck(m: Monitored): Check {
-  if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
+  if (m.state === MonitorState.Ended) return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
   return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
 }
 
 export async function stopMonitor(m: Monitored, w: StopMonitorWorld): Promise<Result> {
   const words = monitorWords(m)
   const now = monitorsOf(w.agents()).find(x => x.key === m.key) ?? m
-  if (now.state === 'ended') {
+  if (now.state === MonitorState.Ended) {
     w.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: false, reason: 'ended' })
     return info(t('hub.notes.monitorEnded', words), 'ended')
   }
@@ -27,5 +27,5 @@ export async function stopMonitor(m: Monitored, w: StopMonitorWorld): Promise<Re
   if (r.unreadable !== undefined) w.log.warn('processes unreadable', { err: r.unreadable })
   const told = describeStop(r, now, words)
   w.log[told.level](told.message, told.fields)
-  return told.tone === 'ok' ? ok(told.text) : told.tone === 'gone' ? warn(told.text) : bad(told.text)
+  return told.tone === StopTone.Ok ? ok(told.text) : told.tone === StopTone.Gone ? warn(told.text) : bad(told.text)
 }

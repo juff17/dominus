@@ -1,4 +1,4 @@
-import { type Proposal, readApprovals, readProposalFile, readProposals, runningNow } from '../agents/proposals.ts'
+import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals, runningNow } from '../agents/proposals.ts'
 import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
@@ -7,7 +7,7 @@ import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
-import { runExec } from '../services/proposals/engine.ts'
+import { By, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
 import { shotOf } from '../services/proposals/jira.ts'
@@ -23,6 +23,7 @@ import { reviewFiles } from '../services/changes.ts'
 import { sigOf } from '../services/viewed.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 export function fullProposal(p: Proposal, ctx: Context) {
   return {
@@ -74,7 +75,7 @@ const log = logger('dominusd')
 
 const HUB_ONLY: ReadonlySet<string> = new Set(['worktree'])
 
-const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === 'pending' || p.status === 'failed')
+const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === ProposalStatus.Pending || p.status === ProposalStatus.Failed)
 const git = { exec: runExec }
 
 export async function pushDiff(p: Proposal, from: string, to: string, path = '', full = false) {
@@ -141,15 +142,15 @@ export function proposalRoutes(ctx: Context): Route[] {
   const isProposalFile = (name: string) => name.endsWith('.json')
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
   return [
-    route('GET', '/v1/proposals', 'read', req => {
+    route('GET', '/v1/proposals', RouteScope.Read, req => {
       const { proposals, handed } = ctx.snapshot({ revs: false })
       const mine = (list: typeof proposals) => (req.caller ? list.filter(p => p.agentId === req.caller?.id) : list)
       return ok({ proposals: mine(proposals), handed: mine(handed) })
     }),
 
-    route('GET', '/v1/proposal-records', 'read', () => ok({ proposals: readProposals().map(proposalRecord) })),
+    route('GET', '/v1/proposal-records', RouteScope.Read, () => ok({ proposals: readProposals().map(proposalRecord) })),
 
-    route('GET', '/v1/proposals/{proposalId}', 'read', async req => {
+    route('GET', '/v1/proposals/{proposalId}', RouteScope.Read, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       if (!p || (req.caller && !ownsProposal(req.caller, p, ctx.agents()))) throw notFound(t('tray.act.approvalGone'))
       const full = fullProposal(p, ctx)
@@ -163,7 +164,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       }
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/diff', 'read', async req => {
+    route('GET', '/v1/proposals/{proposalId}/diff', RouteScope.Read, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
@@ -184,7 +185,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ok({ ...d, ...(await pushReview(p, id, files, sigs)) })
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/images/{n}', 'read', req => {
+    route('GET', '/v1/proposals/{proposalId}/images/{n}', RouteScope.Read, req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
@@ -196,7 +197,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return { status: 200, bytes: shot.bytes, type: shot.type }
     }),
 
-    route('PUT', '/v1/proposals/{proposalId}/viewed', 'act', async req => {
+    route('PUT', '/v1/proposals/{proposalId}/viewed', RouteScope.Act, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
@@ -224,7 +225,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ok(isList ? { paths, viewed } : { path: paths[0], viewed })
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {
+    route('POST', '/v1/proposals/{proposalId}/approve', RouteScope.Approve, async req => {
       const p = waiting(req.params.proposalId)
       const o = objectBody(await req.body())
       const reply = str(o, 'body', { empty: true })
@@ -236,7 +237,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       )
     }),
 
-    route('POST', '/v1/proposals', 'propose', async req => {
+    route('POST', '/v1/proposals', RouteScope.Propose, async req => {
       const a = needCaller(req)
       const o = objectBody(await req.body())
       if (HUB_ONLY.has(String(o.kind))) throw invalid('kind', t('desktop.api.hubOnlyKind', { kind: String(o.kind) }))
@@ -259,7 +260,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return { ...ok({ id: p.id, kind: p.kind, status: 'pending', policy, title: p.title, replaced }, 201), headers: { location: `/v1/proposals/${encodeURIComponent(p.id)}` } }
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/withdraw', 'propose', req => {
+    route('POST', '/v1/proposals/{proposalId}/withdraw', RouteScope.Propose, req => {
       const p = own(req)
       try {
         eng.withdraw(p.id)
@@ -270,20 +271,20 @@ export function proposalRoutes(ctx: Context): Route[] {
       return none()
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/self-approve', 'propose', async req => {
+    route('POST', '/v1/proposals/{proposalId}/self-approve', RouteScope.Propose, async req => {
       const p = own(req)
-      if (p.status !== 'pending' && p.status !== 'failed') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
+      if (p.status !== ProposalStatus.Pending && p.status !== ProposalStatus.Failed) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
       if (!eng.mayAgentApprove(p as never)) throw new Problem(403, 'policy', t('automations.notes.noAgent'), `Only you can approve a ${p.kind} unless you set it to agent`)
-      return ctx.act(req, 'self-approve proposal', { id: p.id, kind: p.kind, agent: req.caller?.id }, () => eng.approve(p.id, { by: 'agent' }).then(r => ({ isOk: r.ok, message: r.message })))
+      return ctx.act(req, 'self-approve proposal', { id: p.id, kind: p.kind, agent: req.caller?.id }, () => eng.approve(p.id, { by: By.Agent }).then(r => ({ isOk: r.ok, message: r.message })))
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/reject', 'approve', async req => {
+    route('POST', '/v1/proposals/{proposalId}/reject', RouteScope.Approve, async req => {
       const p = waiting(req.params.proposalId)
-      if (p.status !== 'pending') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
+      if (p.status !== ProposalStatus.Pending) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
       return ok(body(await svc.reject(p)))
     }),
 
-    route('DELETE', '/v1/proposals/{proposalId}', 'approve', async req => {
+    route('DELETE', '/v1/proposals/{proposalId}', RouteScope.Approve, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? waiting(req.params.proposalId)
       const r = await svc.dismiss(p)
       if (!r.isOk) throw conflict('running', r.message)

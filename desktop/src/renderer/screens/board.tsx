@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
-import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { type Agent, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
 import { Empty, ICON, Icon, Ring, STATE, Search, Seg } from '../ui.tsx'
@@ -36,18 +36,21 @@ export function AgentName({ a }: { a: Agent }) {
   )
 }
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
-export const ageOf = (a: Agent): number => (a.state === 'working' ? a.stateSince : a.since)
+export const ageOf = (a: Agent): number => (a.state === Lane.Working ? a.stateSince : a.since)
 export const whereOf = (a: Agent): string => a.where
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
 const MON_STATE = { action: ['▲', 'needs action', 'var(--peach)'], watching: ['◉', 'watching', 'var(--rose)'], stale: ['◌', 'stale', 'var(--subtext0)'], ended: ['✓', 'ended', 'var(--subtext0)'] } as const
 
-type Lane = 'needs' | 'working' | 'done' | 'idle'
+export const Lane = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
+export type Lane = (typeof Lane)[keyof typeof Lane]
 
+export const BoardView = { Lanes: 'Lanes', List: 'List' } as const
+export type BoardView = (typeof BoardView)[keyof typeof BoardView]
 export function Board() {
   const { snapshot } = useLive()
   const [q, setQ] = useState('')
-  const [view, setView] = useState<'Lanes' | 'List'>('Lanes')
+  const [view, setView] = useState<BoardView>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
   const [hover, setHover] = useState<Hover | null>(null)
   const hoverOn = (id: string, el: HTMLElement) => {
@@ -61,13 +64,13 @@ export function Board() {
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
   const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort(laneOrder(l))
-  const needs = by('needs')
+  const needs = by(Lane.Needs)
   const untrusted = (snapshot.untrusted ?? []).filter(r => !ql || [r.folder, ...r.starts.map(s => s.title)].some(s => s.toLowerCase().includes(ql)))
   const needCount = needs.length + untrusted.length
-  const working = by('working')
-  const done = by('done')
-  const idle = by('idle')
-  const monitors = watchers.flatMap(a => a.monitors.filter(m => m.state !== 'ended').map(m => ({ a, m })))
+  const working = by(Lane.Working)
+  const done = by(Lane.Done)
+  const idle = by(Lane.Idle)
+  const monitors = watchers.flatMap(a => a.monitors.filter(m => m.state !== MonitorState.Ended).map(m => ({ a, m })))
   const tipAgent = hover ? snapshot.agents.find(a => a.id === hover.id) : undefined
   const tipMon = hover && !tipAgent ? monitors.find(({ m }) => `mon:${m.key}` === hover.id) : undefined
   const toggle = (l: Lane) => setHidden(h => (h.has(l) ? new Set([...h].filter(x => x !== l)) : new Set([...h, l])))
@@ -89,24 +92,24 @@ export function Board() {
           {tasks} tasks · {monitors.length} monitors
         </span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {chip('needs', needCount, 'need you')}
-          {chip('working', working.length, 'working')}
-          {chip('done', done.length, 'done')}
-          {chip('idle', idle.length, 'idle')}
+          {chip(Lane.Needs, needCount, 'need you')}
+          {chip(Lane.Working, working.length, 'working')}
+          {chip(Lane.Done, done.length, 'done')}
+          {chip(Lane.Idle, idle.length, 'idle')}
         </div>
         <span class="grow" />
         <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={240} />
-        <Seg label="View" value={view} options={['Lanes', 'List'] as const} onChange={setView} />
+        <Seg label="View" value={view} options={[BoardView.Lanes, BoardView.List] as const} onChange={setView} />
       </header>
 
-      {view === 'List' && !hidden.has('needs') && untrusted.length > 0 && (
+      {view === BoardView.List && !hidden.has('needs') && untrusted.length > 0 && (
         <div class="trust-row">
           {untrusted.map(r => (
             <TrustCard key={r.id} r={r} />
           ))}
         </div>
       )}
-      {view === 'List' ? (
+      {view === BoardView.List ? (
         <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
       ) : hidden.size === LANES.length ? (
         <Empty>{ALL_HIDDEN}</Empty>
@@ -263,7 +266,7 @@ export function Board() {
             {monitors.length}
           </span>
           <span class="grow" />
-          <button type="button" class="link" onClick={() => go({ screen: 'monitors' })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--patina)' }}>
+          <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--patina)' }}>
             Open Monitors →
           </button>
         </h2>
@@ -271,7 +274,7 @@ export function Board() {
           {monitors.map(({ a, m }) => {
             const [glyph, state, color] = MON_STATE[m.state]
             return (
-              <div key={m.key} class="row mon-row" data-monitor={m.key} {...hoverProps(`mon:${m.key}`)} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
+              <div key={m.key} class="row mon-row" data-monitor={m.key} {...hoverProps(`mon:${m.key}`)} style={{ background: m.state === MonitorState.Action ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
                 <span style={{ color, fontWeight: 600 }}>
                   {glyph} {state}
                 </span>
@@ -364,7 +367,7 @@ function MonitorTip({ a, m }: { a: Agent; m: Monitor }) {
   )
 }
 
-const LANES: Lane[] = ['needs', 'working', 'done', 'idle']
+const LANES: Lane[] = [Lane.Needs, Lane.Working, Lane.Done, Lane.Idle]
 const ALL_HIDDEN = 'Every lane is hidden. Click a count above to show its lane.'
 
 function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {

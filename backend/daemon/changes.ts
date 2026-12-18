@@ -7,6 +7,8 @@ import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { worktreeReview } from './flags.ts'
 import { Problem, type Route, bool, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
+import { Level } from '../core/log.ts'
+import { RouteScope } from './auth.ts'
 
 function baseOf(q: URLSearchParams): Base | undefined {
   const b = q.get('base')
@@ -34,17 +36,17 @@ export function changeRoutes(ctx: Context): Route[] {
     return a
   }
   return [
-    route('GET', '/v1/agents/{agentId}/changes', 'read', async req => {
+    route('GET', '/v1/agents/{agentId}/changes', RouteScope.Read, async req => {
       const a = agent(req.params.agentId)
       const base = baseOf(req.query)
-      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: yes(req.query, 'space') }), { level: 'debug', failLevel: 'debug' }))
+      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: yes(req.query, 'space') }), { level: Level.Debug, failLevel: Level.Debug }))
       const marks = viewedOf(VIEWED, a.id)
       const files = await Promise.all(c.files.map(async f => ({ ...f, viewed: f.path in marks && marks[f.path] === (await sigOf(c.root, f.path)) })))
       if (isCommit(c.base)) return ok({ ...c, files, review: null })
       return ok({ ...c, ...(await worktreeReview(a.id, c.root, files)) })
     }),
 
-    route('PUT', '/v1/agents/{agentId}/changes/viewed', 'act', async req => {
+    route('PUT', '/v1/agents/{agentId}/changes/viewed', RouteScope.Act, async req => {
       const a = agent(req.params.agentId)
       const o = objectBody(await req.body())
       const { paths: asked, isList } = pathsOf(o)
@@ -63,7 +65,7 @@ export function changeRoutes(ctx: Context): Route[] {
       return ok(isList ? { paths: asked, viewed } : { path: asked[0], viewed })
     }),
 
-    route('GET', '/v1/agents/{agentId}/changes/diff', 'read', async req => {
+    route('GET', '/v1/agents/{agentId}/changes/diff', RouteScope.Read, async req => {
       const a = agent(req.params.agentId)
       const base = baseOf(req.query)
       const path = req.query.get('path') ?? ''

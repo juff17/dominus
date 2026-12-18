@@ -48,19 +48,20 @@ export function writerSettings(env?: Record<string, string>): string {
 }
 
 const MCP = 'mcp__plugin_dominus_dominus__'
-const LOGS_TOOLS = {
+export const LogsRole = { Chat: 'chat', Watcher: 'watcher' } as const
+export type LogsRole = (typeof LogsRole)[keyof typeof LogsRole]
+const LOGS_TOOLS: Record<LogsRole, readonly string[]> = {
   chat: ['search_logs', 'service_status', 'answer_comment'],
   watcher: ['search_logs', 'service_status', 'update_watch', 'report', 'list_reports'],
-} as const
-export type LogsRole = keyof typeof LOGS_TOOLS
+}
 const READERS = ['Read', 'Grep', 'Glob']
-export const logsBuiltIns = (role: LogsRole): string => [...READERS, ...(role === 'watcher' ? ['Bash'] : [])].join(',')
+export const logsBuiltIns = (role: LogsRole): string => [...READERS, ...(role === LogsRole.Watcher ? ['Bash'] : [])].join(',')
 
 const SEARCH_FOR_TOOLS = 'ToolSearch'
 export function isLogsTool(role: LogsRole, command: string, tool: string, input: unknown): boolean {
   if (READERS.includes(tool) || tool === SEARCH_FOR_TOOLS) return true
-  if (tool === 'Bash') return role === 'watcher' && command !== '' && typeof input === 'object' && input !== null && 'command' in input && input.command === command
-  return (LOGS_TOOLS[role] as readonly string[]).some(t => tool === `${MCP}${t}`)
+  if (tool === 'Bash') return role === LogsRole.Watcher && command !== '' && typeof input === 'object' && input !== null && 'command' in input && input.command === command
+  return LOGS_TOOLS[role].some(t => tool === `${MCP}${t}`)
 }
 export const isLogsRole = (v: string | undefined): v is LogsRole => v !== undefined && Object.hasOwn(LOGS_TOOLS, v)
 const quoted = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`

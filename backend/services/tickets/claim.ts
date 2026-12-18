@@ -2,7 +2,7 @@ import { errorMessage, type Logger } from '../../core/log.ts'
 import { notAssigned, notMoved } from '../../core/prompts/ticket.ts'
 import { ticketOf } from './board.ts'
 import { moveRefused } from './roles.ts'
-import { type Board, type Column, type Person, type Result, type Ticket, type Tracker, startedColumn } from './tracker.ts'
+import { type Board, type Column, type Person, Phase, type Result, type Ticket, type Tracker, Why, startedColumn } from './tracker.ts'
 
 export type ClaimDeps = {
   tracker: () => Tracker
@@ -27,7 +27,7 @@ export function ticketMoves(d: ClaimDeps) {
     try {
       r = await d.tracker().move(key, to.statusIds)
     } catch (err) {
-      r = { ok: false, why: 'failed', err: errorMessage(err) }
+      r = { ok: false, why: Why.Failed, err: errorMessage(err) }
     }
     delete d.moving[key]
     const now = ticketOf(d.board(), key)
@@ -50,7 +50,7 @@ export function ticketMoves(d: ClaimDeps) {
     try {
       r = await d.tracker().assign(ticket.key, me.id)
     } catch (err) {
-      r = { ok: false, why: 'failed', err: errorMessage(err) }
+      r = { ok: false, why: Why.Failed, err: errorMessage(err) }
     }
     if (!r.ok) {
       d.log.warn('ticket not assigned', { id: ticket.key, why: r.why, ms: d.now() - started, err: r.err })
@@ -63,7 +63,7 @@ export function ticketMoves(d: ClaimDeps) {
 
   async function claim(ticket: Ticket, me: Person, b: Board): Promise<string[]> {
     const notes = await assign(ticket, me)
-    if (b.columns.find(c => c.id === ticket.column)?.phase !== 'todo') return notes
+    if (b.columns.find(c => c.id === ticket.column)?.phase !== Phase.Todo) return notes
     const to = startedColumn(b.columns)
     if (!to) {
       d.log.warn('ticket not moved', { id: ticket.key, why: 'no started column' })

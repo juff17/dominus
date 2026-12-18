@@ -4,7 +4,9 @@ import { ICON, Icon, STATE } from '../../ui.tsx'
 import { AgentTerminal, stopAgent } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
 
-type Chat = { id: string; agentId: string | null; jobId: string; state: 'none' | 'running' | 'stopped' }
+const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
+type ChatState = (typeof ChatState)[keyof typeof ChatState]
+type Chat = { id: string; agentId: string | null; jobId: string; state: ChatState }
 type Waiting = { text: string; isSent: boolean }
 export type ChatHandle = { name: string; state: Chat['state']; agent: Agent | undefined; isStarting: boolean; queued: ReadonlySet<string>; open: () => Promise<boolean>; type: (text: string, isSent: boolean) => void; onTyper: (t: Typer | null) => void }
 
@@ -29,7 +31,7 @@ export function useChat(env: string): ChatHandle {
   const busy = useRef(false)
   const chat = data?.chats.find(c => c.id === env)
   const agent = snapshot?.agents.find(a => a.id === chat?.agentId || (chat?.jobId && a.jobId === chat.jobId))
-  const state = agent ? (agent.isStopped ? 'stopped' : 'running') : (chat?.state ?? 'none')
+  const state = agent ? (agent.isStopped ? 'stopped' : 'running') : (chat?.state ?? ChatState.None)
   const isStarting = startingEnv === env
   const queue = queueOf(env)
 
@@ -46,7 +48,7 @@ export function useChat(env: string): ChatHandle {
   }, [isStarting, agent?.id, agent?.isStopped])
 
   const open = async (): Promise<boolean> => {
-    if (state === 'running' || isStarting) return true
+    if (state === ChatState.Running || isStarting) return true
     setStarting(env)
     const r = await call('POST', '/v1/logs/chats?wait=true', { chatId: env })
     const res = messageOf(r)
@@ -81,7 +83,7 @@ export function useChat(env: string): ChatHandle {
     state,
     agent,
     isStarting,
-    queued: new Set(state === 'running' || isStarting ? queue.map(q => q.text) : []),
+    queued: new Set(state === ChatState.Running || isStarting ? queue.map(q => q.text) : []),
     open,
     type: (text, isSent) => sendTo(env, text, isSent),
     onTyper: t => {
@@ -194,13 +196,13 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
                 Open the chat
               </button>
             </>
-          ) : isStarting || state === 'running' ? (
+          ) : isStarting || state === ChatState.Running ? (
             <span class="sub">Starting the chat…</span>
           ) : (
             <>
-              <span class="sub">{state === 'stopped' ? 'The chat is stopped. Its conversation is kept.' : 'Ask about what’s on screen. It can search further back and check pods, and it changes nothing.'}</span>
+              <span class="sub">{state === ChatState.Stopped ? 'The chat is stopped. Its conversation is kept.' : 'Ask about what’s on screen. It can search further back and check pods, and it changes nothing.'}</span>
               <button type="button" class="b b-accent" onClick={() => void chat.open()}>
-                {state === 'stopped' ? 'Restart the chat' : 'Start the chat'}
+                {state === ChatState.Stopped ? 'Restart the chat' : 'Start the chat'}
               </button>
             </>
           )}

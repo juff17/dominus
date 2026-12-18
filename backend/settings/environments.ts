@@ -10,7 +10,8 @@ import { type Keyring, systemKeyring } from './keyring.ts'
 
 const log = logger('environments')
 
-type Store = 'keyring' | 'file'
+const Store = { Keyring: 'keyring', File: 'file' } as const
+type Store = (typeof Store)[keyof typeof Store]
 type Plain = { name: string; value: string; isSecret: false }
 type Kept = { name: string; isSecret: true; store: Store }
 type Variable = Plain | Kept
@@ -50,7 +51,7 @@ const accountOf = (id: string, name: string): string => `test-env:${id}:${name}`
 function variableOf(v: Record<string, unknown>): Variable[] {
   const name = str(v.name)
   if (!VARIABLE.test(name)) return []
-  if (v.isSecret === true) return [{ name, isSecret: true, store: v.store === 'keyring' ? 'keyring' : 'file' }]
+  if (v.isSecret === true) return [{ name, isSecret: true, store: v.store === 'keyring' ? Store.Keyring : Store.File }]
   return [{ name, value: str(v.value), isSecret: false }]
 }
 
@@ -81,23 +82,23 @@ function open({ file = environmentsFile(), keyring = keyringNow() }: Place) {
   }
   return {
     file,
-    store: (keyring ? 'keyring' : 'file') as Store,
+    store: (keyring ? Store.Keyring : Store.File) as Store,
     list(): Environment[] {
       const r = readJson(file)
       if (!r.found && !r.missing) throw new Error(t('environments.unreadable', { path: file, err: errorMessage(r.err) }))
       return r.found ? parse(r.value) : []
     },
     write: (environments: Environment[]): void => writeAtomic(file, `${JSON.stringify({ environments }, null, 2)}\n`, 0o600),
-    get: (id: string, v: Kept): string | null => (v.store === 'keyring' ? (keyring?.get(accountOf(id, v.name)) ?? null) : (fileSecrets()[accountOf(id, v.name)] ?? null)),
+    get: (id: string, v: Kept): string | null => (v.store === Store.Keyring ? (keyring?.get(accountOf(id, v.name)) ?? null) : (fileSecrets()[accountOf(id, v.name)] ?? null)),
     keep(id: string, env: string, name: string, value: string): Store {
-      if (keyring?.set(accountOf(id, name), `Dominus ${env} ${name}`, value)) return 'keyring'
+      if (keyring?.set(accountOf(id, name), `Dominus ${env} ${name}`, value)) return Store.Keyring
       changeFile(all => {
         all[accountOf(id, name)] = value
       })
-      return 'file'
+      return Store.File
     },
     forget(id: string, v: Kept): void {
-      if (v.store === 'keyring') keyring?.clear(accountOf(id, v.name))
+      if (v.store === Store.Keyring) keyring?.clear(accountOf(id, v.name))
       else
         changeFile(all => {
           delete all[accountOf(id, v.name)]
@@ -111,8 +112,8 @@ const viewOf = (e: Environment): EnvironmentView => ({ id: e.id, name: e.name, i
 export function listEnvironments(place: Place = {}): EnvironmentsView {
   const at = open(place)
   const all = at.list()
-  const inFile = all.some(e => e.variables.some(v => v.isSecret && v.store === 'file'))
-  return { environments: all.map(viewOf), store: inFile ? 'file' : at.store, hasKeyring: at.store === 'keyring' }
+  const inFile = all.some(e => e.variables.some(v => v.isSecret && v.store === Store.File))
+  return { environments: all.map(viewOf), store: inFile ? Store.File : at.store, hasKeyring: at.store === Store.Keyring }
 }
 
 function valueProblem(v: VariableInput, value: string): string | null {

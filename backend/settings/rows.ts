@@ -4,29 +4,37 @@ import type { SettingRow } from './catalog.ts'
 
 export type Choice<V extends string = string> = { value: V; label: string }
 
+export const RowType = { Choice: 'choice', Number: 'number', Bool: 'bool', Flags: 'flags', Order: 'order', File: 'file', Hosts: 'hosts', List: 'list', Text: 'text', Skill: 'skill', Data: 'data' } as const
+export type RowType = (typeof RowType)[keyof typeof RowType]
+
 type Row<K extends string, T extends string, V> = { key: K; label: string; sub: string; note?: string; type: T; default: V }
-export type ChoiceRow<K extends string = string, V extends string = string> = Row<K, 'choice', V> & { choices: Choice<V>[]; look: 'radio' | 'menu' }
-export type NumberRow<K extends string = string> = Row<K, 'number', number> & { min: number; max: number; step: number; unit: string; look?: 'radio' | 'menu'; none?: true; when?: string }
-export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
-export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
-export type OrderRow<K extends string = string> = Row<K, 'order', string[]> & { choices: Choice[] }
-export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; exec: boolean; empty: string }
-export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
-export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string; when?: string }
-export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string; hidden?: true }
-export type SkillRow<K extends string = string> = Row<K, 'skill', string> & { look: 'menu'; warn: string }
-export type DataRow<K extends string = string, V = unknown> = { key: K; label: string; sub: string; type: 'data'; default: V; check: (v: unknown) => v is V; read: (v: unknown) => V }
+const Look = { Radio: 'radio', Menu: 'menu' } as const
+type Look = (typeof Look)[keyof typeof Look]
+export type ChoiceRow<K extends string = string, V extends string = string> = Row<K, typeof RowType.Choice, V> & { choices: Choice<V>[]; look: Look }
+export type NumberRow<K extends string = string> = Row<K, typeof RowType.Number, number> & { min: number; max: number; step: number; unit: string; look?: Look; none?: true; when?: string }
+export type BoolRow<K extends string = string> = Row<K, typeof RowType.Bool, boolean>
+export type FlagsRow<K extends string = string> = Row<K, typeof RowType.Flags, string[]> & { choices: Choice[] }
+export type OrderRow<K extends string = string> = Row<K, typeof RowType.Order, string[]> & { choices: Choice[] }
+export type FileRow<K extends string = string> = Row<K, typeof RowType.File, string> & { dir: boolean; exec: boolean; empty: string }
+export type HostsRow<K extends string = string> = Row<K, typeof RowType.Hosts, string[]> & { cli: 'gh' | 'glab'; when: string }
+export type ListRow<K extends string = string> = Row<K, typeof RowType.List, string[]> & { item: RegExp; max: number; keep: string[]; empty: string; when?: string }
+export type TextRow<K extends string = string> = Row<K, typeof RowType.Text, string> & { item: RegExp; max: number; empty: string; hidden?: true }
+export type SkillRow<K extends string = string> = Row<K, typeof RowType.Skill, string> & { look: 'menu'; warn: string }
+export type DataRow<K extends string = string, V = unknown> = { key: K; label: string; sub: string; type: typeof RowType.Data; default: V; check: (v: unknown) => v is V; read: (v: unknown) => V }
 export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | OrderRow | FileRow | HostsRow | ListRow | TextRow | SkillRow
 export type SettingValue = Setting['default']
 
 export type Heading = { head: string; sub?: string }
 export type PromptLine = { prompt: PromptFile; when?: string }
-export type LoginId = 'jira' | 'gh' | 'glab'
+export const LoginId = { Jira: 'jira', Gh: 'gh', Glab: 'glab' } as const
+export type LoginId = (typeof LoginId)[keyof typeof LoginId]
 export type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
-export type PickerId = 'board' | 'environments'
+export const PickerId = { Board: 'board', Environments: 'environments' } as const
+export type PickerId = (typeof PickerId)[keyof typeof PickerId]
 export type PickerLine = { picker: PickerId; label: string; sub: string }
 export type SectionRow = SettingRow | Heading | PromptLine | LoginLine | PickerLine
-export type SectionGroup = 'app' | 'integrations' | 'agents' | 'monitors'
+export const SectionGroup = { App: 'app', Integrations: 'integrations', Agents: 'agents', Monitors: 'monitors' } as const
+export type SectionGroup = (typeof SectionGroup)[keyof typeof SectionGroup]
 export type Section = { id: string; group: string; name: string; where: string; rows: SectionRow[] }
 
 export const isSetting = <R extends object>(r: R): r is Extract<R, { key: string }> => 'key' in r
@@ -57,7 +65,7 @@ export const choice = <K extends string, const V extends string>(key: K, choices
   ...named(key),
   type: 'choice',
   choices: opts(key, choices),
-  look: choices.length >= MENU_FROM || MENU_KEY.test(key) ? 'menu' : 'radio',
+  look: choices.length >= MENU_FROM || MENU_KEY.test(key) ? Look.Menu : Look.Radio,
   default: def,
 })
 // none: 0 stands for no limit, shown as an empty box.

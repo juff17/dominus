@@ -6,16 +6,17 @@ import { terminalOf } from '../settings/terminal.ts'
 import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
 import { type InstalledSkill, installedSkills } from '../core/skills.ts'
-import { skillChoices } from '../settings/rows.ts'
+import { RowType, skillChoices } from '../settings/rows.ts'
 import type { Context } from './context.ts'
 import { type Route, invalid, notFound, objectBody, ok, route, str } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 function rowView(r: object, values: Record<string, unknown>, skills: () => InstalledSkill[]) {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof RegExp ? v.source : v
   if ('key' in r && typeof r.key === 'string') out.value = values[r.key]
   const s = BY_KEY.get(String(out.key))
-  if (s?.type === 'skill') out.choices = skillChoices(s, String(out.value), skills())
+  if (s?.type === RowType.Skill) out.choices = skillChoices(s, String(out.value), skills())
   return out
 }
 
@@ -29,8 +30,8 @@ export function settingsView(found: () => InstalledSkill[] = installedSkills) {
 function cleaned(r: SettingRow | undefined, v: unknown): unknown {
   const text = typeof v === 'string' ? v : Array.isArray(v) && v.every(x => typeof x === 'string') ? v.join(',') : null
   if (!r || text === null) return v
-  if (r.type === 'hosts') return parseHosts(text) ?? v
-  if (r.type === 'list') return parseList(r, text) ?? v
+  if (r.type === RowType.Hosts) return parseHosts(text) ?? v
+  if (r.type === RowType.List) return parseList(r, text) ?? v
   return v
 }
 
@@ -38,9 +39,9 @@ function check(o: Record<string, unknown>): SettingRow[] {
   for (const [key, value] of Object.entries(o)) o[key] = cleaned(BY_KEY.get(key) as SettingRow | undefined, value)
   const rows = Object.entries(o).map(([key, value]) => {
     const r = BY_KEY.get(key) as SettingRow | undefined
-    if (!r || r.type === 'data') throw invalid(key, t('desktop.api.noSetting', { key }))
+    if (!r || r.type === RowType.Data) throw invalid(key, t('desktop.api.noSetting', { key }))
     if (!valid(r, value)) throw invalid(key, t('desktop.api.badValue', { key }))
-    const problem = r.type === 'file' && r.exec && value !== '' ? problemWith(value as string) : null
+    const problem = r.type === RowType.File && r.exec && value !== '' ? problemWith(value as string) : null
     if (problem) throw invalid(key, problem)
     return r
   })
@@ -61,14 +62,14 @@ export function settingsRoutes(ctx: Context): Route[] {
   ctx.resource('/v1/terminal', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id))))
   return [
-    route('GET', '/v1/settings', 'read', () => ok(settingsView())),
+    route('GET', '/v1/settings', RouteScope.Read, () => ok(settingsView())),
 
-    route('GET', '/v1/terminal', 'read', () => {
+    route('GET', '/v1/terminal', RouteScope.Read, () => {
       const term = terminalOf(load())
       return ok({ choice: term.choice, name: term.name, problem: term.problem })
     }),
 
-    route('PATCH', '/v1/settings', 'admin', async req => {
+    route('PATCH', '/v1/settings', RouteScope.Admin, async req => {
       const o = objectBody(await req.body())
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       const rows = check(o)
@@ -78,24 +79,24 @@ export function settingsRoutes(ctx: Context): Route[] {
       return ok(settingsView())
     }),
 
-    route('DELETE', '/v1/settings', 'admin', () => {
+    route('DELETE', '/v1/settings', RouteScope.Admin, () => {
       resetAll()
       ctx.log.info('settings reset', {})
       return ok(settingsView())
     }),
 
-    route('DELETE', '/v1/settings/{key}', 'admin', req => {
+    route('DELETE', '/v1/settings/{key}', RouteScope.Admin, req => {
       const key = req.params.key
       const r = BY_KEY.get(key)
-      if (!r || r.type === 'data') throw notFound(t('desktop.api.noSetting', { key }))
+      if (!r || r.type === RowType.Data) throw notFound(t('desktop.api.noSetting', { key }))
       reset(key as SettingKey)
       ctx.log.info('setting reset', { key })
       return ok(settingsView())
     }),
 
-    route('GET', '/v1/prompts', 'read', () => ok({ prompts: PROMPT_IDS.map(viewOf) })),
+    route('GET', '/v1/prompts', RouteScope.Read, () => ok({ prompts: PROMPT_IDS.map(viewOf) })),
 
-    route('PUT', '/v1/prompts/{promptId}', 'admin', async req => {
+    route('PUT', '/v1/prompts/{promptId}', RouteScope.Admin, async req => {
       const id = promptOf(req.params.promptId)
       const body = str(objectBody(await req.body()), 'body', { required: true, empty: true }) ?? ''
       const view = savePrompt(id, body)
@@ -103,7 +104,7 @@ export function settingsRoutes(ctx: Context): Route[] {
       return ok(view)
     }),
 
-    route('DELETE', '/v1/prompts/{promptId}', 'admin', req => {
+    route('DELETE', '/v1/prompts/{promptId}', RouteScope.Admin, req => {
       const id = promptOf(req.params.promptId)
       const view = resetPrompt(id)
       ctx.log.info('prompt reset', { id })

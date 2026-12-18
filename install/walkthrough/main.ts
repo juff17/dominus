@@ -2,14 +2,14 @@ import { writeFileSync } from 'node:fs'
 
 import { errorMessage, logger } from '../../backend/core/log.ts'
 import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
-import { anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
+import { SandboxMode, anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
 import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
 import { type FetchLike, checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Picked, type Prompts, forgeSwitches, forgesOf, runPages } from './pages.ts'
-import { type Line, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
+import { DesktopStep, type Line, LineTone, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
 import { detectTerminal } from './terminal.ts'
@@ -96,12 +96,12 @@ function savePicked(now: Current, picked: Picked): void {
   const installer = s['terminal.installer']
   if (now.found && picked.desktop && installer !== now.found.path) changes.push(['terminal.installer', installer, now.found.path])
   const mode = sandboxMode(s)
-  if (picked.sandbox ? mode === 'none' : mode === 'all') changes.push(['sandbox.agents', mode, 'each'])
+  if (picked.sandbox ? mode === SandboxMode.None : mode === SandboxMode.All) changes.push(['sandbox.agents', mode, 'each'])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
 }
 
 function draw(line: Line): string {
-  const parts = [line.tone === 'head' ? `${BOLD}${line.text}${RESET}` : line.tone === 'dim' ? c(P.overlay2, line.text) : line.text]
+  const parts = [line.tone === LineTone.Head ? `${BOLD}${line.text}${RESET}` : line.tone === LineTone.Dim ? c(P.overlay2, line.text) : line.text]
   if (line.dim) parts.push(c(P.overlay2, line.dim))
   if (line.size) parts.push(c(P.subtext0, line.size))
   return parts.join('  ')
@@ -134,7 +134,7 @@ async function main(argv: string[]): Promise<number> {
 
   const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: 'keep', electron: false, apparmor: false, bwrap: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: DesktopStep.Keep, electron: false, apparmor: false, bwrap: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }

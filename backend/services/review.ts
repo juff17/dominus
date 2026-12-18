@@ -1,6 +1,6 @@
 import type { Review, ReviewChecker, ToReview } from '../agents/classify.ts'
-import { logger, warnOnce } from '../core/log.ts'
-import { ChangesError, reviewFiles } from './changes.ts'
+import { Level, logger, warnOnce } from '../core/log.ts'
+import { ChangesError, ChangesErrorType, reviewFiles } from './changes.ts'
 import { type Git, gitAsync } from './diff.ts'
 import { sigOf, viewedAt, viewedOf } from './viewed.ts'
 
@@ -21,7 +21,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
       for (const p of paths) sigs.set(p, await sigOf(root, p))
       return sigs
     } catch (err) {
-      if (err instanceof ChangesError && err.type === 'not-a-repo') return new Map()
+      if (err instanceof ChangesError && err.type === ChangesErrorType.NotARepo) return new Map()
       throw err
     }
   }
@@ -60,7 +60,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
       const started = now()
       running = pass(due)
         .then(() => {
-          if (log.enabled('debug')) log.debug('review checked', { n: due.length, ms: now() - started })
+          if (log.enabled(Level.Debug)) log.debug('review checked', { n: due.length, ms: now() - started })
         })
         .catch(err => log.error('review check failed', { err }))
         .finally(() => {

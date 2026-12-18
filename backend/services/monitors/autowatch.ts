@@ -1,4 +1,4 @@
-import { CLI, type ForgeId, failure } from '../../core/forge.ts'
+import { CLI, ForgeId, failure } from '../../core/forge.ts'
 import { num, rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
@@ -9,7 +9,7 @@ import type { Result } from '../result.ts'
 import { configuredHosts } from './cache.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
-import { type RunRow, parsePrUrl, sameUrl } from './rows.ts'
+import { MonitorKind, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
 export const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
@@ -27,7 +27,7 @@ export function gitlabMine(list: unknown, host: string, project: string, me: str
   return records(list)
     .filter(p => !GL_NOT_YOURS.has(str(p.source)) && (!rec(p.user).username || str(rec(p.user).username).toLowerCase() === me.toLowerCase()))
     .map(p => ({
-      forge: 'gl' as const,
+      forge: ForgeId.Gl,
       host,
       project,
       id: num(p.id),
@@ -45,7 +45,7 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
   return records(rec(answer).workflow_runs)
     .filter(r => !GH_NOT_YOURS.has(str(r.event)) && who(r).toLowerCase() === me.toLowerCase())
     .map(r => ({
-      forge: 'gh' as const,
+      forge: ForgeId.Gh,
       host,
       project,
       id: num(r.id),
@@ -60,7 +60,7 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
 
 export function minePath(forge: ForgeId, project: string, me: string, since: number): string {
   const iso = new Date(since).toISOString()
-  if (forge === 'gl') return `projects/${encodeURIComponent(project)}/pipelines?username=${encodeURIComponent(me)}&updated_after=${encodeURIComponent(iso)}&per_page=20`
+  if (forge === ForgeId.Gl) return `projects/${encodeURIComponent(project)}/pipelines?username=${encodeURIComponent(me)}&updated_after=${encodeURIComponent(iso)}&per_page=20`
   return `repos/${project}/actions/runs?actor=${encodeURIComponent(me)}&created=${encodeURIComponent(`>=${iso.slice(0, 19)}Z`)}&per_page=20`
 }
 
@@ -80,15 +80,15 @@ export function projectsOf(forge: ForgeId, host: string, configured: readonly st
 export type Choosing = { running: readonly RunRow[]; prs: readonly Pr[]; started: ReadonlySet<string>; now: number }
 
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
-  const live = c.running.filter(r => r.group !== 'ended' && !r.standIn)
+  const live = c.running.filter(r => r.group !== RunGroup.Ended && !r.standIn)
   const piped = new Set(
     live.flatMap(r => {
-      const t = r.kind === 'pipe' ? parsePipeTarget(r.pipeTarget) : null
+      const t = r.kind === MonitorKind.Pipe ? parsePipeTarget(r.pipeTarget) : null
       return t?.id ? [`${t.host}/${t.project}#${t.id}`.toLowerCase()] : []
     }),
   )
   const babysat = live.flatMap(r => {
-    const ref = r.kind === 'pr' && r.url ? parsePrUrl(r.url) : null
+    const ref = r.kind === MonitorKind.Pr && r.url ? parsePrUrl(r.url) : null
     if (!ref) return []
     const head = r.pr?.head ?? c.prs.find(p => sameUrl(p.url) === sameUrl(r.url))?.head ?? ''
     return [{ ...ref, head }]
@@ -139,7 +139,7 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const found = await pool(asks, 4, async ({ h, project }) => {
       try {
         const answer = await w.call(h.forge, h.host, minePath(h.forge, project, h.me, since))
-        return h.forge === 'gl' ? gitlabMine(answer, h.host, project, h.me) : githubMine(answer, h.host, project, h.me)
+        return h.forge === ForgeId.Gl ? gitlabMine(answer, h.host, project, h.me) : githubMine(answer, h.host, project, h.me)
       } catch (err) {
         const { why, err: message, fields } = failure(err)
         w.log.warn('own pipelines not read', { forge: h.forge, host: h.host, project, why, err: message, ...fields })

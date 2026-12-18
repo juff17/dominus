@@ -1,6 +1,7 @@
 import { type Block, type Inline, type Item, blocks } from './markdown.ts'
 
-export type Mark = 'add' | 'del'
+export const Mark = { Add: 'add', Del: 'del' } as const
+export type Mark = (typeof Mark)[keyof typeof Mark]
 type Table = Extract<Block, { t: 'table' }>
 type Single = Exclude<Block, { t: 'list' } | { t: 'table' }>
 export type MarkedItem = Item & { mark?: Mark }
@@ -37,13 +38,13 @@ function stepsOf(was: readonly Unit[], now: readonly Unit[]): Step[] {
       steps.push({ unit: b[j], groups: { was: a[i].group, now: b[j].group } })
       i++
       j++
-    } else if (i < a.length && (j === b.length || common[i + 1][j] >= common[i][j + 1])) steps.push({ unit: a[i], mark: 'del', groups: { was: a[i++].group } })
-    else steps.push({ unit: b[j], mark: 'add', groups: { now: b[j++].group } })
+    } else if (i < a.length && (j === b.length || common[i + 1][j] >= common[i][j + 1])) steps.push({ unit: a[i], mark: Mark.Del, groups: { was: a[i++].group } })
+    else steps.push({ unit: b[j], mark: Mark.Add, groups: { now: b[j++].group } })
   }
   return steps
 }
 
-const isIn = (s: Step, kept?: Step): boolean => (s.mark === 'del' ? s.groups.was === kept?.groups.was : s.groups.now === kept?.groups.now)
+const isIn = (s: Step, kept?: Step): boolean => (s.mark === Mark.Del ? s.groups.was === kept?.groups.was : s.groups.now === kept?.groups.now)
 
 function inOrder(steps: readonly Step[]): Step[] {
   const out: Step[] = []
@@ -56,7 +57,7 @@ function inOrder(steps: readonly Step[]): Step[] {
     let end = i
     while (end < steps.length && steps[end].mark) end++
     const after = steps[end]
-    const placeOf = (s: Step) => (isIn(s, before) ? 0 : isIn(s, after) ? 4 : 2) + (s.mark === 'del' ? 0 : 1)
+    const placeOf = (s: Step) => (isIn(s, before) ? 0 : isIn(s, after) ? 4 : 2) + (s.mark === Mark.Del ? 0 : 1)
     out.push(...steps.slice(i, end).sort((a, b) => placeOf(a) - placeOf(b)))
     i = end
   }
@@ -68,7 +69,7 @@ export function diffMarkdown(was: string, now: string): Diff {
   const out: MarkedBlock[] = []
   let open: Groups = {}
   for (const { unit, mark, groups } of steps) {
-    const side = mark === 'del' ? 'was' : 'now'
+    const side = mark === Mark.Del ? 'was' : 'now'
     const last = out.at(-1)
     const isSame = open[side] === undefined || open[side] === unit.group
     if (unit.t === 'item' && last?.t === 'list' && isSame) last.items.push({ ...unit.item, mark })
@@ -80,5 +81,5 @@ export function diffMarkdown(was: string, now: string): Diff {
     open = { ...open, ...groups }
   }
   const count = (mark: Mark) => steps.filter(s => s.mark === mark).length
-  return { blocks: out, added: count('add'), removed: count('del') }
+  return { blocks: out, added: count(Mark.Add), removed: count(Mark.Del) }
 }

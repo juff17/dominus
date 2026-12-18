@@ -1,16 +1,18 @@
-import type { Agent } from '../../agents/classify.ts'
+import { type Agent, AgentKind } from '../../agents/classify.ts'
 import { isRecord } from '../../core/json.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import type { Board, Person, Ticket, Why } from './tracker.ts'
+import { type Board, type Person, type Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
 import type { PrMark } from './trail.ts'
 
+export const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
+export type CheckState = (typeof CheckState)[keyof typeof CheckState]
 export type Setup = {
   env: Record<JiraKey, boolean>
   board: string
   boardName: string
   mcp: boolean | null
-  check: { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: Why; err?: string }
+  check: { state: CheckState; name?: string; why?: Why; err?: string }
 }
 
 export type Link = { name: string; at: number; jobId?: string; prs?: PrMark[] }
@@ -43,10 +45,12 @@ export function linksOf(v: unknown): Record<string, Links> {
   return out
 }
 
-export type Fetch = { state: 'idle' | 'loading' | 'failed'; why?: Why; err?: string; retryAfter?: number; at: number }
+export const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
+export type FetchState = (typeof FetchState)[keyof typeof FetchState]
+export type Fetch = { state: FetchState; why?: Why; err?: string; retryAfter?: number; at: number }
 
 export function waitLeft(f: Fetch, now: number): number {
-  if (f.state !== 'failed' || f.why !== 'limited') return 0
+  if (f.state !== FetchState.Failed || f.why !== Why.Limited) return 0
   return Math.max(0, f.at + (f.retryAfter ?? 30) * 1000 - now)
 }
 
@@ -90,7 +94,7 @@ export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
   board: null,
   me: null,
   fetchedAt: 0,
-  fetch: { state: 'idle', at: 0 },
+  fetch: { state: FetchState.Idle, at: 0 },
   links: {},
   agents: [],
   prefs,
@@ -110,7 +114,7 @@ export function agentOf(s: Pick<TicketsModel, 'links' | 'agents'>, key: string, 
 }
 
 export const isLinked = (a: Pick<Agent, 'kind' | 'title' | 'jobId'>, link: Link): boolean =>
-  a.kind === 'bg' && (link.jobId ? a.jobId === link.jobId : a.title === link.name)
+  a.kind === AgentKind.Bg && (link.jobId ? a.jobId === link.jobId : a.title === link.name)
 
 export function ticketsOfAgents(s: Pick<TicketsModel, 'links' | 'agents'>): Record<string, { key: string; role: Role }> {
   const out: Record<string, { key: string; role: Role }> = {}
@@ -137,7 +141,7 @@ export const ticketOf = (b: Board | null, key: string): Ticket | undefined => (b
 export function takeBoard(m: TicketsModel, board: Board, at: number): void {
   m.board = board
   m.fetchedAt = at
-  m.fetch = { state: 'idle', at }
+  m.fetch = { state: FetchState.Idle, at }
   for (const [key, { to }] of Object.entries(m.moving)) {
     const t = ticketOf(board, key)
     if (t) t.column = to

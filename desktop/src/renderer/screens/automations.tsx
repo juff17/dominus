@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks'
-import { go, pin, useApi, useNav } from '../api.ts'
+import { Screen, go, pin, useApi, useNav } from '../api.ts'
 import { Empty } from '../ui.tsx'
 import { Mark } from './automation-art.tsx'
-import { type AppView, type Topic, type View, isForge, newer, onCount, rowsOf, summaryOf } from './automation-model.ts'
+import { App, type AppView, type Topic, type View, isForge, newer, onCount, rowsOf, summaryOf } from './automation-model.ts'
 import { Panel } from './automation-panel.tsx'
 
 const topicsOf = (app: AppView): Topic[] => app.groups.flatMap(g => g.topics)
@@ -40,7 +40,7 @@ export function Automations() {
         <div class="auto-tabs">
           <div role="tablist" aria-label="Apps" class="tabs">
             {data.apps.map(a => (
-              <button type="button" key={a.id} role="tab" class="tab" aria-selected={a.id === app.id} data-app={a.id} onClick={() => go({ screen: 'automations', tab: a.id })}>
+              <button type="button" key={a.id} role="tab" class="tab" aria-selected={a.id === app.id} data-app={a.id} onClick={() => go({ screen: Screen.Automations, tab: a.id })}>
                 {a.name} <span class="pill">{onCount(data, a)}</span>
               </button>
             ))}
@@ -80,13 +80,13 @@ function Line({ v, app, o, isOpen, open }: { v: View; app: AppView; o: Topic; is
 }
 
 function Where({ app, board }: { app: AppView; board: View['board'] }) {
-  if (app.id === 'sessions') return null
+  if (app.id === App.Sessions) return null
   const isOff = isForge(app.id) ? !app.where.length : !board
-  const what = app.id === 'jira' ? (board ? `${board.name} board` : app.where.length ? 'The board hasn’t been read yet. Open Tickets to read it.' : 'Jira rules follow the columns of your Tickets board. Log in to Jira and pick a board first.') : isOff ? `${app.name} is off, so none of these run.` : app.where.join(', ')
+  const what = app.id === App.Jira ? (board ? `${board.name} board` : app.where.length ? 'The board hasn’t been read yet. Open Tickets to read it.' : 'Jira rules follow the columns of your Tickets board. Log in to Jira and pick a board first.') : isOff ? `${app.name} is off, so none of these run.` : app.where.join(', ')
   return (
     <p class="sub auto-where" data-testid="automations-where">
       {what}{' '}
-      <button type="button" class="link" onClick={() => void go({ screen: 'settings', id: app.id })}>
+      <button type="button" class="link" onClick={() => void go({ screen: Screen.Settings, id: app.id })}>
         {isOff ? `Set up ${app.name} in Settings` : 'Change in Settings'}
       </button>
     </p>
