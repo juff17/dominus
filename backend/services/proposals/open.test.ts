@@ -208,3 +208,17 @@ test('a branch that moved since the proposal, or a command changed in the file, 
   await assert.rejects(b.approve(p), /moved since the proposal/)
   assert.deepEqual(b.forge.posts(), [])
 })
+
+test('its handoff is kept apart from the body it posts, and may be left out', async t => {
+  const b = box(t)
+  const p = await b.propose({ handoff: '  Retries stay at 7.\n' })
+  assert.deepEqual([p.handoff, p.body], ['Retries stay at 7.', 'Retries payouts.'])
+  await b.approve(p)
+  const sent = JSON.stringify(b.forge.calls)
+  assert.match(sent, /Retries payouts/)
+  assert.doesNotMatch(sent, /stay at 7/)
+  const c = box(t)
+  assert.equal('handoff' in (await c.propose({})), false)
+  await assert.rejects(c.propose({ handoff: 'x'.repeat(4001) }), refused(/4001 characters, 4000 at most/))
+  await assert.rejects(c.propose({ handoff: 4 }), refused(/handoff must be text/))
+})

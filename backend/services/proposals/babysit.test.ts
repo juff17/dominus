@@ -548,6 +548,15 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
   assert.equal(git(remote, 'rev-parse', 'feat'), head)
 })
 
+test('a push may carry a short handoff', async t => {
+  const b = box(t)
+  const { clone } = pushable(b)
+  const req = { kind: 'push', prUrl: GH_URL, worktree: clone }
+  assert.equal((await b.propose({ ...req, handoff: 'Dropped the cache.' })).handoff, 'Dropped the cache.')
+  assert.equal('handoff' in (await b.propose(req)), false)
+  await assert.rejects(b.propose({ ...req, handoff: 'x'.repeat(1201) }), refused('invalid', /1200 at most/))
+})
+
 test('a push from a babysit resumed on an old babysit/<number> branch still goes out', async t => {
   const b = box(t)
   const { remote, clone } = pushable(b, 'babysit/91')

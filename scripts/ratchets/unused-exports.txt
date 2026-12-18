@@ -27,7 +27,7 @@ backend/daemon/proposals.ts 3
 backend/daemon/settings.ts 1
 backend/daemon/tickets.ts 3
 backend/daemon/todos.ts 2
-backend/daemon/transcript.ts 4
+backend/daemon/transcript.ts 2
 backend/mcp/logs.ts 2
 backend/release/layout.ts 2
 backend/services/agents.ts 7

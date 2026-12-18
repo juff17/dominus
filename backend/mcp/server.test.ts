@@ -93,7 +93,7 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   await callTool(api, 'propose_retry', { prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
   await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
   await callTool(api, 'propose_jira', { ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] })
-  await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.' })
+  await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' })
   assert.deepEqual(
     api.calls.map(c => c.body),
     [
@@ -101,9 +101,15 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
       { kind: 'retry', prUrl: pr, job: { id: '9', name: 'test:unit', stage: null }, reason: 'flaky' },
       { kind: 'deploy', prUrl: pr, job: { id: 'run:4', name: 'prod', stage: 'deploy' } },
       { kind: 'jira', ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] },
-      { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.' },
+      { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' },
     ],
   )
+})
+
+test('opening a PR needs a handoff; a push may leave it out', () => {
+  const open = toolNamed('propose_open')?.inputSchema ?? {}
+  assert.equal(argsProblem(open, { worktree: '/w', title: 't', body: 'b' }), 'handoff is required')
+  assert.equal(argsProblem(toolNamed('propose_push')?.inputSchema ?? {}, { prUrl: 'https://github.com/a/b/pull/1', worktree: '/w' }), null)
 })
 
 test("dominusd's problems come back as tool errors in words; a route it lacks yet says it needs a newer Dominus", async () => {
