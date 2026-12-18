@@ -121,7 +121,7 @@ test('a page outside the list is refused', async () => {
 test('the main window closes on its own, and starting Dominus again brings it back', async () => {
   const pop = await opened(SESSION, 'pop/agent/s-work')
   await shell(pop)
-  await main().evaluate(() => window.dominus.win.close())
+  await main().evaluate(() => window.dominus.win.close()).catch(() => {})
   await until('the main window to close', () => !main())
   await says(pop, 'still here')
   assert.deepEqual((await listed(pop)).map(w => w.address), [SESSION])
