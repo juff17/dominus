@@ -23,8 +23,8 @@ export const REVIEW_FLAGS =
 
 export const FLAG_CRITERIA = [
   'Flag code where a mistake would matter: auth, permissions and tenant isolation (auth), data loss and migrations (data), a public API or contract change (contract), concurrency (concurrency), error handling (errors), a business rule (rule), a conflict you resolved (conflict), and any choice you were unsure of (unsure). Keep each reason to one short sentence that says what to check.',
-  'Set apart what needs no judgement: generated files, lockfiles, snapshots, renames, import and formatting changes, and repetitive wiring.',
-  'Flag only what needs a person. A change with nothing risky has no flags.',
+  'Set apart what needs no judgement: generated files, lockfiles, snapshots, renames, import and formatting changes, boiler plate code and repetitive wiring.',
+  'Flag only what needs a person. A change with nothing risky has no flags. High risk areas and places that a bug existing would have significant impact in areas such as security, performance, consistency, scalability, and durability.',
 ].join('\n\n')
 
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`
