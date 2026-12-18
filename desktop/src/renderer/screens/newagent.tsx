@@ -39,6 +39,7 @@ export function NewAgent() {
   const [sandbox, setSandbox] = useState(false)
   const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
+  const [jump, setJump] = useState(true)
   const keyOf = useIdempotencyKey()
   const [defaultFolder, setDefaultFolder] = useState('')
 
@@ -98,7 +99,7 @@ export function NewAgent() {
     setBusy(false)
     if (!res.isOk) return
     if (currentNav().dialog === 'newAgent' && currentNav().opened === mine) close()
-    openWhenListed(before, res.body)
+    if (jump) openWhenListed(before, res.body)
   }
   return (
     <>
@@ -118,7 +119,7 @@ export function NewAgent() {
             New agent
           </h2>
           <span class="sub" style={{ fontSize: 12 }}>
-            Runs in the background and opens beside the list
+            {jump ? 'Runs in the background and opens beside the list' : 'Runs in the background'}
           </span>
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
@@ -201,6 +202,10 @@ export function NewAgent() {
           </div>
         </div>
         <footer>
+          <label class="sub" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
+            Jump to session
+          </label>
           <span class="grow" />
           <button type="button" class="b b-line b-big" onClick={close}>
             Cancel
