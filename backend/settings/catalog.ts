@@ -8,6 +8,7 @@ import { HOME, PAGES } from './pages.ts'
 import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
 import { SandboxMode } from './sandbox-mode.ts'
+import { DEFAULT_FIXES, FIX_PATTERN } from './dictation.ts'
 
 export const ModelChoice = { Default: 'default', ...ModelId } as const
 export type ModelChoice = (typeof ModelChoice)[keyof typeof ModelChoice]
@@ -76,6 +77,12 @@ const DEFINED = [
     bool('diagrams.removeOnClose', false),
     head('everyAgent'),
     prompt(PromptFile.General),
+  ]),
+  define('dictation', SectionGroup.App, [
+    head('speaking'),
+    bool('dictation.on', false),
+    picker(PickerId.SpeechModel),
+    list('dictation.fixes', DEFAULT_FIXES, { item: FIX_PATTERN, max: 60, when: 'dictation.on' }),
   ]),
   define('github', SectionGroup.Integrations, [
     head('reading'),

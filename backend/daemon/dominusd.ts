@@ -24,6 +24,7 @@ import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
+import { dictationRoutes } from './dictation.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
 import { loginRoutes, openLogins } from './logins.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
@@ -101,6 +102,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...hubRoutes(ctx),
     ...automationRoutes(ctx, { hosts: () => monitors.data.hosts, clones: () => monitors.data.checkouts, board: () => tickets.m.board }),
     ...mediaRoutes(ctx),
+    ...dictationRoutes(ctx),
     ...diagramRoutes(ctx, diagrams),
     ...noteRoutes(ctx),
     ...logRoutes(ctx, logs),

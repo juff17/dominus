@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { PromptBox } from '../dictation/promptbox.tsx'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { MonitorPanes } from './monitorpanes.tsx'
@@ -353,9 +354,7 @@ function PrsView({ data }: { data: PrList | null }) {
             <h2 class="grow" style={{ fontSize: 15 }}>
               Attach to {chosen.length} PR{chosen.length > 1 ? 's' : ''}
             </h2>
-            <button type="button" class="icon-btn" aria-label="Close" onClick={() => setMarked(new Set())}>
-              ×
-            </button>
+            <button type="button" class="icon-btn" aria-label="Close" onClick={() => setMarked(new Set())}>×</button>
           </header>
           <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16, overflow: 'auto' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -396,10 +395,10 @@ function PrsView({ data }: { data: PrList | null }) {
               <span class="lbl">Effort</span>
               <Pick menu label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
             </div>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span class="lbl">Brief (optional)</span>
-              <textarea class="textarea" rows={3} placeholder="Anything the babysitter should know." value={brief} onInput={e => setBrief((e.target as HTMLTextAreaElement).value)} />
-            </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label class="lbl" for="babysit-brief">Brief (optional)</label>
+              <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the babysitter should know." value={brief} onChange={setBrief} />
+            </div>
           </div>
           <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid var(--surface0)', marginTop: 'auto' }}>
             <span class="sub grow" style={{ fontSize: 12 }}>

@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, call, currentNav, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
+import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
 import { type Draft, DraftState, type FieldSpec, type Fields, STATE, SprintState, type TicketFields, WRITER, WriterState, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
@@ -312,7 +313,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     send()
                   }}
                 >
-                  <input class="field grow" aria-label="Note to the agent" disabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onInput={e => setNote((e.target as HTMLInputElement).value)} style={{ color: 'var(--text)' }} />
+                  <PromptBox label="Note to the agent" isDisabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} />
                   <button type="submit" class="b b-line" disabled={busy || !!stuck || !note.trim()}>
                     Send
                   </button>

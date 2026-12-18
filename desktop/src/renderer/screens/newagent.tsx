@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Brings, Dialog, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { FolderField } from './folderfield.tsx'
-import { ICON, Icon, ImageFor, Pick, Scrim, Switch, Thumbs, autoFocus, usePasted } from '../ui.tsx'
+import { ICON, Icon, ImageFor, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
+import { PromptBox } from '../dictation/promptbox.tsx'
 import { TrustNotice } from './trust.tsx'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
@@ -129,19 +130,20 @@ type Branch = (typeof Branch)[keyof typeof Branch]
           </button>
         </header>
         <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 20px', overflow: 'auto' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span class="lbl">Task</span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--patina)' }}>
-              <textarea aria-label="Task" rows={4} ref={autoFocus} value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} onPaste={e => void paste(e)} style={{ border: 0, background: 'transparent', font: '13px/20px var(--font-ui)', resize: 'none', outline: 'none' }} />
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label class="lbl" for="na-task">
+              Task
+            </label>
+            <PromptBox id="na-task" label="Task" rows={4} isFocused value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
+              <div class="prompt-foot">
                 <Thumbs images={images} remove={remove} />
                 <span class="grow" />
                 <span class="sub" style={{ fontSize: 11.5 }}>
                   Paste images
                 </span>
               </div>
-            </div>
-          </label>
+            </PromptBox>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center' }}>
             <span class="lbl">Runs in</span>
             <div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
+import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { ICON, Icon, Search } from '../../ui.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { TONE } from './path.tsx'
@@ -361,10 +362,9 @@ export function WatchForm({ place, from, selection, label, onStarted, isBig = fa
         if (text.trim() && !busy) void start()
       }}
     >
-      <label class="log-ask">
-        <textarea ref={box} rows={isBig ? 1 : 3} maxLength={4000} aria-label="What should I watch?" placeholder="What should I watch?" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (e.target as HTMLTextAreaElement).form?.requestSubmit())} />
-        {label && <span class="mono small" style={{ color: 'var(--patina)' }}>[{label}]</span>}
-      </label>
+      <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()}>
+        {label && <span class="mono small log-ask">[{label}]</span>}
+      </PromptBox>
       <div class="log-watchfoot">
         <span class="sub grow">{from}</span>
         <select class="field" aria-label="How long" value={until} onChange={e => setUntil((e.target as HTMLSelectElement).value)}>

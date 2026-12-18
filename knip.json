@@ -10,6 +10,7 @@
         "backend/core/paths.ts",
         "backend/core/text.ts",
         "backend/services/watchers/{logs,watch}.ts",
+        "backend/services/dictation/engine.ts",
         "backend/bin/lib/todo-cli.ts",
         "backend/bin/lib/env-cli.ts",
         "backend/bin/lib/{logs-context,logs-gate,logs-wait}.ts",
@@ -23,7 +24,7 @@
       "project": ["backend/**/*.ts", "install/**/*.ts", "theme/**/*.{ts,mjs}", "plugins/dominus/**/*.ts", "scripts/**/*.ts", "tests/**/*.mjs"]
     },
     "desktop": {
-      "entry": ["src/main/main.ts", "src/preload.ts", "src/renderer/main.tsx", "src/renderer/highlight.worker.ts", "src/**/*.test.ts", "tests/**/*.mjs"],
+      "entry": ["src/main/main.ts", "src/preload.ts", "src/renderer/main.tsx", "src/renderer/highlight.worker.ts", "src/renderer/dictation/mic.worklet.ts", "src/**/*.test.ts", "tests/**/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.mjs"],
       "ignoreDependencies": ["mermaid"]
     },
@@ -34,5 +35,5 @@
     }
   },
   "ignoreBinaries": ["jq"],
-  "ignoreDependencies": ["claude-code", "electron"]
+  "ignoreDependencies": ["claude-code", "electron", "sherpa-onnx-node"]
 }

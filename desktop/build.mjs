@@ -21,6 +21,7 @@ await Promise.all([
     loader: { '.css': 'text' },
   }),
   build({ ...common, entryPoints: [join(HERE, 'src/renderer/highlight.worker.ts')], outfile: join(OUT, 'highlight.worker.js'), platform: 'browser', format: 'iife' }),
+  build({ ...common, entryPoints: [join(HERE, 'src/renderer/dictation/mic.worklet.ts')], outfile: join(OUT, 'mic.worklet.js'), platform: 'browser', format: 'iife' }),
 ])
 for (const f of ['index.html', 'app.css', 'logs.css', 'hub.css', 'theme.css']) copyFileSync(join(HERE, 'src/renderer', f), join(OUT, f))
 copyFileSync(join(HERE, 'node_modules/@xterm/xterm/css/xterm.css'), join(OUT, 'xterm.css'))

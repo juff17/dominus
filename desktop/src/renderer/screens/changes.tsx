@@ -4,7 +4,8 @@ import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from
 import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
-import { Chevron, Empty, autoFocus } from '../ui.tsx'
+import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
+import { Chevron, Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
 export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
@@ -102,24 +103,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             void sendNote()
           }}
         >
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span class="sub" style={{ fontSize: 11.5 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label class="sub" for="change-note" style={{ fontSize: 11.5 }}>
               Note to <b style={{ color: 'var(--text)' }}>{name}</b> · {note.path}:{note.line.n}
-            </span>
-            <textarea
-              rows={2}
-              value={note.text}
-              ref={autoFocus}
-              onInput={e => setNote({ ...note, text: (e.target as HTMLTextAreaElement).value })}
-              onKeyDown={e => {
-                if (e.key === 'Escape') setNote(null)
-                else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault()
-                  void sendNote()
-                }
-              }}
-            />
-          </label>
+            </label>
+            <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
             <span style={{ flex: '1 1 200px', fontSize: 11.5, color: noteBlock ? 'var(--peach)' : 'var(--overlay1)' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
             <button type="button" class="b b-line" onClick={() => setNote(null)}>

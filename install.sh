@@ -27,8 +27,8 @@ PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
 
 ensure_prompts() {
-  [ -d "$HERE/node_modules/@inquirer/prompts" ] && return 0
-  echo "==> Installing the walkthrough's prompts (npm ci)"
+  [ -d "$HERE/node_modules/@inquirer/prompts" ] && [ -d "$HERE/node_modules/sherpa-onnx-node" ] && return 0
+  echo "==> Installing the walkthrough's prompts and the speech engine (npm ci)"
   (cd "$HERE" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund >/dev/null)
 }
 

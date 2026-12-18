@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, messageOf, call, say, useOnce } from '../../api.ts'
-import { ICON, Icon, autoFocus } from '../../ui.tsx'
+import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
+import { ICON, Icon } from '../../ui.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
@@ -136,25 +137,7 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
         void send()
       }}
     >
-      <textarea
-        ref={autoFocus}
-        rows={2}
-        maxLength={4000}
-        aria-label="Comment on these lines"
-        placeholder="Comment on these lines"
-        value={text}
-        onInput={e => setText((e.target as HTMLTextAreaElement).value)}
-        onKeyDown={e => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            onCancel()
-          }
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            void send()
-          }
-        }}
-      />
+      <PromptBox label="Comment on these lines" placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} />
       <button type="button" class="b b-line" onClick={onCancel}>
         Cancel
       </button>
@@ -256,7 +239,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
             void send()
           }}
         >
-          <textarea ref={input} rows={1} aria-label="Reply" placeholder="Reply" value={reply} onInput={e => setReply((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void send())} />
+          <PromptBox box={input} label="Reply" placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} />
           <button type="submit" class="b b-fill" disabled={busy || !reply.trim()}>
             Send
           </button>

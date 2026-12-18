@@ -7,6 +7,7 @@ import { FolderField } from './folderfield.tsx'
 import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
+import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 
 type Choice = { value: string; label: string }
@@ -138,6 +139,8 @@ export function Settings() {
                 <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
               ) : r.picker === 'board' ? (
                 <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} reload={reload} />
+              ) : r.picker === 'speechModel' ? (
+                <SpeechModelRow key="speech-model" label={r.label ?? 'Speech model'} sub={r.sub ?? ''} />
               ) : r.picker === 'environments' ? (
                 <EnvironmentsPanel key="environments" />
               ) : null,

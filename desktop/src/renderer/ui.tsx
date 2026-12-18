@@ -45,6 +45,8 @@ export const ICON = {
   back: 'M20 5v6a3 3 0 0 1-3 3H5M9 10l-4 4 4 4',
   windows: 'M8 8h12v11H8zM4 15V5h12',
   clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  spinner: 'M12 3a9 9 0 1 0 9 9',
 }
 
 export const NOTE = { color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }

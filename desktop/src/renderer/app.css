@@ -428,8 +428,6 @@ table.grid tbody tr:hover { background: #1f2625; }
 .cd-side:hover .cd-plus, .cd-line:hover .cd-plus, .cd-plus:focus-visible { opacity: 1; }
 .cd-note { border-top: 1px solid #1d2120; border-bottom: 1px solid #1d2120; background: var(--mantle); }
 .cd-note form { margin: 8px 10px 10px 54px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--base); border: 1px solid var(--patina); font: 12.5px/18px var(--font-ui); }
-.cd-note textarea { resize: none; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--surface1); background: var(--crust); font: 12.5px/18px var(--font-ui); outline: none; }
-.cd-note textarea:focus { border-color: var(--patina); }
 .cd-note .b { height: 26px; }
 @container screen (max-width: 999px) {
   .cd-files { width: 180px; }
@@ -553,3 +551,23 @@ li:has(> .diff-del) { counter-increment: list-item 0; }
 .cd-fold svg { flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .cd-fold b { font-weight: 600; color: var(--text); }
 .cd-fold-show { color: var(--patina); font-weight: 600; }
+
+.prompt { flex: 1 1 auto; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.prompt-box { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--surface1); border-radius: 9px; background: var(--crust); }
+.prompt-box:focus-within { border-color: var(--patina); }
+.prompt-box:has(.prompt-mic) { padding-right: 42px; }
+.prompt-box textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; font: 13px/20px var(--font-ui); field-sizing: content; max-height: min(40vh, 320px); }
+.prompt-foot { display: flex; align-items: flex-end; gap: 8px; }
+.prompt-mic { position: absolute; right: 6px; bottom: 4px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: transparent; color: var(--subtext0); }
+.prompt-mic:hover { background: var(--surface0); color: var(--text); }
+.prompt-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: 12px/18px var(--font-ui); color: var(--subtext0); }
+.prompt-said.bad { color: var(--peach); }
+.prompt:is([data-dictation=starting], [data-dictation=listening]) .prompt-mic { background: rgba(242, 100, 126, .16); color: var(--red); }
+[data-dictation=listening] .prompt-box { border-color: var(--red); }
+[data-dictation=listening] .prompt-said > :first-child { color: var(--red); }
+[data-dictation=finishing] .prompt-mic { color: var(--sky); cursor: default; }
+[data-dictation=finishing] .prompt-said { color: var(--sky); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-dictation=finishing] .prompt-mic svg { animation: spin 1s linear infinite; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }

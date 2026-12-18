@@ -186,9 +186,31 @@
             "sub": ""
           }
         }
+      },
+      "dictation": {
+        "name": "Dictation",
+        "where": "Speak into the boxes where you start or message an agent",
+        "heads": {
+          "speaking": "Speaking"
+        },
+        "pickers": {
+          "speechModel": {
+            "label": "Speech model",
+            "sub": "NVIDIA Parakeet, English. A 490 MB download that takes 670 MB on disk."
+          }
+        }
       }
     },
     "rows": {
+      "dictation.on": {
+        "label": "Dictation",
+        "sub": "**On**: a mic shows in those boxes, and Ctrl+Shift+Space starts and stops it. Audio never leaves this computer.\n**Off**: no mic, and nothing listens"
+      },
+      "dictation.fixes": {
+        "label": "Word fixes",
+        "sub": "Words the model gets wrong, as heard=meant, such as work tree=worktree",
+        "empty": "none"
+      },
       "sandbox.agents": {
         "label": "Run agents in the sandbox",
         "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets' tester, whose app can't be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
@@ -1005,6 +1027,11 @@
       "noSetting": "No setting called {key}.",
       "shotGone": "That screenshot is gone.",
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
+      "dictationOff": "Dictation is off in Settings › Dictation.",
+      "dictationNoModel": "The speech model isn't installed. Get it in Settings › Dictation.",
+      "dictationGone": "That dictation ended.",
+      "dictationFailed": "The speech engine stopped.",
+      "dictationNotAudio": "Send 16-bit mono PCM at 16 kHz.",
       "noteGone": "That note is gone.",
       "pipelineGone": "That pipeline is gone.",
       "prGone": "Not in your PRs: {url}",
