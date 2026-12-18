@@ -68,7 +68,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
   if (!snapshot) return <Gone close={close} text="Connecting to dominusd…" />
   if (peek.kind === PeekKind.Approval) {
-    const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
+    const list = snapshot.proposals.filter(p => p.isOnApprovals)
     if (!list.some(p => p.id === peek.id)) return <Gone close={close} text="Nothing waits here any more." />
     return (
       <Shell title="Approval" close={close} open={() => void go({ screen: Screen.Approvals, id: peek.id })} openName="Open in Approvals">
@@ -77,7 +77,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   if (peek.kind === PeekKind.Note) {
-    const notes = snapshot?.notes ?? []
+    const notes = snapshot.notes
     const note = notes.find(n => n.file === peek.id)
     if (!note) return <Gone close={close} text="This note is gone." />
     return (
@@ -87,7 +87,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   if (peek.kind === PeekKind.Agent) {
-    const a = snapshot?.agents.find(x => x.id === peek.id)
+    const a = snapshot.agents.find(x => x.id === peek.id)
     if (!a) return <Gone close={close} text="This session has closed." />
     return (
       <Shell title={a.title} close={close} open={() => void openAgent(a)} openName="Open session">
@@ -98,8 +98,11 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
-  if (!t) return <Gone close={close} text={tickets.data ? 'This ticket isn’t on the board any more.' : tickets.error ? `Couldn’t read the board: ${tickets.error}` : 'Reading the board…'} />
-  const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
+  if (!t) {
+    if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
+    return <Gone close={close} text={tickets.error ? `Couldn’t read the board: ${tickets.error}` : 'Reading the board…'} />
+  }
+  const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
   return (
     <div class="hub-peek-box hub-peek-drawer">
       <Drawer t={t} agentOf={agentOf} close={close} />

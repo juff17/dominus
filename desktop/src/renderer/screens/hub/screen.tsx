@@ -181,7 +181,7 @@ export function Hub() {
     save(next, layout)
     setAdding(false)
   }
-  const drag = (cell: Cell, how: Hold['how']) => (e: PointerEvent) => {
+  const drag = (cell: Cell, how: Drag) => (e: PointerEvent) => {
     if (e.button) return
     e.preventDefault()
     const from = layout
@@ -378,7 +378,7 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
             <h3 class="sub">{g}</h3>
             {items.map(k => {
               const n = layout.widgets.filter(w => w.type === k.type).length
-              const off = isFull || (!!k.isOne && n > 0)
+              const isAdded = !!k.isOne && n > 0
               return (
                 <div key={k.type} class="hub-add-row">
                   <span class="grow">
@@ -392,8 +392,8 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
                       {k.say}
                     </span>
                   </span>
-                  <button type="button" class="hw-k" disabled={off} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
-                    {k.isOne && n > 0 ? 'Added' : n ? 'Add another' : 'Add'}
+                  <button type="button" class="hw-k" disabled={isFull || isAdded} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
+                    {isAdded ? 'Added' : n ? 'Add another' : 'Add'}
                   </button>
                 </div>
               )
