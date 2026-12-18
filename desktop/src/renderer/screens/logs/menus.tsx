@@ -86,6 +86,14 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
         <Search label="Find a pod" value={find} onInput={setFind} />
       </div>
       <div class="log-list">
+        {groups && groups.length > 0 && (
+          <button type="button" class="log-row" aria-current={path.length <= 3} onClick={() => onPick(service)}>
+            <span class="grow" style={{ fontWeight: 500 }}>
+              {isLocal(path) ? 'All containers' : 'All pods'}
+            </span>
+            {path.length <= 3 && <Icon d={ICON.check} size={12} width={2.4} />}
+          </button>
+        )}
         {groups?.map(g => {
           const isOn = find ? true : shownOpen === g.id
           return (
@@ -101,7 +109,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
               {isOn && (
                 <div style={{ paddingLeft: 25 }}>
                   {g.pods.map(p => (
-                    <button type="button" key={p.pod} class="log-row thin" title={p.pod} onClick={() => onPick(isLocal(path) ? pathForContainer(path, p) : [...service, p.pod])}>
+                    <button type="button" key={p.pod} class="log-row thin" title={p.pod} aria-current={path[3] === p.pod} onClick={() => onPick(isLocal(path) ? pathForContainer(path, p) : [...service, p.pod])}>
                       <span class="mono ellipsis" style={{ fontSize: 12, maxWidth: 130 }}>
                         {p.short}
                       </span>
