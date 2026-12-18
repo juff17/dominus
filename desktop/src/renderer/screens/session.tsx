@@ -23,8 +23,7 @@ const GROUPS: [State, string][] = [
 
 const ORDER = GROUPS.map(([state]) => state)
 
-const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
-const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
+const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
 
 const stopping = new Set<string>()
 async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
@@ -34,9 +33,11 @@ async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
     const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
     const live = a.monitors.filter(m => m.state !== 'ended').length
     const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
-    if (how !== 'job' || askFirst) {
-      const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
-      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return false
+    const working = a.state === 'working'
+    const mid = working ? ' mid-task' : ''
+    if (how !== 'job' || askFirst || working) {
+      const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
+      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
     }
     return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
   } finally {

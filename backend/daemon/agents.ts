@@ -47,8 +47,8 @@ function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
   }
   return {
     ...svc,
-    close: async (a, place, before) => {
-      const r = await svc.close(a, place, before)
+    close: async (a, place, o) => {
+      const r = await svc.close(a, place, o)
       if (!r.isOk) return r
       const tree = await cleanSessionTree(a, w)
       const said = tree.kind === 'removed' ? t('hub.notes.treeRemoved', { path: tree.path }) : tree.kind === 'asked' ? t('hub.notes.treeAsked', { path: tree.path }) : ''
@@ -174,10 +174,10 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const o = objectBody(await req.body())
       const place = (str(o, 'place') ?? '').slice(0, 80)
       const how = oneOf(o, 'how', ['tab+job', 'tab', 'job'] as const)
-      const q = closeQuestion(a, place)
+      const q = closeQuestion(a, place, true)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
-      const r = await svc.close(a, place)
+      const r = await svc.close(a, place, { whileBusy: true })
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
       return ok(body(r))
     }),

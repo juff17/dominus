@@ -353,7 +353,7 @@ paths:
       operationId: closeAgent
       x-scope: act
       summary: Close an agent's tab or end its background job, as the desktop app's Stop does
-      description: Refused (409) while it works or needs you.
+      description: Stops it even while it works or needs you, as the user asked for it. Automatic cleanups leave a busy agent alone.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       requestBody:

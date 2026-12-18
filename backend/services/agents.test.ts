@@ -88,3 +88,13 @@ test('a working agent isn’t closed', async () => {
   assert.equal(r.isOk, false)
   assert.deepEqual(calls, [])
 })
+
+test('a working or waiting agent is stopped when the user asks for it', async () => {
+  for (const state of ['working', 'needs'] as const) {
+    const a = agent({ jobId: 'job3', state })
+    const { svc, calls } = world([a])
+    const r = await svc.close(a, 'bg', { whileBusy: true })
+    assert.equal(r.isOk, true, state)
+    assert.deepEqual(calls[0], ['run', '/bin/claude', 'stop', 'job3'], state)
+  }
+})

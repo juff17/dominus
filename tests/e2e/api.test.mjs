@@ -266,10 +266,10 @@ test('restart: a stopped agent is respawned, a live one refused; restart-stopped
   assert.equal(all.body.isOk, false)
 })
 
-test('close: refused while it works; an idle background agent is ended', async () => {
-  const busy = await post('/v1/agents/s-work/close')
-  assert.equal(busy.status, 409)
-  assert.ok(busy.body.title)
+test('close: a working background agent is stopped when asked; an idle one is ended', async () => {
+  const busy = await post('/v1/agents/s-work/close', { how: 'job' })
+  assert.equal(busy.status, 200, busy.body.title)
+  assert.ok(w.calls('claude-calls').some(c => c.args[0] === 'stop' && c.args[1] === 'job-work'), 'claude stop was not run')
   const other = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'tab' })
   assert.equal(other.status, 409)
   assert.equal(other.body.type, 'changed')
