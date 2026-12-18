@@ -23,7 +23,7 @@ const GROUPS: [State, string][] = [
 
 const ORDER = GROUPS.map(([state]) => state)
 
-export const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
+const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
 
 const stopping = new Set<string>()
 export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
