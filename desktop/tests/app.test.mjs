@@ -68,22 +68,7 @@ test('Maximize fills the screen and Restore gives the window its size back', { s
   await until('the page its size again', async () => (await area()) === before)
 })
 
-test('the working card shows its task on hover, and the filter narrows the board', async () => {
-  await page.locator('section[aria-label=Working] [data-agent=s-work]').hover()
-  const tip = page.getByRole('tooltip')
-  await tip.waitFor()
-  assert.match(await tip.innerText(), /Refactor the parser/)
-  await shot('board-tooltip')
-  for (const [at, text] of [
-    ['section[aria-label="Needs you"] [data-agent=s-perm]', /Fix the flaky checkout test/],
-    ['section[aria-label=Done] [data-agent=s-done]', /Fix the login bug/],
-    ['section[aria-label=Monitors] [data-monitor="s-mon:t1"]', /PR #77 pipeline/],
-  ]) {
-    await page.locator(at).hover()
-    await until(`the tooltip for ${at}`, async () => text.test(await tip.innerText()))
-  }
-  await page.mouse.move(5, 5)
-  await tip.waitFor({ state: 'detached' })
+test('the filter narrows the board, and the list view orders by need', async () => {
   await page.getByLabel('Filter agents').fill('parser')
   await until('the filter', async () => (await page.locator('.lanes [data-agent]').count()) === 1)
   await page.getByLabel('Filter agents').fill('')

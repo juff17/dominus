@@ -4,6 +4,6 @@ backend/services/watchers/logs.ts 674
 backend/services/watchers/pr.ts 705
 desktop/src/renderer/screens/approvals.tsx 631
 desktop/src/renderer/screens/monitors.tsx 564
-desktop/tests/app.test.mjs 840
+desktop/tests/app.test.mjs 834
 plugins/dominus/lib/ts/approval-guard.ts 896
 tests/e2e/api.test.mjs 888
