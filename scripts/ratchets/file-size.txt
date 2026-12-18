@@ -1,7 +1,7 @@
 backend/services/tickets/service.ts 506
 backend/services/watchers/logs.ts 674
 backend/services/watchers/pr.ts 705
-desktop/src/renderer/screens/approvals.tsx 532
+desktop/src/renderer/screens/approvals.tsx 531
 desktop/src/renderer/screens/monitors.tsx 549
 plugins/dominus/lib/ts/approval-guard.ts 896
 tests/e2e/api.test.mjs 888
