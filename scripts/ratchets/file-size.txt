@@ -4,4 +4,4 @@ backend/services/watchers/pr.ts 698
 desktop/src/renderer/screens/approvals.tsx 531
 desktop/src/renderer/screens/monitors.tsx 549
 plugins/dominus/lib/ts/approval-guard.ts 896
-tests/e2e/api.test.mjs 888
+tests/e2e/api.test.mjs 887

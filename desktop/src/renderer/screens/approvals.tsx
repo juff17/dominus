@@ -216,7 +216,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   }
   const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: (path, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}`, deps: [head] }), [id, head, diff.data?.from])
   const [setDiffBar, barH] = useBarHeight()
-  const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, scroller, review: diff.data?.review, isActive: true, barH })
+  const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, marks: { of: `/v1/proposals/${enc(id)}`, reload: diff.reload }, scroller, review: diff.data?.review, isActive: true, barH })
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])

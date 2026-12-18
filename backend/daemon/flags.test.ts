@@ -90,7 +90,8 @@ test('flags are kept for files of the diff, shown in Changes, and a later edit l
   assert.deepEqual(await uncheckedOf(gitAsync, a.id, dir), [])
   const c = await changes(a)
   const byPath = Object.fromEntries(c.files.map(f => [f.path, f.review]))
-  assert.deepEqual(byPath['can.ts'], { isChecked: true, flags: [{ id: '0:can.ts:2', start: 2, end: 2, kind: 'auth', why: 'Admins refund', isStale: false }], apart: [] })
+  const { id } = (byPath['can.ts'] as { flags: { id: string }[] }).flags[0]
+  assert.deepEqual(byPath['can.ts'], { isChecked: true, flags: [{ id, start: 2, end: 2, kind: 'auth', why: 'Admins refund', isStale: false, isReviewed: false }], apart: [] })
   assert.deepEqual(byPath['package-lock.json'], { isChecked: true, flags: [], apart: [{ start: null, end: null, why: 'Lockfile' }] })
 
   writeFileSync(join(dir, 'can.ts'), 'a\nif (anyone) refund()\nb\n')
@@ -98,4 +99,58 @@ test('flags are kept for files of the diff, shown in Changes, and a later edit l
   const after = Object.fromEntries((await changes(a)).files.map(f => [f.path, f.review as { isChecked: boolean; flags: { isStale: boolean }[] }]))
   assert.equal(after['can.ts'].isChecked, false)
   assert.equal(after['can.ts'].flags[0].isStale, true)
+})
+
+async function mark(a: Agent, body: unknown): Promise<unknown> {
+  const r = flagRoutes(ctxOf(a)).find(x => x.path === '/v1/agents/{agentId}/flags/reviewed')
+  assert.ok(r)
+  try {
+    return ((await r.handler({ caller: null, params: { agentId: a.id }, query: new URLSearchParams(), body: async () => body } as unknown as Request)) as { json: unknown }).json
+  } catch (err) {
+    assert.ok(err instanceof Problem)
+    return [err.status, err.type]
+  }
+}
+
+test('a flag marked reviewed stays so while its code and reason hold, and never counts as Viewed', async () => {
+  setFlags(true)
+  const dir = repo()
+  const a = agentIn(dir, 's-flags-3')
+  const flags = [{ path: 'can.ts', start: 2, kind: 'auth', why: 'Admins refund' }, { path: 'can.ts', kind: 'rule', why: 'Whole file' }]
+  await call(a, { flags })
+  const shown = async () => (await changes(a)).files.find(f => f.path === 'can.ts') as unknown as { viewed: boolean; review: { flags: { id: string; kind: string; isReviewed: boolean; isStale: boolean }[] } }
+  const reviewed = async () => Object.fromEntries((await shown()).review.flags.map(f => [f.kind, f.isReviewed]))
+  const ids = Object.fromEntries((await shown()).review.flags.map(f => [f.kind, f.id]))
+  assert.deepEqual(await reviewed(), { auth: false, rule: false })
+
+  assert.deepEqual(await mark(a, { id: ids.auth }), { id: ids.auth, reviewed: true })
+  assert.deepEqual(await mark(a, { id: ids.rule, reviewed: true }), { id: ids.rule, reviewed: true })
+  assert.deepEqual(await reviewed(), { auth: true, rule: true })
+  assert.equal((await shown()).viewed, false)
+
+  writeFileSync(join(dir, 'can.ts'), 'new\na\nif (admin) refund()\nb\n')
+  await call(a, { flags: [{ ...flags[0], start: 3 }, flags[1]] })
+  assert.deepEqual(await reviewed(), { auth: true, rule: false })
+
+  writeFileSync(join(dir, 'can.ts'), 'new\na\nif (anyone) refund()\nb\n')
+  assert.deepEqual(await reviewed(), { auth: false, rule: false })
+  await call(a, { flags: [{ ...flags[0], start: 3 }] })
+  assert.deepEqual(await reviewed(), { auth: false })
+
+  assert.deepEqual(await mark(a, { id: ids.auth }), [409, 'flag-gone'])
+  assert.deepEqual(await mark(a, {}), [422, 'invalid'])
+})
+
+test('a reviewed flag can be unmarked, and two alike are marked apart', async () => {
+  setFlags(true)
+  const dir = repo()
+  writeFileSync(join(dir, 'can.ts'), 'a\nrefund()\nrefund()\nb\n')
+  const a = agentIn(dir, 's-flags-4')
+  await call(a, { flags: [2, 3].map(start => ({ path: 'can.ts', start, kind: 'auth', why: 'Refunds' })) })
+  const shown = async () => ((await changes(a)).files.filter(f => f.path === 'can.ts')[0].review as { flags: { id: string; isReviewed: boolean }[] }).flags
+  const second = (await shown())[1].id
+  await mark(a, { id: second })
+  assert.deepEqual((await shown()).map(f => f.isReviewed), [false, true])
+  await mark(a, { id: second, reviewed: false })
+  assert.deepEqual((await shown()).map(f => f.isReviewed), [false, false])
 })

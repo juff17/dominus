@@ -218,17 +218,12 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: 'work' })
     assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', viewed: false })).body, { path: 'login.js', viewed: false })
     assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: '../web/x' })).status, 422)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', {})).status, 422)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: '--output=/tmp/x' })).status, 422)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js', '../web/x'] })).status, 422)
+    for (const bad of [{ path: '../web/x' }, {}, { path: 'login.js', base: '--output=/tmp/x' }, { paths: ['login.js', '../web/x'] }, { paths: [] }, { path: 'login.js', paths: ['login.js'] }]) assert.equal((await put('/v1/agents/s-done/changes/viewed', bad)).status, 422, JSON.stringify(bad))
     assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
     assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'] })).body, { paths: ['login.js'], viewed: true })
     assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, true)
     assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
     assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', { paths: [] })).status, 422)
-    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', paths: ['login.js'] })).status, 422)
   } finally {
     rmSync(file)
   }
@@ -315,10 +310,8 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.equal((await get('/v1/proposals/1007-comment-ci')).body.comment.url, `https://gitlab.example.com/jl/ci-playground/-/merge_requests/128/diffs#${sha1}_10_12`)
   const comment = (await get('/v1/proposals/1006-comment-gad')).body
   assert.deepEqual([comment.context, comment.comment.sha], ['The caller at lib/run.js:10-12 already retries. See https://example.com/retries.', 'abc1234'])
-  assert.equal((await get('/v1/proposals/1001-push-gad')).body.context, null)
   const push = (await get('/v1/proposals/1001-push-gad')).body
-  assert.equal(push.push.commits.length, 2)
-  assert.equal(push.agentId, 's-mon')
+  assert.deepEqual([push.context, push.push.commits.length, push.agentId], [null, 2, 's-mon'])
   const whole = (await get('/v1/proposals/1001-push-gad/diff')).body
   assert.deepEqual(whole.files.map(f => f.path).sort(), ['log.js', 'sync.js'])
   assert.match(whole.diff, /\+export const log/)
@@ -359,14 +352,21 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
     writeFileSync(log, kept)
   }
   assert.deepEqual(await viewedNow(), [])
-  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['sync.js', '../api/x'] })).status, 422)
+  for (const bad of [{ paths: ['sync.js', '../api/x'] }, { path: '../api/x' }, {}]) assert.equal((await put('/v1/proposals/1001-push-gad/viewed', bad)).status, 422, JSON.stringify(bad))
   assert.deepEqual(await viewedNow(), [])
-  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { path: '../api/x' })).status, 422)
-  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', {})).status, 422)
-  assert.equal((await put('/v1/proposals/1002-reply-ci/viewed', { path: 'x' })).status, 422)
-  assert.equal((await put('/v1/proposals/nope/viewed', { path: 'x' })).status, 404)
-  assert.equal((await get('/v1/proposals/nope')).status, 404)
-  assert.equal((await get('/v1/proposals/nope/diff')).status, 404)
+  for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await put(`/v1/proposals/${of}/viewed`, { path: 'x' })).status, status, of)
+
+  await patch('/v1/settings', { 'approvals.flags': true })
+  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }], apart: [] })
+  const flagNow = async () => (await get('/v1/proposals/1001-push-gad/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
+  const { id } = await flagNow()
+  assert.deepEqual((await put('/v1/proposals/1001-push-gad/flags/reviewed', { id })).body, { id, reviewed: true })
+  assert.equal((await flagNow()).isReviewed, true)
+  assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })
+  assert.equal((await flagNow()).isReviewed, false)
+  for (const [at, status] of Object.entries({ 'proposals/1001-push-gad': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/flags/reviewed`, { id: 'gone' })).status, status, at)
+  await del('/v1/settings/approvals.flags')
+  for (const gone of ['/v1/proposals/nope', '/v1/proposals/nope/diff']) assert.equal((await get(gone)).status, 404, gone)
 })
 
 test('approve with an edited reply: dominusd posts the new text to its thread, and it leaves the list', async () => {

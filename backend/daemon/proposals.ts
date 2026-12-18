@@ -17,7 +17,7 @@ import { VIEWED } from '../core/paths.ts'
 import { sessionOf } from '../services/owner.ts'
 import { headSigs, markAllViewed, viewedOf } from '../services/viewed.ts'
 import { ownsProposal } from './caller.ts'
-import { isFlagsOn, uncheckedOf, withReview } from './flags.ts'
+import { isFlagsOn, reviewFlag, uncheckedOf, withReview } from './flags.ts'
 import { headReader, worktreeLines } from '../services/flags.ts'
 import { reviewFiles } from '../services/changes.ts'
 import { sigOf } from '../services/viewed.ts'
@@ -232,6 +232,13 @@ export function proposalRoutes(ctx: Context): Route[] {
       markAllViewed(VIEWED, id, sigs)
       ctx.log.info('file viewed', { id, proposal: p.id, ...(isList ? { paths } : { path: paths[0] }), viewed })
       return ok(isList ? { paths, viewed } : { path: paths[0], viewed })
+    }),
+
+    route('PUT', '/v1/proposals/{proposalId}/flags/reviewed', RouteScope.Act, req => {
+      const p = readProposals().find(x => x.id === req.params.proposalId)
+      const id = p && markerOf(p, ctx)
+      if (!id) throw notFound(t('tray.act.approvalGone'))
+      return reviewFlag(ctx, req, id, { proposal: p.id })
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', RouteScope.Approve, async req => {

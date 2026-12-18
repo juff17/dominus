@@ -4,7 +4,7 @@ import { currentNav, say, useApi } from './api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag, splitApart, wholeApart } from './flags.ts'
-import { ApartHead, FileFlagChips, FlagCount, FlagNote, ReviewBar, useFolds } from './flagview.tsx'
+import { ApartHead, FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks, useFolds } from './flagview.tsx'
 
 export type ViewerFile = TreeFile & { review?: FileReview }
 export type DiffSource = { key: string; url: (path: string, full: boolean) => string; deps: readonly unknown[] }
@@ -18,6 +18,7 @@ type Options<F extends ViewerFile> = {
   source: DiffSource
   isViewed: (f: F) => boolean
   setViewed: (paths: string[], on: boolean) => void
+  marks: { of: string; reload: () => void }
   scroller: HTMLElement | null
   review?: Review
   isActive: boolean
@@ -30,7 +31,8 @@ const fileEl = (root: HTMLElement | null, path: string) => root?.querySelector<H
 const without = (s: ReadonlySet<string>, drop: readonly string[]) => new Set([...s].filter(p => !drop.includes(p)))
 
 export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
-  const { files, source, scroller } = o
+  const { source, scroller } = o
+  const { files, markFlag } = useFlagMarks(o.files, o.marks.of, o.marks.reload)
   const groups = useMemo(() => splitApart(files), [files])
   const tree = useMemo(() => treeOf(groups.main), [groups])
   const order = useMemo(() => [...tree.flatMap(r => ('file' in r ? [r.file] : [])), ...groups.apart], [tree, groups])
@@ -206,7 +208,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     if (paths.length) o.setViewed(paths, on)
   }
 
-  return { o, groups, tree, order, stops, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, toggleShut, at, jump, cur, setStarts, land, step, flagAt, stepFlag, markViewed, markAll }
+  return { o, groups, tree, order, stops, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, toggleShut, at, jump, cur, setStarts, land, step, flagAt, stepFlag, markFlag, markViewed, markAll }
 }
 
 export type Viewer<F extends ViewerFile> = ReturnType<typeof useChangesViewer<F>>
@@ -395,7 +397,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
               after={line && (r => line.after(f.path, r))}
               marks={{
                 cls: i => marked.cls.get(i) ?? '',
-                before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={stops.findIndex(s => s.flag.id === x.id) + 1} of={stops.length} />),
+                before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={stops.findIndex(s => s.flag.id === x.id) + 1} of={stops.length} mark={on => v.markFlag(x.id, on)} />),
                 onFold: openFold,
               }}
             />
