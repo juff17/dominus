@@ -5,7 +5,7 @@ import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
 export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind; path?: string }
-type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
+export type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
 type Group = DrawnIn & { name: string; agent?: Agent }
 type Item = { group: Group; d: Diagram }
 
@@ -207,7 +207,7 @@ async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; wid
   throw new Error(drawErr || (r.status === 404 ? 'The image is gone.' : messageOf(r).message || 'The image couldn’t be read.'))
 }
 
-function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram; zoom: Zoom; pad: number }) {
+export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram; zoom: Zoom; pad: number }) {
   const [url, setUrl] = useState<string | null>(null)
   const [width, setWidth] = useState(d.width ?? 800)
   const [why, setWhy] = useState('')

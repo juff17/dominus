@@ -4,6 +4,7 @@ import { ICON, Icon } from '../ui.tsx'
 import { toggleTermPanel, useTermPanel } from './termpanel.tsx'
 
 const NAME: Record<Screen, string> = {
+  hub: 'Hub',
   board: 'Board',
   session: 'Sessions',
   logs: 'Logs',

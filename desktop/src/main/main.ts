@@ -111,6 +111,7 @@ const send = (channel: string, ...args: unknown[]) => {
 }
 
 ipcMain.on('win:minimize', () => win?.minimize())
+ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: String(id).slice(0, 40), type: String(type).slice(0, 40), err: String(err).slice(0, 500), stack: String(stack).slice(0, 4000) }))
 ipcMain.on('win:maximize', () => {
   if (!win) return
   if (win.isMaximized()) win.unmaximize()

@@ -15,7 +15,7 @@ const noteLink = (url: string): MoreAction => {
   return webLink('Link', '', ICON.note, url)
 }
 
-export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
+export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[]; onStep?: (to: Note | undefined) => void }) {
   const { snapshot } = useLive()
   const agent = snapshot?.agents.find(a => a.id === note.agentId)
   const tickets = useTicketsOf(agent?.id)
@@ -39,7 +39,7 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
       if (isOpen) void drop()
     })
   }
-  const step = (to: Note | undefined) => go({ screen: Screen.Approvals, id: to ? `${NOTE_ID}${to.file}` : undefined })
+  const step = (to: Note | undefined) => (onStep ? onStep(to) : go({ screen: Screen.Approvals, id: to ? `${NOTE_ID}${to.file}` : undefined }))
   const link = note.url ? (
     <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
       {note.url}

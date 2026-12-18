@@ -188,7 +188,7 @@ const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual jo
 const drafts = new Map<string, string>()
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
-function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
+export function Detail({ id, list, step = to => void go({ screen: Screen.Approvals, id: to }) }: { id: string; list: ProposalSummary[]; step?: (id: string | undefined) => void }) {
   const { snapshot } = useLive()
   const ticketOf = useTicketOf()
   const nameOrder = orderOf(useSetting('approvals.groupBy'))
@@ -316,10 +316,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             {[where, p.kind, `proposed ${ago(p.at)} ago`, list.length > 1 ? `${i + 1} of ${list.length}` : ''].filter(Boolean).join(' · ')}
           </span>
         </span>
-        <button type="button" class="b b-line" aria-label="Previous proposal" disabled={i <= 0} onClick={() => go({ screen: Screen.Approvals, id: list[i - 1]?.id })}>
+        <button type="button" class="b b-line" aria-label="Previous proposal" disabled={i <= 0} onClick={() => step(list[i - 1]?.id)}>
           ←
         </button>
-        <button type="button" class="b b-line" aria-label="Next proposal" disabled={i >= list.length - 1} onClick={() => go({ screen: Screen.Approvals, id: list[i + 1]?.id })}>
+        <button type="button" class="b b-line" aria-label="Next proposal" disabled={i >= list.length - 1} onClick={() => step(list[i + 1]?.id)}>
           →
         </button>
       </header>

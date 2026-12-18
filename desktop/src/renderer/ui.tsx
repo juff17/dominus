@@ -4,6 +4,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { type Question, type Reply, type State, messageOf, say } from './api.ts'
 
 export const ICON = {
+  hub: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5V9M12 15v6.5M2.5 12H9M15 12h6.5',
+  grid: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  resize: 'M20 8L8 20M20 15l-5 5',
   board: 'M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z',
   session: 'M3 5h18v14H3zM7 10l3 2.5L7 15M12 15h5',
   monitors: 'M3 12h4l2.5-6 5 12 2.5-6h4',

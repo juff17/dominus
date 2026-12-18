@@ -30,7 +30,9 @@ export function Nav() {
   const todoOpen = useTodoCount()
   const draftsReady = useUnseenDrafts()
   const watching = useWatching()
+  const hubNeeds = needs + (c?.proposals ?? 0)
   const badges: Partial<Record<Screen, Badge[]>> = {
+    hub: count(hubNeeds || '', Tone.Peach),
     board: count(needs ? `▲ ${needs}` : '', Tone.Peach),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
     logs: watching.needs ? count(`▲ ${watching.needs}`, Tone.Peach) : count(watching.running ? `◉ ${watching.running}` : '', Tone.Rose),

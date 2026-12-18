@@ -14,13 +14,13 @@ import { DraftState } from './draft-model.ts'
 
 const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 type Lane = (typeof Lane)[keyof typeof Lane]
-type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
 type CheckState = (typeof CheckState)[keyof typeof CheckState]
 type Check = { state: CheckState; name?: string; why?: string; err?: string }
 const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
 type FetchState = (typeof FetchState)[keyof typeof FetchState]
-type View = {
+export type View = {
   showDone: boolean
   missing: string[]
   setup: { env: Record<string, boolean>; envFile: string; board: string; boardName: string; mcp: boolean | null; check: Check }
@@ -283,7 +283,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
   )
 }
 
-function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined }) {
+export function Drawer({ t, agentOf, close = () => void go({ screen: Screen.Tickets }) }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined; close?: () => void }) {
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
   const [busy, once] = useOnce()
   const [details, setDetails] = useState<Partial<Record<Role, string>>>({})
@@ -291,7 +291,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
   const [environmentId, setEnvironmentId] = useState('')
   const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
   const setDetail = (role: Role, text: string | undefined) => setDetails(x => ({ ...x, [role]: text }))
-  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : go({ screen: Screen.Tickets })))
+  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : close()))
   const start = (role: Role) =>
     void once(async () => {
       const context = details[role] ?? ''
@@ -310,7 +310,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
             Jira ↗
           </button>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={() => go({ screen: Screen.Tickets })}>
+          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             ×
           </button>
         </span>

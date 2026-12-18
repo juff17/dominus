@@ -1,0 +1,117 @@
+import { Component, type ComponentChildren } from 'preact'
+import { D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
+import { ICON, Icon, useEscape } from '../../ui.tsx'
+import { Detail } from '../approvals.tsx'
+import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
+import { AgentTerminal } from '../session.tsx'
+import { Drawer, type View as TicketView } from '../tickets.tsx'
+import { type Peek, PeekKind } from './widgets.tsx'
+
+export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
+  const close = () => set(null)
+  useEscape(() => peek.kind !== PeekKind.Ticket && close())
+  return (
+    <div class="hub-peek" data-peek={peek.kind}>
+      <PanelGuard key={`${peek.kind}:${peek.id}`} peek={peek} close={close}>
+        <PeekBody peek={peek} set={set} close={close} />
+      </PanelGuard>
+    </div>
+  )
+}
+
+class PanelGuard extends Component<{ peek: Peek; close: () => void; children: ComponentChildren }, { why: string }> {
+  override state = { why: '' }
+  override componentDidCatch(err: unknown): void {
+    const e = err instanceof Error ? err : new Error(String(err))
+    this.setState({ why: e.message || 'unknown error' })
+    D().hub.widgetFailed(`peek-${this.props.peek.kind}`, this.props.peek.id, e.message, e.stack ?? '')
+  }
+  override render() {
+    return this.state.why ? <Gone close={this.props.close} text={`This panel stopped: ${this.state.why}`} /> : this.props.children
+  }
+}
+
+function Shell({ title, close, open, openName, children }: { title: string; close: () => void; open: () => void; openName: string; children: ComponentChildren }) {
+  return (
+    <section aria-label={title} class="hub-peek-box">
+      <header class="hub-peek-head">
+        <h2 class="ellipsis">{title}</h2>
+        <span style={{ flex: 1 }} />
+        <button type="button" class="b b-line" onClick={open}>
+          {openName}
+        </button>
+        <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
+          <Icon d={ICON.close} size={13} width={2} />
+        </button>
+      </header>
+      <div class="hub-peek-body">{children}</div>
+    </section>
+  )
+}
+
+function Gone({ close, text, retry }: { close: () => void; text: string; retry?: () => void }) {
+  useEscape(close)
+  return (
+    <section class="hub-peek-box">
+      <header class="hub-peek-head">
+        <span class="sub">{text}</span>
+        <span style={{ flex: 1 }} />
+        {retry && (
+          <button type="button" class="b b-line" onClick={retry}>
+            Try now
+          </button>
+        )}
+        <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
+          <Icon d={ICON.close} size={13} width={2} />
+        </button>
+      </header>
+    </section>
+  )
+}
+
+function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
+  const { snapshot } = useLive()
+  const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
+  if (!snapshot) return <Gone close={close} text="Connecting to dominusd…" />
+  if (peek.kind === PeekKind.Approval) {
+    const list = snapshot.proposals.filter(p => p.isOnApprovals)
+    if (!list.some(p => p.id === peek.id)) return <Gone close={close} text="Nothing waits here any more." />
+    return (
+      <Shell title="Approval" close={close} open={() => void go({ screen: Screen.Approvals, id: peek.id })} openName="Open in Approvals">
+        <Detail key={peek.id} id={peek.id} list={list} step={id => set(id ? { kind: PeekKind.Approval, id } : null)} />
+      </Shell>
+    )
+  }
+  if (peek.kind === PeekKind.Note) {
+    const notes = snapshot.notes
+    const note = notes.find(n => n.file === peek.id)
+    if (!note) return <Gone close={close} text="This note is gone." />
+    return (
+      <Shell title="Note" close={close} open={() => void go({ screen: Screen.Approvals, id: `${NOTE_ID}${note.file}` })} openName="Open in Approvals">
+        <NoteDetail note={note} notes={notes} onStep={to => set(to ? { kind: PeekKind.Note, id: to.file } : null)} />
+      </Shell>
+    )
+  }
+  if (peek.kind === PeekKind.Agent) {
+    const a = snapshot.agents.find(x => x.id === peek.id)
+    if (!a) return <Gone close={close} text="This session has closed." />
+    return (
+      <Shell title={a.title} close={close} open={() => void openAgent(a)} openName="Open session">
+        <div class="hub-peek-term">
+          <AgentTerminal key={a.id} a={a} />
+        </div>
+      </Shell>
+    )
+  }
+  const t = tickets.data?.tickets.find(x => x.key === peek.id)
+  if (!t) {
+    if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
+    return tickets.error ? <Gone close={close} text={`Couldn’t read the board: ${tickets.error}`} retry={tickets.reload} /> : <Gone close={close} text="Reading the board…" />
+  }
+  const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
+  return (
+    <div class="hub-peek-box hub-peek-drawer">
+      <Drawer t={t} agentOf={agentOf} close={close} />
+    </div>
+  )
+}
