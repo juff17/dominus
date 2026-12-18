@@ -49,3 +49,19 @@ test('a folder that can’t be read says so', { skip: process.getuid?.() === 0 }
     chmodSync(dir, 0o755)
   }
 })
+
+test('lists files beside the folders when asked, every file or only the ones that run', () => {
+  const dir = join(root, 'bin')
+  mkdirSync(join(dir, 'share'), { recursive: true })
+  writeFileSync(join(dir, 'kitty'), '')
+  chmodSync(join(dir, 'kitty'), 0o755)
+  writeFileSync(join(dir, 'README'), '')
+  writeFileSync(join(dir, '.hidden'), '')
+  symlinkSync(join(dir, 'kitty'), join(dir, 'term'))
+  symlinkSync(join(dir, 'gone'), join(dir, 'broken'))
+  const folders = [{ name: 'share', isRepoRoot: false, hasFolders: false }]
+  assert.deepEqual(foldersIn(dir, 'any'), { exists: true, isReadable: true, folders, files: [{ name: '.hidden' }, { name: 'kitty' }, { name: 'README' }, { name: 'term' }] })
+  assert.deepEqual(foldersIn(dir, 'exec'), { exists: true, isReadable: true, folders, files: [{ name: 'kitty' }, { name: 'term' }] })
+  assert.equal(foldersIn(dir).files, undefined)
+  assert.deepEqual(foldersIn(join(root, 'nowhere'), 'any'), { exists: false, isReadable: false, folders: [], files: [] })
+})

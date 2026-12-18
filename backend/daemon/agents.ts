@@ -243,7 +243,8 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
 
     route('GET', '/v1/folders/inside', 'read', req => {
       const path = req.query.get('path') ?? ''
-      return ok({ path, ...foldersIn(expandHome(path)) })
+      const files = req.query.get('files')
+      return ok({ path, ...foldersIn(expandHome(path), files === 'any' || files === 'exec' ? files : undefined) })
     }),
   ]
 }

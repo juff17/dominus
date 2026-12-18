@@ -51,3 +51,15 @@ test('the folders inside one, with ~ as home, and a missing one', async () => {
   assert.deepEqual(await inside(join(w.root, 'nowhere')), { path: join(w.root, 'nowhere'), exists: false, isReadable: false, folders: [] })
   assert.equal((await inside('projects')).exists, false)
 })
+
+test('the files inside one as well, when a file field asks', async () => {
+  const dir = join(w.root, 'kube')
+  mkdirSync(join(dir, 'cache'), { recursive: true })
+  writeFileSync(join(dir, 'config'), '')
+  const url = `/v1/folders/inside?path=${encodeURIComponent(dir)}&files=any`
+  const res = await d.call('GET', url)
+  assert.equal(res.status, 200)
+  assert.deepEqual(check('GET', url, res), [])
+  assert.deepEqual(res.body.files, [{ name: 'config' }])
+  assert.deepEqual(res.body.folders.map(f => f.name), ['cache'])
+})

@@ -764,10 +764,11 @@ paths:
     get:
       operationId: listFoldersInside
       x-scope: read
-      summary: The folders directly inside one, by name, for the fields that pick a folder
+      summary: The folders directly inside one, by name, for the fields that pick a folder or a file
       tags: [Agents]
       parameters:
         - { in: query, name: path, required: true, schema: { type: string }, description: 'The folder, absolute or starting with ~' }
+        - { in: query, name: files, required: false, schema: { type: string, enum: [any, exec] }, description: 'Also list the files inside: every file, or only those Dominus can run' }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -791,6 +792,14 @@ paths:
                         name: { type: string, description: Hidden folders are included }
                         isRepoRoot: { type: boolean, description: Whether it holds .git itself }
                         hasFolders: { type: boolean, description: 'Whether it holds a folder, hidden ones left out' }
+                  files:
+                    type: array
+                    description: Only when files is asked for. Hidden files are included
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string }
 
   /v1/repos:
     get:
