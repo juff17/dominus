@@ -463,6 +463,11 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 .md table th, .md table td { border: 1px solid var(--surface1); padding: 5px 9px; text-align: left; vertical-align: top; }
 .md table th { background: var(--surface0); font-weight: 600; }
 .md a { color: var(--patina); }
+.md blockquote { margin: 0 0 8px; padding: 0 0 0 10px; border-left: 3px solid var(--surface1); color: var(--subtext0); }
+.quote.forge-comment { padding: 9px 11px; font: inherit; font-size: 12.5px; color: var(--subtext0); overflow-wrap: anywhere; }
+.forge-comment .md { line-height: 19px; }
+.forge-comment .md h2, .forge-comment .md h3, .forge-comment .md h4, .forge-comment .md h5, .forge-comment .md h6 { margin: 12px 0 4px; font-size: 13.5px; color: var(--text); }
+.forge-comment .md > :last-child { margin-bottom: 0; }
 .diff-add, .diff-del { --tint: rgba(95, 204, 169, .14); position: relative; border-radius: 4px; background: var(--tint); box-shadow: 0 0 0 3px var(--tint); scroll-margin: 80px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .diff-del { --tint: rgba(242, 100, 126, .12); color: var(--subtext0); text-decoration: line-through; }
 tr.diff-add, tr.diff-del { background: none; box-shadow: none; }

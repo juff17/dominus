@@ -7,6 +7,7 @@ import type { FileReview, Review } from '../flags.ts'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
+import { ForgeComment } from './draft-markdown.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
@@ -372,9 +373,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
                 {p.thread.author ? `@${p.thread.author}` : 'The thread'}
                 {p.thread.where ? ` · ${p.thread.where}` : ''}
               </span>
-              <div class="quote" style={{ color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-                {p.thread.body}
-              </div>
+              <div class="quote forge-comment" data-testid="thread-body"><ForgeComment body={p.thread.body} /></div>
             </div>
           )}
           {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}

@@ -8,7 +8,7 @@ const textOf = (c: Inline[]): string => c.map(x => (x.t === 'text' || x.t === 'c
 const SIGN = { add: '+', del: '-' }
 const lineOf = (text: string, mark?: 'add' | 'del'): string => (mark ? SIGN[mark] : ' ') + text
 const show = (b: MarkedBlock): string[] =>
-  b.t === 'list' ? b.items.map(i => lineOf(textOf(i.c), i.mark)) : b.t === 'table' ? b.rows.map(r => lineOf(r.cells.map(textOf).join('|'), r.mark)) : [lineOf(b.t === 'code' ? b.v : b.t === 'p' ? b.lines.map(textOf).join('/') : textOf(b.c), b.mark)]
+  b.t === 'list' ? b.items.map(i => lineOf(textOf(i.c), i.mark)) : b.t === 'table' ? b.rows.map(r => lineOf(r.cells.map(textOf).join('|'), r.mark)) : [lineOf(b.t === 'code' || b.t === 'quote' ? b.v : b.t === 'p' ? b.lines.map(textOf).join('/') : textOf(b.c), b.mark)]
 
 test('a text against itself has no marks and keeps its blocks apart', () => {
   const md = '## A\n\npara\n\n1. one\n\n1. again\n\n| h |\n|---|\n| x |'

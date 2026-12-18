@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { D, call, enc, opened } from '../api.ts'
+import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
-import type { Mark, MarkedBlock, MarkedItem, MarkedRow } from '../markdowndiff.ts'
+import { type Mark, type MarkedBlock, type MarkedItem, type MarkedRow, diffMarkdown } from '../markdowndiff.ts'
 import type { Draft } from './draft-model.ts'
 
 function useImage(src: string | null): string | null {
@@ -107,7 +108,7 @@ function Rows({ rows, d }: { rows: MarkedRow[]; d?: Draft }) {
   )
 }
 
-export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedBlock[]; d?: Draft; label?: string }) {
+function Blocks({ blocks, d }: { blocks: MarkedBlock[]; d?: Draft }) {
   const shown: ComponentChildren[] = blocks.map((b, i) => {
     if (b.t === 'h') {
       const H = `h${Math.min(6, b.level + 1)}` as 'h2'
@@ -129,6 +130,12 @@ export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedB
         </p>
       )
     if (b.t === 'list') return <Lists key={i} trees={listTree(b.items)} d={d} />
+    if (b.t === 'quote')
+      return (
+        <blockquote key={i} class={diffClass(b.mark)}>
+          <Blocks blocks={diffMarkdown(b.v, b.v).blocks} d={d} />
+        </blockquote>
+      )
     if (b.t === 'code')
       return (
         <pre key={i} class={diffClass(b.mark)}>
@@ -149,9 +156,21 @@ export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedB
       </table>
     )
   })
+  return <>{shown}</>
+}
+
+export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedBlock[]; d?: Draft; label?: string }) {
   return (
     <article class="md" aria-label={label}>
-      {shown}
+      <Blocks blocks={blocks} d={d} />
     </article>
   )
+}
+
+export function ForgeComment({ body, label = 'Comment' }: { body: string; label?: string }) {
+  const shown = useMemo(() => {
+    const md = forgeMarkdown(body)
+    return diffMarkdown(md, md).blocks
+  }, [body])
+  return <Markdown blocks={shown} label={label} />
 }

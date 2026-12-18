@@ -7,6 +7,7 @@ import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { Scheduled } from './approvals-scheduled.tsx'
+import { ForgeComment } from './draft-markdown.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
 const MOST_SESSIONS = 50
@@ -192,8 +193,8 @@ function More({ e }: { e: SettledApproval }) {
       {e.thread && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span class="lbl">{[e.thread.author ? `@${e.thread.author}` : 'The thread', e.thread.where].filter(Boolean).join(' · ')}</span>
-          <div class="quote sub" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {e.thread.body}
+          <div class="quote forge-comment">
+            <ForgeComment body={e.thread.body} />
           </div>
         </div>
       )}
