@@ -23,7 +23,7 @@ import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type Ticket
 import { type Rule, columnRules } from './rules.ts'
 import { type Board, type BoardChoice, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
-import { moveRefused, roleSettings, roleSkill } from './roles.ts'
+import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import type { Again } from '../../agents/holds.ts'
@@ -495,7 +495,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       lines: [...lines, roleFact(role), ...where, ...notes.map(n => `Note: ${n}`), ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,
       env: picked?.env(),
-      name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
+      name: agentName(ticket, role),
     }
     const { err, name, jobId, refused } = await spawnBg(spec, ticket.key, `${ticket.key} ${t(`tickets.roles.${role}`)}: ${ticket.title}`, isAuto, () => start(ticket, role, fix, context, environmentId, isAuto))
     if (err) {

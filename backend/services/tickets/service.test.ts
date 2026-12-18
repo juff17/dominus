@@ -155,7 +155,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   assert.ok(!sandboxedArgs(bg.args), 'the sandbox is off by default')
   const argv = bg.args.join(' ')
   assert.ok(!argv.includes('secret-token'))
-  assert.deepEqual(bg.args.slice(0, 3), ['--bg', '--name', 'ENG-1-eng-1-title'])
+  assert.deepEqual(bg.args.slice(0, 3), ['--bg', '--name', 'ENG-1: ENG-1 title'])
   assert.ok(bg.args.includes('opus') && bg.args.includes('medium') && bg.args.includes('auto'))
   const prompt = bg.args.at(-1) ?? ''
   assert.deepEqual(prompt.split('\n'), [
@@ -172,7 +172,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   const env = JSON.parse(bg.args[bg.args.indexOf('--settings') + 1]).env
   assert.equal(env.DOMINUS_TICKET_ROLE, 'work')
   assert.equal(env.DOMINUS_TICKET, 'ENG-1')
-  assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { work: { name: 'ENG-1-eng-1-title', at: 1_000_000 } } })
+  assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { work: { name: 'ENG-1: ENG-1 title', at: 1_000_000 } } })
   assert.deepEqual(timers, [30_000, 120_000])
 })
 
@@ -186,7 +186,7 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   await fx.start(BOARD.unassigned[0], 'review', false)
   const review = spawned.at(-1)
   assert.ok(review)
-  assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1-review-eng-1-title'])
+  assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1: ENG-1 title (reviewer)'])
   assert.ok(review.args.includes('sonnet') && review.args.includes('high'))
   assert.deepEqual((review.args.at(-1) ?? '').split('\n'), [
     '/dominus:review https://acme.atlassian.net/browse/ENG-1 --feedback',
@@ -576,8 +576,8 @@ test('a started agent is linked by its job, and the session finds its ticket by 
   const fx = ticketsService(s, w)
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', false)
-  assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { review: { name: 'ENG-1-review-eng-1-title', at: 1_000_000, jobId: 'job-77' } } })
-  s.agents = [bgAgent('a1', 'renamed', 'job-77'), bgAgent('a2', 'ENG-1-eng-1-title', 'job-other')]
+  assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { review: { name: 'ENG-1: ENG-1 title (reviewer)', at: 1_000_000, jobId: 'job-77' } } })
+  s.agents = [bgAgent('a1', 'renamed', 'job-77'), bgAgent('a2', 'ENG-1: ENG-1 title', 'job-other')]
   assert.deepEqual(ticketsOfAgents(s), { a1: { key: 'ENG-1', role: 'review' } })
   s.links['GONE-9'] = { work: { name: 'GONE-9-old', at: 1 } }
   s.agents.push(bgAgent('a3', 'GONE-9-old', 'job-3'))
