@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
 import { D, opened } from '../api.ts'
 import { mouseSteadier } from '../mouse.ts'
+import { backspacesFor, remembered } from '../typedblocks.ts'
 
 const THEME = {
   background: '#0a0b0b',
@@ -69,10 +70,20 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
       }
       return true
     })
+    let blocks: string[] = []
     term.attachCustomKeyEventHandler(e => {
       if (e.type === 'keydown' && e.ctrlKey && e.shiftKey && e.code === 'KeyC' && term.hasSelection()) {
         D().clipboard.write(term.getSelection())
         return false
+      }
+      if (e.type === 'keydown' && e.key === 'Backspace' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && blocks.length) {
+        const b = term.buffer.active
+        const n = backspacesFor(b.getLine(b.baseY + b.cursorY)?.translateToString(false, 0, b.cursorX) ?? '', blocks)
+        if (n) {
+          e.preventDefault()
+          D().pty.write(id, '\x7f'.repeat(n))
+          return false
+        }
       }
       return true
     })
@@ -99,6 +110,7 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
     const type: Typer = async (text, { isSent = true } = {}) => {
       while (!ended && Date.now() - born < START_MS && (!drew || Date.now() - drew < SETTLE_MS)) await new Promise(r => setTimeout(r, 100))
       if (ended) throw new Error('its terminal ended')
+      if (!isSent) blocks = remembered(blocks, text)
       term.paste(text)
       if (isSent) D().pty.write(id, '\r')
       else term.focus()
