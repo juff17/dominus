@@ -22,7 +22,7 @@ const flood = (n, text) => {
   for (let i = 0; i < n; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
 }
 async function show(place) {
-  await page.evaluate(path => localStorage.setItem('dominus.logs.live', JSON.stringify({ paths: [path], isSplit: false })), place.split('/'))
+  await page.evaluate(path => localStorage.setItem('dominus.logs.live', JSON.stringify({ paths: [path], isSplit: false })), place.split('/').map(decodeURIComponent))
   await page.reload()
   await page.getByTestId('titlebar').waitFor()
   await t.nav('logs')
@@ -201,7 +201,7 @@ test('Open in Logs reaches a line inside a folded trace, and the right service w
 test('in a narrow window, a level hidden behind “…” opens its own menu', async () => {
   await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(960, 700))
   await until('a narrow window', () => page.evaluate(() => innerWidth === 960))
-  await open(decodeURIComponent(long))
+  await open(long)
   await page.getByRole('button', { name: /^Levels in between/ }).click()
   await pops().getByRole('button', { name: /Namespace/ }).click()
   await page.getByRole('dialog', { name: 'Choose a namespace' }).or(pops().getByRole('textbox', { name: /Find a namespace/ })).first().waitFor()
