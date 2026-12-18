@@ -250,7 +250,7 @@ test('Changes: the files against main, side by side or inline, another base, key
       const file = body.locator(`[data-diff-file="${path}"]`)
       await file.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
       await until('marked', async () => /✓/.test(await files.getByRole('button', { name }).innerText()))
-      assert.equal(await file.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
+      await until('Viewed folds the file', async () => (await file.locator('button[aria-expanded]').getAttribute('aria-expanded')) === 'false')
     }
     await nav('board')
     await page.locator('section[aria-label="Idle"]').getByText('login-bug').waitFor()
@@ -416,7 +416,7 @@ const readEveryFile = async () => {
     const box = files.nth(i).getByRole('checkbox', { name: 'Viewed' })
     assert.equal(await box.isDisabled(), false, 'Viewed ticks without scrolling to the end')
     await box.check()
-    assert.equal(await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
+    await until('Viewed folds the file', async () => (await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded')) === 'false')
   }
   return n
 }
