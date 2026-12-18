@@ -3,11 +3,13 @@ import { join } from 'node:path'
 import { isRecord, num, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
+import { startedToDraft, startedToWatch } from './board.ts'
 import { repoOf } from './classify.ts'
 import { type Head, type Job, headOf, isFinished, jobTitle } from './stopped.ts'
 import { findTranscript } from './tail.ts'
 
 export type How = 'finished' | 'closed' | 'failed'
+export type PastKind = 'agent' | 'monitor' | 'drafter'
 
 export type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; isHidden?: boolean }
 
@@ -24,6 +26,7 @@ export type Past = {
   startedAt: number
   endedAt: number
   how: How
+  kind: PastKind
   hasFolder: boolean
 }
 
@@ -35,6 +38,12 @@ const BROWSE = /\/browse\/([A-Z][A-Z0-9_]+-\d+)\b/
 
 export function ticketOf(said: string, worktree: string, branch: string): string {
   return said.match(TICKET_LINE)?.[1] ?? said.match(BROWSE)?.[1] ?? worktree.match(KEY)?.[1] ?? branch.match(KEY)?.[1] ?? ''
+}
+
+export function kindOf(said: string): PastKind {
+  if (startedToWatch(said)) return 'monitor'
+  if (startedToDraft(said)) return 'drafter'
+  return 'agent'
 }
 
 export function howOf(state: string): How {
@@ -181,10 +190,18 @@ export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
     startedAt: k.startedAt,
     endedAt: endedAt || k.startedAt,
     how: howOf(k.state),
+    kind: kindOf(head?.said ?? ''),
     hasFolder: existsSync(k.cwd),
   }
 }
 
 export const projectsOf = (claudeDir: string): string => join(claudeDir, 'projects')
+
+export type PastPage = { agents: Past[]; total: number; helpers: number }
+
+export function pastPage(found: readonly Past[], o: { hasHelpers: boolean; limit: number }): PastPage {
+  const all = o.hasHelpers ? found : found.filter(p => p.kind === 'agent')
+  return { agents: all.slice(0, o.limit), total: all.length, helpers: found.filter(p => p.kind !== 'agent').length }
+}
 
 export const matches = (p: Past, q: string): boolean => !q || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(q)

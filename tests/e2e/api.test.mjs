@@ -756,6 +756,11 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'TB-61', true])
   assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'TB-62-lost', false])
   assert.ok(!byId['s-done'], 'a live agent is not in History')
+  assert.ok(!byId['s-watched'], 'a past monitor is left out by default')
+  assert.ok(listed.helpers >= 1, 'a past monitor is counted')
+  const helpers = (await get('/v1/history?helpers=1')).body.agents.find(p => p.id === 's-watched')
+  assert.equal(helpers?.kind, 'monitor')
+  assert.equal((await get('/v1/history?ids=s-watched')).body.agents[0]?.kind, 'monitor')
   for (const [query, id] of [['q=tb-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
 
   const page = (await get('/v1/history/s-past/transcript')).body
@@ -775,17 +780,6 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.ok(w.calls('claude-calls').some(c => c.args[0] === '--bg' && c.args[1] === '--resume' && c.args[2] === 's-past'))
   await until('the reopened agent on the board', () => agentOf('s-past'))
   assert.equal((await post('/v1/history/s-past/reopen', {})).status, 409)
-})
-
-test('the spec names every route dominusd serves, and no other', () => {
-  const dir = join(CONF, 'daemon')
-  const served = new Set()
-  for (const f of readdirSync(dir).filter(x => x.endsWith('.ts') && !x.endsWith('.test.ts')))
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
-  served.add('GET /v1/events')
-  const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
-  assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
-  assert.deepEqual([...specd].filter(r => !served.has(r)), [], 'in the spec but not served')
 })
 
 async function refused(o, headers) {

@@ -2580,7 +2580,8 @@ paths:
       parameters:
         - { in: query, name: q, schema: { type: string }, description: Only those whose title, repo, worktree, branch or ticket holds this, case ignored }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
-        - { in: query, name: ids, schema: { type: string }, description: "Only these agents, their ids split by commas, 50 at most" }
+        - { in: query, name: ids, schema: { type: string }, description: "Only these agents, their ids split by commas, 50 at most. Monitors and drafters are always included" }
+        - { in: query, name: helpers, schema: { type: string, enum: ['1'] }, description: "1 includes monitors and ticket drafters, which are left out by default" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2590,10 +2591,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [agents, total]
+                required: [agents, total, helpers]
                 properties:
                   agents: { type: array, items: { $ref: '#/components/schemas/PastAgent' } }
                   total: { type: integer, description: How many match, before the limit }
+                  helpers: { type: integer, description: How many monitors and ticket drafters match, whether or not they are included }
 
   /v1/history/{agentId}:
     delete:
@@ -3535,7 +3537,7 @@ components:
 
     PastAgent:
       type: object
-      required: [id, jobId, title, repo, worktree, branch, ticket, cwd, prompt, startedAt, endedAt, how, hasFolder]
+      required: [id, jobId, title, repo, worktree, branch, ticket, cwd, prompt, startedAt, endedAt, how, kind, hasFolder]
       properties:
         id: { type: string, description: The Claude Code session id }
         jobId: { type: string }
@@ -3549,6 +3551,7 @@ components:
         startedAt: { type: number }
         endedAt: { type: number, description: When its transcript last changed }
         how: { type: string, enum: [finished, closed, failed] }
+        kind: { type: string, enum: [agent, monitor, drafter], description: "monitor for a PR, pipeline or log watcher, drafter for a ticket draft writer, agent for the rest" }
         hasFolder: { type: boolean, description: Whether its folder still exists }
 
     TranscriptPage:

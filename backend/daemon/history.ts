@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { type History, type Past, history, matches, projectsOf } from '../agents/history.ts'
+import { type History, type Past, history, matches, pastPage, projectsOf } from '../agents/history.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { join } from 'node:path'
 import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
@@ -61,8 +61,8 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
       const q = (req.query.get('q') ?? '').trim().toLowerCase()
       const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
       const ids = req.query.get('ids')
-      const all = (ids === null ? past.list(onBoard()) : past.among(ids.split(',').slice(0, MOST_IDS), onBoard())).filter(p => matches(p, q))
-      return ok({ agents: all.slice(0, limit), total: all.length })
+      const found = (ids === null ? past.list(onBoard()) : past.among(ids.split(',').slice(0, MOST_IDS), onBoard())).filter(p => matches(p, q))
+      return ok(pastPage(found, { hasHelpers: ids !== null || req.query.get('helpers') === '1', limit }))
     }),
 
     route('GET', '/v1/history/{agentId}/transcript', 'read', req => {

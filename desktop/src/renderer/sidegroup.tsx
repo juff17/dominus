@@ -12,6 +12,7 @@ type Props<T extends { id: string }> = {
   count?: number | string
   total?: number
   older?: ComponentChildren
+  foot?: ComponentChildren
   selected?: string
   isSearching: boolean
   isShutAtFirst?: boolean
@@ -23,7 +24,7 @@ type Props<T extends { id: string }> = {
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, selected, isSearching, isShutAtFirst = false, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutAtFirst = false, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
   const kept = isShutOnRestart ? sessionStorage : localStorage
   const [isExpanded, setExpanded] = useState(() => (kept.getItem(keyOf(id)) ?? (isShutAtFirst || isShutOnRestart ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
@@ -58,6 +59,7 @@ export function SideGroup<T extends { id: string }>({ id, name, color, rows, cou
           {isAll ? 'Show fewer' : `Show ${countOf(unseen)} ${more}`}
         </button>
       )}
+      {isOpen && foot}
     </div>
   )
 }
