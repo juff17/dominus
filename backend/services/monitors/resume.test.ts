@@ -14,7 +14,7 @@ let files = 0
 const newFile = () => join(root, `running-${++files}.json`)
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} } as unknown as Logger
 
-const monitor = (o: Partial<Monitor> = {}): Monitor => ({ key: 's1:t1', task: 't1', description: 'PR #7', kind: 'pr-babysit', command: 'dominus-watch-pr', state: 'watching', busy: false, event: null, startedAt: 1, ended: null, ...o })
+const monitor = (o: Partial<Monitor> = {}): Monitor => ({ key: 's1:t1', task: 't1', description: 'PR #7', kind: 'pr-babysit', command: 'dominus-watch-pr', state: 'watching', busy: false, event: null, startedAt: 1, ended: null, history: [], ...o })
 const agent = (o: Partial<Agent> = {}): Agent => ({ id: 's1', jobId: 'job1', cwd: '/p/app', title: 'monitor #7', monitors: [monitor()], ...o }) as Agent
 
 type Setup = { file?: string; login?: string; isOn?: boolean; agents?: Agent[] | null; isCutShort?: boolean; errs?: string[] }

@@ -9,7 +9,7 @@ const URL = 'https://github.com/jl/app/pull/12'
 const agent = (id: string, o: Partial<Agent> = {}): Agent => ({ id, title: id, cwd: `/r/${id}`, branch: '', since: 1, prompt: '', monitors: [], state: 'idle', ...o }) as Agent
 
 const babysit = (key: string, url: string, o: Partial<Monitor> = {}): Monitor =>
-  ({ key, task: key, description: `babysit ${key}`, kind: 'pr-babysit', command: `dominus-watch-pr ${url}`, state: 'watching', busy: false, event: null, startedAt: 1, ended: null, ...o }) as Monitor
+  ({ key, task: key, description: `babysit ${key}`, kind: 'pr-babysit', command: `dominus-watch-pr ${url}`, state: 'watching', busy: false, event: null, startedAt: 1, ended: null, history: [], ...o }) as Monitor
 
 const prsBy = (by: Record<string, string[]>) => (a: Pick<Agent, 'id'>) => (by[a.id] ?? []).map(url => ({ url }))
 

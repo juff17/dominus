@@ -194,8 +194,23 @@ function addToolResult(t: Transcript, b: JsonRecord, at: number): void {
   const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x: unknown) => (isRecord(x) ? str(x.text) : '')).join('') : ''
   const task = text.match(/^\s*Monitor started\b[^\n]*?\btask (\w+)/)?.[1]
   if (!task) return
-  for (const [k, m] of Object.entries(t.monitors)) if (m.ended && at - m.ended.at > ENDED_KEPT_MS) delete t.monitors[k]
+  for (const [k, m] of Object.entries(t.monitors)) if (m.ended && at - m.ended.at > ENDED_KEPT_MS && m.description !== armed.description) delete t.monitors[k]
   t.monitors[task] = { task, ...armed, runningAt: at, events: [], ended: null }
+  dropUnshownRuns(t, armed.description)
+}
+
+export function runsOf(t: Transcript, description: string): TranscriptMonitor[] {
+  return Object.values(t.monitors)
+    .filter(m => m.description === description)
+    .sort((a, b) => a.at - b.at)
+}
+
+function dropUnshownRuns(t: Transcript, description: string): void {
+  let kept = 0
+  for (const m of runsOf(t, description).reverse()) {
+    if (kept >= settings()['hub.maxEvents'] && m.ended) delete t.monitors[m.task]
+    else kept += m.events.length
+  }
 }
 
 const ENDED_KEPT_MS = 2 * 3600_000

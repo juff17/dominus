@@ -59,7 +59,7 @@ const AGENT = {
   prompt: '',
   pane: null,
   jobId: 'j1',
-  monitors: [{ key: 's1:t1', task: 't1', description: 'PR #77', kind: 'pr-babysit', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/77', state: 'watching', busy: false, event: null, startedAt: NOW, ended: null }],
+  monitors: [{ key: 's1:t1', task: 't1', description: 'PR #77', kind: 'pr-babysit', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/77', state: 'watching', busy: false, event: null, startedAt: NOW, ended: null, history: [] }],
 } as unknown as Agent
 
 const PIPE: Pipe = {

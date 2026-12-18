@@ -188,6 +188,7 @@ function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIn
     event: null,
     startedAt: at,
     ended: left ? { reason: '', at } : null,
+    history: [],
     agent: agent ?? unknownSession(first, at),
   }
   return {

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
+import { eventRows } from './event-history.ts'
+import { Events } from './events.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
@@ -197,19 +199,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               ))}
             </section>
           )}
-          <section aria-label="Events" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <h3 style={{ fontSize: 13 }}>Events</h3>
-            {mon?.event || chosen.lastEvent ? (
-              <div style={{ display: 'grid', gridTemplateColumns: '70px minmax(0,1fr)', gap: 10, fontSize: 12.5 }}>
-                <span class="sub">{ago((mon?.event ?? chosen.lastEvent)?.at)} ago</span>
-                <span>
-                  <span class="mono sub">[{(mon?.event ?? chosen.lastEvent)?.tag}]</span> {(mon?.event ?? chosen.lastEvent)?.line}
-                </span>
-              </div>
-            ) : (
-              <span class="sub">Nothing yet.</span>
-            )}
-          </section>
+          <Events rows={eventRows(mon?.history ?? [], mon?.event ?? chosen.lastEvent)} />
         </aside>
       )}
     </div>

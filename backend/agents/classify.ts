@@ -6,7 +6,7 @@ import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
-import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
+import { type Ended, type MonitorEvent, type Names, type ToolCall, type ToolInput, type Transcript, type TranscriptMonitor, runsOf } from './transcript.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 
@@ -30,7 +30,10 @@ export type Monitor = {
   event: MonitorEvent | null
   startedAt: number
   ended: Ended | null
+  history: MonitorRun[]
 }
+
+type MonitorRun = { task: string; startedAt: number; ended: Ended | null; events: MonitorEvent[] }
 
 export type Review = { left: number; at: number }
 export type ToReview = { id: string; cwd: string; since: number }
@@ -231,8 +234,9 @@ function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: E
 function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
   const started = context.session.startedAt ?? 0
   const endedFor = settings()['hub.endedFor'] * 60 * 1000
+  const endedOf = (m: TranscriptMonitor): Ended | null => m.ended ?? (m.at < started ? { reason: 'restarted', at: started } : null)
   const shown = Object.values(t.monitors).flatMap((m): Shown[] => {
-    const ended = m.ended ?? (m.at < started ? { reason: 'restarted', at: started } : null)
+    const ended = endedOf(m)
     if (context.stopped.has(m.task) || ended?.reason === 'stopped') return []
     if (ended && context.now - ended.at > endedFor) return []
     return [{ m, ended }]
@@ -251,7 +255,20 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
       event,
       startedAt: m.at,
       ended,
+      history: historyOf(runsOf(t, m.description), endedOf),
     })
+  }
+  return out
+}
+
+function historyOf(runs: TranscriptMonitor[], endedOf: (m: TranscriptMonitor) => Ended | null): MonitorRun[] {
+  let room = settings()['hub.maxEvents']
+  const out: MonitorRun[] = []
+  for (const m of [...runs].reverse()) {
+    if (room <= 0) break
+    const events = m.events.slice(-room)
+    room -= events.length
+    out.unshift({ task: m.task, startedAt: m.at, ended: endedOf(m), events })
   }
   return out
 }
