@@ -212,9 +212,9 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   )
 }
 
-export function WatcherChat({ agent, name, isOpen, onToggle }: { agent: Agent | undefined; name: string; isOpen: boolean; onToggle: () => void }) {
+export function WatcherChat({ agent, name, isOpen, onToggle, id = 'watcher' }: { agent: Agent | undefined; name: string; isOpen: boolean; onToggle: () => void; id?: string }) {
   return (
-    <Drawer id="watcher" name={name} isOpen={isOpen} onToggle={onToggle} last={agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'Its session has ended'} dot={dotOf(agent)}>
+    <Drawer id={id} name={name} isOpen={isOpen} onToggle={onToggle} last={agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'Its session has ended'} dot={dotOf(agent)}>
       {agent && isOpen ? (
         agent.isStopped ? (
           <div class="log-chat-empty">

@@ -91,7 +91,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const handed = (snapshot?.handed ?? []).filter(p => chosen?.handed?.includes(p.id))
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-      <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
+      <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
         {groups.map(([g, name, color]) => {
           const rows = list.filter(m => m.group === g)
           if (!rows.length) return null
@@ -124,7 +124,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
       </section>
       {!chosen && sel && <Empty>That monitor has gone. Pick another on the left.</Empty>}
       {chosen && (
-        <aside class="stack" aria-label="Selected monitor" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, padding: 16, borderRadius: 12, background: 'var(--mantle)', overflow: 'auto' }}>
+        <MonitorPanes history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} name={mon?.description ?? chosen.title}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
             <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -195,8 +195,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               ))}
             </section>
           )}
-          <MonitorPanes history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} />
-        </aside>
+        </MonitorPanes>
       )}
     </div>
   )
