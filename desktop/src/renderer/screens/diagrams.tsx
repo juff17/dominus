@@ -3,6 +3,7 @@ import { type Agent, D, Screen, act, call, enc, go, messageOf, openAgent, opened
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
+import { PopPageButton } from './popout.tsx'
 
 export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind; path?: string }
 export type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
@@ -28,7 +29,10 @@ export function Diagrams() {
   return (
     <div class="page">
       <aside class="side" aria-label="Diagrams" style={{ width: 280, padding: '18px 12px' }}>
-        <h1 style={{ margin: '0 6px 4px' }}>Diagrams</h1>
+        <span class="side-title">
+          <h1>Diagrams</h1>
+          <PopPageButton page="diagrams" />
+        </span>
         {all.map(g => (
           <div key={g.id} data-session={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span class="sub" style={{ display: 'flex', gap: 8, padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>

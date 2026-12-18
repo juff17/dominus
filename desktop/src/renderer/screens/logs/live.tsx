@@ -11,6 +11,7 @@ import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
 import { type Looks, around, setLive, useLiveState } from './state.ts'
 import { type Stream, TimeMode, useStream } from './stream.ts'
+import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
 
@@ -330,6 +331,7 @@ export function Live() {
             </>
           )}
         </Pop>
+        <PopPageButton page="logs" />
       </header>
       <div class="log-body">
         {s.isSplit && (

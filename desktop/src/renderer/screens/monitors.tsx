@@ -6,6 +6,7 @@ import { MonitorPanes } from './monitorpanes.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
+import { PopPageButton } from './popout.tsx'
 
 export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -41,9 +42,7 @@ export function Monitors() {
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
   const refresh = async () => {
     await act('POST', '/v1/prs/refresh')
-    prs.reload()
-    pipes.reload()
-    running.reload()
+    for (const read of [prs, pipes, running]) read.reload()
   }
   return (
     <main class="main" aria-label="Monitors">
@@ -57,6 +56,7 @@ export function Monitors() {
         <button type="button" class="b b-line" onClick={() => void refresh()}>
           Refresh
         </button>
+        <PopPageButton page="monitors" />
       </header>
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (

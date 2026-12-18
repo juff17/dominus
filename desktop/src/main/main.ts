@@ -12,6 +12,7 @@ import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
+import { terminalHolds, typeRelay } from './holds.ts'
 import { windowList } from './windows.ts'
 import { SkewStep, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
@@ -73,9 +74,9 @@ async function checkSkew(): Promise<void> {
 const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 600 }
 const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }
 
-function createWindow(hash?: string): BrowserWindow {
+function createWindow({ hash, isPopout }: { hash?: string; isPopout: boolean }): BrowserWindow {
   const win = new BrowserWindow({
-    ...(hash === undefined ? MAIN : POPOUT),
+    ...(isPopout ? POPOUT : MAIN),
     backgroundColor: '#101212',
     title: 'Dominus',
     autoHideMenuBar: true,
@@ -99,12 +100,16 @@ function createWindow(hash?: string): BrowserWindow {
 const windows = windowList({
   create: createWindow,
   onChange: open => windows.send('win:list', open),
-  onGone: owner => {
+  onGone: (owner, id) => {
     pty.closeOwned(owner)
     logs.closeOwned(owner)
+    holds.dropAll(id)
+    relay.gone(id)
   },
   log,
 })
+const holds = terminalHolds(holders => windows.send('terminals:holders', holders))
+const relay = typeRelay()
 const asker = (e: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null => BrowserWindow.fromWebContents(e.sender)
 
 ipcMain.on('win:minimize', e => asker(e)?.minimize())
@@ -119,6 +124,32 @@ ipcMain.on('win:close', e => asker(e)?.close())
 ipcMain.handle('win:isMaximized', e => asker(e)?.isMaximized() ?? false)
 ipcMain.handle('win:popOut', (_e, address: unknown) => windows.openPopout(address))
 ipcMain.handle('win:list', () => windows.list())
+ipcMain.handle('win:me', e => asker(e)?.id ?? 0)
+ipcMain.on('win:show', (_e, id: unknown) => void windows.show(id))
+ipcMain.on('win:closePopout', (_e, id: unknown) => windows.closePopout(id))
+ipcMain.on('win:showMain', (_e, route: unknown) => void windows.openMain(route))
+ipcMain.on('win:at', (e, tab: unknown) => windows.moveTo(asker(e)?.id ?? 0, tab))
+
+ipcMain.handle('terminals:holders', () => holds.list())
+ipcMain.on('terminals:take', (e, agentId: unknown, isShown: unknown, isForced: unknown) => {
+  const win = asker(e)
+  if (win && typeof agentId === 'string') holds.take(win.id, { agentId, isShown: isShown === true, isForced: isForced === true })
+})
+ipcMain.on('terminals:drop', (e, agentId: unknown) => {
+  const win = asker(e)
+  if (win && typeof agentId === 'string') holds.drop(win.id, agentId)
+})
+ipcMain.handle('terminals:type', (_e, agentId: unknown, text: unknown, isSent: unknown) => {
+  if (typeof agentId !== 'string' || typeof text !== 'string') return 'not text'
+  const holder = holds.holder(agentId)
+  const win = holder === undefined ? null : BrowserWindow.fromId(holder)
+  if (!win) return 'it has no terminal open'
+  return relay.ask(win.id, req => win.webContents.send('terminals:typeHere', req, agentId, text, isSent === true))
+})
+ipcMain.on('terminals:typed', (e, req: unknown, why: unknown) => {
+  const win = asker(e)
+  if (win && typeof req === 'number' && typeof why === 'string') relay.answer(win.id, req, why)
+})
 
 ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown, key?: string) => {
   const t0 = Date.now()
@@ -246,7 +277,7 @@ ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
 app.on('second-instance', () => {
-  if (app.isReady()) windows.openMain()
+  if (app.isReady()) void windows.openMain()
 })
 
 app.whenReady().then(() => {
@@ -258,7 +289,7 @@ app.whenReady().then(() => {
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
   stopReleases = watchReleases(app.getVersion(), notices.show)
-  windows.openMain()
+  void windows.openMain()
 })
 
 app.on('will-quit', releasePid)

@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type { Logger } from '../../../backend/core/log.ts'
-import { type PopAddress, popAddress, popHash } from './popaddress.ts'
+import { type MainRoute, type PopAddress, PopKind, mainRoute, popAddress, popHash, routeHash } from './popaddress.ts'
 
 export const MOST_POPOUTS = 12
 const FOCUS_MS = 400
@@ -9,28 +9,30 @@ const CHECK_MS = 25
 export type OpenWindow = { id: number; address: PopAddress | null }
 type Entry = { win: BrowserWindow; address: PopAddress | null; hash: string }
 type Deps = {
-  create: (hash?: string) => BrowserWindow
+  create: (o: { hash?: string; isPopout: boolean }) => BrowserWindow
   onChange: (open: OpenWindow[]) => void
-  onGone: (owner: number) => void
+  onGone: (owner: number, id: number) => void
   log: Pick<Logger, 'info' | 'warn'>
 }
 
 export function windowList({ create, onChange, onGone, log }: Deps) {
   const entries = new Map<number, Entry>()
-  const raising = new Map<string, Promise<void>>()
+  const raising = new Map<number, Promise<void>>()
 
   const live = () => [...entries.values()].filter(e => !e.win.isDestroyed())
-  const main = () => live().find(e => !e.address)?.win
+  const main = () => live().find(e => !e.address)
   const list = (): OpenWindow[] => live().map(({ win, address }) => ({ id: win.id, address }))
 
-  function add(address: PopAddress | null): void {
+  function add(address: PopAddress | null, route?: MainRoute): void {
     const hash = address ? popHash(address) : ''
-    const win = create(address ? hash : undefined)
+    const win = create({ isPopout: address !== null, hash: address ? hash : route && routeHash(route) })
     const { id } = win
     const owner = win.webContents.id
     entries.set(id, { win, address, hash })
-    const gone = () => onGone(owner)
-    win.webContents.on('did-start-loading', gone)
+    const gone = () => onGone(owner, id)
+    win.webContents.on('did-start-navigation', e => {
+      if (e.isMainFrame && !e.isSameDocument) gone()
+    })
     win.webContents.on('render-process-gone', gone)
     win.on('maximize', () => tell(win, 'win:maximized', true))
     win.on('unmaximize', () => tell(win, 'win:maximized', false))
@@ -58,7 +60,14 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
     return true
   }
 
-  async function raise({ win, hash }: Entry): Promise<void> {
+  function raise(e: Entry): Promise<void> {
+    const { id } = e.win
+    const turn = raising.get(id) ?? comeForward(e).finally(() => raising.delete(id))
+    raising.set(id, turn)
+    return turn
+  }
+
+  async function comeForward({ win, hash }: Entry): Promise<void> {
     if (win.isMinimized()) win.restore()
     win.focus()
     if (await isSettled(win)) return
@@ -72,11 +81,29 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
     send(channel: string, ...args: unknown[]): void {
       for (const { win } of live()) tell(win, channel, ...args)
     },
-    openMain(): void {
-      const win = main()
-      if (win?.isMinimized()) win.restore()
-      if (win) win.focus()
-      else add(null)
+    async openMain(raw?: unknown): Promise<void> {
+      const route = mainRoute(raw) ?? undefined
+      const open = main()
+      if (!open) return add(null, route)
+      if (route) tell(open.win, 'win:go', route)
+      await raise(open)
+    },
+    async show(id: unknown): Promise<void> {
+      const open = live().find(e => e.win.id === id)
+      if (open) await raise(open)
+    },
+    closePopout(id: unknown): void {
+      const open = live().find(e => e.win.id === id)
+      if (open?.address) open.win.close()
+    },
+    moveTo(id: number, tab: unknown): void {
+      const open = entries.get(id)
+      if (open?.address?.kind !== PopKind.Agent) return
+      const address = popAddress({ kind: PopKind.Agent, id: open.address.id, tab })
+      if (!address) return
+      open.address = address
+      open.hash = popHash(address)
+      onChange(list())
     },
     async openPopout(raw: unknown): Promise<string> {
       const address = popAddress(raw)
@@ -87,9 +114,7 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
       const hash = popHash(address)
       const open = live().find(e => e.hash === hash)
       if (open) {
-        const turn = raising.get(hash) ?? raise(open).finally(() => raising.delete(hash))
-        raising.set(hash, turn)
-        await turn
+        await raise(open)
         return ''
       }
       if (live().filter(e => e.address).length >= MOST_POPOUTS) {

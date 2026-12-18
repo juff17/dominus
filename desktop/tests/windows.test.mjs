@@ -27,7 +27,7 @@ const main = () => pages().find(p => !p.url().includes('#pop/'))
 const popped = hash => pages().filter(p => p.url().endsWith(`#${hash}`))
 const popOut = (page, address) => page.evaluate(a => window.dominus.win.popOut(a), address)
 const listed = page => page.evaluate(() => window.dominus.win.list())
-const ready = page => page.getByTestId('connection').or(page.getByRole('button', { name: 'Expand sidebar' })).first().waitFor()
+const ready = page => page.getByTestId('connection').or(page.getByRole('button', { name: 'Expand sidebar' })).or(page.getByTestId('pop-title')).first().waitFor()
 
 async function opened(address, hash) {
   assert.equal(await popOut(main(), address), '')
@@ -69,8 +69,7 @@ test('a terminal keeps running while another window with the same terminal id re
 
 test('a pop-out hears live updates and opens small', async () => {
   const pop = await opened({ ...SESSION, tab: 'changes' }, 'pop/agent/s-work/changes')
-  await pop.getByRole('button', { name: 'Expand sidebar' }).click()
-  await pop.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  await pop.getByTestId('pop-title').filter({ hasText: 'parser' }).waitFor()
   assert.deepEqual(await sizeOf(pop, 'getSize'), [900, 640])
   assert.deepEqual(await sizeOf(pop, 'getMinimumSize'), [420, 300])
 })

@@ -5,6 +5,8 @@ import { ownBranch } from '../../../../backend/agents/place.ts'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { popAgent, popClicks } from '../windows.ts'
+import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
 import { Empty, ICON, Icon, Ring, STATE, Search, Seg } from '../ui.tsx'
@@ -101,6 +103,7 @@ export function Board() {
         <span class="grow" />
         <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={240} />
         <Seg label="View" value={view} options={[BoardView.Lanes, BoardView.List] as const} onChange={setView} />
+        <PopPageButton page="board" />
       </header>
 
       {view === BoardView.List && !hidden.has('needs') && untrusted.length > 0 && (
@@ -131,7 +134,7 @@ export function Board() {
                 </span>
               </h2>
               {needs.map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
+                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                     <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
                       ▲
@@ -168,7 +171,7 @@ export function Board() {
               {working.map(a => {
                 const sel = hover?.id === a.id
                 return (
-                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
@@ -197,7 +200,7 @@ export function Board() {
                 </span>
               </h2>
               {done.slice(0, 4).map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ gap: 5 }}>
+                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5 }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span class="ellipsis" style={{ fontWeight: 600 }}>
                       <AgentName a={a} />
@@ -220,7 +223,7 @@ export function Board() {
                     {done.length - 4} older
                   </span>
                   {done.slice(4).map(a => (
-                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
+                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
                       <span style={{ color: 'var(--green)' }}>✓</span>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
@@ -243,7 +246,7 @@ export function Board() {
               {idle.map(a => {
                 const s = a.isStopped ? STATE.stopped : STATE.idle
                 return (
-                  <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
+                  <button type="button" key={a.id} class="link row" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
                     <span style={{ display: 'flex', gap: 6 }}>
                       <span style={{ fontWeight: 600 }}>{s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
@@ -426,7 +429,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 key={a.id}
                 data-agent={a.id}
                 tabIndex={0}
-                onClick={() => openAgent(a)}
+                {...popClicks(() => popAgent(a), () => void openAgent(a))}
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Editable, TodoForm } from './todoform.tsx'
+import { PopPageButton } from './popout.tsx'
 
 const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
 type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
@@ -135,6 +136,7 @@ export function TodoScreen() {
         <span class="sub">{open.length} open</span>
         <span class="grow" />
         <Seg label="Group by" value={by} options={[GroupBy.Category, GroupBy.Repo] as const} names={{ category: 'By category', repo: 'By repo' }} onChange={setBy} />
+        <PopPageButton page="todo" />
       </header>
       <form
         onSubmit={e => {

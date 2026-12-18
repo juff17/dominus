@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { popped } from '../../api.ts'
 import type { Level, LogLine } from './model.ts'
 import type { PaneTime } from './stream.ts'
 
@@ -29,7 +30,7 @@ const now = (): LiveState => {
 export function setLive(o: Partial<LiveState>): void {
   state = { ...now(), ...o }
   const { paths, isSplit, looks, isChatOpen } = state
-  localStorage.setItem(KEY, JSON.stringify({ paths, isSplit, looks, isChatOpen }))
+  if (!popped) localStorage.setItem(KEY, JSON.stringify({ paths, isSplit, looks, isChatOpen }))
   for (const l of listeners) l()
 }
 

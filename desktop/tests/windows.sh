@@ -7,6 +7,6 @@ kinds=("$@")
 code=0
 for kind in "${kinds[@]}"; do
   echo "== windows on $kind"
-  tests/compositor.sh "$kind" node --test --test-timeout=300000 tests/windows.test.mjs || code=1
+  tests/compositor.sh "$kind" node --test --test-concurrency=1 --test-timeout=300000 tests/windows.test.mjs tests/popout.test.mjs || code=1
 done
 exit "$code"
