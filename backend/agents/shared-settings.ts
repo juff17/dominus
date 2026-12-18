@@ -41,4 +41,7 @@ export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?
   return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
 }
 
-export const writerSettings = (): string => JSON.stringify(withoutWrites(sharedSettings()))
+export function writerSettings(env?: Record<string, string>): string {
+  const s = withoutWrites(sharedSettings())
+  return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
+}

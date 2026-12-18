@@ -9,7 +9,7 @@ import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionO
 import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 
-const SHARED = agentSettings(false, false)
+const SHARED = (role: string) => agentSettings(false, false, undefined, undefined, { DOMINUS_ROLE: role })
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
@@ -431,6 +431,13 @@ test('a watcher keeps the prompt that names what it watches, whatever it is told
   assert.equal(classify({ session: session('idle'), t: feed([user(1, 'Fix the login'), user(5, 'Now the logout')]) }).prompt, 'Now the logout')
 })
 
+test('an agent shows the role it was started for, through renames and later prompts, and none without one', () => {
+  const later = [user(1, '/dominus:review https://x/pull/1'), user(5, 'look again')]
+  assert.equal(classify({ session: session('idle', { name: 'renamed', nameSource: 'user' }), t: feed(later) }).role, 'reviewer')
+  assert.equal(classify({ session: session('idle'), t: feed([user(1, 'tidy the docs')]), recorded: 'todo' }).role, 'todo')
+  assert.equal(classify({ session: session('idle'), t: feed([user(1, 'fix the page')]) }).role, undefined)
+})
+
 test('a monitor armed before its session\'s process started ended with the last one', () => {
   const resumed = session('idle', { startedAt: at(20), statusUpdatedAt: at(20) })
   let a = classify({ session: resumed, t: feed(babysit), alive: () => true, now: at(30) })
@@ -583,10 +590,10 @@ test('lanes: a ticket draft writer shows only while it needs you, whatever skill
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
-  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED, "fix the user's page"])
+  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED('new'), "fix the user's page"])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
-  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', ...SYSTEM, '--settings', SHARED, 'write docs'])
+  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', ...SYSTEM, '--settings', SHARED('new'), 'write docs'])
   const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
@@ -614,7 +621,7 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED('monitor'), '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
   assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick`)
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })

@@ -13,7 +13,7 @@ const log = { info: () => {}, warn: () => {}, error: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
 const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high', 'sandbox.mode': 'off' }
 
-const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', kind: 'agent', hasFolder: true, ...p })
+const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', kind: 'agent', role: null, hasFolder: true, ...p })
 
 type Spawned = { cmd: string; args: string[]; cwd: string }
 function spawner(out = 'backgrounded · job-9\n') {
@@ -49,7 +49,7 @@ test('Reopen is refused when the folder is gone; Reopen in new worktree when it 
 
 test('a reopened agent resumes the same session with the shared settings a new task gets', () => {
   const spec = reopenSpec(past({}), '/r/payments', VALUES)
-  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false })
+  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false, label: null })
 })
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {
@@ -78,10 +78,23 @@ test('a reopened ticket session gets its own role’s rules and guard, and anoth
   }
   const tester = await reopened('<command-name>/my-own:qa</command-name>\n<command-args>https://x/browse/A-1 --fix\nTicket: A-1 (jira)\nRole: tester</command-args>')
   assert.match(tester.rules, /You are the ticket's tester/)
-  assert.deepEqual([tester.env.DOMINUS_TICKET_ROLE, tester.env.DOMINUS_TICKET], ['test', 'A-1'])
+  assert.deepEqual([tester.env.DOMINUS_TICKET_ROLE, tester.env.DOMINUS_TICKET, tester.env.DOMINUS_ROLE], ['test', 'A-1', 'tester'])
   const task = await reopened('fix the page')
   assert.doesNotMatch(task.rules, /the ticket's/)
   assert.equal(task.env?.DOMINUS_TICKET_ROLE, undefined)
+  assert.equal(task.env?.DOMINUS_ROLE, undefined, 'a session nobody gave a role keeps none')
+})
+
+test('a reopened session keeps the role it was started with', async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'reopen-label-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'projects', slug('/r/payments'))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'tidy the docs' } })}\n`)
+  const s = spawner()
+  await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({ role: 'todo' }), 'same')
+  const args = s.calls[0]?.args ?? []
+  assert.equal(JSON.parse(args[args.indexOf('--settings') + 1]).env.DOMINUS_ROLE, 'todo')
 })
 
 test('Reopen with its folder gone starts nothing and says why', async () => {

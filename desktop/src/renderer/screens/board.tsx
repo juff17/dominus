@@ -3,6 +3,7 @@ import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
@@ -14,7 +15,10 @@ export function AgentName({ a }: { a: Agent }) {
   const branch = ownBranch(a)
   return (
     <span class="agent-name">
-      <span class="ellipsis">{a.title}</span>
+      <span class="agent-title">
+        <RoleTag role={a.role} />
+        <span class="ellipsis">{a.title}</span>
+      </span>
       {a.worktree && (
         <span class="ellipsis sub agent-worktree" title={a.branch ? `⑂ ${a.branch}` : undefined}>
           ⑂ {a.worktree}

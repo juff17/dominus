@@ -17,7 +17,7 @@ export type TicketPr = {
   monitors: { key: string; kind: string; state: string }[]
 }
 export type Ended = { id: string; how: 'finished' | 'closed' | 'failed'; at: number; branch: string; hasFolder: boolean }
-export type Line = { text: string; color: string }
+export type Line = { text: string; color: string; role?: Role }
 
 const C = { open: 'var(--patina)', bad: 'var(--red)', ask: 'var(--peach)', run: 'var(--sapphire)', warn: 'var(--yellow)', merged: 'var(--mauve)', done: 'var(--green)', sub: 'var(--subtext0)' }
 

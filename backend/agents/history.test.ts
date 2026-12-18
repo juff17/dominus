@@ -10,7 +10,7 @@ import type { Job } from './stopped.ts'
 const log = { warn: () => {}, info: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
 
-function world(t: { after: (fn: () => void) => void }) {
+function world(t: { after: (fn: () => void) => void }, roles?: (jobId: string | null | undefined) => 'todo' | null) {
   const root = mkdtempSync(join(tmpdir(), 'history-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const projects = join(root, 'projects')
@@ -21,7 +21,7 @@ function world(t: { after: (fn: () => void) => void }) {
     writeFileSync(path, `${JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), gitBranch: branch, message: { role: 'user', content: prompt } })}\n`)
     return path
   }
-  return { root, projects, transcript, h: history({ file: join(root, 'history.json'), projects, log }) }
+  return { root, projects, transcript, h: history({ file: join(root, 'history.json'), projects, log, roles }) }
 }
 
 const job = (id: string, state: string, cwd = '/r/payments', over: Partial<Job> = {}): Job => ({ id: `job-${id}`, sessionId: id, name: '', nameSource: '', cwd, branch: '', startedAt: 1000, live: state === 'running', state, ...over })
@@ -162,4 +162,17 @@ test('a history page leaves out monitors and drafters unless asked, and counts t
   assert.deepEqual(page(false), [['a', 'b'], 2, 2])
   assert.deepEqual(page(true), [['m', 'a', 'd', 'b'], 4, 2])
   assert.deepEqual(page(true, 2), [['m', 'a'], 4, 2])
+})
+
+test('a past agent keeps the role its job recorded, even once the job is gone, else the one its skill implies', t => {
+  let known = true
+  const w = world(t, id => (known && id === 'job-a' ? 'todo' : null))
+  w.transcript('a', '/r/payments', 'tidy the docs')
+  w.transcript('b', '/r/payments', '/dominus:review https://x/pull/1')
+  w.transcript('c', '/r/payments', 'fix the page')
+  w.h.record([job('a', 'done'), job('b', 'done'), job('c', 'done')])
+  known = false
+  w.h.record([job('a', 'done', '/r/payments', { name: 'renamed' }), job('b', 'done'), job('c', 'done')])
+  const roles = Object.fromEntries(w.h.list(new Set()).map(p => [p.id, p.role]))
+  assert.deepEqual(roles, { a: 'todo', b: 'reviewer', c: null })
 })

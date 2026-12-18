@@ -9,6 +9,7 @@ import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
+import { type AgentRole, ROLE_ENV } from './roles.ts'
 import { agentSettings, writerSettings } from './shared-settings.ts'
 
 type SpecBase = {
@@ -23,7 +24,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string> }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string>; label?: AgentRole | null }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId
@@ -130,14 +131,30 @@ function options(spec: LaunchSpec): string[] {
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
-  opts.push('--settings', spec.kind === 'draft' ? writerSettings() : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
+  const env = launchEnv(spec)
+  opts.push('--settings', spec.kind === 'draft' ? writerSettings(env) : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
   return opts
+}
+
+export function agentRole(spec: LaunchSpec): AgentRole | null {
+  if (spec.kind === 'monitor') return 'monitor'
+  if (spec.kind === 'draft') return 'writer'
+  const role = roleOf(spec)
+  if (role) return ROLE_NAME[role]
+  if (spec.kind === 'task' && spec.label !== undefined) return spec.label
+  return spec.kind === 'task' && spec.agent === 'todo-handoff' ? 'todo' : 'new'
 }
 
 function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
   if (spec.kind !== 'ticket' && spec.kind !== 'task') return undefined
   const role = roleOf(spec)
   return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key, ...spec.env } : undefined
+}
+
+function launchEnv(spec: LaunchSpec): Record<string, string> | undefined {
+  const role = agentRole(spec)
+  const ticket = ticketEnv(spec)
+  return role ? { [ROLE_ENV]: role, ...ticket } : ticket
 }
 
 const sandboxed = (spec: LaunchSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))

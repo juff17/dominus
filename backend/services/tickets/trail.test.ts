@@ -32,7 +32,7 @@ const pr = (number: number, head: string, more: Partial<Pr> = {}): Pr =>
 
 const host = (prs: Pr[], ok = true): HostResult => ({ forge: 'gh', host: 'github.com', me: 'me', at: 1, ms: 1, ok: true, prs, ...(ok ? {} : { ok: false, why: 'failed', err: 'boom' }) }) as HostResult
 
-const past = (o: Partial<Past>): Past => ({ id: 's1', jobId: 'j1', title: 'ENG-412-rate-limit', repo: 'pay', worktree: 'ENG-412', branch: 'ENG-412-rate-limit', ticket: 'ENG-412', cwd: '/w/ENG-412', prompt: '', startedAt: 100, endedAt: 900, how: 'finished', kind: 'agent', hasFolder: true, ...o })
+const past = (o: Partial<Past>): Past => ({ id: 's1', jobId: 'j1', title: 'ENG-412-rate-limit', repo: 'pay', worktree: 'ENG-412', branch: 'ENG-412-rate-limit', ticket: 'ENG-412', cwd: '/w/ENG-412', prompt: '', startedAt: 100, endedAt: 900, how: 'finished', kind: 'agent', role: null, hasFolder: true, ...o })
 
 const mark = (number: number, state: PrMark['state'], at = 1): PrMark => ({ forge: 'gh', host: 'github.com', repo: 'acme/pay', number, url: `https://github.com/acme/pay/pull/${number}`, title: `PR ${number}`, ref: `#${number}`, state, at })
 

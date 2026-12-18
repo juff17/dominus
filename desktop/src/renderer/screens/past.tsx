@@ -6,6 +6,7 @@ import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { OpenList } from './openlist.tsx'
+import { RoleTag } from './roles.tsx'
 import type { TicketOf } from './worklinks.ts'
 
 export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
@@ -65,6 +66,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
         <span title={h.name} style={{ color: h.color, fontSize: 11 }}>
           {h.glyph}
         </span>
+        <RoleTag role={p.role} />
         <span class="ellipsis grow" style={{ fontWeight: 600 }}>
           {p.title}
         </span>
@@ -115,9 +117,12 @@ export function PastView({ p }: { p: PastAgent }) {
             {h.glyph}
           </span>
           <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-            <h1 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
-              {p.title}
-            </h1>
+            <span class="agent-title" style={{ gap: 8 }}>
+              <RoleTag role={p.role} />
+              <h1 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+                {p.title}
+              </h1>
+            </span>
             <span class="sub" style={{ fontSize: 12 }}>
               {h.name} · {when(p.startedAt)} → {when(p.endedAt)} · {ran(p)}
             </span>
