@@ -25,6 +25,7 @@ type Row = {
   unit?: string
   empty?: string
   dir?: boolean
+  exec?: boolean
   default?: unknown
   value?: unknown
   prompt?: string
@@ -225,10 +226,10 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
       if (!took) setText(asText(r.value))
     })
   }
-  if (r.dir)
+  if (r.type === 'file')
     return (
       <div style={{ width: 300, maxWidth: '100%' }}>
-        <FolderField label={label} placeholder={r.empty} value={text} onChange={setText} onDone={put} />
+        <FolderField label={label} placeholder={r.empty} value={text} onChange={setText} onDone={put} files={r.dir ? undefined : r.exec ? 'exec' : 'any'} />
       </div>
     )
   const save = () => {
