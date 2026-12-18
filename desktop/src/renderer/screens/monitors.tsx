@@ -4,6 +4,7 @@ import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { eventRows } from './event-history.ts'
 import { Events } from './events.tsx'
+import { AgentTerminal } from './session.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
@@ -200,6 +201,10 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
             </section>
           )}
           <Events rows={eventRows(mon?.history ?? [], mon?.event ?? chosen.lastEvent)} />
+          <section aria-label="Session" class="monitor-session" style={{ flex: '1 0 320px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <h3 style={{ fontSize: 13 }}>Session</h3>
+            {agent ? <AgentTerminal key={agent.id} a={agent} /> : <span class="sub">Its session has ended.</span>}
+          </section>
         </aside>
       )}
     </div>
