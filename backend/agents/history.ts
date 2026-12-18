@@ -5,7 +5,7 @@ import type { Logger } from '../core/log.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { repoOf } from './classify.ts'
-import { type AgentRole, type JobRoles, isAgentRole, roleOf } from './roles.ts'
+import { type AgentRole, type JobRoles, isAgentRole, isHiddenRole, roleOf } from './roles.ts'
 import { type Head, type Job, headOf, isFinished, jobTitle } from './stopped.ts'
 import { findTranscript } from './tail.ts'
 
@@ -126,7 +126,7 @@ export function history(w: HistoryWorld): History {
     const out: Past[] = []
     const gone: string[] = []
     for (const k of Object.values(s.agents)) {
-      if (k.isHidden || !isPast(k, onBoard)) continue
+      if (k.isHidden || isHiddenRole(k.role) || !isPast(k, onBoard)) continue
       const p = pastOf(k)
       if (p) out.push(p)
       else gone.push(k.id)
@@ -150,7 +150,7 @@ export function history(w: HistoryWorld): History {
 
   function find(id: string, onBoard: ReadonlySet<string>): Past | undefined {
     const k = read().agents[id]
-    if (!k || k.isHidden || !isPast(k, onBoard)) return undefined
+    if (!k || k.isHidden || isHiddenRole(k.role) || !isPast(k, onBoard)) return undefined
     return pastOf(k) ?? undefined
   }
 

@@ -313,6 +313,17 @@ test('a monitoring session sits in the strip, not the lanes', () => {
   assert.equal(counts([a]).watching, 1)
 })
 
+test('a logs chat or log watcher stays out of every lane and the counts, even when it needs you', () => {
+  for (const status of ['waiting', 'busy', 'idle']) {
+    const a = classify({ session: session(status), t: feed([user(1, 'hi')]), recorded: 'logs', now: at(10) })
+    assert.equal(a.role, 'logs')
+    const l = lanes([a])
+    assert.equal(l.needs.length + l.working.length + l.done.length + l.idle.length, 0, status)
+    const c = counts([a])
+    assert.equal(c.needs + c.working + c.done + c.idle, 0, status)
+  }
+})
+
 test('a task agent waiting on its tests with a Monitor keeps its lane, and its monitor shows in the strip', () => {
   const t = feed([
     user(1, 'fix the flaky test'),

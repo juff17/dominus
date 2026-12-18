@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import { CONF, currentLink, installRoot } from '../core/paths.ts'
 import sharedFile from './claude-settings.json' with { type: 'json' }
 import { READ_ONLY_DENY, withReadOnly, withoutWrites } from './read-only.ts'
+import { ROLE_ENV } from './roles.ts'
 import { sandboxRules } from './sandbox.ts'
 
 type Permissions = { defaultMode?: string; allow?: string[]; ask?: string[]; deny?: string[] }
@@ -70,6 +71,7 @@ export function logsSettings(role: LogsRole, o: { gate: string; command?: string
   return JSON.stringify({
     ...s,
     enabledPlugins: { 'dominus@dominus': true },
+    env: { ...s.env, [ROLE_ENV]: 'logs' },
     permissions: {
       defaultMode: 'dontAsk',
       allow: [...READERS, ...LOGS_TOOLS[role].map(t => `${MCP}${t}`), ...(o.command ? [`Bash(${o.command})`] : [])],

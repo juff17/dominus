@@ -10,7 +10,7 @@ import type { Job } from './stopped.ts'
 const log = { warn: () => {}, info: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
 
-function world(t: { after: (fn: () => void) => void }, roles?: (jobId: string | null | undefined) => 'todo' | null) {
+function world(t: { after: (fn: () => void) => void }, roles?: (jobId: string | null | undefined) => 'todo' | 'logs' | null) {
   const root = mkdtempSync(join(tmpdir(), 'history-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const projects = join(root, 'projects')
@@ -175,4 +175,14 @@ test('a past agent keeps the role its job recorded, even once the job is gone, e
   w.h.record([job('a', 'done', '/r/payments', { name: 'renamed' }), job('b', 'done'), job('c', 'done')])
   const roles = Object.fromEntries(w.h.list(new Set()).map(p => [p.id, p.role]))
   assert.deepEqual(roles, { a: 'todo', b: 'reviewer', c: null })
+})
+
+test('a logs chat or log watcher never shows in history, by list or by id', t => {
+  const w = world(t, id => (id === 'job-l' ? 'logs' : null))
+  w.transcript('l', '/r/payments', 'local logs')
+  w.transcript('a', '/r/payments', 'fix the page')
+  w.h.record([job('l', 'done'), job('a', 'done')])
+  assert.deepEqual(w.h.list(new Set()).map(p => p.id), ['a'])
+  assert.equal(w.h.find('l', new Set()), undefined)
+  assert.deepEqual(w.h.among(['l', 'a'], new Set()).map(p => p.id), ['a'])
 })

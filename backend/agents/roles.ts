@@ -5,10 +5,13 @@ import { logger, onceLogger } from '../core/log.ts'
 
 const log = logger('watch')
 
-const AGENT_ROLES = ['worker', 'reviewer', 'tester', 'writer', 'todo', 'new', 'monitor'] as const
+const AGENT_ROLES = ['worker', 'reviewer', 'tester', 'writer', 'todo', 'new', 'monitor', 'logs'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
 
 export const ROLE_ENV = 'DOMINUS_ROLE'
+export const LOGS_GATE = 'dominus-logs-gate'
+
+export const isHiddenRole = (role: AgentRole | null | undefined): boolean => role === 'logs'
 
 export const isAgentRole = (v: unknown): v is AgentRole => typeof v === 'string' && (AGENT_ROLES as readonly string[]).includes(v)
 
@@ -39,10 +42,16 @@ export function roleOfFlags(flags: unknown): AgentRole | null {
   try {
     const s: unknown = JSON.parse(raw)
     const role = isRecord(s) && isRecord(s.env) ? s.env[ROLE_ENV] : undefined
-    return isAgentRole(role) ? role : null
+    if (isAgentRole(role)) return role
+    return isRecord(s) && gatedForLogs(s.hooks) ? 'logs' : null
   } catch {
     return null
   }
+}
+
+function gatedForLogs(hooks: unknown): boolean {
+  const before = isRecord(hooks) && Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : []
+  return before.some(m => isRecord(m) && Array.isArray(m.hooks) && m.hooks.some(h => isRecord(h) && typeof h.command === 'string' && h.command.includes(LOGS_GATE)))
 }
 
 export type JobRoles = (jobId: string | null | undefined) => AgentRole | null
