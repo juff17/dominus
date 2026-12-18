@@ -70,7 +70,7 @@ export function foldChecks(rows: readonly EventRow[]): EventItem[] {
   return out
 }
 
-export const isShown = (r: EventItem): boolean => r.kind !== 'run'
+const isShown = (r: EventItem): boolean => r.kind !== 'run'
 
 export function pageOf(items: readonly EventItem[], shown: number): { visible: EventItem[]; left: number; total: number } {
   const total = items.filter(isShown).length
