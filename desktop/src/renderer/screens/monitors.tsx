@@ -54,9 +54,6 @@ export function Monitors() {
         <span class="sub" style={{ fontSize: 12 }}>
           {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
         </span>
-        <button type="button" class="b b-line" onClick={() => void go({ screen: Screen.Logs, tab: 'watchers' })}>
-          Log watchers
-        </button>
         <button type="button" class="b b-line" onClick={() => void refresh()}>
           Refresh
         </button>
