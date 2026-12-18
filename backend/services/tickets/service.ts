@@ -495,7 +495,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       lines: [...lines, roleFact(role), ...where, ...notes.map(n => `Note: ${n}`), ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,
       env: picked?.env(),
-      name: agentName(ticket, role),
+      name: agentName(ticket),
     }
     const { err, name, jobId, refused } = await spawnBg(spec, ticket.key, `${ticket.key} ${t(`tickets.roles.${role}`)}: ${ticket.title}`, isAuto, () => start(ticket, role, fix, context, environmentId, isAuto))
     if (err) {

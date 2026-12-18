@@ -16,12 +16,11 @@ export function roleSettings(v: Settings, role: Role): { model: string; mode: st
 
 const NAME_MAX = 80
 
-export function agentName(ticket: Pick<Ticket, 'key' | 'title'>, role: Role): string {
+export function agentName(ticket: Pick<Ticket, 'key' | 'title'>): string {
   const title = ticket.title.replace(/\s+/g, ' ').trim()
-  const tag = role === Role.Work ? '' : ` (${t(`tickets.roles.${role}`)})`
-  const room = NAME_MAX - ticket.key.length - 2 - tag.length
+  const room = NAME_MAX - ticket.key.length - 2
   const fit = title.length > room ? `${title.slice(0, room - 1).trimEnd()}…` : title
-  return `${ticket.key}: ${fit}${tag}`
+  return `${ticket.key}: ${fit}`
 }
 
 export function moveRefused(key: string, column: string, f: Failure): string {
