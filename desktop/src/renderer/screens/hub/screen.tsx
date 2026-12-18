@@ -281,7 +281,7 @@ export function Hub() {
       )}
       {read.data?.isUnreadable && (
         <div class="banner hub-failed" role="alert">
-          <span class="grow">Your saved layout couldn’t be read, so this is the starting one. Your next change keeps the old file aside as hub.json.broken.</span>
+          <span class="grow">Your saved layout couldn’t be read, so this is the starting one. Your next change or Reset keeps the old file beside it, named hub.json.broken and the time.</span>
         </div>
       )}
       <div class="hub-scroll" ref={measure}>

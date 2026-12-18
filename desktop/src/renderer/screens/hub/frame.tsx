@@ -230,8 +230,8 @@ export class Guard extends Component<GuardProps, { why: string; n: number }> {
   override state = { why: '', n: 0 }
   override componentDidCatch(err: unknown): void {
     const e = err instanceof Error ? err : new Error(String(err))
-    D().hub.widgetFailed(this.props.chrome.w.type, this.props.chrome.w.id, e.message, e.stack ?? '')
     this.setState({ why: e.message || 'unknown error' })
+    D().hub.widgetFailed(this.props.chrome.w.type, this.props.chrome.w.id, e.message, e.stack ?? '')
   }
   override render() {
     if (!this.state.why) return <WidgetKey n={this.state.n}>{this.props.children}</WidgetKey>

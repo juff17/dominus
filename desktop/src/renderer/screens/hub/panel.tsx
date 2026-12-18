@@ -12,19 +12,19 @@ export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => 
   useEscape(() => peek.kind !== PeekKind.Ticket && close())
   return (
     <div class="hub-peek" data-peek={peek.kind}>
-      <PanelGuard key={`${peek.kind}:${peek.id}`} close={close}>
+      <PanelGuard key={`${peek.kind}:${peek.id}`} peek={peek} close={close}>
         <PeekBody peek={peek} set={set} close={close} />
       </PanelGuard>
     </div>
   )
 }
 
-class PanelGuard extends Component<{ close: () => void; children: ComponentChildren }, { why: string }> {
+class PanelGuard extends Component<{ peek: Peek; close: () => void; children: ComponentChildren }, { why: string }> {
   override state = { why: '' }
   override componentDidCatch(err: unknown): void {
     const e = err instanceof Error ? err : new Error(String(err))
-    D().hub.widgetFailed('panel', 'peek', e.message, e.stack ?? '')
-    this.setState({ why: e.message })
+    this.setState({ why: e.message || 'unknown error' })
+    D().hub.widgetFailed(`peek-${this.props.peek.kind}`, this.props.peek.id, e.message, e.stack ?? '')
   }
   override render() {
     return this.state.why ? <Gone close={this.props.close} text={`This panel stopped: ${this.state.why}`} /> : this.props.children
@@ -49,12 +49,18 @@ function Shell({ title, close, open, openName, children }: { title: string; clos
   )
 }
 
-function Gone({ close, text }: { close: () => void; text: string }) {
+function Gone({ close, text, retry }: { close: () => void; text: string; retry?: () => void }) {
+  useEscape(close)
   return (
     <section class="hub-peek-box">
       <header class="hub-peek-head">
         <span class="sub">{text}</span>
         <span style={{ flex: 1 }} />
+        {retry && (
+          <button type="button" class="b b-line" onClick={retry}>
+            Try now
+          </button>
+        )}
         <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
           <Icon d={ICON.close} size={13} width={2} />
         </button>
@@ -100,7 +106,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t) {
     if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
-    return <Gone close={close} text={tickets.error ? `Couldn’t read the board: ${tickets.error}` : 'Reading the board…'} />
+    return tickets.error ? <Gone close={close} text={`Couldn’t read the board: ${tickets.error}`} retry={tickets.reload} /> : <Gone close={close} text="Reading the board…" />
   }
   const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
   return (

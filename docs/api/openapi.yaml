@@ -2409,7 +2409,7 @@ paths:
                     required: [isDefault, isUnreadable]
                     properties:
                       isDefault: { type: boolean, description: True when no layout is saved and this is the starting one }
-                      isUnreadable: { type: boolean, description: "True when a saved layout couldn't be read. The next save keeps it aside as hub.json.broken" }
+                      isUnreadable: { type: boolean, description: "True when a saved layout couldn't be read. The next save or reset keeps it aside as hub.json.broken-<time>" }
     put:
       operationId: saveHub
       x-scope: act

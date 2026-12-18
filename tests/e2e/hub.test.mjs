@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { check } from './openapi.mjs'
@@ -72,7 +72,8 @@ test('an unreadable file gives the starting layout, and reset removes the file',
   assert.equal(r.body.isDefault, true)
   assert.equal(r.body.isUnreadable, true)
   await call('PUT', '/v1/hub', mine)
-  assert.equal(readFileSync(`${file}.broken`, 'utf8'), '{ not json')
+  const kept = readdirSync(dirname(file)).filter(f => f.startsWith('hub.json.broken-'))
+  assert.deepEqual(kept.map(f => readFileSync(join(dirname(file), f), 'utf8')), ['{ not json'])
   assert.equal((await call('GET', '/v1/hub')).body.isUnreadable, false)
   const del = await call('DELETE', '/v1/hub')
   assert.equal(del.status, 204)

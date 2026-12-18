@@ -299,7 +299,7 @@ function Drafts({ chrome }: WidgetProps) {
   const r = useRead<DraftList>('/v1/tickets/drafts')
   const list = (r.data?.drafts ?? []).filter(d => d.state !== DraftState.Filed)
   const ready = list.filter(d => d.state === DraftState.Ready).length
-  const st = (d: DraftRow) => DRAFT[d.state]
+  const st = (d: DraftRow): [string, string, string] => (DRAFT as Partial<Record<string, [string, string, string]>>)[d.state] ?? ['○', S, d.state]
   const cols: Col<DraftRow>[] = [
     { key: 'g', width: '12px', cell: d => glyph(st(d)[0], st(d)[1]) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: d => txt(d.title || d.ask, T, false, 500) },
