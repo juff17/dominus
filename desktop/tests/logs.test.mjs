@@ -312,7 +312,12 @@ test('the chat closes to a bar and opens again, and drags to another height', as
 let rollout
 test('Watch from picked lines starts a watcher with them, and opens it', async () => {
   await line('worker killed').locator('.log-text').click()
-  await toolbar().getByRole('button', { name: 'Watch for this' }).click()
+  const watch = toolbar().getByRole('button', { name: 'Watch for this' })
+  await page.getByRole('textbox', { name: 'Filter these logs' }).fill('heartbeat')
+  await until('Watch off with the pick filtered away', () => watch.isDisabled())
+  await button('Clear the filter').click()
+  await until('Watch on again', () => watch.isEnabled())
+  await watch.click()
   const form = page.getByRole('form', { name: 'Start a watcher' })
   await form.getByText(/^\[1 line · tq7zz/).waitFor()
   assert.equal(await form.getByRole('textbox').inputValue(), 'Tell me if this happens again.')
