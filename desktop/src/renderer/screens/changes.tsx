@@ -20,6 +20,8 @@ export type Changes = {
 }
 export type ChangeView = { base?: string; space: boolean }
 
+const NO_FILES: readonly ChangeFile[] = []
+
 export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${enc(id)}/changes?${new URLSearchParams({ ...(v.base ? { base: v.base } : {}), ...(v.space ? { space: 'true' } : {}) })}`
 
 export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
@@ -44,7 +46,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }
   const query = (path: string, full: boolean) => new URLSearchParams({ path, ...(view.base ? { base: view.base } : {}), ...(view.space ? { space: 'true' } : {}), ...(full ? { full: 'true' } : {}) })
   const source = useMemo<DiffSource>(() => ({ key: `${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: (path, full) => `/v1/agents/${enc(a.id)}/changes/diff?${query(path, full)}`, deps: [a.cmd, a.state, tick] }), [a.id, c?.base, view.base, view.space, a.cmd, a.state, tick])
-  const v = useChangesViewer({ files: c?.files ?? [], source, isViewed, setViewed, scroller, review: c?.review, isActive: isShown })
+  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, isViewed, setViewed, marks: { of: `/v1/agents/${enc(a.id)}`, reload }, scroller, review: c?.review, isActive: isShown })
 
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)

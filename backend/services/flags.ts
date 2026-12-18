@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { Level, errCode, logger, warnOnce } from '../core/log.ts'
 import type { Git } from './diff.ts'
-import { sigOf } from './viewed.ts'
+import { type Viewed, markAllViewed, sigOf, viewedOf } from './viewed.ts'
 
 const log = logger('dominusd')
 
@@ -17,7 +17,7 @@ type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: s
 type Apart = { path: string; start?: number; end?: number; why: string }
 export type Check = { at: number; files: Record<string, string>; flags: Flag[]; apart: Apart[] }
 
-type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean }
+type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
 type ShownApart = { start: number | null; end: number | null; why: string }
 export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
 export type Review = { checkedAt: number | null }
@@ -163,14 +163,37 @@ export async function sigsOf(root: string, paths: Iterable<string>): Promise<Rec
 
 const contentSig = (data: string | Uint8Array): string => `file:${createHash('sha1').update(data).digest('hex')}`
 
-const flagId = (f: Flag, i: number): string => `${i}:${f.path}:${f.start ?? 0}`
+function flagIds(check: Check): string[] {
+  const seen = new Map<string, number>()
+  return check.flags.map(f => {
+    const of = createHash('sha1').update(JSON.stringify([f.path, f.kind, f.why, f.text ?? check.files[f.path] ?? ''])).digest('hex')
+    const n = seen.get(of) ?? 0
+    seen.set(of, n + 1)
+    return `${of}:${n}`
+  })
+}
 
-export async function reviewOf(check: Check | null, files: readonly { path: string }[], sig: (path: string) => Promise<string>, lines: Lines): Promise<{ review: Review; files: Map<string, FileReview> }> {
+const marksOf = (id: string): string => `${id}.flags`
+
+export const reviewedFlags = (dir: string, id: string): Viewed => viewedOf(dir, marksOf(id))
+
+export function markFlag(dir: string, id: string, check: Check | null, flag: string, isReviewed: boolean): boolean {
+  const ids = new Set(check ? flagIds(check) : [])
+  if (!ids.has(flag)) return false
+  const marks = new Map<string, string | null>()
+  for (const old of Object.keys(reviewedFlags(dir, id))) if (!ids.has(old)) marks.set(old, null)
+  marks.set(flag, isReviewed ? 'reviewed' : null)
+  markAllViewed(dir, marksOf(id), marks)
+  return true
+}
+
+export async function reviewOf(check: Check | null, files: readonly { path: string }[], sig: (path: string) => Promise<string>, lines: Lines, reviewed: Viewed = {}): Promise<{ review: Review; files: Map<string, FileReview> }> {
   const out = new Map<string, FileReview>()
   if (!check) {
     for (const f of files) out.set(f.path, { isChecked: false, flags: [], apart: [] })
     return { review: { checkedAt: null }, files: out }
   }
+  const ids = flagIds(check)
   for (const f of files) {
     const was = check.files[f.path]
     const now = was === undefined ? null : await sig(f.path)
@@ -183,7 +206,7 @@ export async function reviewOf(check: Check | null, files: readonly { path: stri
         const have = await lines(f.path)
         isStale = !have || textOf(have, fl.start, fl.end) !== fl.text
       }
-      flags.push({ id: flagId(fl, i), start: fl.start ?? null, end: fl.end ?? null, kind: fl.kind, why: fl.why, isStale })
+      flags.push({ id: ids[i], start: fl.start ?? null, end: fl.end ?? null, kind: fl.kind, why: fl.why, isStale, isReviewed: !isStale && Object.hasOwn(reviewed, ids[i]) })
     }
     flags.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))
     const apart = check.apart.filter(a => a.path === f.path).map(a => ({ start: a.start ?? null, end: a.end ?? null, why: a.why }))

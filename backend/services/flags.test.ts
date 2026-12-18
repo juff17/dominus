@@ -90,7 +90,7 @@ test('reviewOf: unchecked without a check, current while a file is the same, out
 
   const now = await reviewOf(check, [{ path: 'can.ts' }, { path: 'b.ts' }, { path: 'new.ts' }], sig, lines)
   assert.deepEqual(now.review, { checkedAt: 9 })
-  assert.deepEqual(now.files.get('can.ts'), { isChecked: true, flags: [{ id: '0:can.ts:4', start: 4, end: 5, kind: 'auth', why: 'Admins', isStale: false }], apart: [{ start: 1, end: 1, why: 'Imports only' }] })
+  assert.deepEqual(now.files.get('can.ts'), { isChecked: true, flags: [{ id: now.files.get('can.ts')?.flags[0].id, start: 4, end: 5, kind: 'auth', why: 'Admins', isStale: false, isReviewed: false }], apart: [{ start: 1, end: 1, why: 'Imports only' }] })
   assert.deepEqual(now.files.get('b.ts'), { isChecked: true, flags: [], apart: [] })
   assert.equal(now.files.get('new.ts')?.isChecked, false)
 

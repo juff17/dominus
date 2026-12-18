@@ -543,6 +543,41 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/flags/reviewed:
+    put:
+      operationId: markAgentFlagReviewed
+      x-scope: act
+      summary: Mark one of the agent's review flags reviewed, or not
+      description: |
+        Only a record for the user: it blocks nothing, and doesn't mark the
+        file Viewed. The mark holds while the flag's lines and its reason stay
+        the same, also when the agent flags its diff again. 409 `flag-gone`
+        when the agent's last set no longer has the flag.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: 'The flag, as the file list names it' }
+                reviewed: { type: boolean, default: true, description: false takes the mark off }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewedFlag' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/changes/diff:
     get:
       operationId: getAgentChangeDiff
@@ -1074,6 +1109,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ViewedMark' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/flags/reviewed:
+    put:
+      operationId: markProposalFlagReviewed
+      x-scope: act
+      summary: Mark one of a push's review flags reviewed, or not
+      description: |
+        The same mark as `PUT /v1/agents/{agentId}/flags/reviewed`, on the
+        proposing agent's flags, so it shows in its Changes tab too.
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: 'The flag, as the file list names it' }
+                reviewed: { type: boolean, default: true, description: false takes the mark off }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewedFlag' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -4177,7 +4245,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, start, end, kind, why, isStale]
+            required: [id, start, end, kind, why, isStale, isReviewed]
             properties:
               id: { type: string }
               start: { type: ['integer', 'null'], description: 'First line, in the new file; null: the whole file' }
@@ -4185,6 +4253,7 @@ components:
               kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, other] }
               why: { type: string }
               isStale: { type: boolean, description: Its lines changed since it was flagged }
+              isReviewed: { type: boolean, description: 'The user marked it reviewed, and neither its lines nor its reason changed since' }
         apart:
           type: array
           description: Boilerplate set apart. A push sets apart on its own each file that came in from the base branch
@@ -4237,6 +4306,13 @@ components:
               sha: { type: string }
               subject: { type: string }
               at: { type: integer, description: Commit time, ms since the epoch }
+
+    ReviewedFlag:
+      type: object
+      required: [id, reviewed]
+      properties:
+        id: { type: string }
+        reviewed: { type: boolean }
 
     ViewedMark:
       description: What a Viewed mark was set on, named as the request named it

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inlineRows, parseHunks, splitRows } from './diffrows.ts'
-import { type FileReview, type ShownFlag, flagStops, markRows, reviewState, splitApart } from './flags.ts'
+import { type FileReview, type ShownFlag, flagStops, markRows, pendingMarks, reviewState, splitApart, withMarks } from './flags.ts'
 
 const TWO = `diff --git a/f b/f
 --- a/f
@@ -27,7 +27,7 @@ const TWO = `diff --git a/f b/f
  23
 `
 
-const flag = (id: string, start: number | null, end: number | null, isStale = false): ShownFlag => ({ id, start, end, kind: 'auth', why: `why ${id}`, isStale })
+const flag = (id: string, start: number | null, end: number | null, isStale = false): ShownFlag => ({ id, start, end, kind: 'auth', why: `why ${id}`, isStale, isReviewed: false })
 const review = (r: Partial<FileReview>): FileReview => ({ isChecked: true, flags: [], apart: [], ...r })
 const text = (r: ReturnType<typeof markRows>['rows'][number]) => (r.kind === 'line' ? r.line.text : r.kind)
 
@@ -103,4 +103,21 @@ test('flag stops skip stale flags and follow file order; whole set-apart files g
     apart.map(f => f.path),
     ['lock.json'],
   )
+})
+
+test('a reviewed flag marks its lines as seen', () => {
+  const m = markRows(inlineRows(parseHunks(TWO)), review({ flags: [{ ...flag('a', 5, 5), isReviewed: true }] }), new Set())
+  assert.deepEqual([...m.cls.values()], ['cd-flagged cd-seen', 'cd-flagged cd-seen'])
+})
+
+test('a click shows at once, skips stale flags, and is dropped once the server agrees', () => {
+  const files = [{ path: 'f', review: review({ flags: [flag('a', 5, 5), flag('old', 6, 6, true)] }) }, { path: 'g' }]
+  const marks = { a: true, old: true }
+  assert.equal(withMarks(files, {}), files)
+  const shown = withMarks(files, marks)
+  assert.deepEqual(shown[0].review?.flags.map(f => f.isReviewed), [true, false])
+  assert.equal(shown[1], files[1])
+  assert.equal(pendingMarks(files, marks), marks)
+  assert.deepEqual(pendingMarks(shown, marks), { old: true })
+  assert.deepEqual(pendingMarks(shown, { a: false }), { a: false })
 })

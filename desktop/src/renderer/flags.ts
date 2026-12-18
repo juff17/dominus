@@ -2,7 +2,7 @@ import { type InlineRow, LineKind, RowKind, type SplitRow } from './diffrows.ts'
 
 export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
 export type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
-export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean }
+export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
 export type ShownApart = { start: number | null; end: number | null; why: string }
 export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
 export type Review = { checkedAt: number | null } | null
@@ -105,7 +105,7 @@ export function markRows(rows: readonly Row[], review: FileReview | undefined, o
     }
     const at = out.length
     const f = flagOf.get(i)
-    if (f) cls.set(at, f.isStale ? 'cd-flagged cd-stale' : 'cd-flagged')
+    if (f) cls.set(at, f.isStale ? 'cd-flagged cd-stale' : f.isReviewed ? 'cd-flagged cd-seen' : 'cd-flagged')
     const n = noteAt.get(i)
     if (n) notes.set(at, n)
     out.push(rows[i])
@@ -117,6 +117,22 @@ export type FlagStop = { path: string; flag: ShownFlag }
 
 export function flagStops(files: readonly { path: string; review?: FileReview }[]): FlagStop[] {
   return files.flatMap(f => (f.review?.flags ?? []).filter(x => !x.isStale).map(flag => ({ path: f.path, flag })))
+}
+
+export type FlagMarks = Readonly<Record<string, boolean>>
+
+export function withMarks<F extends { review?: FileReview }>(files: readonly F[], marks: FlagMarks): readonly F[] {
+  if (!Object.keys(marks).length) return files
+  return files.map(f => {
+    if (!f.review?.flags.some(x => !x.isStale && x.id in marks)) return f
+    return { ...f, review: { ...f.review, flags: f.review.flags.map(x => (x.isStale ? x : { ...x, isReviewed: marks[x.id] ?? x.isReviewed })) } }
+  })
+}
+
+export function pendingMarks(files: readonly { review?: FileReview }[], marks: FlagMarks): FlagMarks {
+  const kept = new Map(files.flatMap(f => (f.review?.flags ?? []).map(x => [x.id, x.isReviewed] as const)))
+  const left = Object.entries(marks).filter(([id, on]) => kept.get(id) !== on)
+  return left.length === Object.keys(marks).length ? marks : Object.fromEntries(left)
 }
 
 export type ReviewState = { kind: 'off' } | { kind: 'unchecked' } | { kind: 'changed'; files: number; stops: number } | { kind: 'flagged'; stops: number } | { kind: 'clean' }
