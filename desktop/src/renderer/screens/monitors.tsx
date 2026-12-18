@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
-import { eventRows } from './event-history.ts'
-import { Events } from './events.tsx'
+import { MonitorPanes } from './monitorpanes.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
@@ -199,7 +198,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               ))}
             </section>
           )}
-          <Events rows={eventRows(mon?.history ?? [], mon?.event ?? chosen.lastEvent)} />
+          <MonitorPanes history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} />
         </aside>
       )}
     </div>
