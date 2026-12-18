@@ -33,7 +33,7 @@ export type Monitor = {
   history: MonitorRun[]
 }
 
-export type MonitorRun = { task: string; startedAt: number; ended: Ended | null; events: MonitorEvent[] }
+type MonitorRun = { task: string; startedAt: number; ended: Ended | null; events: MonitorEvent[] }
 
 export type Review = { left: number; at: number }
 export type ToReview = { id: string; cwd: string; since: number }
