@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
+import { refWord } from '../../../../backend/core/pr-label.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { RoleTag } from './roles.tsx'
@@ -314,9 +315,10 @@ export function Board() {
 type Hover = { id: string; x: number; y: number; isAbove: boolean }
 const TIP_HEAD = { needs: 'NEEDS YOU', working: 'TASK', done: 'DONE', idle: 'IDLE' } as const
 
-function TipChip({ children }: { children: ComponentChildren }) {
+function TipChip({ icon, children }: { icon?: string; children: ComponentChildren }) {
   return (
     <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
+      {icon && <Icon d={icon} size={11} width={2} />}
       <span class="ellipsis">{children}</span>
     </span>
   )
@@ -332,20 +334,53 @@ function TipHead({ children }: { children: ComponentChildren }) {
 
 function AgentTip({ a }: { a: Agent }) {
   const head = a.isStopped ? 'STOPPED' : TIP_HEAD[a.lane ?? a.state]
+  const branch = a.worktree ? ownBranch(a) : a.branch
   return (
     <>
       <TipHead>
         {a.title.toUpperCase()} · {head}
       </TipHead>
-      <span class="tip-text">{a.prompt || a.cmd}</span>
+      {a.recap && (
+        <span class="tip-text" data-tip="recap">
+          <TipLabel>Recap</TipLabel>
+          {a.recap}
+        </span>
+      )}
+      {a.last ? (
+        <span class="tip-text" data-tip="last" style={{ WebkitLineClamp: a.recap ? 3 : 4 }}>
+          <TipLabel>{a.last.who === 'you' ? 'You' : 'Agent'}</TipLabel>
+          {a.last.text}
+        </span>
+      ) : (
+        <span class="tip-text">{a.prompt || a.cmd}</span>
+      )}
       {a.lane === 'needs' && a.cmd && a.prompt && <span class="tip-text mono" style={{ fontSize: 11.5, color: 'var(--peach)' }}>{a.cmd}</span>}
       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {a.branch && <TipChip>⑂ {a.branch}</TipChip>}
+        {a.worktree && <TipChip icon={ICON.folder}>{a.worktree}</TipChip>}
+        {branch && <TipChip>⑂ {branch}</TipChip>}
+        {(a.prs ?? []).map(p => (
+          <TipChip key={p.url} icon={ICON.pr}>
+            {refWord(p.ref)} {p.ref}
+          </TipChip>
+        ))}
+        {(a.tickets ?? []).map(key => (
+          <TipChip key={key} icon={ICON.tickets}>
+            {key}
+          </TipChip>
+        ))}
         {a.model && <TipChip>{a.model}</TipChip>}
         <TipChip>ctx {Math.round(ctxPct(a))}%</TipChip>
         {a.toReview ? <TipChip>{a.toReview} to review</TipChip> : null}
       </span>
     </>
+  )
+}
+
+function TipLabel({ children }: { children: ComponentChildren }) {
+  return (
+    <span class="sub" style={{ fontWeight: 600, marginRight: 6 }}>
+      {children}
+    </span>
   )
 }
 

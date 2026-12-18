@@ -3493,6 +3493,16 @@ components:
           description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
         where: { type: string, description: "Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
+        last:
+          type: object
+          description: "The newest message, yours or its own, on one line and cut to 280 characters; left out before the first"
+          required: [who, text]
+          properties:
+            who: { type: string, enum: [you, agent] }
+            text: { type: string }
+        recap:
+          type: string
+          description: "Claude Code's recap of the session, on one line and cut to 280 characters; left out when none came after the newest message"
         prs:
           type: array
           description: "The open PRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"

@@ -148,7 +148,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
   }
 }
 
-const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"']
+const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"']
 
 export function readLines(t: Transcript, text: string, path = ''): void {
   for (const line of text.split('\n')) {

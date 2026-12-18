@@ -16,6 +16,7 @@ export type Transcript = {
   prompt: Said | null
   startPrompt: Said | null
   reply: Said | null
+  recap: Said | null
   tools: ToolCall[]
   turnEndAt: number
   ctx: number
@@ -35,6 +36,7 @@ export function emptyTranscript(): Transcript {
     prompt: null,
     startPrompt: null,
     reply: null,
+    recap: null,
     tools: [],
     turnEndAt: 0,
     ctx: 0,
@@ -214,6 +216,7 @@ function dropUnshownRuns(t: Transcript, description: string): void {
 }
 
 const ENDED_KEPT_MS = 2 * 3600_000
+const RECAP_HINT = /\s*\(turn off recaps in \/config\)\s*$/
 
 function addUser(t: Transcript, content: unknown, at: number): void {
   if (typeof content === 'string' && content.startsWith('<task-notification>')) {
@@ -249,6 +252,11 @@ export function addEntry(t: Transcript, entry: unknown): void {
   if (entry.type === 'queue-operation') {
     const queued = entry.content
     if (entry.operation === 'enqueue' && typeof queued === 'string' && queued.startsWith('<task-notification>')) addNotification(t, queued, at, true)
+    return
+  }
+  if (entry.type === 'system' && entry.subtype === 'away_summary') {
+    const recap = str(entry.content).replace(RECAP_HINT, '').trim()
+    if (recap) t.recap = { text: recap, at }
     return
   }
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {

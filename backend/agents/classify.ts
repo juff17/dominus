@@ -5,7 +5,7 @@ import type { Proc } from '../core/procfs.ts'
 import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
-import { firstLine, plain, promptLine, short } from './text.ts'
+import { firstLine, gist, plain, promptGist, promptLine, short } from './text.ts'
 import { type Ended, type MonitorEvent, type Names, type ToolCall, type ToolInput, type Transcript, type TranscriptMonitor, runsOf } from './transcript.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { type AgentRole, roleOf } from './roles.ts'
@@ -71,7 +71,11 @@ export type Agent = {
   stopped?: boolean
   failed?: boolean
   toReview?: number
+  last?: Last
+  recap?: string
 }
+
+type Last = { who: 'you' | 'agent'; text: string }
 
 export type Alive = (command: string, since: number) => boolean | null
 
@@ -325,5 +329,14 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     ...(role ? { role } : {}),
     monitors,
     ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),
+    ...lastOf(t),
   }
+}
+
+function lastOf(t: Transcript): { last?: Last; recap?: string } {
+  const { prompt, reply, recap } = t
+  const isReply = Boolean(reply && (!prompt || reply.at >= prompt.at))
+  const text = isReply ? gist(reply?.text) : promptGist(prompt?.text)
+  const fresh = recap && recap.at >= Math.max(prompt?.at ?? 0, reply?.at ?? 0) ? gist(recap.text) : ''
+  return { ...(text ? { last: { who: isReply ? 'agent' : 'you', text } } : {}), ...(fresh ? { recap: fresh } : {}) }
 }
