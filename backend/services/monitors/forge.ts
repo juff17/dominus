@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
+import { ApiError, CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -8,10 +8,12 @@ import { type Runner, pool } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
 import { type Watching, othersThan, watchedSearches } from './watching.ts'
 
-export type PipelineState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
+const PipelineState = { Passed: 'passed', Failed: 'failed', Running: 'running', Pending: 'pending', Manual: 'manual', Canceled: 'canceled', None: 'none' } as const
+type PipelineState = (typeof PipelineState)[keyof typeof PipelineState]
 export type Pipeline = { state: PipelineState; job: string; done: number; total: number }
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }
-export type BranchState = 'ok' | 'behind' | 'conflict' | 'unknown'
+export const BranchState = { Ok: 'ok', Behind: 'behind', Conflict: 'conflict', Unknown: 'unknown' } as const
+export type BranchState = (typeof BranchState)[keyof typeof BranchState]
 export type Branch = { state: BranchState; behind: number | null }
 
 export type Pr = {
@@ -48,7 +50,7 @@ const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
 export const markOf = (read: unknown): string => createHash('sha1').update(JSON.stringify(read)).digest('hex').slice(0, 16)
 
-const NO_PIPELINE: Pipeline = { state: 'none', job: '', done: 0, total: 0 }
+const NO_PIPELINE: Pipeline = { state: PipelineState.None, job: '', done: 0, total: 0 }
 
 type Check = { name: string; done: boolean; bad: boolean; waiting: boolean; canceled: boolean }
 
@@ -80,20 +82,20 @@ export function githubPipeline(rollup: unknown): Pipeline {
   const total = checks.length
   const done = checks.filter(c => c.done).length
   const failed = checks.find(c => c.bad)
-  if (failed) return { state: 'failed', job: failed.name, done, total }
+  if (failed) return { state: PipelineState.Failed, job: failed.name, done, total }
   const waiting = checks.find(c => c.waiting)
-  if (waiting) return { state: 'manual', job: waiting.name, done, total }
-  if (done < total) return { state: 'running', job: '', done, total }
-  if (total && checks.every(c => c.canceled || !c.done)) return { state: 'canceled', job: '', done, total }
-  if (total) return { state: 'passed', job: '', done, total }
-  return str(rollup.state) === 'PENDING' ? { state: 'pending', job: '', done, total } : NO_PIPELINE
+  if (waiting) return { state: PipelineState.Manual, job: waiting.name, done, total }
+  if (done < total) return { state: PipelineState.Running, job: '', done, total }
+  if (total && checks.every(c => c.canceled || !c.done)) return { state: PipelineState.Canceled, job: '', done, total }
+  if (total) return { state: PipelineState.Passed, job: '', done, total }
+  return str(rollup.state) === 'PENDING' ? { state: PipelineState.Pending, job: '', done, total } : NO_PIPELINE
 }
 
 function githubBranch(pr: JsonRecord): Branch {
-  if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') return { state: 'conflict', behind: null }
-  if (pr.mergeStateStatus === 'BEHIND') return { state: 'behind', behind: null }
-  if (pr.mergeable === 'MERGEABLE') return { state: 'ok', behind: null }
-  return { state: 'unknown', behind: null }
+  if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') return { state: BranchState.Conflict, behind: null }
+  if (pr.mergeStateStatus === 'BEHIND') return { state: BranchState.Behind, behind: null }
+  if (pr.mergeable === 'MERGEABLE') return { state: BranchState.Ok, behind: null }
+  return { state: BranchState.Unknown, behind: null }
 }
 
 function githubReviews(pr: JsonRecord): Reviews {
@@ -119,7 +121,7 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
   if (!number || !url) return null
   const commit = rec(rec(nodes(n.commits)[0]).commit)
   return {
-    forge: 'gh',
+    forge: ForgeId.Gh,
     host,
     repo: str(rec(n.repository).nameWithOwner),
     number,
@@ -141,7 +143,9 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
   }
 }
 
-function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: ('mine' | 'review' | 'asked')[]): void {
+const PrFlag = { Mine: 'mine', Review: 'review', Asked: 'asked' } as const
+type PrFlag = (typeof PrFlag)[keyof typeof PrFlag]
+function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: PrFlag[]): void {
   for (const pr of prs) {
     if (!pr) continue
     const had = into.get(pr.url) ?? pr
@@ -162,9 +166,9 @@ export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[
   const data = rec(rec(json).data)
   if (!isRecord(data.viewer)) return null
   const out = new Map<string, Pr>()
-  merge(out, nodes(data.mine).map(n => githubPr(n, host)), 'mine')
-  merge(out, nodes(data.review).map(n => githubPr(n, host)), 'review', 'asked')
-  merge(out, nodes(data.reviewed).map(n => githubPr(n, host)), 'review')
+  merge(out, nodes(data.mine).map(n => githubPr(n, host)), PrFlag.Mine)
+  merge(out, nodes(data.review).map(n => githubPr(n, host)), PrFlag.Review, PrFlag.Asked)
+  merge(out, nodes(data.reviewed).map(n => githubPr(n, host)), PrFlag.Review)
   return { me: str(data.viewer.login), prs: [...out.values()] }
 }
 
@@ -180,16 +184,16 @@ export function gitlabPipeline(pipeline: unknown, jobs: unknown): Pipeline {
   const counted = all.filter(j => j.status !== 'manual' && j.status !== 'skipped')
   const done = counted.filter(j => GL_DONE.has(j.status)).length
   const total = counted.length
-  if (status === 'success') return { state: 'passed', job: '', done, total }
+  if (status === 'success') return { state: PipelineState.Passed, job: '', done, total }
   if (status === 'failed') {
     const job = all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed')
-    return { state: 'failed', job: job?.name ?? '', done, total }
+    return { state: PipelineState.Failed, job: job?.name ?? '', done, total }
   }
-  if (status === 'canceled') return { state: 'canceled', job: '', done, total }
+  if (status === 'canceled') return { state: PipelineState.Canceled, job: '', done, total }
   const manual = all.find(j => j.status === 'manual')
-  if (status === 'manual' || (manual && !all.some(j => j.status === 'running'))) return { state: 'manual', job: manual?.name ?? '', done, total }
-  if (status === 'running') return { state: 'running', job: '', done, total }
-  if (GL_RUNNING.has(status)) return { state: 'pending', job: '', done, total }
+  if (status === 'manual' || (manual && !all.some(j => j.status === 'running'))) return { state: PipelineState.Manual, job: manual?.name ?? '', done, total }
+  if (status === 'running') return { state: PipelineState.Running, job: '', done, total }
+  if (GL_RUNNING.has(status)) return { state: PipelineState.Pending, job: '', done, total }
   return NO_PIPELINE
 }
 
@@ -201,10 +205,10 @@ const unresolved = (discussions: unknown): number =>
 function gitlabBranch(mr: JsonRecord, detail: JsonRecord): Branch {
   const conflicts = detail.has_conflicts ?? mr.has_conflicts
   const status = str(detail.detailed_merge_status || mr.detailed_merge_status)
-  if (conflicts === true || status === 'conflict') return { state: 'conflict', behind: null }
+  if (conflicts === true || status === 'conflict') return { state: BranchState.Conflict, behind: null }
   const behind = typeof detail.diverged_commits_count === 'number' ? detail.diverged_commits_count : null
-  if ((behind ?? 0) > 0 || status === 'need_rebase') return { state: 'behind', behind }
-  return behind === 0 || status === 'mergeable' ? { state: 'ok', behind: 0 } : { state: 'unknown', behind }
+  if ((behind ?? 0) > 0 || status === 'need_rebase') return { state: BranchState.Behind, behind }
+  return behind === 0 || status === 'mergeable' ? { state: BranchState.Ok, behind: 0 } : { state: BranchState.Unknown, behind }
 }
 
 export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | null {
@@ -219,7 +223,7 @@ export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | 
   const approvedBy = list(approvals.approved_by).map(a => str(rec(rec(a).user).username)).filter(Boolean)
   const status = str(detail.detailed_merge_status || mr.detailed_merge_status)
   return {
-    forge: 'gl',
+    forge: ForgeId.Gl,
     host,
     repo,
     number,
@@ -415,7 +419,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const data = rec(rec(answer).data)
     if (isRecord(data.viewer)) await githubMore(host, data)
     const parsed = parseGithub(answer, host)
-    if (!parsed) throw new ApiError('not a GraphQL answer', 'failed', cmd, 0)
+    if (!parsed) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
     const found: (Pr | null)[] = []
     for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone))
       await partly(host, 'watched', '', async () => {
@@ -502,7 +506,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
 
   async function resetAt(forge: ForgeId, host: string): Promise<number> {
     const fallback = now() + LIMITED_MS
-    if (forge !== 'gh') return fallback
+    if (forge !== ForgeId.Gh) return fallback
     try {
       const r = rec(rec(await json([CLI.gh, 'api', '--hostname', host, 'rate_limit'])).resources)
       const spent = ['graphql', 'core', 'search'].map(k => rec(r[k])).filter(b => Number(b.remaining) === 0 && Number(b.reset) > 0)
@@ -519,7 +523,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const started = now()
       log.debug('prs fetch started', { forge, host })
       try {
-        const { me, prs } = forge === 'gh' ? await github(host, watching) : await gitlab(host, before, watching)
+        const { me, prs } = forge === ForgeId.Gh ? await github(host, watching) : await gitlab(host, before, watching)
         const ms = now() - started
         log.debug('prs fetched', { forge, host, ms, prs: prs.length, mine: prs.filter(p => p.mine).length, review: prs.filter(p => p.review).length, watched: prs.filter(p => p.watched).length })
         return { forge, host, me, at: now(), ms, prs, ok: true }
@@ -528,7 +532,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         const { why, err: message, fields } = failure(err)
         log.warn('prs not fetched', { forge, host, ms, why, err: message, ...fields })
         const prs = keepsData(why) ? (before?.prs ?? []) : []
-        const until = why === 'limited' ? await resetAt(forge, host) : undefined
+        const until = why === Why.Limited ? await resetAt(forge, host) : undefined
         if (until) log.info('host rate-limited', { forge, id: host, until: new Date(until).toISOString() })
         return { forge, host, me: before?.me ?? '', at: before?.at ?? 0, ms, prs, ok: false, why, err: message, ...(until ? { until } : {}) }
       }

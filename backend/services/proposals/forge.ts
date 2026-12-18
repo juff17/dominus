@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { ApiError, AuthError, type Call, type Repo, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
+import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
@@ -70,7 +70,7 @@ export function pipeInfo(url: string): PrInfo & { host: string; project: string;
     number: id,
     forge: f.kind,
     repo: f.project.split('/').at(-1) ?? f.project,
-    ref: `${f.kind === 'github' ? 'run' : 'pipeline'} #${id}`,
+    ref: `${f.kind === ForgeKind.Github ? 'run' : 'pipeline'} #${id}`,
     isPipeline: true,
   }
 }
@@ -132,10 +132,10 @@ export const testsHead = (cx: Caller, f: Repo, iid: number | string, ref: string
   testsHeadWith(s => commitParents(call(cx), f, s), iid, ref, sha, head)
 
 export async function headNow(cx: Caller, f: Repo, number: number | string): Promise<string> {
-  const v = f.kind === 'github' ? await api(call(cx), f, `repos/${f.project}/pulls/${number}`) : await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)
+  const v = f.kind === ForgeKind.Github ? await api(call(cx), f, `repos/${f.project}/pulls/${number}`) : await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)
   const o = (v ?? {}) as { head?: { sha?: unknown }; sha?: unknown }
-  const sha = f.kind === 'github' ? o.head?.sha : o.sha
-  if (typeof sha !== 'string' || !sha) throw new ApiError(`${f.cli} gave no head commit for ${f.project}${prRef(f.kind, number)}`, 'failed', [], 0)
+  const sha = f.kind === ForgeKind.Github ? o.head?.sha : o.sha
+  if (typeof sha !== 'string' || !sha) throw new ApiError(`${f.cli} gave no head commit for ${f.project}${prRef(f.kind, number)}`, Why.Failed, [], 0)
   return sha
 }
 

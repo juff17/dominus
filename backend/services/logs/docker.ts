@@ -1,6 +1,6 @@
 import { onPath } from '../../core/forge.ts'
 import { type Place, LOOSE, PlaceError, placeText, sayPath } from './place.ts'
-import type { Origin, Status, Tone, Unit } from './types.ts'
+import { type Origin, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
 
 export type Container = {
@@ -36,11 +36,11 @@ export function inPlace(all: readonly Container[], place: Place): Container[] {
   return all.filter(c => c.project === project && (!service || c.service === service) && (!name || c.name === name))
 }
 
-const STATE_TONE: Record<string, Tone> = { running: 'ok', restarting: 'bad', paused: 'warn', created: 'warn', removing: 'warn', dead: 'bad' }
+const STATE_TONE: Record<string, Tone> = { running: Tone.Ok, restarting: Tone.Bad, paused: Tone.Warn, created: Tone.Warn, removing: Tone.Warn, dead: Tone.Bad }
 export function toneOf(c: Pick<Container, 'state' | 'says'>): Tone {
-  if (c.state === 'exited') return /^Exited \((0|143|137|130)\)/.test(c.says) ? 'off' : 'bad'
-  if (c.state === 'running' && c.says.includes('(unhealthy)')) return 'bad'
-  return STATE_TONE[c.state] ?? 'off'
+  if (c.state === 'exited') return /^Exited \((0|143|137|130)\)/.test(c.says) ? Tone.Off : Tone.Bad
+  if (c.state === 'running' && c.says.includes('(unhealthy)')) return Tone.Bad
+  return STATE_TONE[c.state] ?? Tone.Off
 }
 
 export const shortOf = (c: Container, all: readonly Container[]): string => (all.filter(x => x.project === c.project && x.service === c.service).length > 1 && c.n ? `${c.service}-${c.n}` : c.service)
@@ -89,14 +89,14 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 
 export function dockerStatus(place: Place, here: readonly Container[], all: readonly Container[], now: number, restarted: Status['restarted']): Status {
   const units = here.map(c => unitOf(c, all))
   const ready = units.filter(u => u.ready).length
-  const bad = units.filter(u => u.tone === 'bad' || u.tone === 'warn')
+  const bad = units.filter(u => u.tone === Tone.Bad || u.tone === Tone.Warn)
   const one = units.length === 1 ? units[0] : undefined
   const folder = here.find(c => c.folder)?.folder ?? null
   return {
     place: placeText(place.path),
     kind: place.path.length === 2 ? 'project' : 'container',
     say: one ? one.say.replace(/ \(healthy\)$/, '') : bad.length ? `${bad.length} of ${units.length} not up` : `${ready} up`,
-    tone: one ? one.tone : bad.some(u => u.tone === 'bad') ? 'bad' : bad.length ? 'warn' : ready ? 'ok' : 'off',
+    tone: one ? one.tone : bad.some(u => u.tone === Tone.Bad) ? Tone.Bad : bad.length ? Tone.Warn : ready ? Tone.Ok : Tone.Off,
     total: units.length,
     ready,
     version: one ? (here[0]?.image ?? '') : '',

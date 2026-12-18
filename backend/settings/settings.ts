@@ -8,7 +8,7 @@ import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
 import { SKILL_ID } from '../core/skills.ts'
-import type { ListRow, Setting } from './rows.ts'
+import { type ListRow, RowType, type Setting } from './rows.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
 const log = logger('settings')
@@ -22,27 +22,27 @@ type SettingValue = SettingRow['default']
 
 export function valid<R extends Setting | SettingRow>(r: R, v: unknown): v is R['default'] {
   switch (r.type) {
-    case 'choice':
+    case RowType.Choice:
       return r.choices.some(c => c.value === v)
-    case 'bool':
+    case RowType.Bool:
       return typeof v === 'boolean'
-    case 'number':
+    case RowType.Number:
       return typeof v === 'number' && Number.isInteger(v) && ((r.none === true && v === 0) || (v >= r.min && v <= r.max))
-    case 'flags':
+    case RowType.Flags:
       return Array.isArray(v) && v.every((x: unknown) => r.choices.some(c => c.value === x))
-    case 'order':
+    case RowType.Order:
       return Array.isArray(v) && v.length === r.choices.length && r.choices.every(c => v.includes(c.value))
-    case 'file':
+    case RowType.File:
       return v === '' || (r.dir && v === '~') || (isText(v, 500) && /^(\/|~\/)/.test(v))
-    case 'hosts':
+    case RowType.Hosts:
       return validHosts(v)
-    case 'list':
+    case RowType.List:
       return validList(r, v)
-    case 'text':
+    case RowType.Text:
       return v === '' || (isText(v, r.max) && r.item.test(v))
-    case 'data':
+    case RowType.Data:
       return r.check(v)
-    case 'skill':
+    case RowType.Skill:
       return typeof v === 'string' && v.length <= 200 && SKILL_ID.test(v)
   }
 }
@@ -120,7 +120,7 @@ function readData(r: Extract<SettingRow, { type: 'data' }>, v: unknown): Setting
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
   const v = saved[r.key]
-  if (r.type === 'data') return readData(r, v)
+  if (r.type === RowType.Data) return readData(r, v)
   return valid(r, v) ? v : r.default
 }
 
@@ -206,7 +206,7 @@ export function resetAll(file = settingsFile()): Settings {
     } catch (e) {
       log.warn('broken settings replaced', { path: file, err: errorMessage(e) })
     }
-    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => (BY_KEY.get(k)?.type === 'data' || !BY_KEY.has(k)) && !(k in RENAMED)))
+    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => (BY_KEY.get(k)?.type === RowType.Data || !BY_KEY.has(k)) && !(k in RENAMED)))
     writeJson(file, kept)
   })
   cache = undefined

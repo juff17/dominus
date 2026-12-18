@@ -36,7 +36,7 @@ test('every scheme the setting offers is a highlight.js file that gives rules', 
 
 test('the setting offers the app’s own colors and every scheme here, no more', () => {
   const catalog = readFileSync(join(import.meta.dirname, '../../../backend/settings/catalog.ts'), 'utf8')
-  const list = /export const CODE_COLORS = \[([^\]]*)\]/.exec(catalog)?.[1] ?? ''
+  const list = /const CodeColor = \{([^}]*)\}/.exec(catalog)?.[1] ?? ''
   assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map(m => m[1]), ['dominus', ...Object.keys(SCHEMES)])
 })
 

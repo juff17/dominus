@@ -3,20 +3,22 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, call, currentNav, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
+import { type Draft, DraftState, type FieldSpec, type Fields, STATE, SprintState, type TicketFields, WRITER, WriterState, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
 import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
-import { diffMarkdown } from '../markdowndiff.ts'
+import { Mark, diffMarkdown } from '../markdowndiff.ts'
 import { stepOf } from './draft-paging.ts'
 
+export const CardView = { Preview: 'preview', Markdown: 'markdown' } as const
+export type CardView = (typeof CardView)[keyof typeof CardView]
 export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Draft; next?: Draft; pick?: (d: Draft) => void; close: () => void }) {
   const { snapshot } = useLive()
-  const isFiled = d.state === 'filed'
-  const isBusy = d.state === 'filing'
-  const [view, setView] = useState<'preview' | 'markdown'>('preview')
+  const isFiled = d.state === DraftState.Filed
+  const isBusy = d.state === DraftState.Filing
+  const [view, setView] = useState<CardView>('preview')
   const [title, setTitle] = useState(d.title)
   const [body, setBody] = useState(d.body)
   const [base, setBase] = useState(d.version)
@@ -98,7 +100,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
     setView('preview')
     setDiffed(isDiff ? null : (version?.n ?? null))
   }
-  const pickView = (to: 'preview' | 'markdown') => {
+  const pickView = (to: CardView) => {
     setView(to)
     setDiffed(null)
   }
@@ -106,7 +108,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const notesThen = threadsOf(d, version?.n ?? d.version)
   const from = viewing ? { version: viewing } : {}
   const stuck = !viewing ? '' : d.notes.some(n => !n.answered) ? `The agent is still answering your note on v${d.label}` : isDirty ? `Save or revert your edit of v${d.label} first` : ''
-  const whyOf = (v: Draft['versions'][number]) => (v.by === 'you' ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
+  const whyOf = (v: Draft['versions'][number]) => (v.by === VersionBy.You ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
   const { main, extra } = splitFields(type?.fields ?? [], d, fields?.defaults ?? {})
@@ -148,7 +150,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
     if (!el || el.selectionStart === el.selectionEnd) return
     setQuote(el.value.slice(el.selectionStart, el.selectionEnd).trim().slice(0, 1000))
   }
-  const sprintName = (id?: string) => (id === 'backlog' ? 'Backlog' : (fields?.sprints.find(s => s.id === id)?.name ?? fields?.sprints.find(s => s.state === 'active')?.name ?? 'Active sprint'))
+  const sprintName = (id?: string) => (id === 'backlog' ? 'Backlog' : (fields?.sprints.find(s => s.id === id)?.name ?? fields?.sprints.find(s => s.state === SprintState.Active)?.name ?? 'Active sprint'))
   return (
     <>
       <Scrim close={close} />
@@ -176,7 +178,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               {isDiff ? 'Hide diff' : 'Show diff'}
             </button>
           )}
-          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={pickView} />}
+          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={[CardView.Preview, CardView.Markdown] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={pickView} />}
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
@@ -247,7 +249,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               <Empty>Loading v{version?.label}…</Empty>
             ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
-            ) : view === 'markdown' && !isFiled ? (
+            ) : view === CardView.Markdown && !isFiled ? (
               <>
                 <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38, flexShrink: 0 }} />
                 <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5, flexShrink: 0 }} />
@@ -277,11 +279,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
             ) : (
               <>
                 {isRetitled && (
-                  <h2 class={diffClass('del')} style={{ fontSize: 20, lineHeight: '27px' }}>
+                  <h2 class={diffClass(Mark.Del)} style={{ fontSize: 20, lineHeight: '27px' }}>
                     {before.title}
                   </h2>
                 )}
-                <h2 class={diffClass(isRetitled ? 'add' : undefined)} style={{ fontSize: 20, lineHeight: '27px' }}>
+                <h2 class={diffClass(isRetitled ? Mark.Add : undefined)} style={{ fontSize: 20, lineHeight: '27px' }}>
                   {now?.title}
                 </h2>
                 <div ref={text}>
@@ -350,9 +352,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   </Row>
                   <Row name="Sprint">
                     <select class="field" aria-label="Sprint" value={d.fields.sprint ?? ''} disabled={busy} onChange={e => setField({ sprint: (e.target as HTMLSelectElement).value })}>
-                      <option value="">{fields.sprints.find(s => s.state === 'active')?.name ?? 'Active sprint'} (active)</option>
+                      <option value="">{fields.sprints.find(s => s.state === SprintState.Active)?.name ?? 'Active sprint'} (active)</option>
                       {fields.sprints
-                        .filter(s => s.state === 'future')
+                        .filter(s => s.state === SprintState.Future)
                         .map(s => (
                           <option key={s.id} value={s.id}>
                             {s.name}
@@ -363,7 +365,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   </Row>
                   {[...main, ...(isMore ? extra : [])].map(f => (
                     <Row key={f.id} name={f.name}>
-                      {f.kind ? <CustomPick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} isRefused={d.state === 'refused' && !!d.refused?.fields?.includes(f.id)} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
+                      {f.kind ? <CustomPick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} isRefused={d.state === DraftState.Refused && !!d.refused?.fields?.includes(f.id)} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
                     </Row>
                   ))}
                   {extra.length > 0 && (
@@ -386,7 +388,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     {d.repo ? ` · ${home(d.repo)}` : ''}
                   </span>
                 </span>
-                {writer && (d.writer.state === 'working' || d.writer.state === 'needs') && (
+                {writer && (d.writer.state === WriterState.Working || d.writer.state === WriterState.Needs) && (
                   <button type="button" class="b b-line" onClick={() => void openAgent(writer)}>
                     Open
                   </button>
@@ -427,7 +429,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   )
 }
 
-type PastVersion = { n: number; by: 'agent' | 'you'; at: number; why: string; title: string; body: string }
+const VersionBy = { Agent: 'agent', You: 'you' } as const
+type VersionBy = (typeof VersionBy)[keyof typeof VersionBy]
+type PastVersion = { n: number; by: VersionBy; at: number; why: string; title: string; body: string }
 
 function VersionRow({ v, why, isOn, isLatest, show }: { v: Draft['versions'][number]; why: string; isOn: boolean; isLatest: boolean; show: (n: number) => void }) {
   return (

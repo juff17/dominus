@@ -4,7 +4,7 @@ import { type ForgeId, jsonCall } from '../core/forge.ts'
 import { errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
-import { APPS, type EnvChoice, type Event, type ForgeApp, type Person, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
+import { APPS, App, type EnvChoice, type Event, ForgeApp, type Person, Picks, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
 import { environmentsFile, listEnvironments } from '../settings/environments.ts'
 import { load, set, settingsFile } from '../settings/settings.ts'
 import { forgeCall } from '../services/monitors/autowatch.ts'
@@ -14,6 +14,7 @@ import { type Looked, type PeopleWorld, lookUp, seenPeople, unknownNames } from 
 import type { Board } from '../services/tickets/tracker.ts'
 import type { Context } from './context.ts'
 import { type Route, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 export type Sources = {
   hosts: () => readonly HostResult[]
@@ -25,7 +26,7 @@ export type Sources = {
 }
 
 const LOOK_MS = 15_000
-const FORGE_APPS: readonly ForgeApp[] = ['github', 'gitlab']
+const FORGE_APPS: readonly ForgeApp[] = [ForgeApp.Github, ForgeApp.Gitlab]
 const isForge = (app: string): app is ForgeApp => app === 'github' || app === 'gitlab'
 
 function reposOf(app: ForgeApp, src: Sources): string[] {
@@ -59,7 +60,7 @@ export function automationsView(src: Sources) {
     apps: APPS.map(app => ({
       id: app,
       name: appName(app),
-      where: isForge(app) ? hosts.filter(h => appOf(h.forge) === app).map(h => h.host) : app === 'jira' && v['jira.boardName'] ? [v['jira.boardName']] : [],
+      where: isForge(app) ? hosts.filter(h => appOf(h.forge) === app).map(h => h.host) : app === App.Jira && v['jira.boardName'] ? [v['jira.boardName']] : [],
       groups: groupsOf(app, envs),
     })),
     rules: v.automations,
@@ -92,7 +93,7 @@ function saved(e: Event, given: unknown, src: Sources): Rule[] {
     const [name] = unknownNames(app, mine, [...v['automations.people'], ...seenPeople(src.hosts()), ...kept])
     if (name) throw invalid('rules', t('automations.notes.unknownPerson', { name, app: appName(app) }))
   }
-  const board = e.pick === 'columns' ? checkColumns(mine, had, src.board()) : undefined
+  const board = e.pick === Picks.Columns ? checkColumns(mine, had, src.board()) : undefined
   const next = putEvent(had, e, mine, board)
   const isWhole = mine.every(r => next.some(x => x.id === r.id))
   if (!isWhole) throw bad()
@@ -126,9 +127,9 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
     FORGE_APPS.map(app => reposOf(app, src)),
   ])
   return [
-    route('GET', '/v1/automations', 'read', () => ok(automationsView(seen))),
+    route('GET', '/v1/automations', RouteScope.Read, () => ok(automationsView(seen))),
 
-    route('PUT', '/v1/automations/{app}/{event}', 'admin', async req => {
+    route('PUT', '/v1/automations/{app}/{event}', RouteScope.Admin, async req => {
       const { app, event } = req.params
       const e = eventOf(app, event)
       if (!e) throw notFound(t('automations.notes.noEvent', { id: `${app}/${event}` }))
@@ -140,7 +141,7 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
       return ok(automationsView(seen))
     }),
 
-    route('POST', '/v1/automations/people', 'admin', async req => {
+    route('POST', '/v1/automations/people', RouteScope.Admin, async req => {
       const o = objectBody(await req.body())
       const app = oneOf(o, 'app', FORGE_APPS, true) as ForgeApp
       const name = str(o, 'name', { required: true }) ?? ''

@@ -5,7 +5,7 @@ import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { load } from '../settings/settings.ts'
-import { type Terminal, terminalOf } from '../settings/terminal.ts'
+import { type Terminal, TerminalChoice, terminalOf } from '../settings/terminal.ts'
 
 const log = logger('tray')
 const servers = tmuxOf({ log })
@@ -30,7 +30,7 @@ async function hasClient(session: string): Promise<boolean> {
 }
 
 export async function go(a: Reachable, { argv, cwd, terminal = terminalOf(load()), spawn = nodeSpawn, attached = hasClient }: ShowOptions): Promise<Shown> {
-  if (terminal.choice === 'ghostty' && a.pane?.session && (await attached(a.pane.session))) return goToTab(a, a.pane)
+  if (terminal.choice === TerminalChoice.Ghostty && a.pane?.session && (await attached(a.pane.session))) return goToTab(a, a.pane)
   if (!argv) return { ok: false, message: t('tray.go.outside', { title: a.title }) }
   return openTerminal(a, terminal, argv, cwd, spawn)
 }

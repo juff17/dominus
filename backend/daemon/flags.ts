@@ -8,6 +8,7 @@ import { type FileReview, type Lines, type Review, checkOf, reviewOf, saveCheck,
 import { sigOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { Problem, type Route, conflict, objectBody, ok, route } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 export const isFlagsOn = (): boolean => settings()['approvals.flags'] === true
 
@@ -52,7 +53,7 @@ export async function uncheckedOf(git: Git, id: string, cwd: string): Promise<st
 
 export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
   return [
-    route('PUT', '/v1/flags', 'propose', async req => {
+    route('PUT', '/v1/flags', RouteScope.Propose, async req => {
       const a = needCaller(req)
       if (!isFlagsOn()) throw conflict('flags-off', t('desktop.api.flagsOff'))
       if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))

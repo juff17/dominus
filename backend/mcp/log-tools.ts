@@ -5,7 +5,7 @@ import type { Details } from '../services/logs/hub.ts'
 import type { Report } from '../services/logs/reports.ts'
 import { cut, fenced, lineText, unfenced, when, zone } from '../services/logs/say.ts'
 import type { LineGroup } from '../services/logs/search.ts'
-import type { Choices } from '../services/logs/types.ts'
+import { type Choices, Tone } from '../services/logs/types.ts'
 import { type Args, type Op, type Tool, type ToolContext, type ToolResult, enc, obj, prop, reply, some } from './tool-kit.ts'
 
 const OPS = {
@@ -50,7 +50,7 @@ function statusReply(r: { inside: Choices | null; details: Details | null; reach
   return [
     `${s.place} (${s.kind}): ${statusText(s, now)}. ${s.ready} of ${s.total} ready.`,
     ...(s.following ? [`Dominus follows ${s.following.n} of its ${s.following.of} containers, the ones with problems first.`] : []),
-    ...d.groups.flatMap(g => [`${g.name}: ${g.count}`, ...(g.tone === 'ok' && g.count > 5 ? g.pods.slice(0, 5) : g.pods).map(p => `  ${p.pod}${p.say ? `: ${p.say}` : ''}, ${p.age} old`), ...(g.count > g.pods.length ? [`  and ${g.count - g.pods.length} more`] : [])]),
+    ...d.groups.flatMap(g => [`${g.name}: ${g.count}`, ...(g.tone === Tone.Ok && g.count > 5 ? g.pods.slice(0, 5) : g.pods).map(p => `  ${p.pod}${p.say ? `: ${p.say}` : ''}, ${p.age} old`), ...(g.count > g.pods.length ? [`  and ${g.count - g.pods.length} more`] : [])]),
     ...(d.events.length ? [fenced(['Kubernetes events, newest first:', ...d.events.map(e => `  ${when(e.at, now)} ${e.about}: ${unfenced(e.text)}`)].join('\n'))] : []),
     ...(d.eventsProblem ? [`Kubernetes events could not be read: ${d.eventsProblem}`] : []),
     ...(r.reach ? [`The logs go back to ${when(r.reach, now)}. Times are ${zone(new Date(now))}.`] : []),

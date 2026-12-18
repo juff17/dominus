@@ -11,11 +11,13 @@ export function permissionTool(cmd: string | null | undefined): string {
   return s.startsWith(before) && s.endsWith(after) && s.length >= before.length + after.length ? s.slice(before.length, s.length - after.length) : s
 }
 
-export function unseenCommand(cmd: string): '' | 'several lines' | 'cut' {
+const Unseen = { None: '', SeveralLines: 'several lines', Cut: 'cut' } as const
+type Unseen = (typeof Unseen)[keyof typeof Unseen]
+export function unseenCommand(cmd: string): Unseen {
   const tool = permissionTool(cmd)
-  if (/^Bash\(.*⏎\+\d+\)$/s.test(tool)) return 'several lines'
-  if (/^Bash\(.*…\)$/s.test(tool)) return 'cut'
-  return ''
+  if (/^Bash\(.*⏎\+\d+\)$/s.test(tool)) return Unseen.SeveralLines
+  if (/^Bash\(.*…\)$/s.test(tool)) return Unseen.Cut
+  return Unseen.None
 }
 
 const FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'NotebookEdit'])
@@ -74,18 +76,20 @@ export function sessionWaiting(claudeDir: string, a: { id: string; pid: number }
 
 type Tabs = (...args: string[]) => Promise<RunResult>
 
+export const NotShown = { None: '', NotWaiting: 'not waiting', NoPromptOnScreen: 'no prompt on screen', SeveralLines: 'several lines', Cut: 'cut' } as const
+export type NotShown = (typeof NotShown)[keyof typeof NotShown]
 export async function promptShown(
   tabs: Tabs,
   pane: string,
   cmd: string,
   waiting: boolean,
   allow = true,
-): Promise<{ screen: string; why: '' | 'not waiting' | 'no prompt on screen' | 'several lines' | 'cut' }> {
+): Promise<{ screen: string; why: NotShown }> {
   const unseen = allow ? unseenCommand(cmd) : ''
   if (unseen) return { screen: '', why: unseen }
   const screen = await tabs('capture-pane', '-p', '-t', pane)
-  if (!waiting) return { screen: screen.out, why: 'not waiting' }
-  return { screen: screen.out, why: showsPermission(screen.out, cmd) ? '' : 'no prompt on screen' }
+  if (!waiting) return { screen: screen.out, why: NotShown.NotWaiting }
+  return { screen: screen.out, why: showsPermission(screen.out, cmd) ? NotShown.None : NotShown.NoPromptOnScreen }
 }
 
 export const answerKey = (allow: boolean): string => (allow ? '1' : 'Escape')

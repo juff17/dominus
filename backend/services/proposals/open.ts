@@ -1,7 +1,7 @@
 import { isAbsolute, join } from 'node:path'
 import { existsSync, statSync } from 'node:fs'
 
-import { type ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
+import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
 import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
@@ -37,7 +37,7 @@ async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): P
 }
 
 async function defaultBranch(cx: Caller, f: Repo): Promise<string> {
-  const v = rec(await api(call(cx), f, f.kind === 'github' ? `repos/${f.project}` : proj(f)))
+  const v = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}` : proj(f)))
   const base = str(v.default_branch)
   if (!base) throw invalid(`${f.cli} named no default branch for ${f.project}`)
   return base
@@ -46,7 +46,7 @@ async function defaultBranch(cx: Caller, f: Repo): Promise<string> {
 export async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
   const b = encodeURIComponent(branch)
   const path =
-    f.kind === 'github'
+    f.kind === ForgeKind.Github
       ? `repos/${f.project}/pulls?state=open&head=${encodeURIComponent(f.project.split('/')[0])}:${b}`
       : `${proj(f)}/merge_requests?state=opened&source_branch=${b}`
   const list = await api(call(cx), f, path)
@@ -155,7 +155,7 @@ async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
   const branch = str(p.branch)
   const base = str(p.base)
   const made =
-    f.kind === 'github'
+    f.kind === ForgeKind.Github
       ? await send(cx, f, `repos/${f.project}/pulls`, 'POST', { title, head: branch, base, body })
       : await send(cx, f, `${proj(f)}/merge_requests`, 'POST', { title, source_branch: branch, target_branch: base, description: body })
   const url = str(rec(made).html_url || rec(made).web_url)

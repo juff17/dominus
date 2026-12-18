@@ -1,13 +1,17 @@
-export type Line = { kind: 'ctx' | 'add' | 'del'; o: number | null; n: number | null; text: string }
+export const LineKind = { Ctx: 'ctx', Add: 'add', Del: 'del' } as const
+export type LineKind = (typeof LineKind)[keyof typeof LineKind]
+export type Line = { kind: LineKind; o: number | null; n: number | null; text: string }
 export type Hunk = { o: number; n: number; oLen: number; nLen: number; at: string; lines: Line[] }
 export type Parsed = { hunks: Hunk[]; isBinary: boolean }
 
-export type Gap = { kind: 'gap'; key: number; count: number }
-export type Head = { kind: 'hunk'; text: string }
-export type Side = { kind: 'ctx' | 'add' | 'del'; num: number; text: string } | null
-type Fold = { kind: 'fold'; key: number; count: number; why: string }
-export type SplitRow = Gap | Head | Fold | { kind: 'pair'; left: Side; right: Side }
-export type InlineRow = Gap | Head | Fold | { kind: 'line'; line: Line }
+export const RowKind = { Gap: 'gap', Hunk: 'hunk', Fold: 'fold', Pair: 'pair', Line: 'line' } as const
+export type RowKind = (typeof RowKind)[keyof typeof RowKind]
+export type Gap = { kind: typeof RowKind.Gap; key: number; count: number }
+export type Head = { kind: typeof RowKind.Hunk; text: string }
+export type Side = { kind: LineKind; num: number; text: string } | null
+type Fold = { kind: typeof RowKind.Fold; key: number; count: number; why: string }
+export type SplitRow = Gap | Head | Fold | { kind: typeof RowKind.Pair; left: Side; right: Side }
+export type InlineRow = Gap | Head | Fold | { kind: typeof RowKind.Line; line: Line }
 
 const CONTEXT = 3
 
@@ -29,11 +33,11 @@ export function parseHunks(text: string): Parsed {
     } else if (!h) {
       if (line.startsWith('Binary files ')) isBinary = true
     } else if (line.startsWith('+')) {
-      h.lines.push({ kind: 'add', o: null, n: n++, text: line.slice(1) })
+      h.lines.push({ kind: LineKind.Add, o: null, n: n++, text: line.slice(1) })
     } else if (line.startsWith('-')) {
-      h.lines.push({ kind: 'del', o: o++, n: null, text: line.slice(1) })
+      h.lines.push({ kind: LineKind.Del, o: o++, n: null, text: line.slice(1) })
     } else if (line.startsWith(' ')) {
-      h.lines.push({ kind: 'ctx', o: o++, n: n++, text: line.slice(1) })
+      h.lines.push({ kind: LineKind.Ctx, o: o++, n: n++, text: line.slice(1) })
     }
   }
   return { hunks, isBinary }
@@ -55,12 +59,12 @@ function pieces(p: Parsed, full: boolean, open: ReadonlySet<number>): Piece[] {
   const lines = p.hunks.flatMap(h => h.lines)
   let i = 0
   while (i < lines.length) {
-    if (lines[i].kind !== 'ctx') {
+    if (lines[i].kind !== LineKind.Ctx) {
       out.push({ kind: 'line', line: lines[i++] })
       continue
     }
     let end = i
-    while (end < lines.length && lines[end].kind === 'ctx') end++
+    while (end < lines.length && lines[end].kind === LineKind.Ctx) end++
     const keepHead = i === 0 ? 0 : CONTEXT
     const keepTail = end === lines.length ? 0 : CONTEXT
     const hidden = end - i - keepHead - keepTail
@@ -92,11 +96,11 @@ export function splitRows(p: Parsed, full = false, open: ReadonlySet<number> = n
     adds = []
   }
   for (const piece of pieces(p, full, open)) {
-    if (piece.kind !== 'line') {
+    if (piece.kind !== RowKind.Line) {
       flush()
       out.push(piece)
-    } else if (piece.line.kind === 'del') dels.push(piece.line)
-    else if (piece.line.kind === 'add') adds.push(piece.line)
+    } else if (piece.line.kind === LineKind.Del) dels.push(piece.line)
+    else if (piece.line.kind === LineKind.Add) adds.push(piece.line)
     else {
       flush()
       out.push({ kind: 'pair', left: side(piece.line, piece.line.o), right: side(piece.line, piece.line.n) })
@@ -106,12 +110,14 @@ export function splitRows(p: Parsed, full = false, open: ReadonlySet<number> = n
   return out
 }
 
-export function changeOf(row: SplitRow | InlineRow): 'add' | 'del' | 'both' | null {
-  if (row.kind === 'line') return row.line.kind === 'ctx' ? null : row.line.kind
-  if (row.kind !== 'pair') return null
-  const del = row.left?.kind === 'del'
-  const add = row.right?.kind === 'add'
-  return del && add ? 'both' : del ? 'del' : add ? 'add' : null
+const Change = { Add: 'add', Del: 'del', Both: 'both' } as const
+type Change = (typeof Change)[keyof typeof Change]
+export function changeOf(row: SplitRow | InlineRow): Change | null {
+  if (row.kind === RowKind.Line) return row.line.kind === LineKind.Ctx ? null : row.line.kind
+  if (row.kind !== RowKind.Pair) return null
+  const del = row.left?.kind === LineKind.Del
+  const add = row.right?.kind === LineKind.Add
+  return del && add ? Change.Both : del ? Change.Del : add ? Change.Add : null
 }
 
 export function changeStarts(rows: readonly (SplitRow | InlineRow)[]): number[] {
@@ -129,13 +135,13 @@ export function marksOf(rows: readonly (SplitRow | InlineRow)[]): Mark[] {
   let i = 0
   while (i < rows.length) {
     const c = changeOf(rows[i])
-    const kind = c === 'add' ? 'add' : c ? 'del' : null
+    const kind = c === Change.Add ? 'add' : c ? 'del' : null
     if (!kind) {
       i++
       continue
     }
     let end = i
-    while (end < rows.length && (changeOf(rows[end]) === 'add' ? 'add' : changeOf(rows[end]) ? 'del' : null) === kind) end++
+    while (end < rows.length && (changeOf(rows[end]) === Change.Add ? 'add' : changeOf(rows[end]) ? 'del' : null) === kind) end++
     marks.push({ top: i / total, height: (end - i) / total, kind })
     i = end
   }
@@ -143,8 +149,8 @@ export function marksOf(rows: readonly (SplitRow | InlineRow)[]): Mark[] {
 }
 
 export function noteLine(row: SplitRow | InlineRow): Line | null {
-  if (row.kind === 'line') return row.line.n !== null ? row.line : null
-  if (row.kind === 'pair' && row.right) return { kind: row.right.kind, o: row.left?.num ?? null, n: row.right.num, text: row.right.text }
+  if (row.kind === RowKind.Line) return row.line.n !== null ? row.line : null
+  if (row.kind === RowKind.Pair && row.right) return { kind: row.right.kind, o: row.left?.num ?? null, n: row.right.num, text: row.right.text }
   return null
 }
 

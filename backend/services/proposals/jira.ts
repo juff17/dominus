@@ -6,12 +6,13 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node
 import { dir, file } from '../../core/contract.ts'
 import { isRecord, readPlain, readPlainBytes, rec } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
-import { envFile, readEnv } from '../../settings/env.ts'
+import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
 import { headed } from './headline.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
+import { Why } from '../tickets/tracker.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -56,7 +57,7 @@ export function config(env: Env): JiraLogin {
     .filter(([, v]) => !v)
     .map(([k]) => k)
   if (gone.length) throw new JiraError(`No Jira login: ${gone.join(', ')} not set in ${path}`)
-  return { site, email: values.JIRA_EMAIL as string, token: values.JIRA_API_TOKEN as string, kind: values.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped' }
+  return { site, email: values.JIRA_EMAIL as string, token: values.JIRA_API_TOKEN as string, kind: values.JIRA_TOKEN_KIND === 'classic' ? TokenKind.Classic : TokenKind.Scoped }
 }
 
 type CallCx = { fetch: FetchLike; clock?: Clock }
@@ -67,13 +68,13 @@ async function call(cx: CallCx, c: JiraLogin, url: string, opts: CallOpts = {}):
   try {
     return await jiraCall(cx.fetch, c, url, { ...opts, timeoutMs: seconds * 1000 })
   } catch (e) {
-    if (e instanceof JiraFailed && e.why === 'auth') throw new JiraFailed('auth', `Jira refused the hub's token (${e.message}): it needs ${SCOPES}, as README.md's Jira part says`, e.status)
+    if (e instanceof JiraFailed && e.why === Why.Auth) throw new JiraFailed(Why.Auth, `Jira refused the hub's token (${e.message}): it needs ${SCOPES}, as README.md's Jira part says`, e.status)
     throw e
   }
 }
 
 export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
-  if (c.kind === 'classic') return c.site
+  if (c.kind === TokenKind.Classic) return c.site
   const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
   return (await cloudBase(cx.fetch, c, seconds * 1000)).base
 }

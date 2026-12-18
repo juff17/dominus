@@ -1,4 +1,4 @@
-import { type Agent, ago, go, openAgent, stopMonitor, useApi, useLive } from '../api.ts'
+import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, useLive } from '../api.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
@@ -19,7 +19,7 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
     .sort((a, b) => ORDER[a.group] - ORDER[b.group])
     .map(m => ({ id: m.key, m }))
   if (!rows.length) return null
-  const live = rows.filter(r => r.m.group !== 'ended').length
+  const live = rows.filter(r => r.m.group !== RunGroup.Ended).length
   return (
     <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
@@ -28,9 +28,9 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
 }
 
 function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
-  const canStop = m.group !== 'ended' && !m.standIn
+  const canStop = m.group !== RunGroup.Ended && !m.standIn
   const description = owner?.monitors.find(x => x.key === m.key)?.description ?? m.title
-  const showMonitor = () => void go({ screen: 'monitors', tab: 'running', id: m.key })
+  const showMonitor = () => void go({ screen: Screen.Monitors, tab: 'running', id: m.key })
   const show = () => (owner ? void openAgent(owner) : showMonitor())
   return (
     <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>

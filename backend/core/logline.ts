@@ -1,8 +1,11 @@
-export const LEVELS = ['error', 'warn', 'info', 'debug'] as const
-export type Level = (typeof LEVELS)[number]
+export const Level = { Error: 'error', Warn: 'warn', Info: 'info', Debug: 'debug' } as const
+export type Level = (typeof Level)[keyof typeof Level]
+export const LEVELS: readonly Level[] = Object.values(Level)
 export type FieldValue = string | number | boolean | null
 export type Fields = Record<string, FieldValue>
 
+export const LogLineKind = { Line: 'line', Event: 'event' } as const
+export type LogLineKind = (typeof LogLineKind)[keyof typeof LogLineKind]
 export type LogLine = {
   ref: string
   at: number
@@ -12,7 +15,7 @@ export type LogLine = {
   container: string
   level: Level
   text: string
-  kind: 'line' | 'event'
+  kind: LogLineKind
   head: string | null
 }
 
@@ -37,18 +40,18 @@ export function normalize(text: string): string {
 }
 
 const WORDS: readonly [Level, RegExp][] = [
-  ['error', /^(error|err|fatal|critical|crit|panic|alert|emerg\w*|severe)$/i],
-  ['warn', /^warn(ing)?$/i],
-  ['info', /^(info|information|notice|log)$/i],
-  ['debug', /^(debug|trace|verbose|fine\w*)$/i],
+  [Level.Error, /^(error|err|fatal|critical|crit|panic|alert|emerg\w*|severe)$/i],
+  [Level.Warn, /^warn(ing)?$/i],
+  [Level.Info, /^(info|information|notice|log)$/i],
+  [Level.Debug, /^(debug|trace|verbose|fine\w*)$/i],
 ]
 const wordLevel = (word: string): Level | null => WORDS.find(([, re]) => re.test(word))?.[0] ?? null
-const numberLevel = (n: number): Level => (n >= 50 ? 'error' : n >= 40 ? 'warn' : n >= 30 ? 'info' : 'debug')
+const numberLevel = (n: number): Level => (n >= 50 ? Level.Error : n >= 40 ? Level.Warn : n >= 30 ? Level.Info : Level.Debug)
 
 const LEVEL_KEYS = ['level', 'severity', 'lvl', 'loglevel', 'log.level', 'levelname']
 const MARKED = /(?:^|[\s[(|"])(ERROR|ERR|FATAL|CRITICAL|PANIC|WARN|WARNING|INFO|NOTICE|DEBUG|TRACE|LOG|error|warn|warning|info|debug|trace)(?=[\])|:]|\s{2,}|\s*$)|(?:^|\s)(ERROR|FATAL|CRITICAL|WARN|WARNING|INFO|DEBUG|TRACE)\s/
 const KLOG = /^([EFWI])\d{4} \d\d:/
-const KLOG_LEVEL: Record<string, Level> = { E: 'error', F: 'error', W: 'warn', I: 'info' }
+const KLOG_LEVEL: Record<string, Level> = { E: Level.Error, F: Level.Error, W: Level.Warn, I: Level.Info }
 const LOOK_IN = 100
 
 export function levelOf(text: string, fields: Fields): Level {
@@ -59,11 +62,11 @@ export function levelOf(text: string, fields: Fields): Level {
     if (named) return named
   }
   const klog = KLOG.exec(text)
-  if (klog) return KLOG_LEVEL[klog[1] ?? 'I'] ?? 'info'
+  if (klog) return KLOG_LEVEL[klog[1] ?? 'I'] ?? Level.Info
   const marked = MARKED.exec(text.slice(0, LOOK_IN))
   const named = marked ? wordLevel(marked[1] ?? marked[2] ?? '') : null
   if (named) return named
-  return isError(text) && !isBenign(text) ? 'error' : 'info'
+  return isError(text) && !isBenign(text) ? Level.Error : Level.Info
 }
 
 const MOST_FIELDS = 200
@@ -122,7 +125,9 @@ export function fieldsOf(line: Pick<LogLine, 'text'>): Fields {
 
 const OPS = ['>=', '<=', '!=', '>', '<', '='] as const
 type Op = (typeof OPS)[number]
-export type Term = { not: boolean } & ({ kind: 'text'; text: string } | { kind: 'regex'; re: RegExp } | { kind: 'field'; path: string; op: Op; value: string; raw: string })
+export const TermKind = { Text: 'text', Regex: 'regex', Field: 'field' } as const
+export type TermKind = (typeof TermKind)[keyof typeof TermKind]
+export type Term = { not: boolean } & ({ kind: typeof TermKind.Text; text: string } | { kind: typeof TermKind.Regex; re: RegExp } | { kind: typeof TermKind.Field; path: string; op: Op; value: string; raw: string })
 export type Query = { terms: Term[] }
 
 const TOKEN = /-?[A-Za-z_@][\w.@/-]*(?:[:<>=!]{1,3})"(?:[^"\\]|\\.)*"|-?"(?:[^"\\]|\\.)*"|-?\/(?:[^/\\]|\\.)+\/[imsu]{0,4}(?=\s|$)|\S+/g
@@ -133,7 +138,7 @@ export class QueryError extends Error {}
 
 const unquoted = (v: string): string => (/^"[\s\S]*"$/.test(v) && v.length > 1 ? v.slice(1, -1).replace(/\\(.)/g, '$1') : v)
 const NESTED = /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/
-export const isSlowRegex = (q: Query): boolean => q.terms.some(t => t.kind === 'regex' && NESTED.test(t.re.source))
+export const isSlowRegex = (q: Query): boolean => q.terms.some(t => t.kind === TermKind.Regex && NESTED.test(t.re.source))
 
 function termOf(token: string): Term {
   const not = token.length > 1 && token.startsWith('-')
@@ -170,8 +175,8 @@ function compare(have: FieldValue, op: Op, want: string): boolean {
 type Matched = Pick<LogLine, 'text' | 'level' | 'pod' | 'short' | 'container'>
 
 function holds(t: Term, line: Matched, lower: string): boolean {
-  if (t.kind === 'text') return lower.includes(t.text)
-  if (t.kind === 'regex') return t.re.test(line.text)
+  if (t.kind === TermKind.Text) return lower.includes(t.text)
+  if (t.kind === TermKind.Regex) return t.re.test(line.text)
   if (t.path === 'level') return compare(line.level, t.op, t.value)
   if (t.path === 'pod') return compare(line.pod, t.op, t.value) || compare(line.short, t.op, t.value)
   if (t.path === 'container') return compare(line.container, t.op, t.value)
@@ -185,4 +190,4 @@ export function matches(line: Matched, query: Query): boolean {
   return query.terms.every(t => holds(t, line, lower) !== t.not)
 }
 
-export const hasRegex = (q: Query): boolean => q.terms.some(t => t.kind === 'regex')
+export const hasRegex = (q: Query): boolean => q.terms.some(t => t.kind === TermKind.Regex)

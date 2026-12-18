@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
+import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Chevron, Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
@@ -10,6 +10,8 @@ import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 
 type Choice = { value: string; label: string }
+const Look = { Radio: 'radio', Menu: 'menu' } as const
+type Look = (typeof Look)[keyof typeof Look]
 type Row = {
   key?: string
   head?: string
@@ -18,7 +20,7 @@ type Row = {
   note?: string
   type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'order' | 'prompt' | 'skill' | string
   choices?: Choice[]
-  look?: 'radio' | 'menu'
+  look?: Look
   min?: number
   step?: number
   max?: number
@@ -93,7 +95,7 @@ export function Settings() {
                 </button>
               )}
               {!isClosed && (
-                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
                   {s.name}
                 </button>
               )}
@@ -265,8 +267,8 @@ async function pickSkill(r: Row, v: string, change: (v: unknown) => Promise<bool
   await change(v)
 }
 
-function SettingPick({ label, look, value, choices, onChange }: { label: string; look?: 'radio' | 'menu'; value: string; choices: Choice[]; onChange: (v: string) => void }) {
-  return <Pick label={label} value={value} options={choices.map(c => c.value)} names={Object.fromEntries(choices.map(c => [c.value, c.label]))} onChange={onChange} menu={look === 'menu'} end />
+function SettingPick({ label, look, value, choices, onChange }: { label: string; look?: Look; value: string; choices: Choice[]; onChange: (v: string) => void }) {
+  return <Pick label={label} value={value} options={choices.map(c => c.value)} names={Object.fromEntries(choices.map(c => [c.value, c.label]))} onChange={onChange} menu={look === Look.Menu} end />
 }
 
 function ListControl({ r, label, change }: { r: Row; label: string; change: (v: unknown) => Promise<boolean> }) {

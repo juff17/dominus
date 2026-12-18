@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { type AgentPr, type PastAgent, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
+import { type AgentPr, type PastAgent, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
@@ -61,7 +61,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
   const where = [KIND[p.kind], p.ticket, p.worktree ? `${p.repo} ⑂ ${p.worktree}` : p.repo].filter(Boolean).join(' · ')
   return (
-    <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: 'session', agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+    <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
         <span title={h.name} style={{ color: h.color, fontSize: 11 }}>
           {h.glyph}
@@ -94,13 +94,15 @@ async function remove(p: PastAgent): Promise<void> {
   if (r.isOk && currentNav().route.agentId === p.id) pin({ agentId: undefined })
 }
 
+export const Where = { Same: 'same', New: 'new' } as const
+export type Where = (typeof Where)[keyof typeof Where]
 export function PastView({ p }: { p: PastAgent }) {
   const h = HOW[p.how]
   const links = useApi<{ prs: AgentPr[]; tickets: TicketOf[] }>(`/v1/history/${enc(p.id)}/links`).data
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const isNewOnly = !p.hasFolder && p.worktree !== ''
-  const reopen = async (where: 'same' | 'new') => {
+  const reopen = async (where: Where) => {
     setBusy(true)
     try {
       await act('POST', `/v1/history/${enc(p.id)}/reopen`, { where })
@@ -108,7 +110,7 @@ export function PastView({ p }: { p: PastAgent }) {
       setBusy(false)
     }
   }
-  const more: MoreAction[] = p.worktree && p.hasFolder ? [{ label: 'Reopen in new worktree', short: 'Reopen in new worktree', sub: 'A fresh one on its branch', icon: ICON.plus, disabled: busy, onClick: () => void reopen('new') }] : []
+  const more: MoreAction[] = p.worktree && p.hasFolder ? [{ label: 'Reopen in new worktree', short: 'Reopen in new worktree', sub: 'A fresh one on its branch', icon: ICON.plus, disabled: busy, onClick: () => void reopen(Where.New) }] : []
   return (
     <>
       <section aria-label="Past session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -132,7 +134,7 @@ export function PastView({ p }: { p: PastAgent }) {
             Details
           </button>
           <MoreActions links={more} last={{ label: 'Remove from History', short: 'Remove from History', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />
-          <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? 'new' : 'same')}>
+          <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
             {isNewOnly ? 'Reopen in new worktree' : 'Reopen'}
           </button>
         </header>
@@ -180,7 +182,9 @@ export function PastView({ p }: { p: PastAgent }) {
   )
 }
 
-type Turn = { role: 'user' | 'assistant' | 'tool'; at: number; text: string }
+const TurnRole = { User: 'user', Assistant: 'assistant', Tool: 'tool' } as const
+type TurnRole = (typeof TurnRole)[keyof typeof TurnRole]
+type Turn = { role: TurnRole; at: number; text: string }
 type Page = { turns: Turn[]; nextCursor: string | null }
 
 const PAGE = 200
@@ -216,7 +220,7 @@ function Transcript({ id }: { id: string }) {
         {why && <span class="sub">{why}</span>}
         {turns.map((t, i) => (
           <div key={`${t.at}-${i}`} class={`turn turn-${t.role}`}>
-            <span aria-hidden="true">{t.role === 'user' ? '>' : '●'}</span>
+            <span aria-hidden="true">{t.role === TurnRole.User ? '>' : '●'}</span>
             <span>{t.text}</span>
           </div>
         ))}

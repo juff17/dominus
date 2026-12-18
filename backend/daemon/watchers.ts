@@ -1,11 +1,13 @@
 import type { LogLine } from '../core/logline.ts'
-import { KINDS, LIMITS as REPORT_LIMITS, ReportError, type Report } from '../services/logs/reports.ts'
+import { KINDS, LIMITS as REPORT_LIMITS, type Report, ReportError, ReportKind, ReportState } from '../services/logs/reports.ts'
 import { RuleError, readRules, sayRule } from '../services/logs/wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from '../services/logs/watchers.ts'
 import type { Context } from './context.ts'
 import { type Request, type Route, Problem, conflict, invalid, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
+import { Tone } from '../services/result.ts'
+import { RouteScope } from './auth.ts'
 
 const ME = 'me'
 const MOST_REPORTS = 200
@@ -43,15 +45,15 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
   }
 
   return [
-    route('GET', '/v1/watchers', 'read', () => {
+    route('GET', '/v1/watchers', RouteScope.Read, () => {
       const views = watchers.views()
       const kept = new Set(views.map(x => x.id))
-      const closed = reports.all().filter(r => r.state !== 'open' && kept.has(r.watcherId)).slice(-MOST_REPORTS)
-      const shown = reports.all().filter(r => r.state === 'open' || closed.includes(r))
+      const closed = reports.all().filter(r => r.state !== ReportState.Open && kept.has(r.watcherId)).slice(-MOST_REPORTS)
+      const shown = reports.all().filter(r => r.state === ReportState.Open || closed.includes(r))
       return ok({ watchers: views.map(watcherView), reports: shown.map(reportView), limit: l.watchers.limit() })
     }),
 
-    route('POST', '/v1/watchers', 'spawn', async req => {
+    route('POST', '/v1/watchers', RouteScope.Spawn, async req => {
       const o = objectBody(await req.body())
       const prompt = atMost(o, 'prompt', LIMITS.prompt, true) ?? ''
       const place = str(o, 'place', { empty: true }) ?? ''
@@ -66,13 +68,13 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
           const { result, watcher } = await watchers.start({ prompt, place, until, lines: saved?.lines ?? [] })
           return { isOk: result.isOk, message: result.isOk ? `Watching: ${watcher?.name ?? ''}` : result.message, ...(result.jobId ? { jobId: result.jobId } : {}), ...(watcher ? { name: watcher.id } : {}) }
         } catch (err) {
-          if (err instanceof LimitReached) return { isOk: false, tone: 'info' as const, message: err.message }
+          if (err instanceof LimitReached) return { isOk: false, tone: Tone.Info, message: err.message }
           throw err
         }
       })
     }),
 
-    route('PATCH', '/v1/watchers/{watcherId}', 'act', async req => {
+    route('PATCH', '/v1/watchers/{watcherId}', RouteScope.Act, async req => {
       const x = need(req)
       const o = objectBody(await req.body())
       const name = atMost(o, 'name', LIMITS.name)
@@ -94,7 +96,7 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       return ok(watcherView(watchers.view(next)))
     }),
 
-    route('GET', '/v1/watchers/{watcherId}/feed', 'read', req => {
+    route('GET', '/v1/watchers/{watcherId}/feed', RouteScope.Read, req => {
       const x = need(req)
       if (watchers.isOver(x)) throw new Problem(410, 'stopped', `This watcher has stopped: ${x.why || 'it ended'}`)
       return {
@@ -120,17 +122,17 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       }
     }),
 
-    route('GET', '/v1/reports', 'read', req => {
+    route('GET', '/v1/reports', RouteScope.Read, req => {
       if (req.caller) own(req)
       const services = req.query.getAll('service').map(s => s.toLowerCase()).filter(Boolean)
       const about = (r: Report): boolean => !services.length || r.services.some(s => services.some(q => s.toLowerCase().includes(q) || q.includes(s.toLowerCase())))
       return ok({ reports: reports.open().filter(about).map(reportView) })
     }),
 
-    route('POST', '/v1/reports', 'propose', async req => {
+    route('POST', '/v1/reports', RouteScope.Propose, async req => {
       const x = own(req)
       const o = objectBody(await req.body())
-      const kind = oneOf(o, 'kind', KINDS, true) ?? 'worth_knowing'
+      const kind = oneOf(o, 'kind', KINDS, true) ?? ReportKind.WorthKnowing
       const title = atMost(o, 'title', REPORT_LIMITS.title, true) ?? ''
       const why = atMost(o, 'why', REPORT_LIMITS.why, true) ?? ''
       const next = atMost(o, 'next', REPORT_LIMITS.next) ?? ''
@@ -148,7 +150,7 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       return ok(reportView(made), 201)
     }),
 
-    route('PATCH', '/v1/reports/{reportId}', 'act', async req => {
+    route('PATCH', '/v1/reports/{reportId}', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const id = req.params.reportId
       const done = oneOf(o, 'state', ['done'] as const)

@@ -1,4 +1,4 @@
-import { type Fields, errCode, errorMessage } from '../core/log.ts'
+import { type Fields, Level, errCode, errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, type Monitor, monitorProcess } from './classify.ts'
 import type { Proc } from '../core/procfs.ts'
@@ -35,11 +35,13 @@ export function stopMonitor(m: StopTarget, w: StopWorld): StopResult {
   }
 }
 
-export type StopTold = { tone: 'ok' | 'gone' | 'failed'; text: string; level: 'info' | 'error'; message: string; fields: Fields }
+export const StopTone = { Ok: 'ok', Gone: 'gone', Failed: 'failed' } as const
+export type StopTone = (typeof StopTone)[keyof typeof StopTone]
+export type StopTold = { tone: StopTone; text: string; level: 'info' | 'error'; message: string; fields: Fields }
 export function describeStop(r: StopResult, m: Pick<StopTarget, 'task' | 'agent'>, words: { name: string; title: string }): StopTold {
   const ids = { id: m.agent.id, task: m.task }
-  if (r.ok) return { tone: 'ok', text: t('hub.notes.monitorStopped', words), level: 'info', message: 'monitor stopped', fields: { ...ids, ok: true, pid: r.pid, group: r.group } }
-  if (r.reason === 'no process') return { tone: 'gone', text: t('hub.notes.monitorNoProcess', words), level: 'info', message: 'monitor stopped', fields: { ...ids, ok: false, reason: 'no process' } }
+  if (r.ok) return { tone: StopTone.Ok, text: t('hub.notes.monitorStopped', words), level: Level.Info, message: 'monitor stopped', fields: { ...ids, ok: true, pid: r.pid, group: r.group } }
+  if (r.reason === 'no process') return { tone: StopTone.Gone, text: t('hub.notes.monitorNoProcess', words), level: Level.Info, message: 'monitor stopped', fields: { ...ids, ok: false, reason: 'no process' } }
   const err = String(errCode(r.err) ?? errorMessage(r.err))
-  return { tone: 'failed', text: t('hub.notes.monitorStopFailed', { ...words, err }), level: 'error', message: 'monitor not stopped', fields: { ...ids, pid: r.pid, err: errorMessage(r.err) } }
+  return { tone: StopTone.Failed, text: t('hub.notes.monitorStopFailed', { ...words, err }), level: Level.Error, message: 'monitor not stopped', fields: { ...ids, pid: r.pid, err: errorMessage(r.err) } }
 }

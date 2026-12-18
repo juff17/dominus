@@ -1,12 +1,15 @@
-import { ROLE_NAME, type Role } from './ticket-model.ts'
+import { ROLE_NAME, Role } from './ticket-model.ts'
 
-type PipeState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
+const PipeState = { Passed: 'passed', Failed: 'failed', Running: 'running', Pending: 'pending', Manual: 'manual', Canceled: 'canceled', None: 'none' } as const
+type PipeState = (typeof PipeState)[keyof typeof PipeState]
+export const PrState = { Open: 'open', Merged: 'merged', Closed: 'closed' } as const
+export type PrState = (typeof PrState)[keyof typeof PrState]
 export type TicketPr = {
   url: string
   ref: string
   repo: string
   title: string
-  state: 'open' | 'merged' | 'closed'
+  state: PrState
   at: number
   isDraft: boolean
   isLive: boolean
@@ -16,7 +19,9 @@ export type TicketPr = {
   hasConflict: boolean
   monitors: { key: string; kind: string; state: string }[]
 }
-export type Ended = { id: string; how: 'finished' | 'closed' | 'failed'; at: number; branch: string; hasFolder: boolean }
+const How = { Finished: 'finished', Closed: 'closed', Failed: 'failed' } as const
+type How = (typeof How)[keyof typeof How]
+export type Ended = { id: string; how: How; at: number; branch: string; hasFolder: boolean }
 export type Line = { text: string; color: string; role?: Role }
 
 const C = { open: 'var(--patina)', bad: 'var(--red)', ask: 'var(--peach)', run: 'var(--sapphire)', warn: 'var(--yellow)', merged: 'var(--mauve)', done: 'var(--green)', sub: 'var(--subtext0)' }
@@ -29,25 +34,25 @@ export function approvals(r: NonNullable<TicketPr['reviews']>): string {
 
 export function prLine(pr: TicketPr): Line {
   const at = `⑂ ${pr.ref}`
-  if (pr.state === 'merged') return { text: `${at} merged`, color: C.merged }
-  if (pr.state === 'closed') return { text: `⊘ ${pr.ref} closed, not merged`, color: C.sub }
+  if (pr.state === PrState.Merged) return { text: `${at} merged`, color: C.merged }
+  if (pr.state === PrState.Closed) return { text: `⊘ ${pr.ref} closed, not merged`, color: C.sub }
   const p = pr.pipeline
   const r = pr.reviews
   if (!pr.isLive) return { text: `${at} open`, color: C.open }
-  if (p?.state === 'failed') return { text: `${at} · ✗ ${p.job || 'checks'} failed`, color: C.bad }
+  if (p?.state === PipeState.Failed) return { text: `${at} · ✗ ${p.job || 'checks'} failed`, color: C.bad }
   if (r?.changes) return { text: `${at} · changes asked`, color: C.ask }
   if (pr.hasConflict) return { text: `${at} · ⚠ conflicts`, color: C.warn }
-  if (p?.state === 'running' || p?.state === 'pending') return { text: `${at} · ◌ checks${p.total ? ` ${p.done} of ${p.total}` : ` ${p.state}`}`, color: C.run }
-  if (p?.state === 'manual') return { text: `${at} · ▶ manual job waits`, color: C.ask }
+  if (p?.state === PipeState.Running || p?.state === PipeState.Pending) return { text: `${at} · ◌ checks${p.total ? ` ${p.done} of ${p.total}` : ` ${p.state}`}`, color: C.run }
+  if (p?.state === PipeState.Manual) return { text: `${at} · ▶ manual job waits`, color: C.ask }
   if (pr.behind !== null) return { text: `${at} · ↓ ${pr.behind ? `${pr.behind} ` : ''}behind`, color: C.warn }
   if (pr.isDraft) return { text: `${at} · draft`, color: C.sub }
-  const checks = p?.state === 'passed' ? ' · ✓ checks' : ''
+  const checks = p?.state === PipeState.Passed ? ' · ✓ checks' : ''
   return { text: `${at}${checks} · ${r ? approvals(r) : 'open'}`, color: C.open }
 }
 
 export function lastEnded(ended: Partial<Record<Role, Ended>>): [Role, Ended] | undefined {
   const all = (Object.entries(ended) as [Role, Ended][]).filter(([, e]) => e)
-  return all.sort(([ra, a], [rb, b]) => b.at - a.at || (ra === 'work' ? -1 : rb === 'work' ? 1 : 0))[0]
+  return all.sort(([ra, a], [rb, b]) => b.at - a.at || (ra === Role.Work ? -1 : rb === Role.Work ? 1 : 0))[0]
 }
 
 const HOW: Record<Ended['how'], { glyph: string; word: string; color: string }> = {
@@ -65,11 +70,11 @@ export function endedLine(role: Role, e: Ended, ago: (at: number) => string): Li
 
 export function checksText(p: NonNullable<TicketPr['pipeline']>): Line {
   const of = p.total ? ` · ${p.done} of ${p.total}` : ''
-  if (p.state === 'passed') return { text: `✓ passed${of}`, color: C.done }
-  if (p.state === 'failed') return { text: `✗ failed${p.job ? `: ${p.job}` : ''}`, color: C.bad }
-  if (p.state === 'running' || p.state === 'pending') return { text: `◌ ${p.state}${of}`, color: C.run }
-  if (p.state === 'manual') return { text: `▶ a manual job waits${p.job ? `: ${p.job}` : ''}`, color: C.ask }
-  if (p.state === 'canceled') return { text: 'canceled', color: C.sub }
+  if (p.state === PipeState.Passed) return { text: `✓ passed${of}`, color: C.done }
+  if (p.state === PipeState.Failed) return { text: `✗ failed${p.job ? `: ${p.job}` : ''}`, color: C.bad }
+  if (p.state === PipeState.Running || p.state === PipeState.Pending) return { text: `◌ ${p.state}${of}`, color: C.run }
+  if (p.state === PipeState.Manual) return { text: `▶ a manual job waits${p.job ? `: ${p.job}` : ''}`, color: C.ask }
+  if (p.state === PipeState.Canceled) return { text: 'canceled', color: C.sub }
   return { text: 'none', color: C.sub }
 }
 

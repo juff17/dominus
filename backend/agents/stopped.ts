@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
+import { type Agent, AgentKind, AgentState, namedBy, repoOf, titleOf } from './classify.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 import { findTranscript, readLines } from './tail.ts'
 import { promptLine, short } from './text.ts'
@@ -164,13 +164,13 @@ export function stoppedAgent(projects: string, j: Job, recorded: AgentRole | nul
   return {
     id: j.sessionId,
     pid: 0,
-    kind: 'bg',
+    kind: AgentKind.Bg,
     title: jobTitle(j, head, repo),
     repo,
     worktree,
     cwd: j.cwd,
     branch: j.branch,
-    state: 'idle',
+    state: AgentState.Idle,
     need: null,
     via: '',
     cmd: t('agents.cmd.stopped'),

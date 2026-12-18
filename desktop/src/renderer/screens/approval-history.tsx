@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks'
-import { type PastAgent, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
+import { type PastAgent, Screen, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { Empty, Search, Seg } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
-import { type ApprovalPage, type Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
+import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
@@ -17,7 +17,9 @@ const LOOK: Record<Outcome, { glyph: string; color: string; wash: string; name: 
   handed: { glyph: '↩', color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', name: 'handed back' },
 }
 
-export function ApprovalsHead({ tab, children }: { tab: 'waiting' | 'history'; children?: string }) {
+export const ApprovalsTab = { Waiting: 'waiting', History: 'history' } as const
+export type ApprovalsTab = (typeof ApprovalsTab)[keyof typeof ApprovalsTab]
+export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?: string }) {
   const { snapshot } = useLive()
   const { data } = useApi<ApprovalPage>('/v1/approval-history?limit=1')
   const waiting = snapshot?.counts.proposals ?? 0
@@ -27,9 +29,9 @@ export function ApprovalsHead({ tab, children }: { tab: 'waiting' | 'history'; c
       <Seg
         label="Show"
         value={tab}
-        options={['waiting', 'history'] as const}
+        options={[ApprovalsTab.Waiting, ApprovalsTab.History] as const}
         names={{ waiting: `Waiting ${waiting}`, history: data ? `History ${countOf(data.total)}` : 'History' }}
-        onChange={v => void go({ screen: 'approvals', ...(v === 'history' ? { tab: 'history' } : {}) })}
+        onChange={v => void go({ screen: Screen.Approvals, ...(v === ApprovalsTab.History ? { tab: 'history' } : {}) })}
       />
       {children && (
         <span class="sub" style={{ margin: '0 6px', fontSize: 12 }}>
@@ -51,7 +53,7 @@ export function ApprovalHistory() {
   return (
     <div class="page">
       <aside class="side" aria-label="Approvals history" style={{ width: 300, padding: '18px 12px' }}>
-        <ApprovalsHead tab="history" />
+        <ApprovalsHead tab={ApprovalsTab.History} />
         <Search label="Search history" placeholder="Search PR, ticket, agent or text" value={q} onInput={setQ} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {list.map(t => (
@@ -71,7 +73,7 @@ export function ApprovalHistory() {
 
 function WorkRow({ t, isOn }: { t: Timeline; isOn: boolean }) {
   return (
-    <button type="button" class={`link row ${isOn ? 'sel' : ''}`} data-timeline={t.key} aria-current={isOn ? 'page' : undefined} onClick={() => void go({ screen: 'approvals', tab: 'history', id: t.key })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 3, padding: '9px 10px', borderRadius: 8, textAlign: 'left' }}>
+    <button type="button" class={`link row ${isOn ? 'sel' : ''}`} data-timeline={t.key} aria-current={isOn ? 'page' : undefined} onClick={() => void go({ screen: Screen.Approvals, tab: 'history', id: t.key })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 3, padding: '9px 10px', borderRadius: 8, textAlign: 'left' }}>
       <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11 }}>
         <span class="ellipsis grow" style={{ fontWeight: 700, letterSpacing: '.06em' }}>
           {(t.repo || 'Other').toUpperCase()}
@@ -105,11 +107,11 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const ticketOf = useTicketOf()
   const { mr, ticket } = t.work
   const links: MoreAction[] = [
-    ...(agent ? [sessionLink(agent.title, () => void openAgent(agent))] : ended ? [sessionLink(ended.title, () => void go({ screen: 'session', agentId: ended.id }))] : []),
+    ...(agent ? [sessionLink(agent.title, () => void openAgent(agent))] : ended ? [sessionLink(ended.title, () => void go({ screen: Screen.Session, agentId: ended.id }))] : []),
     ...(mr?.url ? [prLink(mr.ref, mr.url)] : []),
     ...ticketLinks(ticketOf(ticket)),
   ]
-  const auto = t.events.filter(e => e.by === 'auto').length
+  const auto = t.events.filter(e => e.by === By.Auto).length
   const n = t.events.length
   return (
     <section aria-label="Timeline" data-testid="approval-timeline" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -196,7 +198,7 @@ function More({ e }: { e: SettledApproval }) {
       {e.body && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span class="lbl">
-            {e.outcome === 'done' ? 'What was posted' : 'What it wanted to post'}
+            {e.outcome === Outcome.Done ? 'What was posted' : 'What it wanted to post'}
             {e.isEdited ? ' · you edited it first' : ''}
           </span>
           <div data-testid="settled-body" style={box}>

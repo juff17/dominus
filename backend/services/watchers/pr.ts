@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 
-import { ApiError, AuthError, CLI, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
-import { errorMessage, logger } from '../../core/log.ts'
-import { type Spec, fail, parse } from './args.ts'
+import { ApiError, AuthError, CLI, ForgeKind, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
+import { Level, errorMessage, logger } from '../../core/log.ts'
+import { OptKind, type Spec, fail, parse } from './args.ts'
 import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, supersede } from './babysit.ts'
 import { sessionOr } from './cli.ts'
-import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
+import { type Forge, GitHub, GitLab, type Job, JobState, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
 import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
@@ -129,9 +129,9 @@ export class PrGitHub extends GitHub {
         job: context,
         status: state,
         url: show(opt(s, 'target_url', '')),
-        waited: state === 'pending' ? ageMinutes(opt(s, 'created_at')) : 0,
+        waited: state === JobState.Pending ? ageMinutes(opt(s, 'created_at')) : 0,
         started: opt(s, 'created_at'),
-        finished: state !== 'pending' ? opt(s, 'updated_at') : null,
+        finished: state !== JobState.Pending ? opt(s, 'updated_at') : null,
         allow_failure: false,
       })
     }
@@ -298,7 +298,7 @@ export class PrGitLab extends GitLab {
   }
 }
 
-const makeForge: Make = (kind, host, project) => (kind === 'github' ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
+const makeForge: Make = (kind, host, project) => (kind === ForgeKind.Github ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
 
 function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
   const p = parsePrUrl(url)
@@ -559,7 +559,7 @@ class Watch {
   }
 
   tellSettings(): void {
-    const now = babysitSettings(this.forge.cli === CLI.gh ? 'github' : 'gitlab')
+    const now = babysitSettings(this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab)
     if (this.args.once || now === this.said) return
     this.said = now
     this.emit('settings', now)
@@ -570,13 +570,13 @@ class Watch {
     const mark = shared && 'mark' in shared ? shared.mark : null
     if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
       this.tellSettings()
-      if (this.log.enabled('debug')) this.log.debug('poll skipped', { mark })
+      if (this.log.enabled(Level.Debug)) this.log.debug('poll skipped', { mark })
       return null
     }
     try {
       const started = performance.now()
       const snap = await this.forge.snapshot(this.n)
-      if (this.log.enabled('debug')) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state, mark })
+      if (this.log.enabled(Level.Debug)) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state, mark })
       if (!this.attached) this.attach(snap)
       this.tellSettings()
       const was = this.state.sha ?? null
@@ -664,8 +664,8 @@ function spec(): Spec {
       { flags: ['--interval'], dest: 'interval', int: true, dflt: interval, help: `seconds between polls (default ${interval}, from Settings)` },
       { flags: ['--stuck-after'], dest: 'stuck_after', int: true, dflt: stuck, help: `minutes a job may wait for a runner before [stuck] (default ${stuck}, from Settings)` },
       { flags: ['--session'], dest: 'session', help: 'babysit session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
-      { flags: ['--once'], dest: 'once', kind: 'flag', help: 'poll once and print events; no lock, state not saved' },
-      { flags: ['--set'], dest: 'set', kind: 'append', metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--once'], dest: 'once', kind: OptKind.Flag, help: 'poll once and print events; no lock, state not saved' },
+      { flags: ['--set'], dest: 'set', kind: OptKind.Append, metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup; empty VALUE clears it), print what is saved, and exit; repeatable' },
     ],
   }
 }

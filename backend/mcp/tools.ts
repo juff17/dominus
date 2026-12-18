@@ -60,7 +60,9 @@ const OPS = {
 
 const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
-const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool =>
+const JobKind = { Retry: 'retry', Manual: 'manual', Deploy: 'deploy' } as const
+type JobKind = (typeof JobKind)[keyof typeof JobKind]
+const jobTool = (kind: JobKind, description: string): Tool =>
   apiTool(
     `propose_${kind}`,
     `${description}${PROPOSED}`,
@@ -71,7 +73,7 @@ const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool
         jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
         jobName: prop("The job's name"),
         jobStage: prop("The job's stage, if the forge has stages"),
-        ...(kind === 'retry' ? { reason: prop('Why it should run again, shown with it') } : {}),
+        ...(kind === JobKind.Retry ? { reason: prop('Why it should run again, shown with it') } : {}),
       },
       ['jobId', 'jobName'],
     ),
@@ -288,9 +290,9 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'remote', 'forge', 'checks']) } }),
   ),
-  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
-  jobTool('manual', 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
-  jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
+  jobTool(JobKind.Retry, "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
+  jobTool(JobKind.Manual, 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
+  jobTool(JobKind.Deploy, 'Propose approving a protected deployment. It always asks the user.'),
   apiTool(
     'propose_notice',
     `Tell the user, in Approvals, about a failed job you can neither fix nor retry: one whose fix is a code change in code already merged or being released (category released), or that isn't code at all, such as a project setting, a CI variable or secret, a permission or a quota (category setting). Nothing runs: the user reads it and dismisses it. A newer notice about the same job replaces yours.${PROPOSED}`,

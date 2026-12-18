@@ -9,8 +9,8 @@ import { errorMessage, logger } from '../core/log.ts'
 import { RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import type { AgentServices } from '../services/agents.ts'
-import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, readAsked, typedOf } from '../services/logs/chat.ts'
-import type { Pane } from '../services/logs/context.ts'
+import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, CommentState, chatService, readAsked, typedOf } from '../services/logs/chat.ts'
+import { type Pane, TimeMode } from '../services/logs/context.ts'
 import { type LogHub, logHub } from '../services/logs/hub.ts'
 import { type ReportBook, reportBook } from '../services/logs/reports.ts'
 import { centerDir } from '../services/logs/store.ts'
@@ -26,6 +26,9 @@ import { type ActionResult, type Context, actionBody } from './context.ts'
 import { type Request, type Route, Problem, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { aroundAsk, envOf, levelsOf, limitOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
 import { transcriptPage } from './transcript.ts'
+import { SourceId } from '../services/logs/place.ts'
+import { RouteScope } from './auth.ts'
+import { LogsRole } from '../agents/shared-settings.ts'
 
 const STEP_MS = 2000
 const TURNS_READ = 200
@@ -60,7 +63,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
     agents: listed,
     start: async (env, again) => {
       const v = settings()
-      return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
+      return started(await svc.start({ kind: 'logs', role: LogsRole.Chat, cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
     },
     restart: async a => ({ ...actionBody(await svc.restart(a)), jobId: a.jobId ?? '' }),
     turnsOf: a => [...transcriptPage(a, null, TURNS_READ).turns].reverse(),
@@ -85,7 +88,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const nameOf = (x: { name: string }): string => `watch ${x.name}`.slice(0, 60)
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
+    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
   }
   const watchers = watcherService({
     hub,
@@ -169,7 +172,7 @@ const chatIdOf = (text: string): string => {
   return envOf(p)
 }
 
-const commentView = (c: Comment) => ({ ...c, refs: c.lines.map(x => x.ref), typed: c.state === 'waiting' ? typedOf(c) : null })
+const commentView = (c: Comment) => ({ ...c, refs: c.lines.map(x => x.ref), typed: c.state === CommentState.Waiting ? typedOf(c) : null })
 
 function panesOf(v: unknown): Pane[] {
   if (!Array.isArray(v) || v.length > 2) throw invalid('panes', 'panes lists what is on screen, two at most')
@@ -182,8 +185,8 @@ function panesOf(v: unknown): Pane[] {
     queryOf(query, `${at}.query`)
     const levels = raw.levels === null || raw.levels === undefined ? null : levelsOf(new URLSearchParams({ levels: (strings(raw, 'levels') ?? []).join(',') }))
     const time = isObj(raw.time) ? raw.time : { mode: 'live' }
-    const mode = oneOf(time, 'mode', ['live', 'range', 'previous'] as const, true)
-    if (mode !== 'range') return { place, query, levels, time: { mode: mode ?? 'live' } }
+    const mode = oneOf(time, 'mode', [TimeMode.Live, TimeMode.Range, TimeMode.Previous] as const, true)
+    if (mode !== TimeMode.Range) return { place, query, levels, time: { mode: mode ?? TimeMode.Live } }
     if (typeof time.from !== 'number') throw invalid(`${at}.time.from`, 'A range needs from')
     return { place, query, levels, time: { mode, from: time.from, to: typeof time.to === 'number' ? time.to : null } }
   })
@@ -206,12 +209,12 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
     return c
   }
   return [
-    route('GET', '/v1/logs/places', 'read', async req => {
+    route('GET', '/v1/logs/places', RouteScope.Read, async req => {
       const at = req.query.get('path')
       return ok(await hub.choices(at ? placeOf(at, 'path') : null))
     }),
 
-    route('GET', '/v1/logs/stream', 'read', async req => {
+    route('GET', '/v1/logs/stream', RouteScope.Read, async req => {
       const place = placeOf(req.query.get('place') ?? '')
       const early: { event: string; data: unknown }[] = []
       let send = (event: string, data: unknown): void => void early.push({ event, data })
@@ -240,7 +243,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       }
     }),
 
-    route('GET', '/v1/logs/search', 'read', async req => {
+    route('GET', '/v1/logs/search', RouteScope.Read, async req => {
       const q = req.query
       const query = queryOf(q.get('q') ?? '')
       const levels = levelsOf(q)
@@ -270,22 +273,22 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       return ok(await reading(() => searchAll(places, p => hub.search(p, ask), limit)))
     }),
 
-    route('GET', '/v1/logs/status', 'read', async req => {
+    route('GET', '/v1/logs/status', RouteScope.Read, async req => {
       const asked = req.query.get('place')
       const own = req.caller ? agentPlaces(l, req.caller) : []
       const o = { pods: req.query.get('pods') === 'true', events: req.query.get('events') === 'true', find: (req.query.get('find') ?? '').slice(0, 200) }
       const text = asked ?? own[0]
       if (asked === '' || text === undefined) return ok({ inside: await hub.choices(null), details: null, reach: null })
       const place = placeOf(text)
-      const inside = place.path.length < (place.source === 'docker' ? 2 : 3)
+      const inside = place.path.length < (place.source === SourceId.Docker ? 2 : 3)
       if (inside) return ok({ inside: await hub.choices(place), details: null, reach: null })
       const details = await reading(() => hub.details(place, o))
       return ok({ inside: null, details, reach: req.query.get('reach') === 'true' ? await hub.reach(place) : null })
     }),
 
-    route('GET', '/v1/logs/chats', 'read', () => ok({ chats: chats.list() })),
+    route('GET', '/v1/logs/chats', RouteScope.Read, () => ok({ chats: chats.list() })),
 
-    route('POST', '/v1/logs/chats', 'spawn', async req => {
+    route('POST', '/v1/logs/chats', RouteScope.Spawn, async req => {
       const id = chatIdOf(str(objectBody(await req.body()), 'chatId', { required: true }) ?? '')
       return ctx.act(req, 'open logs chat', { id }, async () => {
         const r = await chats.open(id)
@@ -293,19 +296,19 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       })
     }),
 
-    route('PUT', '/v1/logs/chats/{chatId}/view', 'act', async req => {
+    route('PUT', '/v1/logs/chats/{chatId}/view', RouteScope.Act, async req => {
       chats.setView(chatIdOf(req.params.chatId), panesOf(objectBody(await req.body()).panes))
       return none()
     }),
 
-    route('POST', '/v1/logs/selections', 'act', async req => {
+    route('POST', '/v1/logs/selections', RouteScope.Act, async req => {
       const refs = [...new Set(strings(objectBody(await req.body()), 'refs') ?? [])]
       if (!refs.length || refs.length > MOST_PICKED) throw invalid('refs', `Pick 1 to ${MOST_PICKED} lines`)
       const { selection, label } = chatting(() => chats.select(refs))
       return ok({ id: selection.id, label, refs: selection.lines.map(x => x.ref) }, 201)
     }),
 
-    route('GET', '/v1/logs/context', 'read', async req => {
+    route('GET', '/v1/logs/context', RouteScope.Read, async req => {
       const id = req.caller ? chats.chatOfAgent(req.caller) : chatIdOf(req.query.get('chatId') ?? '')
       if (!id) throw notYours()
       const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r))
@@ -313,12 +316,12 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       return ok({ block: await chats.context(id, refs, req.query.get('whole') === 'true', since > 0 && since <= Date.now() ? since : undefined) })
     }),
 
-    route('GET', '/v1/logs/comments', 'read', req => {
+    route('GET', '/v1/logs/comments', RouteScope.Read, req => {
       const id = req.query.get('chatId')
       return ok({ comments: chats.commentsIn(id ? chatIdOf(id) : null).map(commentView) })
     }),
 
-    route('POST', '/v1/logs/comments', 'act', async req => {
+    route('POST', '/v1/logs/comments', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const text = (str(o, 'text', { required: true }) ?? '').trim()
       if (text.length > COMMENT_MOST) throw invalid('text', `A comment is at most ${COMMENT_MOST} characters`)
@@ -327,7 +330,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       return ok({ comment: commentView(r.comment), typed: r.typed }, 201)
     }),
 
-    route('PATCH', '/v1/logs/comments/{commentId}', 'act', async req => {
+    route('PATCH', '/v1/logs/comments/{commentId}', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const c = needComment(req.params.commentId)
       if (req.caller) {

@@ -7,7 +7,8 @@ export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env
 
 export type Image = { width: number; height: number }
 export type Diagram = Image & { title: string; file: string }
-export type DiagramKind = 'mermaid' | 'svg'
+export const DiagramKind = { Mermaid: 'mermaid', Svg: 'svg' } as const
+export type DiagramKind = (typeof DiagramKind)[keyof typeof DiagramKind]
 export type DiagramSource = { kind: DiagramKind; source: string }
 export type PaneState = { diagrams: Diagram[]; current?: number; [more: string]: unknown }
 

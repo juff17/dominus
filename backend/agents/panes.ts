@@ -1,6 +1,6 @@
 import { logger, warnOnce } from '../core/log.ts'
 import { STATE, WATCHING } from '../core/palette.ts'
-import type { AgentState } from './classify.ts'
+import { AgentState } from './classify.ts'
 import { parentPid, readStat } from '../core/procfs.ts'
 import type { Session } from './sessions.ts'
 
@@ -57,7 +57,7 @@ export function tabMarkArgs(agents: readonly MarkedAgent[], marked: Map<string, 
   const want = new Map<string, { rank: number; value: string }>()
   for (const a of agents) {
     if (!a.pane) continue
-    const look = a.monitor && a.state !== 'needs' ? WATCHING : STATE[a.state]
+    const look = a.monitor && a.state !== AgentState.Needs ? WATCHING : STATE[a.state]
     const prev = want.get(a.pane.window)
     if (!prev || RANK[a.state] < prev.rank) want.set(a.pane.window, { rank: RANK[a.state], value: `${look.glyph} ${look.color}` })
   }

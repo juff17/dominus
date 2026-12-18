@@ -9,10 +9,10 @@ import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { startInBackground } from '../launch.ts'
-import { type Result, bad, ok, warn } from '../result.ts'
-import { type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec } from './store.ts'
-import { sandboxed } from '../../agents/sandbox-policy.ts'
+import { BgWhatKind, startInBackground } from '../launch.ts'
+import { type Result, Tone, bad, ok, warn } from '../result.ts'
+import { FilingState, HandoffWhere, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec } from './store.ts'
+import { Starter, sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('todo')
 const bounded: Runner = (args, opts) => runProc(args, { timeout: 30_000, ...opts })
@@ -76,7 +76,7 @@ export function todoServices(w: TodoWorld): TodoServices {
   }
 
   function retry(item: Item, later?: (r: Result) => void): Result {
-    if (!item.filing || filingState(item, Date.now(), filingTimeoutMs(w.settings())) !== 'failed') return { isOk: false, tone: 'info', message: '' }
+    if (!item.filing || filingState(item, Date.now(), filingTimeoutMs(w.settings())) !== FilingState.Failed) return { isOk: false, tone: Tone.Info, message: '' }
     const { id } = item
     const seen = item.filing.started
     if (retrying.get(id) === seen) return warn(t('todo.say.askedAgain'), true)
@@ -92,7 +92,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     const values = w.settings()
     const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
     if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
-    let spec = { ...asked, sandbox: sandboxed('todo', values) }
+    let spec = { ...asked, sandbox: sandboxed(Starter.Todo, values) }
     let plan = launch(spec)
     if (plan.refused && spec.worktree && isCheckout(spec.cwd)) {
       const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, spec.cwd, plan.name, dir => `worktree-${dir}`)
@@ -102,7 +102,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     }
     const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
       id: item.id,
-      kind: 'agent',
+      kind: BgWhatKind.Agent,
       title: item.title,
       again: async () => {
         const one = await handOffOne(item, at, how)
@@ -113,7 +113,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }
     try {
-      change(item.id, { handoff: { name: plan.name, where: 'bg', pane: '', at: Date.now(), ...(r.jobId ? { jobId: r.jobId } : {}) } })
+      change(item.id, { handoff: { name: plan.name, where: HandoffWhere.Bg, pane: '', at: Date.now(), ...(r.jobId ? { jobId: r.jobId } : {}) } })
       return { name: plan.name }
     } catch (storeError) {
       log.warn('store write failed', { err: errorMessage(storeError) })

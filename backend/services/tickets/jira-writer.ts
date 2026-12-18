@@ -6,7 +6,8 @@ import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall,
 import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
 import { readTeams } from './jira-teams.ts'
 import { fieldDefaults } from './options.ts'
-import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TeamChoice, TicketFields, TicketWriter } from './tracker.ts'
+import { type FieldSpec, type FiledTicket, type IssueType, type NewTicket, type Result, type SprintChoice, type TeamChoice, type TicketFields, type TicketWriter, Why } from './tracker.ts'
+import { FieldKind } from './field-kind.ts'
 
 export type JiraWriterOptions = {
   config: JiraConfig
@@ -31,7 +32,7 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
       const required = f.required === true && f.hasDefaultValue !== true
       const options = optionsOf(f.allowedValues)
       const kind = fieldKind(id, f.schema, options.length)
-      const isMain = required || OWN_INPUT.has(id) || kind === 'team'
+      const isMain = required || OWN_INPUT.has(id) || kind === FieldKind.Team
       if (!isMain && !kind) return []
       return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}), ...(isMain ? {} : { isExtra: true }) }]
     })
@@ -166,7 +167,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
         return { ...t, fields: fieldSpecs(all), ...(sprint ? { sprint } : {}) }
       }),
     )
-    const field = full.flatMap(t => t.fields).find(f => f.kind === 'team')?.id
+    const field = full.flatMap(t => t.fields).find(f => f.kind === FieldKind.Team)?.id
     return { project: key, types: full, sprints: sprintsOf(sprints), defaults: fieldDefaults(full, config.teamId, config.fieldDefaults), ...(field ? await teams(b, key, field) : { teams: [] }) }
   }
 
@@ -202,7 +203,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     try {
       pictures = t.images.map(p => [p, read(p)])
     } catch (e) {
-      return { ok: false, why: 'failed', err: errorMessage(e) }
+      return { ok: false, why: Why.Failed, err: errorMessage(e) }
     }
     let b: string
     let key: string
@@ -210,7 +211,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
       b = await o.base()
       const made = rec(await call(`${b}/rest/api/2/issue`, { method: 'POST', body: JSON.stringify(issueBody({ ...t, custom: { ...t.custom, ...(await peopleOf(b, t)) } }, attached)), headers: json }))
       key = str(made.key)
-      if (!key) return { ok: false, why: 'failed', err: 'Jira made no ticket key' }
+      if (!key) return { ok: false, why: Why.Failed, err: 'Jira made no ticket key' }
     } catch (e) {
       const f = fail(e)
       log.error('ticket not filed', { project: t.project, type: t.type, why: f.why, err: f.err, fields: f.fields ?? [], ms: now() - started })

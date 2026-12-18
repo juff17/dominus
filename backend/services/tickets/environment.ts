@@ -1,5 +1,5 @@
 import { Role } from '../../agents/launch.ts'
-import { sandboxMode } from '../../agents/sandbox-policy.ts'
+import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
 import { type TestRun, openTestRun } from '../../agents/test-env.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { bin, tilde } from '../../core/paths.ts'
@@ -16,7 +16,7 @@ type Picked = { line: string; open: () => Result | null; env: () => Record<strin
 
 export function pickEnvironment(key: string, role: Role, id: string, v: Settings, io: EnvironmentWorld): Picked | Result {
   if (role !== Role.Test) return bad(t('environments.testerOnly'), 'invalid')
-  if (sandboxMode(v) === 'all') return bad(t('environments.sandboxed', { key }), 'sandboxed')
+  if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxed', { key }), 'sandboxed')
   const e = (io.environment ?? fillEnvironment)(id)
   if ('gone' in e) return bad(t('environments.gone'), 'not-found')
   if ('missing' in e) {

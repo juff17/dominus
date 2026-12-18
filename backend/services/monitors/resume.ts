@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import type { Agent } from '../../agents/classify.ts'
+import { type Agent, MonitorState } from '../../agents/classify.ts'
 import type { TranscriptMonitor } from '../../agents/transcript.ts'
 import { rearm } from '../../core/prompts/monitor.ts'
 import { isRecord, rec, readTextFile, str, writeAtomic } from '../../core/json.ts'
@@ -109,14 +109,14 @@ export function monitorResumer(w: ResumeWorld): { step: () => Promise<void> } {
         resumedAt.delete(id)
         w.log.info('monitor resumed', { id, job: a.jobId, ms: now - since })
       }
-      const monitors = a.monitors.filter(m => m.state !== 'ended').map(m => m.description)
+      const monitors = a.monitors.filter(m => m.state !== MonitorState.Ended).map(m => m.description)
       if (!monitors.length) continue
       goneSince.delete(id)
       sessions.set(id, { jobId: a.jobId as string, cwd: a.cwd, title: a.title, monitors })
     }
     for (const [id, s] of sessions) {
       const a = live.get(id)
-      if (a?.monitors.some(m => m.state !== 'ended')) continue
+      if (a?.monitors.some(m => m.state !== MonitorState.Ended)) continue
       if (s.isWaiting && !a) continue
       const since = goneSince.get(id) ?? now
       goneSince.set(id, since)

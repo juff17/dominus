@@ -2,8 +2,9 @@ import { rec, str } from '../../core/json.ts'
 import { targetOf } from './forge.ts'
 import { type Kind, ProposeError } from './types.ts'
 
-export const NOTICE_CATEGORIES = ['released', 'setting'] as const
-export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number]
+const NoticeCategory = { Released: 'released', Setting: 'setting' } as const
+type NoticeCategory = (typeof NoticeCategory)[keyof typeof NoticeCategory]
+export const NOTICE_CATEGORIES: readonly NoticeCategory[] = Object.values(NoticeCategory)
 
 const MOST = 2000
 

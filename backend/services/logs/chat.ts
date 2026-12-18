@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import type { Agent } from '../../agents/classify.ts'
+import { type Agent, AgentState } from '../../agents/classify.ts'
 import { num, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import type { LogLine } from '../../core/logline.ts'
@@ -26,11 +26,20 @@ const MOST_REFS = 5
 
 type SavedChat = { id: string; jobId: string; session: string; startedAt: number; restartedAt: number }
 export type Selection = { id: string; at: number; lines: LogLine[] }
-type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
-type CommentState = 'waiting' | 'answered' | 'resolved'
+const SaidVia = { Tool: 'tool', Chat: 'chat' } as const
+type SaidVia = (typeof SaidVia)[keyof typeof SaidVia]
+const SaidBy = { User: 'user', Agent: 'agent' } as const
+type SaidBy = (typeof SaidBy)[keyof typeof SaidBy]
+type Said = { by: SaidBy; text: string; at: number; via: SaidVia | null }
+export const CommentState = { Waiting: 'waiting', Answered: 'answered', Resolved: 'resolved' } as const
+export type CommentState = (typeof CommentState)[keyof typeof CommentState]
 export type Comment = { id: string; chatId: string; selection: string; lines: LogLine[]; thread: Said[]; state: CommentState; at: number }
-export type Chat = { id: string; agentId: string | null; jobId: string; state: 'none' | 'running' | 'stopped' }
-export type Turn = { role: 'user' | 'assistant' | 'tool'; text: string; at: number }
+const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
+type ChatState = (typeof ChatState)[keyof typeof ChatState]
+export type Chat = { id: string; agentId: string | null; jobId: string; state: ChatState }
+const TurnRole = { User: 'user', Assistant: 'assistant', Tool: 'tool' } as const
+type TurnRole = (typeof TurnRole)[keyof typeof TurnRole]
+export type Turn = { role: TurnRole; text: string; at: number }
 
 type Started = { isOk: boolean; message: string; jobId?: string }
 export type ChatWorld = {
@@ -48,14 +57,14 @@ export class ChatError extends Error {}
 
 const chatOf = (v: Record<string, unknown>): SavedChat | null => (str(v.id) ? { id: str(v.id), jobId: str(v.jobId), session: str(v.session), startedAt: num(v.startedAt), restartedAt: num(v.restartedAt) } : null)
 const selectionOf = (v: Record<string, unknown>): Selection | null => (/^k\d+$/.test(str(v.id)) ? { id: str(v.id), at: num(v.at), lines: linesOf(v.lines) } : null)
-const saidOf = (v: Record<string, unknown>): Said => ({ by: v.by === 'agent' ? 'agent' : 'user', text: str(v.text), at: num(v.at), via: v.via === 'tool' || v.via === 'chat' ? v.via : null })
-const STATES: readonly CommentState[] = ['waiting', 'answered', 'resolved']
+const saidOf = (v: Record<string, unknown>): Said => ({ by: v.by === 'agent' ? SaidBy.Agent : SaidBy.User, text: str(v.text), at: num(v.at), via: v.via === 'tool' || v.via === 'chat' ? v.via : null })
+const STATES: readonly CommentState[] = [CommentState.Waiting, CommentState.Answered, CommentState.Resolved]
 const commentOf = (v: Record<string, unknown>): Comment | null =>
-  /^c\d+$/.test(str(v.id)) ? { id: str(v.id), chatId: str(v.chatId), selection: str(v.selection), lines: linesOf(v.lines), thread: records(v.thread).map(saidOf), state: STATES.find(s => s === v.state) ?? 'waiting', at: num(v.at) } : null
+  /^c\d+$/.test(str(v.id)) ? { id: str(v.id), chatId: str(v.chatId), selection: str(v.selection), lines: linesOf(v.lines), thread: records(v.thread).map(saidOf), state: STATES.find(s => s === v.state) ?? CommentState.Waiting, at: num(v.at) } : null
 
-const roundOf = (c: Pick<Comment, 'thread'>): number => c.thread.filter(s => s.by === 'user').length
+const roundOf = (c: Pick<Comment, 'thread'>): number => c.thread.filter(s => s.by === SaidBy.User).length
 const askedAs = (c: Pick<Comment, 'id' | 'thread'>): string => (roundOf(c) > 1 ? `${c.id}.${roundOf(c)}` : c.id)
-export const typedOf = (c: Comment): string => `[comment ${askedAs(c)} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === 'user')?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
+export const typedOf = (c: Comment): string => `[comment ${askedAs(c)} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === SaidBy.User)?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
 export function readAsked(text: string): { id: string; round: number | null } {
   const m = /^(c\d+)(?:\.(\d+))?$/.exec(text)
   return m ? { id: m[1] ?? '', round: m[2] ? Number(m[2]) : text.includes('.') ? null : 1 } : { id: text, round: null }
@@ -81,7 +90,7 @@ export function chatService(w: ChatWorld) {
     const a = agentOf(saved)
     const isNew = !a && saved && (w.now() - saved.startedAt < 60_000 || isFinding())
     const isRestarting = a?.stopped === true && w.now() - (saved?.restartedAt ?? 0) < RESTARTED_MS
-    return { id, agentId: a?.id ?? null, jobId: saved?.jobId ?? '', state: a ? (a.stopped && !isRestarting ? 'stopped' : 'running') : isNew ? 'running' : 'none' }
+    return { id, agentId: a?.id ?? null, jobId: saved?.jobId ?? '', state: a ? (a.stopped && !isRestarting ? ChatState.Stopped : ChatState.Running) : isNew ? ChatState.Running : ChatState.None }
   }
 
   const list = (): Chat[] => chats.all().map(c => view(c.id))
@@ -100,7 +109,7 @@ export function chatService(w: ChatWorld) {
       const isOlder = saved !== undefined && saved.startedAt < openedAt
       while (isOlder && isFinding()) await new Promise(r => setTimeout(r, LOOK_MS))
       const now = view(id)
-      if (now.state === 'running') return { isOk: true, message: '', jobId: now.jobId }
+      if (now.state === ChatState.Running) return { isOk: true, message: '', jobId: now.jobId }
       const a = agentOf(chats.get(id))
       if (a?.stopped) {
         const r = await w.restart(a)
@@ -167,7 +176,7 @@ export function chatService(w: ChatWorld) {
     const s = selections.get(selectionId)
     if (!s) throw new ChatError('Those lines are no longer saved: pick them again')
     const now = w.now()
-    const c = comments.put({ id: `c${comments.next()}`, chatId, selection: s.id, lines: s.lines, thread: [{ by: 'user', text, at: now, via: null }], state: 'waiting', at: now })
+    const c = comments.put({ id: `c${comments.next()}`, chatId, selection: s.id, lines: s.lines, thread: [{ by: SaidBy.User, text, at: now, via: null }], state: CommentState.Waiting, at: now })
     const first = comments.all().at(-MOST_COMMENTS)?.at ?? 0
     comments.keep(x => x.at >= first && now - (x.thread.at(-1)?.at ?? x.at) < KEPT_MS)
     return { comment: c, typed: typedOf(c) }
@@ -181,37 +190,37 @@ export function chatService(w: ChatWorld) {
 
   function reply(id: string, text: string): { comment: Comment; typed: string } {
     const was = need(id)
-    const c = comments.put({ ...was, state: 'waiting', thread: [...was.thread, { by: 'user', text, at: w.now(), via: null }] })
+    const c = comments.put({ ...was, state: CommentState.Waiting, thread: [...was.thread, { by: SaidBy.User, text, at: w.now(), via: null }] })
     return { comment: c, typed: typedOf(c) }
   }
 
-  const resolve = (id: string): Comment => comments.put({ ...need(id), state: 'resolved' })
+  const resolve = (id: string): Comment => comments.put({ ...need(id), state: CommentState.Resolved })
 
-  function answer(asked: string, text: string, via: 'tool' | 'chat' = 'tool'): Comment {
+  function answer(asked: string, text: string, via: 'tool' | 'chat' = SaidVia.Tool): Comment {
     const { id, round } = readAsked(asked)
     const was = need(id)
     const isLatest = round === null || round >= roundOf(was)
-    const state = was.state === 'resolved' ? 'resolved' : isLatest ? 'answered' : was.state
-    return comments.put({ ...was, state, thread: [...was.thread, { by: 'agent', text, at: w.now(), via }] })
+    const state = was.state === CommentState.Resolved ? 'resolved' : isLatest ? 'answered' : was.state
+    return comments.put({ ...was, state, thread: [...was.thread, { by: SaidBy.Agent, text, at: w.now(), via }] })
   }
 
   function lastWords(c: Comment, turns: readonly Turn[]): string | null {
     const prefix = `[comment ${askedAs(c)} `
-    const asked = turns.findLastIndex(t => t.role === 'user' && t.text.split('\n').some(l => l.trimStart().startsWith(prefix)))
+    const asked = turns.findLastIndex(t => t.role === TurnRole.User && t.text.split('\n').some(l => l.trimStart().startsWith(prefix)))
     if (asked < 0) return null
-    const next = turns.findIndex((t, i) => i > asked && t.role === 'user')
-    return turns.slice(asked + 1, next < 0 ? undefined : next).findLast(t => t.role === 'assistant')?.text ?? null
+    const next = turns.findIndex((t, i) => i > asked && t.role === TurnRole.User)
+    return turns.slice(asked + 1, next < 0 ? undefined : next).findLast(t => t.role === TurnRole.Assistant)?.text ?? null
   }
 
   function settle(): void {
-    for (const c of comments.all().filter(x => x.state === 'waiting')) {
+    for (const c of comments.all().filter(x => x.state === CommentState.Waiting)) {
       const a = agentOf(chats.get(c.chatId))
-      if (!a || a.stopped || a.state === 'working' || a.state === 'needs') continue
+      if (!a || a.stopped || a.state === AgentState.Working || a.state === AgentState.Needs) continue
       const asked = c.thread.at(-1)?.at ?? c.at
       const said = lastWords(c, w.turnsOf(a).filter(t => t.at >= asked - 2000))
-      if (!said || comments.get(c.id)?.state !== 'waiting') continue
+      if (!said || comments.get(c.id)?.state !== CommentState.Waiting) continue
       w.log.info('comment answered from the chat', { id: c.id })
-      answer(askedAs(c), cut(said, FALLBACK_MOST), 'chat')
+      answer(askedAs(c), cut(said, FALLBACK_MOST), SaidVia.Chat)
     }
   }
 

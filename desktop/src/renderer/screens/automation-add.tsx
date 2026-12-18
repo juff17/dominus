@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
 import { ICON, Icon, autoFocus } from '../ui.tsx'
-import { type ForgeApp, type Row, type Topic, type View, isListed, matches } from './automation-model.ts'
+import { type ForgeApp, Picks, type Row, type Topic, type View, isListed, matches } from './automation-model.ts'
 
-type Reply = { status: 'found' | 'missing' | 'unchecked' | 'off' | 'invalid'; name?: string; bot?: string; message: string }
+const ReplyStatus = { Found: 'found', Missing: 'missing', Unchecked: 'unchecked', Off: 'off', Invalid: 'invalid' } as const
+type ReplyStatus = (typeof ReplyStatus)[keyof typeof ReplyStatus]
+type Reply = { status: ReplyStatus; name?: string; bot?: string; message: string }
 type Props = { v: View; app: ForgeApp; o: Topic; rows: readonly Row[]; busy: boolean; add: (which: string) => void }
 
 export function AddRow(p: Props) {
@@ -31,7 +33,7 @@ export function AddRow(p: Props) {
     <span ref={box} class="auto-add">
       <button ref={toggle} type="button" class="b b-line" aria-haspopup="dialog" aria-expanded={isOpen} disabled={p.busy} onClick={() => setOpen(x => !x)}>
         <Icon d={ICON.plus} size={11} width={2.4} />
-        {p.o.pick === 'people' ? 'Add a person' : 'Add a repo'}
+        {p.o.pick === Picks.People ? 'Add a person' : 'Add a repo'}
       </button>
       {isOpen && (
         <AddMenu
@@ -57,7 +59,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     },
     [],
   )
-  const isPeople = o.pick === 'people'
+  const isPeople = o.pick === Picks.People
   const found = matches(v, app, o, rows, typed)
   const take = (which: string) => {
     if (isListed(rows, which)) setSaid({ message: `${which.replace(/^@/, '')} is already in the list.` })
@@ -74,7 +76,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     if (!alive.current) return
     setAsking(false)
     if (reply.status !== 200) setSaid({ message: messageOf(reply).message })
-    else if (reply.body.status === 'found' && reply.body.name) take(`@${reply.body.name}`)
+    else if (reply.body.status === ReplyStatus.Found && reply.body.name) take(`@${reply.body.name}`)
     else setSaid(reply.body)
   }
   return (

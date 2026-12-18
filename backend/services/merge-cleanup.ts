@@ -9,20 +9,23 @@ import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
 import { type Rule, appOf, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
-import type { Closable } from './agents.ts'
+import { Closable } from './agents.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
-import type { GonePr, MergedPr } from './monitors/merges.ts'
+import { type GonePr, type MergedPr, PrState } from './monitors/merges.ts'
 import { sameUrl } from './monitors/rows.ts'
 import type { Result } from './result.ts'
 import { loadNotes, prBase, setNotes } from './watchers/babysit.ts'
+import { ForgeId } from '../core/forge.ts'
 
 export type { MergedPr }
 
 type Log = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
 export type Git = (args: string[]) => RunResult
 
+const WorktreeOutcomeKind = { Off: 'off', None: 'none' } as const
+type WorktreeOutcomeKind = (typeof WorktreeOutcomeKind)[keyof typeof WorktreeOutcomeKind]
 export type WorktreeOutcome =
-  | { kind: 'off' | 'none' }
+  | { kind: WorktreeOutcomeKind }
   | { kind: 'removed'; worktree: string; branch: string }
   | { kind: 'kept'; worktree: string; lost: string[] }
   | { kind: 'failed'; worktree: string; err: string }
@@ -90,20 +93,20 @@ const cleansMonitor = (rules: readonly Rule[], pr: Pick<MergedPr, 'forge'>): boo
 const closesOn = (rules: readonly Rule[], forge: MergedPr['forge'], state: GonePr['state']): boolean => find(rules, appOf(forge), state, 'session') !== undefined
 
 const FORGES = ['gh', 'gl'] as const
-const closesAny = (rules: readonly Rule[]): boolean => FORGES.some(f => closesOn(rules, f, 'merged') || closesOn(rules, f, 'closed'))
+const closesAny = (rules: readonly Rule[]): boolean => FORGES.some(f => closesOn(rules, f, PrState.Merged) || closesOn(rules, f, PrState.Closed))
 export const wantsMerges = (rules: readonly Rule[]): boolean => closesAny(rules) || FORGES.some(forge => cleansMonitor(rules, { forge }))
 
 export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
-  if (!cleansMonitor(w.settings().automations, pr)) return { kind: 'off' }
+  if (!cleansMonitor(w.settings().automations, pr)) return { kind: WorktreeOutcomeKind.Off }
   return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
 }
 
 const babysitBranch = (pr: Pick<MergedPr, 'number'>): string => `babysit-PR${pr.number}`
-const isBabysitBranch = (branch: string, pr: Pick<MergedPr, 'forge' | 'number'>): boolean => branch === babysitBranch(pr) || (pr.forge === 'gl' && branch === `babysit-MR${pr.number}`)
+const isBabysitBranch = (branch: string, pr: Pick<MergedPr, 'forge' | 'number'>): boolean => branch === babysitBranch(pr) || (pr.forge === ForgeId.Gl && branch === `babysit-MR${pr.number}`)
 
 function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
   const notes = loadNotes(path)
-  if (!notes.worktree || !notes.clone) return { kind: 'none' }
+  if (!notes.worktree || !notes.clone) return { kind: WorktreeOutcomeKind.None }
   const clone = real(notes.clone)
   const worktree = real(notes.worktree)
   if (notes.cleanup === 'removed') return { kind: 'removed', worktree, branch: babysitBranch(pr) }
@@ -111,7 +114,7 @@ function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutc
   const branch = ours && isDir(worktree) ? listedBranch(w.git, clone, worktree) : null
   if (!branch || !isBabysitBranch(branch, pr)) {
     w.log.info('babysit worktree skipped', { id: pr.url, path: worktree, why: ours ? 'not a babysit worktree now' : 'not made by babysit' })
-    return { kind: 'none' }
+    return { kind: WorktreeOutcomeKind.None }
   }
   const lost = whatWouldBeLost(w.git, worktree, notes.lease_sha)
   if (lost === null) {
@@ -235,11 +238,11 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const urls = matched.get(a.id)
       if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
       const can = w.closable(a)
-      if (can === 'busy') continue
+      if (can === Closable.Busy) continue
       matched.delete(a.id)
       done.add(a.id)
       const prs = [...urls].sort()
-      if (can === 'never') {
+      if (can === Closable.Never) {
         w.log.info('merged session not closed', { id: a.id, prs, why: 'nothing to close' })
         continue
       }
@@ -278,7 +281,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
         save()
         await tick()
       }
-      if (state !== 'merged') return
+      if (state !== PrState.Merged) return
       for (const path of babysitNotes(pr)) {
         if (w.babysitLive(pr, notesSession(path, pr))) continue
         try {

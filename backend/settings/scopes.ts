@@ -1,6 +1,6 @@
-import { CLI_DEFAULT_HOST, type Cli, loginCommand } from '../core/cli.ts'
+import { CLI_DEFAULT_HOST, Cli, loginCommand } from '../core/cli.ts'
 
-export { CLI_DEFAULT_HOST, type Cli, loginCommand }
+export { CLI_DEFAULT_HOST, Cli, loginCommand }
 
 export type Scope = { scope: string; why?: string }
 
@@ -54,7 +54,7 @@ export const TOKEN_VARS: Record<Cli, readonly string[]> = { gh: ['GH_TOKEN', 'GI
 export const loginArgv = (cli: Cli, host: string): string[] => [...loginCommand(cli, '').split(' '), '--hostname', host]
 
 export function scopeLines(cli: Cli): string[] {
-  if (cli === 'gh')
+  if (cli === Cli.Gh)
     return [
       'GitHub fine-grained token:',
       ...GITHUB_GRANTS.map(g => `  ${g.fineGrained}  (${g.feature})`),

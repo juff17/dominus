@@ -1,6 +1,7 @@
 import { JIRA_CLASSIC, JIRA_TOKEN_PAGE, jiraScopeLines } from '../../backend/settings/scopes.ts'
 import type { JiraLogin, LoginCheck } from '../../backend/services/tickets/jira.ts'
 import { siteUrl } from '../../backend/services/tickets/jira.ts'
+import { TokenKind } from '../../backend/settings/env.ts'
 
 export type JiraNow = {
   site: string
@@ -56,8 +57,8 @@ export async function askJira(ask: JiraAsk, screen: JiraScreen, now: JiraNow, ch
       message: 'Token kind',
       default: kind,
       choices: [
-        { value: 'scoped' as const, name: 'scoped', description: 'a token with the scopes above' },
-        { value: 'classic' as const, name: 'classic', description: 'a token made without scopes' },
+        { value: TokenKind.Scoped, name: 'scoped', description: 'a token with the scopes above' },
+        { value: TokenKind.Classic, name: 'classic', description: 'a token made without scopes' },
       ],
     })
     const token = (await ask.password({ message: 'API token', validate: needed('The token') })).trim()

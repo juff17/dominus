@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
 import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
-import { sandboxed } from '../agents/sandbox-policy.ts'
+import { Starter, sandboxed } from '../agents/sandbox-policy.ts'
 import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { WORKTREE_PATH, reopenWorktree } from '../agents/worktree.ts'
@@ -11,11 +11,12 @@ import { brief, clean } from '../core/plain.ts'
 import type { Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import { startInBackground } from './launch.ts'
+import { BgWhatKind, startInBackground } from './launch.ts'
 import { type Result, bad, info, ok } from './result.ts'
 
-export type Where = 'same' | 'new'
-export const WHERE: readonly Where[] = ['same', 'new']
+export const Where = { Same: 'same', New: 'new' } as const
+export type Where = (typeof Where)[keyof typeof Where]
+export const WHERE: readonly Where[] = [Where.Same, Where.New]
 
 export type ReopenWorld = {
   run: Runner
@@ -30,13 +31,15 @@ export type ReopenWorld = {
   values?: () => Readonly<Record<string, unknown>>
 }
 
-export type ReopenRefusal = { code: 'folder-gone' | 'no-worktree' | 'repo-gone'; message: string }
+const ReopenRefusalCode = { FolderGone: 'folder-gone', NoWorktree: 'no-worktree', RepoGone: 'repo-gone' } as const
+type ReopenRefusalCode = (typeof ReopenRefusalCode)[keyof typeof ReopenRefusalCode]
+export type ReopenRefusal = { code: ReopenRefusalCode; message: string }
 
 export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, where: Where): ReopenRefusal | null {
-  if (where === 'same') return p.hasFolder ? null : { code: 'folder-gone', message: t('desktop.history.folderGone', { path: p.cwd }) }
+  if (where === Where.Same) return p.hasFolder ? null : { code: ReopenRefusalCode.FolderGone, message: t('desktop.history.folderGone', { path: p.cwd }) }
   const repo = p.cwd.match(WORKTREE_PATH)?.[1]
-  if (!repo) return { code: 'no-worktree', message: t('desktop.history.noWorktree', { title: p.title }) }
-  if (!existsSync(repo)) return { code: 'repo-gone', message: t('desktop.history.repoGone', { path: repo }) }
+  if (!repo) return { code: ReopenRefusalCode.NoWorktree, message: t('desktop.history.noWorktree', { title: p.title }) }
+  if (!existsSync(repo)) return { code: ReopenRefusalCode.RepoGone, message: t('desktop.history.repoGone', { path: repo }) }
   return null
 }
 
@@ -49,7 +52,7 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role'>, cwd: string, 
     model: String(v['newAgent.task.model'] ?? ''),
     mode: String(v['newAgent.task.mode'] ?? ''),
     effort: String(v['newAgent.task.effort'] ?? ''),
-    sandbox: sandboxed('task', v),
+    sandbox: sandboxed(Starter.Task, v),
     ...ticket,
     label: p.role,
   }
@@ -80,7 +83,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     return { ...info(refused.message, refused.code), data: { jobId: '' } }
   }
   let cwd = p.cwd
-  if (where === 'new') {
+  if (where === Where.New) {
     const made = await reopenWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, p.cwd, p.branch)
     if ('err' in made) return { ...bad(t('desktop.history.worktreeFailed', { err: brief(made.err) })), data: { jobId: '' } }
     if (made.isMoved) {
@@ -94,9 +97,9 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
 }
 
 async function startReopened(w: ReopenWorld, p: Past, where: Where, plan: LaunchPlan, cwd: string): Promise<Result<{ jobId: string }>> {
-  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
+  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
   const data = { jobId: r.jobId }
   if (r.refused) return { ...bad(r.refused), data }
   if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }
-  return { ...ok(t(where === 'new' ? 'desktop.history.reopenedNew' : 'desktop.history.reopened', { title: p.title, path: cwd })), data }
+  return { ...ok(t(where === Where.New ? 'desktop.history.reopenedNew' : 'desktop.history.reopened', { title: p.title, path: cwd })), data }
 }

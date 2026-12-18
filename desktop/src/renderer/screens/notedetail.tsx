@@ -1,6 +1,6 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { type Note, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
+import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
 import { ICON, Icon, NOTE } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
@@ -26,9 +26,9 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
     setBusy(true)
     try {
       if (!(await drop()).isOk) return
-      if (currentNav().route.screen !== 'approvals') return
+      if (currentNav().route.screen !== Screen.Approvals) return
       const after = notes[i + 1] ?? notes[i - 1]
-      void go({ screen: 'approvals', id: after && after.file !== note.file ? `${NOTE_ID}${after.file}` : undefined })
+      void go({ screen: Screen.Approvals, id: after && after.file !== note.file ? `${NOTE_ID}${after.file}` : undefined })
     } finally {
       setBusy(false)
     }
@@ -39,7 +39,7 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
       if (isOpen) void drop()
     })
   }
-  const step = (to: Note | undefined) => go({ screen: 'approvals', id: to ? `${NOTE_ID}${to.file}` : undefined })
+  const step = (to: Note | undefined) => go({ screen: Screen.Approvals, id: to ? `${NOTE_ID}${to.file}` : undefined })
   const link = note.url ? (
     <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
       {note.url}

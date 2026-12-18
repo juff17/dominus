@@ -2,9 +2,11 @@ import type { Level, LogLine } from '../../core/logline.ts'
 import { tilde } from '../../core/paths.ts'
 import { splitKind } from './place.ts'
 import { cut, fenced, lineText, unfenced, when, zone } from './say.ts'
-import type { Status } from './types.ts'
+import { RolloutState, type Status } from './types.ts'
 
-type PaneTime = { mode: 'live' } | { mode: 'range'; from: number; to: number | null } | { mode: 'previous' }
+export const TimeMode = { Live: 'live', Range: 'range', Previous: 'previous' } as const
+export type TimeMode = (typeof TimeMode)[keyof typeof TimeMode]
+type PaneTime = { mode: typeof TimeMode.Live } | { mode: typeof TimeMode.Range; from: number; to: number | null } | { mode: typeof TimeMode.Previous }
 export type Pane = { place: string; query: string; levels: readonly Level[] | null; time: PaneTime }
 export type View = { panes: Pane[]; at: number }
 export type PaneFacts = { pane: Pane; status: Status | null; reach: number | null; code: string | null; problem: string | null }
@@ -19,7 +21,7 @@ const LINE_LEAST = 80
 const FENCES = 80
 
 const READS = (p: Pane, f: PaneFacts, now: number): string => {
-  const time = p.time.mode === 'live' ? 'live' : p.time.mode === 'previous' ? 'the run before the last restart' : `${when(p.time.from, now)} to ${p.time.to ? when(p.time.to, now) : 'now'}`
+  const time = p.time.mode === TimeMode.Live ? 'live' : p.time.mode === TimeMode.Previous ? 'the run before the last restart' : `${when(p.time.from, now)} to ${p.time.to ? when(p.time.to, now) : 'now'}`
   const filter = [p.query, p.levels ? `levels ${p.levels.join(', ') || 'none'}` : ''].filter(Boolean).join('; ') || 'none'
   const follow = f.status?.following ? `, following ${f.status.following.n} of ${f.status.following.of} containers` : ''
   return `${p.place.startsWith('local') ? 'docker' : 'kubernetes'}${follow}, ${time}, filter ${filter}`
@@ -35,7 +37,7 @@ function kindOf(f: PaneFacts): string {
 export function statusText(s: Status, now: number): string {
   const r = s.rollout
   if (!r) return `${s.say}${s.version ? `, version ${s.version}` : ''}`
-  const stuck = r.state === 'stalled' ? `, no progress for ${Math.round((now - r.progressAt) / 60_000)}m` : ''
+  const stuck = r.state === RolloutState.Stalled ? `, no progress for ${Math.round((now - r.progressAt) / 60_000)}m` : ''
   return `rolling out ${r.version || 'a new version'}, ${r.updated} of ${r.want} pods replaced, ${r.ready} ready${stuck}`
 }
 

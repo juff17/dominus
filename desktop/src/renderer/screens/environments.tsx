@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { ask, call, enc, go, guardLeaving, messageOf, say, useApi, useSetting } from '../api.ts'
+import { Screen, ask, call, enc, go, guardLeaving, messageOf, say, useApi, useSetting } from '../api.ts'
 import { Chevron, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Environment, type Environments, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, renamed, secretsOf } from './environment-model.ts'
 
@@ -199,7 +199,7 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
   )
 }
 
-const editEnvironments = () => void go({ screen: 'settings', id: 'environments' })
+const editEnvironments = () => void go({ screen: Screen.Settings, id: 'environments' })
 
 export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isAllowed: boolean; leavesSandbox: boolean } {
   const { data } = useApi<Environments>(PATH)

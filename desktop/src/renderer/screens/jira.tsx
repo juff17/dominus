@@ -3,19 +3,24 @@ import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/
 import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
 import { Pick } from '../ui.tsx'
 
-export type Field = 'site' | 'email' | 'kind' | 'token'
-export type JiraLogin = { file: string; site: string; email: string; kind: 'scoped' | 'classic'; isTokenSet: boolean; fromEnv: Field[]; store: 'keyring' | 'file' | 'env' | 'none'; hasKeyring: boolean; name?: string | null }
+export const Field = { Site: 'site', Email: 'email', Kind: 'kind', Token: 'token' } as const
+export type Field = (typeof Field)[keyof typeof Field]
+const EnvStore = { Keyring: 'keyring', File: 'file', Env: 'env', None: 'none' } as const
+type EnvStore = (typeof EnvStore)[keyof typeof EnvStore]
+export const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
+export type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
+export type JiraLogin = { file: string; site: string; email: string; kind: TokenKind; isTokenSet: boolean; fromEnv: Field[]; store: EnvStore; hasKeyring: boolean; name?: string | null }
 
 export function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
-  if (d.store === 'keyring') return { text: 'Kept in your system keyring.', isWarning: false }
-  if (d.store !== 'file') return null
+  if (d.store === EnvStore.Keyring) return { text: 'Kept in your system keyring.', isWarning: false }
+  if (d.store !== EnvStore.File) return null
   if (d.hasKeyring) return { text: `Kept as plain text in ${d.file}. Move it to your system keyring to keep it out of the file.`, isWarning: true }
   return { text: `Kept as plain text in ${d.file}: this system has no keyring Dominus can use. Run ./install.sh again to add one, then paste the token again.`, isWarning: true }
 }
 
 const ENV_NAME: Record<Field, string> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', kind: 'JIRA_TOKEN_KIND', token: 'JIRA_API_TOKEN' }
 
-export function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: 'scoped' | 'classic'; token: string }): Partial<Record<Field, string>> {
+export function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: TokenKind; token: string }): Partial<Record<Field, string>> {
   const out: Partial<Record<Field, string>> = {}
   if (draft.site.trim() !== now.site) out.site = draft.site.trim()
   if (draft.email.trim() !== now.email) out.email = draft.email.trim()
@@ -31,7 +36,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   const { data, reload } = useApi<JiraLogin>('/v1/jira')
   const [site, setSite] = useState('')
   const [email, setEmail] = useState('')
-  const [kind, setKind] = useState<'scoped' | 'classic'>('scoped')
+  const [kind, setKind] = useState<TokenKind>('scoped')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -75,14 +80,14 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     reload()
   }
   const clear = async (f: Field) => {
-    const what = f === 'token' ? 'the API token' : `the ${f}`
+    const what = f === Field.Token ? 'the API token' : `the ${f}`
     if (!(await ask(`Clear ${what}? Tickets stops reading the board until it's set again.`, 'Clear', true))) return
     await put({ [f]: null }, `Cleared ${what}.`)
   }
   const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <div style={{ display: 'flex', gap: 6 }}>
-        <input aria-label={f === 'site' ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} style={{ width: 320, outline: 'none', fontSize: 12 }} />
+        <input aria-label={f === Field.Site ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} style={{ width: 320, outline: 'none', fontSize: 12 }} />
         {!env(f) && data[f] && (
           <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(f)}>
             Clear
@@ -109,17 +114,17 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
       >
         <div style={row}>
           <span>Site</span>
-          {input('site', site, setSite, 'https://<site>.atlassian.net')}
+          {input(Field.Site, site, setSite, 'https://<site>.atlassian.net')}
         </div>
         <div style={row}>
           <span>Email</span>
-          {input('email', email, setEmail, 'you@company.com')}
+          {input(Field.Email, email, setEmail, 'you@company.com')}
         </div>
         <div style={row}>
           <span>Token kind</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {env('kind') ? <span class="mono">{data.kind}</span> : <Pick label="Token kind" value={kind} options={['scoped', 'classic'] as const} onChange={setKind} />}
-            {envNote('kind')}
+            {env(Field.Kind) ? <span class="mono">{data.kind}</span> : <Pick label="Token kind" value={kind} options={[TokenKind.Scoped, TokenKind.Classic] as const} onChange={setKind} />}
+            {envNote(Field.Kind)}
           </div>
         </div>
         <div style={row}>
@@ -131,14 +136,14 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
                 type="password"
                 autocomplete="off"
                 class="field mono"
-                disabled={env('token')}
+                disabled={env(Field.Token)}
                 placeholder={data.isTokenSet ? 'set: paste a new one to replace it' : 'not set: paste the token'}
                 value={token}
                 onInput={e => setToken((e.target as HTMLInputElement).value)}
                 style={{ width: 320, outline: 'none', fontSize: 12 }}
               />
-              {!env('token') && data.isTokenSet && (
-                <button type="button" class="b b-line" disabled={busy} onClick={() => void clear('token')}>
+              {!env(Field.Token) && data.isTokenSet && (
+                <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(Field.Token)}>
                   Clear
                 </button>
               )}
@@ -151,12 +156,12 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
                 {stored.text}
               </span>
             )}
-            {data.store === 'file' && data.hasKeyring && !env('token') && (
+            {data.store === EnvStore.File && data.hasKeyring && !env(Field.Token) && (
               <button type="button" class="b b-line" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void seal()}>
                 Move to keyring
               </button>
             )}
-            {envNote('token')}
+            {envNote(Field.Token)}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>

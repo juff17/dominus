@@ -3,14 +3,15 @@ import { logger } from './log.ts'
 
 const LOG = logger('ticket_guard')
 
-type Role = 'work' | 'review' | 'test' | 'ticket'
+const Role = { Work: 'work', Review: 'review', Test: 'test', Ticket: 'ticket' } as const
+type Role = (typeof Role)[keyof typeof Role]
 type Args = Record<string, unknown>
 
 const ROLES = new Set<string>(['work', 'review', 'test'])
 const MARKS = new Map<string, Role>([
-  ['/dominus:ticket-work', 'work'],
-  ['/dominus:review', 'review'],
-  ['/dominus:test', 'test'],
+  ['/dominus:ticket-work', Role.Work],
+  ['/dominus:review', Role.Review],
+  ['/dominus:test', Role.Test],
 ])
 const MOVE = 'transitionJiraIssue'
 const EDIT = 'editJiraIssue'
@@ -20,9 +21,9 @@ const FACT_TICKET = /^Ticket: \S+ \([a-z]+\)$/
 const HUB_LINE = /^From the hub:/
 const FACT_ROLE = /^Role: (worker|reviewer|tester)$/
 const FACT_ROLES = new Map<string, Role>([
-  ['worker', 'work'],
-  ['reviewer', 'review'],
-  ['tester', 'test'],
+  ['worker', Role.Work],
+  ['reviewer', Role.Review],
+  ['tester', Role.Test],
 ])
 const MODE_FLAG = /\s--(fix|feedback)\s*$/
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
@@ -114,7 +115,7 @@ function hubHandoff(lines: string[]): Role | null {
   const named = lines.map(l => FACT_ROLE.exec(l.trim())?.[1]).find(Boolean)
   if (named) return FACT_ROLES.get(named) ?? null
   if (!lines.some(l => HUB_LINE.test(l))) return null
-  return MODE_FLAG.test(lines[0] ?? '') ? 'ticket' : 'work'
+  return MODE_FLAG.test(lines[0] ?? '') ? Role.Ticket : Role.Work
 }
 
 function roleOf(text: unknown): Role | null {
@@ -186,7 +187,7 @@ function checkEdit(args: Args, role: Role, started: number): string | null {
   const issue = issueOf(args)
   const others = sorted([...setFields(args)].filter(k => k !== 'assignee'))
   const ms = msSince(started)
-  if (role !== 'work') {
+  if (role !== Role.Work) {
     LOG.info('edit denied', { id: issue, role, ms })
     return READ_ONLY_REASON
   }
@@ -216,7 +217,7 @@ function check(event: Record<string, unknown>, started: number, env: NodeJS.Proc
   }
   if (COMMENTS.has(name)) {
     LOG.info('comment denied', { id: issue, role })
-    return role === 'review' ? REVIEW_COMMENT_REASON : COMMENT_REASON
+    return role === Role.Review ? REVIEW_COMMENT_REASON : COMMENT_REASON
   }
   if (name === MOVE) {
     if (sorted(setFields(args)).includes('comment')) {

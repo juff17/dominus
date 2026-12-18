@@ -1,16 +1,18 @@
+export const PageId = { Board: 'board', Session: 'session', Logs: 'logs', Monitors: 'monitors', Approvals: 'approvals', Tickets: 'tickets', Todo: 'todo', Diagrams: 'diagrams', Automations: 'automations' } as const
+export type PageId = (typeof PageId)[keyof typeof PageId]
+
 export const PAGES = [
-  { id: 'board', label: 'Board', group: 'AGENTS' },
-  { id: 'session', label: 'Sessions', group: 'AGENTS' },
-  { id: 'logs', label: 'Logs', group: 'WATCH' },
-  { id: 'monitors', label: 'Monitors', group: 'WATCH' },
-  { id: 'approvals', label: 'Approvals', group: 'WATCH' },
-  { id: 'tickets', label: 'Tickets', group: 'WORK' },
-  { id: 'todo', label: 'Todo', group: 'WORK' },
-  { id: 'diagrams', label: 'Diagrams', group: 'WORK' },
-  { id: 'automations', label: 'Automations', group: 'WORK' },
+  { id: PageId.Board, label: 'Board', group: 'AGENTS' },
+  { id: PageId.Session, label: 'Sessions', group: 'AGENTS' },
+  { id: PageId.Logs, label: 'Logs', group: 'WATCH' },
+  { id: PageId.Monitors, label: 'Monitors', group: 'WATCH' },
+  { id: PageId.Approvals, label: 'Approvals', group: 'WATCH' },
+  { id: PageId.Tickets, label: 'Tickets', group: 'WORK' },
+  { id: PageId.Todo, label: 'Todo', group: 'WORK' },
+  { id: PageId.Diagrams, label: 'Diagrams', group: 'WORK' },
+  { id: PageId.Automations, label: 'Automations', group: 'WORK' },
 ] as const
 
-export type PageId = (typeof PAGES)[number]['id']
-export const HOME: PageId = 'board'
+export const HOME: PageId = PageId.Board
 
 export const pageOf = (id: unknown): PageId => PAGES.find(p => p.id === id)?.id ?? HOME

@@ -1,5 +1,6 @@
-export const MERGES = ['ask', 'never', 'pr'] as const
-export type Merge = (typeof MERGES)[number]
+export const Merge = { Ask: 'ask', Never: 'never', Pr: 'pr' } as const
+export type Merge = (typeof Merge)[keyof typeof Merge]
+export const MERGES: readonly Merge[] = Object.values(Merge)
 
 const LINES: Record<Merge, string> = {
   ask: "When the work is ready, commit it in the worktree and ask the user whether to merge it; never merge unasked. After it's merged, ask the user whether to remove the worktree; never remove it unasked.",

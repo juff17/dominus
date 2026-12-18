@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, messageOf, call, say, useOnce } from '../../api.ts'
 import { ICON, Icon, autoFocus } from '../../ui.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, clock, marksOf, moment, partsOf, podColor } from './model.ts'
-import type { Query } from '../../../../../backend/core/logline.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
+import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
 const DOT: Record<Level, string> = { error: 'var(--red)', warn: 'var(--peach)', info: 'var(--surface2)', debug: 'var(--surface1)' }
@@ -13,7 +13,7 @@ function Text({ line, query }: { line: LogLine; query: Query }) {
   return (
     <>
       {partsOf(line).map((p, i) => (
-        <span key={i} style={{ color: p.tone === 'ink' ? INK[line.level] : TONE[p.tone] }}>
+        <span key={i} style={{ color: p.tone === PartTone.Ink ? INK[line.level] : TONE[p.tone] }}>
           {marksOf(p.text, query).map((m, k) => (m.isHit ? <mark key={k}>{m.text}</mark> : m.text))}
         </span>
       ))}
@@ -34,7 +34,7 @@ export type LineActions = {
 
 export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a: LineActions; isHalf?: boolean }) {
   const l = row.line
-  if (row.kind === 'event')
+  if (row.kind === LogLineKind.Event)
     return (
       <div class="log-event" data-ref={l.ref}>
         {!isHalf && <span class="mono">{clock(l.at, a.looks.hasMs)}</span>}
@@ -111,8 +111,14 @@ export function Toolbar({ n, onAsk, onComment, onWatch, onCopy, onClear, busy }:
   )
 }
 
-type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
-export type Comment = { id: string; chatId: string; refs: string[]; lines: LogLine[]; thread: Said[]; state: 'waiting' | 'answered' | 'resolved'; typed: string | null; at: number }
+const SaidVia = { Tool: 'tool', Chat: 'chat' } as const
+type SaidVia = (typeof SaidVia)[keyof typeof SaidVia]
+const SaidBy = { User: 'user', Agent: 'agent' } as const
+type SaidBy = (typeof SaidBy)[keyof typeof SaidBy]
+type Said = { by: SaidBy; text: string; at: number; via: SaidVia | null }
+export const CommentState = { Waiting: 'waiting', Answered: 'answered', Resolved: 'resolved' } as const
+export type CommentState = (typeof CommentState)[keyof typeof CommentState]
+export type Comment = { id: string; chatId: string; refs: string[]; lines: LogLine[]; thread: Said[]; state: CommentState; typed: string | null; at: number }
 
 export function CommentDraft({ text, setText, onSend, onCancel }: { text: string; setText: (text: string) => void; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -161,14 +167,16 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
 
 const SLOW_MS = 30_000
 
-export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; reply: string | null; setReply: (text: string | null) => void; hasQuote: boolean; chatState: 'none' | 'running' | 'stopped'; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
+export const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
+export type ChatState = (typeof ChatState)[keyof typeof ChatState]
+export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; reply: string | null; setReply: (text: string | null) => void; hasQuote: boolean; chatState: ChatState; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
   const [busy, once] = useOnce()
   const [sentAt, setSentAt] = useState(0)
   const [, tick] = useState(0)
   const asked = Math.max(sentAt, c.thread.at(-1)?.at ?? c.at)
   const isSlow = Date.now() - asked > SLOW_MS
   useEffect(() => {
-    if (c.state !== 'waiting' || isSlow) return
+    if (c.state !== CommentState.Waiting || isSlow) return
     const t = setTimeout(() => tick(n => n + 1), SLOW_MS)
     return () => clearTimeout(t)
   }, [c.state, isSlow, asked])
@@ -197,17 +205,17 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
       {c.thread.map(s => (
         <p key={`${s.at}${s.by}`} class={s.by}>
           <span class="log-who">
-            {s.by === 'user' ? 'You' : 'Logs chat'}
-            {s.via === 'chat' ? ' · from the chat' : ''} · {clock(s.at).slice(0, 5)}
+            {s.by === SaidBy.User ? 'You' : 'Logs chat'}
+            {s.via === SaidVia.Chat ? ' · from the chat' : ''} · {clock(s.at).slice(0, 5)}
           </span>
           {s.text}
         </p>
       ))}
-      {c.state === 'waiting' && (
+      {c.state === CommentState.Waiting && (
         <div class="log-wait">
           {isQueued ? (
             <span>Sending it to the chat…</span>
-          ) : chatState === 'running' ? (
+          ) : chatState === ChatState.Running ? (
             <>
               <span>{isSlow ? 'No answer yet.' : 'Waiting for an answer…'}</span>
               {isSlow && c.typed && (

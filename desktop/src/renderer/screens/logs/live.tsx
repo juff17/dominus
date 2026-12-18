@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Status } from '../../../../../backend/services/logs/types.ts'
-import { D, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { type Status, Tone } from '../../../../../backend/services/logs/types.ts'
+import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
-import { type Comment, CommentCard, CommentDraft, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
+import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
 import { ChoiceList, Path, TONE } from './path.tsx'
-import { Pop } from './pop.tsx'
-import { useWatchers } from './reports.ts'
+import { Align, Pop } from './pop.tsx'
+import { ReportState, useWatchers } from './reports.ts'
 import { type Looks, around, setLive, useLiveState } from './state.ts'
-import { type Stream, useStream } from './stream.ts'
-import { Tabs } from './tabs.tsx'
+import { type Stream, TimeMode, useStream } from './stream.ts'
+import { LogsTab, Tabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
 
-type Menu = '' | 'older' | 'path0' | 'path1' | 'pods' | 'filter' | 'time' | 'watch' | 'more'
+const Menu = { None: '', Older: 'older', Path0: 'path0', Path1: 'path1', Pods: 'pods', Filter: 'filter', Time: 'time', Watch: 'watch', More: 'more' } as const
+type Menu = (typeof Menu)[keyof typeof Menu]
 const MOST_PICKED = 2000
 const VIEW_RETRY_MS = 3000
 
@@ -38,7 +39,7 @@ export function Live() {
   const s = useLiveState()
   const [menu, setMenu] = useState<Menu>('')
   const [level, setLevel] = useState<number | null>(null)
-  const openIf = (m: Menu) => (o: boolean) => setMenu(was => (o ? m : was === m ? '' : was))
+  const openIf = (m: Menu) => (o: boolean) => setMenu(was => (o ? m : was === m ? Menu.None : was))
   const [isFollowing, setFollowing] = useState(true)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -59,7 +60,7 @@ export function Live() {
   const watchers = useWatchers().data
   const found = useMemo(() => {
     const out = new Map<string, { id: string; watcher: string; watcherId: string }>()
-    for (const r of watchers?.reports ?? []) if (r.state !== 'replaced') for (const l of r.lines) out.set(l.ref, { id: r.id, watcher: r.watcher, watcherId: r.watcherId })
+    for (const r of watchers?.reports ?? []) if (r.state !== ReportState.Replaced) for (const l of r.lines) out.set(l.ref, { id: r.id, watcher: r.watcher, watcherId: r.watcherId })
     return out
   }, [watchers])
   const { query, error } = useMemo(() => readQuery(s.query), [s.query])
@@ -67,7 +68,7 @@ export function Live() {
   const aRows = useMemo(() => lineRows(a.lines, shape), [a.lines, query, s.off, open, s.looks.hasEvents])
   const bRows = useMemo(() => lineRows(b.lines, shape), [b.lines, query, s.off, open, s.looks.hasEvents])
   const pairs = useMemo(() => (s.isSplit ? pairRows(aRows, bRows) : []), [aRows, bRows, s.isSplit])
-  const notes = comments.filter(c => c.state !== 'resolved' && c.chatId === env)
+  const notes = comments.filter(c => c.state !== CommentState.Resolved && c.chatId === env)
   const older = useMemo(() => {
     const off = notesOff([...aRows, ...bRows], notes)
     return notes.filter(c => off.has(c.id))
@@ -91,13 +92,13 @@ export function Live() {
     if (!kept.includes(placeOf(first))) setFollowing(s.target === null)
   }, [placeKey])
   useEffect(() => {
-    if (s.time.mode === 'live' && s.target === null) setFollowing(true)
+    if (s.time.mode === TimeMode.Live && s.target === null) setFollowing(true)
   }, [JSON.stringify(s.time)])
 
   useEffect(() => {
     if (!s.target || targetKey || a.isLoading || a.problem || s.query || s.off.length) return
     const t = setTimeout(() => {
-      if (s.time.mode === 'live') return setLive({ time: around(s.targetAt) })
+      if (s.time.mode === TimeMode.Live) return setLive({ time: around(s.targetAt) })
       setLive({ target: null })
       say({ isOk: false, message: 'That line is no longer in the logs' })
     }, 300)
@@ -125,7 +126,7 @@ export function Live() {
   useEffect(() => () => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, { panes: [] }), [env])
 
   const all = s.isSplit ? [...a.lines, ...b.lines] : a.lines
-  const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === 'line' ? [r.line] : []))
+  const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === RowKind.Line ? [r.line] : []))
   const whole = (refs: ReadonlySet<string>): LogLine[] => all.filter(l => refs.has(l.ref) || (l.head !== null && refs.has(l.head)))
   const pickedLines = picked.size ? whole(picked) : []
 
@@ -211,17 +212,17 @@ export function Live() {
     reportOf: ref => found.get(ref),
     openReport: id => {
       const r = watchers?.reports.find(x => x.id === id)
-      if (r) void go({ screen: 'logs', tab: 'watchers', id: r.watcherId })
+      if (r) void go({ screen: Screen.Logs, tab: 'watchers', id: r.watcherId })
     },
     isSeveral: first.length < 4,
   }
   const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} reply={replies[c.id] ?? null} setReply={text => setReplies(r => ({ ...r, [c.id]: text }))} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
   const note = (row: Row | PairRow) => {
-    if (row.kind === 'draft') return <CommentDraft text={draft?.text ?? ''} setText={text => setDraft(d => d && { ...d, text })} onSend={sendComment} onCancel={() => setDraft(null)} />
-    const c = row.kind === 'note' ? comments.find(x => x.id === row.id) : undefined
+    if (row.kind === RowKind.Draft) return <CommentDraft text={draft?.text ?? ''} setText={text => setDraft(d => d && { ...d, text })} onSend={sendComment} onCancel={() => setDraft(null)} />
+    const c = row.kind === RowKind.Note ? comments.find(x => x.id === row.id) : undefined
     return c ? card(c) : null
   }
-  const setPath = (i: number) => (path: string[]) => setLive({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === 'previous' ? { time: { mode: 'live' } } : {}) })
+  const setPath = (i: number) => (path: string[]) => setLive({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === TimeMode.Previous ? { time: { mode: 'live' } } : {}) })
   const unsplit = (keep: number) => setLive({ isSplit: false, paths: [s.paths[keep] ?? []] })
   const onFollow = (on: boolean, isAsked = false) => {
     if (on && isDraftShown && !isAsked) return
@@ -230,8 +231,8 @@ export function Live() {
   }
 
   const watchFrom = isReadable(first) ? `Starts from ${nameOf(first[2] ?? first[1] ?? '')} in ${first[0]}. It can read other services too.` : 'It finds the services to read itself.'
-  const filter = <Filter text={s.query} error={error} onText={q => setLive({ query: q })} off={shape.off} onOff={(l: Level) => setLive({ off: s.off.includes(l) ? s.off.filter(x => x !== l) : [...s.off, l] })} lines={() => all} isOpen={menu === 'filter'} onOpen={openIf('filter')} />
-  const time = <Time time={s.time} onTime={t => setLive({ time: t, target: null })} path={first} status={a.status} isOpen={menu === 'time'} onOpen={openIf('time')} onPick={setPath(0)} />
+  const filter = <Filter text={s.query} error={error} onText={q => setLive({ query: q })} off={shape.off} onOff={(l: Level) => setLive({ off: s.off.includes(l) ? s.off.filter(x => x !== l) : [...s.off, l] })} lines={() => all} isOpen={menu === Menu.Filter} onOpen={openIf(Menu.Filter)} />
+  const time = <Time time={s.time} onTime={t => setLive({ time: t, target: null })} path={first} status={a.status} isOpen={menu === Menu.Time} onOpen={openIf(Menu.Time)} onPick={setPath(0)} />
   const path = (i: 0 | 1, st: Status | null) => (
     <Path
       path={s.paths[i] ?? []}
@@ -251,9 +252,9 @@ export function Live() {
   return (
     <>
       <header class="log-head">
-        <Tabs at="live" />
+        <Tabs at={LogsTab.Live} />
         {!s.isSplit && path(0, a.status)}
-        {!s.isSplit && <Pods path={first} status={a.status} isOpen={menu === 'pods'} onOpen={openIf('pods')} onPick={p => (setPath(0)(p), setMenu(''))} />}
+        {!s.isSplit && <Pods path={first} status={a.status} isOpen={menu === Menu.Pods} onOpen={openIf(Menu.Pods)} onPick={p => (setPath(0)(p), setMenu(''))} />}
         {filter}
         {time}
         {!s.isSplit && (
@@ -264,11 +265,11 @@ export function Live() {
         <Pop
           label="Start a watcher"
           width={480}
-          align="right"
-          isOpen={menu === 'watch'}
+          align={Align.Right}
+          isOpen={menu === Menu.Watch}
           onOpen={o => {
             if (!o) setWatchLines(null)
-            openIf('watch')(o)
+            openIf(Menu.Watch)(o)
           }}
           button={({ isOpen, toggle }) => (
             <button type="button" class="log-btn watch" aria-expanded={isOpen} onClick={toggle} aria-label="Watch">
@@ -287,7 +288,7 @@ export function Live() {
               onStarted={id => {
                 setMenu('')
                 setWatchLines(null)
-                void go({ screen: 'logs', tab: 'watchers', id })
+                void go({ screen: Screen.Logs, tab: 'watchers', id })
               }}
             />
           )}
@@ -295,9 +296,9 @@ export function Live() {
         <Pop
           label="More"
           width={230}
-          align="right"
-          isOpen={menu === 'more'}
-          onOpen={openIf('more')}
+          align={Align.Right}
+          isOpen={menu === Menu.More}
+          onOpen={openIf(Menu.More)}
           button={({ isOpen, toggle }) => (
             <button type="button" class="log-btn icon" aria-label="More" title="More" aria-expanded={isOpen} onClick={toggle}>
               <Icon d={ICON.more} size={16} width={3} />
@@ -338,7 +339,7 @@ export function Live() {
                 <div key={i} class="log-cellhead" style={{ gridColumn: i ? 3 : 1 }}>
                   {path(i, st.status)}
                   {st.status && (
-                    <span class="ellipsis small" style={{ color: st.status.tone === 'ok' || st.status.tone === 'off' ? 'var(--subtext0)' : TONE[st.status.tone] }}>
+                    <span class="ellipsis small" style={{ color: st.status.tone === Tone.Ok || st.status.tone === Tone.Off ? 'var(--subtext0)' : TONE[st.status.tone] }}>
                       {st.status.say}
                     </span>
                   )}
@@ -361,8 +362,8 @@ export function Live() {
           ) : s.isSplit && !isReadable(second) ? (
             <div class="log-choose">
               <div class="log-half">
-                <VirtualList<Row> rows={withNotes(aRows, refsIn, notes, draft?.at ?? null) as Row[]} estimate={r => (r.kind === 'note' || r.kind === 'draft' ? 90 : 20)} label="Left stream" isFollowing={isFollowing} onFollow={onFollow} layoutKey={listKey}>
-                  {r => (r.kind === 'line' || r.kind === 'event' ? <LogRow row={r as LineRow | EventRow} a={actions} isHalf /> : note(r))}
+                <VirtualList<Row> rows={withNotes(aRows, refsIn, notes, draft?.at ?? null) as Row[]} estimate={r => (r.kind === RowKind.Note || r.kind === RowKind.Draft ? 90 : 20)} label="Left stream" isFollowing={isFollowing} onFollow={onFollow} layoutKey={listKey}>
+                  {r => (r.kind === RowKind.Line || r.kind === RowKind.Event ? <LogRow row={r as LineRow | EventRow} a={actions} isHalf /> : note(r))}
                 </VirtualList>
               </div>
               <div class="log-second">
@@ -376,7 +377,7 @@ export function Live() {
           ) : s.isSplit ? (
             <VirtualList<PairRow>
               rows={withNotes(pairs, p => [...refsIn(p.left), ...refsIn(p.right)], notes, draft?.at ?? null) as PairRow[]}
-              estimate={r => (r.kind === 'pair' ? 20 : 90)}
+              estimate={r => (r.kind === RowKind.Pair ? 20 : 90)}
               label="Both streams by time"
               isFollowing={isFollowing}
               onFollow={onFollow}
@@ -385,12 +386,12 @@ export function Live() {
               onTarget={() => setLive({ target: null })}
               foot={hasToolbar ? 56 : 0}
             >
-              {r => (r.kind === 'pair' ? <Pair row={r} a={actions} /> : note(r))}
+              {r => (r.kind === RowKind.Pair ? <Pair row={r} a={actions} /> : note(r))}
             </VirtualList>
           ) : (
             <VirtualList<Row>
               rows={withNotes(aRows, refsIn, notes, draft?.at ?? null) as Row[]}
-              estimate={r => (r.kind === 'note' || r.kind === 'draft' ? 90 : 20)}
+              estimate={r => (r.kind === RowKind.Note || r.kind === RowKind.Draft ? 90 : 20)}
               label="Live log"
               isFollowing={isFollowing}
               onFollow={onFollow}
@@ -398,22 +399,22 @@ export function Live() {
               target={targetKey}
               onTarget={() => setLive({ target: null })}
               foot={hasToolbar ? 56 : 0}
-              head={s.time.mode === 'live' && a.lines.length > 0 ? <Earlier stream={a} /> : undefined}
+              head={s.time.mode === TimeMode.Live && a.lines.length > 0 ? <Earlier stream={a} /> : undefined}
             >
-              {r => (r.kind === 'line' || r.kind === 'event' ? <LogRow row={r as LineRow | EventRow} a={actions} /> : note(r))}
+              {r => (r.kind === RowKind.Line || r.kind === RowKind.Event ? <LogRow row={r as LineRow | EventRow} a={actions} /> : note(r))}
             </VirtualList>
           )}
           {isReadable(first) && (!s.isSplit || isReadable(second)) && (s.isSplit ? isEmpty(pairs, a) && !b.isLoading : isEmpty(aRows, a)) && (
-            <div class="log-none">{all.length ? 'No line matches this filter.' : s.time.mode === 'live' ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</div>
+            <div class="log-none">{all.length ? 'No line matches this filter.' : s.time.mode === TimeMode.Live ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</div>
           )}
           {older.length > 0 && !a.isLoading && (
             <div class="log-older">
               <Pop
                 label="Comments on lines that aren’t shown"
                 width={560}
-                align="right"
-                isOpen={menu === 'older'}
-                onOpen={openIf('older')}
+                align={Align.Right}
+                isOpen={menu === Menu.Older}
+                onOpen={openIf(Menu.Older)}
                 button={({ isOpen, toggle }) => (
                   <button type="button" aria-expanded={isOpen} onClick={toggle}>
                     <Icon d={ICON.note} size={13} width={2} />
@@ -426,7 +427,7 @@ export function Live() {
             </div>
           )}
           {(a.isLoading || b.isLoading) && !all.length && <div class="log-none">Reading the logs…</div>}
-          {!isFollowing && s.time.mode === 'live' && isReadable(first) && !hasToolbar && (
+          {!isFollowing && s.time.mode === TimeMode.Live && isReadable(first) && !hasToolbar && (
             <button type="button" class="log-follow" onClick={() => onFollow(true, true)}>
               <Icon d={ICON.down} size={12} width={2.4} />
               Follow new lines

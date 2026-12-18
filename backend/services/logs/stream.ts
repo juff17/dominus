@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { type Level, type LogLine, isContinuation, isError, isExceptionLine, levelOf, parseFields } from '../../core/logline.ts'
-import { type Place, textOf } from './place.ts'
+import { Level, type LogLine, LogLineKind, isContinuation, isError, isExceptionLine, levelOf, parseFields } from '../../core/logline.ts'
+import { type Place, SourceId, textOf } from './place.ts'
 import { followDocker } from './follow-docker.ts'
 import { followKube } from './follow-kube.ts'
 import { Cursor, readStamp } from './stamp.ts'
@@ -59,11 +59,11 @@ export class Lines {
     const isMore = head && head.left > 0 && (isContinuation(text) || (head.isTrace && isExceptionLine(text)))
     if (isMore) {
       head.left--
-      return { order: at.order, line: { ref, at: at.ms, ...where, level: head.level, text, kind: 'line', head: head.ref } }
+      return { order: at.order, line: { ref, at: at.ms, ...where, level: head.level, text, kind: LogLineKind.Line, head: head.ref } }
     }
     const level = levelOf(text, parseFields(text))
     this.heads.set(from.key, { ref, level, left: MOST_FOLDED, isTrace: /^Traceback/.test(text) || isError(text) })
-    return { order: at.order, line: { ref, at: at.ms, ...where, level, text, kind: 'line', head: null } }
+    return { order: at.order, line: { ref, at: at.ms, ...where, level, text, kind: LogLineKind.Line, head: null } }
   }
 }
 
@@ -97,7 +97,7 @@ export class Stream {
     const sink: Sink = {
       line: (from, stamp, text) => this.add(this.reader.read(from, stamp, text)),
       event: (from, text, at, isBad) =>
-        this.add({ order: BigInt(at) * 1_000_000n, line: { ref: `E${(++this.events).toString(36)}${refOf(this.place, String(at), text, 0).slice(1, 6)}`, at, ...from, level: isBad ? 'warn' : 'info', text, kind: 'event', head: null } }),
+        this.add({ order: BigInt(at) * 1_000_000n, line: { ref: `E${(++this.events).toString(36)}${refOf(this.place, String(at), text, 0).slice(1, 6)}`, at, ...from, level: isBad ? Level.Warn : Level.Info, text, kind: LogLineKind.Event, head: null } }),
       status: s => {
         const was = this.status
         this.status = s
@@ -117,7 +117,7 @@ export class Stream {
     }
     const started = performance.now()
     w.log.info('log stream opened', { path: this.place })
-    const run = place.source === 'docker' ? followDocker(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys)) : followKube(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys), code)
+    const run = place.source === SourceId.Docker ? followDocker(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys)) : followKube(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys), code)
     void run
       .catch((err: unknown) => {
         w.log.error('log stream failed', { path: this.place, err })

@@ -1,9 +1,12 @@
-export type Tone = 'ok' | 'warn' | 'bad' | 'off'
+export const Tone = { Ok: 'ok', Warn: 'warn', Bad: 'bad', Off: 'off' } as const
+export type Tone = (typeof Tone)[keyof typeof Tone]
 
 export type Choice = { id: string; path: string; name: string; sub: string; meta: string; tone: Tone; isOpenable: boolean; isReadable: boolean }
 export type Choices = { path: string; level: string; choices: Choice[]; problem: string | null; note: string }
 
-export type Rollout = { state: 'running' | 'stalled'; version: string; updated: number; ready: number; want: number; startedAt: number | null; progressAt: number }
+export const RolloutState = { Running: 'running', Stalled: 'stalled' } as const
+export type RolloutState = (typeof RolloutState)[keyof typeof RolloutState]
+export type Rollout = { state: RolloutState; version: string; updated: number; ready: number; want: number; startedAt: number | null; progressAt: number }
 
 export type Unit = {
   pod: string

@@ -1,7 +1,8 @@
 export const LOCAL = 'local'
 export const LOOSE = '_other'
 
-type SourceId = 'docker' | 'kubernetes'
+export const SourceId = { Docker: 'docker', Kubernetes: 'kubernetes' } as const
+export type SourceId = (typeof SourceId)[keyof typeof SourceId]
 export type Place = { source: SourceId; path: readonly string[] }
 
 export class PlaceError extends Error {
@@ -11,9 +12,10 @@ export class PlaceError extends Error {
   }
 }
 
-const KINDS = { deployment: 'deployment', statefulset: 'statefulset', daemonset: 'daemonset', cronjob: 'cronjob', job: 'job' } as const
-export type Kind = keyof typeof KINDS
-const isKind = (s: string): s is Kind => Object.hasOwn(KINDS, s)
+export const Kind = { Deployment: 'deployment', Statefulset: 'statefulset', Daemonset: 'daemonset', Cronjob: 'cronjob', Job: 'job' } as const
+export type Kind = (typeof Kind)[keyof typeof Kind]
+const KINDS: readonly string[] = Object.values(Kind)
+const isKind = (s: string): s is Kind => KINDS.includes(s)
 
 const LEVEL_NAMES: Record<SourceId, readonly string[]> = {
   docker: ['Where', 'Project', 'Service', 'Container'],
@@ -38,7 +40,7 @@ export function splitKind(seg: string): { kind: Kind; name: string } | null {
   return at > 0 && isKind(kind) ? { kind, name: seg.slice(at + 1) } : null
 }
 
-export const kindSegment = (kind: Kind, name: string): string => (kind === 'deployment' ? name : `${kind}:${name}`)
+export const kindSegment = (kind: Kind, name: string): string => (kind === Kind.Deployment ? name : `${kind}:${name}`)
 
 function decode(seg: string): string {
   try {
@@ -49,7 +51,7 @@ function decode(seg: string): string {
 }
 
 function checkSegment(source: SourceId, seg: string, depth: number): void {
-  if (source === 'docker') {
+  if (source === SourceId.Docker) {
     if (!DOCKER_NAME.test(seg)) throw new PlaceError(`${seg} is not a Docker name`)
     return
   }
@@ -63,8 +65,8 @@ export function parsePlace(text: string): Place {
   while (path.length > 1 && path.at(-1) === '') path.pop()
   const [where = '', ...rest] = path
   if (!CONTEXT.test(where)) throw new PlaceError(`${where || 'Nothing'} is not a place: start with ${LOCAL} or a kubectl context`)
-  const source: SourceId = where === LOCAL ? 'docker' : 'kubernetes'
-  if (path.length > LEVEL_NAMES[source].length) throw new PlaceError(`${sayPath(path)} goes deeper than a ${source === 'docker' ? 'container' : 'pod’s container'}`)
+  const source: SourceId = where === LOCAL ? SourceId.Docker : SourceId.Kubernetes
+  if (path.length > LEVEL_NAMES[source].length) throw new PlaceError(`${sayPath(path)} goes deeper than a ${source === SourceId.Docker ? 'container' : 'pod’s container'}`)
   rest.forEach((seg, i) => checkSegment(source, seg, i + 1))
   return { source, path }
 }

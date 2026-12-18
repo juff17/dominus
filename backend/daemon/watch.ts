@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { errCode, logger } from '../core/log.ts'
+import { Level, errCode, logger } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { type Agentd, TICK_MS } from '../agents/tick.ts'
@@ -16,7 +16,7 @@ export function stepper(agentd: Agentd): () => Promise<void> {
     try {
       const agents = await agentd.step()
       lastFailure = { err: '', at: 0 }
-      if (log.enabled('debug')) log.debug('tick', { ms: Math.round(performance.now() - started), agents: agents.length })
+      if (log.enabled(Level.Debug)) log.debug('tick', { ms: Math.round(performance.now() - started), agents: agents.length })
     } catch (err) {
       const fields = { ms: Math.round(performance.now() - started), err }
       const text = String(err instanceof Error ? err.message : err)

@@ -1,4 +1,4 @@
-import { D, openDialog, say } from '../api.ts'
+import { D, Dialog, openDialog, say } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
 
 export async function install(): Promise<void> {
@@ -24,7 +24,7 @@ export function UpdateNotice({ version, isInstalling }: { version: string; isIns
           <button type="button" class="b b-fill" disabled={isInstalling} onClick={() => void install()}>
             {isInstalling ? 'Updating…' : 'Update'}
           </button>
-          <button type="button" class="b b-line" onClick={() => openDialog('releaseNotes')}>
+          <button type="button" class="b b-line" onClick={() => openDialog(Dialog.ReleaseNotes)}>
             Details
           </button>
         </div>

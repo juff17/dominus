@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 const EDGE = 8
 
-export function Pop({ button, children, width, isOpen, onOpen, label, align = 'left' }: { button: (o: { isOpen: boolean; toggle: () => void }) => ComponentChildren; children: () => ComponentChildren; width: number; isOpen: boolean; onOpen: (open: boolean) => void; label: string; align?: 'left' | 'right' }) {
+export const Align = { Left: 'left', Right: 'right' } as const
+export type Align = (typeof Align)[keyof typeof Align]
+export function Pop({ button, children, width, isOpen, onOpen, label, align = Align.Left }: { button: (o: { isOpen: boolean; toggle: () => void }) => ComponentChildren; children: () => ComponentChildren; width: number; isOpen: boolean; onOpen: (open: boolean) => void; label: string; align?: Align }) {
   const box = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [shift, setShift] = useState(0)

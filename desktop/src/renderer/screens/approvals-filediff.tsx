@@ -3,7 +3,7 @@ import { enc, useApi } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { type FileReview, type FlagStop, type Review, markRows } from '../flags.ts'
 import { FileFlagChips, FlagNote, useFolds } from '../flagview.tsx'
-import { DiffRows, type Layout, splitPath, statusOf, useColors } from '../diffview.tsx'
+import { DiffRows, Layout, splitPath, statusOf, useColors } from '../diffview.tsx'
 
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean; review?: Review }
@@ -23,7 +23,7 @@ export function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, 
   const whole = useApi<Diff>(isNear && !f.binary ? `${url}&full=true` : null, [head])
   const colors = useColors(f.path, whole.data?.diff, `${head}:${f.path}`)
   const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
-  const rawRows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
+  const rawRows = useMemo(() => (layout === Layout.Split ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
   const [folds, openFold] = useFolds()
   const marked = useMemo(() => markRows(rawRows, f.review, folds), [rawRows, f.review, folds])
   const [dir, name] = splitPath(f.path)

@@ -1,7 +1,9 @@
 import { type Call, type ForgeKind, type Repo, api, cliCall, commitParents, onPath, pages, projectPath, quote, testsHead } from '../../core/forge.ts'
 import type { Logger } from '../../core/log.ts'
 import { run as runProgram } from '../../core/proc.ts'
-import { githubJobState, gitlabJobState } from '../monitors/pipelines.ts'
+import { JobState, githubJobState, gitlabJobState } from '../monitors/pipelines.ts'
+
+export { JobState }
 import { apiTime, filled, items, need, opt, show } from './reply.ts'
 
 export const CALL_S = 90
@@ -147,7 +149,7 @@ export class GitLab extends Forge {
   job(j: unknown, url: unknown): Job {
     const raw = need(j, 'status')
     const status = gitlabJobState(typeof raw === 'string' ? raw : '')
-    const queued = status === 'pending' ? opt(j, 'queued_duration') : null
+    const queued = status === JobState.Pending ? opt(j, 'queued_duration') : null
     return {
       id: need(j, 'id'),
       name: `${show(need(j, 'name'))} (stage ${show(need(j, 'stage'))})`,

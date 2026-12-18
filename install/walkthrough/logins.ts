@@ -1,5 +1,5 @@
-import { CLI_DEFAULT_HOST, CLI_INSTALL, type Cli, TOKEN_VARS, loginCommand, scopeLines } from '../../backend/settings/scopes.ts'
-import type { Line } from './plan.ts'
+import { CLI_DEFAULT_HOST, CLI_INSTALL, Cli, TOKEN_VARS, loginCommand, scopeLines } from '../../backend/settings/scopes.ts'
+import { type Line, LineTone } from './plan.ts'
 
 export type HostLogin = { host: string; isLoggedIn: boolean }
 export type CliLogins = { cli: Cli; isInstalled: boolean; hosts: HostLogin[] }
@@ -9,7 +9,7 @@ export type LoginProbe = {
   loggedIn: (cli: Cli, host: string) => boolean
 }
 
-export const CLIS: readonly Cli[] = ['gh', 'glab']
+export const CLIS: readonly Cli[] = [Cli.Gh, Cli.Glab]
 
 export const hostsFor = (cli: Cli, listed: readonly string[]): string[] => (listed.length ? [...listed] : [CLI_DEFAULT_HOST[cli]])
 
@@ -31,7 +31,7 @@ export function loginLines(found: readonly CliLogins[], environ: Record<string, 
   if (!found.length && !vars.length) return []
   const clis = found.map(c => c.cli)
   const lines: Line[] = [
-    { text: `${clis.length ? clis.map(c => FORGE[c]).join(' and ') : 'GitHub and GitLab'} logins`, dim: `${clis.length ? clis.join(' and ') : 'gh and glab'}, for Monitors and the approvals you give`, tone: 'head' },
+    { text: `${clis.length ? clis.map(c => FORGE[c]).join(' and ') : 'GitHub and GitLab'} logins`, dim: `${clis.length ? clis.join(' and ') : 'gh and glab'}, for Monitors and the approvals you give`, tone: LineTone.Head },
   ]
   const width = Math.max(...found.flatMap(c => c.hosts.map(h => h.host.length)))
   for (const c of found) {
@@ -41,15 +41,15 @@ export function loginLines(found: readonly CliLogins[], environ: Record<string, 
     }
     const short = !c.isInstalled || c.hosts.some(h => !h.isLoggedIn)
     if (!short) continue
-    if (!c.isInstalled) lines.push({ text: `    Install ${c.cli}: ${CLI_INSTALL[c.cli]}`, tone: 'dim' })
-    if (!c.isInstalled) for (const h of c.hosts) lines.push({ text: `    then ${loginCommand(c.cli, h.host)}`, tone: 'dim' })
-    lines.push({ text: '    A token you make yourself needs:', tone: 'dim' }, ...scopeLines(c.cli).map(l => ({ text: `    ${l}`, tone: 'dim' as const })))
+    if (!c.isInstalled) lines.push({ text: `    Install ${c.cli}: ${CLI_INSTALL[c.cli]}`, tone: LineTone.Dim })
+    if (!c.isInstalled) for (const h of c.hosts) lines.push({ text: `    then ${loginCommand(c.cli, h.host)}`, tone: LineTone.Dim })
+    lines.push({ text: '    A token you make yourself needs:', tone: LineTone.Dim }, ...scopeLines(c.cli).map(l => ({ text: `    ${l}`, tone: LineTone.Dim })))
   }
   if (vars.length)
     lines.push({
       text: `  ! ${vars.join(', ')} ${vars.length > 1 ? 'are' : 'is'} exported: gh and glab use it over the login, and every agent's shell holds it. Unset it in your shell profile.`,
-      tone: 'dim',
+      tone: LineTone.Dim,
     })
-  if (clis.length) lines.push({ text: `  These don't stop the install: log in any time, from a terminal or the Log in button in ${clis.map(c => `Settings › ${FORGE[c]}`).join(' and ')}.`, tone: 'dim' })
+  if (clis.length) lines.push({ text: `  These don't stop the install: log in any time, from a terminal or the Log in button in ${clis.map(c => `Settings › ${FORGE[c]}`).join(' and ')}.`, tone: LineTone.Dim })
   return lines
 }

@@ -916,7 +916,7 @@ test('proposals made through the API: an agent proposes, may not approve what as
 test('tokens: every operation names the scope its route declares', () => {
   const declared = new Map()
   for (const f of readdirSync(join(CONF, 'daemon')).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
-    for (const m of readFileSync(join(CONF, 'daemon', f), 'utf8').matchAll(/route\('(\w+)', '([^']+)', '(\w+)'/g)) declared.set(`${m[1]} ${m[2]}`, m[3])
+    for (const m of readFileSync(join(CONF, 'daemon', f), 'utf8').matchAll(/route\('(\w+)', '([^']+)', (?:'(\w+)'|RouteScope\.(\w+))/g)) declared.set(`${m[1]} ${m[2]}`, m[3] ?? m[4].toLowerCase())
   }
   declared.set('GET /v1/events', 'read')
   for (const o of operations) assert.equal(o.op['x-scope'], declared.get(`${o.method} ${o.path}`), `${o.method} ${o.path}`)

@@ -1,6 +1,7 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
-import type { FieldKind, FieldSpec } from './tracker.ts'
+import type { FieldSpec } from './tracker.ts'
+import { FieldKind } from './field-kind.ts'
 
 const TEAM_TYPE = 'com.atlassian.teams:rm-teams-custom-field-team'
 const SPRINT_TYPE = 'com.pyxis.greenhopper.jira:gh-sprint'
@@ -12,14 +13,14 @@ const FIELD_ID = /^(customfield_\d{1,12}|[a-zA-Z]{1,60})$/
 export const isCustomId = (id: string): boolean => FIELD_ID.test(id) && !SET_BY_US.has(id) && !OWN_INPUT.has(id)
 
 const BY_TYPE: Readonly<Record<string, FieldKind>> = {
-  string: 'text',
-  number: 'number',
-  date: 'date',
-  datetime: 'datetime',
-  user: 'person',
-  issuelink: 'issue',
-  'array of string': 'words',
-  'array of user': 'person',
+  string: FieldKind.Text,
+  number: FieldKind.Number,
+  date: FieldKind.Date,
+  datetime: FieldKind.Datetime,
+  user: FieldKind.Person,
+  issuelink: FieldKind.Issue,
+  'array of string': FieldKind.Words,
+  'array of user': FieldKind.Person,
 }
 
 export const isSprint = (schema: unknown): boolean => str(rec(schema).custom) === SPRINT_TYPE
@@ -28,8 +29,8 @@ export function fieldKind(id: string, schema: unknown, options: number): FieldKi
   if (OWN_INPUT.has(id)) return undefined
   const s = rec(schema)
   const type = str(s.type)
-  if (type === 'team' || str(s.custom) === TEAM_TYPE) return 'team'
-  if (options) return 'choice'
+  if (type === 'team' || str(s.custom) === TEAM_TYPE) return FieldKind.Team
+  if (options) return FieldKind.Choice
   return BY_TYPE[type === 'array' ? `array of ${str(s.items)}` : type]
 }
 
@@ -51,17 +52,17 @@ export type Filled = { value: unknown } | { err: string }
 
 export function fieldValue(f: FieldSpec, v: string): Filled {
   switch (f.kind) {
-    case 'choice':
+    case FieldKind.Choice:
       return { value: f.multi ? [picked(v)] : picked(v) }
-    case 'number':
+    case FieldKind.Number:
       return Number.isFinite(Number(v)) ? { value: Number(v) } : { err: `${f.name} must be a number` }
-    case 'date':
+    case FieldKind.Date:
       return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? { value: v } : { err: `${f.name} must be a date, such as 2027-01-15` }
-    case 'datetime':
+    case FieldKind.Datetime:
       return Number.isNaN(Date.parse(v)) ? { err: `${f.name} must be a date and time, such as 2027-01-15T09:30` } : { value: new Date(v).toISOString().replace('Z', '+0000') }
-    case 'words':
+    case FieldKind.Words:
       return { value: v.split(/[\s,]+/).filter(Boolean) }
-    case 'issue':
+    case FieldKind.Issue:
       return { value: { key: v.toUpperCase() } }
     default:
       return { value: v }

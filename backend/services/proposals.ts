@@ -1,9 +1,9 @@
-import type { Proposal } from '../agents/proposals.ts'
+import { type Proposal, ProposalStatus } from '../agents/proposals.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { type Rule, ruleName } from '../settings/automations.ts'
+import { Gate, type Rule, ruleName } from '../settings/automations.ts'
 import { load as loadSettings, set as setSetting } from '../settings/settings.ts'
-import type { Engine, Settled } from './proposals/engine.ts'
+import { By, type Engine, type Settled } from './proposals/engine.ts'
 import { sharedEngine } from './proposals/kinds.ts'
 import { decide } from './proposals/policy.ts'
 import { type Result, bad, ok } from './result.ts'
@@ -20,7 +20,7 @@ export function alwaysRules(p: Proposal, rules: readonly Rule[] = rulesNow()): r
 
 export const alwaysPlaces = (p: Proposal): string[] => [...new Set(alwaysRules(p).map(ruleName))]
 
-export const canAlways = (p: Proposal, rules?: readonly Rule[]): boolean => p.status === 'pending' && alwaysRules(p, rules).length > 0
+export const canAlways = (p: Proposal, rules?: readonly Rule[]): boolean => p.status === ProposalStatus.Pending && alwaysRules(p, rules).length > 0
 
 export type ProposalWorld = {
   rules: () => readonly Rule[]
@@ -54,7 +54,7 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
     const ids = new Set(alwaysRules(p, rules).map(r => r.id))
     try {
       if (!ids.size) throw new Error(t('desktop.api.noAlways'))
-      w.saveRules(rules.map(r => (ids.has(r.id) ? { ...r, gate: 'auto' as const } : r)))
+      w.saveRules(rules.map(r => (ids.has(r.id) ? { ...r, gate: Gate.Auto } : r)))
       log.info('rules set to automatic', { id: p.id, rules: [...ids] })
       return ''
     } catch (err) {
@@ -65,7 +65,7 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
 
   async function approve(p: Proposal, a: Approval = {}): Promise<Result> {
     const unsaved = a.always ? saveAlways(p) : ''
-    return said(await w.engine.approve(p.id, { ...(a.body !== undefined ? { body: a.body } : {}), drop: a.drop ?? [], by: 'user' }), unsaved)
+    return said(await w.engine.approve(p.id, { ...(a.body !== undefined ? { body: a.body } : {}), drop: a.drop ?? [], by: By.User }), unsaved)
   }
 
   return {

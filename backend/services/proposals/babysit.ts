@@ -5,10 +5,11 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
 import { prRef, prWord } from '../../core/pr-label.ts'
-import { ApiError, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
+import { ApiError, ForgeKind, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, targetOf, testsHead, text, words } from './forge.ts'
-import { PUSH_REASONS, type PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
+import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
+import { JOB_KINDS, JobKind, RebaseKind } from './babysit-kinds.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
@@ -134,7 +135,6 @@ async function baseRefs(cx: Caller, wt: string, f: Pick<BranchFacts, 'base' | 'b
   return [ref]
 }
 
-type RebaseKind = 'clean' | 'conflict'
 type Shape = { ahead: number; shas: string[]; base: number; rebase?: RebaseKind; fresh: number; removes: string[] }
 
 async function keyed(cx: Caller, wt: string, ...range: string[]): Promise<Map<string, string>> {
@@ -170,11 +170,11 @@ async function pushShape(cx: Caller, wt: string, lease: string, head: string, re
   const fresh = copied.filter(c => !c).length
   const copiedKeys = new Set(shas.filter((_, i) => copied[i]).map(sha => ours.get(sha)))
   const removes = gone.filter(sha => !copiedKeys.has(own.get(sha)))
-  let rebase: RebaseKind = 'conflict'
+  let rebase: RebaseKind = RebaseKind.Conflict
   if (lead && lead === shas.length - fresh) {
     const oldBase = await git(cx, wt, 'merge-base', lease, refs[0])
     const tree = await cleanTree(cx, wt, oldBase, `${shas[0]}^`, lease)
-    if (tree && tree === (await git(cx, wt, 'rev-parse', `${shas[lead - 1]}^{tree}`))) rebase = 'clean'
+    if (tree && tree === (await git(cx, wt, 'rev-parse', `${shas[lead - 1]}^{tree}`))) rebase = RebaseKind.Clean
   }
   return { ahead: every.length, shas, base, rebase, fresh, removes }
 }
@@ -204,7 +204,7 @@ export async function fetchComment(cx: Caller, url: string, cid: string): Promis
   const { repo: f, number } = parseUrl(url)
   const [kind, num] = partition(cid, ':')
   let path: string | null = null
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     path =
       ({
         rc: `repos/${f.project}/pulls/comments/${num}`,
@@ -288,9 +288,9 @@ async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
   const [host, project] = parseRemote(origin)
   if (host !== f.host.split(':')[0] || project.toLowerCase() !== f.project.toLowerCase())
     throw invalid(`The worktree's origin isn't ${f.project}, and no babysit saved this PR's facts: save worktree, lease_sha, branch, remote first with the watcher's --set`, 'worktree')
-  const pr = rec(await api(call(cx), f, f.kind === 'github' ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
-  const branch = f.kind === 'github' ? str(rec(pr.head).ref) : str(pr.source_branch)
-  const fork = f.kind === 'github' ? text(rec(rec(pr.head).repo).full_name).toLowerCase() !== f.project.toLowerCase() : text(pr.source_project_id) !== text(pr.target_project_id)
+  const pr = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
+  const branch = f.kind === ForgeKind.Github ? str(rec(pr.head).ref) : str(pr.source_branch)
+  const fork = f.kind === ForgeKind.Github ? text(rec(rec(pr.head).repo).full_name).toLowerCase() !== f.project.toLowerCase() : text(pr.source_project_id) !== text(pr.target_project_id)
   if (!branch || fork) throw invalid(`${f.project}${prRef(f.kind, number)} is from a fork or names no branch: babysit it to push to it`, 'prUrl')
   const lease = await remoteHead(cx, wt, 'origin', branch)
   if (!lease) throw invalid(`origin has no ${branch} to push to`, 'prUrl')
@@ -313,7 +313,7 @@ export function checksOf(v: unknown): CheckIn[] {
 }
 
 function reasonOf(v: unknown): PushReason {
-  if (v === undefined || v === null || v === '') return 'work'
+  if (v === undefined || v === null || v === '') return PushReason.Work
   if (typeof v !== 'string' || !(PUSH_REASONS as readonly string[]).includes(v)) throw invalid(`reason is one of ${PUSH_REASONS.join(', ')}`, 'reason')
   return v as PushReason
 }
@@ -340,7 +340,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const checksIn = checksOf(req.checks)
   const notesIn = commitNotesOf(req.commitNotes)
   const reason = reasonOf(req.reason)
-  const authors = reason === 'review' ? await authorsOf(cx, url, req.comments) : []
+  const authors = reason === PushReason.Review ? await authorsOf(cx, url, req.comments) : []
   const saved = savedNotes(cx.env, url, who.session)
   pushWorktree(req, saved)
   const notes = Object.keys(saved).length ? saved : await forgeNotes(cx, url, req.worktree as string)
@@ -369,22 +369,20 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   }
   const removes: CommitInfo[] = []
   for (const sha of gone) removes.push(await commitInfo(cx, wt, sha))
-  const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === 'conflict' })
+  const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === RebaseKind.Conflict })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export const NO_ACCESS = /^(?![\s\S]*rate limit)[\s\S]*(Resource not accessible by (personal access token|integration)|HTTP 403)/i
 
-const JOB_KINDS = ['retry', 'manual', 'deploy'] as const
-type JobKind = (typeof JOB_KINDS)[number]
 
 async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind): Promise<Record<string, unknown>> {
   const { repo: f, number } = forgeOf({ pr: target } as Stored)
   const pipeline = target.isPipeline ? number : 0
   const facts: Record<string, unknown> = {}
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     if (jid.startsWith('run:')) {
       const r = rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${jid.slice(4)}`))
       facts.sha = r.head_sha ?? ''
@@ -396,7 +394,7 @@ async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind):
       facts.sha = j.head_sha ?? ''
       facts.run_id = j.run_id ?? ''
       if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`Job ${jid} isn't one of run ${pipeline}'s`, 'job')
-      if (kind === 'deploy') {
+      if (kind === JobKind.Deploy) {
         if (!facts.run_id) throw invalid(`Nothing you can approve is waiting on ${jid}: GitHub names no workflow run for it`, 'job')
         const pending = await api(call(cx), f, `repos/${f.project}/actions/runs/${text(facts.run_id)}/pending_deployments`)
         facts.environments = (Array.isArray(pending) ? pending : [])
@@ -429,14 +427,14 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const pr = targetOf(req)
   let kind = req.kind as JobKind
   if (!JOB_KINDS.includes(kind)) throw invalid('kind must be retry, manual or deploy', 'kind')
-  if (kind === 'manual' && pr.forge === 'github') kind = 'deploy'
+  if (kind === JobKind.Manual && pr.forge === 'github') kind = JobKind.Deploy
   const job = rec(req.job)
   const id = typeof job.id === 'number' ? String(job.id) : str(job.id)
   const name = str(job.name)
   if (!id || !name) throw invalid(`A ${kind} needs job.id and job.name`, 'job')
   if (!/^(\d+|run:\d+|status:.+)$/.test(id)) throw invalid(`job.id needs a job id (digits, or run:<digits>), not ${JSON.stringify(id)}`, 'job')
   if (id.startsWith('status:')) throw invalid(`${name} is an outside CI status; it can only be rerun from its own page`, 'job')
-  if (id.startsWith('run:') && kind !== 'deploy') throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
+  if (id.startsWith('run:') && kind !== JobKind.Deploy) throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
   const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, pr, id, kind)) }
   const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
@@ -475,7 +473,7 @@ async function runReply(p: Stored, cx: Sender): Promise<Ran> {
   const body = str(p.body)
   const [kind, num] = partition(str(t.id), ':')
   const number = text(p.pr.number)
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     if (kind === 'rc') await send(cx, f, `repos/${f.project}/pulls/${number}/comments/${text(t.reply_to || num)}/replies`, 'POST', { body })
     else await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
   } else {
@@ -531,7 +529,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     const sha = text(job.sha)
     if (head !== sha) throw new Error(`${name} is from ${sha.slice(0, 7)}, but the ${prWord(f.kind)} is at ${head.slice(0, 7)} now; nothing was run`)
   }
-  if (f.kind === 'github') {
+  if (f.kind === ForgeKind.Github) {
     if (jid.startsWith('status:')) throw new Error(`${name} is an outside CI status; it can only be rerun from its own page`)
     if (jid.startsWith('run:')) {
       if (kind !== 'deploy') throw new Error('A workflow approval is only run as a deployment')

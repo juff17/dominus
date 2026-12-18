@@ -33,8 +33,10 @@ export type Current = {
   jira: JiraNow
 }
 
-export type TerminalPick = 'ghostty' | 'installer' | 'other'
-export type Forges = 'github' | 'gitlab' | 'both'
+export const TerminalPick = { Ghostty: 'ghostty', Installer: 'installer', Other: 'other' } as const
+export type TerminalPick = (typeof TerminalPick)[keyof typeof TerminalPick]
+export const Forges = { Github: 'github', Gitlab: 'gitlab', Both: 'both' } as const
+export type Forges = (typeof Forges)[keyof typeof Forges]
 export type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
@@ -66,7 +68,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   if (desktop) {
     screen.page(++n, of, now.found ? [] : ["Install couldn't tell which terminal it runs in (over ssh, or with no graphical session), so it isn't offered."])
     terminal = await ask.select({ message: 'Terminal that Show in opens agents in', choices: terminalChoices(now), default: defaultTerminal(now) })
-    if (terminal === 'other') {
+    if (terminal === TerminalPick.Other) {
       terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
       const known = terminalApp(terminalPath)
       terminalArgs = (await ask.input({ message: 'Arguments before the command to run (-e for most terminals)', default: known ? known.args.join(' ') : now.terminalArgs })).trim()
@@ -118,25 +120,25 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
 }
 
 const FORGE_CHOICES: SelectChoice<Forges>[] = [
-  { value: 'github', name: 'GitHub', description: 'github.com, through gh' },
-  { value: 'gitlab', name: 'GitLab', description: 'gitlab.com, through glab' },
-  { value: 'both', name: 'Both', description: 'gh and glab' },
+  { value: Forges.Github, name: 'GitHub', description: 'github.com, through gh' },
+  { value: Forges.Gitlab, name: 'GitLab', description: 'gitlab.com, through glab' },
+  { value: Forges.Both, name: 'Both', description: 'gh and glab' },
 ]
 
-export const forgesOf = (github: boolean, gitlab: boolean): Forges => (github && gitlab ? 'both' : gitlab ? 'gitlab' : 'github')
-export const forgeSwitches = (f: Forges): { github: boolean; gitlab: boolean } => ({ github: f !== 'gitlab', gitlab: f !== 'github' })
+export const forgesOf = (github: boolean, gitlab: boolean): Forges => (github && gitlab ? Forges.Both : gitlab ? Forges.Gitlab : Forges.Github)
+export const forgeSwitches = (f: Forges): { github: boolean; gitlab: boolean } => ({ github: f !== Forges.Gitlab, gitlab: f !== Forges.Github })
 
 function terminalChoices(now: Current): SelectChoice<TerminalPick>[] {
   return [
-    { value: 'ghostty', name: 'Ghostty', description: now.hasGhostty ? "switches to the agent's tab when its workspace is open" : "isn't installed yet" },
-    ...(now.found ? [{ value: 'installer' as const, name: `${now.found.name}, the terminal install runs in`, description: now.found.path }] : []),
-    { value: 'other', name: 'Other', description: 'any terminal, by its path' },
+    { value: TerminalPick.Ghostty, name: 'Ghostty', description: now.hasGhostty ? "switches to the agent's tab when its workspace is open" : "isn't installed yet" },
+    ...(now.found ? [{ value: TerminalPick.Installer, name: `${now.found.name}, the terminal install runs in`, description: now.found.path }] : []),
+    { value: TerminalPick.Other, name: 'Other', description: 'any terminal, by its path' },
   ]
 }
 
 export function defaultTerminal(now: Current): TerminalPick {
-  if (now.terminal === 'other' || (now.terminal === 'installer' && now.found)) return now.terminal
-  return now.hasGhostty || !now.found ? 'ghostty' : 'installer'
+  if (now.terminal === TerminalPick.Other || (now.terminal === TerminalPick.Installer && now.found)) return now.terminal
+  return now.hasGhostty || !now.found ? TerminalPick.Ghostty : TerminalPick.Installer
 }
 
 function commandOk(v: string): true | string {

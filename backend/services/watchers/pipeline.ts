@@ -1,7 +1,7 @@
-import { ApiError, AuthError, type ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
+import { ApiError, AuthError, ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
 import type { NoteMore } from '../notes.ts'
-import { errorMessage, logger } from '../../core/log.ts'
-import { type Spec, fail, parse } from './args.ts'
+import { Level, errorMessage, logger } from '../../core/log.ts'
+import { OptKind, type Spec, fail, parse } from './args.ts'
 import { sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
 import { filled, items, need, opt, show, textIn } from './reply.ts'
@@ -44,7 +44,7 @@ export class SetupError extends Error {
   }
 }
 
-const make = (kind: ForgeKind, host: string, project: string): GitHub | GitLab => (kind === 'github' ? new GitHub(host, project, LOG) : new GitLab(host, project, LOG))
+const make = (kind: ForgeKind, host: string, project: string): GitHub | GitLab => (kind === ForgeKind.Github ? new GitHub(host, project, LOG) : new GitLab(host, project, LOG))
 
 type Target = [GitHub | GitLab, number | null, string | null]
 
@@ -65,9 +65,9 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
     return [make(which, host, project), null, ref]
   }
   const gh = /^(.+?)\/actions\/runs\/(\d+)(?:\/|$)/.exec(path)
-  if (gh) return [make('github', host, gh[1]), Number(gh[2]), null]
+  if (gh) return [make(ForgeKind.Github, host, gh[1]), Number(gh[2]), null]
   const gl = /^(.+?)\/-\/pipelines\/(\d+)(?:\/|$)/.exec(path)
-  if (gl) return [make('gitlab', host, gl[1]), Number(gl[2]), null]
+  if (gl) return [make(ForgeKind.Gitlab, host, gl[1]), Number(gl[2]), null]
   throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
 }
 
@@ -284,7 +284,7 @@ class Poller {
       const started = performance.now()
       const snap = await snapshot(this.forge, this.state.pipeline)
       this.failures = 0
-      if (this.log.enabled('debug')) this.log.debug('poll done', { ms: Math.round(performance.now() - started), status: snap.status })
+      if (this.log.enabled(Level.Debug)) this.log.debug('poll done', { ms: Math.round(performance.now() - started), status: snap.status })
       return snap
     } catch (err) {
       if (err instanceof AuthError || !isRetryable(err)) throw err
@@ -306,7 +306,7 @@ function spec(): Spec {
       { flags: ['--forge'], dest: 'forge', choices: ['github', 'gitlab'], help: 'which host a self-managed name in host/project@ref is' },
       { flags: ['--interval'], dest: 'interval', int: true, dflt: INTERVAL, help: `seconds between polls (default ${INTERVAL})` },
       { flags: ['--session'], dest: 'session', help: 'watch session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
-      { flags: ['--once'], dest: 'once', kind: 'flag', help: 'poll once and print events; no lock, state not saved, no notes' },
+      { flags: ['--once'], dest: 'once', kind: OptKind.Flag, help: 'poll once and print events; no lock, state not saved, no notes' },
     ],
   }
 }

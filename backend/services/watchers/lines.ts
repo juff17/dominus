@@ -1,12 +1,16 @@
+export const Hit = { Match: 'match', Error: 'error' } as const
+export type Hit = (typeof Hit)[keyof typeof Hit]
 const LONGEST_LINE = 1 << 20
 
+export const Breaks = { Any: 'any', Newline: 'newline' } as const
+export type Breaks = (typeof Breaks)[keyof typeof Breaks]
 export class Lines {
   private buf = ''
   private isAfterCr = false
   private readonly decoder = new TextDecoder('utf-8')
   private readonly onLine: (line: string) => void
-  private readonly breaks: 'any' | 'newline'
-  constructor(onLine: (line: string) => void, breaks: 'any' | 'newline' = 'any') {
+  private readonly breaks: Breaks
+  constructor(onLine: (line: string) => void, breaks: Breaks = Breaks.Any) {
     this.onLine = onLine
     this.breaks = breaks
   }
@@ -23,13 +27,13 @@ export class Lines {
   private give(): void {
     const line = this.buf
     this.buf = ''
-    this.onLine(this.breaks === 'any' ? line : line.replace(/\r$/, '').replaceAll('\r', ' '))
+    this.onLine(this.breaks === Breaks.Any ? line : line.replace(/\r$/, '').replaceAll('\r', ' '))
   }
   private take(text: string): void {
     if (!text) return
     let from = this.isAfterCr && text[0] === '\n' ? 1 : 0
     this.isAfterCr = false
-    const ends = this.breaks === 'any' ? /[\r\n]/g : /\n/g
+    const ends = this.breaks === Breaks.Any ? /[\r\n]/g : /\n/g
     ends.lastIndex = from
     for (let m = ends.exec(text); m; m = ends.exec(text)) {
       this.keep(text.slice(from, m.index))

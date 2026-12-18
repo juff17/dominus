@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { launch } from '../agents/launch.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { findTranscript } from '../agents/tail.ts'
-import { imagesDir } from '../core/images.ts'
+import { Kind, imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
 import { CLAUDE_DIR, claudeBin, expandHome } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
@@ -12,10 +12,10 @@ import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
 import { picture, typeOf } from '../services/proposals/jira.ts'
-import { startInBackground } from '../services/launch.ts'
+import { BgWhatKind, startInBackground } from '../services/launch.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
-import { DRAFT_ID, type DraftFields, DraftRefused, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
+import { DRAFT_ID, type DraftFields, DraftRefused, DraftState, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
 import { isCustomId } from '../services/tickets/field-values.ts'
 import { ticketsDir } from '../services/tickets/service.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
@@ -23,6 +23,8 @@ import { servicesOf } from './agents.ts'
 import type { Context } from './context.ts'
 import { Problem, type Route, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 import type { Tickets } from './tickets.ts'
+import { Tone } from '../services/result.ts'
+import { RouteScope } from './auth.ts'
 
 const CLOSE_TICK_MS = 2000
 const NOTES_TICK_MS = 2000
@@ -65,7 +67,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
-    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: 'agent', title, again, fields: { model: spec.model, effort: spec.effort } }),
+    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
     stop: jobId => run([claudeBin(), 'stop', jobId], { timeout: STOP_MS }),
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: () => k.svc.writer(),
@@ -131,7 +133,7 @@ const notAgent = (req: { caller: unknown }): void => {
 
 export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
   ctx.resource('/v1/tickets/drafts', () => [d.list().map(x => [x.id, x.state, x.version, x.updatedAt, x.writer.state, x.isUnseen])])
-  const ticketImages = imagesDir('ticket')
+  const ticketImages = imagesDir(Kind.Ticket)
   const act = async (fn: () => unknown) => {
     try {
       const r = await fn()
@@ -143,19 +145,19 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
   }
 
   return [
-    route('GET', '/v1/tickets/drafts', 'read', req => {
+    route('GET', '/v1/tickets/drafts', RouteScope.Read, req => {
       if (req.caller) throw new Problem(403, 'forbidden', 'A writer reads its own draft with get_ticket_draft')
       return ok({ drafts: d.list(), unseen: d.unseen() })
     }),
 
-    route('GET', '/v1/tickets/fields', 'read', async req => {
+    route('GET', '/v1/tickets/fields', RouteScope.Read, async req => {
       const r = await d.fields(req.query.get('fresh') === 'true')
       if (!r.ok) throw conflict('tracker-failed', r.err)
       if (req.query.get('all') === 'true') return ok(r.value)
       return ok({ ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
     }),
 
-    route('POST', '/v1/tickets/drafts', 'spawn', async req => {
+    route('POST', '/v1/tickets/drafts', RouteScope.Spawn, async req => {
       notAgent(req)
       const o = objectBody(await req.body())
       const ask = str(o, 'ask', { required: true }) ?? ''
@@ -168,7 +170,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return ok(d.view(r.value), 201)
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}', 'read', req => {
+    route('GET', '/v1/tickets/drafts/{draftId}', RouteScope.Read, req => {
       const id = draftId(req.params.draftId)
       try {
         if (req.caller && !d.owns(id, req.caller)) throw notFound(`no draft ${id} of yours`)
@@ -178,7 +180,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}/images/{n}', 'read', req => {
+    route('GET', '/v1/tickets/drafts/{draftId}/images/{n}', RouteScope.Read, req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       const n = /^\d{1,3}$/.test(req.params.n) ? Number(req.params.n) : -1
@@ -199,7 +201,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}/versions/{n}', 'read', req => {
+    route('GET', '/v1/tickets/drafts/{draftId}/versions/{n}', RouteScope.Read, req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
@@ -212,7 +214,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }
     }),
 
-    route('PUT', '/v1/tickets/drafts/{draftId}', 'act', async req => {
+    route('PUT', '/v1/tickets/drafts/{draftId}', RouteScope.Act, async req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       const o = objectBody(await req.body())
@@ -220,7 +222,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return act(() => ok(d.view(d.edit(id, { version: versionOf(o), ...(str(o, 'title', { empty: true }) !== undefined ? { title: str(o, 'title', { empty: true }) } : {}), ...(str(o, 'body', { empty: true }) !== undefined ? { body: str(o, 'body', { empty: true }) } : {}), ...(fields ? { fields } : {}) })))) as Promise<ReturnType<typeof ok>>
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/versions', 'propose', async req => {
+    route('POST', '/v1/tickets/drafts/{draftId}/versions', RouteScope.Propose, async req => {
       const id = draftId(req.params.draftId)
       if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', "Only the MCP server's token names an agent")
       const caller = req.caller
@@ -237,7 +239,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
           ...(str(o, 'reply') ? { reply: str(o, 'reply') } : {}),
           ...(str(o, 'why') ? { why: str(o, 'why') } : {}),
         })
-        if (saved.state === 'ready' && was !== 'ready') {
+        if (saved.state === DraftState.Ready && was !== DraftState.Ready) {
           try {
             writeNote('Ticket draft ready to review', current(saved)?.title ?? id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
           } catch (err) {
@@ -249,7 +251,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }) as Promise<ReturnType<typeof ok>>
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/notes', 'act', async req => {
+    route('POST', '/v1/tickets/drafts/{draftId}/notes', RouteScope.Act, async req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       const o = objectBody(await req.body())
@@ -267,7 +269,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       })
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/file', 'approve', async req => {
+    route('POST', '/v1/tickets/drafts/{draftId}/file', RouteScope.Approve, async req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       const o = objectBody(await req.body())
@@ -275,15 +277,15 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return ctx.act(req, 'file draft', { id, version }, async () => {
         try {
           const r = await d.file(id, version)
-          return r.ok ? { isOk: true, message: `Filed as ${r.value.filed?.key}` } : { isOk: false, tone: 'bad', message: r.err }
+          return r.ok ? { isOk: true, message: `Filed as ${r.value.filed?.key}` } : { isOk: false, tone: Tone.Bad, message: r.err }
         } catch (err) {
-          if (err instanceof DraftRefused) return { isOk: false, tone: 'bad', message: err.message }
+          if (err instanceof DraftRefused) return { isOk: false, tone: Tone.Bad, message: err.message }
           throw err
         }
       })
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/seen', 'act', req => {
+    route('POST', '/v1/tickets/drafts/{draftId}/seen', RouteScope.Act, req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       return act(() => {
@@ -292,7 +294,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }) as Promise<ReturnType<typeof none>>
     }),
 
-    route('DELETE', '/v1/tickets/drafts/{draftId}', 'act', req => {
+    route('DELETE', '/v1/tickets/drafts/{draftId}', RouteScope.Act, req => {
       notAgent(req)
       const id = draftId(req.params.draftId)
       return act(() => {

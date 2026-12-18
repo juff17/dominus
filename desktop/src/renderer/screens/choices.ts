@@ -1,5 +1,5 @@
 import { optionFor } from '../../../../backend/services/tickets/options.ts'
-import type { Draft, FieldSpec, TicketFields } from './draft-model.ts'
+import { type Draft, FieldKind, type FieldSpec, type TicketFields } from './draft-model.ts'
 
 export type Option = { value: string; label: string }
 type Value = { id: string; name: string }
@@ -21,7 +21,7 @@ export function splitFields(all: readonly FieldSpec[], d: Pick<Draft, 'fields' |
 }
 
 export function draftOptions(fields: Pick<TicketFields, 'types' | 'teams' | 'defaults'>, f: FieldSpec, chosen: string): Option[] {
-  const values = f.kind === 'team' ? fields.teams : f.options
+  const values = f.kind === FieldKind.Team ? fields.teams : f.options
   const byDefault = defaultFor(fields, f)
   const first = byDefault ? `${nameOf(values, byDefault)} (from Settings)` : f.required ? 'Pick one…' : 'None'
   return [{ value: '', label: first }, ...((byDefault && !f.required) || chosen === 'none' ? [{ value: 'none', label: 'None' }] : []), ...named(values, chosen)]
@@ -36,14 +36,14 @@ export function teamsNote(fields: Pick<TicketFields, 'types' | 'teams' | 'teamsE
   if (why) return `Can't list the teams: ${why}`
   if (!fields) return ''
   if (fields.teamsErr) return `Can't list the teams: ${fields.teamsErr}`
-  if (!fields.types.some(t => t.fields.some(f => f.kind === 'team'))) return "This project's tickets have no Team field."
+  if (!fields.types.some(t => t.fields.some(f => f.kind === FieldKind.Team))) return "This project's tickets have no Team field."
   return fields.teams.length ? '' : 'No ticket in this project has a team yet. Set one on a ticket in Jira to see it here.'
 }
 
 type DefaultRow = { id: string; name: string; value: string; options: Value[] }
 
 export function defaultRows(types: TicketFields['types'], saved: readonly string[], added: readonly string[]): { rows: DefaultRow[]; rest: Value[] } {
-  const lists = types.flatMap(t => t.fields).filter(f => f.kind === 'choice')
+  const lists = types.flatMap(t => t.fields).filter(f => f.kind === FieldKind.Choice)
   const chosen = new Map(saved.map(s => s.split('=') as [string, string]))
   const ids = [...new Set([...lists.map(f => f.id), ...chosen.keys()])]
   const all = ids.map(id => {

@@ -1,14 +1,14 @@
 import type { History, Past } from '../agents/history.ts'
-import type { Agent } from '../agents/classify.ts'
-import { ROLES, type Role } from '../agents/launch.ts'
+import { type Agent, MonitorState } from '../agents/classify.ts'
+import { ROLES, Role } from '../agents/launch.ts'
 import { jsonCall } from '../core/forge.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
-import { JIRA_KEYS, type JiraKey, type JiraValues, jiraLogin, moveToKeyring } from '../settings/env.ts'
+import { JIRA_KEYS, type JiraKey, type JiraValues, KeyringMove, jiraLogin, moveToKeyring } from '../settings/env.ts'
 import type { FetchLike } from '../services/tickets/jira.ts'
-import { saveLogin } from '../services/tickets/login.ts'
+import { SaveRefusal, saveLogin } from '../services/tickets/login.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
@@ -20,9 +20,10 @@ import { checkoutRemotes, type RemotesOf } from '../services/monitors/agent-prs.
 import { forgeCall } from '../services/monitors/autowatch.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { type RunRow, sameUrl } from '../services/monitors/rows.ts'
-import { type ReopenWorld, reopen, reopenRefusal } from '../services/history.ts'
+import { type ReopenWorld, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+import { RouteScope } from './auth.ts'
 
 const log = logger('dominusd')
 
@@ -34,7 +35,7 @@ const FOLLOW_TICK_MS = 5000
 
 function attachedMonitors(running: readonly RunRow[], url: string): PrMonitor[] {
   const u = sameUrl(url)
-  return running.filter(r => r.pr && sameUrl(r.pr.url) === u && r.m.state !== 'ended' && !r.standIn).map(r => ({ key: r.key, kind: r.kind, state: r.m.state }))
+  return running.filter(r => r.pr && sameUrl(r.pr.url) === u && r.m.state !== MonitorState.Ended && !r.standIn).map(r => ({ key: r.key, kind: r.kind, state: r.m.state }))
 }
 
 function pastsMemo(past: History): (onBoard: ReadonlySet<string>) => Past[] {
@@ -186,14 +187,14 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
   ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
   ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
-    route('GET', '/v1/jira', 'read', () => ok(loginView(k.envFile))),
+    route('GET', '/v1/jira', RouteScope.Read, () => ok(loginView(k.envFile))),
 
-    route('PUT', '/v1/jira', 'admin', async req => {
+    route('PUT', '/v1/jira', RouteScope.Admin, async req => {
       const changes = loginChanges(objectBody(await req.body()))
       const saved = await saveLogin(changes, { file: k.envFile, environ: process.env, fetch: fetch as unknown as FetchLike })
       if (!saved.ok) {
         ctx.log.warn('jira login refused', { why: saved.why, keys: Object.keys(changes), err: saved.err })
-        if (saved.why === 'invalid') throw invalid('body', saved.err)
+        if (saved.why === SaveRefusal.Invalid) throw invalid('body', saved.err)
         throw conflict('jira-refused', t('desktop.api.jiraRefused', { err: saved.err }))
       }
       ctx.log.info('jira login saved', { keys: Object.keys(changes), checked: !!saved.check })
@@ -202,17 +203,17 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       return ok({ ...loginView(k.envFile), name: saved.check?.ok ? saved.check.name : null })
     }),
 
-    route('POST', '/v1/jira/keyring', 'admin', () => {
+    route('POST', '/v1/jira/keyring', RouteScope.Admin, () => {
       const r = moveToKeyring(k.envFile)
       ctx.log.info('jira token moved', { path: k.envFile, result: r })
-      if (r === 'none') throw conflict('no-token', t('desktop.api.jiraNoFileToken'))
-      if (r === 'no-keyring') throw conflict('no-keyring', t('desktop.api.jiraNoKeyring'))
-      if (r === 'refused') throw conflict('keyring-refused', t('desktop.api.jiraKeyringRefused'))
+      if (r === KeyringMove.None) throw conflict('no-token', t('desktop.api.jiraNoFileToken'))
+      if (r === KeyringMove.NoKeyring) throw conflict('no-keyring', t('desktop.api.jiraNoKeyring'))
+      if (r === KeyringMove.Refused) throw conflict('keyring-refused', t('desktop.api.jiraKeyringRefused'))
       ctx.publish()
       return ok(loginView(k.envFile))
     }),
 
-    route('GET', '/v1/tickets', 'read', () => {
+    route('GET', '/v1/tickets', RouteScope.Read, () => {
       if (!k.isOpened) {
         k.isOpened = true
         const first = missing(k.m.setup).length ? k.svc.check() : k.svc.refresh()
@@ -221,12 +222,12 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       return ok(ticketsView(k, opened(), trail()))
     }),
 
-    route('POST', '/v1/tickets/refresh', 'act', req => {
+    route('POST', '/v1/tickets/refresh', RouteScope.Act, req => {
       const fresh = req.query.get('fresh') !== 'false'
       return ctx.act(req, 'refresh tickets', { fresh }, async () => actionBody(await (missing(k.m.setup).length ? k.svc.check() : k.svc.refresh({ fresh }))))
     }),
 
-    route('GET', '/v1/tickets/boards', 'read', async req => {
+    route('GET', '/v1/tickets/boards', RouteScope.Read, async req => {
       const query = req.query.get('q') ?? ''
       const r = await k.svc.boards(query)
       if (!r.ok) throw conflict('jira-failed', r.err || t('desktop.api.jiraFailed'))
@@ -234,14 +235,14 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       return ok({ boards: r.value })
     }),
 
-    route('PUT', '/v1/tickets/board', 'act', async req => {
+    route('PUT', '/v1/tickets/board', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const id = str(o, 'boardId', { required: true }) ?? ''
       const board = found.get(id) ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
       return ctx.act(req, 'pick board', { id }, async () => actionBody(await k.svc.pick(board)))
     }),
 
-    route('POST', '/v1/tickets/{ticketKey}/move', 'act', async req => {
+    route('POST', '/v1/tickets/{ticketKey}/move', RouteScope.Act, async req => {
       const key = req.params.ticketKey
       if (!ticketOf(k.m.board, key)) throw notFound(t('desktop.api.ticketGone'))
       const o = objectBody(await req.body())
@@ -254,7 +255,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       })
     }),
 
-    route('GET', '/v1/tickets/{ticketKey}/context', 'read', req => {
+    route('GET', '/v1/tickets/{ticketKey}/context', RouteScope.Read, req => {
       const key = req.params.ticketKey
       if (!ticketOf(k.m.board, key)) throw notFound(t('desktop.api.ticketGone'))
       const role = oneOf({ role: req.query.get('role') ?? undefined }, 'role', ROLES, true) as Role
@@ -262,7 +263,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       return ok({ max: CONTEXT_MAX, chips: k.svc.chips(key, role) })
     }),
 
-    route('POST', '/v1/tickets/{ticketKey}/agents/{role}/reopen', 'spawn', async req => {
+    route('POST', '/v1/tickets/{ticketKey}/agents/{role}/reopen', RouteScope.Spawn, async req => {
       const key = req.params.ticketKey
       const role = req.params.role as Role
       if (!ROLES.includes(role)) throw invalid('role', 'role is work, review or test')
@@ -272,10 +273,10 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       const link = k.m.links[key]?.[role]
       const p: Past | undefined = link && pastOf(link, src.past.list(onBoardOf(ctx.agents())))
       if (!p) throw notFound(t('desktop.history.gone'))
-      const refused = reopenRefusal(p, 'same')
+      const refused = reopenRefusal(p, Where.Same)
       if (refused) throw conflict(refused.code, refused.message)
       return ctx.act(req, 'reopen ticket agent', { id: key, role, past: p.id }, async () => {
-        const r = await reopen(reopenIn, p, 'same')
+        const r = await reopen(reopenIn, p, Where.Same)
         const jobId = r.data?.jobId ?? ''
         const links = r.isOk && jobId ? relinked(k.m.links, key, role, jobId, Date.now()) : null
         if (links) k.svc.setLinks(links)
@@ -284,18 +285,18 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       })
     }),
 
-    route('POST', '/v1/tickets/{ticketKey}/agents', 'spawn', async req => {
+    route('POST', '/v1/tickets/{ticketKey}/agents', RouteScope.Spawn, async req => {
       const key = req.params.ticketKey
       const ticket = k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].find(x => x.key === key) : undefined
       if (!ticket) throw notFound(t('desktop.api.ticketGone'))
       const o = objectBody(await req.body())
       const role = oneOf(o, 'role', ROLES, true) as Role
       const fix = bool(o, 'isFix') ?? false
-      if (role === 'work' && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
+      if (role === Role.Work && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
       const context = str(o, 'context') ?? ''
       if (context.length > CONTEXT_MAX) throw invalid('context', `context is at most ${CONTEXT_MAX} characters`)
       const environmentId = str(o, 'environmentId') ?? ''
-      if (environmentId && role !== 'test') throw invalid('environmentId', t('environments.testerOnly'))
+      if (environmentId && role !== Role.Test) throw invalid('environmentId', t('environments.testerOnly'))
       if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)

@@ -3,7 +3,7 @@ import { call, messageOf, say, useOnce } from '../api.ts'
 import { ICON, Icon, Switch } from '../ui.tsx'
 import { AddRow } from './automation-add.tsx'
 import { Face, FieldIcon, Mark } from './automation-art.tsx'
-import { type Answer, type App, type Change, type Field, type Row, type Rule, type Topic, type View, addedRules, answerLabel, changedRules, isForge, rowsOf, withoutRow } from './automation-model.ts'
+import { Answer, type App, type Change, type Field, Picks, type Row, type Rule, type Topic, type View, addedRules, answerLabel, changedRules, isForge, rowsOf, withoutRow } from './automation-model.ts'
 
 const HEAD: Record<Topic['pick'], string> = { fixed: '', people: 'Person', repos: 'Repo', columns: 'Column' }
 
@@ -33,16 +33,16 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
       return next
     })
   const isAllShut = rows.every(r => shut.has(r.which))
-  const isNone = !o.answers.length && rows.every(r => r.answer === 'off')
-  const columns = o.pick === 'columns' ? (v.board?.columns ?? []) : []
-  const canRemove = o.pick !== 'columns' || rows.some(r => r.isAdded)
+  const isNone = !o.answers.length && rows.every(r => r.answer === Answer.Off)
+  const columns = o.pick === Picks.Columns ? (v.board?.columns ?? []) : []
+  const canRemove = o.pick !== Picks.Columns || rows.some(r => r.isAdded)
   return (
     <section class="auto-panel" aria-label={o.name} data-topic={o.id}>
       <header>
         <h2>{o.name}</h2>
         <p class="sub">{o.about}</p>
       </header>
-      {o.pick === 'fixed' ? (
+      {o.pick === Picks.Fixed ? (
         <div class={`auto-card ${o.fields.length ? 'auto-solo' : 'auto-one'} ${lit === rows[0].which ? 'saved' : ''}`}>
           {o.fields.length ? (
             <>
@@ -88,9 +88,9 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
               remove={() => save(withoutRow(v, app, o, r))}
             />
           ))}
-          {o.pick === 'columns' && !columns.length && <p class="sub">Needs a Jira board</p>}
-          {isNone && rows.length > 0 && <p class="sub">{o.pick === 'columns' ? 'No column is on, so nothing starts.' : 'No one is on, so nothing starts.'}</p>}
-          {isForge(app) && o.pick !== 'columns' && <AddRow v={v} app={app} o={o} rows={rows} busy={busy} add={which => save(addedRules(v, app, o, which, crypto.randomUUID()), which)} />}
+          {o.pick === Picks.Columns && !columns.length && <p class="sub">Needs a Jira board</p>}
+          {isNone && rows.length > 0 && <p class="sub">{o.pick === Picks.Columns ? 'No column is on, so nothing starts.' : 'No one is on, so nothing starts.'}</p>}
+          {isForge(app) && o.pick !== Picks.Columns && <AddRow v={v} app={app} o={o} rows={rows} busy={busy} add={which => save(addedRules(v, app, o, which, crypto.randomUUID()), which)} />}
         </div>
       )}
     </section>
@@ -100,7 +100,7 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
 type CardProps = { o: Topic; row: Row; at: number; of: number; isShut: boolean; isLit: boolean; canRemove: boolean; busy: boolean; flip: () => void; change: (c: Change) => void; remove: () => void }
 
 function Card({ o, row, at, of, isShut, isLit, canRemove, busy, flip, change, remove }: CardProps) {
-  const isOff = row.answer === 'off'
+  const isOff = row.answer === Answer.Off
   const labelOf = (f: Field, i: number): string => f.options.find(x => x.value === row.values[i])?.label ?? ''
   const name = (
     <>
@@ -174,7 +174,7 @@ function Fields({ o, row, busy, change }: { o: Topic; row: Row; busy: boolean; c
 
 function AnswerPick({ o, row, busy, pick }: { o: Topic; row: Row; busy: boolean; pick: (a: Answer) => void }) {
   const label = row.name ? `${o.name}, ${row.name}` : o.name
-  if (!o.answers.length) return <Switch label={label} on={row.answer !== 'off'} disabled={busy} onChange={isOn => pick(isOn ? 'on' : 'off')} />
+  if (!o.answers.length) return <Switch label={label} on={row.answer !== Answer.Off} disabled={busy} onChange={isOn => pick(isOn ? Answer.On : Answer.Off)} />
   if (o.answers.length === 1)
     return (
       <span class="auto-answer" data-answer={row.answer}>

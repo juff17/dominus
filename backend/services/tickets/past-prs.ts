@@ -1,5 +1,5 @@
 import { ROLES, type Role } from '../../agents/launch.ts'
-import { type ForgeId, parsePrUrl, quote } from '../../core/forge.ts'
+import { ForgeId, parsePrUrl, quote } from '../../core/forge.ts'
 import { num, rec, records, str } from '../../core/json.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { repoKey } from '../monitors/checkout.ts'
@@ -33,13 +33,13 @@ export function unmatched(links: Record<string, Links>, tickets: readonly string
 }
 
 export const branchPath = (p: Pick<Place, 'forge' | 'repo'>, branch: string): string =>
-  p.forge === 'gl'
+  p.forge === ForgeId.Gl
     ? `projects/${quote(p.repo)}/merge_requests?scope=created_by_me&state=all&source_branch=${quote(branch)}`
     : `repos/${p.repo}/pulls?state=all&head=${quote(`${p.repo.split('/')[0]}:${branch}`)}`
 
 export function marksIn(p: Place, branch: string, answer: unknown, now: number): PrMark[] {
   return records(answer).flatMap(a => {
-    const isGitlab = p.forge === 'gl'
+    const isGitlab = p.forge === ForgeId.Gl
     const url = str(isGitlab ? a.web_url : a.html_url)
     const number = num(isGitlab ? a.iid : a.number)
     const head = isGitlab ? str(a.source_branch) : str(rec(a.head).ref)

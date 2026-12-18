@@ -14,6 +14,7 @@ import { tmuxSyncOf } from '../../core/tmux.ts'
 import { fitEffort, model } from '../../settings/models.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import * as todo from '../../services/todos/store.ts'
+import { ItemBy } from '../../services/todos/store.ts'
 
 const log = logger('todo')
 
@@ -40,7 +41,8 @@ const fail = (message: string): never => {
   throw new CliError(message)
 }
 
-type FlagKind = 'bool' | 'value' | 'list'
+const FlagKind = { Bool: 'bool', Value: 'value', List: 'list' } as const
+type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 type Flags = Record<string, FlagKind>
 type Opts<F extends Flags> = { [K in keyof F]?: F[K] extends 'bool' ? true : F[K] extends 'list' ? string[] : string }
 
@@ -56,12 +58,12 @@ export function parse<F extends Flags>(argv: readonly string[], flags: F): { opt
     const name = word.startsWith('--') ? word.slice(2).split('=')[0] : ''
     const kind = name ? flags[name] : undefined
     if (!name) rest.push(word)
-    else if (kind === 'bool') opts[name] = true
-    else if (kind === 'value' || kind === 'list') {
+    else if (kind === FlagKind.Bool) opts[name] = true
+    else if (kind === FlagKind.Value || kind === FlagKind.List) {
       const value = word.includes('=') ? word.slice(word.indexOf('=') + 1) : argv[++i]
       if (value === undefined) fail(`--${name} needs a value`)
       const had = opts[name]
-      opts[name] = kind === 'list' ? [...(Array.isArray(had) ? had : []), value] : value
+      opts[name] = kind === FlagKind.List ? [...(Array.isArray(had) ? had : []), value] : value
     } else fail(`unknown flag --${name}`)
   }
   return { opts: opts as Opts<F>, rest }
@@ -214,7 +216,7 @@ async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>
     cat: pickCategory(opts.cat) ?? todo.DEFAULT_CATEGORY,
     ...(type ? { type } : {}),
     note: opts.note ?? '',
-    by: 'claude',
+    by: ItemBy.Claude,
     ...moved,
   })
   if (!item) return fail(`nothing is filing as ${id}: it was dropped or filed already`)
@@ -263,7 +265,7 @@ async function file(args: string[], cli: string): Promise<string> {
     const missing = (opts.image ?? []).find(p => !existsSync(p))
     if (missing) fail(`--image ${missing} doesn't exist`)
     const images = attachFiles((opts.image ?? []).map(p => resolve(p)), todo.IMAGES_DIR).map((c, i) => ({ n: i + 1, path: 'image' in c ? c.image : fail(c.error) }))
-    item = todo.add({ title: message, by: 'claude', cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) })
+    item = todo.add({ title: message, by: ItemBy.Claude, cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) })
     if (!item) return fail("the todo list couldn't be written; see the todo log")
   }
   process.stdout.write(`Filing ${item.id} with Claude: ${item.title}\n`)

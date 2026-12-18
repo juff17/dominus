@@ -1,5 +1,5 @@
 import { rec, str } from '../../core/json.ts'
-import { api } from '../../core/forge.ts'
+import { ForgeKind, api } from '../../core/forge.ts'
 import { prLabel } from '../../core/pr-label.ts'
 import { type Caller, call, log, parseUrl, proj } from './forge.ts'
 
@@ -14,8 +14,9 @@ export const titleOf = (h: Headline): string => `${h.subject} · ${h.action}${h.
 
 export const headed = (h: Headline): Headline & { title: string } => ({ ...h, title: titleOf(h) })
 
-export const PUSH_REASONS = ['ci', 'review', 'work'] as const
-export type PushReason = (typeof PUSH_REASONS)[number]
+export const PushReason = { Ci: 'ci', Review: 'review', Work: 'work' } as const
+export type PushReason = (typeof PushReason)[keyof typeof PushReason]
+export const PUSH_REASONS: readonly PushReason[] = Object.values(PushReason)
 const ALONE: Record<PushReason, string> = { ci: 'Fix CI', review: 'Address review', work: 'Push' }
 const AFTER_REBASE: Record<PushReason, string> = { ci: 'fix CI', review: 'address review', work: 'push' }
 
@@ -31,8 +32,8 @@ export function pushHeadline(o: { subject: string; reason: PushReason; n: number
 export async function prBranch(cx: Caller, url: string): Promise<string> {
   const { repo: f, number } = parseUrl(url)
   try {
-    const pr = rec(await api(call(cx), f, f.kind === 'github' ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
-    return f.kind === 'github' ? str(rec(pr.head).ref) : str(pr.source_branch)
+    const pr = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
+    return f.kind === ForgeKind.Github ? str(rec(pr.head).ref) : str(pr.source_branch)
   } catch (err) {
     log.warn('pr branch unread', { url, err })
     return ''

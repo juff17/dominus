@@ -9,7 +9,9 @@ const EARLIER = 500
 const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
-export type PaneTime = { mode: 'live' } | { mode: 'range'; from: number; to: number | null } | { mode: 'previous' }
+export const TimeMode = { Live: 'live', Range: 'range', Previous: 'previous' } as const
+export type TimeMode = (typeof TimeMode)[keyof typeof TimeMode]
+export type PaneTime = { mode: typeof TimeMode.Live } | { mode: typeof TimeMode.Range; from: number; to: number | null } | { mode: typeof TimeMode.Previous }
 type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; isRefused: boolean; version: number }
 type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null; reach: number | null }
 const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, isRefused: false, version: 0 }
@@ -75,11 +77,11 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   const timeKey = JSON.stringify(time)
   useEffect(() => {
     fixed.current = null
-    if (time.mode === 'live' || !place) return bump()
+    if (time.mode === TimeMode.Live || !place) return bump()
     let isGone = false
     fixed.current = { ...EMPTY, isLoading: true }
     bump()
-    const q = new URLSearchParams({ place, limit: String(KEPT), ...(time.mode === 'previous' ? { previous: 'true' } : { from: String(time.from), ...(time.to ? { to: String(time.to) } : {}) }) })
+    const q = new URLSearchParams({ place, limit: String(KEPT), ...(time.mode === TimeMode.Previous ? { previous: 'true' } : { from: String(time.from), ...(time.to ? { to: String(time.to) } : {}) }) })
     void call<Found>('GET', `/v1/logs/search?${q}`).then(r => {
       if (isGone) return
       fixed.current = r.status === 200 ? { ...EMPTY, lines: r.body.lines, isCut: r.body.isCut ? r.body.why : r.body.total > r.body.lines.length ? `The newest ${r.body.lines.length.toLocaleString('en-US')} of ${r.body.total.toLocaleString('en-US')} lines` : null, hasAll: true, version: 1 } : { ...EMPTY, problem: messageOf(r).message, version: 1 }
@@ -92,7 +94,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
 
   const loadEarlier = async () => {
     const first = live.current.lines.find(l => !kept.current.has(l.ref)) ?? live.current.lines[0]
-    if (isEarlier || !first || time.mode !== 'live') return
+    if (isEarlier || !first || time.mode !== TimeMode.Live) return
     setEarlier(true)
     const mine = turn.current
     const r = await call<Found>('GET', `/v1/logs/search?${new URLSearchParams({ place, before: String(first.at), limit: String(EARLIER) })}`)
@@ -104,6 +106,6 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     bump()
   }
 
-  const shown = time.mode === 'live' ? live.current : { ...(fixed.current ?? EMPTY), status: live.current.status }
+  const shown = time.mode === TimeMode.Live ? live.current : { ...(fixed.current ?? EMPTY), status: live.current.status }
   return { ...shown, loadEarlier, isEarlier }
 }

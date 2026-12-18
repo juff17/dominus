@@ -2,16 +2,17 @@ import { prLabel } from '../../../backend/core/pr-label.ts'
 
 type WorkMr = { ref: string; title: string; url: string }
 export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
-export type NameField = 'mr' | 'ticket' | 'branch'
+export const NameField = { Mr: 'mr', Ticket: 'ticket', Branch: 'branch' } as const
+export type NameField = (typeof NameField)[keyof typeof NameField]
 
-const NAME_ORDER: NameField[] = ['mr', 'ticket', 'branch']
+const NAME_ORDER: NameField[] = [NameField.Mr, NameField.Ticket, NameField.Branch]
 
 export const orderOf = (v: unknown): NameField[] =>
   Array.isArray(v) && v.length === NAME_ORDER.length && NAME_ORDER.every(f => v.includes(f)) ? (v as NameField[]) : NAME_ORDER
 
 const mrName =(mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
 
-const nameOf = (w: Work, f: NameField): string => (f === 'mr' ? mrName(w.mr && { ...w.mr, ref: prLabel(w.mr.ref) }) : f === 'ticket' ? w.ticket : w.branch)
+const nameOf = (w: Work, f: NameField): string => (f === NameField.Mr ? mrName(w.mr && { ...w.mr, ref: prLabel(w.mr.ref) }) : f === NameField.Ticket ? w.ticket : w.branch)
 
 export function namesOf(w: Work, order: readonly NameField[]): { name: string; sub: string } {
   const have = order.map(f => nameOf(w, f)).filter(Boolean)

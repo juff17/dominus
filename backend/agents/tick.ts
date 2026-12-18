@@ -5,7 +5,7 @@ import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
+import { type Agent, AgentState, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, isHeadless, launchPrompt, sessions } from './sessions.ts'
@@ -298,7 +298,7 @@ export function createAgentd({
         return []
       }
     })
-    checker?.refresh(byFiles ? agents.filter(a => (a.state === 'done' || a.state === 'idle') && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
+    checker?.refresh(byFiles ? agents.filter(a => (a.state === AgentState.Done || a.state === AgentState.Idle) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
     refreshStopped(live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)

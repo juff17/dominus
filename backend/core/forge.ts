@@ -1,14 +1,16 @@
 import { loginCommand } from './cli.ts'
-import { type Fields, type Logger, errorMessage } from './log.ts'
+import { type Fields, Level, type Logger, errorMessage } from './log.ts'
 import { inPath, isRunnable } from './paths.ts'
 import type { RunResult, Runner } from './proc.ts'
 
-export type ForgeId = 'gh' | 'gl'
+export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
+export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
 export const CLI = { gh: 'gh', gl: 'glab' } as const satisfies Record<ForgeId, string>
 
-export type Why = 'missing' | 'auth' | 'limited' | 'failed'
+export const Why = { Missing: 'missing', Auth: 'auth', Limited: 'limited', Failed: 'failed' } as const
+export type Why = (typeof Why)[keyof typeof Why]
 
-export const keepsData = (why: Why): boolean => why === 'failed' || why === 'limited'
+export const keepsData = (why: Why): boolean => why === Why.Failed || why === Why.Limited
 
 export const onPath = (cmd: string, path = process.env.PATH): boolean => inPath(cmd, path).some(isRunnable)
 
@@ -16,10 +18,10 @@ const LIMITED = /rate limit|\bHTTP 429\b|\b429 Too Many|too many requests|submit
 const REFUSED = /HTTP 401\b|\b401\b|bad credentials|unauthori[sz]ed|(gh|glab) auth login|(GH|GITHUB|GITLAB)_TOKEN environment variable|not logged|logged in|authenticat|no token/i
 
 export function whyFailed(r: Pick<RunResult, 'err' | 'exit' | 'code'>): Why {
-  if (/ENOENT/.test(r.err) || r.code === 'ENOENT') return 'missing'
-  if (LIMITED.test(r.err)) return 'limited'
-  if (REFUSED.test(r.err)) return 'auth'
-  return 'failed'
+  if (/ENOENT/.test(r.err) || r.code === 'ENOENT') return Why.Missing
+  if (LIMITED.test(r.err)) return Why.Limited
+  if (REFUSED.test(r.err)) return Why.Auth
+  return Why.Failed
 }
 
 export class CallFailed extends Error {
@@ -52,7 +54,7 @@ export function callFailed(r: RunResult, cmd: string[], timeoutMs?: number): Cal
     ? `no answer in ${Math.round((timeoutMs ?? 0) / 1000)} s`
     : lastLine(said).slice(0, 500) || (r.exit === null ? 'no answer in time' : `exit ${r.exit}`)
   const why = timedOut ? 'failed' : whyFailed(r)
-  return why === 'auth' ? new AuthError(message, why, cmd, r.exit, r.out) : new ApiError(message, why, cmd, r.exit, r.out)
+  return why === Why.Auth ? new AuthError(message, why, cmd, r.exit, r.out) : new ApiError(message, why, cmd, r.exit, r.out)
 }
 
 export function jsonCall(run: Runner, timeoutMs: number): (cmd: string[]) => Promise<unknown> {
@@ -62,17 +64,18 @@ export function jsonCall(run: Runner, timeoutMs: number): (cmd: string[]) => Pro
     try {
       return r.out.trim() ? JSON.parse(r.out) : {}
     } catch {
-      throw new ApiError('not JSON', 'failed', cmd, r.exit)
+      throw new ApiError('not JSON', Why.Failed, cmd, r.exit)
     }
   }
 }
 
 export function failure(err: unknown): { why: Why; err: string; fields: Fields } {
   const failed = err instanceof CallFailed ? err : null
-  return { why: failed?.why ?? 'failed', err: errorMessage(err), fields: failed ? { cmd: failed.cmd.slice(0, 4), exit: failed.exit } : {} }
+  return { why: failed?.why ?? Why.Failed, err: errorMessage(err), fields: failed ? { cmd: failed.cmd.slice(0, 4), exit: failed.exit } : {} }
 }
 
-export type ForgeKind = 'github' | 'gitlab'
+export const ForgeKind = { Github: 'github', Gitlab: 'gitlab' } as const
+export type ForgeKind = (typeof ForgeKind)[keyof typeof ForgeKind]
 export const KIND_CLI = { github: 'gh', gitlab: 'glab' } as const satisfies Record<ForgeKind, string>
 
 export type Repo = { kind: ForgeKind; cli: 'gh' | 'glab'; host: string; project: string }
@@ -98,26 +101,26 @@ export function splitUrl(url: string): [string, string] | null {
 export function forHost(host: string): ForgeKind | null {
   const name = host.split(':')[0].toLowerCase()
   const first = name.split('.')[0]
-  if (name === 'github.com' || first.includes('github')) return 'github'
-  if (name === 'gitlab.com' || first.includes('gitlab')) return 'gitlab'
+  if (name === 'github.com' || first.includes('github')) return ForgeKind.Github
+  if (name === 'gitlab.com' || first.includes('gitlab')) return ForgeKind.Gitlab
   return null
 }
 
 export function parsePrUrl(url: string): { repo: Repo; number: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^(.+?)\/pull\/(\d+)/.exec(path)
-  if (gh) return { repo: repoAt('github', host, gh[1]), number: Number(gh[2]) }
+  if (gh) return { repo: repoAt(ForgeKind.Github, host, gh[1]), number: Number(gh[2]) }
   const gl = /^(.+?)\/-\/merge_requests\/(\d+)/.exec(path)
-  if (gl) return { repo: repoAt('gitlab', host, gl[1]), number: Number(gl[2]) }
+  if (gl) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), number: Number(gl[2]) }
   return null
 }
 
 export function parsePipelineUrl(url: string): { repo: Repo; id: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(path)
-  if (gh) return { repo: repoAt('github', host, gh[1]), id: Number(gh[2]) }
+  if (gh) return { repo: repoAt(ForgeKind.Github, host, gh[1]), id: Number(gh[2]) }
   const gl = /^(.+?)\/-\/pipelines\/(\d+)/.exec(path)
-  if (gl) return { repo: repoAt('gitlab', host, gl[1]), id: Number(gl[2]) }
+  if (gl) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), id: Number(gl[2]) }
   return null
 }
 
@@ -154,7 +157,7 @@ export function cliCall(exec: Exec, log: Pick<Logger, 'debug' | 'warn' | 'enable
       log.warn('command failed', { cmd, exit: r.exit, ms: took, err: (r.err || r.out).trim().slice(-4000) })
       throw callFailed(r, cmd, ms)
     }
-    if (log.enabled('debug')) log.debug('command ran', { cmd, ms: took })
+    if (log.enabled(Level.Debug)) log.debug('command ran', { cmd, ms: took })
     return r.out
   }
 }

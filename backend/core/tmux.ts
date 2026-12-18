@@ -1,4 +1,4 @@
-import type { Logger } from './log.ts'
+import { Level, type Logger } from './log.ts'
 import { TABS_SOCKET } from './paths.ts'
 import { type RunResult, type Runner, type SyncOptions, type SyncRunner, run as runProc, runSync } from './proc.ts'
 
@@ -18,7 +18,7 @@ export const noServer = (err: string | undefined): boolean => NO_SERVER.test(err
 
 export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, now = Date.now }: TmuxOptions): HubTmux {
   const logged = new Map<string, number>()
-  const call = async (cmd: string[], wanted: 'warn' | 'debug' = 'warn'): Promise<RunResult> => {
+  const call = async (cmd: string[], wanted: 'warn' | 'debug' = Level.Warn): Promise<RunResult> => {
     const r = await run(cmd)
     const level = noServer(r.err) ? 'debug' : wanted
     if (!r.ok && log.enabled(level)) {
@@ -35,7 +35,7 @@ export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, now = Date.no
   const tabs = (args: string[]) => ['tmux', '-L', socket, ...args]
   return {
     tabs: (...args) => call(tabs(args)),
-    probeTabs: (...args) => call(tabs(args), 'debug'),
+    probeTabs: (...args) => call(tabs(args), Level.Debug),
   }
 }
 
