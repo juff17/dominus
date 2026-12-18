@@ -707,9 +707,9 @@ test('settings: read, change, refuse, reset', async () => {
 
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
-  assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
+  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
   assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
-  assert.equal(prompts[1].body, '', 'the others open blank')
+  assert.equal(prompts.find(p => p.id === 'task').body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
   assert.equal(saved.custom, true)
@@ -955,6 +955,11 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
     rmSync(odd, { force: true })
   }
   assert.equal((await get('/v1/health')).status, 200)
+})
+
+test('flags: only an agent flags its diff', async () => {
+  const r = await put('/v1/flags', { flags: [] })
+  assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'])
 })
 
 test('every operation in the spec was called', () => {

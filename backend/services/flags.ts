@@ -9,19 +9,19 @@ import { sigOf } from './viewed.ts'
 
 const log = logger('dominusd')
 
-export const KINDS = ['auth', 'data', 'contract', 'concurrency', 'errors', 'rule', 'unsure', 'conflict', 'other'] as const
-export type FlagKind = (typeof KINDS)[number]
+const KINDS = ['auth', 'data', 'contract', 'concurrency', 'errors', 'rule', 'unsure', 'conflict', 'other'] as const
+type FlagKind = (typeof KINDS)[number]
 
-export type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: string; text?: string }
-export type Apart = { path: string; start?: number; end?: number; why: string }
+type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: string; text?: string }
+type Apart = { path: string; start?: number; end?: number; why: string }
 export type Check = { at: number; files: Record<string, string>; flags: Flag[]; apart: Apart[] }
 
-export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean }
-export type ShownApart = { start: number | null; end: number | null; why: string }
+type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean }
+type ShownApart = { start: number | null; end: number | null; why: string }
 export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
 export type Review = { checkedAt: number | null }
 
-export const MAX_SPAN = 400
+const MAX_SPAN = 400
 const MAX_WHY = 300
 const MAX_ITEMS = 200
 
@@ -60,7 +60,7 @@ export const saveCheck = (dir: string, id: string, check: Check): void => writeA
 
 export type Lines = (path: string) => Promise<string[] | null>
 
-export const linesIn = (text: string): string[] => {
+const linesIn = (text: string): string[] => {
   const lines = text.split('\n')
   if (text.endsWith('\n')) lines.pop()
   return lines
@@ -160,9 +160,9 @@ export async function sigsOf(root: string, paths: Iterable<string>): Promise<Rec
   return out
 }
 
-export const contentSig = (data: string | Uint8Array): string => `file:${createHash('sha1').update(data).digest('hex')}`
+const contentSig = (data: string | Uint8Array): string => `file:${createHash('sha1').update(data).digest('hex')}`
 
-export const flagId = (f: Flag, i: number): string => `${i}:${f.path}:${f.start ?? 0}`
+const flagId = (f: Flag, i: number): string => `${i}:${f.path}:${f.start ?? 0}`
 
 export async function reviewOf(check: Check | null, files: readonly { path: string }[], sig: (path: string) => Promise<string>, lines: Lines): Promise<{ review: Review; files: Map<string, FileReview> }> {
   const out = new Map<string, FileReview>()

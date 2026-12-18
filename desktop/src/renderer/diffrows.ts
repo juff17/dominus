@@ -5,7 +5,7 @@ export type Parsed = { hunks: Hunk[]; isBinary: boolean }
 export type Gap = { kind: 'gap'; key: number; count: number }
 export type Head = { kind: 'hunk'; text: string }
 export type Side = { kind: 'ctx' | 'add' | 'del'; num: number; text: string } | null
-export type Fold = { kind: 'fold'; key: number; count: number; why: string }
+type Fold = { kind: 'fold'; key: number; count: number; why: string }
 export type SplitRow = Gap | Head | Fold | { kind: 'pair'; left: Side; right: Side }
 export type InlineRow = Gap | Head | Fold | { kind: 'line'; line: Line }
 

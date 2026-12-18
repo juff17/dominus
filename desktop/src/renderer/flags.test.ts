@@ -29,7 +29,7 @@ const TWO = `diff --git a/f b/f
 
 const flag = (id: string, start: number | null, end: number | null, isStale = false): ShownFlag => ({ id, start, end, kind: 'auth', why: `why ${id}`, isStale })
 const review = (r: Partial<FileReview>): FileReview => ({ isChecked: true, flags: [], apart: [], ...r })
-const text = (r: ReturnType<typeof inlineRows>[number]) => (r.kind === 'line' ? r.line.text : r.kind)
+const text = (r: ReturnType<typeof markRows>['rows'][number]) => (r.kind === 'line' ? r.line.text : r.kind)
 
 test('a flagged range marks its added and deleted lines, with the note before the first', () => {
   const rows = inlineRows(parseHunks(TWO))
@@ -76,12 +76,12 @@ test('no review leaves the rows as they are', () => {
 })
 
 test('reviewState tells an unchecked diff from a clean one', () => {
-  const clean = [{ path: 'a', review: review({}) }]
+  const clean = [{ review: review({}) }]
   assert.deepEqual(reviewState(null, clean), { kind: 'off' })
-  assert.deepEqual(reviewState({ checkedAt: null }, [{ path: 'a', review: review({ isChecked: false }) }]), { kind: 'unchecked' })
+  assert.deepEqual(reviewState({ checkedAt: null }, [{ review: review({ isChecked: false }) }]), { kind: 'unchecked' })
   assert.deepEqual(reviewState({ checkedAt: 1 }, clean), { kind: 'clean' })
-  assert.deepEqual(reviewState({ checkedAt: 1 }, [{ path: 'a', review: review({ flags: [flag('x', 1, 2)] }) }]), { kind: 'flagged', stops: 1 })
-  assert.deepEqual(reviewState({ checkedAt: 1 }, [...clean, { path: 'b', review: review({ isChecked: false }) }]), { kind: 'changed', files: 1, stops: 0 })
+  assert.deepEqual(reviewState({ checkedAt: 1 }, [{ review: review({ flags: [flag('x', 1, 2)] }) }]), { kind: 'flagged', stops: 1 })
+  assert.deepEqual(reviewState({ checkedAt: 1 }, [...clean, { review: review({ isChecked: false }) }]), { kind: 'changed', files: 1, stops: 0 })
 })
 
 test('flag stops skip stale flags and follow file order; whole set-apart files go last', () => {

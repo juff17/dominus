@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { ago } from './api.ts'
 import { type FileReview, type FlagStop, KIND_NAME, type Review, type ShownFlag, reviewState, wholeApart } from './flags.ts'
 
-export function FlagIcon() {
+function FlagIcon() {
   return (
     <svg class="fl-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5 21V4h11l-2 4 2 4H5" />
