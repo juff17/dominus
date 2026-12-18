@@ -18,6 +18,10 @@ Fetch only the end of the log:
 
 Read more of the log only if the cause is not in the tail.
 
+Always read the log before you sort a failure. Never guess the cause from the
+job's name, from which jobs are still running, or from a run being cancelled.
+A job that failed while others still run is a failure now: handle it at once.
+
 A job marked "(allowed to fail)" does not block the merge. Note it for the
 briefing and do not notify.
 
@@ -28,12 +32,18 @@ briefing and do not notify.
 | The branch's code | Test, lint, type, or build errors in files the branch changed, or in code they call | Reproduce locally if it runs in a few minutes. If the fix is obvious (same bar as [feedback.md](feedback.md)), make it in the worktree, run lint and unit tests, and commit it on the babysit branch. Propose the push (SKILL.md step 6). With `ci fixes off` in `[settings]`, change nothing: notify with the cause and the fix you would make. |
 | The base branch | The same failure on the base branch's latest pipeline | FYI only; a rebase may fix it once the base is fixed |
 | Flaky or infra | Runner lost, network or registry errors, OOM, timeout with no code cause, test that passed on the last run | Propose a retry with `propose_retry` and its reason, such as "runner lost connection". The user's rules may run it at once, once per job. With `retries off` in `[settings]`, don't propose one: notify instead. |
+| Cancelled | A `[pipeline] canceled` for the PR's current head, or "The operation was canceled" in the log | Check for a newer run on the same head: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>"`. If one runs, it replaces this one. If none does, nothing will: propose a retry of each cancelled job |
 | Unknown | None of the above | Notify with the key log line and your best guess. If a retry is worth trying, propose one. |
 
 Base branch pipelines: `gh api "repos/<owner>/<repo>/actions/runs?branch=<base>&per_page=5"`
 or `glab api "projects/<path>/pipelines?ref=<base>&per_page=5"`.
 
-Never run a retry yourself. Dominus runs it once approved. An outside CI
+Never run a retry yourself. Dominus runs it once approved. On GitHub a job
+can only be retried once its whole run has ended. A retry approved while the
+run still goes comes back as `[approval] ... scheduled`: Dominus runs it by
+itself when the run ends, so don't propose it again. A retry on a run whose
+head is no longer the PR's head is refused, because it would cancel the newer
+run. An outside CI
 status (`status:` id) can't be retried from here: give its URL.
 
 ## Manual, approval, and stuck jobs

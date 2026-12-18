@@ -21,7 +21,7 @@ export const SEND_S = 90
 export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
-export type Approval = { body?: string; drop?: readonly string[]; by?: By }
+export type Approval = { body?: string; drop?: readonly string[]; by?: By; isDue?: boolean }
 export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -168,6 +168,7 @@ export type Engine = {
   settled: () => Promise<void>
   isBusy: (id: string) => boolean
   onSettled: (fn: OnSettled) => () => void
+  tick: () => Promise<number>
 }
 
 export function engine(w: World): Engine {
@@ -178,6 +179,32 @@ export function engine(w: World): Engine {
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, history: w.store.history, env: w.env })
 
   const isRunning = (p: Stored): boolean => busy.has(p.id) || runningNow(p.running)
+  const runCx = (): RunCx => ({ exec: w.exec, fetch: w.fetch, clock: w.clock(DEADLINE_S), env: w.env })
+  const approverOf = (p: Stored): By => Object.values(By).find(b => b === p.scheduled_by) ?? By.User
+
+  async function tick(): Promise<number> {
+    const started = w.now()
+    const seen = new Set<string>()
+    let ran = 0
+    for (const p of w.store.every()) {
+      if (p.status !== 'scheduled' || isRunning(p) || seen.has(p.pr?.key)) continue
+      const kind = w.kind(p.kind)
+      if (!kind?.isDue) continue
+      let isDue: boolean
+      try {
+        isDue = await kind.isDue(p, runCx())
+      } catch (err) {
+        log.warn('schedule not checked', { id: p.id, kind: p.kind, err })
+        continue
+      }
+      if (!isDue) continue
+      seen.add(p.pr?.key)
+      ran++
+      await approve(p.id, { by: approverOf(p), isDue: true })
+    }
+    if (ran) log.info('scheduled approvals ran', { n: ran, ms: w.now() - started })
+    return ran
+  }
 
   function finish(p: Stored, status: string, ok: boolean, message: string, by: By, extra: Record<string, unknown> = {}): Settled {
     const auto = by === By.Auto
@@ -216,7 +243,8 @@ export function engine(w: World): Engine {
     }
     const p = w.store.load(id)
     if (!p) return { ok: false, message: 'That approval is gone', id }
-    if (p.status !== 'pending' && p.status !== 'failed') return { ok: false, message: `Already ${p.status}`, id }
+    const isDue = a.isDue === true && p.status === 'scheduled'
+    if (p.status !== 'pending' && p.status !== 'failed' && !isDue) return { ok: false, message: `Already ${p.status}`, id }
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
     if (kind.isDismissOnly) return { ok: false, message: 'Nothing to approve: dismiss it once you have read it', id }
@@ -234,9 +262,12 @@ export function engine(w: World): Engine {
       }
       p.running = { at: w.now(), pid: process.pid }
       w.store.save(p)
-      const cx: RunCx = { exec: w.exec, fetch: w.fetch, clock: w.clock(DEADLINE_S), env: w.env }
       try {
-        const done = await kind.run(p, cx)
+        const done = await kind.run(p, runCx())
+        if (done.isLater) {
+          p.scheduled_by = by
+          return finish(p, 'scheduled', true, done.message, by, done.extra)
+        }
         return finish(p, 'done', true, done.message, by, done.extra)
       } catch (err) {
         return finish(p, 'failed', false, errorMessage(err), by)
@@ -295,7 +326,7 @@ export function engine(w: World): Engine {
   function replaceOlder(p: Stored): string | null {
     let replaced: string | null = null
     for (const old of w.store.every()) {
-      const same = old.pr?.key === p.pr.key && old.key === p.key && old.session === p.session && (old.status === 'pending' || old.status === 'failed')
+      const same = old.pr?.key === p.pr.key && old.key === p.key && old.session === p.session && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled')
       if (!same) continue
       if (isRunning(old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)
       w.store.unlink(old.id)
@@ -309,8 +340,8 @@ export function engine(w: World): Engine {
     if (busy.has(id)) return { ok: false, message: RUNNING, id }
     const p = w.store.load(id)
     if (!p) return { ok: false, message: 'That approval is gone', id }
-    if (p.status !== 'pending') return { ok: false, message: `Already ${p.status}`, id }
-    return finish(p, 'rejected', true, 'Rejected', By.User)
+    if (p.status !== 'pending' && p.status !== 'scheduled') return { ok: false, message: `Already ${p.status}`, id }
+    return finish(p, 'rejected', true, p.status === 'scheduled' ? 'Canceled before it ran' : 'Rejected', By.User)
   }
 
   async function dismiss(id: string): Promise<Settled> {
@@ -349,5 +380,6 @@ export function engine(w: World): Engine {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
+    tick,
   }
 }

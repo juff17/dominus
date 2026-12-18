@@ -38,7 +38,7 @@ export type RunCx = { exec: Exec; fetch: Fetch; clock: Clock; env: Record<string
 
 export type HistoryEntry = { at?: number; pr?: string; kind?: string; job?: unknown; name?: unknown; ok?: boolean; auto?: boolean; claude_session?: string }
 
-export type Ran = { message: string; extra?: Record<string, unknown> }
+export type Ran = { message: string; extra?: Record<string, unknown>; isLater?: boolean }
 
 export type HandBack = { message: string; extra?: Record<string, unknown> }
 
@@ -50,4 +50,5 @@ export type Kind = {
   mustAsk?: (p: Stored, cx: ProposeCx) => boolean
   handBack?: (p: Stored, drop: readonly string[]) => HandBack | null
   run: (p: Stored, cx: RunCx) => Promise<Ran>
+  isDue?: (p: Stored, cx: RunCx) => Promise<boolean>
 }

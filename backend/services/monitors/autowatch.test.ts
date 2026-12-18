@@ -89,6 +89,14 @@ test('a babysat PR’s pipeline is the babysitter’s: its PR’s, or its branch
   assert.equal(toWatch([{ ...gl({ ref: 'fix' }), forge: 'gh', host: 'github.com', project: 'u/gad' }], fromList).length, 0)
 })
 
+test('a babysitter still starting, or between re-arms, owns its PR’s pipeline', () => {
+  const c = { running: [] as RunRow[], babysitting: ['https://gitlab.com/acme/api/-/merge_requests/12'], prs: [{ url: 'https://gitlab.com/acme/api/-/merge_requests/12', head: 'feat' }] as never, started: new Set<string>(), now: NOW }
+  assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
+  assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)
+  assert.equal(toWatch([gl({ id: 2, pr: 13, ref: 'other' })], c).length, 1)
+  assert.equal(toWatch([gl({ pr: 12 })], { ...c, babysitting: ['https://gitlab.com/acme/api/-/pipelines/5'] }).length, 1)
+})
+
 function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answer?: unknown } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'autowatch-'))
   const watched: string[] = []
@@ -104,6 +112,7 @@ function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answe
       hosts = [{ forge: 'gl', host: 'gitlab.com', me: 'jo', at: 1, ms: 0, prs: [{ repo: 'acme/api', mine: true }], ok: true }] as unknown as HostResult[]
     },
     running: () => [],
+    babysitting: () => [],
     checkouts: () => new Map(),
     call: async (_f, _h, path) => {
       calls.push(path)

@@ -80,6 +80,7 @@ export function openMonitors(ctx: Context): Monitors {
     hosts: () => m.data.hosts,
     refreshPrs: m.refreshPrs,
     running: m.running,
+    babysitting: m.babysitting,
     checkouts: () => m.data.checkouts,
     call: forgeCall(jsonCall(run, 30_000)),
     watch: url => m.watchPipe(url, { auto: true }),

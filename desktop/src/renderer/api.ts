@@ -98,6 +98,7 @@ export type Snapshot = {
   counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
   proposals: ProposalSummary[]
   handed?: ProposalSummary[]
+  scheduled?: ProposalSummary[]
   notes: Note[]
   untrusted?: UntrustedRepo[]
   stale: string
@@ -127,7 +128,7 @@ export function startLive(): void {
       const { needs, working, done, idle, watching, monitors } = was?.counts ?? snap.counts
       const merged =
         snap.at === 0 && was
-          ? { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, revs: was.revs, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals: was.counts.proposals } }
+          ? { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, scheduled: was.scheduled, revs: was.revs, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals: was.counts.proposals } }
           : snap
       emit({ snapshot: merged, isUp: true, isDown: false })
     }

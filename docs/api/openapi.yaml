@@ -897,6 +897,10 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/ProposalSummary' }
                     description: Approved and handed back to their sessions, which do them now (status handed). They wait on the session, not on you, and can only be dismissed.
+                  scheduled:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProposalSummary' }
+                    description: Approved, and Dominus runs them by itself once what they wait on is done (status scheduled), such as a GitHub retry whose run is still going. Reject one to cancel it.
 
   /v1/proposal-records:
     get:
@@ -1151,7 +1155,7 @@ paths:
     post:
       operationId: rejectProposal
       x-scope: approve
-      summary: Turn a proposal down; its agent hears of it
+      summary: Turn a proposal down, or cancel a scheduled one before it runs; its agent hears of it
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
@@ -3407,7 +3411,7 @@ components:
       properties:
         id: { type: string }
         kind: { type: string }
-        status: { type: string, enum: [pending, failed, handed] }
+        status: { type: string, enum: [pending, failed, handed, scheduled] }
         isRunning: { type: boolean, description: An approval of it runs now }
 
     Snapshot:
@@ -3433,6 +3437,10 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ProposalSummary' }
           description: Approved and handed back to their sessions, which do them now; not counted
+        scheduled:
+          type: array
+          items: { $ref: '#/components/schemas/ProposalSummary' }
+          description: Approved, waiting for Dominus to run them once what they wait on is done; not counted
         notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
         untrusted:
           type: array
@@ -3865,7 +3873,7 @@ components:
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
-        status: { type: string, enum: [pending, failed, done, rejected, handed] }
+        status: { type: string, enum: [pending, failed, done, rejected, handed, scheduled] }
         at: { type: number }
         title: { type: string, description: 'The headline in one line: "subject · action: detail"' }
         headline:

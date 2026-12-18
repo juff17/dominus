@@ -73,6 +73,7 @@ export type Snapshot = {
   counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
   proposals: ProposalSummary[]
   handed: ProposalSummary[]
+  scheduled: ProposalSummary[]
   notes: ApiNote[]
   untrusted: UntrustedRepo[]
   stale: string
@@ -132,7 +133,8 @@ export function buildSnapshot(
     agents: linkedAgents(list, listedPrsOf, tickets),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
-    handed: all.filter(p => !waitsOnYou(p)),
+    handed: all.filter(p => p.status === 'handed'),
+    scheduled: all.filter(p => p.status === 'scheduled'),
     notes,
     untrusted: heldStarts.list(),
     stale: staleness(steppedAt),

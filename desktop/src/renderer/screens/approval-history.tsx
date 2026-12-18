@@ -6,6 +6,7 @@ import { Empty, Search, Seg } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
+import { Scheduled } from './approvals-scheduled.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
 const MOST_SESSIONS = 50
@@ -38,6 +39,7 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
           {children}
         </span>
       )}
+      {tab === 'waiting' && Boolean(snapshot?.scheduled?.length) && <Scheduled list={snapshot?.scheduled ?? []} />}
     </>
   )
 }

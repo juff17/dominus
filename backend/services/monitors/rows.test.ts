@@ -5,7 +5,7 @@ import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
-const { monitorFor, monitorUrl, parsePrUrl, refLabel, roleCounts, runRows, sameUrl, hitsIn } = await import('./rows.ts')
+const { babysitting, monitorFor, monitorUrl, parsePrUrl, refLabel, roleCounts, runRows, sameUrl, hitsIn } = await import('./rows.ts')
 const { monitorsOf } = await import('../../agents/board.ts')
 const { parseGithub } = await import('./forge.ts')
 type Agent = import('../../agents/classify.ts').Agent
@@ -43,6 +43,17 @@ test('the PR a monitor watches: watch_pr.py’s argument, else its session’s f
   assert.equal(monitorUrl({ ...m, command: 'python3 other.py', agent: { prompt: '/pr-babysit https://github.com/a/b/pull/2.' } }), 'https://github.com/a/b/pull/2')
   assert.equal(monitorUrl({ ...m, kind: 'log-watcher' }), '')
   assert.equal(monitorUrl({ ...m, kind: 'sleep', command: 'sleep 60', agent: { prompt: '/dominus:pr-babysit https://github.com/a/b/pull/3' } }), 'https://github.com/a/b/pull/3')
+})
+
+test('who babysits a PR: a live babysit session, armed or not, until its watch says the PR is done', () => {
+  const url = 'https://github.com/a/b/pull/4'
+  const mon = (tag: string, state = 'ended', startedAt = 1) => ({ state, startedAt, event: { line: '', tag, at: startedAt } }) as unknown as Agent['monitors'][number]
+  const a = (o: Partial<Agent> = {}) => ({ prompt: `/dominus:pr-babysit ${url} Attach options: watch pipeline.`, monitors: [], ...o }) as Agent
+  assert.deepEqual(babysitting([a()]), [url])
+  assert.deepEqual(babysitting([a({ monitors: [mon('push')] })]), [url])
+  assert.deepEqual(babysitting([a({ monitors: [mon('merged')] })]), [])
+  assert.deepEqual(babysitting([a({ monitors: [mon('unwatched', 'ended', 1), mon('watch', 'watching', 2)] })]), [url])
+  assert.deepEqual(babysitting([a({ stopped: true }), a({ failed: true }), a({ prompt: 'fix the tests' })]), [])
 })
 
 test('Running: Needs you, then Watching with stale last, then Ended, the latest first; named from the PR list when it has the PR', () => {

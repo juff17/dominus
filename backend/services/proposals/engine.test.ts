@@ -257,3 +257,30 @@ test("a Jira proposal's screenshot copies go with it, and nothing outside their 
     rmSync(images, { recursive: true, force: true })
   }
 })
+
+test('a run that must wait leaves it scheduled; the tick runs it once due, by whoever approved it, and a cancel rejects it', async () => {
+  let due = false
+  const kind = fakeKind({
+    run: async p => (due ? { message: `Did ${p.kind}` } : { message: 'Runs when run 5 ends', isLater: true }),
+    isDue: async () => due,
+  })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'retry' }, who)
+    assert.deepEqual(await e.approve(p.id), { ok: true, message: 'Runs when run 5 ends', id: p.id, status: 'scheduled' })
+    assert.equal(w.store.load(p.id)?.status, 'scheduled')
+    assert.deepEqual((await e.approve(p.id)).message, 'Already scheduled')
+    assert.equal(await e.tick(), 0)
+    due = true
+    assert.equal(await e.tick(), 1)
+    const ran = w.store.load(p.id)
+    assert.deepEqual([ran?.status, (ran?.result as { auto?: boolean } | undefined)?.auto], ['done', false])
+    due = false
+    const other = await e.propose({ kind: 'retry', thing: 2 }, who)
+    await e.approve(other.p.id)
+    assert.deepEqual(await e.reject(other.p.id), { ok: true, message: 'Canceled before it ran', id: other.p.id, status: 'rejected' })
+  } finally {
+    done()
+  }
+})

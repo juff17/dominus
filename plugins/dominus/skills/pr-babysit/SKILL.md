@@ -207,8 +207,9 @@ one; it may be the user's or another babysitter's.
 6. Save these facts, so they outlive this conversation's memory:
    `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set lease_sha=<head sha> --set worktree=<absolute worktree path> --set clone=<absolute clone path>`.
    It answers `[saved] ...` with what is now saved.
-7. Find the repo's lint and unit test commands (Makefile, package.json,
-   pyproject, CI config). Every fix and rebase is checked with them.
+7. Find the repo's checks in its CI config: lint, type check, unit tests and
+   any ratchet or quality scripts, plus which suites are slow. Every fix and
+   rebase is checked with the fast ones (see [references/rebase.md](references/rebase.md), step 6).
 
 Then tell the user in 2 or 3 bullets: which PR, which worktree, what is watched.
 
@@ -341,6 +342,10 @@ says.
 means the text changed. Don't post it again.
 
 **`retry`, `manual` or `deploy ... approved`**: watch the job as usual.
+
+**`retry ... scheduled`**: GitHub retries a job only once its run has ended,
+so Dominus holds it and runs it then. Don't propose it again. Its
+`approved` or `failed` line comes when it runs.
 
 **`push ... approved without <shas>`**: the user left those commits out, and
 the push is handed back to you.
