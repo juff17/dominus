@@ -41,8 +41,10 @@ const isTyping = (): boolean => {
 const SETTLE_MS = 400
 const START_MS = 8000
 
-export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping = false, testId = 'terminal' }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean; keepsTyping?: boolean; testId?: string }) {
+export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keepsTyping = false, testId = 'terminal' }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; onTitle?: (title: string) => void; isShown?: boolean; keepsTyping?: boolean; testId?: string }) {
   const host = useRef<HTMLDivElement>(null)
+  const titled = useRef(onTitle)
+  titled.current = onTitle
   const live = useRef<Terminal | null>(null)
   const shown = useRef(isShown)
   shown.current = isShown
@@ -103,6 +105,7 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping =
     }
     onTyper?.(type)
     const input = term.onData(d => D().pty.write(id, d))
+    const title = term.onTitleChange(t => titled.current?.(t))
     void D().pty.open(id, argv, cwd, term.cols, term.rows)
     const ro = new ResizeObserver(() => {
       fit.fit()
@@ -117,6 +120,7 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping =
       ro.disconnect()
       osc.dispose()
       input.dispose()
+      title.dispose()
       offData()
       offExit()
       steady.flush()
