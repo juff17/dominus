@@ -10,8 +10,9 @@ import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { diffMarkdown } from '../markdowndiff.ts'
+import { stepOf } from './draft-paging.ts'
 
-export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
+export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Draft; next?: Draft; pick?: (d: Draft) => void; close: () => void }) {
   const { snapshot } = useLive()
   const isFiled = d.state === 'filed'
   const isBusy = d.state === 'filing'
@@ -30,6 +31,21 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const isDirty = title !== d.title || body !== d.body
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!pick || isDirty) return
+    const onKey = (e: KeyboardEvent) => {
+      const step = stepOf(e)
+      const to = step === -1 ? prev : step === 1 ? next : undefined
+      if (!to) return
+      const dialogs = document.querySelectorAll('[role=dialog], [role=alertdialog]')
+      if (dialogs[dialogs.length - 1] !== card.current) return
+      e.preventDefault()
+      pick(to)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [prev, next, pick, isDirty])
   useEffect(() => {
     if (!isDirty || base !== d.version) {
       setTitle(d.title)
@@ -136,7 +152,9 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   return (
     <>
       <Scrim close={close} />
-      <section role="dialog" aria-modal="true" aria-label={`Ticket draft: ${titleOf(d)}`} class="dialog" style={{ top: 28, bottom: 28, transform: 'translateX(-50%)', width: 'min(1100px, 95vw)' }}>
+      {prev && <span class="draft-edge draft-edge-prev" aria-hidden="true"><Icon d="M15 6l-6 6 6 6" size={22} width={2} /></span>}
+      {next && <span class="draft-edge draft-edge-next" aria-hidden="true"><Icon d="M9 6l6 6-6 6" size={22} width={2} /></span>}
+      <section ref={card} role="dialog" aria-modal="true" aria-label={`Ticket draft: ${titleOf(d)}`} aria-keyshortcuts={prev || next ? 'ArrowLeft ArrowRight' : undefined} class="dialog" style={{ top: 28, bottom: 28, transform: 'translateX(-50%)', width: 'min(1100px, 95vw)' }}>
         <header>
           <span class="sub" style={{ fontSize: 12 }}>
             {d.board.name}
