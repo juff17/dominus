@@ -12,6 +12,8 @@ import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { type Rule, appOf, live } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import type { Result } from '../result.ts'
+import { type EnvironmentWorld, pickEnvironment } from '../tickets/environment.ts'
 import { roleSettings } from '../tickets/roles.ts'
 import { monitorsDir } from './attach.ts'
 import { remoteKey, repoKey } from './checkout.ts'
@@ -26,7 +28,7 @@ const KEEP_MS = 90 * 24 * 3600 * 1000
 export type Started = Record<string, { at: number; job: string }>
 
 export type PrRole = typeof Role.Review | typeof Role.Test
-export type Due = { pr: Pr; role: PrRole }
+export type Due = { pr: Pr; role: PrRole; env: string }
 
 const PR_ROLES = ROLES.filter((r): r is PrRole => r !== Role.Work)
 const WORDS = { review: 'monitors.reviewAgents', test: 'monitors.testAgents' } as const
@@ -47,13 +49,13 @@ export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started =
 
 export const MOST_STARTS = 5
 
-const isAsked = (pr: Pr, role: PrRole, rules: readonly Rule[]): boolean => pr.asked && !pr.mine && live(rules, appOf(pr.forge), 'asked').some(r => r.act === role)
-const wants = (pr: Pr, role: PrRole, rules: readonly Rule[], now: number): boolean => isAsked(pr, role, rules) || (role === Role.Review && isDue(pr, rules, 'review', now))
+const askedRule = (pr: Pr, role: PrRole, rules: readonly Rule[]): Rule | undefined => (pr.asked && !pr.mine ? live(rules, appOf(pr.forge), 'asked').find(r => r.act === role) : undefined)
+const wants = (pr: Pr, role: PrRole, rules: readonly Rule[], now: number): boolean => !!askedRule(pr, role, rules) || (role === Role.Review && isDue(pr, rules, 'review', now))
 
 export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[], now: number, started: Started, busy: (key: string) => boolean): Due[] {
   return hosts
     .filter(h => h.ok)
-    .flatMap(h => h.prs.flatMap(pr => PR_ROLES.map(role => ({ pr, role }))))
+    .flatMap(h => h.prs.flatMap(pr => PR_ROLES.map(role => ({ pr, role, env: role === Role.Test ? (askedRule(pr, role, rules)?.env ?? '') : '' }))))
     .filter(({ pr, role }) => !started[keyOf(pr.url, role)] && !busy(keyOf(pr.url, role)) && wants(pr, role, rules, now))
 }
 
@@ -78,12 +80,16 @@ export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string,
   return { ...prSpec(pr, clone, worktree, sha), role: Role.Review, name: `review ${refOf(pr)}`, model, mode, effort, readOnly: [clone, worktree] }
 }
 
-export function testSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings): TicketSpec {
+export type TestEnv = { line: string; env: Record<string, string> }
+
+export function testSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings, testEnv?: TestEnv): TicketSpec {
   const { model, mode, effort, sandbox } = roleSettings(v, Role.Test)
-  return { ...prSpec(pr, clone, worktree, sha), role: Role.Test, name: `test ${refOf(pr)}`, model, mode, effort, sandbox }
+  const base = prSpec(pr, clone, worktree, sha)
+  if (!testEnv) return { ...base, role: Role.Test, name: `test ${refOf(pr)}`, model, mode, effort, sandbox }
+  return { ...base, hub: [...base.hub, testEnv.line], env: testEnv.env, role: Role.Test, name: `test ${refOf(pr)}`, model, mode, effort, sandbox: false }
 }
 
-export type ReviewAgentsWorld = {
+export type ReviewAgentsWorld = EnvironmentWorld & {
   run: Runner
   start: (spec: TicketSpec, id: string, again: Again) => Promise<{ err: string; jobId: string }>
   settings: () => Settings
@@ -137,23 +143,32 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     const { pr, role } = due
     const key = keyOf(pr.url, role)
     const began = w.now()
-    w.log.debug('review agent starting', { id: pr.url, role, cwd: clone })
+    w.log.debug('review agent starting', { id: pr.url, role, cwd: clone, ...(due.env ? { env: due.env } : {}) })
     let err = ''
     let job = ''
-    try {
-      const { worktree, sha } = await inTurn(clone, () => prepare(clone, pr, role))
-      const specOf = role === Role.Test ? testSpec : reviewSpec
-      const r = await w.start(specOf(pr, clone, worktree, sha, w.settings()), pr.url, () => startAgain(due, clone))
-      err = r.err
-      job = r.jobId
-    } catch (e) {
-      err = e instanceof Error ? e.message : String(e)
-    }
+    const picked = due.env ? pickEnvironment(refOf(pr), Role.Test, due.env, w.settings(), w) : null
+    if (picked && 'isOk' in picked) err = picked.message
+    const testEnv = picked && !('isOk' in picked) ? picked : null
+    if (!err)
+      try {
+        const { worktree, sha } = await inTurn(clone, () => prepare(clone, pr, role))
+        const unopened: Result | null = testEnv ? testEnv.open() : null
+        if (unopened) throw new Error(unopened.message)
+        const v = w.settings()
+        const spec = role === Role.Test ? testSpec(pr, clone, worktree, sha, v, testEnv ? { line: testEnv.line, env: testEnv.env() } : undefined) : reviewSpec(pr, clone, worktree, sha, v)
+        const r = await w.start(spec, pr.url, () => startAgain(due, clone))
+        err = r.err
+        job = r.jobId
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e)
+      }
     if (err) {
+      testEnv?.failed()
       missed.set(key, { state: 'failed', note: t(`${WORDS[role]}.failed`, { err }), at: w.now() })
       w.log.error('review agent not started', { id: pr.url, role, err, ms: w.now() - began })
       return
     }
+    testEnv?.started(job)
     missed.delete(key)
     const at = w.now()
     started = updateStateFile(

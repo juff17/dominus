@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Settings } from '../../settings/catalog.ts'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { startModel } from './board.ts'
 import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import { ticketsService } from './service.ts'
@@ -93,4 +94,21 @@ test('the secrets are cleaned up when the agent does not start', async t => {
   }
   assert.equal((await fx.start(BOARD.unassigned[0], 'test', false, '', QA.id)).isOk, false)
   assert.deepEqual(runs, ['open QA 2', 'drop'])
+})
+
+test('a column rule’s tester takes the rule’s environment, and one that is gone starts nothing and says why', async t => {
+  const rule = (env: string) => rulesWith({}, [aRule('jira', 'column', '2', 'test', { board: '42', env })])
+  const { fx, claudes, runs } = environmentWorld(t, { automations: rule(QA.id) })
+  await fx.refresh()
+  assert.ok((await fx.move('ENG-1', '2')).isOk)
+  await fx.settled()
+  const args = claudes().at(-1)?.args ?? []
+  assert.equal(JSON.parse(args[args.indexOf('--settings') + 1]).env.DOMINUS_TEST_ENV, '/run/x')
+  assert.match(args[args.indexOf('--append-system-prompt') + 1] ?? '', /You test on the QA environment/)
+  assert.deepEqual(runs.slice(0, 1), ['open QA 2'])
+  const gone = environmentWorld(t, { automations: rule('ffffffffffff') })
+  await gone.fx.refresh()
+  assert.ok((await gone.fx.move('ENG-1', '2')).isOk)
+  await gone.fx.settled()
+  assert.equal(gone.claudes().length, 0)
 })

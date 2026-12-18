@@ -41,7 +41,7 @@ const GL_PR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platf
 const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
-function box({ on = true, failStart = '', extra = [] as readonly Rule[] } = {}) {
+function box({ on = true, failStart = '', extra = [] as readonly Rule[], world = {} as Partial<Parameters<typeof reviewAgents>[0]> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-agents-'))
   const clone = join(dir, 'site')
   mkdirSync(clone)
@@ -60,6 +60,7 @@ function box({ on = true, failStart = '', extra = [] as readonly Rule[] } = {}) 
     file: join(dir, 'review-agents.json'),
     now: () => now,
     log: quiet,
+    ...world,
   })
   const checkouts = new Map([['github.com/amy/site', clone]])
   return { dir, clone, agents, gitCalls, starts, checkouts, settings, later: (ms: number) => (now += ms), done: () => rmSync(dir, { recursive: true, force: true }) }
@@ -264,4 +265,32 @@ test('the tester’s launch: /dominus:test <PR> --feedback, with the tester’s 
   assert.match(plan.argv.at(-1)!, /^\/dominus:test https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
   assert.deepEqual([plan.name, plan.sandboxed, spec.effort], ['test amy/site #12', false, 'low'])
   assert.equal(at({ 'tickets.sandbox': true }).sandbox, true)
+})
+
+test('a tester rule with a test environment hands the tester its values, outside the sandbox, and a gone one starts nothing', async () => {
+  const QA = { id: 'a1b2c3d4e5f6', name: 'QA', instructions: '', values: [{ name: 'BASE_URL', value: 'https://qa.example', isSecret: false }] }
+  const runs: string[] = []
+  const world = {
+    environment: (id: string) => (id === QA.id ? QA : { gone: true as const }),
+    testRun: () => ({ env: { DOMINUS_TEST_ENV: '/run/x' }, claim: (job: string) => void runs.push(`claim ${job}`), drop: () => void runs.push('drop') }),
+  }
+  const b = box({ on: false, extra: [aRule('github', 'asked', 'me', 'test', { env: QA.id })], world })
+  try {
+    Object.assign(b.settings, { 'tickets.sandbox': true })
+    await b.agents.check([host([PR])], b.checkouts)
+    const [spec] = b.starts
+    assert.deepEqual([spec.role, spec.env, spec.sandbox], ['test', { DOMINUS_TEST_ENV: '/run/x' }, false])
+    assert.ok(spec.hub?.some(line => /QA environment/.test(line)))
+    assert.deepEqual(runs, ['claim job1'])
+  } finally {
+    b.done()
+  }
+  const gone = box({ on: false, extra: [aRule('github', 'asked', 'me', 'test', { env: 'ffffffffffff' })], world })
+  try {
+    await gone.agents.check([host([PR])], gone.checkouts)
+    assert.equal(gone.starts.length, 0)
+    assert.equal(gone.agents.states().get(PR.url)?.state, 'failed')
+  } finally {
+    gone.done()
+  }
 })

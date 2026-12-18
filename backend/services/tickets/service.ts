@@ -414,10 +414,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   async function fireOne(key: string, rule: Rule): Promise<void> {
     const ticket = ticketOf(s.board, key)
     if (!ticket) return
-    log.info('rule fired', { id: key, role: rule.role, column: rule.column })
+    log.info('rule fired', { id: key, role: rule.role, column: rule.column, ...(rule.env ? { env: rule.env } : {}) })
     let r: Result
     try {
-      r = await start(ticket, rule.role, rule.isFix, '', '', true)
+      r = await start(ticket, rule.role, rule.isFix, '', rule.env, true)
     } catch (err) {
       r = bad(t('tickets.notes.startFailed', { key, err: errorMessage(err) }))
     }

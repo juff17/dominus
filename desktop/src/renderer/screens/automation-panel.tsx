@@ -43,9 +43,21 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
         <p class="sub">{o.about}</p>
       </header>
       {o.pick === 'fixed' ? (
-        <div class={`auto-card auto-one ${lit === rows[0].which ? 'saved' : ''}`}>
-          <span class="grow">{o.answers.find(a => a.value === rows[0].answer)?.about ?? answerLabel(o, rows[0].answer)}</span>
-          <AnswerPick o={o} row={rows[0]} busy={busy} pick={answer => change(rows[0], { answer })} />
+        <div class={`auto-card ${o.fields.length ? 'auto-solo' : 'auto-one'} ${lit === rows[0].which ? 'saved' : ''}`}>
+          {o.fields.length ? (
+            <>
+              <div class="auto-top">
+                <span class="auto-name grow">{o.answers.find(a => a.value === rows[0].answer)?.about ?? answerLabel(o, rows[0].answer)}</span>
+                <AnswerPick o={o} row={rows[0]} busy={busy} pick={answer => change(rows[0], { answer })} />
+              </div>
+              <Fields o={o} row={rows[0]} busy={busy} change={c => change(rows[0], c)} />
+            </>
+          ) : (
+            <>
+              <span class="grow">{o.answers.find(a => a.value === rows[0].answer)?.about ?? answerLabel(o, rows[0].answer)}</span>
+              <AnswerPick o={o} row={rows[0]} busy={busy} pick={answer => change(rows[0], { answer })} />
+            </>
+          )}
         </div>
       ) : (
         <div class="auto-cards">
@@ -98,12 +110,14 @@ function Card({ o, row, at, of, isShut, isLit, canRemove, busy, flip, change, re
         {isShut && o.fields.length > 0 && (
           <span class="auto-tags">
             {!isOff &&
-              o.fields.map((f, i) => (
-                <span key={f.id} class="auto-tag" title={f.name}>
-                  <FieldIcon id={f.id} />
-                  {labelOf(f, i)}
-                </span>
-              ))}
+              o.fields.map((f, i) =>
+                f.of === 'env' && !row.values[i] ? null : (
+                  <span key={f.id} class="auto-tag" title={f.name}>
+                    <FieldIcon id={f.id} />
+                    {labelOf(f, i)}
+                  </span>
+                ),
+              )}
           </span>
         )}
       </span>
@@ -131,25 +145,29 @@ function Card({ o, row, at, of, isShut, isLit, canRemove, busy, flip, change, re
           </span>
         )}
       </div>
-      {o.fields.length > 0 && !isShut && (
-        <div class="auto-fields">
-          {o.fields.map((f, i) => (
-            <label key={f.id}>
-              <span class="sub">
-                <FieldIcon id={f.id} />
-                {f.name}
-              </span>
-              <select class="field" aria-label={`${f.name}, ${row.name}`} value={row.values[i]} disabled={busy || isOff} onChange={e => change({ field: f, value: (e.target as HTMLSelectElement).value })}>
-                {f.options.map(x => (
-                  <option key={x.value} value={x.value}>
-                    {x.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
+      {o.fields.length > 0 && !isShut && <Fields o={o} row={row} busy={busy} change={change} />}
+    </div>
+  )
+}
+
+function Fields({ o, row, busy, change }: { o: Topic; row: Row; busy: boolean; change: (c: Change) => void }) {
+  return (
+    <div class="auto-fields">
+      {o.fields.map((f, i) => (
+        <label key={f.id}>
+          <span class="sub">
+            <FieldIcon id={f.id} />
+            {f.name}
+          </span>
+          <select class="field" aria-label={row.name ? `${f.name}, ${row.name}` : f.name} value={row.values[i]} disabled={busy || row.answer === 'off'} onChange={e => change({ field: f, value: (e.target as HTMLSelectElement).value })}>
+            {f.options.map(x => (
+              <option key={x.value} value={x.value}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
     </div>
   )
 }

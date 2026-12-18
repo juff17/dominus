@@ -15,6 +15,7 @@ export type Rule = {
   readonly which: string
   readonly act: string
   readonly opt?: string
+  readonly env?: string
   readonly gate?: Gate
   readonly isOn: boolean
   readonly board?: string
@@ -22,6 +23,7 @@ export type Rule = {
 export type Person = { readonly app: ForgeApp; readonly name: string; readonly isBot: boolean }
 
 type Seed = Partial<Rule> & { which: string; act: string }
+const ENV = /^[0-9a-f]{12}$/
 type Def = {
   id: string
   group: string
@@ -31,6 +33,7 @@ type Def = {
   pairs?: Readonly<Record<string, string>>
   opts?: Readonly<Record<string, readonly string[]>>
   field?: 'age' | 'may' | 'how'
+  envFor?: readonly string[]
   off?: string
   sends?: readonly string[]
   sendsFor?: string
@@ -40,6 +43,7 @@ type Def = {
   seeds?: readonly Seed[]
 }
 export type Event = Def & { app: App; pick: Picks; which: readonly string[]; gates: readonly Gate[] }
+export type EnvChoice = { readonly id: string; readonly name: string }
 
 export const REST = 'rest'
 export const ME = 'me'
@@ -51,7 +55,7 @@ const FIXES = ['report', 'fix']
 
 const forge = (app: ForgeApp): Def[] => [
   { id: 'opened', group: 'new', pick: 'people', which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, field: 'age', seeds: [{ which: ME, act: 'monitor', isOn: false }] },
-  { id: 'asked', group: 'new', which: [ME], acts: ['review', 'test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
+  { id: 'asked', group: 'new', which: [ME], acts: ['review', 'test'], envFor: ['test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
   { id: 'comment', group: 'comments', pick: 'people', acts: ['fix', 'askFirst', 'reply', 'ignore'], field: 'how', off: 'ignore', sends: ['fix', 'askFirst', 'reply'], isFirst: true, rest: 'fix' },
   { id: 'answer', group: 'comments', pick: 'people', acts: ['reply', 'leave'], off: 'leave', sends: ['reply'], isFirst: true, rest: 'reply' },
   {
@@ -99,7 +103,7 @@ const forge = (app: ForgeApp): Def[] => [
 
 const DEFS: Record<App, Def[]> = {
   jira: [
-    { id: 'column', group: 'tickets', pick: 'columns', acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES }, field: 'may' },
+    { id: 'column', group: 'tickets', pick: 'columns', acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES }, field: 'may', envFor: ['test'] },
     { id: 'comment', group: 'ticketComments', acts: ['post'], sends: ['post'], isFirst: true, rest: 'post' },
     { id: 'filed', group: 'drafts', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
   ],
@@ -137,6 +141,7 @@ export function ruleFor(e: Event, seed: Seed): Rule {
     which: seed.which,
     act: seed.act,
     ...(opts ? { opt: seed.opt ?? opts[0] } : {}),
+    ...(seed.env && e.envFor?.includes(seed.act) ? { env: seed.env } : {}),
     ...(gates.length ? { gate: seed.gate ?? gates[0] } : {}),
     isOn: seed.isOn ?? true,
     ...(seed.board ? { board: seed.board } : {}),
@@ -165,15 +170,16 @@ function isWhich(e: Event, which: string, board: unknown): boolean {
 
 export function ruleOf(v: unknown): Rule | null {
   if (!isRecord(v)) return null
-  const { id, which, act, opt, gate, isOn, board } = v
+  const { id, which, act, opt, env, gate, isOn, board } = v
   const e = eventOf(v.app, v.event)
   if (!e || typeof id !== 'string' || !ID.test(id) || typeof isOn !== 'boolean' || typeof act !== 'string' || typeof which !== 'string') return null
   if (!isWhich(e, which, board) || !e.acts.includes(act) || (e.pairs && e.pairs[which] !== act) || (e.isFirst && !isOn)) return null
   const opts = e.opts?.[act]
   const gates = gatesFor(e, which, act)
   if (opts ? !opts.includes(opt as string) : opt !== undefined) return null
+  if (env !== undefined && (typeof env !== 'string' || !ENV.test(env) || !e.envFor?.includes(act))) return null
   if (gates.length ? !gates.includes(gate as Gate) : gate !== undefined) return null
-  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined })
+  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, env: env as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined })
 }
 
 const sameWhich = (e: Event, a: string, b: string): boolean => (e.pick === 'repos' ? a === b || sameRepo(a, b) : a.toLowerCase() === b.toLowerCase())
@@ -240,9 +246,15 @@ export function placeOf(p: Place): string {
 }
 export const ruleName = (r: Rule): string => (r.which.startsWith('@') || r.which.includes('/') ? `${placeOf(r)} (${r.which.replace(/^@/, '')})` : placeOf(r))
 
-type Field = { id: string; name: string; of: 'act' | 'opt'; start: string; options: { value: string; label: string }[] }
+type Field = { id: string; name: string; of: 'act' | 'opt' | 'env'; start: string; options: { value: string; label: string }[] }
 
-function fieldsOf({ e, act }: Topic): Field[] {
+function envField({ e, act }: Topic, envs: readonly EnvChoice[]): Field[] {
+  if (!e.envFor?.includes(act)) return []
+  const none = { value: '', label: t('automations.fields.env.none') }
+  return [{ id: 'env', name: t('automations.fields.env.name'), of: 'env', start: '', options: [none, ...envs.map(x => ({ value: x.id, label: x.name }))] }]
+}
+
+function chosenFields({ e, act }: Topic): Field[] {
   if (!e.field) return []
   const of = e.isFirst ? 'act' : 'opt'
   const values = e.isFirst ? e.acts.filter(a => a !== e.off) : (e.opts?.[act] ?? [])
@@ -252,6 +264,8 @@ function fieldsOf({ e, act }: Topic): Field[] {
   return [{ id: e.field, name: t(`automations.fields.${e.field}.name`), of, start: values[0], options: sorted.map(value => ({ value, label: label(value) })) }]
 }
 
+const fieldsOf = (o: Topic, envs: readonly EnvChoice[]): Field[] => [...chosenFields(o), ...envField(o, envs)]
+
 function answersOf({ e, which, act }: Topic) {
   const gates = gatesFor(e, which, act)
   if (!gates.length) return []
@@ -260,7 +274,7 @@ function answersOf({ e, which, act }: Topic) {
   return values.map(value => ({ value, label: t(`automations.gates.${gates.length === 1 ? 'locked' : value}.name`), about: t(`automations.gates.${value}.about`) }))
 }
 
-function topicView(o: Topic) {
+function topicView(o: Topic, envs: readonly EnvChoice[]) {
   const { e } = o
   const kind = e.pick === 'people' || e.pick === 'repos' ? e.pick : null
   const last = e.which.includes(ANYONE) ? ANYONE : REST
@@ -275,16 +289,16 @@ function topicView(o: Topic) {
     off: e.off ?? null,
     first: e.pick === 'people' && e.which.includes(ME) ? { value: ME, label: t('automations.me') } : null,
     last: kind ? { value: last, alone: t(`automations.${kind}.${last === ANYONE ? 'others' : 'alone'}`), others: t(`automations.${kind}.others`) } : null,
-    fields: fieldsOf(o),
+    fields: fieldsOf(o, envs),
     answers: answersOf(o),
   }
 }
 
-export function groupsOf(app: App) {
+export function groupsOf(app: App, envs: readonly EnvChoice[] = []) {
   const out: { name: string; topics: ReturnType<typeof topicView>[] }[] = []
   for (const e of EVENTS.filter(x => x.app === app)) {
     const name = groupName(e)
-    const topics = topicsOf(e).map(topicView)
+    const topics = topicsOf(e).map(o => topicView(o, envs))
     const had = out.find(g => g.name === name)
     if (had) had.topics.push(...topics)
     else out.push({ name, topics })

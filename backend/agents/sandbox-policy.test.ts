@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { SANDBOX_MODES, STARTER_SETTING, type Starter, anySandboxed, sandboxMode, sandboxed } from './sandbox-policy.ts'
 import { row } from '../settings/catalog.ts'
 import { load } from '../settings/settings.ts'
+process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-policy-')), 'settings.json')
 

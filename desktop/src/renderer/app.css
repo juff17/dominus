@@ -191,6 +191,9 @@ select.field::picker-icon { display: none; }
 .auto-card.off { background: transparent; }
 .auto-card.saved { border-color: var(--patina); }
 .auto-one { max-width: 760px; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 13px 0 16px; }
+.auto-solo { max-width: 760px; }
+.auto-solo .auto-name { padding-left: 12px; }
+.auto-solo .auto-fields { margin-left: 16px; }
 .auto-top { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px 0 4px; }
 .auto-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
 button.auto-name:hover { background: #1a1e1d; }
