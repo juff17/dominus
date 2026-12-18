@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { popAddress, popHash } from './popaddress.ts'
+import { mainRoute, popAddress, popHash, popOfHash, routeHash, routeOfHash } from './popaddress.ts'
 
 const hashOf = (raw: unknown) => {
   const a = popAddress(raw)
@@ -39,4 +39,18 @@ test('anything outside the fixed list is refused', () => {
 
 test('only the known fields are kept', () => {
   assert.deepEqual(popAddress({ kind: 'agent', id: 's-1', page: 'hub', extra: 1 }), { kind: 'agent', id: 's-1' })
+})
+
+test('an address survives the trip through a window’s hash', () => {
+  for (const a of [{ kind: 'agent', id: 'a:%3', tab: 'changes' }, { kind: 'agent', id: 's-1' }, { kind: 'page', page: 'hub' }] as const) assert.deepEqual(popOfHash(`#${popHash(a)}`), a)
+  for (const hash of ['', '#board', '#pop', '#pop/page/settings', '#pop/agent/%E0%A4%A', '#pop/agent/s-1/nope', '#go/x']) assert.equal(popOfHash(hash), null, hash)
+})
+
+test('a route for the main window keeps only known text fields', () => {
+  assert.deepEqual(mainRoute({ screen: 'session', agentId: 's-1', tab: 'changes', id: 7, isReturn: true }), { screen: 'session', agentId: 's-1', tab: 'changes' })
+  assert.deepEqual(mainRoute({ screen: 'settings', id: 'x'.repeat(1001) }), { screen: 'settings' })
+  for (const raw of [null, 'board', {}, { screen: 'nope' }, { screen: '__proto__' }]) assert.equal(mainRoute(raw), null)
+  const route = { screen: 'approvals', id: 'p/1 %é' } as const
+  assert.deepEqual(routeOfHash(`#${routeHash(route)}`), route)
+  for (const hash of ['', '#board', '#go/', '#go/%7B', '#go/%E0']) assert.equal(routeOfHash(hash), null, hash)
 })

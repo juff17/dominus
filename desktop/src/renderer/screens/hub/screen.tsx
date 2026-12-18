@@ -3,6 +3,7 @@ import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { type Chrome, Guard, type MenuChoice } from './frame.tsx'
+import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
 import { OPENS, type Peek, VIEWS, useNeedsCount } from './widgets.tsx'
 
@@ -357,6 +358,7 @@ function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, se
           <Icon d={ICON.grid} size={16} width={1.7} />
         </button>
       )}
+      {!editing && <PopPageButton page="hub" />}
       {editing && adding && layout && <AddPanel layout={layout} add={add} />}
     </header>
   )

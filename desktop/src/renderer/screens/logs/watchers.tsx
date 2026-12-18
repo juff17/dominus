@@ -8,6 +8,7 @@ import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
+import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 
 const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
@@ -35,6 +36,8 @@ export function Watchers({ at }: { at: string }) {
       <>
         <header class="log-head">
           <Tabs at={LogsTab.Watchers} />
+        <span class="grow" />
+        <PopPageButton page="logs" />
         </header>
         <Empty>{error ?? 'Reading the watchers…'}</Empty>
       </>
@@ -49,6 +52,8 @@ export function Watchers({ at }: { at: string }) {
     <>
       <header class="log-head">
         <Tabs at={LogsTab.Watchers} />
+        <span class="grow" />
+        <PopPageButton page="logs" />
       </header>
       <Known.Provider value={new Set(data.watchers.map(w => w.id))}>
       <div class="log-watchers">

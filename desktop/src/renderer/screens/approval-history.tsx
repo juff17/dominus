@@ -9,6 +9,7 @@ import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { Scheduled } from './approvals-scheduled.tsx'
 import { ForgeComment } from './draft-markdown.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
+import { PopPageButton } from './popout.tsx'
 
 const MOST_SESSIONS = 50
 
@@ -27,7 +28,10 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
   const waiting = snapshot?.counts.proposals ?? 0
   return (
     <>
-      <h1 style={{ margin: '0 6px 4px' }}>Approvals</h1>
+      <span class="side-title">
+        <h1>Approvals</h1>
+        <PopPageButton page="approvals" />
+      </span>
       <Seg
         label="Show"
         value={tab}

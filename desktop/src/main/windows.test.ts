@@ -39,7 +39,7 @@ function desk() {
   const quiet = { info: () => {}, warn: () => {} }
   const windows = windowList({
     create: o => {
-      const win = new FakeWindow(o)
+      const win = new FakeWindow(o.hash)
       made.push(win)
       return win as unknown as BrowserWindow
     },
@@ -76,7 +76,10 @@ test('a reload, a crash and a close each let go of that window’s own things', 
   const { windows, gone, at } = desk()
   windows.openMain()
   await windows.openPopout(session)
-  at(1).webContents.emit('did-start-loading')
+  at(1).webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+  at(1).webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
+  assert.deepEqual(gone, [], 'a new hash is not a reload')
+  at(1).webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   at(1).webContents.emit('render-process-gone')
   at(1).close()
   assert.deepEqual(gone, [at(1).webContents.id, at(1).webContents.id, at(1).webContents.id])
@@ -137,4 +140,31 @@ test('the main window opens again once it is gone, and pop-outs stay', async () 
   assert.equal(at(1).asked, 'pop/agent/s-1')
   assert.equal(at(2).asked, undefined)
   assert.deepEqual(windows.list().map(w => w.address), [session, null])
+})
+
+test('a route goes to the open main window, or opens one there', async () => {
+  const { windows, made, at } = desk()
+  const route = { screen: 'session', agentId: 's-1' }
+  await windows.openMain()
+  await windows.openMain(route)
+  assert.deepEqual(at(0).heard, [['win:go', route]])
+  at(0).close()
+  await windows.openMain(route)
+  assert.equal(made.length, 2)
+  assert.match(at(1).asked ?? '', /^go\//)
+})
+
+test('a pop-out that changed tabs is found at its new tab, and only pop-outs close by id', async () => {
+  const { windows, made, at } = desk()
+  await windows.openMain()
+  await windows.openPopout({ ...session, tab: 'terminal' })
+  windows.moveTo(at(1).id, 'changes')
+  windows.moveTo(at(1).id, 'nope')
+  windows.moveTo(at(0).id, 'changes')
+  assert.deepEqual(windows.list().map(w => w.address), [null, { ...session, tab: 'changes' }])
+  await windows.openPopout({ ...session, tab: 'changes' })
+  assert.equal(made.length, 2)
+  windows.closePopout(at(0).id)
+  windows.closePopout(at(1).id)
+  assert.deepEqual([at(0).isGone, at(1).isGone], [false, true])
 })

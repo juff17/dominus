@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
+import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
 
-type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void }
+type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void; pop?: () => void }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: { key: string; title: string }[] }
@@ -34,7 +35,7 @@ export function Palette() {
         .filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt))
         .map(a => {
           const s = a.isStopped ? STATE.stopped : STATE[a.state]
-          return { id: a.id, glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a) }
+          return { id: a.id, glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a), pop: () => popAgent(a) }
         }),
     ],
     [
@@ -70,10 +71,11 @@ export function Palette() {
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))
-  const run = (r: Row | undefined) => {
+  const run = (r: Row | undefined, isPop = false) => {
     if (!r) return
     close()
-    r.run()
+    if (isPop && r.pop) r.pop()
+    else r.run()
   }
   let i = -1
   return (
@@ -97,7 +99,7 @@ export function Palette() {
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
                 setSel(keys[Math.max(at - 1, 0)] ?? null)
-              } else if (e.key === 'Enter') run(flat[at])
+              } else if (e.key === 'Enter') run(flat[at], e.ctrlKey || e.metaKey)
             }}
             style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
           />
@@ -113,7 +115,7 @@ export function Palette() {
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseEnter={() => setSel(keys[idx] ?? null)} onClick={() => run(r)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
+                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseEnter={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
                     <span style={{ width: 22, textAlign: 'center', color: r.color, fontWeight: 700 }}>{r.glyph}</span>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
@@ -125,6 +127,7 @@ export function Palette() {
           ))}
         </div>
         <footer style={{ color: 'var(--subtext0)', fontSize: 12, padding: '10px 16px' }}>
+          <span>Ctrl+Enter opens an agent in its own window</span>
           <span class="grow" />
           <span>Agents, PRs, tickets, todos, settings and actions</span>
         </footer>

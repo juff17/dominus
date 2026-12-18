@@ -4,6 +4,9 @@ import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, AgentWhere, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
+import { PopTab } from '../../main/popaddress.ts'
+import { popAgent, popClicks, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
+import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
@@ -99,7 +102,7 @@ export function Session() {
         <PastGroup past={past} live={live} selected={route.agentId} />
       </aside>
       {shown ? (
-        <Agentview key={shown.id} a={shown} tab={route.tab} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
+        <Agentview key={shown.id} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
@@ -115,7 +118,7 @@ function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { s
     <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching} first={max}>
       {r => (
         <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
-          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
             <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
               <span class="ellipsis grow" style={{ fontWeight: 600 }}>
@@ -148,11 +151,20 @@ function noteBlockOf(a: Agent): string {
   return ''
 }
 
-function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; tab?: string; stop: (a: Agent) => Promise<void>; ended?: boolean; onShell: (open: boolean) => void }) {
-  const [tab, setTab] = useState(first === 'shell' || first === 'changes' || first === 'diagrams' ? first : 'terminal')
+const tabOf = (tab: string | undefined): PopTab => Object.values(PopTab).find(t => t === tab) ?? PopTab.Terminal
+
+export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, onTab }: { a: Agent; tab?: string; visit?: number; stop?: (a: Agent) => Promise<void>; ended?: boolean; onShell?: (open: boolean) => void; onTab?: (tab: PopTab) => void }) {
+  const [tab, setTabState] = useState(tabOf(first))
+  const setTab = (next: PopTab) => {
+    setTabState(next)
+    onTab?.(next)
+  }
   useEffect(() => {
-    onShell(tab === 'shell')
-    return () => onShell(false)
+    if (visit) setTabState(tabOf(first))
+  }, [visit])
+  useEffect(() => {
+    onShell?.(tab === 'shell')
+    return () => onShell?.(false)
   }, [tab])
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
@@ -177,7 +189,7 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
   return (
     <>
       <section aria-label="Session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <header class="head" style={{ gap: 10, padding: '14px 18px 10px' }}>
+        {stop && <header class="head" style={{ gap: 10, padding: '14px 18px 10px' }}>
           <span class="glyph-box" style={{ width: 26, height: 26, background: s.wash, color: s.color }}>
             {s.glyph}
           </span>
@@ -209,7 +221,8 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
             <Icon d={ICON.panel} size={14} width={2} />
             Details
           </button>
-        </header>
+          <PopButton name={a.title} onClick={() => popAgent(a, tab)} />
+        </header>}
         <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
           <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
             Terminal
@@ -231,12 +244,41 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      <Inspector a={a} tickets={tickets} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />
+      {stop && <Inspector a={a} tickets={tickets} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />}
     </>
   )
 }
 
-export function AgentTerminal({ a, isShown = true, onTyper, onLeft }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }) {
+type AgentTerminalProps = { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }
+
+const OFFER_AGAIN_MS = 1000
+
+export function AgentTerminal(props: AgentTerminalProps) {
+  const { a, isShown = true, onTyper } = props
+  const { isMine, elsewhere } = useHold(a.id, isShown)
+  const isElsewhere = elsewhere !== null
+  useEffect(() => {
+    if (!isElsewhere) return
+    let again: ReturnType<typeof setTimeout> | undefined
+    const offer = () =>
+      onTyper?.((text, o) =>
+        typerElsewhere(a.id)(text, o).catch((err: unknown) => {
+          again = setTimeout(offer, OFFER_AGAIN_MS)
+          throw err
+        }),
+      )
+    offer()
+    return () => {
+      clearTimeout(again)
+      onTyper?.(null)
+    }
+  }, [a.id, isElsewhere])
+  if (elsewhere) return <Elsewhere agentId={a.id} at={elsewhere} isShown={isShown} />
+  if (!isMine) return <div class="term" hidden={!isShown} />
+  return <OwnTerminal {...props} />
+}
+
+function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps) {
   const { isUp } = useLive()
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
@@ -272,7 +314,10 @@ export function AgentTerminal({ a, isShown = true, onTyper, onLeft }: { a: Agent
       </div>
     )
   if (!argv) return <div class="term" hidden={!isShown} />
-  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} keepsTyping onTyper={onTyper} onExit={onLeft && (() => onLeft())} onTitle={
+  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} keepsTyping onTyper={type => {
+        setTyper(a.id, type)
+        onTyper?.(type)
+      }} onExit={onLeft && (() => onLeft())} onTitle={
         onLeft &&
         (t => {
           if (!isAgentView(t)) inSession.current = true
@@ -281,7 +326,15 @@ export function AgentTerminal({ a, isShown = true, onTyper, onLeft }: { a: Agent
       } />
 }
 
-function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
+function ShellTerminal(props: { a: Agent; onExit: () => void }) {
+  const key = shellOf(props.a.id)
+  const { isMine, elsewhere } = useHold(key, true)
+  if (elsewhere) return <Elsewhere agentId={key} at={elsewhere} isShown />
+  if (!isMine) return <div class="term" />
+  return <OwnShell {...props} />
+}
+
+function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
   useEffect(() => {
