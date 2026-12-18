@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from './diffrows.ts'
+import { changeStarts, inlineRows, noteLine, noteText, parseHunks, splitRows } from './diffrows.ts'
 
 const TWO = `diff --git a/f b/f
 --- a/f
@@ -72,14 +72,8 @@ test('the gaps have the same key with three lines of context and with the whole 
   assert.ok(opened.some(r => r.kind === 'line' && r.line.n === 12))
 })
 
-test('marks sit where the changes are; notes go on new lines only', () => {
+test('notes go on new lines only', () => {
   const split = splitRows(parseHunks(TWO))
-  const marks = marksOf(split)
-  assert.deepEqual(
-    marks.map(m => m.kind),
-    ['del', 'del', 'add'],
-  )
-  assert.ok(marks.every(m => m.top >= 0 && m.top + m.height <= 1))
   const delOnly = split.find(r => r.kind === 'pair' && r.left && !r.right)
   assert.equal(delOnly, undefined, 'a run with more added lines leaves no removed line alone')
   const added = split.find(r => r.kind === 'pair' && r.right?.num === 21)

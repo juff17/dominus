@@ -212,8 +212,13 @@ test('Changes: the files against main, side by side or inline, another base, key
     await ch.getByRole('radio', { name: 'Inline' }).click()
     await body.locator('.cd-line.cd-add').first().waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('dominus.changes.layout')), 'inline')
+    assert.equal(await body.locator('[data-diff-file]').count(), 2, 'every file in one scroll')
     await page.keyboard.press('j')
     await until('notes.md open', async () => (await files.locator('[aria-current=true]').innerText()).includes('notes.md'))
+    await ch.getByRole('button', { name: 'Hide file tree' }).click()
+    assert.equal(await files.count(), 0)
+    await ch.getByRole('button', { name: 'Show file tree' }).click()
+    await files.waitFor()
     await until('its lines', async () => /Why the path/.test(await body.innerText()))
     await ch.getByRole('button', { name: /^Compare/ }).click()
     const menu = page.getByRole('menu', { name: 'Compare against' })
@@ -240,10 +245,12 @@ test('Changes: the files against main, side by side or inline, another base, key
     await page.getByRole('tab', { name: /^Changes/ }).click()
     await ch.getByRole('button', { name: /^Compare/ }).click()
     await page.getByRole('menuitemradio', { name: /fix-login against main/ }).click()
-    for (const name of [/login\.js/, /notes\.md/]) {
+    for (const [path, name] of [['login.js', /login\.js/], ['notes.md', /notes\.md/]]) {
       await files.getByRole('button', { name }).click()
-      await ch.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
+      const file = body.locator(`[data-diff-file="${path}"]`)
+      await file.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
       await until('marked', async () => /✓/.test(await files.getByRole('button', { name }).innerText()))
+      assert.equal(await file.locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
     }
     await nav('board')
     await page.locator('section[aria-label="Idle"]').getByText('login-bug').waitFor()
@@ -289,7 +296,7 @@ test('Changes: code colored by its language, from the whole file, plain where un
       await open(/run/, /echo/)
       await until(`bin/run colored, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
       await open(/notes\.xyz/, /plain/)
-      assert.equal(await body.locator('.cd-t span').count(), 0)
+      assert.equal(await body.locator('[data-diff-file="notes.xyz"] .cd-t span').count(), 0)
     }
     await open(/a\.ts/, /changed doc/)
     await shot('changes-colored')
