@@ -112,7 +112,6 @@ const NEEDS_YOU = new Set(['failed', 'manual', 'stuck', 'conflict', 'conflicts',
 export function monitorKind(command: string): string {
   if (/watch_pr\.py|dominus-watch-pr\b/.test(command)) return 'pr-babysit'
   if (/watch_logs\.py|dominus-watch-logs\b/.test(command)) return 'log-watcher'
-  if (/watch_pipelines?\.py|dominus-watch-pipeline\b/.test(command)) return 'pipeline-watch'
   return basename(command.trim().split(/\s+/).find(w => !/^(python3?|node|bash|sh|-u)$/.test(w)) ?? 'monitor')
 }
 

@@ -6,11 +6,11 @@ import { isDict } from './reply.ts'
 import { type Held, type Sleep, errFields, sleepS, takeLock as takePidLock } from './shared.ts'
 
 const LOG = logger('watch_pr')
-const ENTRY = 'services/watchers/pr.ts'
+const ENTRIES = ['services/watchers/watch.ts', 'services/watchers/pr.ts']
 
-export const TAKEOVER_S = 10
+const TAKEOVER_S = 10
 
-export const holderPath = (base: string): string => `${base}.lock-holder`
+const holderPath = (base: string): string => `${base}.lock-holder`
 
 export function isWatcher(pid: number, session: string, readArgv: (pid: number) => string[] = p => readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0')): boolean {
   let argv: string[]
@@ -19,7 +19,7 @@ export function isWatcher(pid: number, session: string, readArgv: (pid: number) 
   } catch {
     return false
   }
-  const named = argv.some(a => a.endsWith(ENTRY) || basename(a) === 'watch_pr.py')
+  const named = argv.some(a => ENTRIES.some(e => a.endsWith(e)) || basename(a) === 'watch_pr.py')
   return named && (argv.includes(`--session=${session}`) || argv.some((a, i) => a === '--session' && argv[i + 1] === session))
 }
 

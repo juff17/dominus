@@ -74,7 +74,7 @@ test('the general prompt is the built-in rule until you save your own, which eve
   const specs: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
     { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'monitor', skill: 'pipe', cwd: '/p', target: 'https://x/actions/runs/1' },
+    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/actions/runs/1' },
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)

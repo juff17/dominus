@@ -2,7 +2,7 @@ import { ApiError, AuthError, type ForgeKind, forHost, loginHint, quote, splitUr
 import type { NoteMore } from '../notes.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
-import { cli, sessionOr } from './cli.ts'
+import { sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
 import { filled, items, need, opt, show, textIn } from './reply.ts'
 import { expire } from './babysit.ts'
@@ -34,8 +34,8 @@ import {
 } from './shared.ts'
 
 export const LOG = logger('watch_pipeline')
-export const COMMAND = 'dominus-watch-pipeline'
-export const INTERVAL = 30
+const COMMAND = 'dominus-watch-pr'
+const INTERVAL = 30
 
 export class SetupError extends Error {
   constructor(message: string) {
@@ -46,20 +46,20 @@ export class SetupError extends Error {
 
 const make = (kind: ForgeKind, host: string, project: string): GitHub | GitLab => (kind === 'github' ? new GitHub(host, project, LOG) : new GitLab(host, project, LOG))
 
-export type Target = [GitHub | GitLab, number | null, string | null]
+type Target = [GitHub | GitLab, number | null, string | null]
 
 export function parseTarget(input: string, kind?: ForgeKind | null): Target {
   const text = input.trim()
   const bare = text.includes('://') ? text : `https://${text}`
   const parts = splitUrl(bare)
-  if (!parts?.[1] || /\s/.test(text)) throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
+  if (!parts?.[1] || /\s/.test(text)) throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
   const [host, path] = parts
 
   const at = path.indexOf('@')
   if (at >= 0) {
     const project = path.slice(0, at).replace(/^\/+|\/+$/g, '')
     const ref = path.slice(at + 1)
-    if (!project.includes('/') || !ref || project.includes('/-/')) throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
+    if (!project.includes('/') || !ref || project.includes('/-/')) throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
     const which = kind ?? forHost(host)
     if (!which) throw new SetupError(`can't tell whether ${host} is GitHub or GitLab: give the pipeline's URL, or pass --forge github|gitlab`)
     return [make(which, host, project), null, ref]
@@ -68,8 +68,7 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
   if (gh) return [make('github', host, gh[1]), Number(gh[2]), null]
   const gl = /^(.+?)\/-\/pipelines\/(\d+)(?:\/|$)/.exec(path)
   if (gl) return [make('gitlab', host, gl[1]), Number(gl[2]), null]
-  if (/\/pull\/\d+|\/-\/merge_requests\/\d+/.test(path)) throw new SetupError(`${text} is a PR, not a pipeline: watch it with /pr-babysit, or give its pipeline's URL`)
-  throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
+  throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
 }
 
 async function resolveRef(forge: GitHub | GitLab, ref: string): Promise<unknown> {
@@ -82,7 +81,7 @@ const GITHUB_RESULT: Record<string, string> = { success: 'passed', neutral: 'pas
 const GITLAB_RESULT: Record<string, string> = { success: 'passed', failed: 'failed', canceled: 'canceled', skipped: 'skipped' }
 const lookup = (table: Record<string, string>, key: unknown): string | null => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null)
 
-export type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[]; newer: string | null }
+type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[]; newer: string | null }
 
 const MR_REF = /^refs\/merge-requests\/(\d+)\//
 
@@ -108,7 +107,7 @@ async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string): Promise<
   return `!${show(iid)} has pipeline ${show(need(latest, 'id'))} at ${short(opt(latest, 'sha'))} now`
 }
 
-export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
+async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
   if (forge instanceof GitHub) {
     const r = await forge.workflowRun(pid)
     const waits = opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required'
@@ -137,9 +136,9 @@ export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<Pi
 
 const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${forge.project.split('/').pop() ?? ''} ${snap.ref || snap.name}`
 
-export type Note = (title: string, message: string, more?: NoteMore) => void
+type Note = (title: string, message: string, more?: NoteMore) => void
 
-export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, note: Note, emit: Emit): string | null {
+function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, note: Note, emit: Emit): string | null {
   const groups = stages(snap.jobs)
   const tail = groups.length ? ` | ${progress(groups)}` : ''
   const first = !state.seen
@@ -200,10 +199,10 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
 
 export function basePath(forge: Pick<Forge, 'host' | 'project'>, pid: number | null, ref: string | null): string {
   const target = pid ? String(pid) : `@${ref}`
-  return cacheBase('pipeline-watch', `${forge.host}_${forge.project}_${target}`, 'A-Za-z0-9_.@-')
+  return cacheBase('pr-babysit', `pipeline_${forge.host}_${forge.project}_${target}`, 'A-Za-z0-9_.@-')
 }
 
-export const watching = (base: string, session: string): boolean => lockHeld(`${base}.${session}.lock`)
+const watching = (base: string, session: string): boolean => lockHeld(`${base}.${session}.lock`)
 
 export function sessionState(base: string, session: string): string {
   const name = base.split('/').pop() ?? ''
@@ -213,7 +212,7 @@ export function sessionState(base: string, session: string): string {
 
 type PipeArgs = { target: string; until: string; forge: ForgeKind | null; interval: number; session: string | null; once: boolean }
 
-export type PipeDeps = { write: Write; sleep?: Sleep; note?: Note }
+type PipeDeps = { write: Write; sleep?: Sleep; note?: Note }
 
 class Poller {
   readonly args: PipeArgs
@@ -299,9 +298,10 @@ class Poller {
 function spec(): Spec {
   return {
     prog: COMMAND,
-    description: 'Watch one GitHub Actions workflow run or GitLab pipeline and print one line per change.',
+    description: 'Watch one GitHub Actions workflow run or GitLab pipeline with no PR, and print one line per change.',
     positionals: [{ dest: 'target', help: 'pipeline URL, or host/project@ref' }],
     options: [
+      { flags: ['-C'], dest: 'cwd', dflt: '.', help: 'local clone (not needed to watch a pipeline)' },
       { flags: ['--until'], dest: 'until', choices: ['finished', 'fails'], dflt: 'finished', help: 'stop when the pipeline finishes (default), or at the first failed job' },
       { flags: ['--forge'], dest: 'forge', choices: ['github', 'gitlab'], help: 'which host a self-managed name in host/project@ref is' },
       { flags: ['--interval'], dest: 'interval', int: true, dflt: INTERVAL, help: `seconds between polls (default ${INTERVAL})` },
@@ -309,6 +309,18 @@ function spec(): Spec {
       { flags: ['--once'], dest: 'once', kind: 'flag', help: 'poll once and print events; no lock, state not saved, no notes' },
     ],
   }
+}
+
+const VALUED = new Set(['-C', '--interval', '--stuck-after', '--session', '--set', '--until', '--forge'])
+const PR_LIKE = /\/pulls?(?:\/|$)|\/merge_requests(?:\/|$)/
+
+export function isPipelineTarget(argv: readonly string[]): boolean {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (VALUED.has(a)) i++
+    else if (!a.startsWith('-')) return !PR_LIKE.test(a)
+  }
+  return false
 }
 
 export async function main(argv: readonly string[], deps: PipeDeps): Promise<number> {
@@ -334,7 +346,7 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
 
   const giveUp = (tag: string, msg: string): number => {
     emit(tag, msg)
-    if (!args.once) noteTo(`pipeline-watch ${args.target}`, `Watch stopped: ${msg}`)
+    if (!args.once) noteTo(`pr-babysit ${args.target}`, `Watch stopped: ${msg}`)
     return 2
   }
 
@@ -397,5 +409,3 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     lock.release()
   }
 }
-
-if (import.meta.main) await cli(LOG, (argv, write) => main(argv, { write }), process.argv.slice(2))

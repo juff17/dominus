@@ -9,7 +9,7 @@
         "backend/release/cli.ts",
         "backend/core/paths.ts",
         "backend/core/text.ts",
-        "backend/services/watchers/{logs,pipeline,pr}.ts",
+        "backend/services/watchers/{logs,watch}.ts",
         "backend/bin/lib/todo-cli.ts",
         "backend/bin/lib/env-cli.ts",
         "install/walkthrough/main.ts",

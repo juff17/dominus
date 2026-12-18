@@ -201,7 +201,7 @@ only, for Jira, to fetch your board.
 | Feature | Fine-grained token | Classic token |
 |---|---|---|
 | Monitors: your PRs, reviews and pipelines | Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read | `repo`, `read:org` |
-| pipeline-watch, and pr-babysit's watching | the same, Read | `repo` |
+| pr-babysit's watching, of PRs and pipelines | the same, Read | `repo` |
 | pr-babysit approvals: replies to review comments | Pull requests: Read and write | `repo` |
 | Retrying a job, approving a workflow run, cancelling a stuck run | Actions: Read and write | `repo` |
 | Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
@@ -210,8 +210,8 @@ only, for Jira, to fetch your board.
 
 - A personal access token with `api` covers everything: replies, retrying and playing jobs, and
   approving from Monitors.
-- `read_api` is enough if you only watch (Monitors, pipeline-watch without its retries, pr-babysit
-  without approvals).
+- `read_api` is enough if you only watch (Monitors, pr-babysit without its retries and
+  approvals).
 - `glab auth login` asks for `api` and `write_repository`. Dominus doesn't need
   `write_repository`.
 
@@ -389,7 +389,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
-| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |

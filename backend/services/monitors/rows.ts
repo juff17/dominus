@@ -72,17 +72,22 @@ export type RunRow = {
 }
 
 const GROUP: Record<MonitorState, RunGroup> = { action: 'needs', watching: 'watching', stale: 'watching', ended: 'ended' }
-const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'pipeline-watch': 'pipe', 'log-watcher': 'logs' }
+const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'log-watcher': 'logs' }
 const SKILL_KIND: [RegExp, MonitorKind][] = [
   [new RegExp(skillAt('pr-babysit')), 'pr'],
-  [new RegExp(skillAt('pipeline-watch')), 'pipe'],
   [new RegExp(skillAt('log-watcher')), 'logs'],
 ]
-export const kindOf = (m: Pick<StripMonitor<Agent>, 'kind'> & { agent: Pick<Agent, 'prompt'> }): MonitorKind =>
-  KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? 'other'
 
-const PIPE_PROMPT = new RegExp(`${skillAt('pipeline-watch')}\\s+(\\S+)`)
-export const pipeTargetOf = (prompt: string): string => PIPE_PROMPT.exec(prompt.trim())?.[1] ?? ''
+const BABYSIT_PROMPT = new RegExp(`${skillAt('pr-babysit')}\\s+(\\S+)`)
+const WATCH_COMMAND = /dominus-watch-pr\s+['"]?([^\s'"]+)/
+const pipeOnly = (target: string | undefined): string => (target && parsePipeTarget(target) ? target : '')
+export const pipeTargetOf = (prompt: string, command = ''): string => pipeOnly(WATCH_COMMAND.exec(command)?.[1]) || pipeOnly(BABYSIT_PROMPT.exec(prompt.trim())?.[1])
+
+type Kinded = Pick<StripMonitor<Agent>, 'kind'> & { command?: string; agent: Pick<Agent, 'prompt'> }
+export function kindOf(m: Kinded): MonitorKind {
+  const kind = KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? 'other'
+  return kind === 'pr' && pipeTargetOf(m.agent.prompt, m.command) ? 'pipe' : kind
+}
 
 export const matchUrl = (url: string): string => sameUrl(url)
 export const matchTarget = (target: string): string => `target:${target.trim().toLowerCase()}`
@@ -206,7 +211,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
   const rows: RunRow[] = []
   for (const m of monitors) {
     const kind = kindOf(m)
-    const pipeTarget = kind === 'pipe' ? pipeTargetOf(m.agent.prompt) : ''
+    const pipeTarget = kind === 'pipe' ? pipeTargetOf(m.agent.prompt, m.command) : ''
     const pipe = pipeTarget ? parsePipeTarget(pipeTarget) : null
     const url = pipe ? pipe.url : monitorUrl(m)
     const ref = url && !pipe ? parsePrUrl(url) : null

@@ -693,6 +693,7 @@ describe('the forge side', () => {
   test('only a watcher of this PR for the session is taken over', () => {
     assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/pr.ts', 'u', '--session', 's1']), true)
     assert.equal(isWatcher(1, 's1', () => ['python3', '/x/watch_pr.py', 'u', '--session=s1']), true)
+    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/watch.ts', 'u', '--session', 's1']), true)
     assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/pr.ts', 'u', '--session', 's2']), false)
     assert.equal(isWatcher(1, 's1', () => ['sleep', '60']), false)
     const gh = new PrGitHub('github.com', 'u/gad', LOG)

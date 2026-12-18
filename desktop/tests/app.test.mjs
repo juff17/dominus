@@ -540,8 +540,8 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   const pipesBefore = w.calls('claude-calls').length
   await page.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
   await page.getByRole('button', { name: 'Start watching' }).click()
-  const watch = await until('pipeline-watch', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--bg'))
-  assert.match(watch.args.at(-1), /pipeline-watch/)
+  const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--bg'))
+  assert.match(watch.args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
   const form = page.locator('form[aria-label="New log watcher"]')

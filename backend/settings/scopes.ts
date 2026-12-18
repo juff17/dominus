@@ -26,7 +26,7 @@ export type Grant = { feature: string; fineGrained: string; classic: string }
 
 export const GITHUB_GRANTS: readonly Grant[] = [
   { feature: 'Monitors: your PRs, reviews and pipelines', fineGrained: 'Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read', classic: '`repo`, `read:org`' },
-  { feature: "pipeline-watch, and pr-babysit's watching", fineGrained: 'the same, Read', classic: '`repo`' },
+  { feature: "pr-babysit's watching, of PRs and pipelines", fineGrained: 'the same, Read', classic: '`repo`' },
   { feature: 'pr-babysit approvals: replies to review comments', fineGrained: 'Pull requests: Read and write', classic: '`repo`' },
   { feature: 'Retrying a job, approving a workflow run, cancelling a stuck run', fineGrained: 'Actions: Read and write', classic: '`repo`' },
   { feature: 'Approving a deployment (pr-babysit, Monitors)', fineGrained: "Deployments: Read and write, and you must be one of the environment's reviewers", classic: '`repo`' },

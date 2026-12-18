@@ -2917,7 +2917,7 @@ components:
         jobId: { type: [string, 'null'] }
         pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
         monitor: { type: boolean, description: A monitor of its own is running now }
-        watcher: { type: boolean, description: "Started to watch something (pr-babysit, pipeline-watch, log-watcher), whatever it's doing now" }
+        watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
