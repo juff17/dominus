@@ -144,6 +144,33 @@ test('a monitor just started stays out of Working before its transcript exists, 
   assert.deepEqual(await placed(), ['working'], 'a task still shows at once')
 })
 
+test('a reopened session keeps its old title until its own transcript is written', async t => {
+  const { launch } = await import('./launch.ts')
+  const job = join(box.claude, 'jobs', 'reopened')
+  const session = join(box.claude, 'sessions', 'reopened.json')
+  const folder = join(box.claude, 'projects', box.root.replace(/[^a-zA-Z0-9]/g, '-'))
+  const line = (e: unknown) => `${JSON.stringify(e)}\n`
+  const prompt = (text: string) => line({ type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: text } })
+  t.after(() => {
+    rmSync(job, { recursive: true, force: true })
+    rmSync(session, { force: true })
+    rmSync(join(folder, 'oldsess.jsonl'), { force: true })
+    rmSync(join(folder, 'reopened.jsonl'), { force: true })
+  })
+  mkdirSync(job, { recursive: true })
+  mkdirSync(folder, { recursive: true })
+  const flags = launch({ kind: 'task', cwd: box.root, resume: 'oldsess', label: null }).argv.slice(2)
+  writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: '', respawnFlags: flags }))
+  writeFileSync(join(folder, 'oldsess.jsonl'), prompt('fix the sprites') + line({ type: 'ai-title', aiTitle: 'Sprite exporter' }))
+  writeFileSync(session, JSON.stringify({ sessionId: 'reopened', pid: process.pid, cwd: box.root, kind: 'bg', jobId: 'reopened', status: 'idle', startedAt: BASE }))
+  const { d, tick } = agentd()
+  const title = async () => (await d.tick()).find(a => a.id === 'reopened')?.title
+  assert.equal(await title(), 'Sprite exporter')
+  writeFileSync(join(folder, 'reopened.jsonl'), prompt('fix the sprites') + prompt('now open a PR') + line({ type: 'ai-title', aiTitle: 'Sprite exporter PR' }))
+  tick(6000)
+  assert.equal(await title(), 'Sprite exporter PR', 'its own transcript wins once it exists')
+})
+
 test('a claude -p run is no agent, and its proposals stay while it runs', async t => {
   const path = join(box.claude, 'sessions', 'headless.json')
   const write = (more: Record<string, unknown>) => writeFileSync(path, JSON.stringify({ sessionId: 'headless', pid: process.pid, cwd: box.root, kind: 'interactive', status: 'busy', startedAt: BASE, ...more }))

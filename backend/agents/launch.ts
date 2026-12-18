@@ -9,7 +9,7 @@ import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
-import { type AgentRole, ROLE_ENV } from './roles.ts'
+import { type AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { type LogsRole, agentSettings, logsBuiltIns, logsSettings, writerSettings } from './shared-settings.ts'
 import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
@@ -164,7 +164,9 @@ function ticketEnv(spec: AgentSpec): Record<string, string> | undefined {
 function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
   const role = agentRole(spec)
   const ticket = ticketEnv(spec)
-  return role ? { [ROLE_ENV]: role, ...ticket } : ticket
+  const resumed = spec.kind === 'task' && spec.resume ? { [RESUMED_ENV]: spec.resume } : undefined
+  const env = { ...(role ? { [ROLE_ENV]: role } : {}), ...ticket, ...resumed }
+  return Object.keys(env).length ? env : undefined
 }
 
 const sandboxed = (spec: AgentSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))
