@@ -12,12 +12,12 @@ export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', st
 export const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
 export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: RunGroup; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: StandIn | null }
-type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
-type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
+export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
+export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
-type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
-type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
+export type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
+export type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
 const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
 const TABS = [

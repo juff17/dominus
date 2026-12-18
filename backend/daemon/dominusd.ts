@@ -34,6 +34,7 @@ import { automationRoutes } from './automations.ts'
 import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { todoRoutes } from './todos.ts'
+import { hubRoutes } from './hub.ts'
 import { noteRoutes } from './notes.ts'
 import { logRoutes, openLogs } from './logs.ts'
 import { watcherRoutes } from './watchers.ts'
@@ -97,6 +98,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx),
+    ...hubRoutes(ctx),
     ...automationRoutes(ctx, { hosts: () => monitors.data.hosts, clones: () => monitors.data.checkouts, board: () => tickets.m.board }),
     ...mediaRoutes(ctx),
     ...diagramRoutes(ctx, diagrams),

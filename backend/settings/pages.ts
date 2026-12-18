@@ -1,7 +1,8 @@
-export const PageId = { Board: 'board', Session: 'session', Logs: 'logs', Monitors: 'monitors', Approvals: 'approvals', Tickets: 'tickets', Todo: 'todo', Diagrams: 'diagrams', Automations: 'automations' } as const
+export const PageId = { Hub: 'hub', Board: 'board', Session: 'session', Logs: 'logs', Monitors: 'monitors', Approvals: 'approvals', Tickets: 'tickets', Todo: 'todo', Diagrams: 'diagrams', Automations: 'automations' } as const
 export type PageId = (typeof PageId)[keyof typeof PageId]
 
 export const PAGES = [
+  { id: PageId.Hub, label: 'Hub', group: 'AGENTS' },
   { id: PageId.Board, label: 'Board', group: 'AGENTS' },
   { id: PageId.Session, label: 'Sessions', group: 'AGENTS' },
   { id: PageId.Logs, label: 'Logs', group: 'WATCH' },

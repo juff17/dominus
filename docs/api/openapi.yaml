@@ -66,6 +66,8 @@ tags:
   - name: Todos
   - name: Repos
   - name: Settings
+  - name: Hub
+    description: The home screen's widgets, where they sit and how big they are
   - name: Automations
   - name: Media
   - name: Notes
@@ -2382,6 +2384,67 @@ paths:
               schema: { $ref: '#/components/schemas/Settings' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/hub:
+    get:
+      operationId: getHub
+      x-scope: read
+      summary: The Hub's saved layout, or the starting one when none is saved
+      description: |
+        Reading is forgiving. A size outside a widget's limits is pulled to the
+        nearest allowed one, overlaps are settled the way a move settles them,
+        and a widget of a kind this release doesn't know is kept but not drawn.
+        An unreadable file gives the starting layout and a warning in the log.
+      tags: [Hub]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The layout
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/HubLayout' }
+                  - type: object
+                    required: [isDefault]
+                    properties:
+                      isDefault: { type: boolean, description: True when no layout is saved and this is the starting one }
+    put:
+      operationId: saveHub
+      x-scope: act
+      summary: Replace the whole layout
+      description: A layout that breaks a rule (a size outside a widget's limits, two widgets on one cell, two Consoles) is refused with 422, and the saved one stays.
+      tags: [Hub]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HubLayout' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The layout as saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/HubLayout' }
+                  - type: object
+                    required: [isDefault]
+                    properties:
+                      isDefault: { type: boolean }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetHub
+      x-scope: act
+      summary: Remove the saved layout, so the Hub shows the starting one
+      tags: [Hub]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Removed }
+
   /v1/terminal:
     get:
       operationId: getTerminal
@@ -3356,6 +3419,36 @@ components:
       description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, the MCP server's in `mcp.token` beside it, or one from `POST /v1/tokens`.
 
   schemas:
+    HubPlace:
+      type: object
+      required: [x, y, w, h]
+      properties:
+        x: { type: integer, minimum: 0, description: The first column, counted from 0 }
+        y: { type: integer, minimum: 0, description: The first row, counted from 0 }
+        w: { type: integer, minimum: 1, description: Columns wide, within the widget's sizes }
+        h: { type: integer, minimum: 1, description: Rows tall, within the widget's sizes }
+
+    HubLayout:
+      type: object
+      required: [version, widgets]
+      properties:
+        version: { type: integer, enum: [1] }
+        widgets:
+          type: array
+          maxItems: 40
+          items:
+            type: object
+            required: [id, type, wide]
+            properties:
+              id: { type: string, pattern: '^[A-Za-z0-9-]{1,40}$', description: Unique in the layout }
+              type:
+                type: string
+                description: The widget. A name this release doesn't know is kept as it is.
+                example: approvals
+              option: { type: string, description: One of the widget's options, or the id of a session or service. Left out for the default }
+              wide: { $ref: '#/components/schemas/HubPlace' }
+              narrow: { $ref: '#/components/schemas/HubPlace' }
+
     Problem:
       type: object
       required: [type, title, status]

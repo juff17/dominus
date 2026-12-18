@@ -38,6 +38,9 @@ const dominus = {
       return () => ipcRenderer.off('logs:event', fn)
     },
   },
+  hub: {
+    widgetFailed: (type: string, err: string, stack: string) => ipcRenderer.send('hub:widgetFailed', type, err, stack),
+  },
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     maximize: () => ipcRenderer.send('win:maximize'),

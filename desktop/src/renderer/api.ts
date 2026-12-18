@@ -349,6 +349,18 @@ export function useFailures(): Failure[] {
   return [...new Map([...failures.values()].map(f => [f.path, f])).values()]
 }
 
+const sharing = new Map<string, Promise<Reply>>()
+function sharedGet<T>(path: string): Promise<Reply<T>> {
+  const was = sharing.get(path)
+  if (was) return was as Promise<Reply<T>>
+  const p = call<T>('GET', path)
+  sharing.set(path, p)
+  setTimeout(() => {
+    if (sharing.get(path) === p) sharing.delete(path)
+  }, 0)
+  return p
+}
+
 type Read<T> = { data: T | null; error: string | null; notApplicable: string | null; isLoading: boolean }
 export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & { reload: () => void } {
   const owner = useRef(Symbol('useApi')).current
@@ -364,7 +376,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
     }
     let gone = false
     setState(s => ({ ...s, isLoading: true }))
-    void call<T>('GET', path).then(r => {
+    void sharedGet<T>(path).then(r => {
       if (gone) return
       const outcome = outcomeOf(r)
       if (outcome !== CallOutcome.Failed) {

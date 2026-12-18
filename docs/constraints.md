@@ -55,6 +55,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/services/proposals/babysit.ts`: babysit notes are read only from a plain file and only for known string keys.
 - `backend/agents/proposals.ts`, `backend/agents/orphans.ts`, `backend/services/watchers/babysit.ts`: a proposal id must be a plain name, and a file whose name isn't its id is skipped, so a dismiss or sweep can't remove another file.
 - `backend/agents/proposals.ts`: a proposal field of the wrong type is dropped, because one bad file would otherwise throw in every snapshot and crash dominusd.
+- `backend/services/hub/store.ts`, `backend/services/hub/layout.ts`: hub.json sits beside settings.json, which agents can write, so reading keeps only widget-shaped fields, and a widget's id and option must be plain names before the app uses them. Nothing is approved or run because of what it holds.
 - `backend/services/approval-history.ts`: the approval history is only ever shown. Nothing is approved, sent or run from it, fields of the wrong type are dropped, and it is rewritten whole through a rename, never appended to, so a planted link can't redirect the write.
 - `backend/services/viewed.ts`: the marks map has no prototype, so any path is only ever a key.
 - `backend/agents/sandbox.ts`: agent settings go as one JSON `--settings` value on the command line, never a file, so nothing an agent writes is read by the next agent's claude.

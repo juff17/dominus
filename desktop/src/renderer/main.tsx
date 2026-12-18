@@ -9,6 +9,7 @@ import { Approvals } from './screens/approvals-screen.tsx'
 import { Automations } from './screens/automations.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
+import { Hub } from './screens/hub/screen.tsx'
 import { Logs } from './screens/logs/screen.tsx'
 import { Monitors } from './screens/monitors.tsx'
 import { Nav } from './screens/nav.tsx'
@@ -25,7 +26,7 @@ import { UpdateNotice } from './screens/updatenotice.tsx'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 
-const SCREENS = { board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
+const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
 
 type Notices = Awaited<ReturnType<ReturnType<typeof D>['app']['notices']>>
 
