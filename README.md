@@ -483,6 +483,10 @@ Run every suite before committing a change, agents included:
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
+`npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
+of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
+runs both.
+
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 

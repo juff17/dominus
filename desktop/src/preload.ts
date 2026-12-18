@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Notices } from './main/notices.ts'
+import type { Holder } from './main/holds.ts'
+import type { MainRoute, PopAddress, PopTab } from './main/popaddress.ts'
 import type { ReleaseNotes } from './main/releasenotes.ts'
+import type { OpenWindow } from './main/windows.ts'
 
 type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
@@ -46,10 +49,44 @@ const dominus = {
     maximize: () => ipcRenderer.send('win:maximize'),
     close: () => ipcRenderer.send('win:close'),
     isMaximized: (): Promise<boolean> => ipcRenderer.invoke('win:isMaximized'),
+    popOut: (address: PopAddress): Promise<string> => ipcRenderer.invoke('win:popOut', address),
+    list: (): Promise<OpenWindow[]> => ipcRenderer.invoke('win:list'),
+    onList: (cb: (open: OpenWindow[]) => void): (() => void) => {
+      const fn = (_: unknown, open: OpenWindow[]) => cb(open)
+      ipcRenderer.on('win:list', fn)
+      return () => ipcRenderer.off('win:list', fn)
+    },
+    me: (): Promise<number> => ipcRenderer.invoke('win:me'),
+    show: (id: number) => ipcRenderer.send('win:show', id),
+    closePopout: (id: number) => ipcRenderer.send('win:closePopout', id),
+    showMain: (route?: MainRoute) => ipcRenderer.send('win:showMain', route),
+    at: (tab: PopTab) => ipcRenderer.send('win:at', tab),
+    onGo: (cb: (route: MainRoute) => void): (() => void) => {
+      const fn = (_: unknown, route: MainRoute) => cb(route)
+      ipcRenderer.on('win:go', fn)
+      return () => ipcRenderer.off('win:go', fn)
+    },
     onMaximized: (cb: (isMaximized: boolean) => void): (() => void) => {
       const fn = (_: unknown, isMaximized: boolean) => cb(isMaximized)
       ipcRenderer.on('win:maximized', fn)
       return () => ipcRenderer.off('win:maximized', fn)
+    },
+  },
+  terminals: {
+    holders: (): Promise<Holder[]> => ipcRenderer.invoke('terminals:holders'),
+    take: (agentId: string, isShown: boolean, isForced: boolean) => ipcRenderer.send('terminals:take', agentId, isShown, isForced),
+    drop: (agentId: string) => ipcRenderer.send('terminals:drop', agentId),
+    type: (agentId: string, text: string, isSent: boolean): Promise<string> => ipcRenderer.invoke('terminals:type', agentId, text, isSent),
+    typed: (req: number, why: string) => ipcRenderer.send('terminals:typed', req, why),
+    onHolders: (cb: (holders: Holder[]) => void): (() => void) => {
+      const fn = (_: unknown, holders: Holder[]) => cb(holders)
+      ipcRenderer.on('terminals:holders', fn)
+      return () => ipcRenderer.off('terminals:holders', fn)
+    },
+    onTypeHere: (cb: (req: number, agentId: string, text: string, isSent: boolean) => void): (() => void) => {
+      const fn = (_: unknown, req: number, agentId: string, text: string, isSent: boolean) => cb(req, agentId, text, isSent)
+      ipcRenderer.on('terminals:typeHere', fn)
+      return () => ipcRenderer.off('terminals:typeHere', fn)
     },
   },
   clipboard: {

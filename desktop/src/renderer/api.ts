@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { HOME, PageId } from '../../../backend/settings/pages.ts'
+import { PopKind, popOfHash } from '../main/popaddress.ts'
 import type { Dominus } from '../preload.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
@@ -405,12 +406,13 @@ export function useSetting(key: string): unknown {
 
 export const Screen = { ...PageId, Settings: 'settings' } as const
 export type Screen = (typeof Screen)[keyof typeof Screen]
-export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean }
+export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean; visit?: number }
 export const Sidebar = { Open: 'open', Shut: 'shut' } as const
 export type Sidebar = (typeof Sidebar)[keyof typeof Sidebar]
 export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
 export type Dialog = (typeof Dialog)[keyof typeof Dialog]
 type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; sidebar: Sidebar; opened: number; lastAgent: string | null; lastSession?: string }
+export const popped = popOfHash(globalThis.location?.hash ?? '')
 let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: Sidebar.Shut, opened: 0, lastAgent: null }
 const navListeners = new Set<() => void>()
 const setNav = (next: Partial<Nav>) => {
@@ -427,7 +429,12 @@ function arrive(route: Route): void {
   const lastSession = sessionLeft(nav.route, nav.lastSession)
   setNav({ route: backTo(route, lastSession), dialog: null, lastSession })
 }
+const staysHere = (to: Route): boolean => !popped || (popped.kind === PopKind.Page ? to.screen === popped.page : to.screen === Screen.Session && to.agentId === popped.id)
 export function go(route: Route): Promise<boolean> {
+  if (!staysHere(route)) {
+    D().win.showMain({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })
+    return Promise.resolve(true)
+  }
   const check = leaving
   if (!check) {
     arrive(route)

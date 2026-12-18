@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, ClipboardItem, app, clipboard, ipcMain, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, app, clipboard, ipcMain, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
@@ -12,12 +12,13 @@ import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
+import { terminalHolds, typeRelay } from './holds.ts'
+import { windowList } from './windows.ts'
 import { SkewStep, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
 
-let win: BrowserWindow | null = null
 let stop: (() => void) | null = null
 let stopReleases: (() => void) | null = null
 let restartedDaemon = false
@@ -42,7 +43,7 @@ function releasePid(): void {
   }
 }
 
-const notices = noticeBoard(n => send('app:notices', n))
+const notices = noticeBoard(n => windows.send('app:notices', n))
 
 async function checkSkew(): Promise<void> {
   if (checkingSkew) return
@@ -70,23 +71,18 @@ async function checkSkew(): Promise<void> {
   }
 }
 
-function createWindow(): void {
-  win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
+const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 600 }
+const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }
+
+function createWindow({ hash, isPopout }: { hash?: string; isPopout: boolean }): BrowserWindow {
+  const win = new BrowserWindow({
+    ...(isPopout ? POPOUT : MAIN),
     backgroundColor: '#101212',
     title: 'Dominus',
     autoHideMenuBar: true,
     frame: false,
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
-  win.on('closed', () => {
-    win = null
-  })
-  win.on('maximize', () => send('win:maximized', true))
-  win.on('unmaximize', () => send('win:maximized', false))
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void openUrl(url)
     return { action: 'deny' }
@@ -97,28 +93,63 @@ function createWindow(): void {
     e.preventDefault()
     if (/^https?:/.test(url)) void openUrl(url)
   })
-  const letGo = () => {
-    pty.closeAll()
-    logs.closeAll()
-  }
-  win.webContents.on('did-start-loading', letGo)
-  win.webContents.on('render-process-gone', letGo)
-  void win.loadFile(join(HERE, 'index.html'), { hash: load()['general.homePage'] })
+  win.loadFile(join(HERE, 'index.html'), { hash: hash ?? load()['general.homePage'] }).catch(err => log.warn('window not loaded', { address: hash ?? '', err: errorMessage(err) }))
+  return win
 }
 
-const send = (channel: string, ...args: unknown[]) => {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
-}
+const windows = windowList({
+  create: createWindow,
+  onChange: open => windows.send('win:list', open),
+  onGone: (owner, id) => {
+    pty.closeOwned(owner)
+    logs.closeOwned(owner)
+    holds.dropAll(id)
+    relay.gone(id)
+  },
+  log,
+})
+const holds = terminalHolds(holders => windows.send('terminals:holders', holders))
+const relay = typeRelay()
+const asker = (e: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null => BrowserWindow.fromWebContents(e.sender)
 
-ipcMain.on('win:minimize', () => win?.minimize())
+ipcMain.on('win:minimize', e => asker(e)?.minimize())
 ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: String(id).slice(0, 40), type: String(type).slice(0, 40), err: String(err).slice(0, 500), stack: String(stack).slice(0, 4000) }))
-ipcMain.on('win:maximize', () => {
+ipcMain.on('win:maximize', e => {
+  const win = asker(e)
   if (!win) return
   if (win.isMaximized()) win.unmaximize()
   else win.maximize()
 })
-ipcMain.on('win:close', () => win?.close())
-ipcMain.handle('win:isMaximized', () => win?.isMaximized() ?? false)
+ipcMain.on('win:close', e => asker(e)?.close())
+ipcMain.handle('win:isMaximized', e => asker(e)?.isMaximized() ?? false)
+ipcMain.handle('win:popOut', (_e, address: unknown) => windows.openPopout(address))
+ipcMain.handle('win:list', () => windows.list())
+ipcMain.handle('win:me', e => asker(e)?.id ?? 0)
+ipcMain.on('win:show', (_e, id: unknown) => void windows.show(id))
+ipcMain.on('win:closePopout', (_e, id: unknown) => windows.closePopout(id))
+ipcMain.on('win:showMain', (_e, route: unknown) => void windows.openMain(route))
+ipcMain.on('win:at', (e, tab: unknown) => windows.moveTo(asker(e)?.id ?? 0, tab))
+
+ipcMain.handle('terminals:holders', () => holds.list())
+ipcMain.on('terminals:take', (e, agentId: unknown, isShown: unknown, isForced: unknown) => {
+  const win = asker(e)
+  if (win && typeof agentId === 'string') holds.take(win.id, { agentId, isShown: isShown === true, isForced: isForced === true })
+})
+ipcMain.on('terminals:drop', (e, agentId: unknown) => {
+  const win = asker(e)
+  if (win && typeof agentId === 'string') holds.drop(win.id, agentId)
+})
+ipcMain.handle('terminals:type', (_e, agentId: unknown, text: unknown, isSent: unknown) => {
+  if (typeof agentId !== 'string' || typeof text !== 'string') return 'not text'
+  const holder = holds.holder(agentId)
+  const win = holder === undefined ? null : BrowserWindow.fromId(holder)
+  if (!win) return 'it has no terminal open'
+  return relay.ask(win.id, req => win.webContents.send('terminals:typeHere', req, agentId, text, isSent === true))
+})
+ipcMain.on('terminals:typed', (e, req: unknown, why: unknown) => {
+  const win = asker(e)
+  if (win && typeof req === 'number' && typeof why === 'string') relay.answer(win.id, req, why)
+})
 
 ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown, key?: string) => {
   const t0 = Date.now()
@@ -143,28 +174,28 @@ ipcMain.handle('api:upload', async (_e, path: string, bytes: Uint8Array, type: s
 
 ipcMain.handle('pty:open', (e, id: string, argv: string[], cwd: string, cols: number, rows: number) => {
   const sender = e.sender
-  pty.open(id, argv, cwd, cols, rows, {
+  pty.open(sender.id, id, argv, cwd, cols, rows, {
     data: (tid, text) => !sender.isDestroyed() && sender.send('pty:data', tid, text),
     exit: (tid, code) => !sender.isDestroyed() && sender.send('pty:exit', tid, code),
   })
 })
-ipcMain.on('pty:write', (_e, id: string, data: string) => pty.write(id, data))
-ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => pty.resize(id, cols, rows))
-ipcMain.on('pty:close', (_e, id: string) => pty.close(id))
+ipcMain.on('pty:write', (e, id: string, data: string) => pty.write(e.sender.id, id, data))
+ipcMain.on('pty:resize', (e, id: string, cols: number, rows: number) => pty.resize(e.sender.id, id, cols, rows))
+ipcMain.on('pty:close', (e, id: string) => pty.close(e.sender.id, id))
 
 ipcMain.on('logs:open', (e, id: unknown, place: unknown) => {
   const sender = e.sender
-  if (typeof id === 'string' && typeof place === 'string') logs.open(id, place, ev => !sender.isDestroyed() && sender.send('logs:event', id, ev))
+  if (typeof id === 'string' && typeof place === 'string') logs.open(sender.id, id, place, ev => !sender.isDestroyed() && sender.send('logs:event', id, ev))
 })
-ipcMain.on('logs:close', (_e, id: unknown) => typeof id === 'string' && logs.close(id))
+ipcMain.on('logs:close', (e, id: unknown) => typeof id === 'string' && logs.close(e.sender.id, id))
 
-let windows: Promise<Backend | null> | null = null
+let desktop: Promise<Backend | null> | null = null
 const backend = (): Promise<Backend | null> => {
-  windows ??= backendOf().then(b => {
+  desktop ??= backendOf().then(b => {
     log.info('window backend', { name: b?.name ?? 'none' })
     return b
   })
-  return windows
+  return desktop
 }
 const shown = async (target: Target, open: () => Promise<string>): Promise<string> => openOrFocus(target, open, { backend: await backend(), log })
 
@@ -246,9 +277,7 @@ ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
 app.on('second-instance', () => {
-  if (!win) return
-  if (win.isMinimized()) win.restore()
-  win.focus()
+  if (app.isReady()) void windows.openMain()
 })
 
 app.whenReady().then(() => {
@@ -256,11 +285,11 @@ app.whenReady().then(() => {
   log.info('desktop started', { pid: process.pid, id: app.getVersion() })
   writePid()
   stop = follow(ev => {
-    send('api:event', ev)
+    windows.send('api:event', ev)
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
   stopReleases = watchReleases(app.getVersion(), notices.show)
-  createWindow()
+  void windows.openMain()
 })
 
 app.on('will-quit', releasePid)

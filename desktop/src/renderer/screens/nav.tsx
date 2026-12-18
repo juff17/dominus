@@ -4,6 +4,8 @@ import { Dialog, Screen, Sidebar, act, go, openDialog, openWhenListed, toggleSid
 import { useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { ICON, Icon, NOTE } from '../ui.tsx'
+import { PopKind, popAddress } from '../../main/popaddress.ts'
+import { popClicks, popOut } from '../windows.ts'
 import { useUnseenDrafts } from './drafts.tsx'
 import { useWatching } from './logs/reports.ts'
 
@@ -20,6 +22,11 @@ const TONE: Record<Tone, [string, string]> = {
 }
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
 const count = (text: string | number | undefined, tone: Tone = Tone.Grey): Badge[] => (text ? [{ text, tone }] : [])
+
+function popFor(page: Screen): (() => void) | null {
+  const address = popAddress({ kind: PopKind.Page, page })
+  return address && (() => popOut(address))
+}
 
 export function Nav() {
   const { snapshot, isUp } = useLive()
@@ -45,7 +52,7 @@ export function Nav() {
     const on = route.screen === key
     const own = badges[key] ?? []
     return (
-      <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} onClick={() => go({ screen: key })} data-screen={key}>
+      <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} {...popClicks(popFor(key), () => void go({ screen: key }))} data-screen={key}>
         <Icon d={ICON[key]} />
         {!shut && <span class="grow ellipsis">{label}</span>}
         {!shut &&

@@ -11,6 +11,7 @@ import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
 import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
+import { PopPageButton } from './popout.tsx'
 
 const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 type Lane = (typeof Lane)[keyof typeof Lane]
@@ -93,6 +94,7 @@ export function Tickets() {
               Create ticket
             </button>
           )}
+          <PopPageButton page="tickets" />
         </header>
         {data.board && (
           <div role="tablist" aria-label="Tickets views" class="tabs">
