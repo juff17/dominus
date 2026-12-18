@@ -1,9 +1,11 @@
 import { statSync } from 'node:fs'
 import { run } from '../core/proc.ts'
 import { type ForgeId, jsonCall } from '../core/forge.ts'
+import { errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
-import { APPS, type Event, type ForgeApp, type Person, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
+import { APPS, type EnvChoice, type Event, type ForgeApp, type Person, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
+import { environmentsFile, listEnvironments } from '../settings/environments.ts'
 import { load, set, settingsFile } from '../settings/settings.ts'
 import { forgeCall } from '../services/monitors/autowatch.ts'
 import { configuredHosts } from '../services/monitors/cache.ts'
@@ -18,6 +20,8 @@ export type Sources = {
   clones: () => ReadonlyMap<string, string>
   board: () => Board | null
   call?: PeopleWorld['call']
+  environments?: () => readonly EnvChoice[]
+  log?: Pick<Context['log'], 'warn'>
 }
 
 const LOOK_MS = 15_000
@@ -33,8 +37,20 @@ function reposOf(app: ForgeApp, src: Sources): string[] {
   return [...out.values()].sort((a, b) => a.localeCompare(b))
 }
 
+function envChoices(src: Sources, rules: readonly Rule[]): EnvChoice[] {
+  let saved: readonly EnvChoice[] = []
+  try {
+    saved = src.environments ? src.environments() : listEnvironments().environments
+  } catch (err) {
+    src.log?.warn('environments not listed', { err: errorMessage(err) })
+  }
+  const gone = [...new Set(rules.flatMap(r => (r.env && !saved.some(e => e.id === r.env) ? [r.env] : [])))]
+  return [...saved.map(e => ({ id: e.id, name: e.name })), ...gone.map(id => ({ id, name: t('automations.fields.env.gone') }))]
+}
+
 export function automationsView(src: Sources) {
   const v = load()
+  const envs = envChoices(src, v.automations)
   const board = src.board()
   const hosts = configuredHosts(v)
   const seen = seenPeople(src.hosts())
@@ -44,7 +60,7 @@ export function automationsView(src: Sources) {
       id: app,
       name: appName(app),
       where: isForge(app) ? hosts.filter(h => appOf(h.forge) === app).map(h => h.host) : app === 'jira' && v['jira.boardName'] ? [v['jira.boardName']] : [],
-      groups: groupsOf(app),
+      groups: groupsOf(app, envs),
     })),
     rules: v.automations,
     savedAt: statSync(settingsFile(), { throwIfNoEntry: false })?.mtimeMs ?? 0,
@@ -91,6 +107,7 @@ function answer(app: ForgeApp, typed: string, r: Looked) {
 }
 
 export function automationRoutes(ctx: Context, src: Sources): Route[] {
+  const seen: Sources = { log: ctx.log, ...src }
   const call = src.call ?? ((forge: ForgeId, host: string, path: string) => forgeCall(jsonCall(run, LOOK_MS))(forge, host, path))
   const people: PeopleWorld = {
     hosts: () => configuredHosts(load()),
@@ -102,13 +119,14 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
   }
   ctx.resource('/v1/automations', () => [
     fileVersion(settingsFile()),
+    fileVersion(environmentsFile()),
     src.board()?.id,
     src.board()?.columns.map(c => [c.id, c.name]),
     seenPeople(src.hosts()).map(p => [p.app, p.name]),
     FORGE_APPS.map(app => reposOf(app, src)),
   ])
   return [
-    route('GET', '/v1/automations', 'read', () => ok(automationsView(src))),
+    route('GET', '/v1/automations', 'read', () => ok(automationsView(seen))),
 
     route('PUT', '/v1/automations/{app}/{event}', 'admin', async req => {
       const { app, event } = req.params
@@ -119,7 +137,7 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
       const mine = next.filter(r => r.app === e.app && r.event === e.id)
       ctx.log.info('rules changed', { app, event, n: mine.length, on: mine.filter(r => r.isOn).length })
       ctx.publish()
-      return ok(automationsView(src))
+      return ok(automationsView(seen))
     }),
 
     route('POST', '/v1/automations/people', 'admin', async req => {

@@ -31,6 +31,7 @@ const src = {
   hosts: () => HOSTS,
   clones: () => new Map([['github.com/acme/docs', '/c/docs'], ['gitlab.com/acme/api', '/c/api']]),
   board: () => board,
+  environments: () => [{ id: 'a1b2c3d4e5f6', name: 'QA' }],
   call: async (_f: string, _h: string, path: string) => {
     asked.push(path)
     if (path === 'users/kim') return { login: 'kim', type: 'User' }
@@ -66,6 +67,15 @@ test('the view lists every app’s events with the starting rules, who was seen,
   assert.deepEqual(json.repos, { github: ['github.com/acme/docs', 'github.com/acme/web'], gitlab: [] })
   assert.deepEqual(json.board, { id: '42', name: 'Payments', columns: [{ id: '2', name: 'In Review' }] })
   assert.ok(json.rules.length > 20)
+})
+
+test('a tester’s rule offers your environments, and names one that was deleted', async () => {
+  const envOf = (json: View) => json.apps.find(a => a.id === 'jira')?.groups.flatMap(g => g.topics).find(o => o.id === 'column-test')?.fields.find(f => f.of === 'env')?.options
+  const first = await call('GET', '/v1/automations')
+  assert.deepEqual(envOf(first.json), [{ value: '', label: 'No environment' }, { value: 'a1b2c3d4e5f6', label: 'QA' }])
+  const tester = aRule('github', 'asked', 'me', 'test', { env: 'ffffffffffff' })
+  const { json } = await put('github', 'asked', [tester])
+  assert.deepEqual(envOf(json)?.at(-1), { value: 'ffffffffffff', label: 'A deleted environment' })
 })
 
 test('changing one event saves it and leaves the others', async () => {

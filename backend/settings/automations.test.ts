@@ -216,3 +216,18 @@ test('a review request can start the reviewer and the tester, each its own rule'
   assert.deepEqual(both.map(ruleOf), both)
   assert.deepEqual(rulesOf(both).filter(r => r.event === 'asked'), both)
 })
+
+test('only a tester takes a test environment, by its id, and it survives a save and a read', () => {
+  const env = 'a1b2c3d4e5f6'
+  const tester = aRule('jira', 'column', '2', 'test', { board: '42', env })
+  const prTester = aRule('gitlab', 'asked', 'me', 'test', { env })
+  for (const r of [tester, prTester]) assert.deepEqual(ruleOf(r), r)
+  assert.equal(isRules(rulesOf([...SEEDS, tester, prTester])), true)
+  const bad: [string, unknown][] = [
+    ['on a worker', { ...aRule('jira', 'column', '2', 'work', { board: '42' }), env }],
+    ['on a reviewer', { ...aRule('github', 'asked', 'me', 'review'), env }],
+    ['not an id', { ...tester, env: 'QA' }],
+    ['empty', { ...tester, env: '' }],
+  ]
+  for (const [why, r] of bad) assert.equal(ruleOf(r), null, why)
+})

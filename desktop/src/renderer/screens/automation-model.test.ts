@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { APPS, type Rule as Saved, SEEDS, appName, groupsOf, ruleOf, rulesOf } from '../../../../backend/settings/automations.ts'
 import { type App, type Change, type Rule, type Topic, type View, addedRules, changedRules, isListed, matches, newer, onCount, rowsOf, summaryOf, withoutRow } from './automation-model.ts'
 
-const apps: View['apps'] = APPS.map(id => ({ id, name: appName(id), where: [], groups: groupsOf(id) }))
+const QA = { id: 'a1b2c3d4e5f6', name: 'QA' }
+const apps: View['apps'] = APPS.map(id => ({ id, name: appName(id), where: [], groups: groupsOf(id, [QA]) }))
 const view = (rules: readonly Saved[] = SEEDS, o: Partial<View> = {}): View => ({
   apps,
   rules: [...rules],
@@ -84,9 +85,9 @@ test('comments: off is ignoring them, and a person’s settings start as everyon
 
 test('a rule with nothing to list is one row, made the first time it’s turned on', () => {
   const tester = topic('github', 'asked-test')
-  assert.deepEqual(shown(view(), 'github', tester), [' off'])
+  assert.deepEqual(shown(view(), 'github', tester), [' off '])
   const on = change(view(), 'github', tester, 'me', { answer: 'on' })
-  assert.deepEqual([shown(on, 'github', tester), shown(on, 'github', topic('github', 'asked-review'))], [[' on'], [' off']])
+  assert.deepEqual([shown(on, 'github', tester), shown(on, 'github', topic('github', 'asked-review'))], [[' on '], [' off']])
   const clean = topic('github', 'behind-clean')
   const off = change(view(), 'github', clean, 'clean', { answer: 'off' })
   assert.deepEqual([shown(off, 'github', clean), shown(off, 'github', topic('github', 'behind-conflict'))], [[' off'], [' ask']])
@@ -103,7 +104,8 @@ test('every answer and setting on every rule saves as one the backend takes', ()
           const v = change(view(), a.id, o, row.which, { answer })
           assert.equal(now(v)?.answer, answer, `${a.id}/${o.id} ${answer}`)
           if (answer === 'off') continue
-          for (const f of o.fields) for (const x of f.options) assert.deepEqual(now(change(v, a.id, o, row.which, { field: f, value: x.value }, 'again'))?.values, [x.value], `${a.id}/${o.id} ${x.value}`)
+          for (const [i, f] of o.fields.entries())
+            for (const x of f.options) assert.equal(now(change(v, a.id, o, row.which, { field: f, value: x.value }, 'again'))?.values[i], x.value, `${a.id}/${o.id} ${f.id} ${x.value}`)
         }
       }
 })
@@ -122,6 +124,22 @@ test('the list says On or Off, or the answer for everyone else, and counts the r
   assert.deepEqual([said(view(), 'github', 'comment'), said(alice, 'github', 'comment'), said(view(), 'github', 'deploy')], ['Ask me', 'Ask me +1', 'Always asks'])
   assert.equal(said(change(alice, 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Ask me +1')
   assert.equal(said(change(view(), 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Off')
+})
+
+test('a tester can take a test environment, and picking none takes it off the rule', () => {
+  const tester = topic('jira', 'column-test')
+  const env = tester.fields.find(f => f.of === 'env')
+  assert.deepEqual(env?.options, [{ value: '', label: 'No environment' }, { value: QA.id, label: 'QA' }])
+  assert.equal(topic('jira', 'column-review').fields.some(f => f.of === 'env'), false)
+  const on = change(view(), 'jira', tester, '2', { answer: 'on' })
+  const picked = change(on, 'jira', tester, '2', { field: env!, value: QA.id })
+  assert.equal(picked.rules.find(r => r.id === 'new')?.env, QA.id)
+  assert.deepEqual(shown(picked, 'jira', tester)[1], `Review on report ${QA.id}`)
+  const none = change(picked, 'jira', tester, '2', { field: env!, value: '' })
+  assert.equal('env' in (none.rules.find(r => r.id === 'new') ?? {}), false)
+  const gh = topic('github', 'asked-test')
+  const ghOn = change(change(view(), 'github', gh, 'me', { answer: 'on' }), 'github', gh, 'me', { field: gh.fields[0], value: QA.id })
+  assert.equal(ghOn.rules.find(r => r.app === 'github' && r.act === 'test')?.env, QA.id)
 })
 
 test('a tab counts the rules that are on', () => {

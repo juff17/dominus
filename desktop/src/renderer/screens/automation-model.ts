@@ -2,9 +2,9 @@ export type App = 'jira' | 'github' | 'gitlab' | 'sessions'
 export type ForgeApp = 'github' | 'gitlab'
 type Gate = 'ask' | 'agent' | 'auto'
 export type Answer = 'off' | 'on' | Gate
-export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; gate?: Gate; isOn: boolean; board?: string }
+export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; env?: string; gate?: Gate; isOn: boolean; board?: string }
 type Choice = { value: string; label: string }
-export type Field = { id: string; name: string; of: 'act' | 'opt'; start: string; options: Choice[] }
+export type Field = { id: string; name: string; of: 'act' | 'opt' | 'env'; start: string; options: Choice[] }
 export type Topic = {
   id: string
   event: string
@@ -46,7 +46,7 @@ function topicRules(v: View, app: App, o: Topic): Rule[] {
 const answerOf = (o: Topic, r: Rule | null): Answer => (!r?.isOn || r.act === o.off ? 'off' : (r.gate ?? 'on'))
 
 function fieldValue(f: Field, r: Rule | null): string {
-  const now = f.of === 'act' ? r?.act : r?.opt
+  const now = r?.[f.of]
   return now !== undefined && f.options.some(x => x.value === now) ? now : f.start
 }
 
@@ -77,6 +77,10 @@ export function rowsOf(v: View, app: App, o: Topic): Row[] {
 }
 
 function edited(o: Topic, r: Rule, change: Change): Rule {
+  if ('field' in change && change.field.of === 'env' && !change.value) {
+    const { env: _env, ...rest } = r
+    return rest
+  }
   if ('field' in change) return { ...r, [change.field.of]: change.value }
   if (change.answer === 'off') {
     if (o.off === null) return { ...r, isOn: false }
