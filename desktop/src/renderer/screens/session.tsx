@@ -3,6 +3,7 @@ import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, mes
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, AgentWhere, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
+import { isAgentView } from '../agentview.ts'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
@@ -235,14 +236,16 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
   )
 }
 
-export function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void }) {
+export function AgentTerminal({ a, isShown = true, onTyper, onLeft }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }) {
   const { isUp } = useLive()
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
   const [n, setN] = useState(0)
+  const inSession = useRef(false)
   const where = `${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
   useEffect(() => {
     let gone = false
+    inSession.current = false
     setArgv(null)
     setWhy('')
     void call<{ argv: string[]; cwd: string }>('GET', `/v1/agents/${enc(a.id)}/terminal`).then(r => {
@@ -269,7 +272,13 @@ export function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShow
       </div>
     )
   if (!argv) return <div class="term" hidden={!isShown} />
-  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} keepsTyping onTyper={onTyper} />
+  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} keepsTyping onTyper={onTyper} onExit={onLeft && (() => onLeft())} onTitle={
+        onLeft &&
+        (t => {
+          if (!isAgentView(t)) inSession.current = true
+          else if (inSession.current) onLeft()
+        })
+      } />
 }
 
 function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
