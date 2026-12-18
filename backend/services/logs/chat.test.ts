@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { Agent } from '../../agents/classify.ts'
+import type { LogLine } from '../../core/logline.ts'
+import { logger } from '../../core/log.ts'
+import { type Turn, chatService } from './chat.ts'
+import type { LogHub } from './hub.ts'
+
+const dirs: string[] = []
+after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
+const line = (ref: string): LogLine => ({ ref, at: 1000, place: 'local/p/api', pod: 'api', short: 'api', container: '', level: 'info', text: 'x', kind: 'line', head: null })
+const hub = { find: (r: string) => line(r), streamOf: () => undefined, details: async () => Promise.reject(new Error('no')), reach: async () => null, codeOf: () => null } as unknown as LogHub
+
+function setup(o: { agents?: () => Agent[] | null } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'chat-'))
+  dirs.push(dir)
+  const at = { now: 100_000 }
+  const calls: string[] = []
+  const turns: Turn[] = []
+  const state = { agents: [] as Agent[] | null }
+  const c = chatService({
+    hub,
+    agents: o.agents ?? (() => state.agents),
+    start: async env => (calls.push(`start ${env}`), { isOk: true, message: '', jobId: 'job-1' }),
+    restart: async a => (calls.push(`restart ${a.jobId}`), { isOk: true, message: '', jobId: a.jobId ?? '' }),
+    turnsOf: () => turns,
+    now: () => at.now,
+    log: logger('logs'),
+    dir,
+  })
+  return { c, at, calls, turns, state, dir }
+}
+const agent = (o: Partial<Agent> = {}): Agent => ({ id: 's1', jobId: 'job-1', state: 'idle', stopped: false, ...o }) as Agent
+
+test('an answer to an earlier round does not answer the reply that came after it', () => {
+  const s = setup()
+  const { selection } = s.c.select(['L1'])
+  const first = s.c.comment('prod', selection.id, 'why does this fail?')
+  const second = s.c.reply(first.comment.id, 'and api-2?')
+  assert.match(second.typed, /^\[comment c\d+\.2 /)
+  s.c.answer(first.comment.id, 'The db is down.')
+  assert.equal(s.c.commentOf(first.comment.id)?.state, 'waiting')
+  s.c.answer(`${first.comment.id}.2`, 'api-2 too.')
+  assert.equal(s.c.commentOf(first.comment.id)?.state, 'answered')
+})
+
+test('two comments sent as one prompt are each answered from the chat', () => {
+  const s = setup()
+  s.state.agents = [agent()]
+  const { selection } = s.c.select(['L1'])
+  const a = s.c.comment('prod', selection.id, 'one?')
+  const b = s.c.comment('prod', selection.id, 'two?')
+  s.turns.push({ role: 'user', text: `${a.typed}\n${b.typed}`, at: s.at.now }, { role: 'assistant', text: 'Both are the same timeout.', at: s.at.now + 1 })
+  return s.c.open('prod').then(() => {
+    s.c.settle()
+    assert.deepEqual([s.c.commentOf(a.comment.id)?.state, s.c.commentOf(b.comment.id)?.state], ['answered', 'answered'])
+  })
+})
+
+test('a stopped chat is restarted once, however often it is opened before the list catches up', async () => {
+  const s = setup()
+  s.state.agents = []
+  await s.c.open('prod')
+  s.state.agents = [agent({ stopped: true })]
+  await s.c.open('prod')
+  await s.c.open('prod')
+  assert.deepEqual(s.calls, ['start prod', 'restart job-1'])
+})
+
+test('after a restart of dominusd it waits for the job list before starting a second session', async () => {
+  const first = setup()
+  first.state.agents = []
+  await first.c.open('prod')
+  let isListed = false
+  const calls: string[] = []
+  const again = chatService({
+    hub,
+    agents: () => (isListed ? [agent({ stopped: true })] : null),
+    start: async () => (calls.push('start'), { isOk: true, message: '', jobId: 'job-2' }),
+    restart: async a => (calls.push(`restart ${a.jobId}`), { isOk: true, message: '', jobId: a.jobId ?? '' }),
+    turnsOf: () => [],
+    now: () => first.at.now + 1000,
+    log: logger('logs'),
+    dir: first.dir,
+  })
+  setTimeout(() => (isListed = true), 600)
+  await again.open('prod')
+  assert.deepEqual(calls, ['restart job-1'])
+})
+
+test('a view told too late to the hook is told again next time', async () => {
+  const s = setup()
+  s.c.setView('prod', [{ place: 'local/p/api', query: '', levels: null, time: { mode: 'live' } }])
+  await s.c.context('prod', [], false, s.at.now - 5000)
+  assert.doesNotMatch(await s.c.context('prod', [], false), /Same view as before/)
+  assert.match(await s.c.context('prod', [], false), /Same view as before/)
+})
+
+test('an old view is forgotten', () => {
+  const s = setup()
+  s.c.setView('prod', [{ place: 'local/p/api', query: '', levels: null, time: { mode: 'live' } }])
+  assert.deepEqual(s.c.placesOnScreen('prod'), ['local/p/api'])
+  s.at.now += 13 * 3600_000
+  assert.deepEqual(s.c.placesOnScreen('prod'), [])
+})

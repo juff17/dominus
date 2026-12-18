@@ -2839,6 +2839,7 @@ paths:
         - { in: query, name: chatId, schema: { type: string } }
         - { in: query, name: refs, schema: { type: string }, description: 'Selections the message names, split by commas' }
         - { in: query, name: whole, schema: { type: boolean } }
+        - { in: query, name: since, schema: { type: integer }, description: 'When the hook asking started, in ms. Too long ago, and the view is told again next time' }
         - { $ref: '#/components/parameters/Caller' }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }

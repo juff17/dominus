@@ -111,8 +111,8 @@ export const LOG_TOOLS: readonly Tool[] = [
   ),
   tool(
     'answer_comment',
-    'Only for the Dominus logs chat. Answer a comment the user put on log lines: a message that starts with [comment c7 ...]. The answer shows under those lines, as plain text.',
-    obj({ id: prop('The comment’s id, such as c7', { pattern: '^c[0-9]+$' }), answer: prop('The answer, 600 characters at most', { maxLength: 600 }) }, ['id', 'answer']),
+    'Only for the Dominus logs chat. Answer a comment the user put on log lines: a message that starts with [comment c7 ...] or [comment c7.2 ...] for a reply. The answer shows under those lines, as plain text.',
+    obj({ id: prop('The comment’s id as the message gives it, such as c7 or c7.2', { pattern: '^c[0-9]+(\\.[0-9]+)?$' }), answer: prop('The answer, 600 characters at most', { maxLength: 600 }) }, ['id', 'answer']),
     OPS.changeLogComment,
     async (a, cx) => tell<{ comment: { state: string } }>(await cx.api.call('PATCH', `/v1/logs/comments/${enc(String(a.id))}`, { answer: a.answer }), OPS.changeLogComment, r => (r.comment.state === 'resolved' ? 'Saved. The user had already resolved this comment.' : 'Saved: it shows under the lines.')),
   ),

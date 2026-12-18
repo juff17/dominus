@@ -16,13 +16,15 @@ const FALLBACK_MOST = 2000
 const KEPT_MS = 7 * DAY
 const ASK_MS = 700
 const LATE_MS = 1200
-const FINDING_MS = 10_000
+const FINDING_MS = 30_000
+const RESTARTED_MS = 60_000
+const VIEW_MS = 12 * 3600_000
 const LOOK_MS = 250
 const MOST_SELECTIONS = 300
 const MOST_COMMENTS = 500
 const MOST_REFS = 5
 
-type SavedChat = { id: string; jobId: string; session: string; startedAt: number }
+type SavedChat = { id: string; jobId: string; session: string; startedAt: number; restartedAt: number }
 export type Selection = { id: string; at: number; lines: LogLine[] }
 type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
 type CommentState = 'waiting' | 'answered' | 'resolved'
@@ -44,14 +46,20 @@ export type ChatWorld = {
 
 export class ChatError extends Error {}
 
-const chatOf = (v: Record<string, unknown>): SavedChat | null => (str(v.id) ? { id: str(v.id), jobId: str(v.jobId), session: str(v.session), startedAt: num(v.startedAt) } : null)
+const chatOf = (v: Record<string, unknown>): SavedChat | null => (str(v.id) ? { id: str(v.id), jobId: str(v.jobId), session: str(v.session), startedAt: num(v.startedAt), restartedAt: num(v.restartedAt) } : null)
 const selectionOf = (v: Record<string, unknown>): Selection | null => (/^k\d+$/.test(str(v.id)) ? { id: str(v.id), at: num(v.at), lines: linesOf(v.lines) } : null)
 const saidOf = (v: Record<string, unknown>): Said => ({ by: v.by === 'agent' ? 'agent' : 'user', text: str(v.text), at: num(v.at), via: v.via === 'tool' || v.via === 'chat' ? v.via : null })
 const STATES: readonly CommentState[] = ['waiting', 'answered', 'resolved']
 const commentOf = (v: Record<string, unknown>): Comment | null =>
   /^c\d+$/.test(str(v.id)) ? { id: str(v.id), chatId: str(v.chatId), selection: str(v.selection), lines: linesOf(v.lines), thread: records(v.thread).map(saidOf), state: STATES.find(s => s === v.state) ?? 'waiting', at: num(v.at) } : null
 
-export const typedOf = (c: Comment): string => `[comment ${c.id} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === 'user')?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
+const roundOf = (c: Pick<Comment, 'thread'>): number => c.thread.filter(s => s.by === 'user').length
+export const askedAs = (c: Pick<Comment, 'id' | 'thread'>): string => (roundOf(c) > 1 ? `${c.id}.${roundOf(c)}` : c.id)
+export const typedOf = (c: Comment): string => `[comment ${askedAs(c)} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === 'user')?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
+export function readAsked(text: string): { id: string; round: number | null } {
+  const m = /^(c\d+)(?:\.(\d+))?$/.exec(text)
+  return m ? { id: m[1] ?? '', round: m[2] ? Number(m[2]) : text.includes('.') ? null : 1 } : { id: text, round: null }
+}
 
 export type ChatService = ReturnType<typeof chatService>
 
@@ -63,7 +71,7 @@ export function chatService(w: ChatWorld) {
   const views = new Map<string, View>()
   const told = new Map<string, string>()
   const openedAt = w.now()
-  const isFinding = (): boolean => w.agents() === null || w.now() - openedAt < FINDING_MS
+  const isFinding = (): boolean => w.agents() === null && w.now() - openedAt < FINDING_MS
   const starting = new Map<string, Promise<Started>>()
 
   const agentOf = (c: SavedChat | undefined): Agent | undefined => (c ? w.agents()?.find(a => (c.session && a.id === c.session) || (c.jobId && a.jobId === c.jobId)) : undefined)
@@ -72,7 +80,8 @@ export function chatService(w: ChatWorld) {
     const saved = chats.get(id)
     const a = agentOf(saved)
     const isNew = !a && saved && (w.now() - saved.startedAt < 60_000 || isFinding())
-    return { id, agentId: a?.id ?? null, jobId: saved?.jobId ?? '', state: a ? (a.stopped ? 'stopped' : 'running') : isNew ? 'running' : 'none' }
+    const isRestarting = a?.stopped === true && w.now() - (saved?.restartedAt ?? 0) < RESTARTED_MS
+    return { id, agentId: a?.id ?? null, jobId: saved?.jobId ?? '', state: a ? (a.stopped && !isRestarting ? 'stopped' : 'running') : isNew ? 'running' : 'none' }
   }
 
   const list = (): Chat[] => chats.all().map(c => view(c.id))
@@ -89,14 +98,20 @@ export function chatService(w: ChatWorld) {
     const work = (async (): Promise<Started> => {
       const saved = chats.get(id)
       const isOlder = saved !== undefined && saved.startedAt < openedAt
-      while (isOlder && !agentOf(saved) && isFinding()) await new Promise(r => setTimeout(r, LOOK_MS))
+      while (isOlder && isFinding()) await new Promise(r => setTimeout(r, LOOK_MS))
       const now = view(id)
       if (now.state === 'running') return { isOk: true, message: '', jobId: now.jobId }
       const a = agentOf(chats.get(id))
-      if (a?.stopped) return w.restart(a)
+      if (a?.stopped) {
+        const r = await w.restart(a)
+        const was = chats.get(id)
+        if (r.isOk && was) chats.put({ ...was, restartedAt: w.now() })
+        return r
+      }
       const r = await w.start(id, () => open(id))
-      if (r.isOk && r.jobId) {
-        chats.put({ id, jobId: r.jobId, session: '', startedAt: w.now() })
+      if (r.isOk) {
+        if (!r.jobId) w.log.error('chat started without a job id', { id })
+        chats.put({ id, jobId: r.jobId ?? '', session: '', startedAt: w.now(), restartedAt: 0 })
         told.delete(id)
       }
       return r
@@ -124,7 +139,7 @@ export function chatService(w: ChatWorld) {
 
   async function factsOf(id: string): Promise<PaneFacts[]> {
     return Promise.all(
-      (views.get(id)?.panes ?? []).map(async pane => {
+      (w.now() - (views.get(id)?.at ?? 0) < VIEW_MS ? (views.get(id)?.panes ?? []) : []).map(async pane => {
         const place = parsePlace(pane.place)
         const stream = w.hub.streamOf(place)
         const [details, reach] = await Promise.all([stream?.status ? null : within(w.hub.details(place, { pods: false, events: false, find: '' }), ASK_MS), within(w.hub.reach(place), ASK_MS)])
@@ -134,14 +149,13 @@ export function chatService(w: ChatWorld) {
     )
   }
 
-  async function context(id: string, refs: readonly string[], isWhole: boolean): Promise<string> {
-    const started = performance.now()
+  async function context(id: string, refs: readonly string[], isWhole: boolean, askedAt = w.now()): Promise<string> {
     const now = w.now()
     const facts = await factsOf(id)
     const text = viewText(facts, now)
     const key = createHash('sha1').update(text.replace(/(no progress for|History: back to) \S+( \S+)?/g, '$1')).digest('hex')
     const isSame = !isWhole && told.get(id) === key
-    if (performance.now() - started < LATE_MS) told.set(id, key)
+    if (w.now() - askedAt < LATE_MS) told.set(id, key)
     else told.delete(id)
     const shown = refs.slice(0, MOST_REFS)
     const found = shown.map(r => selections.get(r))
@@ -173,13 +187,17 @@ export function chatService(w: ChatWorld) {
 
   const resolve = (id: string): Comment => comments.put({ ...need(id), state: 'resolved' })
 
-  function answer(id: string, text: string, via: 'tool' | 'chat' = 'tool'): Comment {
+  function answer(asked: string, text: string, via: 'tool' | 'chat' = 'tool'): Comment {
+    const { id, round } = readAsked(asked)
     const was = need(id)
-    return comments.put({ ...was, state: was.state === 'resolved' ? 'resolved' : 'answered', thread: [...was.thread, { by: 'agent', text, at: w.now(), via }] })
+    const isLatest = round === null || round >= roundOf(was)
+    const state = was.state === 'resolved' ? 'resolved' : isLatest ? 'answered' : was.state
+    return comments.put({ ...was, state, thread: [...was.thread, { by: 'agent', text, at: w.now(), via }] })
   }
 
   function lastWords(c: Comment, turns: readonly Turn[]): string | null {
-    const asked = turns.findLastIndex(t => t.role === 'user' && t.text.startsWith(`[comment ${c.id} `))
+    const prefix = `[comment ${askedAs(c)} `
+    const asked = turns.findLastIndex(t => t.role === 'user' && t.text.split('\n').some(l => l.trimStart().startsWith(prefix)))
     if (asked < 0) return null
     const next = turns.findIndex((t, i) => i > asked && t.role === 'user')
     return turns.slice(asked + 1, next < 0 ? undefined : next).findLast(t => t.role === 'assistant')?.text ?? null
@@ -203,7 +221,7 @@ export function chatService(w: ChatWorld) {
     open,
     chatOfAgent,
     setView: (id: string, panes: View['panes']) => void views.set(id, { panes, at: w.now() }),
-    placesOnScreen: (id: string): string[] => (views.get(id)?.panes ?? []).map(p => p.place),
+    placesOnScreen: (id: string): string[] => (w.now() - (views.get(id)?.at ?? 0) < VIEW_MS ? (views.get(id)?.panes ?? []) : []).map(p => p.place),
     select,
     selection: (id: string) => selections.get(id),
     context,

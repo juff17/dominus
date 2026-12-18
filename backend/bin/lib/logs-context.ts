@@ -25,7 +25,7 @@ async function block(ask: { refs: string[]; isWhole: boolean }): Promise<string>
   try {
     const sock = file('api')
     const headers = () => ({ ...authHeader(file('mcpToken')), 'dominus-caller': String(callerPid()) })
-    const q = new URLSearchParams({ refs: ask.refs.join(','), whole: String(ask.isWhole) })
+    const q = new URLSearchParams({ refs: ask.refs.join(','), whole: String(ask.isWhole), since: String(Date.now() - Math.round(performance.now() - started)) })
     const r = await Promise.race([
       ensureApi(sock, ANSWER_MS).then(isUp => (isUp ? call('GET', `/v1/logs/context?${q}`, undefined, sock, { headers, timeoutMs: ANSWER_MS }) : null)),
       new Promise<null>(resolve => setTimeout(() => resolve(null), ANSWER_MS + 200)),

@@ -290,9 +290,12 @@ test('step hands on the state and marks the tab, then only what changed', async 
   tick(1000)
   tmux.calls.length = 0
   await d.step()
-  assert.equal(states.length, 1)
+  assert.deepEqual(states.map(x => x.isListed), [false, true], 'the job list arriving is a change')
   assert.deepEqual(tmux.tmuxCalls(), [])
-  assert.deepEqual(steps, [BASE, BASE + 1000])
+  tick(1000)
+  await d.step()
+  assert.equal(states.length, 2)
+  assert.deepEqual(steps, [BASE, BASE + 1000, BASE + 2000])
 })
 
 test('clearTabs takes the marks off once agentd stops', async () => {

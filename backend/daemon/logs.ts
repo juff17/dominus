@@ -8,7 +8,7 @@ import { errorMessage, logger } from '../core/log.ts'
 import { RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import type { AgentServices } from '../services/agents.ts'
-import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, typedOf } from '../services/logs/chat.ts'
+import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, readAsked, typedOf } from '../services/logs/chat.ts'
 import type { Pane } from '../services/logs/context.ts'
 import { type LogHub, logHub } from '../services/logs/hub.ts'
 import { type ReportBook, reportBook } from '../services/logs/reports.ts'
@@ -50,9 +50,13 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const pace = Number(process.env.DOMINUS_LOGS_PACE) || 1
   const timing = Object.fromEntries(Object.entries(TIMING).map(([k, v]) => [k, Math.max(10, Math.round(v * pace))])) as typeof TIMING
   const hub = logHub({ run, start: startStream, now: Date.now, log, kubeconfig: () => expandHome(settings()['monitors.logs.kubeconfig']), contexts: () => settings()['logs.contexts'], timing }, codeFolder)
+  const listed = (): Agent[] | null => {
+    const st = ctx.state()
+    return st?.isListed ? st.agents : null
+  }
   const chats = chatService({
     hub,
-    agents: () => ctx.state()?.agents ?? null,
+    agents: listed,
     start: async (env, again) => {
       const v = settings()
       return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
@@ -85,7 +89,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const watchers = watcherService({
     hub,
     reports,
-    agents: () => ctx.state()?.agents ?? null,
+    agents: listed,
     start: begin,
     resume: (x, prompt, again) => begin(x, prompt, again, x.session || x.jobId),
     dropHold: x => heldStarts.drop(`${holdKey(x.id)}\n${nameOf(x)}`),
@@ -194,7 +198,7 @@ function chatting<T>(work: () => T): T {
 export function logRoutes(ctx: Context, l: Logs): Route[] {
   const { hub, chats } = l
   const needComment = (id: string): Comment => {
-    const c = chats.commentOf(id)
+    const c = chats.commentOf(readAsked(id).id)
     if (!c) throw notFound('That comment is gone')
     return c
   }
@@ -302,7 +306,8 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       const id = req.caller ? chats.chatOfAgent(req.caller) : chatIdOf(req.query.get('chatId') ?? '')
       if (!id) throw notYours()
       const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r))
-      return ok({ block: await chats.context(id, refs, req.query.get('whole') === 'true') })
+      const since = Number(req.query.get('since'))
+      return ok({ block: await chats.context(id, refs, req.query.get('whole') === 'true', since > 0 && since <= Date.now() ? since : undefined) })
     }),
 
     route('GET', '/v1/logs/comments', 'read', req => {
@@ -327,7 +332,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
         for (const k of Object.keys(o)) if (k !== 'answer') throw invalid(k, 'An agent only answers a comment')
         const answer = (str(o, 'answer', { required: true }) ?? '').trim()
         if (answer.length > ANSWER_MOST) throw invalid('answer', `An answer is at most ${ANSWER_MOST} characters, and this is ${answer.length}: make it shorter`)
-        const done = chats.answer(c.id, answer)
+        const done = chats.answer(req.params.commentId, answer)
         ctx.publish()
         return ok({ comment: commentView(done), typed: null })
       }
