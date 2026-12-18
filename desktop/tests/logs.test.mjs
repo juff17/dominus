@@ -90,6 +90,16 @@ test('the path opens any level, and picking a pod shows only that pod', async ()
   await line('GET /v1/renders').first().waitFor()
 })
 
+test('the Pods menu picks one pod, then all pods again', async () => {
+  await open(WORKER)
+  await button(/^Pods/).click()
+  await pops().getByRole('button', { name: /^tq7zz/ }).click()
+  await until('only tq7zz', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size === 1)
+  await button(/^Pods/).click()
+  await pops().getByRole('button', { name: /^All pods/ }).click()
+  await until('every pod', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size > 1)
+})
+
 test('pods by problem: groups fold, a search finds one, and 5,000 look like five', async () => {
   await show('prod-eu/payments/render-farm')
   await button(/^Pods/).click()
