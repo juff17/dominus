@@ -38,6 +38,8 @@ die() {
 
 # shellcheck source=../backend/bin/lib/node.sh
 source "$ROOT/backend/bin/lib/node.sh"
+# shellcheck source=../backend/bin/lib/mcp-bundle.sh
+source "$ROOT/backend/bin/lib/mcp-bundle.sh"
 NODE=$(usable_node) || die "$(node_missing release.sh)"
 export PATH="${NODE%/*}:$PATH"
 
@@ -122,6 +124,7 @@ build() {
   say "Building Dominus $v in $stage"
   (cd "$src" && npm ci --omit=dev --no-audit --no-fund >/dev/null)
   (cd "$src/desktop" && npm ci --no-audit --no-fund >/dev/null && "$NODE" build.mjs)
+  build_mcp_bundle "$src/backend" "$NODE" || die "the MCP server didn't bundle"
   [[ -x $src/desktop/node_modules/electron/dist/electron ]] || (cd "$src/desktop" && "$NODE" node_modules/electron/install.js)
   (cd "$src/plugins/diagram-pane" && npm ci --omit=dev --no-audit --no-fund >/dev/null)
   mkdir -p "$out/desktop/app"
