@@ -3,8 +3,7 @@ import { type InlineRow, LineKind, RowKind, type SplitRow } from './diffrows.ts'
 export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
 export type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
-export type ShownApart = { start: number | null; end: number | null; why: string }
-export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
+export type FileReview = { isChecked: boolean; flags: ShownFlag[] }
 export type Review = { checkedAt: number | null } | null
 
 export const KIND_NAME: Record<FlagKind, string> = {
@@ -20,8 +19,6 @@ export const KIND_NAME: Record<FlagKind, string> = {
 }
 
 type Row = SplitRow | InlineRow
-
-export const wholeApart = (r: FileReview | undefined): ShownApart | null => r?.apart.find(a => a.start === null) ?? null
 
 function newLineOf(r: Row): number | null {
   if (r.kind === RowKind.Line) return r.line.n
@@ -50,16 +47,14 @@ function positions(rows: readonly Row[]): (number | null)[] {
 
 const within = (pos: number | null, start: number, end: number): boolean => pos !== null && pos >= start && pos <= end
 
-export type Marked = { rows: Row[]; cls: Map<number, string>; notes: Map<number, ShownFlag[]> }
+export type Marked = { cls: Map<number, string>; notes: Map<number, ShownFlag[]> }
 
-export function markRows(rows: readonly Row[], review: FileReview | undefined, open: ReadonlySet<number>): Marked {
+export function markRows(rows: readonly Row[], review: FileReview | undefined): Marked {
   const cls = new Map<number, string>()
   const notes = new Map<number, ShownFlag[]>()
-  if (!review || (!review.flags.length && !review.apart.some(a => a.start !== null))) return { rows: [...rows], cls, notes }
+  if (!review?.flags.length) return { cls, notes }
   const pos = positions(rows)
-  const flagOf = new Map<number, ShownFlag>()
-  const noteAt = new Map<number, ShownFlag[]>()
-  const addNote = (i: number, f: ShownFlag) => noteAt.set(i, [...(noteAt.get(i) ?? []), f])
+  const addNote = (i: number, f: ShownFlag) => notes.set(i, [...(notes.get(i) ?? []), f])
   for (const f of review.flags) {
     if (f.start === null || f.end === null) {
       addNote(0, f)
@@ -68,7 +63,7 @@ export function markRows(rows: readonly Row[], review: FileReview | undefined, o
     let first = -1
     rows.forEach((_, i) => {
       if (!within(pos[i], f.start as number, f.end as number)) return
-      if (!flagOf.has(i)) flagOf.set(i, f)
+      if (!cls.has(i)) cls.set(i, f.isStale ? 'cd-flagged cd-stale' : f.isReviewed ? 'cd-flagged cd-seen' : 'cd-flagged')
       if (first < 0) first = i
     })
     if (first < 0) {
@@ -77,40 +72,7 @@ export function markRows(rows: readonly Row[], review: FileReview | undefined, o
     }
     addNote(first, f)
   }
-  const out: Row[] = []
-  const shut: { at: number; count: number; key: number; why: string }[] = []
-  review.apart.forEach((a, k) => {
-    if (a.start === null || a.end === null || open.has(k)) return
-    let i = 0
-    while (i < rows.length) {
-      if (!within(pos[i], a.start, a.end) || flagOf.has(i) || noteAt.has(i)) {
-        i++
-        continue
-      }
-      let end = i
-      while (end < rows.length && within(pos[end], a.start, a.end) && !flagOf.has(end) && !noteAt.has(end)) end++
-      shut.push({ at: i, count: end - i, key: k, why: a.why })
-      i = end
-    }
-  })
-  shut.sort((x, y) => x.at - y.at)
-  let s = 0
-  for (let i = 0; i < rows.length; i++) {
-    const fold = shut[s]
-    if (fold && fold.at === i) {
-      out.push({ kind: 'fold', key: fold.key, count: fold.count, why: fold.why })
-      i += fold.count - 1
-      s++
-      continue
-    }
-    const at = out.length
-    const f = flagOf.get(i)
-    if (f) cls.set(at, f.isStale ? 'cd-flagged cd-stale' : f.isReviewed ? 'cd-flagged cd-seen' : 'cd-flagged')
-    const n = noteAt.get(i)
-    if (n) notes.set(at, n)
-    out.push(rows[i])
-  }
-  return { rows: out, cls, notes }
+  return { cls, notes }
 }
 
 export type FlagStop = { path: string; flag: ShownFlag }
@@ -144,13 +106,6 @@ export function reviewState(review: Review, files: readonly { review?: FileRevie
   const stops = flagStops(files as { path: string; review?: FileReview }[]).length
   if (changed) return { kind: 'changed', files: changed, stops }
   return stops ? { kind: 'flagged', stops } : { kind: 'clean' }
-}
-
-export function splitApart<F extends { review?: FileReview }>(files: readonly F[]): { main: F[]; apart: F[] } {
-  const main: F[] = []
-  const apart: F[] = []
-  for (const f of files) (wholeApart(f.review) ? apart : main).push(f)
-  return { main, apart }
 }
 
 export function scrollToFlag(root: () => HTMLElement | null, id: string, tries = 30): void {

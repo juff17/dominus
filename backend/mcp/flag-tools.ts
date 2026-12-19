@@ -7,7 +7,7 @@ const OPS = {
 export const FLAG_TOOLS: readonly Tool[] = [
   apiTool(
     'flag_review',
-    "Mark the places in your diff that need the user's judgement, and set boilerplate apart, so the user's Changes tab and Approvals point them out. Call it only when your instructions say review flags are on. Send the whole set each time: each call replaces the last, and an empty set says you checked and nothing needs the user. Line numbers are the file's lines as they are now in the worktree. Call it again after any later change to the code, before propose_open or propose_push, which are refused until the diff is checked. Flags are for the user only: never repeat them in the PR, a comment or a commit. Its answer lists anything it ignored, such as a file outside your diff or a line past the file's end.",
+    "Mark the places in your diff that need the user's judgement, so the user's Changes tab and Approvals point them out. Call it only when your instructions say review flags are on. Send the whole set each time: each call replaces the last, and an empty set says you checked and nothing needs the user. Line numbers are the file's lines as they are now in the worktree. Call it again after any later change to the code, before propose_open or propose_push, which are refused until the diff is checked. Flags are for the user only: never repeat them in the PR, a comment or a commit. Its answer lists anything it ignored, such as a file outside your diff or a line past the file's end.",
     obj(
       {
         worktree: prop('Absolute path of the git worktree the diff is in (default: your folder)'),
@@ -26,24 +26,10 @@ export const FLAG_TOOLS: readonly Tool[] = [
             ['path', 'kind', 'why'],
           ),
         },
-        apart: {
-          type: 'array',
-          maxItems: 200,
-          description: 'Boilerplate to set apart, a line range or a whole file: generated files, lockfiles, snapshots, renames, import and formatting changes, repetitive wiring',
-          items: obj(
-            {
-              path: prop("The file's path from the repo's top folder"),
-              start: { type: 'integer', minimum: 1, description: 'First line, left out for the whole file' },
-              end: { type: 'integer', minimum: 1, description: 'Last line (default start)' },
-              why: prop('A few words: Lockfile, Imports only, Generated'),
-            },
-            ['path', 'why'],
-          ),
-        },
       },
       [],
     ),
     OPS.flagReview,
-    a => ({ body: some(a, ['worktree', 'flags', 'apart']) }),
+    a => ({ body: some(a, ['worktree', 'flags']) }),
   ),
 ]

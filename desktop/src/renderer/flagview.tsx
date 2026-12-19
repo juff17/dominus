@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { ago, call, messageOf, say } from './api.ts'
-import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, wholeApart, withMarks } from './flags.ts'
+import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, withMarks } from './flags.ts'
 
 function FlagIcon() {
   return (
@@ -56,17 +56,12 @@ export function FlagCount({ review }: { review?: FileReview }) {
   if (!review) return null
   const n = review.flags.filter(f => !f.isStale).length
   const left = review.flags.filter(f => !f.isStale && !f.isReviewed).length
-  const apart = wholeApart(review)
+  if (!n) return null
   return (
-    <>
-      {apart && <span class="fl-apart-why">{apart.why}</span>}
-      {n > 0 && (
-        <span class={`fl-n ${left ? '' : 'fl-all'}`} title={left ? `${left} of ${n} flags to review` : 'Every flag reviewed'}>
-          <FlagIcon />
-          {left || '✓'}
-        </span>
-      )}
-    </>
+    <span class={`fl-n ${left ? '' : 'fl-all'}`} title={left ? `${left} of ${n} flags to review` : 'Every flag reviewed'}>
+      <FlagIcon />
+      {left || '✓'}
+    </span>
   )
 }
 
@@ -74,7 +69,6 @@ export function FileFlagChips({ review, checkedAt }: { review?: FileReview; chec
   if (!review) return null
   const n = review.flags.filter(f => !f.isStale).length
   const done = review.flags.filter(f => f.isReviewed).length
-  const apart = wholeApart(review)
   return (
     <>
       {n > 0 && (
@@ -84,18 +78,8 @@ export function FileFlagChips({ review, checkedAt }: { review?: FileReview; chec
           {done > 0 && ' reviewed'}
         </span>
       )}
-      {apart && <span class="chip fl-chip-apart">Set apart · {apart.why}</span>}
-      {checkedAt !== null && !review.isChecked && <span class="chip fl-chip-apart">Changed since the agent's check</span>}
+      {checkedAt !== null && !review.isChecked && <span class="chip fl-chip-changed">Changed since the agent's check</span>}
     </>
-  )
-}
-
-export function ApartHead({ count }: { count: number }) {
-  return (
-    <span class="fl-group">
-      <span class="grow">SET APART</span>
-      <span class="mono">{count}</span>
-    </span>
   )
 }
 
@@ -142,9 +126,4 @@ export function ReviewBar({ review, files, stops, at, step }: { review: Review; 
       )}
     </>
   )
-}
-
-export function useFolds(): [ReadonlySet<number>, (key: number) => void] {
-  const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
-  return [open, key => setOpen(o => new Set([...o, key]))]
 }

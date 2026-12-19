@@ -357,7 +357,7 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await put(`/v1/proposals/${of}/viewed`, { path: 'x' })).status, status, of)
 
   await patch('/v1/settings', { 'approvals.flags': true })
-  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }], apart: [] })
+  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
   const flagNow = async () => (await get('/v1/proposals/1001-push-gad/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
   const { id } = await flagNow()
   assert.deepEqual((await put('/v1/proposals/1001-push-gad/flags/reviewed', { id })).body, { id, reviewed: true })

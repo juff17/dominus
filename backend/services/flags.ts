@@ -14,12 +14,10 @@ type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 const KINDS: readonly FlagKind[] = Object.values(FlagKind)
 
 type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: string; text?: string }
-type Apart = { path: string; start?: number; end?: number; why: string }
-export type Check = { at: number; files: Record<string, string>; flags: Flag[]; apart: Apart[] }
+export type Check = { at: number; files: Record<string, string>; flags: Flag[] }
 
 type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
-type ShownApart = { start: number | null; end: number | null; why: string }
-export type FileReview = { isChecked: boolean; flags: ShownFlag[]; apart: ShownApart[] }
+export type FileReview = { isChecked: boolean; flags: ShownFlag[] }
 export type Review = { checkedAt: number | null }
 
 const MAX_SPAN = 400
@@ -37,11 +35,6 @@ function flagOf(v: unknown): Flag | null {
   return { path: v.path, ...lines, kind: v.kind as FlagKind, why: v.why, ...(typeof v.text === 'string' ? { text: v.text } : {}) }
 }
 
-function apartOf(v: unknown): Apart | null {
-  if (!isObj(v) || typeof v.path !== 'string' || typeof v.why !== 'string') return null
-  return { path: v.path, ...(isLine(v.start) && isLine(v.end) ? { start: v.start, end: v.end } : {}), why: v.why }
-}
-
 export function checkOf(dir: string, id: string): Check | null {
   try {
     const v: unknown = JSON.parse(readFileSync(fileOf(dir, id), 'utf8'))
@@ -49,8 +42,7 @@ export function checkOf(dir: string, id: string): Check | null {
     const files: Record<string, string> = Object.create(null)
     for (const [path, sig] of Object.entries(v.files)) if (typeof sig === 'string') files[path] = sig
     const flags = (Array.isArray(v.flags) ? v.flags : []).map(flagOf).filter((f): f is Flag => f !== null)
-    const apart = (Array.isArray(v.apart) ? v.apart : []).map(apartOf).filter((a): a is Apart => a !== null)
-    return { at: v.at, files, flags, apart }
+    return { at: v.at, files, flags }
   } catch (err) {
     if (errCode(err) !== 'ENOENT') warnOnce(log, 'review flags unreadable', err, { path: fileOf(dir, id) })
     return null
@@ -82,9 +74,9 @@ const textOf = (lines: readonly string[], start: number, end: number): string =>
 
 type Ranged = { path: string; start?: unknown; end?: unknown; why?: unknown }
 
-export type Taken = { flags: Flag[]; apart: Apart[]; ignored: string[] }
+export type Taken = { flags: Flag[]; ignored: string[] }
 
-export async function takeCheck(input: { flags?: unknown; apart?: unknown }, paths: ReadonlySet<string>, lines: Lines): Promise<Taken> {
+export async function takeCheck(input: { flags?: unknown }, paths: ReadonlySet<string>, lines: Lines): Promise<Taken> {
   const ignored: string[] = []
   const cache = new Map<string, Promise<string[] | null>>()
   const read = (p: string) => {
@@ -142,17 +134,7 @@ export async function takeCheck(input: { flags?: unknown; apart?: unknown }, pat
     const r = await range(v as Ranged, at)
     if (r) flags.push({ path: String(v.path), ...r, kind: v.kind as FlagKind, why: String(v.why).trim().slice(0, MAX_WHY) })
   }
-  const apart: Apart[] = []
-  for (const [i, v] of list(input.apart, 'apart').entries()) {
-    const at = `apart[${i}]`
-    if (!isObj(v)) {
-      ignored.push(`${at}: not an object`)
-      continue
-    }
-    const r = await range(v as Ranged, at)
-    if (r) apart.push({ path: String(v.path), ...(r.start ? { start: r.start, end: r.end } : {}), why: String(v.why).trim().slice(0, MAX_WHY) })
-  }
-  return { flags, apart, ignored }
+  return { flags, ignored }
 }
 
 export async function sigsOf(root: string, paths: Iterable<string>): Promise<Record<string, string>> {
@@ -190,7 +172,7 @@ export function markFlag(dir: string, id: string, check: Check | null, flag: str
 export async function reviewOf(check: Check | null, files: readonly { path: string }[], sig: (path: string) => Promise<string>, lines: Lines, reviewed: Viewed = {}): Promise<{ review: Review; files: Map<string, FileReview> }> {
   const out = new Map<string, FileReview>()
   if (!check) {
-    for (const f of files) out.set(f.path, { isChecked: false, flags: [], apart: [] })
+    for (const f of files) out.set(f.path, { isChecked: false, flags: [] })
     return { review: { checkedAt: null }, files: out }
   }
   const ids = flagIds(check)
@@ -209,8 +191,7 @@ export async function reviewOf(check: Check | null, files: readonly { path: stri
       flags.push({ id: ids[i], start: fl.start ?? null, end: fl.end ?? null, kind: fl.kind, why: fl.why, isStale, isReviewed: !isStale && Object.hasOwn(reviewed, ids[i]) })
     }
     flags.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))
-    const apart = check.apart.filter(a => a.path === f.path).map(a => ({ start: a.start ?? null, end: a.end ?? null, why: a.why }))
-    out.set(f.path, { isChecked: isSame, flags, apart: isSame || apart.every(a => a.start === null) ? apart : [] })
+    out.set(f.path, { isChecked: isSame, flags })
   }
   return { review: { checkedAt: check.at }, files: out }
 }

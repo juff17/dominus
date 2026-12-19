@@ -391,7 +391,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <b style={{ fontWeight: 600 }}>{label}</b>
           <span class="sub" style={{ fontSize: 12 }}>
-            {id === 'flags' ? 'What agents flag and set apart. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
+            {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
           </span>
         </div>
         {p?.custom && (

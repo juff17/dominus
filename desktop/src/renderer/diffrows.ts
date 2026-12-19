@@ -4,14 +4,13 @@ export type Line = { kind: LineKind; o: number | null; n: number | null; text: s
 export type Hunk = { o: number; n: number; oLen: number; nLen: number; at: string; lines: Line[] }
 export type Parsed = { hunks: Hunk[]; isBinary: boolean }
 
-export const RowKind = { Gap: 'gap', Hunk: 'hunk', Fold: 'fold', Pair: 'pair', Line: 'line' } as const
+export const RowKind = { Gap: 'gap', Hunk: 'hunk', Pair: 'pair', Line: 'line' } as const
 export type RowKind = (typeof RowKind)[keyof typeof RowKind]
 export type Gap = { kind: typeof RowKind.Gap; key: number; count: number }
 export type Head = { kind: typeof RowKind.Hunk; text: string }
 export type Side = { kind: LineKind; num: number; text: string } | null
-type Fold = { kind: typeof RowKind.Fold; key: number; count: number; why: string }
-export type SplitRow = Gap | Head | Fold | { kind: typeof RowKind.Pair; left: Side; right: Side }
-export type InlineRow = Gap | Head | Fold | { kind: typeof RowKind.Line; line: Line }
+export type SplitRow = Gap | Head | { kind: typeof RowKind.Pair; left: Side; right: Side }
+export type InlineRow = Gap | Head | { kind: typeof RowKind.Line; line: Line }
 
 const CONTEXT = 3
 

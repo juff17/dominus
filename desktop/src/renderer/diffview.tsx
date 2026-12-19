@@ -114,7 +114,7 @@ type Row = SplitRow | InlineRow
 
 const code = (text: string, toks: Token[] | null) => (toks ? toks.map(([t, cls], i) => (cls ? <span key={i} class={cls}>{t}</span> : t)) : text)
 
-export type RowMarks = { cls: (i: number) => string; before: (i: number) => ComponentChildren; onFold: (key: number) => void }
+export type RowMarks = { cls: (i: number) => string; before: (i: number) => ComponentChildren }
 
 export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren; marks?: RowMarks }) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
@@ -147,19 +147,6 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
             <div key={key} class="cd-hunk" data-row={i}>
               {r.text}
             </div>,
-          )
-        if (r.kind === RowKind.Fold)
-          return withBefore(
-            <button key={key} type="button" class="cd-fold" data-row={i} onClick={() => marks?.onFold(r.key)}>
-              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
-              </svg>
-              <b>Set apart</b>
-              <span class="ellipsis grow">
-                {r.why} · {r.count} {r.count === 1 ? 'line' : 'lines'}
-              </span>
-              <span class="cd-fold-show">Show</span>
-            </button>,
           )
         if (r.kind === RowKind.Gap) {
           const text = `⋯ ${onGap ? 'Show ' : ''}${r.count} unchanged ${r.count === 1 ? 'line' : 'lines'}`
