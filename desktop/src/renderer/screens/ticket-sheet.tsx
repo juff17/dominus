@@ -131,15 +131,22 @@ function Facts({ t, d }: { t: Ticket; d: TicketDetails | null }) {
   )
 }
 
+type Details = Partial<Record<Role, string>>
+const typed = new Map<string, Details>()
+
 function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () => void }) {
-  const [details, setDetails] = useState<Partial<Record<Role, string>>>({})
+  const [details, setDetailsState] = useState<Details>(typed.get(t.key) ?? {})
+  const setDetails = (next: Details) => {
+    typed.set(t.key, next)
+    setDetailsState(next)
+  }
   useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : close()))
   const next = nextRole(role => !!agentOf(t.agents[role]) || !!t.ended?.[role])
   return (
     <section aria-label="Agents">
       <h3>Agents</h3>
       {([Role.Work, Role.Review, Role.Test] as const).map(role => (
-        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} detail={details[role]} setDetail={text => setDetails(x => ({ ...x, [role]: text }))} />
+        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
       ))}
     </section>
   )
