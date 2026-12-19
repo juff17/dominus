@@ -378,10 +378,23 @@ test('two watchers on one cause make one card, and Done closes both', async () =
   assert.equal((await patch('/v1/reports/r999', { isSeen: true })).status, 404)
 })
 
-test('an agent that is neither a logs chat nor a watcher gets nothing, and each only its own', async () => {
+test('any other agent reads logs and status when it names a place, never a selection', async () => {
+  const mon = { authorization: chat.headers.authorization, 'dominus-caller': String(w.monPid) }
+  const found = await call('GET', `/v1/logs/search?place=${q(WORKER)}&q=${q('job.scale>=4')}`, undefined, mon)
+  assert.deepEqual([found.status, found.body.total], [200, 1])
+  assert.equal((await call('GET', `/v1/logs/search?around=${found.body.lines[0].ref}&limit=3`, undefined, mon)).status, 200)
+  assert.equal((await call('GET', `/v1/logs/status?place=${q(WORKER)}`, undefined, mon)).body.details.status.place, WORKER)
+  assert.deepEqual((await call('GET', '/v1/logs/status', undefined, mon)).body.inside.choices.map(c => c.name), ['local', 'prod-eu', 'stage-eu', 'qa'])
+  const none = await call('GET', '/v1/logs/search', undefined, mon)
+  assert.equal(none.status, 422)
+  assert.match(JSON.stringify(none.body), /service_status with no place lists them/)
+  assert.equal((await call('GET', '/v1/logs/search?selection=k1', undefined, mon)).status, 403)
+})
+
+test('an agent that is neither a logs chat nor a watcher gets nothing of theirs, and each only its own', async () => {
   const token = chat.headers.authorization
   const mon = { authorization: token, 'dominus-caller': String(w.monPid) }
-  for (const [m, p, b] of [['GET', `/v1/logs/search?place=${q(WORKER)}`], ['GET', '/v1/logs/status'], ['GET', '/v1/logs/context'], ['PATCH', '/v1/watchers/me', { name: 'x' }], ['GET', '/v1/reports'], ['POST', '/v1/reports', { kind: 'all_fine', title: 't', why: 'w' }]]) assert.equal((await call(m, p, b, mon)).status, 403, `${m} ${p}`)
+  for (const [m, p, b] of [['GET', '/v1/logs/context'], ['PATCH', '/v1/watchers/me', { name: 'x' }], ['GET', '/v1/reports'], ['POST', '/v1/reports', { kind: 'all_fine', title: 't', why: 'w' }]]) assert.equal((await call(m, p, b, mon)).status, 403, `${m} ${p}`)
   assert.equal((await d.call('GET', `/v1/watchers/${watcher.id}/feed`, undefined, second.headers)).status, 404)
   assert.equal((await d.call('GET', `/v1/logs/stream?place=${q(WORKER)}`, undefined, chat.headers)).status, 403)
   assert.equal((await call('POST', '/v1/watchers', { prompt: 'x' }, chat.headers)).status, 403)

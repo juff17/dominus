@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
-import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
+import { INSTRUCTIONS, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
 import type { ToolContext } from './tool-kit.ts'
 import { TOOLS, argsProblem, toolNamed } from './tools.ts'
 
@@ -36,6 +36,12 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   const newer = (await handle(rpc('initialize', { protocolVersion: '2099-01-01' }), cx(api)))?.result as Record<string, unknown>
   assert.equal(newer.protocolVersion, PROTOCOLS[0])
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
+})
+
+test('the instructions fit in what Claude Code keeps, and name only tools there are', () => {
+  assert.ok(INSTRUCTIONS.length <= 2048, `${INSTRUCTIONS.length} characters`)
+  for (const name of INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(toolNamed(name), name)
+  for (const name of ['search_logs', 'service_status', 'log_change_markers', 'refresh_prs']) assert.ok(INSTRUCTIONS.includes(name), name)
 })
 
 test("tools/list is the allowlist: the spec's tools, each with an object schema", async () => {
