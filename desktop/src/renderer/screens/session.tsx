@@ -146,8 +146,28 @@ const CHANGES_EVERY_MS = 8000
 
 function noteBlockOf(a: Agent): string {
   if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
-  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} is waiting on you: answer it in Terminal first`
+  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} is waiting on you: answer it in its terminal first`
   return ''
+}
+
+export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
+  const [view, setView] = useState<ChangeView>({ space: false })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!isShown) return
+    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
+    return () => clearInterval(t)
+  }, [isShown])
+  const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
+  const [changesOpened, setChangesOpened] = useState(isShown)
+  if (isShown && !changesOpened) setChangesOpened(true)
+  const typer = useRef<Typer | null>(null)
+  const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
+  const onTyper = (t: Typer | null) => {
+    typer.current = t
+  }
+  const pane = changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={isShown} type={typeNote} noteBlock={noteBlockOf(a)} />
+  return { changes, pane, onTyper }
 }
 
 const tabOf = (tab: string | undefined): PopTab => Object.values(PopTab).find(t => t === tab) ?? PopTab.Terminal
@@ -172,18 +192,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
-  const [view, setView] = useState<ChangeView>({ space: false })
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    if (tab !== 'changes') return
-    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
-    return () => clearInterval(t)
-  }, [tab])
-  const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
-  const [changesOpened, setChangesOpened] = useState(tab === 'changes')
-  if (tab === 'changes' && !changesOpened) setChangesOpened(true)
-  const typer = useRef<Typer | null>(null)
-  const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
+  const { changes, pane, onTyper } = useChangesPane(a, tab === 'changes', ended)
   return (
     <>
       <section aria-label="Session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -235,10 +244,8 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
         </div>
-        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
-              typer.current = t
-            }} />}
-        {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
+        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
+        {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
