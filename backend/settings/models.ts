@@ -22,6 +22,12 @@ export const FILER_MODELS = MODELS.filter((m: Model) => m.filer)
 
 export const model = (id: string): Model | undefined => MODELS.find(m => m.id === id)
 
+export function modelName(api: string): string {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(api) ?? []
+  if (!family || !major) return api
+  return `${family[0]?.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`
+}
+
 export const effortsOf = (id: string): readonly Effort[] => model(id)?.efforts ?? EFFORTS
 
 export function modelEfforts(offered: readonly string[], id: string): readonly string[] {

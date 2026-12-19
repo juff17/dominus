@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
-import { refWord } from '../../../../backend/core/pr-label.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
+import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
@@ -56,12 +56,21 @@ export function Board() {
   const [view, setView] = useState<BoardView>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
   const [hover, setHover] = useState<Hover | null>(null)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(hoverTimer.current), [])
   const hoverOn = (id: string, el: HTMLElement) => {
-    const r = el.getBoundingClientRect()
-    const isAbove = r.bottom + 200 > innerHeight
-    setHover({ id, x: Math.max(8, Math.min(r.left + r.width * 0.4, innerWidth - 316)), y: isAbove ? r.top - 6 : r.bottom + 6, isAbove })
+    clearTimeout(hoverTimer.current)
+    const show = () => {
+      if (el.isConnected) setHover({ id, ...tipPlace(el.getBoundingClientRect()) })
+    }
+    if (hover) show()
+    else hoverTimer.current = setTimeout(show, TIP_DELAY_MS)
   }
-  const hoverProps = (id: string) => ({ onMouseEnter: (e: MouseEvent) => hoverOn(id, e.currentTarget as HTMLElement), onMouseLeave: () => setHover(h => (h?.id === id ? null : h)) })
+  const hoverOff = (id: string) => {
+    clearTimeout(hoverTimer.current)
+    setHover(h => (h?.id === id ? null : h))
+  }
+  const hoverProps = (id: string) => ({ onMouseEnter: (e: MouseEvent) => hoverOn(id, e.currentTarget as HTMLElement), onMouseLeave: () => hoverOff(id) })
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
@@ -307,7 +316,7 @@ export function Board() {
         </div>
       </section>
       {hover && (tipAgent || tipMon) && (
-        <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
+        <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, width: hover.width, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
           {tipAgent ? <AgentTip a={tipAgent} /> : tipMon && <MonitorTip a={tipMon.a} m={tipMon.m} />}
         </div>
       )}
@@ -315,92 +324,78 @@ export function Board() {
   )
 }
 
-type Hover = { id: string; x: number; y: number; isAbove: boolean }
-const TIP_HEAD = { needs: 'NEEDS YOU', working: 'TASK', done: 'DONE', idle: 'IDLE' } as const
+type Hover = { id: string; x: number; y: number; width: number; isAbove: boolean }
+const TIP_DELAY_MS = 250
+const TIP_WIDTH = { least: 290, most: 340 }
+const TIP_ROOM = 230
+const TIP_EDGE = 8
+const CTX_HIGH = 80
 
-function TipChip({ icon, children }: { icon?: string; children: ComponentChildren }) {
-  return (
-    <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
-      {icon && <Icon d={icon} size={11} width={2} />}
-      <span class="ellipsis">{children}</span>
-    </span>
-  )
+function tipPlace(r: DOMRect): Omit<Hover, 'id'> {
+  const width = Math.min(TIP_WIDTH.most, Math.max(TIP_WIDTH.least, r.width))
+  const isAbove = r.bottom + TIP_ROOM > innerHeight
+  return { x: Math.max(TIP_EDGE, Math.min(r.left, innerWidth - width - TIP_EDGE)), y: isAbove ? r.top - 6 : r.bottom + 6, width, isAbove }
 }
 
-function TipHead({ children }: { children: ComponentChildren }) {
+function TipSaid({ who, color, children }: { who: string; color?: string; children: ComponentChildren }) {
   return (
-    <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-      {children}
-    </span>
+    <div class={`tip-said ${color ? '' : 'tip-you'}`} data-tip={who.toLowerCase()}>
+      <b style={{ color }}>{who}</b>
+      <div class="tip-body">{children}</div>
+    </div>
   )
 }
 
 function AgentTip({ a }: { a: Agent }) {
-  const head = a.isStopped ? 'STOPPED' : TIP_HEAD[a.lane ?? a.state]
-  const branch = a.worktree ? ownBranch(a) : a.branch
+  const asked = a.last?.who === 'you' ? a.last.text : a.prompt
+  const said = a.recap || (a.last?.who === 'agent' ? a.last.text : '')
+  const branch = a.worktree ? ownBranch(a) || a.worktree : a.branch
+  const pct = Math.round(ctxPct(a))
+  const isHigh = pct >= CTX_HIGH
+  const color = a.isStopped ? STATE.stopped.color : STATE[a.lane ?? a.state].color
   return (
     <>
-      <TipHead>
-        {a.title.toUpperCase()} · {head}
-      </TipHead>
-      {a.recap && (
-        <span class="tip-text" data-tip="recap">
-          <TipLabel>Recap</TipLabel>
-          {a.recap}
-        </span>
+      {asked && (
+        <TipSaid who="You">
+          <span class="tip-text">{asked}</span>
+        </TipSaid>
       )}
-      {a.last ? (
-        <span class="tip-text" data-tip="last" style={{ WebkitLineClamp: a.recap ? 3 : 4 }}>
-          <TipLabel>{a.last.who === 'you' ? 'You' : 'Agent'}</TipLabel>
-          {a.last.text}
-        </span>
-      ) : (
-        <span class="tip-text">{a.prompt || a.cmd}</span>
+      {(said || a.toReview || !asked) && (
+        <TipSaid who={a.recap ? 'Recap' : 'Agent'} color={color}>
+          {(said || !asked) && <span class="tip-text">{said || a.cmd}</span>}
+          {a.toReview ? (
+            <span class="tip-review">
+              {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
+            </span>
+          ) : null}
+        </TipSaid>
       )}
-      {a.lane === 'needs' && a.cmd && a.prompt && <span class="tip-text mono" style={{ fontSize: 11.5, color: 'var(--peach)' }}>{a.cmd}</span>}
-      <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {a.worktree && <TipChip icon={ICON.folder}>{a.worktree}</TipChip>}
-        {branch && <TipChip>⑂ {branch}</TipChip>}
-        {(a.prs ?? []).map(p => (
-          <TipChip key={p.url} icon={ICON.pr}>
-            {refWord(p.ref)} {p.ref}
-          </TipChip>
-        ))}
-        {(a.tickets ?? []).map(key => (
-          <TipChip key={key} icon={ICON.tickets}>
-            {key}
-          </TipChip>
-        ))}
-        {a.model && <TipChip>{a.model}</TipChip>}
-        <TipChip>ctx {Math.round(ctxPct(a))}%</TipChip>
-        {a.toReview ? <TipChip>{a.toReview} to review</TipChip> : null}
-      </span>
+      <div class="tip-foot">
+        <span class="mono ellipsis">{branch}</span>
+        <span class="tip-ctx">
+          {a.model && `${modelName(a.model)} · `}
+          <span style={{ color: isHigh ? 'var(--peach)' : undefined }}>{pct}%</span>
+        </span>
+      </div>
+      <div class="tip-bar" role="img" aria-label={`Context ${pct}% used`}>
+        <div style={{ width: `${pct}%`, background: isHigh ? 'var(--peach)' : 'var(--blue)' }} />
+      </div>
     </>
   )
 }
 
-function TipLabel({ children }: { children: ComponentChildren }) {
-  return (
-    <span class="sub" style={{ fontWeight: 600, marginRight: 6 }}>
-      {children}
-    </span>
-  )
-}
-
 function MonitorTip({ a, m }: { a: Agent; m: Monitor }) {
-  const [, state] = MON_STATE[m.state]
+  const [, , color] = MON_STATE[m.state]
   return (
     <>
-      <TipHead>
-        {monKind(m)} · {state.toUpperCase()}
-      </TipHead>
-      <span class="tip-text">{m.description}</span>
-      {m.event?.line && <span class="tip-text sub" style={{ fontSize: 11.5 }}>{m.event.line}</span>}
-      <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <TipChip>{a.title}</TipChip>
-        {a.repo && <TipChip>{a.repo}</TipChip>}
-        <TipChip>started {ago(m.startedAt)} ago</TipChip>
-      </span>
+      <TipSaid who={monKind(m)} color={color}>
+        <span class="tip-text">{m.description}</span>
+        {m.event?.line && <span class="tip-text sub">{m.event.line}</span>}
+      </TipSaid>
+      <div class="tip-foot">
+        <span class="ellipsis">{[a.title, a.repo].filter(Boolean).join(' · ')}</span>
+        <span class="tip-ctx">started {ago(m.startedAt)} ago</span>
+      </div>
     </>
   )
 }

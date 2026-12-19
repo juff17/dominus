@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { EFFORTS, FILER_MODELS, MODELS, MODEL_IDS, type Model, effortsOf, fitEffort, model, modelEfforts } from './models.ts'
+import { EFFORTS, FILER_MODELS, MODELS, MODEL_IDS, type Model, effortsOf, fitEffort, model, modelEfforts, modelName } from './models.ts'
 import { EFFORT, row } from './catalog.ts'
 
 const CONF = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -85,4 +85,16 @@ test("an effort a model doesn't take falls to the nearest level below it", () =>
   assert.equal(fitEffort('opus', 'max'), 'max')
   assert.deepEqual(effortsOf('default'), EFFORTS)
   assert.equal(fitEffort('claude-somebody-9', 'max'), 'max')
+})
+
+test('a model id reads as its family and version', () => {
+  for (const [api, name] of [
+    ['claude-opus-5-5', 'Opus 5.5'],
+    ['claude-haiku-4-5-20251001', 'Haiku 4.5'],
+    ['claude-opus-4-20250514', 'Opus 4'],
+    ['claude-sonnet-5-5[1m]', 'Sonnet 5.5'],
+    ['claude-3-5-sonnet-20241022', 'claude-3-5-sonnet-20241022'],
+    ['other', 'other'],
+  ] as const)
+    assert.equal(modelName(api), name)
 })
