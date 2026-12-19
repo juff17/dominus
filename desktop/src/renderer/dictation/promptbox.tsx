@@ -15,6 +15,7 @@ type Props = {
   placeholder?: string
   maxLength?: number
   isDisabled?: boolean
+  isSending?: boolean
   isFocused?: boolean
   box?: RefObject<HTMLTextAreaElement | null>
   submitOn?: SubmitOn
@@ -24,10 +25,10 @@ type Props = {
   children?: ComponentChildren
 }
 
-export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isFocused = false, box, submitOn, onSubmit, onCancel, onPaste, children }: Props) {
+export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isSending = false, isFocused = false, box, submitOn, onSubmit, onCancel, onPaste, children }: Props) {
   const own = useRef<HTMLTextAreaElement>(null)
   const el = box ?? own
-  const dictation = useDictation(el, onChange, isDisabled)
+  const dictation = useDictation(el, onChange, isDisabled || isSending)
   useEffect(() => {
     if (isFocused) el.current?.focus()
   }, [])
@@ -59,7 +60,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           style={{ minHeight: rows * 20 }}
         />
         {children}
-        {dictation.isOn && !isDisabled && <MicButton d={dictation} />}
+        {dictation.isOn && !isDisabled && !isSending && <MicButton d={dictation} />}
       </div>
       <Said d={dictation} />
     </div>

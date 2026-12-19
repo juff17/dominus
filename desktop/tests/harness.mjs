@@ -69,8 +69,8 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
-    holdReplies: async ending => {
-      await app.evaluate(({ ipcMain }, end) => {
+    holdReplies: async (ending, verb = 'GET') => {
+      await app.evaluate(({ ipcMain }, { end, only }) => {
         const handlers = ipcMain._invokeHandlers
         const real = handlers.get('api:call')
         const held = new Promise(resolve => {
@@ -81,10 +81,10 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
         })
         handlers.set('api:call', async (e, method, path, ...rest) => {
           const reply = await real(e, method, path, ...rest)
-          if (method === 'GET' && path.endsWith(end)) await held
+          if (method === only && path.endsWith(end)) await held
           return reply
         })
-      }, ending)
+      }, { end: ending, only: verb })
       return () => app.evaluate(() => globalThis.releaseReplies())
     },
     async answer(yes = true) {

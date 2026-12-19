@@ -109,6 +109,27 @@ test('closing the dialog while recording lets go of the microphone', async () =>
   await until('the mic closed', async () => !(await isOpen()))
 })
 
+test('Start agent ends the dictation at once, and it stays off while the agent starts', async () => {
+  const { dialog, task } = await openNewAgent()
+  await mic(dialog).click()
+  await until('words', async () => (await task.inputValue()).startsWith('open a work tree'))
+  await dialog.getByRole('checkbox', { name: 'Jump to session' }).uncheck()
+  const release = await t.holdReplies('/v1/agents?wait=true', 'POST')
+  await dialog.getByRole('button', { name: /^(Start agent|Trust and start)$/ }).click()
+  await dialog.getByRole('button', { name: 'Starting…' }).waitFor()
+  await dialog.locator('[data-dictation=off]').waitFor()
+  await until('the mic closed', async () => !(await isOpen()))
+  const sent = await task.inputValue()
+  await task.focus()
+  await page.keyboard.press('Control+Shift+Space')
+  await page.waitForTimeout(700)
+  assert.equal(await dialog.locator('[data-dictation=off]').count(), 1)
+  assert.equal(await isOpen(), false)
+  assert.equal(await task.inputValue(), sent)
+  await release()
+  await dialog.waitFor({ state: 'detached' })
+})
+
 test('no microphone, or a blocked one, says so and leaves the text alone', async () => {
   for (const [name, says] of [['NotFoundError', 'No microphone found.'], ['NotAllowedError', 'Microphone access is blocked.']]) {
     const { dialog, task } = await openNewAgent()
