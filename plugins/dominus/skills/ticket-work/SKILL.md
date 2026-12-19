@@ -115,11 +115,15 @@ With **Worktree** in the facts, skip this step.
 
    ```bash
    git -C <repo> symbolic-ref --short refs/remotes/origin/HEAD
-   git -C <repo> worktree add .claude/worktrees/<KEY>-<slug> -b <KEY>-<slug> origin/<default>
+   git -C <repo> worktree add --no-track .claude/worktrees/<KEY>-<slug> -b <KEY>-<slug> origin/<default>
    ```
 
    Then EnterWorktree with that path. A failed fetch means the remote can't
    be reached: say so and ask before building on the last fetch.
+
+When `worktree add` fails, read its error and fix that first. Call
+EnterWorktree only once the folder exists: for a missing one, Claude Code
+asks the user to approve a worktree "outside .claude/worktrees/", then fails.
 
 ## 3. Do the work
 
