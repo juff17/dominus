@@ -275,9 +275,20 @@ select.auto-answer option .sub { line-height: 16px; }
 .trust-row > * { width: 340px; max-width: 100%; }
 .glyph-box { width: 24px; height: 24px; flex-shrink: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
 .quote { padding: 7px 9px; border-radius: 7px; background: var(--crust); font: 12px/17px var(--font-mono); word-break: break-word; }
-.tip { position: absolute; z-index: 5; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--surface0); border: 1px solid var(--surface1); box-shadow: 0 14px 36px rgba(0, 0, 0, .5); pointer-events: none; overflow-wrap: anywhere; }
-.tip .chip { max-width: 100%; min-width: 0; }
+.tip { position: absolute; z-index: 5; overflow: hidden; border-radius: 10px; background: var(--surface0); border: 1px solid var(--surface1); box-shadow: 0 14px 36px rgba(0, 0, 0, .5); pointer-events: none; overflow-wrap: anywhere; }
+.tip-said { display: flex; gap: 8px; padding: 10px 12px; }
+.tip-said > b { flex-shrink: 0; min-width: 38px; font-size: 12px; font-weight: 600; }
+.tip-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .tip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.tip-you { padding: 9px 12px; background: #1b1f1e; color: var(--subtext0); font-size: 12px; }
+.tip-you .tip-text { -webkit-line-clamp: 2; }
+.tip-review { color: var(--patina); font-size: 12px; font-weight: 600; }
+.tip-foot { display: flex; justify-content: space-between; gap: 10px; padding: 0 12px 8px; color: var(--subtext0); font-size: 11.5px; }
+.tip-you + .tip-foot { padding-top: 8px; }
+.tip-foot .mono { font-size: 11px; }
+.tip-ctx { flex-shrink: 0; white-space: nowrap; }
+.tip-bar { height: 3px; background: var(--mantle); }
+.tip-bar > div { height: 100%; }
 .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .clamp4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
 .strip { flex-shrink: 0; max-height: 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--mantle); }
