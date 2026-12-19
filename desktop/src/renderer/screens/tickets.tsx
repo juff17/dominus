@@ -4,7 +4,7 @@ import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
-import { Screen, State, act, ago, enc, go, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
 import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
@@ -12,15 +12,16 @@ import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
 import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
+import { useTicketMoves } from './ticket-moves.ts'
 import { onBoard, statusOf } from './ticket-search.ts'
 
 export const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
-type Lane = (typeof Lane)[keyof typeof Lane]
+export type Lane = (typeof Lane)[keyof typeof Lane]
 export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; updated?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
 type CheckState = (typeof CheckState)[keyof typeof CheckState]
 type Check = { state: CheckState; name?: string; why?: string; err?: string }
-const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
+export const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
 type FetchState = (typeof FetchState)[keyof typeof FetchState]
 export type View = {
   showDone: boolean
@@ -32,16 +33,19 @@ export type View = {
   tickets: Ticket[]
 }
 export const columnName = (v: View, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
-type Drag = { key: string; lane: Ticket['lane']; column: string }
+type Lead = readonly [Role, Agent | undefined]
+export function leadOf(t: Ticket, agentOf: (id: string | null) => Agent | undefined): Lead | undefined {
+  const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
+  return agents.find(([, a]) => a?.state === State.Needs) ?? agents.find(([, a]) => a?.state === State.Working) ?? agents[0]
+}
+export const inColumn = (column: string, c: Column): boolean => column === c.id || column === c.name
 
 export function Tickets() {
   const { route } = useNav()
   const { snapshot } = useLive()
   const { data, error, reload } = useApi<View>('/v1/tickets')
   const [picking, setPicking] = useState(false)
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const [over, setOver] = useState('')
-  const [placed, setPlaced] = useState<Record<string, string>>({})
+  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>(reload)
   const [creating, setCreating] = useState(false)
   const [q, setQ] = useState('')
   const drafts = useDrafts().data
@@ -57,20 +61,7 @@ export function Tickets() {
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
-  const columnOf = (t: Ticket) => placed[t.key] ?? t.column
   const matching = data.tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
-  const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
-  const drop = (d: Drag, column: string) => {
-    setPlaced(p => ({ ...p, [d.key]: column }))
-    void act('POST', `/v1/tickets/${enc(d.key)}/move`, { columnId: column }).finally(() => {
-      setPlaced(p => {
-        const rest = { ...p }
-        delete rest[d.key]
-        return rest
-      })
-      reload()
-    })
-  }
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
   const menu: MoreAction[] = [
     { label: 'Refresh', short: 'Refresh', sub: data.fetchedAt ? `Read ${ago(data.fetchedAt)} ago` : undefined, icon: ICON.refresh, onClick: () => void act('POST', '/v1/tickets/refresh') },
@@ -128,8 +119,7 @@ export function Tickets() {
                   </h2>
                   <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length || 1}, minmax(180px, 1fr))`, gap: 10 }}>
                     {cols.map(c => {
-                      const cards = rows.filter(t => columnOf(t) === c.id || columnOf(t) === c.name)
-                      const spot = `${lane}:${c.id}`
+                      const cards = rows.filter(t => inColumn(columnOf(t), c))
                       return (
                         // biome-ignore lint/a11y/useSemanticElements: a board column that takes dropped cards, not a form's fieldset
                         <div
@@ -137,23 +127,8 @@ export function Tickets() {
                           role="group"
                           aria-label={c.name}
                           data-column={c.id}
-                          onDragOver={e => {
-                            if (!takes(lane, c.id)) return
-                            e.preventDefault()
-                            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                            if (over !== spot) setOver(spot)
-                          }}
-                          onDragLeave={e => {
-                            if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && over === spot) setOver('')
-                          }}
-                          onDrop={e => {
-                            e.preventDefault()
-                            const d = drag
-                            setDrag(null)
-                            setOver('')
-                            if (d && takes(lane, c.id)) drop(d, c.id)
-                          }}
-                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0, outline: over === spot ? '1px dashed var(--patina)' : undefined, outlineOffset: -1 }}
+                          {...columnProps(lane, c.id)}
+                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--patina)' : undefined, outlineOffset: -1 }}
                         >
                           <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
                             <span>{c.name}</span>
@@ -161,11 +136,10 @@ export function Tickets() {
                           </span>
                           {(c.phase !== Phase.Done || data.showDone) &&
                             cards.map(t => {
-                              const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
-                              const lead = agents.find(([, a]) => a?.state === State.Needs) ?? agents.find(([, a]) => a?.state === State.Working) ?? agents[0]
+                              const lead = leadOf(t, agentOf)
                               const line = statusLine(t, lead)
                               const on = t.key === chosen?.key
-                              const moving = t.isMoving || t.key in placed
+                              const moving = isMoving(t)
                               return (
                                 <button
                                   type="button"
@@ -173,16 +147,7 @@ export function Tickets() {
                                   class="link card"
                                   data-ticket={t.key}
                                   data-moving={moving || undefined}
-                                  draggable={!moving}
-                                  onDragStart={e => {
-                                    e.dataTransfer?.setData('text/plain', t.key)
-                                    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-                                    setDrag({ key: t.key, lane, column: columnOf(t) })
-                                  }}
-                                  onDragEnd={() => {
-                                    setDrag(null)
-                                    setOver('')
-                                  }}
+                                  {...cardProps(t)}
                                   onClick={() => go({ screen: Screen.Tickets, id: t.key })}
                                   style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
                                 >
