@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, sizeFor } from '../../../../../backend/services/hub/layout.ts'
+import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/hub/layout.ts'
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
@@ -265,6 +265,7 @@ export function Hub() {
       openName: opens.name,
       choices: choicesOf(cell.type),
       setOption: id => save(setOption(layout, cell.id, id === defaultOption(k) ? '' : id), editing ? layout : undefined),
+      setSpan: id => save(setSpan(layout, cell.id, id === defaultSpan(k) ? '' : id), editing ? layout : undefined),
       drop: () => drop(cell.id),
       grab: drag(cell, Drag.Move),
       pull: drag(cell, Drag.Size),

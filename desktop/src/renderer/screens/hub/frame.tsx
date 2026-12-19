@@ -9,6 +9,7 @@ export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', S
 export type ShownKind = (typeof ShownKind)[keyof typeof ShownKind]
 export type Shown = { kind: typeof ShownKind.Loading } | { kind: Exclude<ShownKind, typeof ShownKind.Loading>; text: string; act?: { name: string; run: () => void } }
 export type MenuChoice = { id: string; name: string }
+export type MenuAct = { name: string; run: () => void }
 
 export type Chrome = {
   w: Widget
@@ -24,13 +25,14 @@ export type Chrome = {
   openName: string
   choices: readonly MenuChoice[]
   setOption: (id: string) => void
+  setSpan: (id: string) => void
   drop: () => void
   grab: (e: PointerEvent) => void
   pull: (e: PointerEvent) => void
   keys: (e: KeyboardEvent) => void
 }
 
-export function Frame({ chrome: c, count, hot, shown, children }: { chrome: Chrome; count?: number | string; hot?: Hot | null; shown?: Shown | null; children?: ComponentChildren }) {
+export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = false, children }: { chrome: Chrome; count?: number | string; hot?: Hot | null; shown?: Shown | null; sub?: string; acts?: readonly MenuAct[]; isLive?: boolean; children?: ComponentChildren }) {
   const [menu, setMenu] = useState(false)
   const me = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -47,7 +49,7 @@ export function Frame({ chrome: c, count, hot, shown, children }: { chrome: Chro
     }
   }, [menu])
   const option = c.w.option ?? defaultOption(c.kind)
-  const optNow = c.kind.option && option !== defaultOption(c.kind) ? (c.choices.find(x => x.id === option)?.name ?? '') : ''
+  const optNow = sub ?? (c.kind.option && option !== defaultOption(c.kind) ? (c.choices.find(x => x.id === option)?.name ?? '') : '')
   const bare = c.isBare && !c.editing
   const stop = (e: Event) => e.stopPropagation()
   return (
@@ -92,7 +94,7 @@ export function Frame({ chrome: c, count, hot, shown, children }: { chrome: Chro
             </button>
           )}
         </header>
-        <div class="hw-body" inert={c.editing}>{shown ? <ShownState shown={shown} /> : children}</div>
+        <div class={`hw-body${isLive ? ' live' : ''}`} inert={c.editing && !isLive}>{shown ? <ShownState shown={shown} /> : children}</div>
       </section>
       {menu && (
         <div class="hw-menu" data-menu="1" role="menu">
@@ -120,6 +122,20 @@ export function Frame({ chrome: c, count, hot, shown, children }: { chrome: Chro
               <div class="hw-rule" />
             </>
           )}
+          {acts.map(a => (
+            <button
+              type="button"
+              key={a.name}
+              role="menuitem"
+              class="hw-mi"
+              onClick={() => {
+                setMenu(false)
+                a.run()
+              }}
+            >
+              {a.name}
+            </button>
+          ))}
           <button
             type="button"
             role="menuitem"

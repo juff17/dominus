@@ -1,0 +1,53 @@
+import { Dialog, Screen, go, openDialog } from '../../api.ts'
+import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../logs/reports.ts'
+import { LogsTab } from '../logs/tabs.tsx'
+import { MOOD } from '../logs/watchers.tsx'
+import { Frame, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
+import { PeekKind, type WidgetProps, isOn } from './peek.ts'
+
+const BUTTON_FROM_PX = 340
+const SERVICE_FROM_PX = 500
+
+const openWatchers = (id?: string) => void go({ screen: Screen.Logs, tab: LogsTab.Watchers, id })
+
+export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
+  const r = useRead<WatcherList>('/v1/watchers')
+  const rows = r.data ? watchRows(r.data) : []
+  const needs = rows.filter(x => x.mood === Mood.Needs).length
+  const on = isOn(peeked, PeekKind.Watcher)
+  const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: { name: 'Start a watcher', run: () => openWatchers() } }
+  return (
+    <Frame chrome={chrome} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--peach)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
+      <ul class="hw-list">
+        {rows.map(x => (
+          <Row key={x.id} x={x} px={chrome.px} isOn={on(x.id)} open={() => (x.isKept ? peek({ kind: PeekKind.Watcher, id: x.id }) : openWatchers())} />
+        ))}
+      </ul>
+    </Frame>
+  )
+}
+
+function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean; open: () => void }) {
+  const isHot = x.mood === Mood.Needs
+  const { needs } = x
+  return (
+    <li class={`hw-r hw-watch${on ? ' on' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
+      <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
+      <span class="dot8" style={{ background: x.isBad ? 'var(--red)' : MOOD[x.mood] }} />
+      <span class="hw-watch-text">
+        <span class="hw-watch-name">
+          <b class="ellipsis">{x.name}</b>
+          <span class="hw-m sub">{[px >= SERVICE_FROM_PX ? x.service : '', short(x.at)].filter(Boolean).join(' · ')}</span>
+        </span>
+        <span class="ellipsis" style={{ color: x.isBad ? 'var(--red)' : isHot ? 'var(--peach)' : 'var(--subtext0)' }}>
+          {x.say}
+        </span>
+      </span>
+      {needs && px >= BUTTON_FROM_PX && (
+        <button type="button" class="hw-k" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>
+          Start an agent
+        </button>
+      )}
+    </li>
+  )
+}

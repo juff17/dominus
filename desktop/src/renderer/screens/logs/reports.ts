@@ -1,6 +1,6 @@
 import { useApi } from '../../api.ts'
 import { fenced, lineText, unfenced } from '../../../../../backend/services/logs/say.ts'
-import type { LogLine } from './model.ts'
+import { type LogLine, nameOf, pathOf } from './model.ts'
 
 export const ReportState = { Open: 'open', Done: 'done', Replaced: 'replaced' } as const
 export type ReportState = (typeof ReportState)[keyof typeof ReportState]
@@ -72,6 +72,48 @@ export function cardsOf(reports: readonly Report[]): Card[] {
       return { first: first as Report, others }
     })
     .sort((a, b) => RANK[a.first.kind] - RANK[b.first.kind] || b.first.at - a.first.at)
+}
+
+export const placeName = (place: string): string => pathOf(place).slice(0, 3).map(nameOf).join(' / ')
+
+const MOOD_RANK: Record<Mood, number> = { needs: 0, know: 1, busy: 2, calm: 3, off: 4, failed: 4 }
+export type WatchRow = { id: string; isKept: boolean; name: string; mood: Mood; say: string; isBad: boolean; service: string; at: number; needs: { report: Report; others: Report[] } | null }
+
+const servicesOf = (places: readonly string[]): string => {
+  const names = [...new Set(places.map(p => nameOf(pathOf(p).slice(0, 3).at(-1) ?? '')))].filter(Boolean)
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? '')
+}
+
+export function watchRows({ watchers, reports }: Pick<WatcherList, 'watchers' | 'reports'>): WatchRow[] {
+  const cards = cardsOf(reports)
+  const open = new Map<string, Report[]>()
+  for (const r of reports) if (r.state === ReportState.Open && r.kind !== ReportKind.AllFine) open.set(r.watcherId, [...(open.get(r.watcherId) ?? []), r])
+  const by = new Map(watchers.map(w => [w.id, w]))
+  const rows = [...new Set([...by.keys(), ...open.keys()])].flatMap((id): WatchRow[] => {
+    const w = by.get(id)
+    const [top] = (open.get(id) ?? []).sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.at - a.at)
+    const isNeeds = top?.kind === ReportKind.NeedsYou
+    const isRunning = w?.state === WatcherState.Running
+    if (!isRunning && !isNeeds && (!top || top.isSeen)) return []
+    const mood = isNeeds ? Mood.Needs : isRunning ? w.mood : Mood.Know
+    const problem = isRunning && !isNeeds ? w.problems[0] : undefined
+    const isFound = top !== undefined && (isNeeds || mood === Mood.Know)
+    const card = isNeeds ? cards.find(c => c.first.id === top.id || c.others.some(o => o.id === top.id)) : undefined
+    return [
+      {
+        id,
+        isKept: w !== undefined,
+        name: w?.name ?? top?.watcher ?? '',
+        mood,
+        say: problem ? `Can’t read ${placeName(problem.place)}` : isFound ? top.title : (w?.say ?? ''),
+        isBad: problem !== undefined,
+        service: servicesOf(w?.reads.length ? w.reads : (top?.services ?? [])),
+        at: isFound ? top.at : (reports.find(r => r.id === w?.newest)?.at ?? w?.startedAt ?? 0),
+        needs: isNeeds ? { report: top, others: card ? [card.first, ...card.others].filter(r => r.id !== top.id) : [] } : null,
+      },
+    ]
+  })
+  return rows.sort((a, b) => MOOD_RANK[a.mood] - MOOD_RANK[b.mood] || b.at - a.at)
 }
 
 const NUMBERS = ['Nothing', 'One thing', 'Two things', 'Three things', 'Four things', 'Five things', 'Six things', 'Seven things', 'Eight things', 'Nine things']

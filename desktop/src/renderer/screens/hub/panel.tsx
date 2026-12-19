@@ -5,6 +5,9 @@ import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api
 import { ICON, Icon, useEscape } from '../../ui.tsx'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
+import { useWatchers } from '../logs/reports.ts'
+import { LogsTab } from '../logs/tabs.tsx'
+import { One, watcherAgent } from '../logs/watchers.tsx'
 import type { Running } from '../running-model.ts'
 import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
@@ -117,6 +120,22 @@ function MonitorPeek({ id, close }: { id: string; close: () => void }) {
   )
 }
 
+function WatcherPeek({ id, agents, close }: { id: string; agents: readonly Agent[]; close: () => void }) {
+  const { data, error, reload } = useWatchers()
+  const w = data?.watchers.find(x => x.id === id)
+  if (!data || !w) {
+    if (data) return <Gone close={close} text="This watcher is gone." />
+    return error ? <Gone close={close} text={`Couldn’t read the watchers: ${error}`} retry={reload} /> : <Gone close={close} text="Reading the watcher…" />
+  }
+  return (
+    <Shell title="Log watcher" close={close} open={() => void go({ screen: Screen.Logs, tab: LogsTab.Watchers, id })} openName="Open in Logs">
+      <div class="hub-peek-watcher">
+        <One w={w} agent={watcherAgent(agents, w)} reports={data.reports.filter(r => r.watcherId === id)} />
+      </div>
+    </Shell>
+  )
+}
+
 function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
   const { snapshot } = useLive()
   const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
@@ -146,6 +165,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     return <AgentPeek a={a} close={close} />
   }
   if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />
+  if (peek.kind === PeekKind.Watcher) return <WatcherPeek id={peek.id} agents={snapshot.agents} close={close} />
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {
     if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />

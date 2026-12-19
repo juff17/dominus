@@ -6,11 +6,11 @@ import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, Pa
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
-const DOT: Record<Level, string> = { error: 'var(--red)', warn: 'var(--peach)', info: 'var(--surface2)', debug: 'var(--surface1)' }
+export const DOT: Record<Level, string> = { error: 'var(--red)', warn: 'var(--peach)', info: 'var(--surface2)', debug: 'var(--surface1)' }
 const INK: Record<Level, string> = { error: '#f8b3c0', warn: 'var(--text)', info: 'var(--text)', debug: 'var(--overlay2)' }
 const TONE = { key: '#7d958e', value: '#a9c6e8' } as const
 
-function Text({ line, query }: { line: LogLine; query: Query }) {
+export function LineText({ line, query }: { line: LogLine; query: Query }) {
   return (
     <>
       {partsOf(line).map((p, i) => (
@@ -56,7 +56,7 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
       </span>
       <span class="log-dot" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />
       <span class="log-text">
-        <Text line={l} query={a.query} />
+        <LineText line={l} query={a.query} />
         {row.more > 0 && (
           <button
             type="button"

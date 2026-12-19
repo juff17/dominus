@@ -7,8 +7,11 @@ import { Canvas, type DrawnIn } from '../diagrams.tsx'
 import { type DraftList, DraftState } from '../draft-model.ts'
 import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
 import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.ts'
+import { LogsTab } from '../logs/tabs.tsx'
 import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
 import { type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
+import { LogTail } from './logtail.tsx'
+import { LogWatchers } from './logwatchers.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira } from './ticketboard.tsx'
 
@@ -420,8 +423,8 @@ export const VIEWS: Record<WidgetType, FunctionComponent<WidgetProps>> = {
   'ticket-board': TicketBoard,
   drafts: Drafts,
   todo: TodoList,
-  logs: Waits,
-  'log-tail': Waits,
+  'log-watchers': LogWatchers,
+  'log-tail': LogTail,
   outside: Waits,
   diagrams: DiagramsWidget,
   automations: Waits,
@@ -441,8 +444,8 @@ export const OPENS: Record<WidgetType, { name: string; screen: Screen; tab?: str
   'ticket-board': { name: 'Tickets', screen: Screen.Tickets },
   drafts: { name: 'Drafts', screen: Screen.Tickets, tab: 'drafts' },
   todo: { name: 'Todo', screen: Screen.Todo },
-  logs: { name: 'Logs', screen: Screen.Logs },
-  'log-tail': { name: 'Logs', screen: Screen.Logs },
+  'log-watchers': { name: 'Log watchers', screen: Screen.Logs, tab: LogsTab.Watchers },
+  'log-tail': { name: 'Logs', screen: Screen.Logs, tab: LogsTab.Live },
   outside: { name: 'Monitors', screen: Screen.Monitors },
   diagrams: { name: 'Diagrams', screen: Screen.Diagrams },
   automations: { name: 'Automations', screen: Screen.Automations },

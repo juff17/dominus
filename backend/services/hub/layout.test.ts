@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, removeWidget, setOption, sizeFor } from './layout.ts'
+import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, removeWidget, setOption, setSpan, sizeFor } from './layout.ts'
 
 const overlap = (a: Cell, b: Cell) => a.id !== b.id && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -183,4 +183,30 @@ test('ids and options from the file must be plain names, and object keys are nev
   const session = '9b2f5c1e-0d3a-4c5e-8f7a-1b2c3d4e5f60'
   assert.equal(check({ version: 1, widgets: [{ ...base, option: session }] }).problems.length, 0)
   for (const key of ['constructor', 'toString', '__proto__']) assert.equal(kindOf(key), undefined)
+})
+
+test('Log tail follows one service, kept as its place, and refuses anything wider or misspelled', () => {
+  const base = { id: 't', type: 'log-tail', wide: { x: 0, y: 0, w: 8, h: 10 } }
+  for (const option of ['prod-eu/ns/api', 'local/shop', 'local/shop/api', 'arn:aws:eks:eu-1:1:cluster%2Fprod/ns/statefulset:db']) {
+    assert.deepEqual(check({ version: 1, widgets: [{ ...base, option }] }).problems, [], option)
+    assert.equal(normalize({ version: 1, widgets: [{ ...base, option }] })?.widgets[0]?.option, option)
+  }
+  for (const option of ['prod-eu', 'prod-eu/ns', 'local', 'prod-eu/ns/api/', 'prod-eu / ns / api', 'prod-eu/ns/Not OK', '-x/ns/api', '%zz/ns/api']) {
+    assert.ok(check({ version: 1, widgets: [{ ...base, option }] }).problems.length > 0, option)
+    assert.equal(normalize({ version: 1, widgets: [{ ...base, option }] })?.widgets[0]?.option, undefined, option)
+  }
+  assert.equal(defaultOption(WIDGETS['log-tail']), '')
+})
+
+test('a time span is one the widget offers, leaves the file at its default, and survives a change of service', () => {
+  const layout = addWidget({ version: 1, widgets: [] }, 'log-tail', 't')
+  const set = setOption(setSpan(layout, 't', '4h'), 't', 'prod-eu/ns/api')
+  assert.deepEqual([set.widgets[0]?.span, set.widgets[0]?.option], ['4h', 'prod-eu/ns/api'])
+  assert.deepEqual(check(set).problems, [])
+  assert.equal(normalize(set)?.widgets[0]?.span, '4h')
+  assert.equal(setSpan(set, 't', '1m').widgets[0]?.span, undefined)
+  assert.equal(setSpan(START, 'prs', '4h').widgets.find(w => w.id === 'prs')?.span, undefined)
+  const bad = { version: 1, widgets: [{ ...set.widgets[0], span: '2h' }] }
+  assert.ok(check(bad).problems.some(p => p.field === 'widgets[0].span'))
+  assert.equal(normalize(bad)?.widgets[0]?.span, undefined)
 })

@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
+import { fill, withLogs } from '../../tests/fixtures/logs/box.mjs'
+import { launch, until } from './harness.mjs'
+
+const WORKER = 'prod-eu/photocraft/upscale-worker'
+const MIN = 60_000
+let t
+let d
+let page
+let box
+const procs = []
+
+const widget = type => page.locator(`[data-widget=${type}]`)
+const button = (name, inside = page) => inside.getByRole('button', { name, exact: typeof name === 'string' })
+const saved = async type => (await d.get('/v1/hub')).body.widgets.find(w => w.type === type)
+const workerLog = (at, text) => box.podLog('prod-eu/photocraft', 'upscale-worker-7b9d4c5f6-k2xaa', 'worker', at, text)
+
+before(async () => {
+  t = await launch({
+    prepare: w => {
+      box = withLogs(w, { pace: '0.1', isQuiet: true })
+      for (const n of [1, 2]) workerLog(Date.now() - 120 * MIN + n, `level=error msg="two hours ago" n=${n}`)
+      fill(box, Date.now())
+    },
+  })
+  ;({ page, d } = t)
+  page.setDefaultTimeout(8000)
+  await t.nav('hub')
+})
+after(async () => {
+  for (const p of procs) p.kill('SIGKILL')
+  await t?.close()
+})
+
+test('Hub: Log tail follows the service picked for it, while the layout is still being edited', async () => {
+  await button('Edit layout').click()
+  await button('Add widget').click()
+  await button('Add Log tail').click()
+  await button('Add widget').click()
+  await button('Add Log watchers').click()
+  const tail = widget('log-tail')
+  await button('Pick a service', tail).click()
+  await button(/^prod-eu/, tail).click()
+  await button(/^photocraft/, tail).click()
+  await t.shot('hub-log-tail-picking')
+  await button(/^upscale-worker/, tail).click()
+  await tail.getByText('upscale-worker · prod-eu').waitFor()
+  await button('Done').click()
+  await tail.locator('.hw-tail-row').first().waitFor()
+  await until('the service to be saved', async () => (await saved('log-tail'))?.option === WORKER)
+  workerLog(Date.now(), 'level=error msg="the newest line"')
+  await tail.locator('.hw-tail-row').filter({ hasText: 'the newest line' }).waitFor()
+})
+
+test('Hub: Log tail counts errors over the time you pick, and remembers it', async () => {
+  const tail = widget('log-tail')
+  const count = tail.locator('.hw-tally')
+  const errors = async () => Number(/^([\d,]+)\+? error/.exec(await count.innerText())?.[1] ?? Number.NaN)
+  await until('the last minute to be counted', async () => (await errors()) >= 1)
+  const now = await errors()
+  for (let i = 0; i < 3; i++) workerLog(Date.now() - i, `level=error msg="one more" n=${i}`)
+  await until('the new errors', async () => (await errors()) >= now + 3)
+  const minute = await errors()
+  const span = tail.getByLabel('Count errors and warnings in the last')
+  assert.deepEqual(await span.locator('option').allInnerTexts(), ['1 min', '5 min', '15 min', '30 min', '1 hour', '4 hours', '1 day'])
+  await span.selectOption('1d')
+  await until('the last day to be counted', async () => (await errors()) > minute)
+  const all = (await d.get(`/v1/logs/search?place=${encodeURIComponent(WORKER)}&levels=error&from=${Date.now() - 1440 * MIN}&limit=5000`)).body.lines.filter(l => !l.head).length
+  assert.equal(await errors(), all)
+  await until('the span to be saved', async () => (await saved('log-tail'))?.span === '1d')
+  await t.shot('hub-log-tail')
+})
+
+test('Hub: Log tail pauses, and a line opens in Logs', async () => {
+  const tail = widget('log-tail')
+  await button('Pause', tail).click()
+  workerLog(Date.now(), 'level=info msg="said while paused"')
+  await button('Resume', tail).click()
+  const row = tail.locator('.hw-tail-row').filter({ hasText: 'said while paused' })
+  await row.click()
+  await page.locator('.log-line.on, .log-line').filter({ hasText: 'said while paused' }).first().waitFor()
+  await t.nav('hub')
+  await tail.locator('.hw-tail-row').first().waitFor()
+})
+
+test('Hub: Log watchers shows a finding, opens it in the side panel, and hands it to an agent', async () => {
+  const list = widget('log-watchers')
+  await list.getByText('Nothing is watching your logs.').waitFor()
+  const r = await d.call('POST', '/v1/watchers?wait=true', { prompt: 'Tell me if the rollout goes bad' })
+  const a = await asAgent(t.w, d, r.body.jobId)
+  procs.push(a.proc)
+  await d.call('PATCH', '/v1/watchers/me', { name: 'Upscale rollout', reads: [WORKER] }, a.headers)
+  await d.call('POST', '/v1/reports', { kind: 'needs_you', title: 'The rollout is stuck', why: 'tq7zz runs out of memory.', next: 'Raise the limit.' }, a.headers)
+  await list.getByText('The rollout is stuck').waitFor()
+  await list.getByText('1 needs you').waitFor()
+  await t.shot('hub-log-watchers')
+
+  await button('Open Upscale rollout', list).click()
+  const panel = page.locator('.hub-peek[data-peek=watcher]')
+  await panel.getByText('Raise the limit.').waitFor()
+  await t.shot('hub-log-watcher-panel')
+  await button('Close', panel).click()
+
+  await button('Start an agent', list).click()
+  assert.match(await page.getByLabel('Task').inputValue(), /^A log watcher found this in .*The rollout is stuck/)
+})

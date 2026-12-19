@@ -3673,7 +3673,8 @@ components:
                 type: string
                 description: The widget. A name this release doesn't know is kept as it is.
                 example: approvals
-              option: { type: string, description: One of the widget's options, or the id of a session or service. Left out for the default }
+              option: { type: string, description: One of the widget's options, the id of a session or the place of a service. Left out for the default }
+              span: { type: string, description: 'How far back the widget counts, such as 15m, 4h or 1d. Only Log tail has one. Left out for the default' }
               wide: { $ref: '#/components/schemas/HubPlace' }
               narrow: { $ref: '#/components/schemas/HubPlace' }
 
