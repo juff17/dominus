@@ -240,4 +240,5 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `tests/fixtures/shell/lib.mjs`: on CI a missing program fails the test instead of skipping it.
 - `desktop/tests/harness.mjs`: after the app closes, Electron's whole process group is killed.
 - `.github/workflows/tests.yml`: apt lists are refreshed before installing.
+- `scripts/ci-tested.sh`: it reads the commit an earlier run tested from that run's step name, `Pipeline for <sha>`, so the name in `tests.yml` and the script must match. A PR can change its own workflow and so lie in that name, which is why the script merges the old head again itself and compares the files. Any error means a full run. `docs/rebase-ci.md` has the reasons.
 - `ruff.toml`: hook Python runs on 3.10, and the rule set is spelled out because pre-commit pins Ruff 0.17.4.
