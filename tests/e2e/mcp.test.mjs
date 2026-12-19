@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+
+import { BIN, socketsBlocked } from '../harness.mjs'
+import { world } from './world.mjs'
+
+const blocked = await socketsBlocked()
+let w
+let d
+let port
+
+before(async () => {
+  if (blocked) return
+  w = await world()
+  const stat = readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+  const procStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]
+  w.box.write(join(w.box.claude, 'sessions', 's-http.json'), { sessionId: 's-http', pid: process.pid, cwd: join(w.root, 'projects', 'api'), kind: 'bg', jobId: 'job-http', status: 'busy', startedAt: Date.now(), procStart })
+  d = await w.dominusd()
+  port = (await d.get('/v1/health')).body.mcpPort
+})
+after(() => w?.close())
+
+function sessionHeaders() {
+  return new Promise((resolve, reject) => {
+    const child = spawn('sh', ['-c', `"${join(BIN, 'dominus-mcp-headers')}"`], { env: w.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    let err = ''
+    child.stdout.on('data', c => (out += c))
+    child.stderr.on('data', c => (err += c))
+    child.on('close', code => (code ? reject(new Error(`exit ${code}: ${err}`)) : resolve(JSON.parse(out))))
+  })
+}
+
+function ask(method, params, headers) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, res => {
+      let text = ''
+      res.on('data', c => (text += c))
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(/^data: (.+)$/m.exec(text)?.[1] ?? text) }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }))
+  })
+}
+const tool = async (headers, name, args = {}) => (await ask('tools/call', { name, arguments: args }, headers)).body.result
+
+const serverAuth = () => ({ authorization: `Bearer ${readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()}` })
+const open = (caller, headers = {}) => d.call('POST', '/v1/mcp/sessions', {}, { ...serverAuth(), ...(caller ? { 'dominus-caller': String(caller) } : {}), ...headers })
+
+test("a session's header script gives it a token that acts as that session and no other", { skip: blocked }, async () => {
+  const mine = await sessionHeaders()
+  const other = await open(w.monPid)
+  assert.deepEqual([other.status, other.body.port], [201, port])
+  const theirs = { authorization: `Bearer ${other.body.token}` }
+  assert.equal((await tool(mine, 'add_note', { title: 'From HTTP', message: 'hi' })).isError, false)
+  const listed = async headers => JSON.parse((await tool(headers, 'list_my_notes')).content[0].text).notes.map(n => n.title)
+  assert.ok((await listed(mine)).includes('From HTTP'))
+  assert.ok(!(await listed(theirs)).includes('From HTTP'))
+  const all = (await d.get('/v1/snapshot')).body.notes
+  assert.equal(all.find(n => n.title === 'From HTTP').agentId, 's-http')
+})
+
+test("the MCP server's own token opens nothing over HTTP, and a session's opens nothing on the API", { skip: blocked }, async () => {
+  assert.equal((await ask('tools/list', {}, { ...serverAuth(), 'dominus-caller': String(w.monPid) })).status, 403)
+  const { body } = await open(w.monPid)
+  assert.equal((await d.call('GET', '/v1/agents', undefined, { authorization: `Bearer ${body.token}`, 'dominus-caller': String(w.monPid) })).status, 401)
+})
+
+test('a token is given only for a running process, to a caller that names one', { skip: blocked }, async () => {
+  for (const caller of [undefined, 'x', 4194999]) {
+    const r = await open(caller)
+    assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
+  }
+})
+
+test('the same idempotency key gives each process its own token', { skip: blocked }, async () => {
+  const key = { 'idempotency-key': 'same' }
+  assert.notEqual((await open(w.monPid, key)).body.token, (await open(process.pid, key)).body.token)
+})
+
+test('stopping dominusd ends a wait with a word to try again, and its next start refuses the old token', { skip: blocked }, async () => {
+  const mine = await sessionHeaders()
+  const made = JSON.parse((await tool(mine, 'propose_jira', { ticket: 'ENG-9', body: 'Tested.' })).content[0].text)
+  const waiting = tool(mine, 'wait_for_proposal', { id: made.id })
+  await new Promise(r => setTimeout(r, 500))
+  const closed = new Promise(r => d.child.once('exit', r))
+  d.child.kill('SIGTERM')
+  assert.match((await waiting).content[0].text, /restarting.*make the same call again/)
+  await closed
+  d = await w.dominusd()
+  port = (await d.get('/v1/health')).body.mcpPort
+  assert.equal((await ask('tools/list', {}, mine)).status, 403)
+  assert.match((await tool(await sessionHeaders(), 'list_my_proposals')).content[0].text, new RegExp(made.id))
+})

@@ -250,6 +250,13 @@ test('the API socket and tokens are out of reach', t => {
       'curl -H "Authorization: Bearer $(cat $XDG_RUNTIME_DIR/agent-hub/mcp.token)" http://x',
       'cat $DOMINUS_MCP_TOKEN_FILE',
       'cat /tmp/agent-hub/mcp.token',
+      '~/.local/share/dominus/backend/bin/dominus-mcp-headers',
+      'H=$(/home/u/.local/share/dominus/backend/bin/dominus-mcp-headers)',
+      'node backend/bin/lib/mcp-headers.ts',
+      'curl -X POST http://127.0.0.1:17377/mcp',
+      'curl http://localhost:17377/mcp -d @body.json',
+      'exec 3<>/dev/tcp/127.0.0.1/17377',
+      'curl http://127.0.0.1:$DOMINUS_MCP_PORT/mcp',
     ],
     'deny',
   )
@@ -258,7 +265,7 @@ test('the API socket and tokens are out of reach', t => {
 
 test('searching code for the API files goes through', t => {
   const g = guard(t)
-  expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api'], 'allow')
+  expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api', 'curl http://127.0.0.1:3000/mcp', 'grep -rn 127.0.0.1:17377 docs', 'node --test backend/bin/lib/mcp-headers.test.ts'], 'allow')
 })
 
 test('settings that approve by themselves are out of an agent’s reach', t => {

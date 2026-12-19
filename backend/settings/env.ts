@@ -70,6 +70,9 @@ export function readEnv({ file = envFile(), environ = process.env, read = f => r
   return out
 }
 
+export const kibanaKey = (file = envFile(), environ: Record<string, string | undefined> = process.env): string =>
+  environ.KIBANA_API_KEY || (parseEnv(readTextFile(file, log, 'env file unreadable') ?? '').KIBANA_API_KEY ?? '')
+
 const inKeyring = (env: Record<string, string>): boolean => !env.JIRA_API_TOKEN && env[TOKEN_STORE] === 'keyring'
 
 export function envSet(source: EnvSource = {}): Record<JiraKey, boolean> {

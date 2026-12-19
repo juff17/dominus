@@ -848,7 +848,7 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     const r = await call('GET', '/v1/snapshot', undefined, caller ? { ...auth, 'dominus-caller': caller } : auth)
     assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
   }
-  assert.equal((await put('/v1/flags', { flags: [] })).body.type, 'unknown-caller')
+  assert.deepEqual([(await put('/v1/flags', { flags: [] })).body.type, (await call('POST', '/v1/mcp/sessions', {}, mcp)).status], ['unknown-caller', 201])
 
   const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
   w.box.write(join(run, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })

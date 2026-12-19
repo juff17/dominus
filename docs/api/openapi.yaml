@@ -41,6 +41,10 @@ info:
       sees and changes only its own agent's proposals and notes: another's
       is left out of a list, and asked for by id it's `404`. Your token is
       not caller-bound, so the desktop app sees everything.
+    - **The MCP server** is dominusd's one TCP port, `127.0.0.1:17377`
+      (`DOMINUS_MCP_PORT`), and serves only `POST /mcp`. Each Claude Code
+      session gets its own token from `POST /v1/mcp/sessions`. No token of
+      this API works there, and a session's token doesn't work here.
     - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
       printable characters, such as a UUID). Sent again within an hour with
       the same key and body, by the same token (and agent, for a
@@ -91,6 +95,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+
+  /v1/mcp/sessions:
+    post:
+      operationId: createMcpSession
+      x-scope: read
+      summary: A token for one Claude Code session's calls to the MCP server
+      description: |
+        The plugin's header script (`backend/bin/dominus-mcp-headers`) calls
+        this each time Claude Code connects. The token works only on the MCP
+        server's port, only as the process `Dominus-Caller` names, and only
+        until that process or dominusd ends. The process need not be a
+        session dominusd watches yet: that is checked on each tool call.
+      tags: [State]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, port]
+                properties:
+                  token: { type: string }
+                  port: { type: integer }
+        '503': { $ref: '#/components/responses/Problem' }
 
   /v1/snapshot:
     get:
@@ -3717,13 +3749,14 @@ components:
 
     Health:
       type: object
-      required: [version, build, pid, agentdAt, streams]
+      required: [version, build, pid, agentdAt, streams, mcpPort]
       properties:
         version: { type: string, description: The API version }
         build: { type: string, description: "The Dominus release dominusd runs (VERSION at the install's root, such as 2.1.0); the desktop app compares it with its own" }
         pid: { type: integer }
         agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }
+        mcpPort: { type: [integer, 'null'], description: The localhost port the MCP server listens on; null while it can't be opened }
 
     ProposalRecord:
       type: object

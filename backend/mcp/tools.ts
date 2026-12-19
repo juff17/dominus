@@ -471,7 +471,7 @@ export const TOOLS: readonly Tool[] = [
   },
   {
     name: 'kibana_discover_link',
-    description: 'A Kibana Discover link pinned to absolute start and end times, so it shows the same logs whenever it is opened. With short, also a short link through the Kibana API, using the KIBANA_API_KEY this server was started with.',
+    description: 'A Kibana Discover link pinned to absolute start and end times, so it shows the same logs whenever it is opened. With short, also a short link through the Kibana API, using KIBANA_API_KEY from the Dominus .env.',
     inputSchema: obj(
       {
         kibana: prop('The Kibana base URL, http:// or https://'),

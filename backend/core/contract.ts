@@ -25,6 +25,12 @@ export function socket(name: SocketName, env: Env = process.env): string {
   return env[s.env] || s.default
 }
 
+export function port(name: keyof typeof contract.ports, env: Env = process.env): number {
+  const p = contract.ports[name]
+  const given = env[p.env]
+  return given !== undefined && /^\d{1,5}$/.test(given) && Number(given) < 65_536 ? Number(given) : p.default
+}
+
 export { contract }
 
 export function shellLines(): string {
