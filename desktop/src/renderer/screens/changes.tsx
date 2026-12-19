@@ -54,12 +54,16 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   useEffect(() => {
     if (!picker) return
     const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node) && setPicker(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPicker(false)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setPicker(false)
+    }
     window.addEventListener('mousedown', away)
-    window.addEventListener('keydown', esc)
+    window.addEventListener('keydown', esc, true)
     return () => {
       window.removeEventListener('mousedown', away)
-      window.removeEventListener('keydown', esc)
+      window.removeEventListener('keydown', esc, true)
     }
   }, [picker])
 

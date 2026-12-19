@@ -1,9 +1,11 @@
 import { Component, type ComponentChildren } from 'preact'
-import { D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
+import { useState } from 'preact/hooks'
+import { PopTab } from '../../../main/popaddress.ts'
+import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
 import { ICON, Icon, useEscape } from '../../ui.tsx'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
-import { AgentTerminal } from '../session.tsx'
+import { AgentTerminal, useChangesPane } from '../session.tsx'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
 import { type Peek, PeekKind } from './widgets.tsx'
@@ -70,6 +72,28 @@ function Gone({ close, text, retry }: { close: () => void; text: string; retry?:
   )
 }
 
+function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
+  const [tab, setTab] = useState<PopTab>(PopTab.Terminal)
+  const isChanges = tab === PopTab.Changes
+  const { changes, pane, onTyper } = useChangesPane(a, isChanges)
+  return (
+    <Shell title={a.title} close={close} open={() => void openAgent(a, tab)} openName="Open session">
+      <div class="hub-peek-term">
+        <div role="tablist" aria-label="Session views" class="tabs">
+          <button type="button" role="tab" class="tab" aria-selected={!isChanges} onClick={() => setTab(PopTab.Terminal)}>
+            Session
+          </button>
+          <button type="button" role="tab" class="tab" aria-selected={isChanges} onClick={() => setTab(PopTab.Changes)}>
+            Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
+          </button>
+        </div>
+        <AgentTerminal a={a} isShown={!isChanges} onTyper={onTyper} />
+        {pane}
+      </div>
+    </Shell>
+  )
+}
+
 function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
   const { snapshot } = useLive()
   const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
@@ -96,13 +120,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   if (peek.kind === PeekKind.Agent) {
     const a = snapshot.agents.find(x => x.id === peek.id)
     if (!a) return <Gone close={close} text="This session has closed." />
-    return (
-      <Shell title={a.title} close={close} open={() => void openAgent(a)} openName="Open session">
-        <div class="hub-peek-term">
-          <AgentTerminal key={a.id} a={a} />
-        </div>
-      </Shell>
-    )
+    return <AgentPeek a={a} close={close} />
   }
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {

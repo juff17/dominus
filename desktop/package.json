@@ -13,7 +13,7 @@
     "build": "node build.mjs",
     "check": "tsc -p tsconfig.json",
     "start": "node build.mjs && electron .",
-    "test": "node build.mjs && tests/xvfb.sh node --test --test-concurrency=1 --test-timeout=1800000 tests/app.test.mjs tests/changes-color.test.mjs tests/boardtip.test.mjs tests/layout.test.mjs tests/logs.test.mjs tests/logs-state.test.mjs tests/monitorgroup.test.mjs tests/newagent.test.mjs tests/dictation.test.mjs tests/tickets.test.mjs tests/sessiondetails.test.mjs tests/family.test.mjs tests/windows.test.mjs tests/popout.test.mjs",
+    "test": "node build.mjs && tests/xvfb.sh node --test --test-concurrency=1 --test-timeout=1800000 tests/app.test.mjs tests/changes-color.test.mjs tests/boardtip.test.mjs tests/layout.test.mjs tests/logs.test.mjs tests/logs-state.test.mjs tests/monitorgroup.test.mjs tests/newagent.test.mjs tests/dictation.test.mjs tests/tickets.test.mjs tests/sessiondetails.test.mjs tests/family.test.mjs tests/hubpanel.test.mjs tests/windows.test.mjs tests/popout.test.mjs",
     "test:windows": "node build.mjs && tests/windows.sh"
   },
   "devDependencies": {
