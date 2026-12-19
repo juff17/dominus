@@ -59,12 +59,13 @@ test('a monitor shows the pipeline on main after the merge above the PR’s own,
   await shot('pipelines')
 })
 
-test('a pipeline folds, the section folds to one line that keeps the deployment, and both stay folded', async () => {
+test('pipelines start folded, and the section folds to one line that keeps the deployment and stays folded', async () => {
   const head = card('main after the merge').locator('.pipe-head')
   const checks = card('main after the merge').getByRole('listitem')
-  assert.equal(await checks.count(), 3)
-  await head.click()
   assert.equal(await checks.count(), 0)
+  assert.equal(await card('PR checks').getByRole('listitem').count(), 0)
+  await head.click()
+  assert.equal(await checks.count(), 3)
   await card('PR checks').locator('.pipe-head').click()
   assert.equal(await card('PR checks').getByRole('listitem').count(), 3)
   const fold = section().getByRole('button', { name: /^.? ?Pipelines/ })

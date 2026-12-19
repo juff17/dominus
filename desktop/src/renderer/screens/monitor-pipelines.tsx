@@ -4,7 +4,6 @@ import { stageOf } from '../stage-look.ts'
 import { type Pipe, checkState, statusOf } from './monitor-pipelines-model.ts'
 
 const SECTION_KEY = 'dominus.monitors.pipelines'
-const CHECKS_KEY = 'dominus.monitors.checks'
 
 function useFold(key: string): [boolean, () => void] {
   const [isOpen, setOpen] = useState(() => localStorage.getItem(key) !== 'closed')
@@ -82,10 +81,9 @@ function Card({ p, isOpen, onToggle }: { p: Pipe; isOpen: boolean; onToggle: () 
 
 export function Pipelines({ pipes }: { pipes: Pipe[] }) {
   const [isOpen, toggle] = useFold(SECTION_KEY)
-  const [isFirstOpen, toggleFirst] = useFold(CHECKS_KEY)
-  const [others, setOthers] = useState<ReadonlySet<string>>(new Set())
-  const toggleOther = (key: string) =>
-    setOthers(was => {
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  const toggleCard = (key: string) =>
+    setUnfolded(was => {
       const next = new Set(was)
       if (!next.delete(key)) next.add(key)
       return next
@@ -105,7 +103,7 @@ export function Pipelines({ pipes }: { pipes: Pipe[] }) {
           )}
         </button>
       </h3>
-      {isOpen && pipes.map((p, i) => <Card key={p.key} p={p} isOpen={i ? others.has(p.key) : isFirstOpen} onToggle={i ? () => toggleOther(p.key) : toggleFirst} />)}
+      {isOpen && pipes.map(p => <Card key={p.key} p={p} isOpen={unfolded.has(p.key)} onToggle={() => toggleCard(p.key)} />)}
     </section>
   )
 }
