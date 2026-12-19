@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { prRef } from '../../../../../backend/core/pr-label.ts'
-import { Whose, act, useApi } from '../../api.ts'
+import { Whose, act, say, useApi } from '../../api.ts'
 import { Empty, Search, Seg } from '../../ui.tsx'
+import { TicketForm } from '../drafts.tsx'
 import { HostBanner } from '../logins.tsx'
 import { WatchForm } from '../logs/menus.tsx'
 import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
@@ -85,6 +86,28 @@ export function NewWatcher({ onStarted }: { onStarted: (id: string) => void }) {
           typedWatch = ''
           started(id)
         }}
+      />
+    </div>
+  )
+}
+
+let typedTicket = ''
+
+export function NewTicket({ onWritten, close }: { onWritten: () => void; close: () => void }) {
+  const written = useWhileShown(onWritten)
+  return (
+    <div class="hub-ticket">
+      <TicketForm
+        typed={typedTicket}
+        onTyped={text => {
+          typedTicket = text
+        }}
+        onWritten={() => {
+          typedTicket = ''
+          say({ isOk: true, message: 'Writing the draft. It waits for you in Tickets › Drafts.' })
+          written()
+        }}
+        close={close}
       />
     </div>
   )

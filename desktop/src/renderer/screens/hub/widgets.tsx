@@ -13,7 +13,7 @@ import { type Col, Frame, type Hot, List, type MenuAct, type Shown, ShownKind, e
 import { LogTail } from './logtail.tsx'
 import { LogWatchers } from './logwatchers.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
-import { TicketBoard, needsJira } from './ticketboard.tsx'
+import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 
 const T = 'var(--text)'
 const S = 'var(--subtext0)'
@@ -264,6 +264,7 @@ function Monitors({ chrome, peek, peeked }: WidgetProps) {
 const agentsOn = (t: Ticket) => Object.values(t.agents).filter((x): x is string => !!x)
 
 function Tickets({ chrome, peek, peeked }: WidgetProps) {
+  const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
   const show = optionOf(chrome)
@@ -286,7 +287,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   ]
   const shown = readShown(r) ?? needsJira(r.data) ?? (list.length ? null : empty('No tickets here.'))
   return (
-    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', U)} shown={shown}>
+    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', U)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={t => t.key} label={t => `${t.key} ${t.title}`} open={t => peek({ kind: PeekKind.Ticket, id: t.key })} isOn={t => on(t.key)} />
     </Frame>
   )
@@ -295,7 +296,8 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
 const DRAFT: Record<DraftState, [string, string, string]> = { writing: ['✻', U, 'writing'], revising: ['✻', U, 'revising'], ready: ['✓', G, 'ready'], filing: ['◐', U, 'filing'], refused: ['✗', R, 'refused'], filed: ['✓', S, 'filed'] }
 type DraftRow = DraftList['drafts'][number]
 
-function Drafts({ chrome }: WidgetProps) {
+function Drafts({ chrome, peek, peeked }: WidgetProps) {
+  const create = useCreateTicket({ chrome, peek, peeked })
   const r = useRead<DraftList>('/v1/tickets/drafts')
   const list = (r.data?.drafts ?? []).filter(d => d.state !== DraftState.Filed)
   const ready = list.filter(d => d.state === DraftState.Ready).length
@@ -307,9 +309,9 @@ function Drafts({ chrome }: WidgetProps) {
     { key: 'status', width: '78px', cell: d => txt(d.notes.some(n => !n.answered) ? `${d.notes.filter(n => !n.answered).length} notes` : st(d)[2], st(d)[1], false, 400, 'right') },
     { key: 'age', width: '28px', from: 340, cell: d => txt(short(d.updatedAt), S, true, 400, 'right') },
   ]
-  const shown = readShown(r) ?? (list.length ? null : empty('No drafts.'))
+  const shown = readShown(r) ?? (list.length ? null : { kind: ShownKind.Empty, text: 'No drafts.', act: create })
   return (
-    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(ready, 'ready', G)} shown={shown}>
+    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(ready, 'ready', G)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={d => d.id} label={d => d.title || d.ask} open={d => void go({ screen: Screen.Tickets, tab: 'drafts', id: d.id })} />
     </Frame>
   )

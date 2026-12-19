@@ -154,8 +154,12 @@ type Choice = { value: string; label: string }
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }
 type Repo = { repo: string; root: string }
 
-export function CreateTicket({ close }: { close: () => void }) {
-  const [ask, setAsk] = useState('')
+export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: string; onTyped?: (text: string) => void; onWritten: () => void; close: () => void }) {
+  const [ask, setAskState] = useState(typed)
+  const setAsk = (next: string) => {
+    setAskState(next)
+    onTyped?.(next)
+  }
   const settings = useApi<SettingsRows>('/v1/settings').data
   const row = settings?.sections.flatMap(s => s.rows).find(r => r.key === 'tickets.write.skill')
   const [skill, setSkill] = useState('')
@@ -168,10 +172,64 @@ export function CreateTicket({ close }: { close: () => void }) {
     void once(async () => {
       if (!ask.trim()) return
       const r = await act('POST', '/v1/tickets/drafts', { ask, skill: chosen, repo, images: images.map(i => i.path) })
-      if (!r.isOk) return
-      go({ screen: Screen.Tickets, tab: 'drafts' })
-      close()
+      if (r.isOk) onWritten()
     })
+  return (
+    <>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label for="ticket-ask" style={{ fontWeight: 600 }}>
+            What should the ticket do?
+          </label>
+          <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
+        </div>
+        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 12 }}>Paste images into the box to attach them.</span>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <b style={{ fontWeight: 600 }}>Written with</b>
+            <select class="field" aria-label="Skill" value={chosen} onChange={e => setSkill((e.target as HTMLSelectElement).value)}>
+              {(row?.choices ?? [{ value: chosen, label: chosen }]).map(c => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <span class="sub" style={{ fontSize: 11.5 }}>
+              Your installed skills. The default is set in Settings › Tickets.
+            </span>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <b style={{ fontWeight: 600 }}>Repo it reads</b>
+            <select class="field" aria-label="Repo" value={repo} onChange={e => setRepo((e.target as HTMLSelectElement).value)}>
+              <option value="">Let the agent find it</option>
+              {repos.map(r => (
+                <option key={r.root} value={r.root}>
+                  {r.repo}
+                </option>
+              ))}
+            </select>
+            <span class="sub" style={{ fontSize: 11.5 }}>
+              The agent reads this code so the ticket has real context.
+            </span>
+          </label>
+        </div>
+      </div>
+      <footer>
+        <span class="sub grow" style={{ fontSize: 12 }}>
+          It waits in Drafts. Nothing goes to Jira until you submit it.
+        </span>
+        <button type="button" class="b b-line" onClick={close}>
+          Cancel
+        </button>
+        <button type="button" class="b b-fill" disabled={busy || !ask.trim()} onClick={submit}>
+          Write draft
+        </button>
+      </footer>
+    </>
+  )
+}
+
+export function CreateTicket({ close }: { close: () => void }) {
   return (
     <>
       <Scrim close={close} />
@@ -182,55 +240,13 @@ export function CreateTicket({ close }: { close: () => void }) {
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
         </header>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label for="ticket-ask" style={{ fontWeight: 600 }}>
-              What should the ticket do?
-            </label>
-            <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
-          </div>
-          {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 12 }}>Paste images into the box to attach them.</span>}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <b style={{ fontWeight: 600 }}>Written with</b>
-              <select class="field" aria-label="Skill" value={chosen} onChange={e => setSkill((e.target as HTMLSelectElement).value)}>
-                {(row?.choices ?? [{ value: chosen, label: chosen }]).map(c => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-              <span class="sub" style={{ fontSize: 11.5 }}>
-                Your installed skills. The default is set in Settings › Tickets.
-              </span>
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <b style={{ fontWeight: 600 }}>Repo it reads</b>
-              <select class="field" aria-label="Repo" value={repo} onChange={e => setRepo((e.target as HTMLSelectElement).value)}>
-                <option value="">Let the agent find it</option>
-                {repos.map(r => (
-                  <option key={r.root} value={r.root}>
-                    {r.repo}
-                  </option>
-                ))}
-              </select>
-              <span class="sub" style={{ fontSize: 11.5 }}>
-                The agent reads this code so the ticket has real context.
-              </span>
-            </label>
-          </div>
-        </div>
-        <footer>
-          <span class="sub grow" style={{ fontSize: 12 }}>
-            It waits in Drafts. Nothing goes to Jira until you submit it.
-          </span>
-          <button type="button" class="b b-line" onClick={close}>
-            Cancel
-          </button>
-          <button type="button" class="b b-fill" disabled={busy || !ask.trim()} onClick={submit}>
-            Write draft
-          </button>
-        </footer>
+        <TicketForm
+          close={close}
+          onWritten={() => {
+            go({ screen: Screen.Tickets, tab: 'drafts' })
+            close()
+          }}
+        />
       </div>
     </>
   )

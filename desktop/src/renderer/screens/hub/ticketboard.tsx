@@ -1,15 +1,20 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
-import { Screen, State, act, go, useLive } from '../../api.ts'
+import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
 import { statusLine } from '../ticket-pr.tsx'
 import { failedWhy } from '../ticket-sheet.tsx'
 import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
-import { Frame, type Hot, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
+import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 
 export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
+
+export function useCreateTicket({ chrome, peek }: WidgetProps): MenuAct | undefined {
+  const { data } = useApi<TicketView>('/v1/tickets')
+  return data?.board && !chrome.editing ? { name: 'Create ticket', run: () => peek({ kind: PeekKind.NewTicket, id: '' }) } : undefined
+}
 
 const TYPE_FROM_PX = 150
 const LANES: readonly [Lane, string][] = [
@@ -24,6 +29,7 @@ function boardShown(v: TicketView | null): Shown | null {
 }
 
 export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
+  const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
   useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
@@ -65,7 +71,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     )
   }
   return (
-    <Frame chrome={chrome} count={r.data?.board ? tickets.length : undefined} hot={staleHot(r) ?? failed} shown={shown}>
+    <Frame chrome={chrome} acts={create && [create]} count={r.data?.board ? tickets.length : undefined} hot={staleHot(r) ?? failed} shown={shown}>
       <div class="hw-tickets" style={{ gridTemplateColumns: `repeat(${columns.length || 1}, minmax(112px, 1fr))`, gridTemplateRows: `auto ${lanes.map(() => (lanes.length > 1 ? 'auto minmax(min-content, 1fr)' : 'minmax(min-content, 1fr)')).join(' ')}` }}>
         {columns.map(c => (
           <h3 key={c.id}>
