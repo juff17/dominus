@@ -22,9 +22,9 @@ export function stepped(dir: -1 | 1, room: number, was: Split): Split {
   return isOpening ? { ...was, fold: Fold.None } : was
 }
 
-export function savedShare(text: string | null): number {
+export function savedShare<T>(text: string | null, start: T): number | T {
   const share = Number(text)
-  return share > 0 && share < 1 ? share : EVEN
+  return share > 0 && share < 1 ? share : start
 }
 
 export const percentOf = ({ share, fold }: Split): number => (fold === Fold.Top ? 0 : fold === Fold.Bottom ? 100 : Math.round(share * 100))

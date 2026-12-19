@@ -396,6 +396,7 @@ select.auto-answer option .sub { line-height: 16px; }
 .split { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .split-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--surface0); border-radius: 10px; background: var(--mantle); overflow: hidden; }
 .split-pane.top { min-height: 96px; }
+.split-pane.top.fitted { flex: 0 1 auto; }
 .split-pane.bottom { min-height: 140px; background: var(--crust); }
 .split-pane > header { flex-shrink: 0; height: 34px; padding: 0 4px 0 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1d2120; background: var(--mantle); }
 .split-pane > header h2 { font-size: 13px; }
