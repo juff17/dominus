@@ -212,25 +212,26 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   )
 }
 
-export function WatcherChat({ agent, name, isOpen, onToggle, id = 'watcher' }: { agent: Agent | undefined; name: string; isOpen: boolean; onToggle: () => void; id?: string }) {
-  return (
-    <Drawer id={id} name={name} isOpen={isOpen} onToggle={onToggle} last={agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'Its session has ended'} dot={dotOf(agent)}>
-      {agent && isOpen ? (
-        agent.isStopped ? (
-          <div class="log-chat-empty">
-            <span class="sub">Its session is stopped.</span>
-            <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
-              Restart
-            </button>
-          </div>
-        ) : (
-          <AgentTerminal key={agent.id} a={agent} />
-        )
-      ) : (
-        <div class="log-chat-empty">
-          <span class="sub">Its session has ended. Its reports stay.</span>
-        </div>
-      )}
-    </Drawer>
-  )
+function WatcherBody({ agent }: { agent: Agent | undefined }) {
+  if (!agent)
+    return (
+      <div class="log-chat-empty">
+        <span class="sub">Its session has ended.</span>
+      </div>
+    )
+  if (agent.isStopped)
+    return (
+      <div class="log-chat-empty">
+        <span class="sub">Its session is stopped.</span>
+        <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
+          Restart
+        </button>
+      </div>
+    )
+  return <AgentTerminal key={agent.id} a={agent} />
+}
+
+export function watcherChat(agent: Agent | undefined) {
+  const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'Its session has ended'
+  return { name: 'Chat', sub: says, last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} /> }
 }

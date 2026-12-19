@@ -209,7 +209,7 @@ function MonitorPane({ m }: { m: Running }) {
   const waits = (snapshot?.proposals ?? []).filter(p => m.waits.includes(p.id))
   const handed = (snapshot?.handed ?? []).filter(p => m.handed?.includes(p.id))
   return (
-    <MonitorPanes id={m.key} history={mon?.history} event={mon?.event ?? m.lastEvent} agent={agent} name={mon?.description ?? m.title}>
+    <MonitorPanes id={m.key} history={mon?.history} event={mon?.event ?? m.lastEvent} agent={agent}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

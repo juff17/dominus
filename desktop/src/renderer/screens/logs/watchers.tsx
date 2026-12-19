@@ -1,9 +1,11 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Agent, Dialog, Screen, act, call, go, openDialog, useLive, useSetting } from '../../api.ts'
+import { SplitPanes, WholeRows } from '../../split.tsx'
+import { Fold } from '../../split-model.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
 import { stopAgent } from '../session.tsx'
-import { WatcherChat } from './chat.tsx'
+import { watcherChat } from './chat.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, useWatchers } from './reports.ts'
@@ -245,7 +247,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
 
 function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; others?: readonly Report[]; isOn: boolean; isOwn: boolean; onToggle: () => void }) {
   return (
-    <article class={`log-report${isOn ? ' on' : ''}${isOwn ? ' own' : ''}${r.state === ReportState.Open ? '' : ' past'}`} aria-label={r.title}>
+    <article data-row class={`log-report${isOn ? ' on' : ''}${isOwn ? ' own' : ''}${r.state === ReportState.Open ? '' : ' past'}`} aria-label={r.title}>
       <button
         type="button"
         class="log-reporthead"
@@ -289,14 +291,27 @@ function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; repo
   const list = [...reports].sort((a, b) => b.at - a.at)
   const [isOn, setOn] = useState(() => list.find(r => r.state === ReportState.Open)?.id ?? '')
   const [isDetails, setDetails] = useState(false)
-  const [isChat, setChat] = useState(() => localStorage.getItem(CHAT_KEY) !== 'shut')
+  const [fold, setFoldState] = useState<Fold>(() => (localStorage.getItem(CHAT_KEY) === 'shut' ? Fold.Bottom : Fold.None))
   useEffect(() => {
     const r = list.find(x => x.id === isOn)
     if (r) seen(r)
   }, [isOn])
-  const toggleChat = () => {
-    localStorage.setItem(CHAT_KEY, isChat ? 'shut' : 'open')
-    setChat(!isChat)
+  const setFold = (f: Fold) => {
+    localStorage.setItem(CHAT_KEY, f === Fold.Bottom ? 'shut' : 'open')
+    setFoldState(f)
+  }
+  const told = {
+    name: 'Reports',
+    sub: list.length || '',
+    last: list[0]?.title ?? 'No reports yet.',
+    body: (
+      <WholeRows>
+        {list.map(r => (
+          <ReportRow key={r.id} r={r} isOn={isOn === r.id} isOwn onToggle={() => setOn(isOn === r.id ? '' : r.id)} />
+        ))}
+        {!list.length && <p class="log-lead pad">No reports yet.</p>}
+      </WholeRows>
+    ),
   }
   const places = w.reads.length ? [...new Set(w.reads.map(p => nameOf(pathOf(p)[0] ?? '')))].join(', ') : 'finding what to read'
   const canStop = w.state === WatcherState.Running && agent && !agent.isStopped
@@ -328,15 +343,9 @@ function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; repo
         </div>
       ))}
       <div class="log-onebody">
-        <div class="log-scroll">
-          {list.map(r => (
-            <ReportRow key={r.id} r={r} isOn={isOn === r.id} isOwn onToggle={() => setOn(isOn === r.id ? '' : r.id)} />
-          ))}
-          {!list.length && <p class="log-lead pad">No reports yet.</p>}
-        </div>
+        <SplitPanes id="watcher" top={told} bottom={watcherChat(agent)} fold={fold} onFold={setFold} />
         {isDetails && <Details w={w} />}
       </div>
-      <WatcherChat agent={agent} name={w.name} isOpen={isChat} onToggle={toggleChat} />
     </section>
   )
 }

@@ -32,7 +32,7 @@ function Marks({ checks }: { checks: readonly Check[] }) {
 
 function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onToggle: () => void }) {
   return (
-    <li style={{ display: 'flex', flexDirection: 'column' }}>
+    <li data-row style={{ display: 'flex', flexDirection: 'column' }}>
       <button type="button" class="link" aria-expanded={isOpen} onClick={onToggle} style={{ ...ROW, width: '100%', cursor: 'pointer' }}>
         <span class="sub">{ago(g.at)}</span>
         <span class="mono ellipsis" style={{ fontSize: 11, fontWeight: 600, color: tagColor('stage') }}>
@@ -78,10 +78,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
       return next
     })
   return (
-    <section aria-label="Events" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h3 style={{ fontSize: 13 }}>
-        Events{n > 0 && <span class="sub" style={{ fontWeight: 400 }}> · {n}</span>}
-      </h3>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 14px' }}>
       {n === 0 ? (
         <span class="sub">Nothing yet.</span>
       ) : (
@@ -90,7 +87,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
             r.kind === 'checks' ? (
               <Checks key={r.key} g={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />
             ) : r.kind === 'run' ? (
-              <li key={r.key} class="sub" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 4px', fontSize: 11.5 }}>
+              <li key={r.key} data-row class="sub" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 4px', fontSize: 11.5 }}>
                 <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
                 <span>
                   Run {r.run} · {r.reason} {ago(r.at)} ago
@@ -98,7 +95,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
                 <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
               </li>
             ) : (
-              <li key={r.key} style={ROW}>
+              <li key={r.key} data-row style={ROW}>
                 <span class="sub">{ago(r.at)}</span>
                 <span class="mono ellipsis" style={{ fontSize: 11, fontWeight: 600, color: tagColor(r.tag) }}>
                   {tagLabel(r.tag)}
@@ -110,7 +107,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
         </ul>
       )}
       {left > 0 ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 6 }}>
+        <div data-row style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 6 }}>
           <button type="button" class="b b-line" style={{ color: 'var(--patina)', fontWeight: 600 }} onClick={() => setShown(s => s + STEP)}>
             Show {Math.min(STEP, left)} more
           </button>
@@ -130,6 +127,6 @@ export function Events({ rows }: { rows: EventRow[] }) {
           </button>
         )
       )}
-    </section>
+    </div>
   )
 }
