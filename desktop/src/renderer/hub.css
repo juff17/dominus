@@ -49,7 +49,7 @@
 .hw-rule { height: 1px; margin: 5px 8px; background: var(--surface1); }
 .hw-loading { padding: 6px 10px; display: flex; flex-direction: column; gap: 14px; }
 .hw-loading span { height: 12px; border-radius: 3px; background: #1d2221; }
-.hw-msg { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; padding: 0 14px 10px; }
+.hw-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 14px 10px; text-align: center; }
 
 .hw-m { font-family: var(--font-mono); font-size: 11.5px; }
 .hw-c { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; display: block; }
