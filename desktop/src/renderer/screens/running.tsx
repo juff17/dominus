@@ -10,12 +10,11 @@ import { ApprovalPane, ApprovalRows } from './monitor-approvals.tsx'
 import { AgentPanes, MonitorPanes } from './monitorpanes.tsx'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
 import { Pipelines } from './monitor-pipelines.tsx'
-import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, worksOf } from './running-model.ts'
+import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
 
 const GROUPS = [
   [RunGroup.Needs, '▲ NEEDS YOU', 'var(--peach)'],
   [RunGroup.Watching, '◉ WATCHING', 'var(--rose)'],
-  [RunGroup.Ended, '✓ ENDED', 'var(--subtext0)'],
 ] as const
 
 const glyphOf = (m: Running) => (m.waits.length && m.state === 'action' ? { glyph: STATE_GLYPH.watching, color: STATE_COLOR.watching } : { glyph: STATE_GLYPH[m.state], color: STATE_COLOR[m.state] })
@@ -25,15 +24,15 @@ const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', 
 
 export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
-  const works = worksOf(list, snapshot?.families ?? [], snapshot?.agents ?? [])
+  const works = worksOf(runningOf(list), snapshot?.families ?? [], snapshot?.agents ?? [])
   const first = firstOf(works)
   const at = sel ?? first
   const asks = inOrder(works, GROUPS.map(([g]) => g), snapshot?.proposals ?? [])
   useEffect(() => {
     if (!sel && first) pin({ id: first })
   }, [sel, first])
-  if (!list.length) return <Empty>No monitors running. Attach one to a PR, or watch a pipeline.</Empty>
   const row = list.find(m => m.key === at)
+  if (!works.length && !row) return <Empty>No monitors running. Attach one to a PR, or watch a pipeline.</Empty>
   const asked = approvalOfKey(at)
   const ask = asked === null ? undefined : asks.find(x => x.p.id === asked)
   const picked = agentOfKey(at)
@@ -41,6 +40,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
       <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
+        {!works.length && <span class="sub" style={{ padding: '4px 8px' }}>No monitors running.</span>}
         {GROUPS.map(([g, name, color]) => {
           const inGroup = works.filter(w => w.group === g)
           if (!inGroup.length) return null
@@ -61,7 +61,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
   const brief = briefOf(useFacts()(f?.url ?? '')) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
   if (!f) return null
-  const look = w.group === RunGroup.Needs ? STATE.needs : w.group === RunGroup.Watching ? STATE.watching : STATE.done
+  const look = w.group === RunGroup.Needs ? STATE.needs : STATE.watching
   const title = f.title || w.row.target
   return (
     <article aria-label={`${f.repo} ${f.ref}`} data-family={f.key}>
