@@ -79,7 +79,7 @@ export const defaultOption = (k: WidgetKind): string => k.option?.choices[0]?.id
 export const Grid = { Wide: 'wide', Narrow: 'narrow' } as const
 export type Grid = (typeof Grid)[keyof typeof Grid]
 export const COLS: Readonly<Record<Grid, number>> = { wide: 18, narrow: 12 }
-const WIDE_FROM_PX = 1180
+const WIDE_FROM_PX = 900
 export const ROW_PX = 26
 export const GAP_PX = 8
 export const MAX_WIDGETS = 40
@@ -96,7 +96,6 @@ export type Change = { x: number; y: number } | { w: number; h: number }
 export type Problem = { field: string; message: string }
 
 export const gridOf = (px: number): Grid => (px >= WIDE_FROM_PX ? Grid.Wide : Grid.Narrow)
-export const heightPx = (rows: number): number => rows * ROW_PX - GAP_PX
 export const pitchPx = (gridPx: number, cols: number): number => (gridPx - GAP_PX * (cols - 1)) / cols + GAP_PX
 export const listRows = (rows: number): number => Math.max(0, rows - 2)
 
@@ -178,6 +177,14 @@ function withNarrow(layout: Layout): Layout {
 
 export function editLayout(layout: Layout, grid: Grid, id: string, change: Change): Layout {
   return withCells(layout, grid, changed(cellsOf(layout, grid), id, change, COLS[grid]))
+}
+
+export function placeAll(layout: Layout, grid: Grid, cells: readonly Cell[]): Layout {
+  const limited = cells.map(c => {
+    const s = sizeFor(WIDGETS[c.type], COLS[grid])
+    return { ...c, w: clamp(c.w, s.minW, s.maxW), h: clamp(c.h, s.minH, s.maxH) }
+  })
+  return withCells(withNarrow(layout), grid, settle(limited))
 }
 
 export const Arrow = { Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown' } as const
