@@ -181,6 +181,7 @@ test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its o
   assert.equal(row('newAgent.logs.model').default, 'haiku')
   assert.equal(row('newAgent.logs.effort').default, 'low')
   assert.equal(row('monitors.pipelines.model').default, 'haiku')
+  assert.equal(row('monitors.pipelines.fromPrs').default, false)
 })
 
 test('a list: words comma apart, each once and matching its row; too many or a bad one isn’t taken', () => {

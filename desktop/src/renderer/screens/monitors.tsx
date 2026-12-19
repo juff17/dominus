@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Until, Whose, act, ago, enc, go, opened, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Until, Whose, act, ago, call, enc, go, messageOf, opened, say, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
@@ -265,8 +265,13 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   const keyOf = useIdempotencyKey()
   const [q, setQ] = useState('')
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
-  const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value !== false
-  const setFromPrs = (on: boolean) => void act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
+  const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value === true
+  const setFromPrs = async (on: boolean) => {
+    const saved = await act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
+    if (!saved.isOk || !on) return
+    const read = await call('GET', '/v1/pipelines?refresh=true')
+    if (read.status !== 200) say(messageOf(read))
+  }
   const [hidden, setHidden] = useState<string[]>([])
   const [link, setLink] = useState('')
   if (!data) return <Empty>Reading pipelines…</Empty>
@@ -296,7 +301,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <Search label="Filter pipelines" placeholder="Project, ref, job, environment" value={q} onInput={setQ} width={280} />
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input type="checkbox" checked={fromPrs} onChange={e => setFromPrs((e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--patina)' }} />
+          <input type="checkbox" checked={fromPrs} onChange={e => void setFromPrs((e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--patina)' }} />
           From PR monitors
         </label>
         <span class="grow" />

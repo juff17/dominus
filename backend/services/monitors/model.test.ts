@@ -126,7 +126,7 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
   const { dir, done } = fresh()
   try {
     writeFileSync(join(dir, 'cache.json'), JSON.stringify({ v: 1, prs: [host([PR]), host([], { host: 'gone.example' })] }))
-    const { w, calls } = world(dir)
+    const { w, calls, settings } = world(dir)
     const m = monitors(w, () => [AGENT], () => [])
     assert.deepEqual(
       m.data.hosts.map(h => h.host),
@@ -134,7 +134,11 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
     )
     await m.refresh()
     assert.deepEqual(calls.filter(c => c[0] === 'fetch'), [['fetch', 'gh', 'github.com']])
-    assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [['pipes', 'gh', 'github.com', ['jl/gad', 'jl/elsewhere'], ['https://github.com/jl/gad/pull/77']]])
+    const asked = (prs: string[]) => ['pipes', 'gh', 'github.com', ['jl/gad', 'jl/elsewhere'], prs]
+    assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [asked([])], 'a watched PR’s pipelines are left out by default')
+    Object.assign(settings, { 'monitors.pipelines.fromPrs': true })
+    await m.refreshPipes()
+    assert.deepEqual(calls.filter(c => c[0] === 'pipes').at(-1), asked(['https://github.com/jl/gad/pull/77']))
     assert.equal(m.data.hosts[0].prs.length, 2)
     assert.equal(m.data.refreshing, false)
     assert.equal(readCache(join(dir, 'cache.json')).prs[0].prs.length, 2)

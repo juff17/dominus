@@ -200,7 +200,7 @@ const DEFINED = [
   ]),
   define('pipelines', SectionGroup.Monitors, [
     head('pipelines'),
-    bool('monitors.pipelines.fromPrs', true),
+    bool('monitors.pipelines.fromPrs', false),
     list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
     list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
     number('monitors.pipelines.keepMins', 5, { min: 1, max: 43200, none: true }),
