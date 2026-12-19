@@ -7,6 +7,7 @@ import { errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { PipeFrom } from '../../settings/pipe-from.ts'
 import { restPages, withPage } from './pages.ts'
+import { type Tally, tallyOf } from './tally.ts'
 import { type Found, branchKey, githubBranches, gitlabBranches, keptFrom, merged, newestPerPr, onOpenPr, onPr, startedIn } from './pipe-sources.ts'
 
 const Trigger = { Push: 'push', Tag: 'tag', Schedule: 'schedule', Mr: 'mr', Pr: 'pr', Manual: 'manual', Other: 'other' } as const
@@ -20,6 +21,8 @@ type PipeState = (typeof PipeState)[keyof typeof PipeState]
 export const GateKind = { Job: 'job', Deployment: 'deployment' } as const
 export type GateKind = (typeof GateKind)[keyof typeof GateKind]
 export type Gate = { id: string; kind: GateKind; name: string; stage: string; env: string; sha: string; url: string }
+
+type BrokenJob = { id: string; name: string; stage: string }
 
 export type Pipe = {
   forge: ForgeId
@@ -35,6 +38,8 @@ export type Pipe = {
   state: PipeState
   stages: Stage[]
   gates: Gate[]
+  tally?: Tally
+  broken?: BrokenJob[]
   failed: string
   at: number
   settledAt?: number
@@ -206,6 +211,8 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     state: GL_STATE[str(p.status)] ?? PipeState.Pending,
     stages,
     gates,
+    tally: tallyOf(all),
+    broken: all.filter(j => j.state === JobState.Failed && !j.optional).map(j => ({ id: String(j.id), name: j.name, stage: j.stage })),
     failed: (all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed'))?.name ?? '',
     at: time(p.created_at) || time(p.updated_at),
     ...(AGES.has(GL_STATE[str(p.status)] ?? PipeState.Pending) ? { settledAt: time(p.finished_at) || time(p.updated_at) } : {}),
@@ -225,10 +232,11 @@ const GH_TRIGGER: Record<string, Trigger> = {
   release: Trigger.Tag,
 }
 
+const githubStateOf = (j: Json): JobState => githubJobState(str(j.status), str(j.conclusion))
+
 function githubStage(j: Json): Stage {
-  const status = str(j.status)
-  const state = stageOf([{ state: githubJobState(status, str(j.conclusion)), optional: false }])
-  return { name: str(j.name), state, done: status === 'completed' ? 1 : 0, total: 1 }
+  const state = stageOf([{ state: githubStateOf(j), optional: false }])
+  return { name: str(j.name), state, done: str(j.status) === 'completed' ? 1 : 0, total: 1 }
 }
 
 function githubState(run: Json): PipeState {
@@ -278,6 +286,8 @@ export function githubPipe(
     state: githubState(r),
     stages: js.map(githubStage),
     gates,
+    tally: tallyOf(js.map(j => ({ name: str(j.name), state: githubStateOf(j) }))),
+    broken: js.filter(j => githubStateOf(j) === JobState.Failed).map(j => ({ id: String(num(j.id)), name: str(j.name), stage: '' })),
     failed: failed ? str(failed.name) : '',
     at: time(r.run_started_at) || time(r.created_at),
     ...(AGES.has(githubState(r)) ? { settledAt: time(r.updated_at) } : {}),
@@ -335,7 +345,7 @@ const SETTLED = new Set<PipeState>([PipeState.Passed, PipeState.Failed, PipeStat
 function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
   const x = f.raw
   if (!x) return true
-  if (had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
+  if (!had.tally || had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
   if (forge === ForgeId.Gl) return GL_STATE[str(x.status)] === had.state
   return str(x.status) === 'completed' && githubState(x) === had.state
 }

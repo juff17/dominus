@@ -1,9 +1,8 @@
-import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
 import { stageOf } from '../stage-look.ts'
 import type { Pipeline } from './monitors.tsx'
-import { ACTIONS, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, numberOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
 
 const LIVE_MS = 5000
 const STILL_MS = 30_000
@@ -114,7 +113,7 @@ const Sure = ({ job, acting }: { job: Job; acting: Acting }) => (
 function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pick: () => void; acting: Acting; now: number }) {
   const [g, color] = stageOf(job.scheduled ? 'scheduled' : job.state)
   const action = job.can ? ACTIONS[job.can] : null
-  const hasButton = isInList(job) && acting.asking !== job.id
+  const hasButton = isInList(job)
   return (
     <div class={`pj-job${isOn ? ' on' : ''}`} data-job={job.name}>
       <button type="button" class="link pj-hit" aria-pressed={isOn} aria-label={`${job.name}, ${wordOf(job)}`} onClick={pick}>
@@ -124,7 +123,7 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
         <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--subtext0)' } : undefined}>
           {job.name}
         </span>
-        {!hasButton && <span class="mono sub">{timeOf(job, now)}</span>}
+        {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}
       </button>
       {hasButton && (
         <button type="button" class={`b pj-small ${action?.isHot ? 'b-peach' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Don’t retry ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
@@ -187,21 +186,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
   )
 }
 
-const pipeWord = (p: Pipeline): string => {
-  const gate = p.gates.find(g => !g.isSkipped)
-  return p.failed ? `${p.failed} failed` : gate ? `${gate.name} waits for you` : p.state
-}
-
-export const PipeState = ({ p }: { p: Pipeline }) => {
-  const [g, color] = stageOf(p.state)
-  return (
-    <span class="ellipsis" style={{ color }}>
-      <span aria-hidden="true">{g}</span> {pipeWord(p)}
-    </span>
-  )
-}
-
-export function PipelineJobs({ p, ask, end }: { p: Pipeline; ask?: { gate: string }; end?: ComponentChildren }) {
+export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; acted?: number }) {
   const { data, error, reload } = useApi<JobList>(`${at(p)}/jobs`)
   const [picked, setPicked] = useState('')
   const [asking, setAsking] = useState('')
@@ -212,7 +197,7 @@ export function PipelineJobs({ p, ask, end }: { p: Pipeline; ask?: { gate: strin
   useBeat(data?.isLive || isSoon ? LIVE_MS : STILL_MS, reload)
   useBeat(1000, () => (isSoon || data?.jobs.some(j => j.state === JobState.Running)) && setNow(Date.now()))
   const jobs = data?.jobs ?? []
-  const asked = ask ? jobs.find(j => j.gateKey === ask.gate) : undefined
+  const asked = ask ? jobs.find(j => (ask.gate ? j.gateKey === ask.gate : j.id === ask.job)) : undefined
   const askedId = asked?.id ?? ''
   useEffect(() => {
     if (!asked) return
@@ -226,11 +211,17 @@ export function PipelineJobs({ p, ask, end }: { p: Pipeline; ask?: { gate: strin
   }, [firstId])
   const job = jobs.find(j => idOf(j) === picked) ?? first
 
-  const send = async (path: string, method = 'POST') => {
-    await once(() => act(method, path))
+  const soon = () => {
     setNow(Date.now())
     setSoon(Date.now() + SOON_MS)
     reload()
+  }
+  useEffect(() => {
+    if (acted) soon()
+  }, [acted])
+  const send = async (path: string) => {
+    await once(() => act('POST', path))
+    soon()
   }
   const sure = (j: Job) => {
     setAsking('')
@@ -250,49 +241,22 @@ export function PipelineJobs({ p, ask, end }: { p: Pipeline; ask?: { gate: strin
       setAsking(j.id)
     },
   }
-  const passed = jobs.filter(j => j.state === JobState.Success).length
-  const facts = [numberOf(p), p.sha?.slice(0, 7), p.trigger, p.at ? `${ago(p.at)} ago` : '', jobs.length ? `${passed} of ${jobs.length} jobs passed` : ''].filter(Boolean)
+  const groups = groupsOf(jobs)
   return (
     <section class="pj" aria-label={`Jobs of ${repoOf(p)} ${refOf(p)}`} data-pipeline-jobs={p.key}>
-      <header class="pj-head">
-        <h2 class="ellipsis" title={`${p.project} ${p.ref}`}>
-          {repoOf(p)} {refOf(p)}
-        </h2>
-        <PipeState p={p} />
-        <span class="grow" />
-        {data?.canRetryAll && (
-          <button type="button" class="b b-line" disabled={busy} onClick={() => void send(`${at(p)}/retry`)}>
-            Retry failed
-          </button>
-        )}
-        {data?.canCancel && (
-          <button type="button" class="b b-line" disabled={busy} onClick={() => void send(`${at(p)}/cancel`)}>
-            {p.forge === ForgeId.Gl ? 'Cancel pipeline' : 'Cancel run'}
-          </button>
-        )}
-        <button type="button" class="b b-line" onClick={() => openUrl(p.url)}>
-          {p.forge === ForgeId.Gl ? 'GitLab' : 'GitHub'} ↗
-        </button>
-        {end}
-      </header>
-      <div class="pj-about mono sub">
-        {facts.map(f => (
-          <span key={f} class="ellipsis">
-            {f}
-          </span>
-        ))}
-      </div>
       {job ? (
         <div class="pj-body">
           <div class="pj-list">
-            {groupsOf(jobs).map(g => (
+            {groups.map(g => (
               <section key={g.name} aria-label={g.name}>
-                <h3>
-                  <span class="ellipsis">{g.name}</span>
-                  <span>
-                    {g.passed}/{g.jobs.length}
-                  </span>
-                </h3>
+                {(groups.length > 1 || g.jobs[0].stage) && (
+                  <h3>
+                    <span class="ellipsis">{g.name}</span>
+                    <span>
+                      {g.passed}/{g.jobs.length}
+                    </span>
+                  </h3>
+                )}
                 {g.jobs.map(j => (
                   <JobRow
                     key={j.id}

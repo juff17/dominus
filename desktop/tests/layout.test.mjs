@@ -118,6 +118,7 @@ const STATES = [
     async () => {
       await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
       await page.getByRole('button', { name: 'Refresh' }).click()
+      await page.getByRole('button', { name: /^Jobs of/ }).first().click()
       await page.locator('[data-pipeline-jobs] [data-job]').first().waitFor()
     },
   ],

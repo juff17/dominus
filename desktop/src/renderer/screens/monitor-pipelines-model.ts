@@ -1,11 +1,9 @@
 import type { MonitorEvent, MonitorRun } from '../api.ts'
 import { type Check, checkText, eventText, progressOf } from './event-history.ts'
 
-type PipeCheck = Check & { url: string }
-export type Pipe = { key: string; name: string; sha: string; at: number; checks: PipeCheck[] }
-export type PipeStatus = { state: 'passed' | 'failed' | 'running' | 'manual' | 'canceled' | 'pending'; text: string }
+export type Pipe = { key: string; name: string; sha: string; at: number; checks: Check[] }
 
-type Draft = { key: string; name: string; sha: string; at: number; checks: Check[]; urls: Map<string, string> }
+type Draft = { key: string; name: string; sha: string; at: number; checks: Check[] }
 
 const PR = 'PR checks'
 const SHA = '([0-9a-f]{7,64})'
@@ -15,12 +13,10 @@ const ALONE = new RegExp(`^(?:attached|resumed) \\S+ "(.*)" on (\\S*) at ${SHA},
 const AGAIN = new RegExp(`, merged, watching (\\S+) at ${SHA} after the merge`)
 const AFTER = new RegExp(`^following (\\S+) for ${SHA}`)
 const FOR = new RegExp(` for ${SHA}(?:$|[ ,])`)
-const JOB = /^(.*?)(?: \((?:allowed to fail|optional)\))? (?:is waiting for .*? )?id=\S+ (https?:\/\/\S+)/
 const REPORTS: ReadonlySet<string> = new Set(['stage', 'pipeline', 'failed', 'manual', 'stuck', 'watch', 'superseded', 'stopped'])
 
 const isSame = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a)
-const draft = (key: string, name: string, sha: string, at: number): Draft => ({ key, name, sha, at, checks: [], urls: new Map() })
-const groupOf = (job: string): string => job.match(/\(stage (.+)\)$/)?.[1] ?? job.split(' / ')[0]
+const draft = (key: string, name: string, sha: string, at: number): Draft => ({ key, name, sha, at, checks: [] })
 
 function opened(text: string, tag: string, at: number): Draft | null {
   if (tag === 'after' || tag === 'watch') {
@@ -39,8 +35,6 @@ function told(p: Draft, e: MonitorEvent, text: string): void {
   const checks = progressOf(text)
   if (checks.length) p.checks = checks
   p.at = e.at
-  const job = e.tag === 'failed' || e.tag === 'manual' ? checkText(text).match(JOB) : null
-  if (job) p.urls.set(groupOf(job[1]), job[2])
 }
 
 export function pipelinesOf(history: readonly MonitorRun[], last: MonitorEvent | null): Pipe[] {
@@ -71,23 +65,6 @@ export function pipelinesOf(history: readonly MonitorRun[], last: MonitorEvent |
   return ['after', 'pr', 'alone'].flatMap(key => {
     const p = found.get(key)
     if (!p || (!p.checks.length && key !== 'after')) return []
-    return [{ key: `${key}:${p.sha}`, name: p.name, sha: p.sha.slice(0, 8), at: p.at, checks: p.checks.map(c => ({ ...c, url: p.urls.get(c.name) ?? '' })) }]
+    return [{ key: `${key}:${p.sha}`, name: p.name, sha: p.sha.slice(0, 8), at: p.at, checks: p.checks }]
   })
 }
-
-const named = (checks: readonly Check[], mark: Check['mark']): string => checks.filter(c => c.mark === mark).map(c => c.name).join(', ')
-
-export function statusOf(checks: readonly Check[]): PipeStatus {
-  if (!checks.length) return { state: 'pending', text: 'waiting for it to start' }
-  const failed = named(checks, '✗')
-  if (failed) return { state: 'failed', text: `${failed} failed` }
-  const held = named(checks, '⏸')
-  if (held) return { state: 'manual', text: `${held} waits for you` }
-  const passed = checks.filter(c => c.mark === '✓').length
-  if (checks.some(c => c.mark === '⏳' || c.mark === '')) return { state: 'running', text: `${passed} of ${checks.length} passed` }
-  if (checks.some(c => c.mark === '⊘')) return { state: 'canceled', text: 'canceled' }
-  return { state: 'passed', text: checks.length === 1 ? 'passed' : `all ${checks.length} passed` }
-}
-
-const MARK_STATE: Record<Check['mark'], PipeStatus['state']> = { '✓': 'passed', '✗': 'failed', '⊘': 'canceled', '⏳': 'running', '⏸': 'manual', '': 'pending' }
-export const checkState = (c: Pick<Check, 'mark'>): PipeStatus['state'] => MARK_STATE[c.mark]

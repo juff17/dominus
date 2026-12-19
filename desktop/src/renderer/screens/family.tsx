@@ -4,7 +4,7 @@ import { type Agent, type AgentPr, D, MonitorState, Screen, ago, go, openAgent, 
 import { ICON, Icon, STATE } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { type Facts, type Look, type Member, type PrNode, factsOf, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
-import type { PrList } from './monitors.tsx'
+import type { Pr, PrList } from './monitors.tsx'
 import { STATE_COLOR, STATE_GLYPH } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
@@ -13,11 +13,11 @@ const LOOK: Record<Look, { glyph: string; color: string }> = { ...STATE, stale: 
 
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
-export function useFacts(): (url: string) => Facts | null {
+export function useFacts(): (url: string) => { facts: Facts; pipeline: Pr['pipeline'] } | null {
   const prs = useApi<PrList>('/v1/prs').data?.prs
   return url => {
     const pr = prs?.find(p => p.url === url)
-    return pr ? factsOf(pr) : null
+    return pr ? { facts: factsOf(pr), pipeline: pr.pipeline } : null
   }
 }
 
@@ -141,7 +141,7 @@ export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agen
   const shown = agent && isWatcher ? watchOf(agent)?.key : undefined
   const others = agent ? liveMonitors(agent).filter(m => m.key !== shown) : []
   if (!tree.tickets.length && !tree.prs.length && !others.length) return null
-  const branch = (node: PrNode) => <PrTree node={node} id={id} facts={facts(node.family.url)} />
+  const branch = (node: PrNode) => <PrTree node={node} id={id} facts={facts(node.family.url)?.facts ?? null} />
   return (
     <section aria-label="Work" class="tree">
       <h2 class="sub side-label">WORK</h2>

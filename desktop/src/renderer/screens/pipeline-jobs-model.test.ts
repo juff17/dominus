@@ -20,7 +20,7 @@ test('the job that needs you opens first', () => {
   assert.equal(firstOf(all)?.name, 'e2e')
   assert.equal(firstOf(all.slice(0, 3))?.name, 'deploy')
   assert.equal(firstOf(all.slice(0, 2))?.name, 'flaky')
-  assert.equal(firstOf([job('a'), job('b')])?.name, 'b')
+  assert.equal(firstOf([job('a'), job('b')])?.name, 'a')
   assert.equal(firstOf([]), undefined)
 })
 

@@ -70,7 +70,9 @@
 .hw-check { width: 11px; height: 11px; padding: 0; border-radius: 2px; border: 1px solid var(--overlay2); background: transparent; }
 .hw-check:hover { border-color: var(--patina); }
 .hw-sq { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
-.hw-r .hw-k, .hw-r .hw-check { position: relative; z-index: 1; }
+.hw-r .hw-k, .hw-r .hw-check, .hw-r .open-icon, .hw-r .pipe-b { position: relative; z-index: 1; }
+.hw-cell .pipe-ask-text { display: none; }
+.hw-cell > .pipe-b { margin-left: auto; height: 20px; }
 
 .hw-lanes { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 9px 10px 4px; }
 .hw.editing .hw-lanes { padding-top: 0; }

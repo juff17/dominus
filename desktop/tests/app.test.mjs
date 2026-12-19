@@ -487,7 +487,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await page.locator('[data-pipeline]').filter({ hasText: 'gad' }).first().click()
+  await page.locator('[data-pipeline]').filter({ hasText: 'gad' }).first().getByRole('button', { name: /^Jobs of/ }).click()
   const gate = page.locator('[data-pipeline-jobs] [data-job="deploy:staging"]')
   await gate.waitFor()
   await shot('monitors-pipelines')
