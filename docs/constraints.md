@@ -18,6 +18,8 @@ Rules the code depends on that it can't show by itself. Each one is easy to brea
 - `backend/core/token.ts`: errors reading api.token log only its path and the reason, never the token.
 - `backend/core/forge.ts`: forge calls never read a token. gh and glab use their own login.
 - `backend/daemon/auth.ts`: api.token and mcp.token stay in the sandbox's read-deny list, and the approval guard keeps denying commands that name them or the socket. Agents must never hold the user's token.
+- `backend/daemon/mcp-sessions.ts`, `backend/mcp/http.ts`: mcp.token never crosses the MCP port, because it can act as any session. A session's own token names its process and that process's start time, sealed with a secret each dominusd makes, so it can't name another session or outlive its own. dominusd gives one out only while it holds the port, so no other program on that port is sent one.
+- `backend/mcp/http.ts`: a request with an Origin, or a Host that isn't this machine, is refused, so no web page can reach the MCP server.
 - `backend/agents/locate.ts`: execFile's error message stays out of the log when stderr is empty, because that message is the whole command, prompt included.
 
 ## Git and argv
@@ -117,7 +119,9 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## stdout as a protocol
 
-- `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
+- `backend/mcp/http.ts`, `backend/daemon/dominusd.ts`: every session shares one MCP server on 127.0.0.1. A bad token is 403, never 401: on 403 Claude Code runs the header script again and repeats the call, and on 401 it looks for an OAuth login and every later call fails. Every tool call is answered as a stream, because Claude Code drops a plain reply after 60 seconds.
+- `backend/bin/dominus-mcp-headers`: stdout is the headers as one JSON object. Claude Code gives it 10 seconds, so it gives up after 8.
+- `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: the stdio server is only for sessions whose copy of the plugin is older than 0.3.6. Its stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
 - `backend/bin/lib/mcp-bundle.sh`, `backend/bin/dominus-mcp`: the server runs as one JavaScript file because each Claude session starts its own, and loading the TypeScript takes about 42 MB against 16 MB. A bundle older than any backend source is rebuilt, and without esbuild the source runs. It stays one folder below `backend/`, because `core/paths.ts` finds `bin/` from there, and its time is when the build started, so an edit during the build counts as newer.
 - `backend/services/watchers/shared.ts`, `backend/bin/dominus-watch-*`: watcher stdout belongs to Claude Code's Monitor. Each event goes to the fd as one whole line, line breaks in forge-supplied names are flattened, and the wrappers exec Node so the Monitor can signal the watcher. SIGTERM exits through `process.exit` so cleanups run.
 - `ghostty/bin/lib/workspace.sh`, `plugins/dominus/lib/ts/log.ts`: logs never go to stdout or stderr there, because those belong to the terminal or the hook decision.
@@ -129,6 +133,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/core/versions.ts`: every writer of a versioned resource renames a new file into place, because versions come from inode, size and mtime only.
 - `backend/services/todos/store.ts`: a broken store throws instead of reading as empty, so the next write can't overwrite it. The old-store migration runs from the programs that open the store, never on import.
 - `backend/services/todos/store.ts`, `backend/bin/lib/todo-cli.ts`: a recorded pid is signalled only after its command line shows it is still a filer, and the filer writes its final record without its pid.
+- `backend/daemon/dominusd.ts`: dominusd stays up while a connected session runs, and after an update starts its own next copy, because a session's calls can't start it. Before a stop, waits are ended with a word to call again, and calls under way get 2 seconds.
 - `backend/daemon/dominusd.ts`: only one dominusd starts at a time, and a stale pid file blocks only while that pid is still a dominusd. On a stop the socket and pid file go before in-flight work drains. dominusd chdirs out of the starting client's folder.
 - `backend/daemon/watch.ts`, `install/links.sh`: an old agentd or dominusd is stopped only while that pid is still one, and never in a dry run.
 - `backend/daemon/context.ts`: snapshot versions carry an id unique to each run. publish never throws, because a throw from its timer ends dominusd.

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv } from './env.ts'
+import { envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv, kibanaKey } from './env.ts'
 import { type Keyring, type Spawn, secretTool, systemKeyring } from './keyring.ts'
 
 test('.env lines: comments, quotes, export and a trailing comment', () => {
@@ -165,4 +165,12 @@ test('a token saved before the keyring was there moves into it', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('the Kibana key comes from the environment, else the env file', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kibana-')), '.env')
+  assert.equal(kibanaKey(file, {}), '')
+  writeFileSync(file, 'KIBANA_API_KEY=from-file\n')
+  assert.equal(kibanaKey(file, {}), 'from-file')
+  assert.equal(kibanaKey(file, { KIBANA_API_KEY: 'from-env' }), 'from-env')
 })

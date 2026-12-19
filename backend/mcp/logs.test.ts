@@ -67,7 +67,7 @@ test('a short link sends the key only to an https Kibana, never follows a redire
   })
   assert.deepEqual(ok, { link: 'https://kibana.example.com/s/ops/r/s/abc' })
   assert.deepEqual(sent, { url: 'https://kibana.example.com/s/ops/api/short_url', redirect: 'manual', auth: 'ApiKey sekrit' })
-  assert.deepEqual(await shortLink(ask, range, undefined), { err: 'KIBANA_API_KEY is not set' })
+  assert.deepEqual(await shortLink(ask, range, ''), { err: 'KIBANA_API_KEY is not set' })
   assert.deepEqual(await shortLink({ ...ask, kibana: 'http://k' }, range, 'sekrit', async () => assert.fail('sent to http')), { err: 'short link failed: the API key only goes to an https:// Kibana' })
   const moved = await shortLink(ask, range, 'sekrit', async () => ({ ok: false, status: 302, json: async () => ({}) }))
   assert.ok('err' in moved && !moved.err.includes('sekrit'))

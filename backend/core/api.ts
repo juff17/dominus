@@ -122,6 +122,13 @@ export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bi
   return p
 }
 
+export function startDominusd(path = bin('dominusd')): void {
+  log.info('dominusd starting', { path })
+  const child = spawn(path, [], { detached: true, stdio: 'ignore' })
+  child.on('error', err => log.error('dominusd not started', { path, err }))
+  child.unref()
+}
+
 async function startApi(socketPath: string, waitMs: number, dominusd: string): Promise<boolean> {
   if (await answers(socketPath)) {
     if (existsSync(failedFile(socketPath))) clearFailed(socketPath)
@@ -134,10 +141,7 @@ async function startApi(socketPath: string, waitMs: number, dominusd: string): P
     log.error('dominusd missing', { path: dominusd })
     return false
   }
-  log.info('dominusd starting', { path: dominusd })
-  const child = spawn(dominusd, [], { detached: true, stdio: 'ignore' })
-  child.on('error', err => log.error('dominusd not started', { err }))
-  child.unref()
+  startDominusd(dominusd)
   const end = Date.now() + waitMs
   while (Date.now() < end) {
     if (await answers(socketPath)) {

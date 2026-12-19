@@ -143,8 +143,8 @@ share them.
 - **KQL mode** (`kql` and `dataView`) needs the data view's saved object id
   (not its name). Use it only when the team works in KQL or ES|QL is not
   available. `columns` sets the visible columns.
-- **Short links** (`short: true`): if the Dominus MCP server was started with
-  `KIBANA_API_KEY` set (an API key allowed to create short URLs), the tool
+- **Short links** (`short: true`): if the Dominus `.env` sets
+  `KIBANA_API_KEY` (an API key allowed to create short URLs), the tool
   also calls Kibana's short URL API and returns a `/r/s/<slug>` link. Short
   links are easier to paste and survive SSO redirects that drop URL
   fragments. The short URL API is a technical preview. If it fails, the tool

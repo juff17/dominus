@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type RunResult, run } from '../core/proc.ts'
+import { kibanaKey } from '../settings/env.ts'
 
 const LOG_CALL =
   /\b(log|logger|logging|_log|console|slog|zap|zerolog|klog|glog|winston|pino|Log|LOG|Logger|Rails\.logger)\b\s*\.\s*\w+(\s*\(|\s+["'`])|\b(fmt\.Print\w*|log\.Print\w*|print|println|printf|puts|warn|die)\s*[( ]|\b(info|warn|error|debug|trace)!\s*\(/
@@ -189,7 +190,7 @@ export function fullLink(ask: LinkAsk, range: TimeRange): string {
 
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; redirect: 'manual'; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>
 
-export async function shortLink(ask: LinkAsk, range: TimeRange, key = process.env.KIBANA_API_KEY, fetchFn: Fetch = fetch as unknown as Fetch): Promise<{ link: string } | { err: string }> {
+export async function shortLink(ask: LinkAsk, range: TimeRange, key = kibanaKey(), fetchFn: Fetch = fetch as unknown as Fetch): Promise<{ link: string } | { err: string }> {
   if (!key) return { err: 'KIBANA_API_KEY is not set' }
   const base = baseUrl(ask.kibana, ask.space)
   if (!base.startsWith('https://')) return { err: 'short link failed: the API key only goes to an https:// Kibana' }

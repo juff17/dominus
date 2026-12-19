@@ -11,7 +11,10 @@ export const BOUND_SCOPES: readonly Scope[] = [Scope.Read, Scope.Act, Scope.Prop
 export const RouteScope = { ...Scope, Public: 'public' } as const
 export type RouteScope = (typeof RouteScope)[keyof typeof RouteScope]
 
+export const UNWATCHED_ROUTE = 'POST /v1/mcp/sessions'
+
 export const BOUND_ROUTES: ReadonlySet<string> = new Set([
+  UNWATCHED_ROUTE,
   'GET /v1/health',
   'GET /v1/snapshot',
   'GET /v1/agents',

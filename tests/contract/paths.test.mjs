@@ -65,7 +65,7 @@ test('the scan finds references in every kind of file that names one', () => {
     'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
     'backend/daemon/': /^backend\/bin\/dominus-term$/,
     'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
-    'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
+    'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp-headers$/,
     'dominus plugin skills/': /^backend\/bin\/dominus-watch-pr$/,
   }
   for (const [where, kind] of Object.entries(kinds)) {
@@ -83,7 +83,8 @@ test('every referenced file exists, and every referenced program is executable',
 })
 
 test('every program in a bin/ is executable and named somewhere; the libraries are only sourced', () => {
-  const named = new Set(REFS.map(r => r[1]))
+  const namedByOlderPlugins = 'backend/bin/dominus-mcp'
+  const named = new Set([...REFS.map(r => r[1]), namedByOlderPlugins])
   for (const [dir, rel] of [
     [BIN, 'backend/bin'],
     [GHOSTTY_BIN, 'ghostty/bin'],

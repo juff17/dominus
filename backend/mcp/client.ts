@@ -6,11 +6,11 @@ export type Api = { call: (method: string, path: string, body?: unknown) => Prom
 
 export class Unreachable extends Error {}
 
-export function mcpApi(caller: number, socketPath = file('api'), tokenFile = file('mcpToken')): Api {
+export function mcpApi(caller: number, socketPath = file('api'), tokenFile = file('mcpToken'), isUp: () => Promise<boolean> = () => ensureApi(socketPath)): Api {
   const headers = () => ({ ...authHeader(tokenFile), 'dominus-caller': String(caller) })
   return {
     call: async (method, path, body) => {
-      if (!(await ensureApi(socketPath))) throw new Unreachable('dominusd is not running and could not be started')
+      if (!(await isUp())) throw new Unreachable('dominusd is not running and could not be started')
       try {
         return await call(method, path, body, socketPath, { headers })
       } catch (err) {

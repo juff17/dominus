@@ -82,6 +82,7 @@ export function sandbox(name = 'test') {
     TMUX_TMPDIR: dir('tmux'),
     DOMINUS_ENV_FILE: join(root, '.env'),
     DOMINUS_KEYRING: 'off',
+    DOMINUS_MCP_PORT: '0',
   }
   mkdirSync(dirname(env.AGENT_HUB_SETTINGS), { recursive: true })
   mkdirSync(dirname(env.TODO_FILE), { recursive: true })

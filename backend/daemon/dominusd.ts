@@ -7,19 +7,22 @@ import { claim, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
-import { buildVersion, onNewBuild } from '../core/build.ts'
-import { file } from '../core/contract.ts'
+import { startDominusd } from '../core/api.ts'
+import { buildVersion, onNewBuild, releaseBuild } from '../core/build.ts'
+import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
+import { REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
+import { mcpApi } from '../mcp/client.ts'
+import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { changeRoutes } from './changes.ts'
 import { flagRoutes } from './flags.ts'
 import { type Context, createContext } from './context.ts'
-import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, isScope, tokens } from './auth.ts'
+import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, UNWATCHED_ROUTE, isScope, tokens } from './auth.ts'
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
@@ -27,6 +30,7 @@ import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
 import { dictationRoutes } from './dictation.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
 import { loginRoutes, openLogins } from './logins.ts'
+import { type McpAccess, mcpSessionRoutes, mcpSessions } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
 import { approvalHistoryRoutes, openApprovalHistory } from './approval-history.ts'
@@ -49,10 +53,12 @@ export const BUILD = buildVersion()
 export const IDLE_EXIT_MS = 60_000
 const PUBLISH_MS = 1000
 const START_LOCK_MS = 8000
+const MCP_DRAIN_MS = 2000
+const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past)): Route[] {
+export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
@@ -84,7 +90,8 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
       ctx.log.info('token revoked', { id: req.params.tokenName })
       return none()
     }),
-    route('GET', '/v1/health', RouteScope.Public, () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
+    route('GET', '/v1/health', RouteScope.Public, () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams(), mcpPort: mcp.port() })),
+    ...mcpSessionRoutes(mcp),
     route('GET', '/v1/snapshot', RouteScope.Read, req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
     route('GET', '/v1/agents', RouteScope.Read, () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
@@ -180,10 +187,11 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         return send(res, reply)
       }
       if (r.scope !== RouteScope.Public && !scopes?.has(r.scope)) throw forbidden(r.scope)
-      if (grant?.isCallerBound && !BOUND_ROUTES.has(`${r.method} ${r.path}`)) throw notBound()
-      const caller = grant?.isCallerBound ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
+      const name = `${r.method} ${r.path}`
+      if (grant?.isCallerBound && !BOUND_ROUTES.has(name)) throw notBound()
+      const caller = grant?.isCallerBound && name !== UNWATCHED_ROUTE ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
       const request = requestOf(req, params, url, scopes ?? new Set(), caller)
-      const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
+      const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : name === UNWATCHED_ROUTE ? `\n${req.headers[CALLER_HEADER]}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
       const reply = await once(req.headers['idempotency-key'], call, async () => r.handler(request))
       status = reply.status
       if ('stream' in reply) {
@@ -280,6 +288,8 @@ async function main(): Promise<void> {
   let diagrams: Diagrams
   const requests = inflight()
   let server: Server
+  let mcp: HttpMcp
+  const sessions = mcpSessions()
   let lastUsed = Date.now()
   const touch = () => {
     lastUsed = Date.now()
@@ -301,8 +311,10 @@ async function main(): Promise<void> {
     tok = tokens()
     past = openHistory(ctx)
     diagrams = openDiagrams(ctx, past)
-    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams), touch, tok, idempotency(), requests))
+    mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
+    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }), touch, tok, idempotency(), requests))
     await listen(server, sock)
+    mcp.start()
   } finally {
     starting()
   }
@@ -331,6 +343,8 @@ async function main(): Promise<void> {
     clearInterval(publish)
     clearInterval(idle)
     ticks.stop()
+    await mcp.drain(MCP_DRAIN_MS)
+    mcp.close()
     server.close()
     const letGo = () => {
       try {
@@ -340,7 +354,10 @@ async function main(): Promise<void> {
       }
       release(pidFile, process.pid)
     }
-    if (reason === 'new code') letGo()
+    if (reason === 'new code') {
+      letGo()
+      if (sessions.inUse()) startDominusd(releaseBuild() ? join(releaseBuild(), 'backend', 'bin', 'dominusd') : bin('dominusd'))
+    }
     if (reason === 'new code' || reason === 'idle') {
       ctx.closeStreams()
       server.closeIdleConnections()
@@ -366,10 +383,10 @@ async function main(): Promise<void> {
       if (!stopping && still()) void stop(reason)
     })
   }
-  const idleNow = () => !stay && !ctx.streams() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const idleNow = () => !stay && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
-    if (stay || ctx.streams()) return touch()
+    if (stay || ctx.streams() || sessions.inUse()) return touch()
     if (idleNow()) stopOnceSettled('idle', () => ctx.settled(), idleNow)
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))

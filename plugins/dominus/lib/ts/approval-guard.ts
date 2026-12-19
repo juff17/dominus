@@ -2,7 +2,7 @@ import { type Command, LexError, Lexer, ShlexError, shlexSplit } from './bash.ts
 import { envFile } from './envfile.ts'
 import { fnmatchcase, iglob } from './fnmatch.ts'
 import { Level, logger } from './log.ts'
-import { TEST_ENV_REASON, TEST_ENV_WORD, protectedFiles, testEnvFiles } from './protected.ts'
+import { TEST_ENV_REASON, TEST_ENV_WORD, mcpWords, protectedFiles, testEnvFiles } from './protected.ts'
 import {
   expanduser,
   hasCode,
@@ -823,7 +823,7 @@ function writesSettings(command: string, cwd: string): boolean {
 
 function touchesApi(command: string, cwd: string): boolean {
   const secrets = [...protectedFiles('api', true), ...protectedFiles('apiToken', true), ...protectedFiles('mcpToken', true)]
-  return names(command, API_WORD, cwd) || namesFile(command, secrets, cwd) || writes(command, cwd, protectedFiles('apiTokens'), STORE_WORD, STORE_PATH)
+  return [API_WORD, ...mcpWords()].some(word => names(command, word, cwd)) || namesFile(command, secrets, cwd) || writes(command, cwd, protectedFiles('apiTokens'), STORE_WORD, STORE_PATH)
 }
 
 const readsTestEnv = (command: string, cwd: string): boolean => names(command, TEST_ENV_WORD, cwd) || namesFile(command, testEnvFiles(), cwd)

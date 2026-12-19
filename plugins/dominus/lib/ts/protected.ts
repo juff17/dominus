@@ -1,3 +1,4 @@
+import contract from '../contract.json' with { type: 'json' }
 import { readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { type FileName, file as contractFile, fileEntry } from './contract.ts'
@@ -48,4 +49,11 @@ export function testEnvFiles(): string[] {
   })
   const saved = joinPath(config, 'dominus/environment-secrets.json')
   return [...(lexists(saved) ? [resolve(saved)] : []), ...runs, ...held]
+}
+
+const HEADER_SCRIPT = /\bmcp-headers(?:\.ts)?(?![\w.-])/
+const MCP_PORT = contract.ports.mcp
+export const mcpWords = (env = process.env): RegExp[] => {
+  const ports = [String(MCP_PORT.default), env[MCP_PORT.env] ?? ''].filter(p => /^\d{2,5}$/.test(p))
+  return [HEADER_SCRIPT, new RegExp(`(?:127(?:\\.\\d+){3}|localhost|0\\.0\\.0\\.0|\\[::1?\\])[:/](?:${ports.join('|')})\\b|\\$\\{?${MCP_PORT.env}\\b`)]
 }

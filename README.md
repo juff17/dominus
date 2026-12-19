@@ -283,8 +283,8 @@ Agents never use this token:
 ### Kibana (optional)
 
 - log-watcher's Discover links need no token.
-- For short `/r/s/…` links, export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every
-  agent's shell then sees it, so leave it unset unless you want short links.
+- For short `/r/s/…` links, add `KIBANA_API_KEY=` with an API key allowed to create short URLs to
+  the same `.env` as the Jira token. Agents can't read it there.
 - The Elastic MCP connector holds its own key, with `feature_agentBuilder.read` and read access to
   the log indices ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 
@@ -426,7 +426,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 
 | Folder | What's in it | Installed to |
 |---|---|---|
-| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
+| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through (on `127.0.0.1:17377`; `DOMINUS_MCP_PORT` moves it, set for dominusd and Claude Code alike), the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |

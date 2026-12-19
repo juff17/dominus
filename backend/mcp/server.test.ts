@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
-import { callerPid } from './caller.ts'
+import { callerPid, claudePid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
 import { INSTRUCTIONS, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
 import type { ToolContext } from './tool-kit.ts'
@@ -384,6 +384,14 @@ test("the caller is the nearest ancestor with a Claude Code session file, else t
   assert.equal(callerPid(50, look([50])), 50)
   assert.equal(callerPid(50, look([30])), 30)
   assert.equal(callerPid(50, look([])), 50)
+})
+
+test('the header script looks past the shells Claude Code starts it through to the nearest program', () => {
+  const parents: Record<number, number> = { 50: 40, 40: 30, 30: 1 }
+  const look = (programs: Record<number, string>) => ({ parentOf: (p: number) => parents[p] ?? 0, programOf: (p: number) => programs[p] ?? '' })
+  assert.equal(claudePid(50, look({ 50: 'sh', 40: 'claude', 30: 'claude' })), 40)
+  assert.equal(claudePid(50, look({ 50: 'claude', 40: 'bash' })), 50)
+  assert.equal(claudePid(50, look({ 50: 'sh', 40: 'bash', 30: 'zsh' })), 50)
 })
 
 test('save_ticket_draft posts the version to its draft, with the id kept to one path part', async () => {

@@ -26,5 +26,8 @@
   },
   "sockets": {
     "tabs": { "env": "AGENT_HUB_TABS_SOCKET", "default": "ghostty" }
+  },
+  "ports": {
+    "mcp": { "env": "DOMINUS_MCP_PORT", "default": 17377 }
   }
 }

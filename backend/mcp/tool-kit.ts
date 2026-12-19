@@ -5,7 +5,10 @@ export type Schema = Record<string, unknown>
 export type Args = Record<string, unknown>
 export type ToolResult = { text: string; isError?: boolean }
 export type Op = { id: string; method: string; path: string }
-export type ToolContext = { api: Api; sleep: (ms: number) => Promise<unknown>; now: () => number }
+export type ToolContext = { api: Api; sleep: (ms: number) => Promise<unknown>; now: () => number; caller?: number }
+
+export class Interrupted extends Error {}
+
 export type Tool = {
   name: string
   description: string
