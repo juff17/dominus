@@ -7,7 +7,7 @@ import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { type Waiting, approvalKey, approvalOfKey, inOrder, waitsOf } from './monitor-approvals-model.ts'
 import { ApprovalPane, ApprovalRows } from './monitor-approvals.tsx'
-import { MonitorPanes } from './monitorpanes.tsx'
+import { AgentPanes, MonitorPanes } from './monitorpanes.tsx'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
 import { Pipelines } from './monitor-pipelines.tsx'
 import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, worksOf } from './running-model.ts'
@@ -168,7 +168,7 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
   const { agent, text, color } = useMemberState()(m)
   const waits = (snapshot?.proposals ?? []).filter(p => p.agentId === m.id)
   return (
-    <aside aria-label="Selected agent" class="stack run-agent">
+    <AgentPanes id={m.id} agent={agent}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
@@ -188,13 +188,7 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
         </button>
       </div>
       <AgentWaits waits={waits} />
-      {agent?.last && (
-        <section aria-label="Last message" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <h3 style={{ fontSize: 13 }}>{agent.last.who === 'you' ? 'You said last' : 'It said last'}</h3>
-          <p style={{ margin: 0, overflowWrap: 'anywhere' }}>{agent.last.text}</p>
-        </section>
-      )}
-    </aside>
+    </AgentPanes>
   )
 }
 

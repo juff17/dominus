@@ -190,7 +190,7 @@ type Page = { turns: Turn[]; nextCursor: string | null }
 
 const PAGE = 200
 
-function Transcript({ id }: { id: string }) {
+export function Transcript({ id }: { id: string }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
