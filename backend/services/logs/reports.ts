@@ -9,7 +9,7 @@ type ReportKind = (typeof ReportKind)[keyof typeof ReportKind]
 export const KINDS: readonly ReportKind[] = Object.values(ReportKind)
 export const ReportState = { Open: 'open', Done: 'done', Replaced: 'replaced' } as const
 export type ReportState = (typeof ReportState)[keyof typeof ReportState]
-export type ReportUpdate = { at: number; text: string }
+type ReportUpdate = { at: number; text: string }
 export type Report = {
   id: string
   watcherId: string
