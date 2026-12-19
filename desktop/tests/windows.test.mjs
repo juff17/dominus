@@ -91,7 +91,7 @@ test('the window buttons act on their own window', { skip: !onDesktop && !!proce
   assert.equal(await pop.evaluate(() => window.dominus.win.isMaximized()), true)
   assert.equal(await main().evaluate(() => window.dominus.win.isMaximized()), wasMaximized)
   assert.deepEqual(await main().evaluate(() => globalThis.told), [])
-  await pop.evaluate(() => window.dominus.win.close())
+  await pop.evaluate(() => window.dominus.win.close()).catch(() => {})
   await until('the pop-out to close', () => popped('pop/page/hub').length === 0)
   assert.equal((await listed(main())).length, 1)
 })

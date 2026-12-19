@@ -43,20 +43,17 @@ const closeMain = async t => {
 function desktops() {
   const get = name => gdbus('org.kde.KWin', '/VirtualDesktopManager', 'org.freedesktop.DBus.Properties.Get', 'org.kde.KWin.VirtualDesktopManager', name)
   const ids = text => text.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? []
-  const window = () => {
-    let last
-    for (let n = 0; n < 40; n++) {
-      try {
-        const found = ids(gdbus('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1.Match', 'Dominus'))[0]
-        if (found) return found
-      } catch (e) {
-        last = e
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+  const window = () => ids(gdbus('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1.Match', 'Dominus'))[0]
+  const hasRunner = () => {
+    try {
+      gdbus('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1.Match', 'Dominus')
+      return true
+    } catch {
+      return false
     }
-    throw last ?? new Error('KWin does not list the Dominus window')
   }
   return {
+    hasRunner,
     add: () => gdbus('org.kde.KWin', '/VirtualDesktopManager', 'org.kde.KWin.VirtualDesktopManager.createDesktop', '1', 'two'),
     all: () => ids(get('desktops')),
     current: () => ids(get('current'))[0],
@@ -65,7 +62,7 @@ function desktops() {
   }
 }
 
-test('the icon outlives the window, opens it again, and brings it to the desktop you are on', { skip }, async () => {
+test('the icon outlives the window, opens it again, and brings it to the desktop you are on', { skip }, async t0 => {
   await startHost()
   const t = await open(true)
   try {
@@ -79,8 +76,9 @@ test('the icon outlives the window, opens it again, and brings it to the desktop
     const isFocused = () => win.evaluate(w => w.isFocused())
     await until('it to have the focus', isFocused)
 
-    if (onDesktop === 'kde') {
-      const d = desktops()
+    const d = onDesktop === 'kde' ? desktops() : null
+    if (d && !d.hasRunner()) t0.diagnostic('KWin has no windows runner here, so the move to this desktop is not checked')
+    else if (d) {
       d.add()
       const [one, two] = d.all()
       assert.equal(d.ofWindow(), one)
