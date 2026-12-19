@@ -24,9 +24,9 @@ installed it", "Stop".
 3. If the ticket links a Figma frame and the Figma MCP is connected, compare
    each changed screen with its frame for layout, spacing, type, color and
    states. If the MCP isn't connected, say so in the report and go on.
-4. After each step, read the console and the failed network requests. An
-   error there is a failure too. Decide each failure with
-   `design-escalation.md`.
+4. After each step, read the console, the failed network requests and the
+   backend's logs (`logs.md`). An error there is a failure too. Decide each
+   failure with `design-escalation.md`.
 5. After any fix, walk the flow again, so the screenshots show the fixed
    app.
 6. From the clean run, pick the screenshots that show the flow working, in

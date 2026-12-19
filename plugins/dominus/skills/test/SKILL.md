@@ -5,10 +5,10 @@ description: >
   Boots the app and logs in, then tests what the change calls for: the UI
   in a browser with screenshots, the API with a script of real calls and a
   screenshot of its output, or an agent through its evals and repeated real
-  runs. Keeps a record of what was tested and, once every case passes or
-  the user has deferred it, proposes the proof as a Jira comment for the
-  user to approve. With --fix it fixes what it finds, with --feedback it
-  only reports. Use when a prompt starts with `/dominus:test`, or when the
+  runs. Watches the backend's logs while it tests. Keeps a record of what
+  was tested and, once every case passes or the user has deferred it,
+  proposes the proof as a Jira comment for the user to approve. With --fix
+  it fixes what it finds, with --feedback it only reports. Use when a prompt starts with `/dominus:test`, or when the
   user asks to "test ENG-412", "QA this ticket", "test the app end to
   end", "check this PR works in the browser" or "run the API against my
   branch". Not for reviewing code, writing a ticket's code, or running unit
@@ -25,7 +25,7 @@ Each track has its own files in `references/`.
 | Frontend | `frontend.md`, `ui-qa-checklist.md`, `design-escalation.md` |
 | Backend | `backend.md`, `terminal-capture.md` |
 | Agent | `agents-evals.md`, `terminal-capture.md` |
-| Every run | `evidence.md` |
+| Every run | `evidence.md`, `logs.md` |
 
 ## The prompt
 
@@ -116,6 +116,10 @@ in the browser", "Stop".
 
 ## 6. Run each track
 
+Before the first case, start watching the logs of the services under test,
+local or in the environment you test on, as `logs.md` says. Check them after
+every case: an error the case caused fails it.
+
 Follow the track's file. With `--fix`, fix a failure and run that track
 again from its start. With `--feedback`, record it in the report.
 
@@ -140,9 +144,10 @@ the run wasn't blocked, and the user approves the comment.
 
 ## 8. Clean up
 
-Stop the containers and processes you started for this test, and only
-those. An app that was already running stays as you found it. Delete the
-test data you made where the app allows, and say in the report what's left.
+Stop the log watch, and the containers and processes you started for this
+test, and only those. An app that was already running stays as you found it.
+Delete the test data you made where the app allows, and say in the report
+what's left.
 
 ## 9. Finish
 
@@ -157,8 +162,8 @@ reads at a glance:
 - "Blocked: the app won't boot", when it couldn't finish
 
 After the verdict come the tracks run, what was fixed (commit shas), what's
-left, whether the Jira comment was posted, and the run folder's path. Don't
-paste the whole report.
+left, what the logs showed or why they weren't watched, whether the Jira
+comment was posted, and the run folder's path. Don't paste the whole report.
 
 Then ask one AskUserQuestion:
 
