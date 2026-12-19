@@ -459,7 +459,9 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
     const gad = cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
     const { w, calls } = autoWorld(dir, [PR, OTHER])
     const m = monitors(w, () => [], () => [])
+    assert.deepEqual([m.monitorDue(PR), m.monitorDue({ ...PR, mine: false })], [true, false])
     await m.refresh()
+    assert.deepEqual([m.monitorDue(PR), m.monitorDue(OTHER)], [false, false], 'one started, the other can’t start')
     const spawned = calls.filter(c => c[0] === 'spawn')
     assert.equal(spawned.length, 1, 'the PR with no clone isn’t started')
     assert.deepEqual(spawned[0], [
