@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -166,6 +168,102 @@ test('one found running was cut off by a crash: approving it fails it rather tha
     assert.deepEqual([r.ok, r.status], [false, 'failed'])
     assert.match(r.message, /cut off/)
     assert.equal(kind.ran.length, 0)
+  } finally {
+    done()
+  }
+})
+
+async function elsewhere(dir: string, id: string, change: string): Promise<ChildProcess> {
+  const code = `
+    import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+    import { withProposalLock } from ${JSON.stringify(new URL('../../agents/proposals.ts', import.meta.url).href)}
+    const [dir, id] = process.argv.slice(1)
+    const path = dir + '/' + id + '.json'
+    withProposalLock(dir, id, () => {
+      const p = JSON.parse(readFileSync(path, 'utf8'))
+      process.stdout.write('held')
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+      ${change}
+    })`
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code, dir, id], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await once(child.stdout, 'data')
+  return child
+}
+
+test('approving waits for a watcher that is withdrawing it in another process, then sends nothing', async () => {
+  const kind = fakeKind()
+  const { w, dir, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    const child = await elsewhere(dir, p.id, 'unlinkSync(path)')
+    const exit = once(child, 'exit')
+    assert.deepEqual(await e.approve(p.id), { ok: false, message: 'That approval is gone', id: p.id })
+    assert.equal(kind.ran.length, 0)
+    assert.equal(w.store.load(p.id), null, 'it does not come back')
+    assert.deepEqual(await exit, [0, null])
+  } finally {
+    done()
+  }
+})
+
+test('a watcher marking a failure as told in another process neither loses a retry nor brings back a dismissed one', async () => {
+  const kind = fakeKind()
+  const { w, dir, done } = world(kind)
+  const mark = 'writeFileSync(path, JSON.stringify({ ...p, reported: true }))'
+  try {
+    const e = engine(w)
+    const retried = (await e.propose({ kind: 'reply', body: 'fail' }, who)).p
+    const dismissed = (await e.propose({ kind: 'reply', body: 'fail', thing: 2 }, who)).p
+    await e.approve(retried.id)
+    await e.approve(dismissed.id)
+
+    const first = await elsewhere(dir, retried.id, mark)
+    const firstExit = once(first, 'exit')
+    assert.equal((await e.approve(retried.id, { body: 'fine now' })).ok, true)
+    await firstExit
+    assert.deepEqual([w.store.load(retried.id)?.status, w.store.load(retried.id)?.reported], ['done', false])
+
+    const second = await elsewhere(dir, dismissed.id, mark)
+    const secondExit = once(second, 'exit')
+    assert.equal((await e.dismiss(dismissed.id)).ok, true)
+    await secondExit
+    assert.equal(w.store.load(dismissed.id), null)
+  } finally {
+    done()
+  }
+})
+
+test('one another live process is running is neither approved again nor rejected', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    w.store.save({ ...w.store.load(p.id), running: { at: 1, pid: process.ppid } } as Stored)
+    assert.deepEqual([(await e.approve(p.id)).message, (await e.reject(p.id)).message], ['Already running', 'Already running'])
+    assert.deepEqual([kind.ran.length, w.store.load(p.id)?.status], [0, 'pending'])
+  } finally {
+    done()
+  }
+})
+
+test('a hand-back that throws leaves it pending and free to approve again', async () => {
+  let isBroken = true
+  const kind = fakeKind({
+    handBack: () => {
+      if (isBroken) throw new Error('no commits')
+      return null
+    },
+  })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    assert.deepEqual(await e.approve(p.id), { ok: false, message: 'no commits', id: p.id })
+    assert.deepEqual([w.store.load(p.id)?.status, w.store.load(p.id)?.running], ['pending', undefined])
+    isBroken = false
+    assert.equal((await e.approve(p.id)).ok, true)
   } finally {
     done()
   }

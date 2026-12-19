@@ -5,12 +5,15 @@ import { join } from 'node:path'
 import { readJsonFile } from '../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
+import { withFileLock } from '../core/state-file.ts'
 import { alivePid } from '../core/procfs.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 
 const log = logger('tray')
 
 export const APPROVALS = file('approvals')
+
+export const withProposalLock = <T>(dir: string, id: string, fn: () => T): T => withFileLock(join(dir, `${id}.json`), fn, { log })
 
 export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed', Scheduled: 'scheduled' } as const
 export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus]
