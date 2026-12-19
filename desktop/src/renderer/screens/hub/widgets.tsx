@@ -188,7 +188,7 @@ function Prs({ chrome }: WidgetProps) {
   const shown = readShown(r) ?? (list.length ? null : empty('No PRs here.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(toReview, 'to review')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.url} label={p => p.title} open={p => void go({ screen: Screen.Monitors, tab: 'prs', id: p.url })} isHot={p => p.review} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.url} label={p => p.title} isHot={p => p.review} />
     </Frame>
   )
 }
