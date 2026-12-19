@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Whose, act, ago, enc, go, opened, useApi, useLive, useNav } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
@@ -203,13 +203,18 @@ function PipelinesView({ data, sel }: { data: PipeList | null; sel?: string }) {
   const row = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === SHOW_KEY)
   const kinds = row?.choices ?? []
   const [ticked, setTicked] = useState<string[] | null>(null)
-  useEffect(() => setTicked(null), [settings.data])
+  const saving = useRef(0)
+  useEffect(() => {
+    if (!saving.current) setTicked(null)
+  }, [settings.data])
   const show = ticked ?? (Array.isArray(row?.value) ? row.value.map(String) : [])
   const tick = async (kind: string, on: boolean) => {
     const next = kinds.map(k => k.value).filter(k => (k === kind ? on : show.includes(k)))
     setTicked(next)
+    saving.current += 1
     const saved = await act('PATCH', '/v1/settings', { [SHOW_KEY]: next })
-    if (!saved.isOk) setTicked(null)
+    saving.current -= 1
+    if (!saved.isOk && !saving.current) setTicked(null)
   }
   const [hidden, setHidden] = useState<string[]>([])
   if (!data) return <Empty>Reading pipelines…</Empty>
