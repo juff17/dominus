@@ -15,7 +15,7 @@ import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
 import { onBoard, statusOf } from './ticket-search.ts'
 
-const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
+export const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 type Lane = (typeof Lane)[keyof typeof Lane]
 export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
