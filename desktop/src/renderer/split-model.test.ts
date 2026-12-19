@@ -30,9 +30,12 @@ test('arrow keys move the divider, and open a folded pane only when they point a
   assert.deepEqual(stepped(-1, ROOM, { share: 0.5, fold: Fold.Bottom }), open)
 })
 
-test('a saved share that makes no sense falls back to an even split', () => {
-  assert.equal(savedShare('0.3'), 0.3)
-  for (const bad of [null, '', 'x', '0', '1', '-2', 'NaN']) assert.equal(savedShare(bad), EVEN)
+test('a saved share that makes no sense falls back to where the view starts', () => {
+  assert.equal(savedShare('0.3', null), 0.3)
+  for (const bad of [null, '', 'x', '0', '1', '-2', 'NaN']) {
+    assert.equal(savedShare(bad, EVEN), EVEN)
+    assert.equal(savedShare(bad, null), null)
+  }
 })
 
 test('the divider reads 0 or 100 when a pane is folded', () => {

@@ -32,21 +32,43 @@ function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void
   )
 }
 
-export function SplitPanes({ id, top, bottom, fold, onFold }: { id: string; top: Pane; bottom: Pane; fold: Fold; onFold: (f: Fold) => void }) {
+export function SplitPanes({ id, isFitted = false, top, bottom, fold, onFold }: { id: string; isFitted?: boolean; top: Pane; bottom: Pane; fold: Fold; onFold: (f: Fold) => void }) {
   const key = `dominus.split.${id}`
-  const [share, setShare] = useState(() => savedShare(localStorage.getItem(key)))
+  const start = isFitted ? null : EVEN
+  const [picked, setPicked] = useState(() => savedShare(localStorage.getItem(key), start))
+  const [fitted, setFitted] = useState(EVEN)
+  const share = picked ?? fitted
+  const isFitting = picked === null && fold === Fold.None
   const box = useRef<HTMLDivElement>(null)
+  const topPane = useRef<HTMLElement>(null)
   const now = useRef<Split>({ share, fold })
   now.current = { share, fold }
   const room = () => (box.current?.clientHeight ?? 0) - GAP
   const set = (s: Split) => {
     if (s.share !== now.current.share) {
-      setShare(s.share)
+      setPicked(s.share)
       localStorage.setItem(key, String(s.share))
     }
     if (s.fold !== now.current.fold) onFold(s.fold)
     now.current = s
   }
+  const reset = () => {
+    setPicked(start)
+    localStorage.removeItem(key)
+    onFold(Fold.None)
+  }
+  useLayoutEffect(() => {
+    const [b, t] = [box.current, topPane.current]
+    if (!isFitting || !b || !t) return
+    const measure = () => {
+      if (room() > 0) setFitted(t.offsetHeight / room())
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(b)
+    ro.observe(t)
+    measure()
+    return () => ro.disconnect()
+  }, [isFitting])
   const drag = (e: PointerEvent) => {
     const el = e.currentTarget as HTMLElement
     const from = box.current?.getBoundingClientRect().top ?? 0
@@ -72,16 +94,16 @@ export function SplitPanes({ id, top, bottom, fold, onFold }: { id: string; top:
       {fold === Fold.Top ? (
         <Folded p={top} icon={ICON.down} onOpen={both} />
       ) : (
-        <section class="split-pane top" aria-label={top.name} style={{ flexGrow: fold === Fold.Bottom ? 1 : share }}>
+        <section ref={topPane} class={`split-pane top ${isFitting ? 'fitted' : ''}`} aria-label={top.name} style={isFitting ? undefined : { flexGrow: fold === Fold.Bottom ? 1 : share }}>
           <Head p={top} isAlone={fold === Fold.Bottom} onAlone={() => onFold(fold === Fold.Bottom ? Fold.None : Fold.Bottom)} />
           {top.body}
         </section>
       )}
-      <hr class="split-grip" aria-orientation="horizontal" aria-label={`Share the space between ${top.name} and ${bottom.name}`} aria-valuenow={percentOf({ share, fold })} tabIndex={0} onPointerDown={drag} onDblClick={() => set({ share: EVEN, fold: Fold.None })} onKeyDown={onKeyDown} />
+      <hr class="split-grip" aria-orientation="horizontal" aria-label={`Share the space between ${top.name} and ${bottom.name}`} aria-valuenow={percentOf({ share, fold })} tabIndex={0} onPointerDown={drag} onDblClick={reset} onKeyDown={onKeyDown} />
       {fold === Fold.Bottom ? (
         <Folded p={bottom} icon={ICON.up} onOpen={both} />
       ) : (
-        <section class="split-pane bottom" aria-label={bottom.name} style={{ flexGrow: fold === Fold.Top ? 1 : 1 - share }}>
+        <section class="split-pane bottom" aria-label={bottom.name} style={{ flexGrow: fold === Fold.Top || isFitting ? 1 : 1 - share }}>
           <Head p={bottom} isAlone={fold === Fold.Top} onAlone={() => onFold(fold === Fold.Top ? Fold.None : Fold.Top)} />
           {bottom.body}
         </section>
