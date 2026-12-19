@@ -16,6 +16,9 @@ const AGENT = 'agent:'
 export const agentKey = (id: string): string => `${AGENT}${id}`
 export const agentOfKey = (key: string | undefined): string | null => (key?.startsWith(AGENT) ? key.slice(AGENT.length) : null)
 
+export const runningOf = (list: readonly Running[]): Running[] =>
+  list.flatMap((r): Running[] => (r.group !== 'ended' ? [r] : r.waits.length ? [{ ...r, group: 'needs' }] : []))
+
 function kidsOf(family: PrFamily, rows: readonly Running[]): RunKid[] {
   const known = new Set(family.agents.map(a => a.id))
   const kids = family.agents.flatMap((member): RunKid[] => {
@@ -27,7 +30,6 @@ function kidsOf(family: PrFamily, rows: readonly Running[]): RunKid[] {
 }
 
 function groupOf(rows: readonly Running[], family: PrFamily | null, needsYou: ReadonlySet<string>): RunGroup {
-  if (rows.every(r => r.group === 'ended')) return 'ended'
   return rows.some(r => r.group === 'needs') || family?.agents.some(a => needsYou.has(a.id)) ? 'needs' : 'watching'
 }
 

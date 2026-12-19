@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Whose, act, ago, enc, go, opened, useApi, useLive, useNav } from '../api.ts'
+import { D, type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, enc, go, opened, useApi, useLive, useNav } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
 import { prRef } from '../../../../backend/core/pr-label.ts'
@@ -9,7 +9,7 @@ import { numberOf, refOf, repoOf } from './pipeline-jobs-model.ts'
 import { Stages } from './pipeline-stages.tsx'
 import { PopPageButton } from './popout.tsx'
 import { RunningView } from './running.tsx'
-import type { Running } from './running-model.ts'
+import { type Running, runningOf } from './running-model.ts'
 
 
 export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
@@ -32,7 +32,7 @@ export function Monitors() {
   const prs = useApi<PrList>('/v1/prs')
   const pipes = useApi<PipeList>('/v1/pipelines')
   const { snapshot } = useLive()
-  const live = running.data?.monitors.filter(m => m.group !== RunGroup.Ended) ?? []
+  const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.proposals.length ?? 0

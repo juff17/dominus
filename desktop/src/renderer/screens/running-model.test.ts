@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
-import { type RunWork, type Running, agentKey, agentOfKey, firstOf, worksOf } from './running-model.ts'
+import { type RunWork, type Running, agentKey, agentOfKey, firstOf, runningOf, worksOf } from './running-model.ts'
 
 const row = (key: string, agentId: string, o: Partial<Running> = {}): Running => ({ key, agentId, kind: 'pr', group: 'watching', state: 'watching', title: key, target: key, url: 'https://github.com/jl/app/pull/9/', forge: 'gh', startedAt: 1, lastEvent: null, ended: null, waits: [], ...o })
 const family: PrFamily = {
@@ -31,13 +31,19 @@ test('a proposal left by the author’s session takes the author’s row, and on
   assert.deepEqual(kids(work), ['left:w', agentKey('m'), 'gone:x'])
 })
 
-test('a PR needs you when its monitor does or any of its agents does, and ends with its last monitor', () => {
+test('a PR needs you when its monitor does or any of its agents does', () => {
   const group = (rows: Running[], lane: 'needs' | 'done') => worksOf(rows, [family], [{ id: 'w', lane }])[0].group
   assert.equal(group([row('m:1', 'm')], 'done'), 'watching')
   assert.equal(group([row('m:1', 'm')], 'needs'), 'needs')
   assert.equal(group([row('m:1', 'm', { group: 'needs' })], 'done'), 'needs')
-  assert.equal(group([row('m:1', 'm', { group: 'ended' })], 'needs'), 'ended')
-  assert.equal(group([row('m:1', 'm', { group: 'ended' }), row('m:2', 'm')], 'done'), 'watching')
+})
+
+test('an ended monitor leaves the list, unless an approval of its own still waits', () => {
+  const ended = (key: string, waits: string[] = []) => row(key, 'm', { group: 'ended', state: 'ended', waits })
+  const shown = runningOf([row('m:1', 'm'), ended('m:2'), ended('m:3', ['p1'])])
+  assert.deepEqual(shown.map(r => [r.key, r.group]), [['m:1', 'watching'], ['m:3', 'needs']])
+  assert.deepEqual(worksOf(runningOf([ended('m:2')]), [family], []), [])
+  assert.deepEqual(kids(worksOf(runningOf([ended('m:2'), row('m:1', 'm')]), [family], [])[0]), [agentKey('w'), 'm:1'])
 })
 
 test('the first pick is the monitor that needs you, else the first one', () => {
