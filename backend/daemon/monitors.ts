@@ -20,7 +20,7 @@ import { readTurns } from './transcript.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
-import { readProposals } from '../agents/proposals.ts'
+import { ProposalStatus, readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
 import { t } from '../core/text.ts'
@@ -45,11 +45,14 @@ import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipe
 import { repoKey } from '../services/monitors/checkout.ts'
 import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
+import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../services/monitors/jobs.ts'
+import { retryJob } from '../services/monitors/retry.ts'
+import { type Result, warn } from '../services/result.ts'
 import { pipeFrom } from '../settings/pipe-from.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
-import { type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { Problem, type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
 
@@ -235,7 +238,7 @@ export function pipesView(m: Monitors, now = Date.now()) {
         ...pipe,
         key: pipeKey(pipe),
         ...(shownPipe(pipe, { skipped: p.skipped, keepMs, now }) ? {} : { isAged: true }),
-        gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
+        gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), isProduction: isProduction(g.name, g.stage, g.env), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
       })),
   )
   return {
@@ -294,10 +297,35 @@ function pipeOf(m: Monitors, key: string): Pipe {
   return pipe
 }
 
+async function fromForge<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (err) {
+    if (isMissing(err)) throw notFound(t('desktop.api.jobGone'))
+    throw new Problem(502, 'forge-failed', errorMessage(err))
+  }
+}
+
+const moved = (job: string): Result => warn(t('desktop.api.jobMoved', { job }))
+
 function gateOf(pipe: Pipe, key: string): Gate {
   const gate = pipe.gates.find(g => gateKey(pipe, g) === key)
   if (!gate) throw notFound(t('desktop.api.gateGone'))
   return gate
+}
+
+function jobsView(pipe: Pipe, { jobs, isLive }: PipeRead) {
+  const retries = readProposals().filter(p => p.status === ProposalStatus.Scheduled && p.kind === 'retry')
+  return {
+    key: pipeKey(pipe),
+    isLive,
+    canCancel: isLive,
+    canRetryAll: canRetryAll(pipe.forge, jobs, isLive),
+    jobs: jobs.map(j => {
+      const scheduled = retries.find(p => String(p.job?.id ?? '') === j.id)?.id ?? null
+      return { ...j, can: scheduled ? null : canOf(pipe.forge, j, isLive), scheduled }
+    }),
+  }
 }
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
@@ -308,8 +336,15 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
-    return [p.refreshing, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
+    return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
   })
+  const jobNow = async (params: Record<string, string>): Promise<{ pipe: Pipe; job: PipeJob; isLive: boolean }> => {
+    const pipe = pipeOf(m, params.pipelineKey)
+    const { jobs, isLive } = await fromForge(() => m.jobsOf(pipe))
+    const job = jobs.find(j => j.id === params.jobId)
+    if (!job) throw notFound(t('desktop.api.jobGone'))
+    return { pipe, job, isLive }
+  }
   return [
     route('GET', '/v1/monitors', RouteScope.Read, () => ok(runningView(m))),
     route('POST', '/v1/monitors/{monitorKey}/stop', RouteScope.Act, async req => {
@@ -369,6 +404,43 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const target = (str(objectBody(await req.body()), 'target', { required: true }) ?? '').trim()
       if (/[\x00-\x1f\x7f]/.test(target) || !parsePipeTarget(target)) throw invalid('target', t('monitors.pipes.notes.notATarget'))
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
+    }),
+
+    route('GET', '/v1/pipelines/{pipelineKey}/jobs', RouteScope.Read, async req => {
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      const was = m.data.pipes.rev
+      const read = await fromForge(() => m.jobsOf(pipe))
+      if (m.data.pipes.rev !== was) ctx.publish()
+      return ok(jobsView(pipe, read))
+    }),
+
+    route('GET', '/v1/pipelines/{pipelineKey}/jobs/{jobId}/log', RouteScope.Read, async req => {
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      const { jobs } = await fromForge(() => m.lastJobsOf(pipe))
+      const job = jobs.find(j => j.id === req.params.jobId)
+      if (!job) throw notFound(t('desktop.api.jobGone'))
+      return ok(await fromForge(() => m.jobLog(pipe, job)))
+    }),
+
+    route('POST', '/v1/pipelines/{pipelineKey}/jobs/{jobId}/retry', RouteScope.Approve, async req => {
+      const { pipe, job, isLive } = await jobNow(req.params)
+      return ctx.act(req, 'retry job', { id: job.id, pipeline: pipeKey(pipe) }, async () => actionBody(RETRIES.has(canOf(pipe.forge, job, isLive)) ? await retryJob(sharedEngine(), pipe, job) : moved(job.name)))
+    }),
+
+    route('POST', '/v1/pipelines/{pipelineKey}/jobs/{jobId}/cancel', RouteScope.Approve, async req => {
+      const { pipe, job, isLive } = await jobNow(req.params)
+      return ctx.act(req, 'cancel job', { id: job.id, pipeline: pipeKey(pipe) }, async () => actionBody(canOf(pipe.forge, job, isLive) === JobCan.Cancel ? await m.cancelJob(pipe, job) : moved(job.name)))
+    }),
+
+    route('POST', '/v1/pipelines/{pipelineKey}/retry', RouteScope.Approve, async req => {
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      const { jobs, isLive } = await fromForge(() => m.jobsOf(pipe))
+      return ctx.act(req, 'retry pipeline', { id: pipeKey(pipe) }, async () => actionBody(canRetryAll(pipe.forge, jobs, isLive) ? await m.retryAll(pipe) : moved(pipe.prRef || pipe.ref)))
+    }),
+
+    route('POST', '/v1/pipelines/{pipelineKey}/cancel', RouteScope.Approve, async req => {
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      return ctx.act(req, 'cancel pipeline', { id: pipeKey(pipe) }, async () => actionBody(await m.cancelJob(pipe)))
     }),
 
     route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', RouteScope.Approve, async req => {

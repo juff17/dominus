@@ -1402,6 +1402,117 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PipelineList' }
 
+  /v1/pipelines/{pipelineKey}/jobs:
+    get:
+      operationId: listPipelineJobs
+      x-scope: read
+      summary: One pipeline's jobs, read from its forge now, and what each can do
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The jobs, in the order they run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineJobs' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/jobs/{jobId}/log:
+    get:
+      operationId: getJobLog
+      x-scope: read
+      summary: The end of a job's log, as plain lines
+      description: GitHub has no log for a job until it ends, so the lines are empty while it runs.
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The log
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobLog' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/jobs/{jobId}/retry:
+    post:
+      operationId: retryJob
+      x-scope: approve
+      summary: Run a job again
+      description: GitHub retries a job only once its run has ended, so until then the retry waits in Approvals › Waiting as scheduled.
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/jobs/{jobId}/cancel:
+    post:
+      operationId: cancelJob
+      x-scope: approve
+      summary: Cancel a running GitLab job
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: jobId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/retry:
+    post:
+      operationId: retryPipeline
+      x-scope: approve
+      summary: Retry every failed job of a pipeline
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/cancel:
+    post:
+      operationId: cancelPipeline
+      x-scope: approve
+      summary: Cancel a pipeline or a run
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
   /v1/pipelines/{pipelineKey}/gates/{gateKey}/run:
     post:
       operationId: runGate
@@ -4753,16 +4864,19 @@ components:
         sha: { type: string }
         url: { type: string }
         isSkipped: { type: boolean, description: Skipped until it changes }
+        isProduction: { type: boolean, description: "Its name, stage or environment says production, so the app asks once more before it runs" }
 
     Pipeline:
       type: object
-      required: [key, forge, host, project, id, url, ref, state, stages, gates, from]
+      required: [key, forge, host, project, id, name, number, url, ref, state, stages, gates, from]
       properties:
         key: { type: string }
         forge: { type: string, enum: [gh, gl] }
         host: { type: string }
         project: { type: string }
         id: { type: integer }
+        name: { type: string, description: "The workflow's name on GitHub, or the pipeline's on GitLab, when it has one" }
+        number: { type: integer, description: "The number its forge shows: a GitHub run's number, or a GitLab pipeline's id" }
         url: { type: string }
         ref: { type: string }
         sha: { type: string }
@@ -4789,6 +4903,57 @@ components:
           type: array
           description: "Why it's listed, out of what Settings › Monitors › Pipelines › Show has on: your PR's, a PR's you review, started by you, a PR's a monitor watches, or a branch or tag's"
           items: { type: string, enum: [mine, review, started, watched, branches] }
+
+    PipelineJob:
+      type: object
+      required: [id, name, stage, state, isOptional, env, startedAt, seconds, url, gateKey, isProduction, steps, can, scheduled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        stage: { type: string, description: Empty on GitHub, which has no stages }
+        state: { type: string, enum: [running, success, failed, canceled, skipped, manual, pending, waiting] }
+        isOptional: { type: boolean, description: Its failure doesn't fail the pipeline }
+        env: { type: string }
+        startedAt: { type: number }
+        seconds: { type: integer, description: "How long it ran, 0 until it ended" }
+        url: { type: string }
+        gateKey: { type: string, description: "The gate that runs it, when it waits for a person" }
+        isProduction: { type: boolean }
+        steps:
+          type: array
+          description: A GitHub job's steps
+          items:
+            type: object
+            required: [name, state]
+            properties:
+              name: { type: string }
+              state: { type: string }
+        can: { type: [string, 'null'], enum: [run, retry, later, again, cancel, null], description: "What you can do with it: later is a retry that waits for its GitHub run to end" }
+        scheduled: { type: [string, 'null'], description: The proposal of a retry that waits for the run to end }
+
+    PipelineJobs:
+      type: object
+      required: [key, isLive, canCancel, canRetryAll, jobs]
+      properties:
+        key: { type: string }
+        isLive: { type: boolean, description: Something in it still runs or waits to }
+        canCancel: { type: boolean }
+        canRetryAll: { type: boolean, description: "More than one blocking job failed, each can be retried, and none is for production" }
+        jobs: { type: array, items: { $ref: '#/components/schemas/PipelineJob' } }
+
+    JobLog:
+      type: object
+      required: [lines, isCut]
+      properties:
+        lines:
+          type: array
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string }
+              isBad: { type: boolean, description: It reads as an error }
+        isCut: { type: boolean, description: Only its last 2000 lines are here }
 
     PipelineList:
       type: object

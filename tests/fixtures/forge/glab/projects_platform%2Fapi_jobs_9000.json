@@ -1,0 +1,16 @@
+{
+  "id": 9000,
+  "name": "scan",
+  "stage": "scan",
+  "status": "success",
+  "allow_failure": false,
+  "web_url": "https://gitlab.example.com/platform/api/-/jobs/9000",
+  "commit": {
+    "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+  },
+  "pipeline": {
+    "id": 4512,
+    "ref": "v2.14.0",
+    "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+  }
+}

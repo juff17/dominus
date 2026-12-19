@@ -487,10 +487,11 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
   await page.getByRole('button', { name: 'Refresh' }).click()
-  const gate = page.locator('[data-gate]').first()
+  await page.locator('[data-pipeline]').filter({ hasText: 'gad' }).first().click()
+  const gate = page.locator('[data-pipeline-jobs] [data-job="deploy:staging"]')
   await gate.waitFor()
   await shot('monitors-pipelines')
-  await gate.getByRole('button', { name: 'Run' }).click()
+  await gate.getByRole('button', { name: 'Run deploy:staging' }).click()
   await until('the gate’s result', async () => (await toast().count()) > 0)
   const pipesBefore = w.calls('claude-calls').length
   await page.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')

@@ -1,19 +1,30 @@
 {
   "jobs": [
     {
+      "id": 6011,
       "name": "build",
       "status": "completed",
-      "conclusion": "success"
+      "conclusion": "success",
+      "started_at": "2026-11-20T09:00:00Z",
+      "completed_at": "2026-11-20T09:01:12Z",
+      "html_url": "https://github.com/jl/gad/actions/runs/601/job/6011",
+      "steps": [{ "name": "Set up job", "number": 1, "status": "completed", "conclusion": "success" }]
     },
     {
+      "id": 6012,
       "name": "test",
       "status": "completed",
-      "conclusion": "success"
+      "conclusion": "success",
+      "started_at": "2026-11-20T09:01:14Z",
+      "completed_at": "2026-11-20T09:03:04Z",
+      "html_url": "https://github.com/jl/gad/actions/runs/601/job/6012"
     },
     {
+      "id": 6013,
       "name": "deploy:staging",
       "status": "waiting",
-      "conclusion": null
+      "conclusion": null,
+      "html_url": "https://github.com/jl/gad/actions/runs/601/job/6013"
     }
   ]
 }

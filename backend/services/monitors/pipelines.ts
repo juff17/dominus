@@ -7,7 +7,7 @@ import { errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { PipeFrom } from '../../settings/pipe-from.ts'
 import { restPages, withPage } from './pages.ts'
-import { type Found, githubBranches, gitlabBranches, keptFrom, merged, onPr, startedIn } from './pipe-sources.ts'
+import { type Found, branchKey, githubBranches, gitlabBranches, keptFrom, merged, newestPerPr, onOpenPr, onPr, startedIn } from './pipe-sources.ts'
 
 const Trigger = { Push: 'push', Tag: 'tag', Schedule: 'schedule', Mr: 'mr', Pr: 'pr', Manual: 'manual', Other: 'other' } as const
 type Trigger = (typeof Trigger)[keyof typeof Trigger]
@@ -26,6 +26,8 @@ export type Pipe = {
   host: string
   project: string
   id: number
+  name: string
+  number: number
   url: string
   ref: string
   sha: string
@@ -54,7 +56,8 @@ export type PipeHost = {
 export type ProjectRef = { forge: ForgeId; host: string; project: string }
 export type PrSource = ProjectRef & { number: number; url: string; from: PipeFrom[] }
 
-export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: string[]; refs: string[]; prs: PrSource[]; started: string[] }
+export type OpenPr = { project: string; branch: string; url: string; prRef: string }
+export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: string[]; refs: string[]; prs: PrSource[]; started: string[]; open?: OpenPr[] }
 
 export const GateResultWhy = { Changed: 'changed', Failed: 'failed' } as const
 export type GateResultWhy = (typeof GateResultWhy)[keyof typeof GateResultWhy]
@@ -162,9 +165,12 @@ const GL_STATE: Record<string, PipeState> = {
   skipped: PipeState.Skipped,
 }
 
+const gitlabLabel = (p: Json) => ({ name: str(p.name), number: num(p.id) })
+const githubLabel = (r: Json) => ({ name: str(r.name), number: num(r.run_number) })
+
 const GL_TRIGGER: Record<string, Trigger> = { push: Trigger.Push, schedule: Trigger.Schedule, merge_request_event: Trigger.Mr, web: Trigger.Manual, api: Trigger.Manual, trigger: Trigger.Manual }
 
-export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, project: string, { tag = false, pr = '', prRef = '', from = [] as PipeFrom[] } = {}): Pipe | null {
+export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, project: string, { tag = false, pr = '', prRef = '', from = [] as PipeFrom[], order = [] as string[] } = {}): Pipe | null {
   const p = rec(pipeline)
   const id = num(p.id)
   if (!id) return null
@@ -175,7 +181,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
       return { ...job, optional: j.allow_failure === true, url: str(j.web_url), sha: str(rec(j.commit).id) }
     })
     .sort((a, b) => a.id - b.id)
-  const names: string[] = []
+  const names: string[] = order.filter(name => all.some(j => j.stage === name))
   for (const j of all) if (!names.includes(j.stage)) names.push(j.stage)
   const stages = names.map(name => {
     const js = all.filter(j => j.stage === name)
@@ -192,6 +198,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     host,
     project,
     id,
+    ...gitlabLabel(p),
     url: str(p.web_url),
     ref: str(p.ref),
     sha,
@@ -263,6 +270,7 @@ export function githubPipe(
     host,
     project,
     id,
+    ...githubLabel(r),
     url,
     ref: str(r.head_branch),
     sha,
@@ -292,7 +300,7 @@ const PER = 100
 export const JOB_PAGES = 5
 const READS = 6
 
-type Client = {
+export type Client = {
   call: (forge: ForgeId, host: string, path: string, post?: string[]) => Promise<unknown>
   log: PipelinesClientOptions['log']
   now: () => number
@@ -314,10 +322,10 @@ function jobPages(c: Client, forge: ForgeId, host: string, path: string, id: num
   return restPages(async page => pick(await c.call(forge, host, withPage(path, PER, page))), PER, JOB_PAGES, truncated)
 }
 
-const gitlabJobs = (c: Client, host: string, p: string, id: number) =>
+export const gitlabJobs = (c: Client, host: string, p: string, id: number) =>
   jobPages(c, ForgeId.Gl, host, `${p}/pipelines/${id}/jobs`, id, page => (Array.isArray(page) ? page : []))
 
-async function githubJobs(c: Client, host: string, r: string, id: number): Promise<{ jobs: unknown[] }> {
+export async function githubJobs(c: Client, host: string, r: string, id: number): Promise<{ jobs: unknown[] }> {
   return { jobs: await jobPages(c, ForgeId.Gh, host, `${r}/actions/runs/${id}/jobs`, id, page => list(rec(page).jobs)) }
 }
 
@@ -332,13 +340,13 @@ function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
   return str(x.status) === 'completed' && githubState(x) === had.state
 }
 
-async function readPipe(c: Client, forge: ForgeId, host: string, f: Found): Promise<Pipe | null> {
+async function readPipe(c: Client, forge: ForgeId, host: string, f: Found, order: string[]): Promise<Pipe | null> {
   const x = f.raw ?? {}
   const o = { pr: f.pr, prRef: f.prRef, tag: f.isTag, from: f.from }
   if (forge === ForgeId.Gl) {
     const p = `projects/${enc(f.project)}`
     const full = f.isBrief ? rec(await c.call(ForgeId.Gl, host, `${p}/pipelines/${f.id}`)) : x
-    return gitlabPipe(full.id ? full : x, await gitlabJobs(c, host, p, f.id), host, f.project, o)
+    return gitlabPipe(full.id ? full : x, await gitlabJobs(c, host, p, f.id), host, f.project, { ...o, order })
   }
   const r = `repos/${f.project}`
   const jobs = await githubJobs(c, host, r, f.id)
@@ -348,9 +356,9 @@ async function readPipe(c: Client, forge: ForgeId, host: string, f: Found): Prom
 
 async function loaded(c: Client, at: Reading, f: Found): Promise<Pipe[]> {
   const had = f.had ?? at.before?.pipes.find(p => p.id === f.id && p.project.toLowerCase() === f.project.toLowerCase())
-  if (had && isUnchanged(at.forge, had, f)) return [{ ...had, from: f.from }]
+  if (had && isUnchanged(at.forge, had, f)) return [{ ...had, from: f.from, ...(f.raw && !f.isBrief ? (at.forge === ForgeId.Gl ? gitlabLabel(f.raw) : githubLabel(f.raw)) : {}) }]
   const read = async () => {
-    const pipe = await readPipe(c, at.forge, at.host, f)
+    const pipe = await readPipe(c, at.forge, at.host, f, had?.stages.map(s => s.name) ?? [])
     return pipe ? [pipe] : []
   }
   return part(c, { forge: at.forge, host: at.host, project: f.project, id: f.id }, f.project, at.missed, read, () => (had ? [{ ...had, from: f.from }] : []))
@@ -372,7 +380,9 @@ async function fetchHost(c: Client, q: PipeQuery, before?: PipeHost): Promise<Pi
   ]
   try {
     const all = (await pool(sources, READS, read => read())).flat()
-    const pipes = (await pool(merged(all), READS, f => loaded(c, at, f))).flat()
+    const open = new Map((q.open ?? []).map(pr => [branchKey(pr.project, pr.branch), pr]))
+    const newest = newestPerPr(merged(all).map(f => onOpenPr(f, open)), forge)
+    const pipes = (await pool(newest, READS, f => loaded(c, at, f))).flat()
     const missed = [...new Set(at.missed)]
     const ms = now() - began
     log.debug('pipelines fetched', { forge, host, ms, pipes: pipes.length, gates: pipes.reduce((n, p) => n + p.gates.length, 0) })
@@ -423,13 +433,13 @@ async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
   }
 }
 
-export function pipelinesClient({ run, log, timeoutMs = 30000, now = Date.now }: PipelinesClientOptions): PipelinesClient {
+export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: PipelinesClientOptions): Client {
   const json = jsonCall(run, timeoutMs)
-  const c: Client = {
-    call: (forge, host, path, post) => json([CLI[forge], 'api', '--hostname', host, ...(post ? ['-X', 'POST', ...post] : []), path]),
-    log,
-    now,
-  }
+  return { call: (forge, host, path, post) => json([CLI[forge], 'api', '--hostname', host, ...(post ? ['-X', 'POST', ...post] : []), path]), log, now }
+}
+
+export function pipelinesClient(o: PipelinesClientOptions): PipelinesClient {
+  const c = forgeClient(o)
   return { fetch: (q, before) => fetchHost(c, q, before), run: (pipe, gate) => runGate(c, pipe, gate) }
 }
 

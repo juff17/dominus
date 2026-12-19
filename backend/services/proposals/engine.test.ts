@@ -38,6 +38,8 @@ function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
   }
 }
 
+const manual = { isOn: true }
+
 function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith()) {
   const dir = mkdtempSync(join(tmpdir(), 'approvals-'))
   const w: World = {
@@ -46,6 +48,7 @@ function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith()) {
     exec: async () => ({ ok: true, out: '', err: '', exit: 0 }),
     fetch: async () => ({ ok: true, status: 200, text: async () => '' }),
     rules,
+    mayRunManual: () => manual.isOn,
     env: {},
     now: () => 1000,
     clock: s => realClock(s),
@@ -411,6 +414,37 @@ test('a scheduled run whose PR moved on leaves the waiting list with its reason 
     assert.equal((await e.approve(flaky.id)).ok, false)
     assert.deepEqual(readProposals(dir).map(p => [p.id, p.status]), [[flaky.id, 'failed']])
     assert.equal(e.withdraw(old.id).ok, true)
+  } finally {
+    done()
+  }
+})
+
+test('with Run manual jobs off no agent proposes a manual job or a deployment, and only you approve one that waits', async () => {
+  const kind = fakeKind({ kinds: ['manual', 'deploy', 'retry'], mustAsk: () => false })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'deploy' }, who)
+    manual.isOn = false
+    for (const k of ['manual', 'deploy']) await assert.rejects(e.propose({ kind: k, thing: 2 }, who), (err: { type: string; message: string }) => err.type === 'kind-off' && /Run manual jobs is off/.test(err.message))
+    assert.equal(e.mayAgentApprove(p), false)
+    for (const by of ['auto', 'agent'] as const) assert.deepEqual([(await e.approve(p.id, { by })).ok, w.store.load(p.id)?.status], [false, 'pending'])
+    assert.equal(kind.ran.length, 0)
+    assert.equal((await e.approve(p.id, { by: 'user' })).ok, true)
+    assert.equal((await e.propose({ kind: 'retry' }, who)).policy, 'ask', 'a retry is not a manual job')
+  } finally {
+    manual.isOn = true
+    done()
+  }
+})
+
+test('what you ask for yourself runs at once, whatever the rules say', async () => {
+  const { w, done } = world(fakeKind(), () => rulesWith({ 'github-flaky-pr-retry': { isOn: false } }))
+  try {
+    const e = engine(w)
+    await assert.rejects(e.propose({ kind: 'retry' }, who))
+    const mine = await e.propose({ kind: 'retry', body: 'briefed' }, { session: '', pane: '', tmux: '' }, true)
+    assert.deepEqual([(await mine.started)?.status, w.store.history().at(-1)?.auto], ['done', false])
   } finally {
     done()
   }

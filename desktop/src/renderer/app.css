@@ -706,3 +706,48 @@ li:has(> .diff-del) { counter-increment: list-item 0; }
 .replacements :is(th, td):last-child { width: 44px; }
 .replacements-add { display: flex; gap: 8px; }
 .replacements-add .field { flex: 1; min-width: 0; color: var(--text); }
+.pj { container: pj / inline-size; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--mantle); overflow: hidden; }
+.pj-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; min-height: 42px; padding: 6px 12px 6px 16px; box-sizing: border-box; flex-shrink: 0; border-bottom: 1px solid #1d2120; }
+.pj-head h2 { font-size: 13.5px; font-weight: 600; }
+.pj-head .b, .pj-head .icon-btn, .pj-pane > header .b { flex-shrink: 0; }
+.pj-about { display: flex; gap: 16px; padding: 8px 16px; flex-shrink: 0; border-bottom: 1px solid #1d2120; font-size: 11.5px; }
+.pj-body { flex: 1; min-height: 0; display: flex; }
+.pj-none { padding: 16px; }
+.pj-list { width: 290px; min-width: 170px; box-sizing: border-box; overflow: auto; padding: 12px 8px; border-right: 1px solid var(--surface0); display: flex; flex-direction: column; gap: 14px; }
+.pj-list h3 { display: flex; gap: 8px; justify-content: space-between; padding: 0 9px 4px; color: var(--subtext0); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.pj-job { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 9px; border-radius: 8px; }
+.pj-job:hover { background: #1a1e1d; }
+.pj-job.on { background: #1f2928; }
+.pj-hit { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; }
+.pj-hit .ellipsis { flex: 1; }
+.pj-hit .mono { font-size: 11.5px; }
+.pj-glyph { width: 12px; flex-shrink: 0; font-weight: 700; text-align: center; }
+.pj-small { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; flex-shrink: 0; }
+.pj-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pj-pane > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; min-height: 48px; padding: 8px 12px 8px 16px; box-sizing: border-box; flex-shrink: 0; }
+.pj-pane > header h3 { font-size: 14px; font-weight: 600; }
+.pj-pane > header .mono { font-size: 11.5px; }
+.pj-word { white-space: nowrap; }
+.pj-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 16px 10px; flex-shrink: 0; font-size: 12.5px; }
+.pj-log { flex: 1; min-height: 0; overflow: auto; padding: 10px 0 14px; border-top: 1px solid #1d2120; background: var(--crust); font: 11.5px/19px var(--font-mono); }
+.pj-log > p { padding: 0 16px; }
+.pj-line { display: flex; gap: 12px; padding: 0 16px; color: var(--subtext0); }
+.pj-line > :first-child { width: 30px; flex-shrink: 0; text-align: right; color: #7d918b; user-select: none; }
+.pj-line > :last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pj-bad { background: rgba(242, 100, 126, .1); color: var(--red); }
+.pl { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.pl-list { flex: 0 1 330px; min-width: 230px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.pl-list section { display: flex; flex-direction: column; flex-shrink: 0; gap: 4px; }
+.pl-list h2 { padding: 0 2px 2px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.pl-row { width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 9px; }
+.pl-row > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-row > span > :first-child { flex: 1; }
+.pl-row b { font-weight: 600; }
+.pl-row .mono { font-size: 11.5px; }
+.pl > .pj { min-width: 420px; border: 1px solid var(--surface0); border-radius: 12px; }
+.pl-sq { display: flex; gap: 3px; flex-shrink: 0; }
+.pl-sq > span { width: 9px; height: 9px; border-radius: 2px; border: 1px solid; }
+@container pj (max-width: 620px) {
+  .pj-body { flex-direction: column; }
+  .pj-list { width: auto; flex-shrink: 0; max-height: 45%; border-right: 0; border-bottom: 1px solid var(--surface0); }
+}

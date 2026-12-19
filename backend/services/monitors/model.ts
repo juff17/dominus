@@ -28,7 +28,8 @@ import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import type { Watching } from './watching.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
-import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
+import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipeKey, pipelinesClient, targetLabel } from './pipelines.ts'
+import { type JobLog, type JobsClient, type PipeJob, type PipeRead, jobsClient } from './jobs.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows, sameUrl } from './rows.ts'
 
@@ -39,6 +40,7 @@ export const AUTO_LINE = 'Started: automatically, on a pipeline you triggered'
 export type MonitorsWorld = {
   forge: ForgeClient
   pipelines: PipelinesClient
+  jobs: JobsClient
   spawn: BgSpawn
   settings: () => Settings
   claude: () => string
@@ -55,6 +57,7 @@ export type MonitorsWorld = {
 export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   forge: forgeClient({ run: runner, log }),
   pipelines: pipelinesClient({ run: runner, log }),
+  jobs: jobsClient({ run: runner, log }),
   spawn,
   settings: loadSettings,
   claude: () => claudeBin(),
@@ -71,7 +74,7 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
 export type MonitorsData = {
   hosts: HostResult[]
   refreshing: boolean
-  pipes: { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean }
+  pipes: { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean; rev: number }
   attached: Attached
   checkouts: Map<string, string>
   autoWaits: Map<string, string>
@@ -92,6 +95,11 @@ export type Monitors = {
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
   watchPipe: (target: string, o?: { auto?: boolean }) => Promise<Result>
   runGate: (pipe: Pipe, gate: Gate) => Promise<Result>
+  jobsOf: (pipe: Pipe) => Promise<PipeRead>
+  lastJobsOf: (pipe: Pipe) => Promise<PipeRead>
+  jobLog: (pipe: Pipe, job: PipeJob) => Promise<JobLog>
+  cancelJob: (pipe: Pipe, job?: PipeJob) => Promise<Result>
+  retryAll: (pipe: Pipe) => Promise<Result>
   skipGate: (pipe: Pipe, gate: Gate) => void
   dismiss: (pipeKey: string, on: boolean) => void
   reviewStates: () => Map<string, ReviewState>
@@ -101,6 +109,7 @@ const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: 
 
 const FORGES: readonly ForgeId[] = [ForgeId.Gh, ForgeId.Gl]
 const MOST_RUNNING = 20
+const MOST_READS = 10
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
 
 function serial(work: () => Promise<void>): () => Promise<void> {
@@ -136,6 +145,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       skipped: cached.pipes.skipped,
       dismissed: new Set(cached.pipes.dismissed),
       refreshing: false,
+      rev: 0,
     },
     attached: readAttached(w.attachedFile, log),
     checkouts: new Map(),
@@ -418,8 +428,55 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       return err ? bad(t('monitors.pipes.notes.watchFailed', { target: label, err })) : ok(t('monitors.pipes.notes.watching', { target: label }))
     })
 
+  const readingJobs = new Map<string, Promise<PipeRead>>()
+  const lastJobs = new Map<string, PipeRead>()
+
+  async function readJobs(pipe: Pipe): Promise<PipeRead> {
+    const key = pipeKey(pipe)
+    const read = await w.jobs.read(pipe)
+    lastJobs.delete(key)
+    lastJobs.set(key, read)
+    for (const old of [...lastJobs.keys()].slice(0, -MOST_READS)) lastJobs.delete(old)
+    const p = d.pipes
+    const had = p.hosts.find(h => sameHost(h, pipe))?.pipes.find(x => pipeKey(x) === key)
+    if (had && JSON.stringify(had) !== JSON.stringify(read.pipe)) {
+      p.hosts = p.hosts.map(h => (sameHost(h, pipe) ? { ...h, pipes: h.pipes.map(x => (pipeKey(x) === key ? read.pipe : x)) } : h))
+      p.rev++
+      save()
+    }
+    return read
+  }
+
+  function jobsOf(pipe: Pipe): Promise<PipeRead> {
+    const key = pipeKey(pipe)
+    const now = readingJobs.get(key)
+    if (now) return now
+    const read = readJobs(pipe).finally(() => readingJobs.delete(key))
+    readingJobs.set(key, read)
+    return read
+  }
+
+  const refOf = (pipe: Pipe): string => (pipe.pr ? pipe.prRef : pipe.ref)
+
+  async function acted(pipe: Pipe, work: () => Promise<void>, said: string, what: string): Promise<Result> {
+    try {
+      await work()
+    } catch (err) {
+      return bad(t('monitors.pipes.notes.notDone', { what, err: errorMessage(err) }))
+    }
+    await readJobs(pipe).catch(err => log.warn('pipeline not read after an action', { id: pipeKey(pipe), err: errorMessage(err) }))
+    return ok(said)
+  }
+
+  const cancelJob = (pipe: Pipe, job?: PipeJob): Promise<Result> => {
+    const what = job ? job.name : t('monitors.pipes.notes.wholePipe', { ref: refOf(pipe) })
+    return acted(pipe, () => w.jobs.cancel(pipe, job), t('monitors.pipes.notes.canceled', { what }), t('monitors.pipes.notes.cancel', { what }))
+  }
+  const retryAll = (pipe: Pipe): Promise<Result> =>
+    acted(pipe, () => w.jobs.retryAll(pipe), t('monitors.pipes.notes.retriedAll', { ref: refOf(pipe) }), t('monitors.pipes.notes.retryAll', { ref: refOf(pipe) }))
+
   async function runGate(pipe: Pipe, gate: Gate): Promise<Result> {
-    const words = { job: gate.name, ref: pipe.pr ? pipe.prRef : pipe.ref }
+    const words = { job: gate.name, ref: refOf(pipe) }
     const r = await w.pipelines.run(pipe, gate)
     await refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
     if (r.ok) return ok(t(gate.kind === GateKind.Deployment ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
@@ -447,6 +504,11 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     startPrs,
     watchPipe,
     runGate,
+    jobsOf,
+    lastJobsOf: async pipe => lastJobs.get(pipeKey(pipe)) ?? jobsOf(pipe),
+    jobLog: (pipe, job) => w.jobs.log(pipe, job),
+    cancelJob,
+    retryAll,
     skipGate: (pipe, gate) => {
       d.pipes.skipped[gateKey(pipe, gate)] = gateSig(gate)
       save()

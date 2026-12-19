@@ -205,6 +205,7 @@ const DEFINED = [
     list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
     list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
     number('monitors.pipelines.keepMins', 5, { min: 1, max: 43200, none: true }),
+    bool('monitors.pipelines.runManual', false),
     head('agent'),
     choice('monitors.pipelines.model', MODEL, ModelChoice.Haiku),
     choice('monitors.pipelines.effort', EFFORT, EffortChoice.Low),

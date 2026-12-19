@@ -22,6 +22,7 @@ type MonitorsWorld = import('./model.ts').MonitorsWorld
 type HostResult = import('./forge.ts').HostResult
 type Pr = import('./forge.ts').Pr
 type Pipe = import('./pipelines.ts').Pipe
+type PipeJob = import('./jobs.ts').PipeJob
 type Agent = import('../../agents/classify.ts').Agent
 type Settings = import('../../settings/catalog.ts').Settings
 
@@ -67,6 +68,8 @@ const PIPE: Pipe = {
   host: 'gitlab.example.com',
   project: 'platform/api',
   id: 4512,
+  name: '',
+  number: 4512,
   url: 'https://gitlab.example.com/platform/api/-/pipelines/4512',
   ref: 'v2.14.0',
   sha: '8c41d2e',
@@ -80,6 +83,8 @@ const PIPE: Pipe = {
   prRef: '',
   from: ['branches'],
 }
+
+const JOB: PipeJob = { id: '9000', name: 'scan', stage: 'scan', state: 'running', isOptional: false, env: '', startedAt: NOW, seconds: 0, url: '', gateKey: '', isProduction: false, steps: [] }
 
 function child(code: number, out = '') {
   const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
@@ -102,6 +107,12 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     pipelines: {
       fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url), q.started]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
       run: async (pipe, gate) => (calls.push(['gate', pipe.id, gate.id]), { ok: true }),
+    },
+    jobs: {
+      read: async pipe => (calls.push(['jobs', pipe.id]), { pipe: { ...pipe, state: 'running' }, jobs: [JOB], isLive: true }),
+      log: async (pipe, job) => (calls.push(['log', pipe.id, job.id]), { lines: [], isCut: false }),
+      cancel: async (pipe, job) => void calls.push(['cancel', pipe.id, job?.id ?? '']),
+      retryAll: async pipe => void calls.push(['retryAll', pipe.id]),
     },
     cacheFile: join(dir, 'cache.json'),
     attachedFile: join(dir, 'attached.json'),
@@ -274,6 +285,7 @@ test('the pipelines to fetch: only the kinds Settings shows, a PR once with each
       refs: ['default branch', 'v*'],
       prs: [source(PR, ['watched', 'mine']), source(theirs, ['review'])],
       started: ['jl/gad', 'jl/cloned'],
+      open: [PR, theirs].map(pr => ({ project: pr.repo, branch: pr.head, url: pr.url, prRef: `#${pr.number}` })),
     },
   ])
   const kinds = (show: string[]) => ask(show).map(q => [q.projects.length, q.prs.map(p => p.number), q.started.length])
@@ -329,6 +341,41 @@ test('a gate runs through the client, says so, and the pipelines are fetched aga
     const r = await monitors(refused.w, () => [], () => []).runGate(PIPE, PIPE.gates[0])
     assert.equal(r.tone, 'warn')
     assert.match(r.message, /deploy:prod-eu changed since it was shown \(running\), so it didn't run/)
+  } finally {
+    done()
+  }
+})
+
+test('reading a pipeline’s jobs updates it in the list once, and shares a read already under way', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.pipes.hosts = [{ forge: 'gl', host: PIPE.host, at: NOW, ms: 1, pipes: [PIPE], ok: true }]
+    const [a, b] = await Promise.all([m.jobsOf(PIPE), m.jobsOf(PIPE)])
+    assert.equal(a, b)
+    assert.equal(calls.filter(c => c[0] === 'jobs').length, 1)
+    assert.deepEqual([m.data.pipes.hosts[0].pipes[0].state, m.data.pipes.rev], ['running', 1])
+    await m.jobsOf(m.data.pipes.hosts[0].pipes[0])
+    assert.equal(m.data.pipes.rev, 1, 'nothing changed')
+    assert.equal(await m.lastJobsOf(PIPE).then(r => r.jobs[0].id), '9000')
+    assert.equal(calls.filter(c => c[0] === 'jobs').length, 2, 'the log asks for no new read')
+  } finally {
+    done()
+  }
+})
+
+test('canceling a job or the pipeline says what it did, or why it could not, and reads it again', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    assert.deepEqual(await m.cancelJob(PIPE, JOB), { isOk: true, tone: 'ok', message: 'Canceled scan' })
+    assert.equal((await m.cancelJob(PIPE)).message, 'Canceled the pipeline on v2.14.0')
+    assert.equal((await m.retryAll(PIPE)).message, 'Retried the failed jobs on v2.14.0')
+    assert.deepEqual(calls.map(c => c[0]), ['cancel', 'jobs', 'cancel', 'jobs', 'retryAll', 'jobs'])
+    const down = world(dir, { jobs: { ...w.jobs, cancel: () => Promise.reject(new Error('HTTP 403')) } })
+    assert.deepEqual(await monitors(down.w, () => [], () => []).cancelJob(PIPE, JOB), { isOk: false, tone: 'bad', message: "Couldn't cancel scan: HTTP 403" })
   } finally {
     done()
   }
