@@ -13,7 +13,8 @@ const GEAR_PATH = artPath(GEAR)
 
 const Tone = { Peach: 'peach', Rose: 'rose', Note: 'note', Grey: 'grey' } as const
 type Tone = (typeof Tone)[keyof typeof Tone]
-type Badge = { text: ComponentChildren; tone: Tone; label?: string }
+type Badge = { n: number; text: ComponentChildren; tone: Tone; label?: string }
+const MAX_SHUT_COUNT = 99
 const TONE: Record<Tone, [string, string]> = {
   peach: ['rgba(255, 160, 77, 0.16)', 'var(--peach)'],
   rose: ['rgba(217, 139, 196, 0.16)', 'var(--rose)'],
@@ -21,7 +22,7 @@ const TONE: Record<Tone, [string, string]> = {
   grey: ['var(--surface0)', 'var(--subtext0)'],
 }
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
-const count = (text: string | number | undefined, tone: Tone = Tone.Grey): Badge[] => (text ? [{ text, tone }] : [])
+const count = (n = 0, tone: Tone = Tone.Grey, mark = ''): Badge[] => (n ? [{ n, text: mark ? `${mark} ${n}` : n, tone }] : [])
 
 function popFor(page: Screen): (() => void) | null {
   const address = popAddress({ kind: PopKind.Page, page })
@@ -40,12 +41,12 @@ export function Nav() {
   const toApprove = snapshot?.proposals.length ?? 0
   const hubNeeds = needs + (c?.proposals ?? 0)
   const badges: Partial<Record<Screen, Badge[]>> = {
-    hub: count(hubNeeds || '', Tone.Peach),
-    board: count(needs ? `▲ ${needs}` : '', Tone.Peach),
+    hub: count(hubNeeds, Tone.Peach),
+    board: count(needs, Tone.Peach, '▲'),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
-    logs: watching.needs ? count(`▲ ${watching.needs}`, Tone.Peach) : count(watching.running ? `◉ ${watching.running}` : '', Tone.Rose),
-    monitors: [...count(c?.watching ? `◉ ${c.watching}` : '', Tone.Rose), ...(toApprove ? [{ text: `▲ ${toApprove}`, tone: Tone.Peach, label: `${toApprove} to approve` }] : [])],
-    approvals: [...count(c?.proposals, Tone.Peach), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
+    logs: watching.needs ? count(watching.needs, Tone.Peach, '▲') : count(watching.running, Tone.Rose, '◉'),
+    monitors: [...count(c?.watching, Tone.Rose, '◉'), ...(toApprove ? [{ n: toApprove, text: `▲ ${toApprove}`, tone: Tone.Peach, label: `${toApprove} to approve` }] : [])],
+    approvals: [...count(c?.proposals, Tone.Peach), ...(c?.notes ? [{ n: c.notes, text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
     tickets: count(draftsReady, Tone.Note),
     todo: count(todoOpen),
   }
@@ -62,7 +63,12 @@ export function Nav() {
               {b.text}
             </span>
           ))}
-        {shut && own.map((b, i) => <span key={b.tone} class="dot" aria-hidden="true" style={{ background: TONE[b.tone][1], right: 10 + i * 9 }} />)}
+        {shut &&
+          own.map(b => (
+            <span key={b.tone} class="shut-count" aria-hidden="true" style={{ background: TONE[b.tone][1] }}>
+              {b.n > MAX_SHUT_COUNT ? `${MAX_SHUT_COUNT}+` : b.n}
+            </span>
+          ))}
       </button>
     )
   }
