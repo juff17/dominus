@@ -108,6 +108,15 @@ Your answers are kept:
 
 Claude Code sends no desktop notifications. What needs you shows in the desktop app.
 
+**The tray icon.** Dominus keeps running in the system tray after you close its last window. Click the
+icon to bring it to the desktop you're on, and right-click it to quit.
+
+- It's the standard tray protocol (StatusNotifierItem), so it needs no widget for each desktop. KDE
+  shows it as is. GNOME needs the AppIndicator extension, which Ubuntu includes. There a double-click
+  opens Dominus and a single click shows the menu.
+- With no tray to sit in, closing the last window quits Dominus.
+- Settings › General turns it off.
+
 ### Staying up to date
 
 - **`dominus`** opens the app on the version you have. It never updates by itself.
@@ -499,7 +508,7 @@ Run every suite before committing a change, agents included:
 
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
-runs both.
+runs both. The tray tests there need `python3-gi`, and are skipped without it except on CI.
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.

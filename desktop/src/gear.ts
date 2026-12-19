@@ -20,3 +20,24 @@ export function iconSvg(colors: { gear: string; tile: string; edge: string }): s
     '',
   ].join('\n')
 }
+
+const PX = 2
+const CORNER = 6 * PX
+
+export function iconPixels(colors: { gear: string; tile: string }): { bgra: Uint8Array; size: number } {
+  const size = (GEAR.length + 4) * PX
+  const bgra = new Uint8Array(size * size * 4)
+  const isTile = (x: number, y: number) => {
+    const inset = (v: number) => Math.max(CORNER - (v + 0.5), v + 0.5 - (size - CORNER), 0)
+    return Math.hypot(inset(x), inset(y)) <= CORNER
+  }
+  const isGear = (x: number, y: number) => GEAR[Math.floor(y / PX) - 2]?.[Math.floor(x / PX) - 2] === '#'
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!isTile(x, y)) continue
+      const color = isGear(x, y) ? colors.gear : colors.tile
+      bgra.set([...[5, 3, 1].map(i => Number.parseInt(color.slice(i, i + 2), 16)), 255], (y * size + x) * 4)
+    }
+  }
+  return { bgra, size }
+}

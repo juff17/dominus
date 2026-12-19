@@ -168,3 +168,21 @@ test('a pop-out that changed tabs is found at its new tab, and only pop-outs clo
   windows.closePopout(at(1).id)
   assert.deepEqual([at(0).isGone, at(1).isGone], [false, true])
 })
+
+test('the tray brings the main window to this desktop, leaves a focused one alone, and opens a closed one', async () => {
+  const { windows, made, at } = desk()
+  windows.bringMain()
+  assert.equal(made.length, 1)
+  at(0).isSmall = true
+  windows.bringMain()
+  assert.equal(at(0).isSmall, false)
+  assert.deepEqual(at(0).did, ['hide', 'show'])
+  at(0).isFront = true
+  windows.bringMain()
+  assert.deepEqual(at(0).did, ['hide', 'show'])
+  await windows.openPopout(session)
+  at(0).close()
+  windows.bringMain()
+  assert.equal(made.length, 3)
+  assert.deepEqual(at(1).did, [])
+})
