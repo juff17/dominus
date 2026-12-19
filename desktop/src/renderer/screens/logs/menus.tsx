@@ -333,8 +333,12 @@ const UNTIL: readonly [string, string, number][] = [
 ]
 
 type StartWatch = { prompt: string; place: string; selection?: string; until: number | null }
-export function WatchForm({ place, from, selection, label, onStarted, isBig = false, focus = 0 }: { place: string; from: string; selection?: string; label?: string; onStarted: (id: string) => void; isBig?: boolean; focus?: number }) {
-  const [text, setText] = useState(selection ? 'Tell me if this happens again.' : '')
+export function WatchForm({ place, from, selection, label, typed = '', onTyped, onStarted, isBig = false, focus = 0 }: { place: string; from: string; selection?: string; label?: string; typed?: string; onTyped?: (text: string) => void; onStarted: (id: string) => void; isBig?: boolean; focus?: number }) {
+  const [text, setTextState] = useState(selection ? 'Tell me if this happens again.' : typed)
+  const setText = (next: string) => {
+    setTextState(next)
+    onTyped?.(next)
+  }
   const [until, setUntil] = useState('stop')
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()

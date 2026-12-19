@@ -106,3 +106,27 @@ test('Hub: Log watchers shows a finding, opens it in the side panel, and hands i
   await button('Start an agent', list).click()
   assert.match(await page.getByLabel('Task').inputValue(), /^A log watcher found this in .*The rollout is stuck/)
 })
+
+test('Hub: Log watchers adds a watcher from its menu, keeps what you typed, and opens the new one', async () => {
+  const list = widget('log-watchers')
+  const form = page.getByRole('form', { name: 'Start a watcher' })
+  const add = async () => {
+    await button('Log watchers options', list).click()
+    await list.getByRole('menuitem', { name: 'Add a watcher' }).click()
+  }
+  await t.escape()
+  await t.nav('hub')
+  await add()
+  await form.getByLabel('What should I watch?').fill('Tell me if uploads slow down')
+  await t.shot('hub-add-watcher')
+  await button('Close', page.locator('.hub-peek')).click()
+  await add()
+  assert.equal(await form.getByLabel('What should I watch?').inputValue(), 'Tell me if uploads slow down')
+  const before = (await d.get('/v1/watchers')).body.watchers.length
+  await button('Start', form).click()
+  await page.locator('.hub-peek[data-peek=watcher] .log-one').waitFor()
+  assert.equal((await d.get('/v1/watchers')).body.watchers.length, before + 1)
+  await button('Close', page.locator('.hub-peek')).click()
+  await add()
+  assert.equal(await form.getByLabel('What should I watch?').inputValue(), '')
+})

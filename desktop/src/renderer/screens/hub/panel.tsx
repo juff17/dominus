@@ -13,6 +13,7 @@ import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
+import { NewMonitor, NewWatcher } from './add.tsx'
 import { type Peek, PeekKind } from './peek.ts'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
@@ -165,6 +166,18 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     return <AgentPeek a={a} close={close} />
   }
   if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />
+  if (peek.kind === PeekKind.NewMonitor)
+    return (
+      <Shell title="Add a monitor" close={close} open={() => void go({ screen: Screen.Monitors, tab: 'prs' })} openName="Open in Monitors">
+        <NewMonitor onStarted={close} />
+      </Shell>
+    )
+  if (peek.kind === PeekKind.NewWatcher)
+    return (
+      <Shell title="Add a watcher" close={close} open={() => void go({ screen: Screen.Logs, tab: LogsTab.Watchers })} openName="Open in Logs">
+        <NewWatcher onStarted={id => set(id ? { kind: PeekKind.Watcher, id } : null)} />
+      </Shell>
+    )
   if (peek.kind === PeekKind.Watcher) return <WatcherPeek id={peek.id} agents={snapshot.agents} close={close} />
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {
