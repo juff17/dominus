@@ -305,12 +305,15 @@ function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; repo
     sub: list.length || '',
     last: list[0]?.title ?? 'No reports yet.',
     body: (
-      <WholeRows>
-        {list.map(r => (
-          <ReportRow key={r.id} r={r} isOn={isOn === r.id} isOwn onToggle={() => setOn(isOn === r.id ? '' : r.id)} />
-        ))}
-        {!list.length && <p class="log-lead pad">No reports yet.</p>}
-      </WholeRows>
+      <div class="log-topbody">
+        <WholeRows>
+          {list.map(r => (
+            <ReportRow key={r.id} r={r} isOn={isOn === r.id} isOwn onToggle={() => setOn(isOn === r.id ? '' : r.id)} />
+          ))}
+          {!list.length && <p class="log-lead pad">No reports yet.</p>}
+        </WholeRows>
+        {isDetails && <Details w={w} />}
+      </div>
     ),
   }
   const places = w.reads.length ? [...new Set(w.reads.map(p => nameOf(pathOf(p)[0] ?? '')))].join(', ') : 'finding what to read'
@@ -344,7 +347,6 @@ function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; repo
       ))}
       <div class="log-onebody">
         <SplitPanes id="watcher" top={told} bottom={watcherChat(agent)} fold={fold} onFold={setFold} />
-        {isDetails && <Details w={w} />}
       </div>
     </section>
   )
