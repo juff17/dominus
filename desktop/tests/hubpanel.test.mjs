@@ -178,3 +178,36 @@ test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async
   assert.match((await babysit(second)).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
   await panel.waitFor({ state: 'detached' })
 })
+
+test('Hub: Tickets creates a ticket from its menu, keeps what you typed, and stays on the Hub', async () => {
+  const { d } = t
+  await nav('hub')
+  const list = page.locator('[data-widget=tickets]')
+  const panel = page.locator('.hub-peek[data-peek=new-ticket]')
+  const ask = panel.getByRole('textbox', { name: 'Describe the ticket' })
+  const add = async () => {
+    await list.getByRole('button', { name: 'Tickets options' }).click()
+    await list.getByRole('menuitem', { name: 'Create ticket' }).click()
+  }
+  const drafts = async () => (await d.get('/v1/tickets/drafts')).body.drafts
+
+  await add()
+  assert.equal(await panel.getByRole('button', { name: 'Write draft' }).isDisabled(), true)
+  await ask.fill('Limit exports per tenant')
+  await shot('hub-create-ticket')
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await panel.waitFor({ state: 'detached' })
+
+  await add()
+  assert.equal(await ask.inputValue(), 'Limit exports per tenant')
+  const before = (await drafts()).length
+  await panel.getByRole('button', { name: 'Write draft' }).click()
+  await panel.waitFor({ state: 'detached' })
+  await list.waitFor()
+  const now = await drafts()
+  assert.equal(now.length, before + 1)
+  assert.ok(now.some(x => x.ask === 'Limit exports per tenant'))
+
+  await add()
+  assert.equal(await ask.inputValue(), '')
+})
