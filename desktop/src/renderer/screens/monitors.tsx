@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Until, Whose, act, ago, call, enc, go, messageOf, opened, say, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Until, Whose, act, ago, enc, go, opened, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
@@ -15,7 +15,7 @@ export type Pr = { forge: ForgeId; host: string; repo: string; number: number; u
 export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
-export type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
+export type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string; from: string[] }
 export type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
 const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
@@ -260,17 +260,24 @@ function PrsView({ data }: { data: PrList | null }) {
   )
 }
 
+const SHOW_KEY = 'monitors.pipelines.show'
+type ShowRow = { key?: string; value?: unknown; choices?: { value: string; label: string }[] }
+
 function PipelinesView({ data }: { data: PipeList | null }) {
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
   const [q, setQ] = useState('')
-  const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
-  const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value === true
-  const setFromPrs = async (on: boolean) => {
-    const saved = await act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
-    if (!saved.isOk || !on) return
-    const read = await call('GET', '/v1/pipelines?refresh=true')
-    if (read.status !== 200) say(messageOf(read))
+  const settings = useApi<{ sections: { rows: ShowRow[] }[] }>('/v1/settings')
+  const row = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === SHOW_KEY)
+  const kinds = row?.choices ?? []
+  const [ticked, setTicked] = useState<string[] | null>(null)
+  useEffect(() => setTicked(null), [settings.data])
+  const show = ticked ?? (Array.isArray(row?.value) ? row.value.map(String) : [])
+  const tick = async (kind: string, on: boolean) => {
+    const next = kinds.map(k => k.value).filter(k => (k === kind ? on : show.includes(k)))
+    setTicked(next)
+    const saved = await act('PATCH', '/v1/settings', { [SHOW_KEY]: next })
+    if (!saved.isOk) setTicked(null)
   }
   const [hidden, setHidden] = useState<string[]>([])
   const [link, setLink] = useState('')
@@ -286,11 +293,8 @@ function PipelinesView({ data }: { data: PipeList | null }) {
     setHidden(h => h.slice(0, -1))
     void act('DELETE', `/v1/pipelines/${enc(key)}/dismiss`)
   }
-  const shown = data.pipelines.filter(p => !p.isAged && (fromPrs || !p.pr) && (!ql || `${p.project} ${p.ref} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
-  const groups: [string, Pipeline[]][] = [
-    ['NOT FROM A PR', shown.filter(p => !p.pr)],
-    ['FROM WATCHED PRS', shown.filter(p => p.pr)],
-  ]
+  const shown = data.pipelines.filter(p => !p.isAged && (!ql || `${p.project} ${p.ref} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
+  const groups = kinds.map(k => [k.label, shown.filter(p => p.from[0] === k.value)] as const)
   const watchStart = async () => {
     const start = { target: link.trim() }
     const res = await once(() => act('POST', '/v1/monitors/pipeline', start, keyOf(start)))
@@ -300,10 +304,14 @@ function PipelinesView({ data }: { data: PipeList | null }) {
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <Search label="Filter pipelines" placeholder="Project, ref, job, environment" value={q} onInput={setQ} width={280} />
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input type="checkbox" checked={fromPrs} onChange={e => void setFromPrs((e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--patina)' }} />
-          From PR monitors
-        </label>
+        <fieldset aria-label="Show" style={{ border: 0, margin: 0, padding: 0, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          {kinds.map(k => (
+            <label key={k.value} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={show.includes(k.value)} onChange={e => void tick(k.value, (e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--patina)' }} />
+              {k.label}
+            </label>
+          ))}
+        </fieldset>
         <span class="grow" />
         {hidden.length > 0 && (
           <span class="sub" style={{ fontSize: 12 }}>
@@ -318,7 +326,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
         {groups.map(([name, rows]) =>
           rows.length ? (
             <section key={name} aria-label={name} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
-              <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+              <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase' }}>
                 {name}
               </h2>
               {rows.map(p => (
@@ -330,7 +338,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                         {p.project}
                       </button>
                       <span class="mono sub" style={{ fontSize: 11.5 }}>
-                        {p.prRef ?? p.ref}
+                        {p.prRef || p.ref}
                       </span>
                     </span>
                     <span class="sub" style={{ fontSize: 12 }}>
@@ -383,7 +391,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
             </section>
           ) : null,
         )}
-        {!shown.length && <Empty>No pipelines to show.</Empty>}
+        {!shown.length && <Empty>{data.isRefreshing ? 'Reading pipelines…' : show.length ? 'No pipelines to show.' : 'Tick a kind above to list its pipelines.'}</Empty>}
       </div>
       <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)' }}>
         <span style={{ color: 'var(--patina)', fontWeight: 600 }}>+ Watch</span>

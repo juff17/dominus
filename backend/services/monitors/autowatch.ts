@@ -1,5 +1,5 @@
 import { CLI, ForgeId, failure } from '../../core/forge.ts'
-import { num, rec, records, str } from '../../core/json.ts'
+import { num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -9,6 +9,7 @@ import type { Result } from '../result.ts'
 import { DueAct } from './autostart.ts'
 import { configuredHosts } from './cache.ts'
 import type { HostResult, Pr } from './forge.ts'
+import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from './mine.ts'
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
 import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
@@ -20,14 +21,10 @@ const KEEP_MS = 3 * 24 * 3600_000
 
 export type Mine = { forge: ForgeId; host: string; project: string; id: number; url: string; ref: string; sha: string; isLive: boolean; at: number; pr: number }
 
-const GL_NOT_YOURS = new Set(['schedule', 'parent_pipeline'])
-const GH_NOT_YOURS = new Set(['schedule'])
 const GL_LIVE = new Set(['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'])
-const MR_REF = /^refs\/merge-requests\/(\d+)\//
 
 export function gitlabMine(list: unknown, host: string, project: string, me: string): Mine[] {
-  return records(list)
-    .filter(p => !GL_NOT_YOURS.has(str(p.source)) && (!rec(p.user).username || str(rec(p.user).username).toLowerCase() === me.toLowerCase()))
+  return gitlabStarted(list, me)
     .map(p => ({
       forge: ForgeId.Gl,
       host,
@@ -38,15 +35,13 @@ export function gitlabMine(list: unknown, host: string, project: string, me: str
       sha: str(p.sha),
       isLive: GL_LIVE.has(str(p.status)),
       at: Date.parse(str(p.created_at)) || 0,
-      pr: Number(MR_REF.exec(str(p.ref))?.[1] ?? 0),
+      pr: gitlabPrNumber(p),
     }))
     .filter(p => p.id && p.url)
 }
 
 export function githubMine(answer: unknown, host: string, project: string, me: string): Mine[] {
-  const who = (r: Record<string, unknown>) => str(rec(r.triggering_actor).login) || str(rec(r.actor).login)
-  return records(rec(answer).workflow_runs)
-    .filter(r => !GH_NOT_YOURS.has(str(r.event)) && who(r).toLowerCase() === me.toLowerCase())
+  return githubStarted(answer, me)
     .map(r => ({
       forge: ForgeId.Gh,
       host,
@@ -57,15 +52,9 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
       sha: str(r.head_sha),
       isLive: str(r.status) !== 'completed',
       at: Date.parse(str(r.run_started_at) || str(r.created_at)) || 0,
-      pr: num(records(r.pull_requests)[0]?.number),
+      pr: githubPrNumber(r),
     }))
     .filter(r => r.id && r.url)
-}
-
-export function minePath(forge: ForgeId, project: string, me: string, since: number): string {
-  const iso = new Date(since).toISOString()
-  if (forge === ForgeId.Gl) return `projects/${encodeURIComponent(project)}/pipelines?username=${encodeURIComponent(me)}&updated_after=${encodeURIComponent(iso)}&per_page=20`
-  return `repos/${project}/actions/runs?actor=${encodeURIComponent(me)}&created=${encodeURIComponent(`>=${iso.slice(0, 19)}Z`)}&per_page=20`
 }
 
 export function projectsOf(forge: ForgeId, host: string, configured: readonly string[], prHosts: readonly HostResult[], checkouts: Iterable<string>): string[] {

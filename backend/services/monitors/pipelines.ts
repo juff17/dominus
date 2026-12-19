@@ -2,10 +2,12 @@ import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
 import { time } from '../../core/coerce.ts'
-import { type JsonRecord as Json, isRecord, num, rec, records as list, str } from '../../core/json.ts'
+import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
+import { PipeFrom } from '../../settings/pipe-from.ts'
 import { restPages, withPage } from './pages.ts'
+import { type Found, githubBranches, gitlabBranches, keptFrom, merged, onPr, startedIn } from './pipe-sources.ts'
 
 const Trigger = { Push: 'push', Tag: 'tag', Schedule: 'schedule', Mr: 'mr', Pr: 'pr', Manual: 'manual', Other: 'other' } as const
 type Trigger = (typeof Trigger)[keyof typeof Trigger]
@@ -36,6 +38,7 @@ export type Pipe = {
   settledAt?: number
   pr: string
   prRef: string
+  from: PipeFrom[]
   updated?: string
 }
 
@@ -49,9 +52,9 @@ export type PipeHost = {
 } & ({ ok: true } | { ok: false; why: Why; err: string })
 
 export type ProjectRef = { forge: ForgeId; host: string; project: string }
-export type PrSource = ProjectRef & { number: number; url: string }
+export type PrSource = ProjectRef & { number: number; url: string; from: PipeFrom[] }
 
-export type PipeQuery = { forge: ForgeId; host: string; projects: string[]; refs: string[]; prs: PrSource[] }
+export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: string[]; refs: string[]; prs: PrSource[]; started: string[] }
 
 export const GateResultWhy = { Changed: 'changed', Failed: 'failed' } as const
 export type GateResultWhy = (typeof GateResultWhy)[keyof typeof GateResultWhy]
@@ -79,14 +82,6 @@ export function shownPipe(pipe: Pipe, v: Showing): boolean {
 }
 
 export const keepMsOf = (mins: number): number => Math.max(0, mins) * 60_000
-
-export function refMatches(ref: string, patterns: readonly string[], defaultBranch: string): boolean {
-  return patterns.some(p => {
-    if (p === 'default branch') return ref === defaultBranch
-    const re = new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
-    return re.test(ref)
-  })
-}
 
 export type PipeTarget = { url: string; forge: ForgeId | ''; host: string; project: string; ref: string; id: number }
 
@@ -169,7 +164,7 @@ const GL_STATE: Record<string, PipeState> = {
 
 const GL_TRIGGER: Record<string, Trigger> = { push: Trigger.Push, schedule: Trigger.Schedule, merge_request_event: Trigger.Mr, web: Trigger.Manual, api: Trigger.Manual, trigger: Trigger.Manual }
 
-export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, project: string, { tag = false, pr = '', prRef = '' } = {}): Pipe | null {
+export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, project: string, { tag = false, pr = '', prRef = '', from = [] as PipeFrom[] } = {}): Pipe | null {
   const p = rec(pipeline)
   const id = num(p.id)
   if (!id) return null
@@ -209,6 +204,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     ...(AGES.has(GL_STATE[str(p.status)] ?? PipeState.Pending) ? { settledAt: time(p.finished_at) || time(p.updated_at) } : {}),
     pr,
     prRef,
+    from,
     updated: str(p.updated_at),
   }
 }
@@ -246,7 +242,7 @@ export function githubPipe(
   pending: unknown,
   host: string,
   project: string,
-  { pr = '', prRef = '', tag = false } = {},
+  { pr = '', prRef = '', tag = false, from = [] as PipeFrom[] } = {},
 ): Pipe | null {
   const r = rec(run)
   const id = num(r.id)
@@ -279,26 +275,9 @@ export function githubPipe(
     ...(AGES.has(githubState(r)) ? { settledAt: time(r.updated_at) } : {}),
     pr,
     prRef,
+    from,
+    updated: str(r.updated_at),
   }
-}
-
-export function latestPerRef<T extends Json>(
-  items: readonly T[],
-  refOf: (x: T) => string,
-  keyOf: (x: T) => string,
-  keep: (ref: string) => boolean,
-  most = 5,
-): T[] {
-  const seen = new Set<string>()
-  const out: T[] = []
-  for (const x of items) {
-    const ref = refOf(x)
-    if (!ref || !keep(ref) || seen.has(keyOf(x))) continue
-    seen.add(keyOf(x))
-    out.push(x)
-    if (out.length >= most) break
-  }
-  return out
 }
 
 export type PipelinesClientOptions = {
@@ -311,6 +290,7 @@ export type PipelinesClientOptions = {
 const enc = encodeURIComponent
 const PER = 100
 export const JOB_PAGES = 5
+const READS = 6
 
 type Client = {
   call: (forge: ForgeId, host: string, path: string, post?: string[]) => Promise<unknown>
@@ -341,99 +321,68 @@ async function githubJobs(c: Client, host: string, r: string, id: number): Promi
   return { jobs: await jobPages(c, ForgeId.Gh, host, `${r}/actions/runs/${id}/jobs`, id, page => list(rec(page).jobs)) }
 }
 
-function newestFirst(lists: readonly Json[][]): Json[] {
-  const byId = new Map<number, Json>()
-  for (const l of lists) for (const x of l) if (!byId.has(num(x.id))) byId.set(num(x.id), x)
-  return [...byId.values()].sort((a, b) => num(b.id) - num(a.id))
-}
-
-async function gitlabProject(c: Client, host: string, project: string, refs: readonly string[], before?: PipeHost): Promise<Pipe[]> {
-  const p = `projects/${enc(project)}`
-  const info = rec(await c.call(ForgeId.Gl, host, p))
-  const main = str(info.default_branch)
-  const recent = list(await c.call(ForgeId.Gl, host, `${p}/pipelines?per_page=30`))
-  const onMain = main && refs.includes('default branch') ? list(await c.call(ForgeId.Gl, host, `${p}/pipelines?ref=${enc(main)}&per_page=5`)) : []
-  const tagged = refs.some(r => r !== 'default branch') ? list(await c.call(ForgeId.Gl, host, `${p}/pipelines?scope=tags&per_page=30`)) : []
-  const tags = new Set(tagged.map(x => num(x.id)))
-  const kept = latestPerRef(newestFirst([recent, onMain, tagged]), x => str(x.ref), x => str(x.ref), ref => refMatches(ref, refs, main))
-  const pipes = await pool(
-    kept,
-    4,
-    async x => unchanged(before, project, '', x) ?? gitlabPipe(x, await gitlabJobs(c, host, p, num(x.id)), host, project, { tag: tags.has(num(x.id)) }),
-  )
-  return pipes.filter((x): x is Pipe => x !== null)
-}
+type Reading = { forge: ForgeId; host: string; before?: PipeHost; missed: string[] }
 
 const SETTLED = new Set<PipeState>([PipeState.Passed, PipeState.Failed, PipeState.Canceled, PipeState.Skipped, PipeState.Manual])
-function unchanged(before: PipeHost | undefined, project: string, pr: string, x: Json): Pipe | null {
-  const id = num(x.id)
-  const had = before?.pipes.find(p => p.forge === ForgeId.Gl && p.project === project && p.pr === pr && p.id === id)
-  const same = !!had?.updated && had.updated === str(x.updated_at)
-  return had && same && SETTLED.has(had.state) && GL_STATE[str(x.status)] === had.state ? had : null
+function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
+  const x = f.raw
+  if (!x) return true
+  if (had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
+  if (forge === ForgeId.Gl) return GL_STATE[str(x.status)] === had.state
+  return str(x.status) === 'completed' && githubState(x) === had.state
 }
 
-async function gitlabPr(c: Client, host: string, pr: PrSource, before?: PipeHost): Promise<Pipe[]> {
-  const p = `projects/${enc(pr.project)}`
-  const [latest] = list(await c.call(ForgeId.Gl, host, `${p}/merge_requests/${pr.number}/pipelines?per_page=1`))
-  if (!latest) return []
-  const kept = unchanged(before, pr.project, pr.url, latest)
-  if (kept) return [kept]
-  const full = await c.call(ForgeId.Gl, host, `${p}/pipelines/${num(latest.id)}`)
-  const jobs = await gitlabJobs(c, host, p, num(latest.id))
-  const pipe = gitlabPipe(isRecord(full) && full.id ? full : latest, jobs, host, pr.project, { pr: pr.url, prRef: `!${pr.number}` })
-  return pipe ? [pipe] : []
+async function readPipe(c: Client, forge: ForgeId, host: string, f: Found): Promise<Pipe | null> {
+  const x = f.raw ?? {}
+  const o = { pr: f.pr, prRef: f.prRef, tag: f.isTag, from: f.from }
+  if (forge === ForgeId.Gl) {
+    const p = `projects/${enc(f.project)}`
+    const full = f.isBrief ? rec(await c.call(ForgeId.Gl, host, `${p}/pipelines/${f.id}`)) : x
+    return gitlabPipe(full.id ? full : x, await gitlabJobs(c, host, p, f.id), host, f.project, o)
+  }
+  const r = `repos/${f.project}`
+  const jobs = await githubJobs(c, host, r, f.id)
+  const pending = str(x.status) === 'waiting' ? await c.call(ForgeId.Gh, host, `${r}/actions/runs/${f.id}/pending_deployments`) : []
+  return githubPipe(x, jobs, pending, host, f.project, o)
 }
 
-async function githubRuns(c: Client, host: string, project: string, runs: Json[], o: { pr?: string; prRef?: string }): Promise<Pipe[]> {
-  const r = `repos/${project}`
-  const pipes = await pool(runs, 4, async x => {
-    const id = num(x.id)
-    const jobs = await githubJobs(c, host, r, id)
-    const pending = str(x.status) === 'waiting' ? await c.call(ForgeId.Gh, host, `${r}/actions/runs/${id}/pending_deployments`) : []
-    return githubPipe(x, jobs, pending, host, project, o)
-  })
-  return pipes.filter((x): x is Pipe => x !== null)
-}
-
-async function githubProject(c: Client, host: string, project: string, refs: readonly string[]): Promise<Pipe[]> {
-  const r = `repos/${project}`
-  const main = str(rec(await c.call(ForgeId.Gh, host, r)).default_branch)
-  const runs = list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?per_page=30`)).workflow_runs)
-  const onMain = main && refs.includes('default branch') ? list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?branch=${enc(main)}&exclude_pull_requests=true&per_page=10`)).workflow_runs) : []
-  const kept = latestPerRef(newestFirst([runs, onMain]), x => str(x.head_branch), x => `${str(x.head_branch)}\t${str(x.name)}`, ref => refMatches(ref, refs, main))
-  return githubRuns(c, host, project, kept, {})
-}
-
-async function githubPr(c: Client, host: string, pr: PrSource): Promise<Pipe[]> {
-  const r = `repos/${pr.project}`
-  const sha = str(rec(rec(await c.call(ForgeId.Gh, host, `${r}/pulls/${pr.number}`)).head).sha)
-  if (!sha) return []
-  const runs = list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?head_sha=${sha}&per_page=10`)).workflow_runs)
-  const kept = latestPerRef(runs, x => str(x.head_branch) || sha, x => str(x.name), () => true)
-  return githubRuns(c, host, pr.project, kept, { pr: pr.url, prRef: `#${pr.number}` })
+async function loaded(c: Client, at: Reading, f: Found): Promise<Pipe[]> {
+  const had = f.had ?? at.before?.pipes.find(p => p.id === f.id && p.project.toLowerCase() === f.project.toLowerCase())
+  if (had && isUnchanged(at.forge, had, f)) return [{ ...had, from: f.from }]
+  const read = async () => {
+    const pipe = await readPipe(c, at.forge, at.host, f)
+    return pipe ? [pipe] : []
+  }
+  return part(c, { forge: at.forge, host: at.host, project: f.project, id: f.id }, f.project, at.missed, read, () => (had ? [{ ...had, from: f.from }] : []))
 }
 
 async function fetchHost(c: Client, q: PipeQuery, before?: PipeHost): Promise<PipeHost> {
   const { log, now } = c
-  const started = now()
-  log.debug('pipelines fetch started', { forge: q.forge, host: q.host, projects: q.projects.length, prs: q.prs.length })
-  const missed: string[] = []
-  const project = (name: string) => (q.forge === ForgeId.Gl ? gitlabProject(c, q.host, name, q.refs, before) : githubProject(c, q.host, name, q.refs))
-  const fromPr = (pr: PrSource) => (q.forge === ForgeId.Gl ? gitlabPr(c, q.host, pr, before) : githubPr(c, q.host, pr))
+  const { forge, host } = q
+  const began = now()
+  log.debug('pipelines fetch started', { forge, host, projects: q.projects.length, prs: q.prs.length, started: q.started.length })
+  const at: Reading = { forge, host, before, missed: [] }
+  const source = (what: Json, project: string, from: readonly PipeFrom[], read: () => Promise<Found[]>, isIts: (p: Pipe) => boolean) => () =>
+    part(c, { forge, host, ...what }, project, at.missed, read, () => keptFrom(before, from, isIts))
+  const branches = forge === ForgeId.Gl ? gitlabBranches : githubBranches
+  const sources = [
+    ...q.projects.map(name => source({ project: name }, name, [PipeFrom.Branches], () => branches(c, host, name, q.refs), p => p.project === name)),
+    ...q.prs.map(pr => source({ id: pr.url }, pr.project, pr.from, () => onPr(c, host, pr), p => p.pr === pr.url)),
+    ...q.started.map(name => source({ project: name, what: PipeFrom.Started }, name, [PipeFrom.Started], () => startedIn(c, forge, host, name, q.me), p => p.project === name)),
+  ]
   try {
-    const kept = (keep: (p: Pipe) => boolean) => () => (before?.pipes ?? []).filter(keep)
-    const own = await pool(q.projects, 3, name => part(c, { forge: q.forge, host: q.host, project: name }, name, missed, () => project(name), kept(p => p.project === name && !p.pr)))
-    const fromPrs = await pool(q.prs, 3, pr => part(c, { forge: q.forge, host: q.host, id: pr.url }, pr.project, missed, () => fromPr(pr), kept(p => p.pr === pr.url)))
-    const pipes = [...own.flat(), ...fromPrs.flat()]
-    const ms = now() - started
-    log.debug('pipelines fetched', { forge: q.forge, host: q.host, ms, pipes: pipes.length, gates: pipes.reduce((n, p) => n + p.gates.length, 0) })
-    return { forge: q.forge, host: q.host, at: now(), ms, pipes, ok: true, ...(missed.length ? { missed } : {}) }
+    const all = (await pool(sources, READS, read => read())).flat()
+    const pipes = (await pool(merged(all), READS, f => loaded(c, at, f))).flat()
+    const missed = [...new Set(at.missed)]
+    const ms = now() - began
+    log.debug('pipelines fetched', { forge, host, ms, pipes: pipes.length, gates: pipes.reduce((n, p) => n + p.gates.length, 0) })
+    return { forge, host, at: now(), ms, pipes, ok: true, ...(missed.length ? { missed } : {}) }
   } catch (err) {
-    const ms = now() - started
+    const ms = now() - began
     const { why, err: message, fields } = failure(err)
-    log.warn('pipelines not fetched', { forge: q.forge, host: q.host, ms, why, err: message, ...fields })
+    log.warn('pipelines not fetched', { forge, host, ms, why, err: message, ...fields })
     const pipes = keepsData(why) ? (before?.pipes ?? []) : []
-    return { forge: q.forge, host: q.host, at: before?.at ?? 0, ms, pipes, ok: false, why, err: message }
+    return { forge, host, at: before?.at ?? 0, ms, pipes, ok: false, why, err: message }
   }
 }
 

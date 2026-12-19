@@ -552,18 +552,25 @@
           "24h": "24h"
         }
       },
-      "monitors.pipelines.fromPrs": {
-        "label": "Pipelines from PR monitors",
-        "sub": "List the pipelines of PRs a monitor watches, under From watched PRs"
+      "monitors.pipelines.show": {
+        "label": "Show",
+        "sub": "Which pipelines are listed, the same way on GitHub and GitLab. One that fits several is listed once.",
+        "choices": {
+          "mine": "Your PRs",
+          "review": "PRs you review",
+          "started": "Started by you",
+          "watched": "PRs a monitor watches",
+          "branches": "Branches and tags"
+        }
       },
       "monitors.pipelines.projects": {
         "label": "Projects",
-        "sub": "Projects whose pipelines the Pipelines view lists, as host/group/project. Empty uses the repos your PRs are in.",
+        "sub": "Where Branches and tags looks, as host/group/project. Empty uses the repos your PRs are in. Started by you looks here too, and in your PRs’ repos and your clones.",
         "empty": "ones with an open PR"
       },
       "monitors.pipelines.refs": {
         "label": "Branches and tags",
-        "sub": "Which refs show under Not from a PR. Globs like v* work."
+        "sub": "Which refs Branches and tags lists. Globs like v* work."
       },
       "monitors.pipelines.model": {
         "label": "Model",

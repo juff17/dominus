@@ -1353,7 +1353,11 @@ paths:
     get:
       operationId: listPipelines
       x-scope: read
-      summary: Pipelines of your projects and PRs, with their manual gates
+      summary: The pipelines Settings lists, with their manual gates
+      description: >-
+        Your PRs', those you review and those you started by default. When
+        Settings lists a kind that was never read, this starts a read and
+        answers with what it has.
       tags: [Forge]
       parameters:
         - { in: query, name: refresh, schema: { type: boolean } }
@@ -4718,7 +4722,7 @@ components:
 
     Pipeline:
       type: object
-      required: [key, forge, host, project, id, url, ref, state, stages, gates]
+      required: [key, forge, host, project, id, url, ref, state, stages, gates, from]
       properties:
         key: { type: string }
         forge: { type: string, enum: [gh, gl] }
@@ -4747,6 +4751,10 @@ components:
         isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out" }
         pr: { type: string }
         prRef: { type: string }
+        from:
+          type: array
+          description: "Why it's listed, out of what Settings › Monitors › Pipelines › Show has on: your PR's, a PR's you review, started by you, a PR's a monitor watches, or a branch or tag's"
+          items: { type: string, enum: [mine, review, started, watched, branches] }
 
     PipelineList:
       type: object

@@ -8,6 +8,7 @@ import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
 import { SKILL_ID } from '../core/skills.ts'
+import { PIPE_FROM_DEFAULT, PipeFrom } from './pipe-from.ts'
 import { type ListRow, RowType, type Setting } from './rows.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
@@ -97,8 +98,13 @@ const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
 const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
+const isListed = (v: unknown): boolean => Array.isArray(v) && v.length > 0
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
   'monitors.pipelines.keepMins': s => KEPT_MINS[String(s['monitors.pipelines.keepFinished'])],
+  'monitors.pipelines.show': s => {
+    const also = [...(s['monitors.pipelines.fromPrs'] === true ? [PipeFrom.Watched] : []), ...(isListed(s['monitors.pipelines.projects']) || isListed(s['monitors.pipelines.refs']) ? [PipeFrom.Branches] : [])]
+    return also.length ? [...PIPE_FROM_DEFAULT, ...also] : undefined
+  },
   'tray.noteMins': s => (typeof s['tray.noteHours'] === 'number' ? Math.min(s['tray.noteHours'] * 60, 10080) : undefined),
   'jira.fieldDefaults': s => (typeof s['jira.sprintTeam'] === 'string' && s['jira.sprintTeam'] ? [s['jira.sprintTeam']] : undefined),
   'monitors.gitlab': s => (Array.isArray(s['monitors.gitlabHosts']) && s['monitors.gitlabHosts'].length ? true : undefined),
