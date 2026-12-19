@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, editLayout, kindOf, normalize, nudge, removeWidget, setOption, sizeFor } from './layout.ts'
+import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, removeWidget, setOption, sizeFor } from './layout.ts'
 
 const overlap = (a: Cell, b: Cell) => a.id !== b.id && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -82,6 +82,11 @@ test('an added widget lands in the first space it fits, reading left to right an
     [0, 0],
     [5, 0],
   ])
+})
+
+test('Tickets can show all, mine or the free ones, and starts on all', () => {
+  assert.deepEqual(WIDGETS.tickets.option?.choices.map(c => [c.id, c.name]), [['all', 'All'], ['mine', 'Mine'], ['free', 'Nobody on it']])
+  assert.equal(defaultOption(WIDGETS.tickets), 'all')
 })
 
 test('an option equal to the default is left out', () => {

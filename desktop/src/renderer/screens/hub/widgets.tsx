@@ -7,7 +7,7 @@ import { Canvas, type DrawnIn } from '../diagrams.tsx'
 import { type DraftList, DraftState } from '../draft-model.ts'
 import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
 import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.ts'
-import type { Ticket, View as TicketView } from '../tickets.tsx'
+import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
 import { type Chrome, type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
 
 export const PeekKind = { Approval: 'approval', Note: 'note', Agent: 'agent', Ticket: 'ticket' } as const
@@ -267,7 +267,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
   const show = optionOf(chrome)
-  const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || !agentsOn(t).length)
+  const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || (show === TicketsShow.Mine ? t.lane === Lane.Mine : !agentsOn(t).length))
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (t: Ticket) => agentsOn(t).map(id => snapshot?.agents.find(a => a.id === id)).find(Boolean)
   const stateOf = (t: Ticket): [string, string, string] => {
@@ -287,7 +287,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const setup = r.data && !r.data.board && r.data.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null
   const shown = readShown(r) ?? setup ?? (list.length ? null : empty('No tickets here.'))
   return (
-    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.All ? fresh : 0, 'free', U)} shown={shown}>
+    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', U)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={t => t.key} label={t => `${t.key} ${t.title}`} open={t => peek({ kind: PeekKind.Ticket, id: t.key })} isOn={t => on(t.key)} />
     </Frame>
   )
