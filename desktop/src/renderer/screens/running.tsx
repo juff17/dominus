@@ -1,11 +1,13 @@
 import { useEffect } from 'preact/hooks'
-import { type Agent, type ProposalSummary, RunGroup, Screen, act, ago, enc, go, home, pin, useLive, useOnce } from '../api.ts'
+import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
 import { Empty, ICON, Icon, STATE } from '../ui.tsx'
 import { ageOf } from './board.tsx'
 import { briefOf, memberLabel } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { MonitorPanes } from './monitorpanes.tsx'
+import { pipelinesOf } from './monitor-pipelines-model.ts'
+import { GateProposal, Pipelines } from './monitor-pipelines.tsx'
 import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, worksOf } from './running-model.ts'
 
 const GROUPS = [
@@ -49,7 +51,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
 
 function Work({ w, at }: { w: RunWork; at?: string }) {
   const f = w.family
-  const brief = briefOf(useFacts()(f?.url ?? ''))
+  const brief = briefOf(useFacts()(f?.url ?? '')) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
   if (!f) return null
   const look = w.group === RunGroup.Needs ? STATE.needs : w.group === RunGroup.Watching ? STATE.watching : STATE.done
   const title = f.title || w.row.target
@@ -208,6 +210,8 @@ function MonitorPane({ m }: { m: Running }) {
   const mon = agent?.monitors.find(x => x.key === m.key)
   const waits = (snapshot?.proposals ?? []).filter(p => m.waits.includes(p.id))
   const handed = (snapshot?.handed ?? []).filter(p => m.handed?.includes(p.id))
+  const pipes = pipelinesOf(mon?.history ?? [], mon?.event ?? m.lastEvent)
+  const gates = pipes.length ? waits.filter(p => !p.isOnApprovals) : []
   return (
     <MonitorPanes id={m.key} history={mon?.history} event={mon?.event ?? m.lastEvent} agent={agent}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
@@ -247,7 +251,8 @@ function MonitorPane({ m }: { m: Running }) {
           </span>
         )}
       </div>
-      <Waiting waits={waits} />
+      <Waiting waits={waits.filter(p => !gates.includes(p))} />
+      {pipes.length > 0 && <Pipelines pipes={pipes} gates={gates} />}
       {handed.length > 0 && (
         <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>
@@ -262,27 +267,5 @@ function MonitorPane({ m }: { m: Running }) {
         </section>
       )}
     </MonitorPanes>
-  )
-}
-
-function GateProposal({ p }: { p: ProposalSummary }) {
-  const [busy, once] = useOnce()
-  const failed = p.status === 'failed'
-  const path = `/v1/proposals/${enc(p.id)}`
-  return (
-    <>
-      {failed ? (
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void once(() => act('DELETE', path))}>
-          Dismiss
-        </button>
-      ) : (
-        <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/reject`))}>
-          Skip
-        </button>
-      )}
-      <button type="button" class="b b-peach" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/approve`, { always: false }))}>
-        {failed ? 'Try again' : p.kind === 'deploy' ? 'Approve' : 'Run'}
-      </button>
-    </>
   )
 }

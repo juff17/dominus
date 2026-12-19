@@ -96,6 +96,9 @@ export function checksHead(checks: readonly Check[]): string {
 const TAG_COLOR: Record<string, string> = {
   push: 'var(--blue)',
   pipeline: 'var(--green)',
+  merged: 'var(--green)',
+  done: 'var(--green)',
+  after: 'var(--blue)',
   failed: 'var(--red)',
   crash: 'var(--red)',
   error: 'var(--red)',
