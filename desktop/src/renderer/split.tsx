@@ -1,0 +1,123 @@
+import type { ComponentChildren } from 'preact'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { EVEN, Fold, type Split, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
+import { ICON, Icon } from './ui.tsx'
+
+const GAP = 14
+
+type Pane = { name: string; sub?: ComponentChildren; last: string; dot?: string; body: ComponentChildren }
+
+function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () => void }) {
+  const label = isAlone ? 'Show both' : `${p.name} only`
+  return (
+    <header>
+      {p.dot && <span class="dot7" style={{ background: p.dot }} />}
+      <h2>{p.name}</h2>
+      <span class="ellipsis grow sub">{p.sub}</span>
+      <button type="button" class="icon-btn" aria-label={label} title={label} onClick={onAlone}>
+        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={13} width={2} />
+      </button>
+    </header>
+  )
+}
+
+function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void }) {
+  return (
+    <button type="button" class="split-fold" aria-label={`Show ${p.name}`} aria-expanded={false} onClick={onOpen}>
+      {p.dot && <span class="dot7" style={{ background: p.dot }} />}
+      <b>{p.name}</b>
+      <span class="ellipsis grow sub">{p.last}</span>
+      <Icon d={icon} size={13} width={2.2} />
+    </button>
+  )
+}
+
+export function SplitPanes({ id, top, bottom, fold, onFold }: { id: string; top: Pane; bottom: Pane; fold: Fold; onFold: (f: Fold) => void }) {
+  const key = `dominus.split.${id}`
+  const [share, setShare] = useState(() => savedShare(localStorage.getItem(key)))
+  const box = useRef<HTMLDivElement>(null)
+  const now = useRef<Split>({ share, fold })
+  now.current = { share, fold }
+  const room = () => (box.current?.clientHeight ?? 0) - GAP
+  const set = (s: Split) => {
+    if (s.share !== now.current.share) {
+      setShare(s.share)
+      localStorage.setItem(key, String(s.share))
+    }
+    if (s.fold !== now.current.fold) onFold(s.fold)
+    now.current = s
+  }
+  const drag = (e: PointerEvent) => {
+    const el = e.currentTarget as HTMLElement
+    const from = box.current?.getBoundingClientRect().top ?? 0
+    el.setPointerCapture(e.pointerId)
+    const move = (m: PointerEvent) => set(splitAt(m.clientY - from - GAP / 2, room(), now.current))
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    set(stepped(e.key === 'ArrowUp' ? -1 : 1, room(), now.current))
+  }
+  const both = () => onFold(Fold.None)
+  return (
+    <div ref={box} class="split">
+      {fold === Fold.Top ? (
+        <Folded p={top} icon={ICON.down} onOpen={both} />
+      ) : (
+        <section class="split-pane top" aria-label={top.name} style={{ flexGrow: fold === Fold.Bottom ? 1 : share }}>
+          <Head p={top} isAlone={fold === Fold.Bottom} onAlone={() => onFold(fold === Fold.Bottom ? Fold.None : Fold.Bottom)} />
+          {top.body}
+        </section>
+      )}
+      <hr class="split-grip" aria-orientation="horizontal" aria-label={`Share the space between ${top.name} and ${bottom.name}`} aria-valuenow={percentOf({ share, fold })} tabIndex={0} onPointerDown={drag} onDblClick={() => set({ share: EVEN, fold: Fold.None })} onKeyDown={onKeyDown} />
+      {fold === Fold.Bottom ? (
+        <Folded p={bottom} icon={ICON.up} onOpen={both} />
+      ) : (
+        <section class="split-pane bottom" aria-label={bottom.name} style={{ flexGrow: fold === Fold.Top ? 1 : 1 - share }}>
+          <Head p={bottom} isAlone={fold === Fold.Top} onAlone={() => onFold(fold === Fold.Top ? Fold.None : Fold.Top)} />
+          {bottom.body}
+        </section>
+      )}
+    </div>
+  )
+}
+
+export function WholeRows({ children }: { children: ComponentChildren }) {
+  const outer = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const [o, l, i] = [outer.current, list.current, inner.current]
+    if (!o || !l || !i) return
+    const fit = () => {
+      const top = i.getBoundingClientRect().top
+      const bottoms = [...i.querySelectorAll('[data-row]')].map(r => r.getBoundingClientRect().bottom - top)
+      const height = l.scrollTop > 0 ? o.clientHeight : wholeHeight(bottoms, o.clientHeight)
+      l.style.height = `${height}px`
+    }
+    const ro = new ResizeObserver(fit)
+    ro.observe(o)
+    ro.observe(i)
+    l.addEventListener('scroll', fit)
+    fit()
+    return () => {
+      ro.disconnect()
+      l.removeEventListener('scroll', fit)
+    }
+  }, [])
+  return (
+    <div ref={outer} class="split-rows">
+      <div ref={list}>
+        <div ref={inner}>{children}</div>
+      </div>
+    </div>
+  )
+}

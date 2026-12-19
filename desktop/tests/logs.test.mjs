@@ -394,9 +394,11 @@ test('one watcher: its reports, its details beside them, and its terminal below,
   for (const said of ['You asked', 'Tell me if this rollout goes bad', 'prod-eu / photocraft / upscale-worker', 'errors', 'a single restart that recovers', 'you stop it']) assert.ok(text.includes(said), said)
   await one.getByRole('button', { name: 'Details' }).click()
   assert.equal(await details.count(), 0)
-  await button('Close Upscale rollout').click()
-  await button('Open Upscale rollout').click()
-  await page.locator('.log-chat .xterm-rows').waitFor()
+  const term = one.locator('.split-pane .xterm-rows')
+  await button('Reports only').click()
+  await term.waitFor({ state: 'detached' })
+  await button('Show Chat').click()
+  await term.waitFor()
 })
 
 const problems = []
