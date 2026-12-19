@@ -5,6 +5,8 @@ import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api
 import { ICON, Icon, useEscape } from '../../ui.tsx'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
+import type { Running } from '../running-model.ts'
+import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
@@ -94,6 +96,22 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
   )
 }
 
+function MonitorPeek({ id, close }: { id: string; close: () => void }) {
+  const { data, error, reload } = useApi<{ monitors: Running[] }>('/v1/monitors')
+  const m = data?.monitors.find(x => x.key === id)
+  if (!m) {
+    if (data) return <Gone close={close} text="This monitor is gone." />
+    return error ? <Gone close={close} text={`Couldn’t read the monitors: ${error}`} retry={reload} /> : <Gone close={close} text="Reading the monitor…" />
+  }
+  return (
+    <Shell title="Monitor" close={close} open={() => void go({ screen: Screen.Monitors, tab: 'running', id })} openName="Open in Monitors">
+      <div class="hub-peek-monitor">
+        <MonitorPane m={m} />
+      </div>
+    </Shell>
+  )
+}
+
 function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
   const { snapshot } = useLive()
   const tickets = useApi<TicketView>(peek.kind === PeekKind.Ticket ? '/v1/tickets' : null)
@@ -122,6 +140,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     if (!a) return <Gone close={close} text="This session has closed." />
     return <AgentPeek a={a} close={close} />
   }
+  if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {
     if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
