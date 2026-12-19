@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, app, clipboard, ipcMain, session, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
+import { P } from '../../../backend/core/palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
+import { iconPixels } from '../gear.ts'
 import { call, follow } from './api.ts'
 import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
@@ -14,6 +16,7 @@ import * as logs from './logs.ts'
 import { isMicAllowed } from './permissions.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
+import { hasTrayHost, trayHolder } from './tray.ts'
 import { windowList } from './windows.ts'
 import { SkewStep, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
@@ -288,6 +291,26 @@ ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
   }
 })
 
+const tray = trayHolder({
+  make: () => {
+    const { bgra, size } = iconPixels({ gear: P.patina, tile: P.mantle })
+    const icon = new Tray(nativeImage.createFromBitmap(Buffer.from(bgra), { width: size, height: size }))
+    icon.setToolTip('Dominus')
+    icon.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Open Dominus', click: () => windows.bringMain() },
+        { type: 'separator' },
+        { label: 'Quit Dominus', click: () => app.quit() },
+      ]),
+    )
+    icon.on('click', () => windows.bringMain())
+    return icon
+  },
+  isOn: () => load()['general.tray'],
+  hasHost: hasTrayHost,
+  log,
+})
+
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
 app.on('second-instance', () => {
@@ -300,21 +323,30 @@ app.whenReady().then(() => {
   writePid()
   stop = follow(ev => {
     windows.send('api:event', ev)
+    if (tray.sync() && !windows.list().length) app.quit()
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
   stopReleases = watchReleases(app.getVersion(), notices.show)
   guardPermissions()
+  tray.sync()
   void windows.openMain()
 })
 
-app.on('will-quit', releasePid)
 process.on('SIGTERM', () => app.quit())
 
-app.on('window-all-closed', () => {
+app.on('window-all-closed', async () => {
+  const isKept = await tray.keepsRunning()
+  if (windows.list().length) return
+  if (isKept) log.info('desktop kept in the tray', {})
+  else app.quit()
+})
+
+app.on('will-quit', () => {
+  if (!first) return
   stop?.()
   stopReleases?.()
   pty.closeAll()
   logs.closeAll()
+  releasePid()
   log.info('desktop stopped', {})
-  app.quit()
 })

@@ -72,6 +72,10 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
     win.focus()
     if (await isSettled(win)) return
     log.info('window shown again to come forward', { id: win.id, address: hash })
+    showAgain(win)
+  }
+
+  function showAgain(win: BrowserWindow): void {
     win.hide()
     win.show()
   }
@@ -87,6 +91,18 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
       if (!open) return add(null, route)
       if (route) tell(open.win, 'win:go', route)
       await raise(open)
+    },
+    bringMain(): void {
+      const open = main()
+      if (!open) {
+        add(null)
+        return
+      }
+      const { win } = open
+      if (win.isFocused()) return
+      if (win.isMinimized()) win.restore()
+      log.info('window brought to this desktop', { id: win.id })
+      showAgain(win)
     },
     async show(id: unknown): Promise<void> {
       const open = live().find(e => e.win.id === id)

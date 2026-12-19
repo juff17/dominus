@@ -252,6 +252,10 @@
         "label": "Home page",
         "sub": "The page the desktop app opens on"
       },
+      "general.tray": {
+        "label": "Show in the system tray",
+        "sub": "GNOME needs its AppIndicator extension, which Ubuntu includes. With no tray to sit in, Dominus quits when you close it.\n**On**: an icon stays in the tray after you close the last window. Click it to open Dominus, and right-click it to quit.\n**Off**: no icon, and closing the last window quits Dominus"
+      },
       "general.folder": {
         "label": "Default folder",
         "sub": "Where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",

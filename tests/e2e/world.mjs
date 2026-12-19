@@ -257,6 +257,7 @@ export async function world({ pushesTo = '' } = {}) {
     'monitors.gitlabPoll': 3600,
     'jira.board': '42',
     'general.folder': join(root, 'projects'),
+    'general.tray': false,
   })
 
   const projects = join(box.claude, 'projects')

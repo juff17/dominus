@@ -241,7 +241,7 @@ jobs:
         with:
           node-version: "26"
       - run: sudo apt-get update
-      - run: sudo apt-get install -y --no-install-recommends dbus-daemon libglib2.0-bin tmux ${{ matrix.package }}
+      - run: sudo apt-get install -y --no-install-recommends dbus-daemon libglib2.0-bin python3-gi tmux ${{ matrix.package }}
       - run: npm ci
       - run: npm ci
         working-directory: desktop
