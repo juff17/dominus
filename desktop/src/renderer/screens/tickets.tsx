@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
+import { useBoardRefresh } from './board-refresh.ts'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
@@ -56,8 +57,9 @@ export function Tickets() {
     const id = setTimeout(reload, 1000)
     return () => clearTimeout(id)
   }, [pending, data])
-  if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
+  useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
+  if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined

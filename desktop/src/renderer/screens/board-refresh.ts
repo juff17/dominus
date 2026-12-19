@@ -1,0 +1,21 @@
+import { useEffect, useRef } from 'preact/hooks'
+import { call } from '../api.ts'
+import { isBoardDue } from './board-due.ts'
+
+let askedAt = 0
+
+export function useBoardRefresh(isShown: boolean, fetchedAt: number): void {
+  const refresh = useRef(() => {})
+  refresh.current = () => {
+    const now = Date.now()
+    if (!isShown || !isBoardDue(now, fetchedAt, askedAt)) return
+    askedAt = now
+    void call('POST', '/v1/tickets/refresh?fresh=false')
+  }
+  useEffect(() => refresh.current(), [isShown])
+  useEffect(() => {
+    const onFocus = () => refresh.current()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+}

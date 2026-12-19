@@ -1,5 +1,6 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
 import { Screen, State, act, go, useLive } from '../../api.ts'
+import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
 import { statusLine } from '../ticket-pr.tsx'
@@ -25,6 +26,7 @@ function boardShown(v: TicketView | null): Shown | null {
 export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
+  useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
   const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>(r.reload)
   const show = optionOf(chrome)
   const lanes = LANES.filter(([lane]) => show === TicketBoardShow.All || show === lane)
