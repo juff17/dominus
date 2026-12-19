@@ -2,7 +2,7 @@ import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, use
 import { ICON, Icon } from '../ui.tsx'
 import { GLYPH, VERB, drafts } from './approval-look.ts'
 import { Detail } from './approvals.tsx'
-import { type Waiting, approvalKey, isGate, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
+import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
 import { type Running, lastLine } from './running-model.ts'
 
 const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', id })
@@ -49,16 +49,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
           </span>
         </span>
       </button>
-      {isGate(p) ? (
-        <>
-          <button type="button" class="b b-line" disabled={isOff} onClick={() => void reject()}>
-            {isFailed ? 'Dismiss' : 'Skip'}
-          </button>
-          <button type="button" class="b b-peach" disabled={isOff} onClick={() => void approve()}>
-            {isFailed ? 'Try again' : p.kind === 'deploy' ? 'Approve' : 'Run'}
-          </button>
-        </>
-      ) : isQuick(p) ? (
+      {isQuick(p) ? (
         <>
           <button type="button" class="icon-btn run-ask-no" aria-label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()}>
             <Icon d={ICON.close} size={13} width={2.2} />

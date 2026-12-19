@@ -49,7 +49,8 @@ const card = name => section().getByRole('article', { name })
 
 test('a monitor shows the pipeline on main after the merge above the PR’s own, with its deployment in it', async () => {
   const main = card('main after the merge')
-  assert.match(await main.innerText(), /production waits for you[\s\S]*Deploy · production[\s\S]*Skip[\s\S]*Approve/)
+  assert.match(await main.innerText(), /production waits for you/)
+  assert.equal(await page.locator('[data-ask="1010-deploy"]').count(), 1)
   assert.deepEqual(await section().getByRole('article').evaluateAll(all => all.map(a => a.getAttribute('aria-label'))), ['main after the merge', 'PR checks'])
   assert.match(await card('PR checks').innerText(), /all 3 passed/)
   assert.equal(await page.locator('section[aria-label="Waiting for you"]').getByText('Deploy').count(), 0)
@@ -69,7 +70,7 @@ test('a pipeline folds, the section folds to one line that keeps the deployment,
   const fold = section().getByRole('button', { name: /^.? ?Pipelines/ })
   await fold.click()
   assert.equal(await section().getByRole('article').count(), 0)
-  assert.match(await section().innerText(), /main after the merge · production waits for you[\s\S]*Approve/)
+  assert.match(await section().innerText(), /main after the merge · production waits for you/)
   await shot('pipelines-folded')
   await nav('board')
   await nav('monitors')

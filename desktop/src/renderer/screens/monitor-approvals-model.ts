@@ -8,8 +8,6 @@ export const approvalOfKey = (key: string | undefined): string | null => (key?.s
 const QUICK: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'jira', 'retry', 'manual', 'deploy'])
 export const isQuick = (p: Pick<ProposalSummary, 'kind'>): boolean => QUICK.has(p.kind)
 
-export const isGate = (p: Pick<ProposalSummary, 'kind'>): boolean => p.kind === 'manual' || p.kind === 'deploy'
-
 export type Waiting = { row: Running; p: ProposalSummary }
 
 export const waitsOf = (row: Pick<Running, 'waits'>, proposals: readonly ProposalSummary[]): ProposalSummary[] => proposals.filter(p => row.waits.includes(p.id))
