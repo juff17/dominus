@@ -45,6 +45,7 @@ import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipe
 import { repoKey } from '../services/monitors/checkout.ts'
 import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
+import { pipeFrom } from '../settings/pipe-from.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
@@ -225,7 +226,8 @@ export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
   const v = settings()
   const keepMs = keepMsOf(v['monitors.pipelines.keepMins'])
-  const hosts = inUse(p.hosts, v)
+  const show = pipeFrom(v['monitors.pipelines.show'])
+  const hosts = inUse(p.hosts, v).map(h => ({ ...h, pipes: h.pipes.map(pipe => ({ ...pipe, from: show.filter(f => pipe.from.includes(f)) })).filter(pipe => pipe.from.length) }))
   const pipelines = hosts.flatMap(h =>
     h.pipes
       .filter(pipe => !p.dismissed.has(pipeKey(pipe)))
@@ -299,13 +301,14 @@ function gateOf(pipe: Pipe, key: string): Gate {
 }
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
+  const log = logger('monitors')
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
   ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
-    return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
+    return [p.refreshing, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
   })
   return [
     route('GET', '/v1/monitors', RouteScope.Read, () => ok(runningView(m))),
@@ -358,6 +361,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
 
     route('GET', '/v1/pipelines', RouteScope.Read, async req => {
       if (req.query.get('refresh') === 'true') await m.refreshPipes()
+      else if (m.arePipesBehind()) void m.refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
       return ok(pipesView(m))
     }),
 

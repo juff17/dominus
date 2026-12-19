@@ -14,6 +14,7 @@ import { claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { type PipeFrom, pipeFrom } from '../../settings/pipe-from.ts'
 import { savedRecents } from '../../settings/prefs.ts'
 import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
 import type { Again } from '../../agents/holds.ts'
@@ -70,7 +71,7 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
 export type MonitorsData = {
   hosts: HostResult[]
   refreshing: boolean
-  pipes: { hosts: PipeHost[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean }
+  pipes: { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean }
   attached: Attached
   checkouts: Map<string, string>
   autoWaits: Map<string, string>
@@ -85,6 +86,7 @@ export type Monitors = {
   refresh: () => Promise<void>
   refreshPrs: () => Promise<void>
   refreshPipes: () => Promise<void>
+  arePipesBehind: () => boolean
   refreshForge: (forge: ForgeId) => Promise<void>
   poll: () => void
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
@@ -130,6 +132,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     refreshing: false,
     pipes: {
       hosts: inUse(cached.pipes.hosts, w.settings()),
+      sources: cached.pipes.sources,
       skipped: cached.pipes.skipped,
       dismissed: new Set(cached.pipes.dismissed),
       refreshing: false,
@@ -148,9 +151,14 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     log.debug('clones found', { ms: w.now() - ms, n: d.checkouts.size })
   }
 
+  const isSignedIn = (): boolean => inUse(d.hosts, w.settings()).some(h => h.ok && h.me)
+  const arePipesBehind = (): boolean => isSignedIn() && pipeFrom(w.settings()['monitors.pipelines.show']).some(f => !d.pipes.sources.includes(f))
+
   const fetchPipes = async (): Promise<void> => {
     const p = d.pipes
-    const queries = pipeQueries(w.settings(), d.hosts, running(), w.settings()['monitors.pipelines.fromPrs']).filter(q => !paused(d.hosts.find(h => sameHost(h, q))))
+    const v = w.settings()
+    if (isSignedIn()) p.sources = pipeFrom(v['monitors.pipelines.show'])
+    const queries = pipeQueries(v, inUse(d.hosts, v), running(), d.checkouts.keys()).filter(q => !paused(d.hosts.find(h => sameHost(h, q))))
     p.refreshing = true
     const started = w.now()
     try {
@@ -433,6 +441,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     },
     refreshPrs,
     refreshPipes,
+    arePipesBehind,
     refreshForge,
     poll,
     startPrs,

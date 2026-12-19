@@ -210,7 +210,7 @@ function Pipelines({ chrome }: WidgetProps) {
   const list = live.filter(p => show === PipelinesShow.All || waits(p) || p.state === 'failed')
   const gates = live.filter(waits).length
   const cols: Col<Pipeline>[] = [
-    { key: 'target', width: 'minmax(0, 124px)', cell: p => txt(`${p.project.split('/').pop()} ${p.prRef ?? p.ref}`, T, true) },
+    { key: 'target', width: 'minmax(0, 124px)', cell: p => txt(`${p.project.split('/').pop()} ${p.prRef || p.ref}`, T, true) },
     {
       key: 'stages',
       width: 'max-content',

@@ -11,7 +11,7 @@ process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
 
 const { monitors } = await import('./model.ts')
-const { configuredHosts, inUse, pipeQueries, readCache } = await import('./cache.ts')
+const { MOST_PRS, configuredHosts, inUse, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
 const { load } = await import('../../settings/settings.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).agentSettings(false, false, undefined, undefined, { DOMINUS_ROLE: 'monitor' })
@@ -78,6 +78,7 @@ const PIPE: Pipe = {
   at: NOW,
   pr: '',
   prRef: '',
+  from: ['branches'],
 }
 
 function child(code: number, out = '') {
@@ -99,7 +100,7 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     claude: () => '/bin/claude',
     plugin: () => true,
     pipelines: {
-      fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url)]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
+      fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url), q.started]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
       run: async (pipe, gate) => (calls.push(['gate', pipe.id, gate.id]), { ok: true }),
     },
     cacheFile: join(dir, 'cache.json'),
@@ -134,16 +135,21 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
     )
     await m.refresh()
     assert.deepEqual(calls.filter(c => c[0] === 'fetch'), [['fetch', 'gh', 'github.com']])
-    const asked = (prs: string[]) => ['pipes', 'gh', 'github.com', ['jl/gad', 'jl/elsewhere'], prs]
-    assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [asked([])], 'a watched PR’s pipelines are left out by default')
-    Object.assign(settings, { 'monitors.pipelines.fromPrs': true })
+    const both = ['jl/gad', 'jl/elsewhere']
+    assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [['pipes', 'gh', 'github.com', [], [PR.url, OTHER.url], both]], 'your PRs, those you review and those you started by default')
+    assert.equal(m.arePipesBehind(), false)
+    Object.assign(settings, { 'monitors.pipelines.show': ['watched', 'branches'] })
+    assert.equal(m.arePipesBehind(), true, 'a kind just turned on was never read')
     await m.refreshPipes()
-    assert.deepEqual(calls.filter(c => c[0] === 'pipes').at(-1), asked(['https://github.com/jl/gad/pull/77']))
+    assert.deepEqual(calls.filter(c => c[0] === 'pipes').at(-1), ['pipes', 'gh', 'github.com', both, [PR.url], []])
+    assert.equal(m.arePipesBehind(), false)
+    Object.assign(settings, { 'monitors.pipelines.show': ['watched'] })
+    assert.equal(m.arePipesBehind(), false, 'turning one off reads nothing')
     assert.equal(m.data.hosts[0].prs.length, 2)
     assert.equal(m.data.refreshing, false)
     assert.equal(readCache(join(dir, 'cache.json')).prs[0].prs.length, 2)
     assert.equal(readCache(join(dir, 'cache.json')).pipes.hosts.length, 1, 'the pipelines are written beside the PRs')
-    assert.deepEqual(readCache(join(dir, 'nothing.json')), { prs: [], pipes: { hosts: [], skipped: {}, dismissed: [] } })
+    assert.deepEqual(readCache(join(dir, 'nothing.json')), { prs: [], pipes: { hosts: [], sources: [], skipped: {}, dismissed: [] } })
   } finally {
     done()
   }
@@ -253,28 +259,59 @@ test('without the dominus plugin no monitor is started, and it says to install i
   }
 })
 
-test('the pipelines to fetch: Settings’ projects per host, else its open PRs’ projects, and the PRs monitors watch', () => {
+test('the pipelines to fetch: only the kinds Settings shows, a PR once with each of its reasons', () => {
   const running = runRows([AGENT], [], '', [])
-  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'] }
-  assert.deepEqual(pipeQueries(v, [host([PR, OTHER])], running, true), [
+  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'], 'monitors.pipelines.show': ['mine', 'review', 'started', 'watched', 'branches'] }
+  const theirs = { ...OTHER, mine: false, review: true }
+  const source = (pr: Pr, from: string[]) => ({ forge: 'gh', host: 'github.com', project: pr.repo, number: pr.number, url: pr.url, from })
+  const ask = (show: string[], more = {}) => pipeQueries({ ...v, 'monitors.pipelines.show': show, ...more }, [host([PR, theirs])], running, ['github.com/jl/cloned', 'gitlab.example.com/x/y'])
+  assert.deepEqual(ask(v['monitors.pipelines.show']), [
     {
       forge: 'gh',
       host: 'github.com',
+      me: 'jl',
       projects: ['jl/gad', 'jl/elsewhere'],
       refs: ['default branch', 'v*'],
-      prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77' }],
+      prs: [source(PR, ['watched', 'mine']), source(theirs, ['review'])],
+      started: ['jl/gad', 'jl/cloned'],
     },
   ])
-  const named = pipeQueries({ ...v, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
+  const kinds = (show: string[]) => ask(show).map(q => [q.projects.length, q.prs.map(p => p.number), q.started.length])
+  assert.deepEqual(kinds(['mine']), [[0, [77], 0]])
+  assert.deepEqual(kinds(['review']), [[0, [5], 0]])
+  assert.deepEqual(kinds(['watched']), [[0, [77], 0]])
+  assert.deepEqual(kinds(['started']), [[0, [], 2]])
+  assert.deepEqual(kinds(['branches']), [[2, [], 0]])
+  assert.deepEqual(kinds([]), [])
+  const named = { ...v, 'monitors.pipelines.show': ['branches'], 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }
   assert.deepEqual(
-    named.map(q => [q.host, q.projects, q.prs.length]),
+    pipeQueries(named, [], running).map(q => [q.host, q.projects, q.prs.length]),
     [
       ['github.com', ['jl/dotfiles'], 0],
       ['gitlab.example.com', ['platform/api'], 0],
     ],
   )
-  const glOff = pipeQueries({ ...v, 'monitors.gitlab': false, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
-  assert.deepEqual(glOff.map(q => q.host), ['github.com'])
+  assert.deepEqual(pipeQueries({ ...named, 'monitors.gitlab': false }, [], running).map(q => q.host), ['github.com'])
+})
+
+test('a PR past the most read is left out, the newest first', () => {
+  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': false, 'monitors.gitlabHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': [], 'monitors.pipelines.show': ['mine'] }
+  const many = Array.from({ length: MOST_PRS + 5 }, (_, i) => ({ ...PR, number: i + 1, url: `https://github.com/jl/gad/pull/${i + 1}`, createdAt: NOW + i }))
+  const [q] = pipeQueries(v, [host(many)], [])
+  assert.deepEqual([q.prs.length, q.prs[0].number], [MOST_PRS, MOST_PRS + 5])
+})
+
+test('a cache from before the kinds reads its pipelines as a watched PR’s or a branch’s, and asks for a read', () => {
+  const { dir, done } = fresh()
+  try {
+    const { from: _, ...old } = PIPE
+    writeFileSync(join(dir, 'cache.json'), JSON.stringify({ v: 1, prs: [host([PR])], pipelines: { hosts: [{ forge: 'gh', host: 'github.com', at: NOW, ms: 1, pipes: [old, { ...old, pr: PR.url }], ok: true }] } }))
+    const m = monitors(world(dir).w, () => [], () => [])
+    assert.deepEqual(m.data.pipes.hosts[0].pipes.map(p => p.from), [['branches'], ['watched']])
+    assert.equal(m.arePipesBehind(), true)
+  } finally {
+    done()
+  }
 })
 
 test('a gate runs through the client, says so, and the pipelines are fetched again', async () => {
