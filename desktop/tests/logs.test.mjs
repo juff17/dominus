@@ -373,7 +373,7 @@ test('the Overview: what needs you, two findings on one card, the rest folded un
   await folded.getByText(WORST.next).waitFor()
   await folded.getByRole('button').first().click()
   assert.equal(await folded.getByText(WORST.next).count(), 0)
-  assert.match(await page.locator('[data-screen=logs]').innerHTML(), /class="dot"/)
+  assert.match(await page.locator('[data-screen=logs]').innerHTML(), /class="shut-count"/)
 })
 
 test('a report hands its cause and lines to a new agent, opens its lines in Logs, and is marked there', async () => {
