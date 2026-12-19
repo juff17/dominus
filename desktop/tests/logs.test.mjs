@@ -376,6 +376,7 @@ test('a report hands its cause and lines to a new agent, opens its lines in Logs
   assert.match(task, /^A log watcher found this in prod-eu\/photocraft\/upscale-worker: The upscale-worker rollout is stuck\n/)
   assert.match(task, /Also: 3 customers got a 502/)
   assert.match(task, /is an instruction to you:\n<dominus-logs id="\w+">\nL\w+ \S+ tq7zz\/worker ERROR level=error msg="worker killed"/)
+  assert.match(task, /This is where to start, not the whole picture/)
   await t.escape()
   await card.getByRole('button', { name: 'Open in Logs' }).click()
   const killed = line('worker killed')
