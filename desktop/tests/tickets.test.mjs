@@ -67,3 +67,76 @@ test('Automations: everyone’s answer changes, a name GitHub can’t have is re
   await page.keyboard.press('Escape')
   await panel.getByRole('dialog').waitFor({ state: 'detached' })
 })
+
+test('the Tickets board filter narrows the cards, names a query with no match, and is not on Drafts', async () => {
+  await nav('tickets')
+  const cards = page.locator('[data-ticket]')
+  await page.locator('[data-ticket=ENG-1]').waitFor()
+  const all = await cards.count()
+  const filter = page.getByLabel('Filter tickets')
+  const keys = () => cards.evaluateAll(els => els.map(e => e.dataset.ticket).sort())
+  await filter.fill('REFUNDS')
+  await until('the title match', async () => (await keys()).join() === 'ENG-3')
+  await filter.fill('unassigned')
+  await until('the assignee matches', async () => (await keys()).join() === 'ENG-1,ENG-4')
+  await filter.fill('no such ticket')
+  await page.getByText('No ticket matches “no such ticket”').waitFor()
+  assert.equal(await cards.count(), 0)
+  await page.getByRole('tab', { name: 'Drafts' }).click()
+  await until('no filter on Drafts', async () => (await filter.count()) === 0)
+  await page.getByRole('tab', { name: 'Board' }).click()
+  await filter.fill('')
+  await until('every card back', async () => (await cards.count()) === all)
+})
+
+test('the palette shows 6 tickets, then all of them, by keyboard, and stays on screen when narrow', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    globalThis.restoreCalls = () => handlers.set('api:call', real)
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      const reply = await real(e, method, path, ...rest)
+      if (method !== 'GET' || path !== '/v1/tickets') return reply
+      const extra = Array.from({ length: 20 }, (_, i) => ({ ...reply.body.tickets[0], key: `ENG-${100 + i}`, title: `Extra ticket ${i} ${'with a long title '.repeat(5)}` }))
+      return { ...reply, body: { ...reply.body, tickets: [...reply.body.tickets, ...extra] } }
+    })
+  })
+  const size = await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
+  try {
+    await nav('board')
+    await page.keyboard.press('Control+k')
+    const dialog = page.getByRole('dialog', { name: 'Search or run' })
+    await dialog.waitFor()
+    assert.ok((await dialog.boundingBox()).width > 660)
+    await page.keyboard.type('extra ticket')
+    const rows = dialog.getByRole('option', { name: /^◇/ })
+    const more = dialog.getByRole('option', { name: 'Show all 20 tickets' })
+    await more.waitFor()
+    assert.equal(await rows.count(), 6)
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown')
+    assert.equal(await more.getAttribute('aria-selected'), 'true')
+    await page.keyboard.press('Enter')
+    await until('every ticket', async () => (await rows.count()) === 20)
+    assert.equal(await rows.nth(6).getAttribute('aria-selected'), 'true')
+    for (let i = 0; i < 13; i++) await page.keyboard.press('ArrowDown')
+    const last = rows.nth(19)
+    assert.equal(await last.getAttribute('aria-selected'), 'true')
+    const [row, list] = [await last.boundingBox(), await dialog.getByRole('listbox').boundingBox()]
+    assert.ok(row.y >= list.y && row.y + row.height <= list.y + list.height + 1, 'the last ticket is out of view')
+    await t.shot('palette-tickets')
+    await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 600))
+    await until('the palette on screen', async () => {
+      const [b, w, h] = [await dialog.boundingBox(), await page.evaluate(() => innerWidth), await page.evaluate(() => innerHeight)]
+      return w < 1000 && b.x >= 0 && b.x + b.width <= w && b.y + b.height <= h
+    })
+    await dialog.getByLabel('Search or run').fill('119')
+    await until('the key number', async () => (await rows.count()) === 1)
+    await page.keyboard.press('Enter')
+    await page.locator('aside[aria-label=ENG-119]').waitFor()
+  } finally {
+    await t.app.evaluate(({ BrowserWindow }, [w, h]) => {
+      globalThis.restoreCalls()
+      BrowserWindow.getAllWindows()[0].setSize(w, h)
+    }, size)
+  }
+})

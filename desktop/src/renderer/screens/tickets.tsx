@@ -6,17 +6,18 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, Role } from './ticket-model.ts'
 import { type Agent, D, Screen, State, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
+import { Empty, ICON, Icon, STATE, Search, Switch, useEscape } from '../ui.tsx'
 import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
 import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
+import { onBoard, statusOf } from './ticket-search.ts'
 
 const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 type Lane = (typeof Lane)[keyof typeof Lane]
-export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
 type CheckState = (typeof CheckState)[keyof typeof CheckState]
 type Check = { state: CheckState; name?: string; why?: string; err?: string }
@@ -42,6 +43,7 @@ export function Tickets() {
   const [over, setOver] = useState('')
   const [placed, setPlaced] = useState<Record<string, string>>({})
   const [creating, setCreating] = useState(false)
+  const [q, setQ] = useState('')
   const drafts = useDrafts().data
   const openDrafts = drafts?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
   const pending = !!data && (data.fetch.state === FetchState.Loading || data.setup.check.state === CheckState.Running || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === FetchState.Idle))
@@ -56,6 +58,7 @@ export function Tickets() {
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
   const columnOf = (t: Ticket) => placed[t.key] ?? t.column
+  const matching = data.tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
   const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
   const drop = (d: Drag, column: string) => {
     setPlaced(p => ({ ...p, [d.key]: column }))
@@ -88,6 +91,7 @@ export function Tickets() {
           <span class="sub" style={{ fontSize: 12 }}>
             {data.fetch.state === FetchState.Loading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
           </span>
+          {data.board && !inDrafts && <Search label="Filter tickets" placeholder="Filter by key, title, assignee, status" value={q} onInput={setQ} width={260} />}
           <MoreActions links={menu} />
           {data.board && (
             <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
@@ -110,10 +114,12 @@ export function Tickets() {
         {data.fetch.state === FetchState.Failed && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
         {data.board && inDrafts ? (
           <Drafts history={tab === 'history'} chosen={route.id} />
+        ) : data.board && q.trim() && !matching.length ? (
+          <Empty>No ticket matches “{q.trim()}”.</Empty>
         ) : data.board ? (
           <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
             {(['unassigned', 'mine'] as const).map(lane => {
-              const rows = data.tickets.filter(t => t.lane === lane)
+              const rows = matching.filter(t => t.lane === lane)
               const cols = data.board?.columns ?? []
               return (
                 <section key={lane} aria-label={lane === Lane.Mine ? 'Mine' : 'Unassigned'} style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: lane === Lane.Mine ? '1.2 1 0' : '1 1 0' }}>

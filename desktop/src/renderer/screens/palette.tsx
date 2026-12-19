@@ -1,13 +1,14 @@
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
+import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
-type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void; pop?: () => void }
+type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
-type Tickets = { tickets: { key: string; title: string }[] }
+type Tickets = { tickets: Searched[]; board: { columns: { id: string; name: string }[] } | null }
 type SettingsView = { sections: { id: string; name: string; rows: { key?: string; label?: string; head?: string }[] }[] }
 
 async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
@@ -17,10 +18,18 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
   if (await ask(text, 'Restart')) await act('POST', '/v1/agents/restart-stopped', { agentIds: ids })
 }
 
+const CAP = 6
+const TICKETS = 'TICKETS'
+const keyOf = (name: string, r: Pick<Row, 'id'>) => `${name}\0${r.id}`
+
 export function Palette() {
   const { snapshot } = useLive()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<string | null>(null)
+  const [isAll, setIsAll] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => autoFocus(input.current), [])
   const prs = useApi<Prs>('/v1/prs')
   const todos = useApi<Todos>('/v1/todos?done=false')
   const tickets = useApi<Tickets>('/v1/tickets')
@@ -28,6 +37,27 @@ export function Palette() {
   const ql = q.trim().toLowerCase()
   const has = (...s: string[]) => !ql || s.some(x => x.toLowerCase().includes(ql))
   const close = () => openDialog(null)
+  const columns = tickets.data?.board?.columns ?? []
+  const found = inPalette(tickets.data?.tickets ?? [], columns, q)
+  const seventh = found[CAP]
+  const showAll: Row[] =
+    seventh && !isAll
+      ? [
+          {
+            id: 'show-all',
+            glyph: '⌄',
+            color: 'var(--subtext0)',
+            text: `Show all ${found.length} tickets`,
+            sub: '',
+            isStaying: true,
+            run: () => {
+              setIsAll(true)
+              setSel(keyOf(TICKETS, { id: seventh.key }))
+              input.current?.focus()
+            },
+          },
+        ]
+      : []
   const groups: [string, Row[]][] = [
     [
       'AGENTS',
@@ -47,7 +77,13 @@ export function Palette() {
         ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--mauve)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
       ],
     ],
-    ['TICKETS', (tickets.data?.tickets ?? []).filter(t => has(t.key, t.title)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: '', run: () => go({ screen: Screen.Tickets, id: t.key }) }))],
+    [
+      TICKETS,
+      [
+        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
+        ...showAll,
+      ],
+    ],
     ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--yellow)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
     [
       'ACTIONS',
@@ -66,45 +102,51 @@ export function Palette() {
       (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--overlay2)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
   ]
-  const shown = groups.map(([name, rows]) => [name, rows.slice(0, 6)] as [string, Row[]]).filter(([, rows]) => rows.length)
-  const keyOf = (name: string, r: Row) => `${name}\0${r.id}`
+  const shown = groups.map(([name, rows]) => [name, name === TICKETS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))
   const run = (r: Row | undefined, isPop = false) => {
     if (!r) return
+    if (r.isStaying) return r.run()
     close()
     if (isPop && r.pop) r.pop()
     else r.run()
+  }
+  const move = (to: number) => {
+    setSel(keys[to] ?? null)
+    list.current?.querySelectorAll('[role=option]')[to]?.scrollIntoView({ block: 'nearest' })
   }
   let i = -1
   return (
     <>
       <Scrim close={close} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} />
-      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(660px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
+      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(960px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
           <Icon d={ICON.search} color="var(--patina)" width={2} />
           <input
             aria-label="Search or run"
-            ref={autoFocus}
+            ref={input}
             value={q}
             onInput={e => {
               setQ((e.target as HTMLInputElement).value)
               setSel(null)
+              setIsAll(false)
+              list.current?.scrollTo({ top: 0 })
             }}
             onKeyDown={e => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                setSel(keys[Math.min(at + 1, flat.length - 1)] ?? null)
+                move(Math.min(at + 1, flat.length - 1))
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
-                setSel(keys[Math.max(at - 1, 0)] ?? null)
+                move(Math.max(at - 1, 0))
               } else if (e.key === 'Enter') run(flat[at], e.ctrlKey || e.metaKey)
             }}
             style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
           />
         </label>
-        <div class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, flex: '0 1 auto', minHeight: 0, maxHeight: 560, overflow: 'auto' }}>
+        <div ref={list} class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, flex: '0 1 auto', minHeight: 0, maxHeight: 560, overflow: 'auto' }}>
           {shown.map(([name, rows]) => (
             <div key={name} style={{ display: 'flex', flexDirection: 'column' }}>
               <span class="sub" style={{ padding: '10px 10px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
@@ -115,7 +157,7 @@ export function Palette() {
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseEnter={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
+                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
                     <span style={{ width: 22, textAlign: 'center', color: r.color, fontWeight: 700 }}>{r.glyph}</span>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
