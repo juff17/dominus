@@ -17,23 +17,25 @@ export function PipeText({ tally, pipes }: Props) {
 }
 
 export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) => boolean; after?: () => void }) {
-  const [isAsking, setAsking] = useState(false)
+  const [asked, setAsked] = useState('')
   const [busy, once] = useOnce()
   const act = actOf(tally, pipes)
   if (!act) return null
   const what = saidOf(tally, pipes).text
+  const calls = callsOf(act)
+  const key = calls.join(' ')
   const go = () =>
     void once(async () => {
-      setAsking(false)
-      for (const path of callsOf(act)) await send('POST', path)
+      setAsked('')
+      for (const path of calls) await send('POST', path)
       after?.()
     })
   const isProduction = act.kind !== 'undo' && act.isProduction
-  if (isAsking && isProduction)
+  if (asked === key && isProduction)
     return (
       <fieldset class="pipe-ask" aria-label="Run on production?">
         <span class="pipe-ask-text">Run on production?</span>
-        <button type="button" class="b b-line pipe-b" onClick={() => setAsking(false)}>
+        <button type="button" class="b b-line pipe-b" onClick={() => setAsked('')}>
           No
         </button>
         <button type="button" class="b b-peach pipe-b" disabled={busy} title={what} onClick={go}>
@@ -42,7 +44,7 @@ export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) =
       </fieldset>
     )
   return (
-    <button type="button" class={`b pipe-b ${act.kind === 'run' ? 'b-peach' : 'b-line'}`} disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsking(true) : go())}>
+    <button type="button" class={`b pipe-b ${act.kind === 'run' ? 'b-peach' : 'b-line'}`} disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsked(key) : go())}>
       {NAME[act.kind]}
     </button>
   )
