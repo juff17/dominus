@@ -68,6 +68,8 @@ export function decide(p: Sent, rules: readonly Rule[]): Decision {
       return pr.isPipeline === true ? ASKS : offOr(find(rules, app, 'manual', 'pr'), { app, event: 'manual' })
     case 'move':
       return offOr(find(rules, app, 'pushed', 'local'), { app, event: 'pushed' })
+    case 'follow':
+      return offOr(find(rules, app, 'after', 'monitored'), { app, event: 'after' })
     case 'jira':
       return decided([find(rules, App.Jira, 'comment', REST)])
     case 'worktree':

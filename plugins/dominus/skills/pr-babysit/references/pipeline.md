@@ -36,7 +36,8 @@ Brief: the deploy to eu-west has been flaky since Tuesday
 Dominus starts one by itself on each pipeline the user triggers, with
 `Started: automatically, on a pipeline you triggered` in place of `Brief:`.
 It's the same watch. A pipeline whose PR already has a babysit is left to
-that babysit, so it never gets a second session.
+that babysit, so it never gets a second session. So is the pipeline on the
+base branch after the PR merges, while the user's rule for that is on.
 
 - The first line holds the target. `Until:` and `Brief:` are optional, each
   on its own line. `Until: finished` (the default) watches until the pipeline

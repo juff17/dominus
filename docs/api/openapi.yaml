@@ -4198,7 +4198,7 @@ components:
     ProposalKind:
       type: string
       description: approval.py may write a kind not listed here.
-      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move, notice]
+      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move, notice, follow]
 
     ProposalSummary:
       type: object

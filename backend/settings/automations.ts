@@ -39,7 +39,7 @@ type Def = {
   acts: readonly string[]
   pairs?: Readonly<Record<string, string>>
   opts?: Readonly<Record<string, readonly string[]>>
-  field?: 'age' | 'may' | 'how'
+  field?: 'age' | 'may' | 'how' | 'until'
   envFor?: readonly string[]
   off?: string
   sends?: readonly string[]
@@ -59,6 +59,8 @@ export const personOf = (which: string): string => (which.startsWith('@') ? whic
 
 const DAYS = ['7', '1', '14', '30']
 const FIXES = ['report', 'fix']
+export const FollowUntil = { Finishes: 'finishes', Passes: 'passes', Fails: 'fails' } as const
+export type FollowUntil = (typeof FollowUntil)[keyof typeof FollowUntil]
 
 const forge = (app: ForgeApp): Def[] => [
   { id: 'opened', group: 'new', pick: Picks.People, which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, field: 'age', seeds: [{ which: ME, act: 'monitor', isOn: false }] },
@@ -78,6 +80,17 @@ const forge = (app: ForgeApp): Def[] => [
   },
   { id: 'pushed', group: 'current', which: ['local'], acts: ['move'], sends: ['move'], seeds: [{ which: 'local', act: 'move' }] },
   { id: 'run', group: 'runs', which: [ME], acts: ['watch'], seeds: [{ which: ME, act: 'watch' }] },
+  {
+    id: 'after',
+    group: 'runs',
+    which: ['monitored'],
+    acts: ['follow'],
+    opts: { follow: Object.values(FollowUntil) },
+    field: 'until',
+    sends: ['follow'],
+    gates: [Gate.Ask, Gate.Auto],
+    seeds: [{ which: 'monitored', act: 'follow', isOn: false }],
+  },
   { id: 'fails', group: 'runs', which: ['monitored'], acts: ['fix'], sends: ['fix'], seeds: [{ which: 'monitored', act: 'fix' }] },
   {
     id: 'flaky',

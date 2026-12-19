@@ -37,10 +37,12 @@ test('the starting rules are the old settings’ defaults', () => {
     'jira-filed-draft-close',
     'github-opened-me-monitor',
     'github-asked-me-review',
+    'github-after-monitored-follow',
     'github-merged-session-close',
     'github-merged-monitor-clean',
     'gitlab-opened-me-monitor',
     'gitlab-asked-me-review',
+    'gitlab-after-monitored-follow',
     'gitlab-merged-session-close',
     'gitlab-merged-monitor-clean',
     'sessions-ends-saved-remove',
@@ -121,6 +123,14 @@ test('deleting unsaved work can be automatic but never the agent’s call', () =
   const unsaved = SEEDS.find(r => r.id === 'sessions-ends-unsaved-remove')!
   assert.ok(ruleOf({ ...unsaved, gate: 'auto' }))
   assert.equal(ruleOf({ ...unsaved, gate: 'agent' }), null)
+})
+
+test('watching on after a merge can ask or be automatic, with when to stop, and is never the agent’s call', () => {
+  const after = aRule('github', 'after', 'monitored', 'follow')
+  assert.deepEqual([after.gate, after.opt], ['ask', 'finishes'])
+  for (const opt of ['finishes', 'passes', 'fails']) assert.ok(ruleOf({ ...after, gate: 'auto', opt }), opt)
+  assert.equal(ruleOf({ ...after, opt: 'merged' }), null)
+  assert.equal(ruleOf({ ...after, gate: 'agent' }), null)
 })
 
 test('a merged PR’s two actions each go with their own target', () => {

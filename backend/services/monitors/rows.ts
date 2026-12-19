@@ -27,7 +27,7 @@ export function refLabel(forge: ForgeId, repo: string, number: number, me = ''):
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)
 const trimUrl = (url: string): string => url.replace(/[.,;]+$/, '')
 export const promptPrUrl = (prompt: string): string => trimUrl(PR_PROMPT.exec(prompt)?.[1] ?? '')
-const LAST_TAGS: ReadonlySet<string> = new Set(['merged', 'closed', 'unwatched', 'busy', 'setup', 'auth'])
+const LAST_TAGS: ReadonlySet<string> = new Set(['merged', 'closed', 'done', 'unwatched', 'busy', 'setup', 'auth'])
 
 export function babysitting(agents: readonly Pick<Agent, 'prompt' | 'monitors' | 'stopped' | 'failed'>[]): string[] {
   return agents.flatMap(a => {

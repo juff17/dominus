@@ -912,6 +912,16 @@
       "refused": "Refused if anyone pushed since {sha}",
       "refusedShort": "Refused if pushed since {sha}"
     },
+    "follow": {
+      "action": "Watch {base}",
+      "briefing": "{ref} merged as {sha}. Its monitor can stay and watch the pipeline on {base} {until}. Reject to end the monitor now.",
+      "started": "Its monitor watches {base} now",
+      "until": {
+        "finishes": "until it finishes",
+        "passes": "until it passes",
+        "fails": "until it fails or finishes"
+      }
+    },
     "worktree": {
       "action": "Delete worktree",
       "briefing": "The session using {path} closed. The worktree holds {lost}. Delete removes the worktree and its branch {branch} for good. Reject keeps both.",
@@ -1165,6 +1175,12 @@
         "askFirst": "Ask before fixing",
         "reply": "Draft a reply only"
       },
+      "until": {
+        "name": "Until",
+        "finishes": "It finishes",
+        "passes": "It passes",
+        "fails": "It fails or finishes"
+      },
       "env": {
         "name": "Environment",
         "none": "No environment",
@@ -1233,6 +1249,10 @@
         "run": {
           "name": "Watch my {runs}",
           "about": "When you start one. Leaves out scheduled ones, and a PR with a monitor."
+        },
+        "after": {
+          "name": "Watch after merge",
+          "about": "When a PR with a monitor merges. The same monitor watches the {run} on the base branch, with no second agent."
         },
         "fails": {
           "name": "Fix failed {runs}",

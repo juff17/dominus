@@ -154,7 +154,7 @@ export type CleanupWorld = WorktreeWorld & {
   prsOf: (a: Agent) => AgentPr[]
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
-  babysitLive: (pr: MergedPr, session: string) => boolean
+  babysitLive: (pr: Pick<MergedPr, 'url'>, session: string) => boolean
   file: string
   now: () => number
 }
@@ -238,7 +238,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const urls = matched.get(a.id)
       if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
       const can = w.closable(a)
-      if (can === Closable.Busy) continue
+      if (can === Closable.Busy || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)
       done.add(a.id)
       const prs = [...urls].sort()

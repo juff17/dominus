@@ -197,6 +197,18 @@ describe('sessions', () => {
     assert.deepEqual(s.closed, ['a'])
   })
 
+  test('a session that still watches its PR after the merge stays open until that ends', async () => {
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    let isWatching = true
+    const c = mergeCleanup({ ...s.w, babysitLive: () => isWatching })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
+    isWatching = false
+    await c.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
   test('with the setting off no session closes', async () => {
     const s = sessions({ on: false, agents: [agent('a')], prs: { a: [1] } })
     await s.c.tick()

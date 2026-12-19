@@ -15,7 +15,7 @@ export const LOG = logger('approval')
 export const prKey = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => `${forge.host}/${forge.project}#${n}`
 export const prBase = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => cacheBase('pr-babysit', `${forge.host}_${forge.project}_${n}`)
 
-export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup'] as const
+export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows'] as const
 export type Notes = Record<string, string>
 
 export const notesPath = (base: string, session: string): string => `${base}.${session}.notes.json`
@@ -124,7 +124,7 @@ export function removeProposal(pid: unknown, before?: () => void): boolean {
   })
 }
 
-export type Outcome = { text: string; ran: boolean }
+export type Outcome = { text: string; ran: boolean; follows?: boolean }
 export type Tell = (o: Outcome) => void
 
 export const WARNED = new Set<string>()
@@ -178,7 +178,10 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
   const what = `${show(need(p, 'kind'))} ${show(need(p, 'id'))} (${show(need(p, 'title'))})`
   const status = need(p, 'status')
   let event: Outcome | null = null
-  if (status === 'done') {
+  if (p.kind === 'follow' && (status === 'done' || status === 'rejected')) {
+    const isDone = status === 'done'
+    event = { text: `${what} ${isDone ? 'approved: this watch goes on, and its next events are about that pipeline' : 'rejected by the user: the watch ends'}`, ran: isDone, follows: isDone }
+  } else if (status === 'done') {
     const edited = filled(p.edited) ? ` with the ${show(need(p, 'kind'))} as the user edited it` : ''
     event = { text: `${what} approved${edited}: ${show(opt(r, 'message', ''))}`, ran: true }
   } else if (status === 'failed') {
@@ -227,7 +230,7 @@ function deepEq(a: unknown, b: unknown): boolean {
   return (a ?? null) === (b ?? null)
 }
 
-const BABYSIT_KINDS: ReadonlySet<string> = new Set(['reply', 'push', 'retry', 'manual', 'deploy', 'move'])
+const BABYSIT_KINDS: ReadonlySet<string> = new Set(['reply', 'push', 'retry', 'manual', 'deploy', 'move', 'follow'])
 export function babysits(p: Dict): boolean {
   const script = p.script
   if (typeof script === 'string') return basename(dirname(dirname(script))) === 'pr-babysit'
@@ -256,6 +259,8 @@ function withdrawWhere(ofKey: (p: Dict & { pr: Dict }) => boolean, why: string, 
 }
 
 export const expire = (key: string, why: string): string[] => withdraw(key, why, p => ['pending', 'failed', 'handed', 'scheduled'].includes(p.status as string) && babysits(p))
+
+export const dropFollow = (key: string, why: string): string[] => withdraw(key, why, p => p.kind === 'follow' && p.status === 'pending')
 
 const JOB_KINDS: ReadonlySet<unknown> = new Set(['retry', 'manual', 'deploy'])
 

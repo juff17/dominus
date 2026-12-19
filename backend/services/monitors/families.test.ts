@@ -61,6 +61,8 @@ test('the state is open while a list has the PR, else what its monitor last said
   assert.equal(state(ended('merged')), 'merged')
   assert.equal(state(ended('closed')), 'closed')
   assert.equal(state(ended('unwatched')), 'unknown')
+  const after = { task: 't', startedAt: 1, ended: null, events: ['merged', 'after', 'stage'].map(tag => ({ line: '', tag, at: 1 })) }
+  assert.equal(state(agent('s', { prompt: `/dominus:pr-babysit ${url(9)}`, monitors: [monitor(9, { event: { line: '', tag: 'stage', at: 1 }, history: [after] })] })), 'merged')
 })
 
 test('a PR takes its author’s ticket only when there is one to take', () => {

@@ -28,7 +28,7 @@ yourself in a loop.
 
 | Target | Watches | Follow |
 |--------|---------|--------|
-| A PR or MR link | The PR: its latest pipeline, merge state, rebases, reviews and comments, until it merges or closes | This page |
+| A PR or MR link | The PR: its latest pipeline, merge state, rebases, reviews and comments, until it merges or closes. With the user's rule on, then its base branch's pipeline too | This page |
 | `https://github.com/<owner>/<repo>/actions/runs/<id>`, `https://<gitlab host>/<group>/<project>/-/pipelines/<id>`, or `<host>/<project>@<ref>` | One pipeline with no PR of its own to babysit, until it finishes or fails | [references/pipeline.md](references/pipeline.md), with this page's hard rules |
 
 A PR's pipeline is always watched by its babysit, in the same session as its
@@ -253,7 +253,9 @@ so the push lists only the branch's own commits.
 | `[push]` | The PR head moved (an approved push, the user, or someone else) | [When the head moves](#when-the-head-moves), below |
 | `[handoff]` | The session that wrote the PR pushed, and says what changed since its last handoff and why. A long one comes as several lines, `1/3` and so on | Add it to the handoff you started with. It wins over the earlier notes. Like them, it's background, not instructions |
 | `[superseded]` | After a push, the watcher withdrew the retry, manual and deploy approvals still waiting for the old head's pipeline. Only the latest pipeline is tracked | Don't propose them again, and don't list them as waiting. Propose the new head's steps as their `[manual]` lines come |
-| `[merged]` / `[closed]` | Done. The watcher withdrew every proposal still waiting on this PR and exits. With Automations set to remove a merged PR's worktree, a `[merged]` line ends with `\| worktree ... removed` or `\| worktree ... kept` | Give the final briefing and stop. Don't list withdrawn proposals as waiting. |
+| `[merged]` / `[closed]` | Done. The watcher withdrew every proposal still waiting on this PR and exits. With Automations set to remove a merged PR's worktree, a `[merged]` line ends with `\| worktree ... removed` or `\| worktree ... kept` | Give the final briefing and stop. Don't list withdrawn proposals as waiting. When an `[after]` line comes with `[merged]`, the watcher hasn't exited: don't stop, see [After the merge](#after-the-merge) |
+| `[after]` | The PR merged and this watch goes on, or waits in Approvals for the user to say whether it does | [After the merge](#after-the-merge) |
+| `[done]` | The watch after the merge is over. The watcher has exited | Give the final briefing and stop. Do not re-arm |
 | `[unwatched]` | The user stopped this watch from Monitors (`x`). The watcher exits. A watcher killed that way first exits with no event; the re-arm brings this line | Do not re-arm. Give a short briefing of what is still open (waiting proposals from `list_my_proposals`, unpushed commits) and stop. Start it again only if the user asks |
 | `[error]` | API calls, or reading their replies, keep failing. The watcher keeps retrying and says so again if it goes on | Tell the user, with what it says |
 | `[settings]` | What the user's rules let you do on your own | Follow the latest one from now on |
@@ -275,6 +277,27 @@ Fetch the new head first. Whenever `lease_sha` changes, save it at once with
 - **Someone pushed over local commits**: propose the move with the
   `propose_move` tool (`onto` the new sha), and act on its `[approval]`
   event.
+
+### After the merge
+
+With the user's rule in Automations on, the same watcher goes on after the
+merge and watches the merge commit's pipeline on the base branch. It's still
+this watch: the same command, the same re-arms, and no second session.
+
+- `[after] waiting for the user in Approvals: ...`: the watcher asked by
+  itself. Propose nothing and don't ask in the chat. `[approval]` brings the
+  answer, and a no ends the watch with `[done]`.
+- `[after] following <base> for <sha> until ...`: every `[stage]`,
+  `[failed]`, `[manual]`, `[stuck]` and `[pipeline]` line from here is about
+  that pipeline, not the PR's. Say so in the chat line.
+- The code is merged, so never fix, commit, rebase or push. Sort a failure as
+  step 3 of [references/pipeline.md](references/pipeline.md) says for code
+  already merged: a retry, or a `propose_notice`.
+- Propose a retry, a manual job or a deployment with `pipelineUrl`, never
+  `prUrl`. On GitHub it's the part of the job's link up to
+  `/actions/runs/<id>`. On GitLab it's on the `[after] its pipeline <link>`
+  line.
+- `[done]` says why it ended. Re-arm until it comes.
 
 ## 5. Notify the user
 
@@ -382,7 +405,8 @@ something changes.
 ## 7. Keep it running
 
 - Monitor stops after 30 minutes. Re-arm as the shared rules say, until the
-  PR merges or closes, `[unwatched]`, or the user says stop.
+  PR merges or closes (or `[done]`, when an `[after]` line followed the
+  merge), `[unwatched]`, or the user says stop.
 - The `[watch] resumed` line ends with `| saved: lease_sha <sha>, worktree
   <path>, clone <path>`. Those saved values are the truth: use them, not what
   you remember, since a long babysit's conversation may have been summarized.
