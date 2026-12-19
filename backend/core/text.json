@@ -352,7 +352,7 @@
       },
       "approvals.flags": {
         "label": "Flag the code that needs review",
-        "sub": "Agents mark the lines in their diff that need your judgement, and set boilerplate apart, in the Changes tab and in Approvals. Flags only guide you: nothing is hidden or marked Viewed, and they never go into the PR.\n**On**: agents that change code flag it before they propose a PR or a push.\n**Off**: diffs look as they always have, and agents aren't asked to flag anything"
+        "sub": "Agents mark the lines in their diff that need your judgement, in the Changes tab and in Approvals. Flags only guide you: nothing is hidden or marked Viewed, and they never go into the PR.\n**On**: agents that change code flag it before they propose a PR or a push.\n**Off**: diffs look as they always have, and agents aren't asked to flag anything"
       },
       "newAgent.logs.model": {
         "label": "Model",
@@ -1074,7 +1074,6 @@
       "flagsOff": "Review flags are off in Settings, so there is nothing to flag.",
       "flagsNeeded": "Review flags are on: call flag_review for your current diff before you propose this. Not checked yet: {paths}.",
       "flagGone": "The agent has flagged its diff again since, and this flag is gone.",
-      "fromBase": "Came in from the base branch",
       "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can't be kept.",
       "noFolderOf": "{title} has no folder to read changes from.",
       "hubOnlyKind": "Only Dominus itself proposes a {kind}"

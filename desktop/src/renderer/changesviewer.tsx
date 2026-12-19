@@ -3,8 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { currentNav, say, useApi } from './api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
-import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag, splitApart, wholeApart } from './flags.ts'
-import { ApartHead, FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks, useFolds } from './flagview.tsx'
+import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
+import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
 
 export type ViewerFile = TreeFile & { review?: FileReview }
 export type DiffSource = { key: string; url: (path: string, full: boolean) => string; deps: readonly unknown[] }
@@ -33,9 +33,8 @@ const without = (s: ReadonlySet<string>, drop: readonly string[]) => new Set([..
 export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const { source, scroller } = o
   const { files, markFlag } = useFlagMarks(o.files, o.marks.of, o.marks.reload)
-  const groups = useMemo(() => splitApart(files), [files])
-  const tree = useMemo(() => treeOf(groups.main), [groups])
-  const order = useMemo(() => [...tree.flatMap(r => ('file' in r ? [r.file] : [])), ...groups.apart], [tree, groups])
+  const tree = useMemo(() => treeOf(files), [files])
+  const order = useMemo(() => tree.flatMap(r => ('file' in r ? [r.file] : [])), [tree])
   const stops = useMemo(() => flagStops(order), [order])
 
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
@@ -74,7 +73,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
       const before = was.get(f.path)
       was.set(f.path, now)
       if (before === undefined) {
-        if (now || wholeApart(f.review)) add.push(f.path)
+        if (now) add.push(f.path)
       } else if (before !== now) (now ? add : drop).push(f.path)
     }
     if (isFresh) setShut(new Set(add))
@@ -208,7 +207,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     if (paths.length) o.setViewed(paths, on)
   }
 
-  return { o, groups, tree, order, stops, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, toggleShut, at, jump, cur, setStarts, land, step, flagAt, stepFlag, markFlag, markViewed, markAll }
+  return { o, tree, order, stops, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, toggleShut, at, jump, cur, setStarts, land, step, flagAt, stepFlag, markFlag, markViewed, markAll }
 }
 
 export type Viewer<F extends ViewerFile> = ReturnType<typeof useChangesViewer<F>>
@@ -248,8 +247,6 @@ export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
         }
         return r.inDir && v.dirsShut.has(dir) ? null : row(r.file, r.inDir)
       })}
-      {v.groups.apart.length > 0 && <ApartHead count={v.groups.apart.length} />}
-      {v.groups.apart.map(f => row(f, false))}
       {v.o.isActive && <span class="cd-keys">n p next change · {v.stops.length ? 'f F next flag · ' : ''}j k next file</span>}
     </nav>
   )
@@ -322,10 +319,9 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
   const colors = useColors(f.path, opens ? d.data?.diff : whole.data?.diff, `${source.key}:${f.path}`)
   const parsed = useMemo(() => parseHunks(shown?.data.diff ?? ''), [shown?.data.diff])
   const isFull = Boolean(shown?.isFull)
-  const rawRows: Row[] = useMemo(() => (v.layout === 'split' ? splitRows(parsed, isFull, opens ?? undefined) : inlineRows(parsed, isFull, opens ?? undefined)), [parsed, v.layout, isFull, opens])
-  const [folds, openFold] = useFolds()
-  const marked = useMemo(() => markRows(rawRows, f.review, folds), [rawRows, f.review, folds])
-  const starts = useMemo(() => changeStarts(marked.rows), [marked.rows])
+  const rows: Row[] = useMemo(() => (v.layout === 'split' ? splitRows(parsed, isFull, opens ?? undefined) : inlineRows(parsed, isFull, opens ?? undefined)), [parsed, v.layout, isFull, opens])
+  const marked = useMemo(() => markRows(rows, f.review), [rows, f.review])
+  const starts = useMemo(() => changeStarts(rows), [rows])
   const isRead = shown !== null
   useEffect(() => {
     if (!isRead || isShut) return
@@ -337,8 +333,8 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
   }, [isRead, isShut, starts])
   const cur = v.cur?.path === f.path ? v.cur.row : -1
   const lineAt = (): number => {
-    for (let k = cur >= 0 ? cur : (starts[0] ?? 0); k < marked.rows.length; k++) {
-      const l = noteLine(marked.rows[k])
+    for (let k = cur >= 0 ? cur : (starts[0] ?? 0); k < rows.length; k++) {
+      const l = noteLine(rows[k])
       if (l?.n) return l.n
     }
     return 1
@@ -389,7 +385,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
             <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
           ) : (
             <DiffRows
-              rows={marked.rows}
+              rows={rows}
               colors={colors}
               cur={cur}
               onGap={openGap}
@@ -398,7 +394,6 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
               marks={{
                 cls: i => marked.cls.get(i) ?? '',
                 before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={stops.findIndex(s => s.flag.id === x.id) + 1} of={stops.length} mark={on => v.markFlag(x.id, on)} />),
-                onFold: openFold,
               }}
             />
           )}

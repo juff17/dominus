@@ -121,13 +121,12 @@ async function pushReview<F extends { path: string }>(p: Proposal, id: string, f
   }
   const head = headReader(gitAsync, root, p.head ?? '')
   const here = worktreeLines(root)
-  const fromBase = t('desktop.api.fromBase')
   return withReview(
     id,
     files,
     path => (same.has(path) ? sigOf(root, path) : head.sig(path)),
     path => (same.has(path) ? here(path) : head.lines(path)),
-    f => (own && !own.has(f.path) ? [{ start: null, end: null, why: fromBase }] : []),
+    f => own !== null && !own.has(f.path),
   )
 }
 

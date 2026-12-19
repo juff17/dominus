@@ -28,15 +28,14 @@ async function ownFiles(git: Git, cwd: string): Promise<{ root: string; paths: s
 
 export type Flagged<F> = { review: Review | null; files: (F & { review?: FileReview })[] }
 
-export async function withReview<F extends { path: string }>(id: string, files: readonly F[], sig: (path: string) => Promise<string>, lines: Lines, extra?: (f: F) => FileReview['apart']): Promise<Flagged<F>> {
+export async function withReview<F extends { path: string }>(id: string, files: readonly F[], sig: (path: string) => Promise<string>, lines: Lines, isFromBase?: (f: F) => boolean): Promise<Flagged<F>> {
   if (!isFlagsOn() || !id) return { review: null, files: [...files] }
   const { review, files: byPath } = await reviewOf(checkOf(FLAGS, id), files, sig, lines, reviewedFlags(VIEWED, id))
   return {
     review,
     files: files.map(f => {
-      const r = byPath.get(f.path) ?? { isChecked: false, flags: [], apart: [] }
-      const more = extra?.(f) ?? []
-      return { ...f, review: more.length ? { ...r, isChecked: true, apart: [...more, ...r.apart] } : r }
+      const r = byPath.get(f.path) ?? { isChecked: false, flags: [] }
+      return { ...f, review: isFromBase?.(f) ? { ...r, isChecked: true } : r }
     }),
   }
 }
@@ -71,10 +70,10 @@ export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
       const { root, paths } = await ownFiles(git, cwd)
       const taken = await takeCheck(o, new Set(paths), worktreeLines(root))
       const files = await sigsOf(root, paths)
-      saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: taken.flags, apart: taken.apart })
-      ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, apart: taken.apart.length, ignored: taken.ignored.length })
+      saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: taken.flags })
+      ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, ignored: taken.ignored.length })
       ctx.publish()
-      return ok({ files: paths.length, flags: taken.flags.length, apart: taken.apart.length, ignored: taken.ignored })
+      return ok({ files: paths.length, flags: taken.flags.length, ignored: taken.ignored })
     }),
 
     route('PUT', '/v1/agents/{agentId}/flags/reviewed', RouteScope.Act, req => {

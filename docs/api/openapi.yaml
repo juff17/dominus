@@ -2778,7 +2778,7 @@ paths:
     put:
       operationId: flagReview
       x-scope: propose
-      summary: Flag the places in your diff that need the user, and set boilerplate apart
+      summary: Flag the places in your diff that need the user
       description: |
         Replaces the calling agent's last set. Every path must be one the
         diff of `worktree` (the agent's folder when left out) against its
@@ -2809,16 +2809,6 @@ paths:
                       end: { type: integer, minimum: 1 }
                       kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, other] }
                       why: { type: string }
-                apart:
-                  type: array
-                  items:
-                    type: object
-                    required: [path, why]
-                    properties:
-                      path: { type: string }
-                      start: { type: integer, minimum: 1 }
-                      end: { type: integer, minimum: 1 }
-                      why: { type: string }
       responses:
         '200':
           description: Kept
@@ -2826,11 +2816,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [files, flags, apart, ignored]
+                required: [files, flags, ignored]
                 properties:
                   files: { type: integer, description: How many files the diff lists, all now checked }
                   flags: { type: integer }
-                  apart: { type: integer }
                   ignored: { type: array, items: { type: string }, description: Each entry left out and why }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4411,9 +4400,9 @@ components:
     FileReview:
       type: object
       description: One file's flags, with review on
-      required: [isChecked, flags, apart]
+      required: [isChecked, flags]
       properties:
-        isChecked: { type: boolean, description: The agent's last check saw the file as it is now; false when it is new or changed since, or there was no check }
+        isChecked: { type: boolean, description: The agent's last check saw the file as it is now; false when it is new or changed since, or there was no check. A push's file that came in from the base branch counts as seen }
         flags:
           type: array
           items:
@@ -4427,16 +4416,6 @@ components:
               why: { type: string }
               isStale: { type: boolean, description: Its lines changed since it was flagged }
               isReviewed: { type: boolean, description: 'The user marked it reviewed, and neither its lines nor its reason changed since' }
-        apart:
-          type: array
-          description: Boilerplate set apart. A push sets apart on its own each file that came in from the base branch
-          items:
-            type: object
-            required: [start, end, why]
-            properties:
-              start: { type: ['integer', 'null'], description: 'null: the whole file' }
-              end: { type: ['integer', 'null'] }
-              why: { type: string }
 
     Changes:
       type: object

@@ -37,7 +37,6 @@ test('takeCheck keeps flags on files in the diff and names every entry it ignore
         { path: 'can.ts', kind: 'rule', why: '' },
         'not an object',
       ],
-      apart: [{ path: 'package-lock.json', why: 'Lockfile' }, { path: 'can.ts', start: 1, end: 1, why: 'Imports only' }],
     },
     new Set(['can.ts', 'package-lock.json']),
     worktreeLines(root),
@@ -49,7 +48,6 @@ test('takeCheck keeps flags on files in the diff and names every entry it ignore
       ['can.ts', 6, 6, 'unsure', 'Kept the brace', '}'],
     ],
   )
-  assert.deepEqual(taken.apart, [{ path: 'package-lock.json', why: 'Lockfile' }, { path: 'can.ts', start: 1, end: 1, why: 'Imports only' }])
   assert.deepEqual(taken.ignored, [
     "flags[2]: elsewhere.ts isn't in your diff",
     'flags[3]: can.ts has only 6 lines',
@@ -61,15 +59,15 @@ test('takeCheck keeps flags on files in the diff and names every entry it ignore
 })
 
 test('a malformed request keeps nothing and breaks nothing', async () => {
-  const taken = await takeCheck({ flags: 'all of it', apart: { path: 'x' } }, new Set(['x']), async () => ['a'])
-  assert.deepEqual(taken, { flags: [], apart: [], ignored: ['flags: not a list', 'apart: not a list'] })
+  const taken = await takeCheck({ flags: 'all of it' }, new Set(['x']), async () => ['a'])
+  assert.deepEqual(taken, { flags: [], ignored: ['flags: not a list'] })
 })
 
 test('a stored check reads back, and a broken file reads as no check', () => {
   const dir = temp('flags-store-')
-  saveCheck(dir, 's1', { at: 5, files: { 'a.ts': 'file:1' }, flags: [{ path: 'a.ts', start: 1, end: 2, kind: 'data', why: 'w', text: 'x' }], apart: [] })
+  saveCheck(dir, 's1', { at: 5, files: { 'a.ts': 'file:1' }, flags: [{ path: 'a.ts', start: 1, end: 2, kind: 'data', why: 'w', text: 'x' }] })
   const c = checkOf(dir, 's1')
-  assert.deepEqual(c && { ...c, files: { ...c.files } }, { at: 5, files: { 'a.ts': 'file:1' }, flags: [{ path: 'a.ts', start: 1, end: 2, kind: 'data', why: 'w', text: 'x' }], apart: [] })
+  assert.deepEqual(c && { ...c, files: { ...c.files } }, { at: 5, files: { 'a.ts': 'file:1' }, flags: [{ path: 'a.ts', start: 1, end: 2, kind: 'data', why: 'w', text: 'x' }] })
   writeFileSync(join(dir, 's2.json'), '{oops')
   assert.equal(checkOf(dir, 's2'), null)
   assert.equal(checkOf(dir, 'nobody'), null)
@@ -83,22 +81,21 @@ test('reviewOf: unchecked without a check, current while a file is the same, out
   const sig = (p: string) => sigOf(root, p)
   const none = await reviewOf(null, [{ path: 'can.ts' }], sig, lines)
   assert.deepEqual(none.review, { checkedAt: null })
-  assert.deepEqual(none.files.get('can.ts'), { isChecked: false, flags: [], apart: [] })
+  assert.deepEqual(none.files.get('can.ts'), { isChecked: false, flags: [] })
 
-  const taken = await takeCheck({ flags: [{ path: 'can.ts', start: 4, end: 5, kind: 'auth', why: 'Admins' }], apart: [{ path: 'can.ts', start: 1, why: 'Imports only' }] }, new Set(['can.ts', 'b.ts']), lines)
-  const check = { at: 9, files: await sigsOf(root, ['can.ts', 'b.ts']), flags: taken.flags, apart: taken.apart }
+  const taken = await takeCheck({ flags: [{ path: 'can.ts', start: 4, end: 5, kind: 'auth', why: 'Admins' }] }, new Set(['can.ts', 'b.ts']), lines)
+  const check = { at: 9, files: await sigsOf(root, ['can.ts', 'b.ts']), flags: taken.flags }
 
   const now = await reviewOf(check, [{ path: 'can.ts' }, { path: 'b.ts' }, { path: 'new.ts' }], sig, lines)
   assert.deepEqual(now.review, { checkedAt: 9 })
-  assert.deepEqual(now.files.get('can.ts'), { isChecked: true, flags: [{ id: now.files.get('can.ts')?.flags[0].id, start: 4, end: 5, kind: 'auth', why: 'Admins', isStale: false, isReviewed: false }], apart: [{ start: 1, end: 1, why: 'Imports only' }] })
-  assert.deepEqual(now.files.get('b.ts'), { isChecked: true, flags: [], apart: [] })
+  assert.deepEqual(now.files.get('can.ts'), { isChecked: true, flags: [{ id: now.files.get('can.ts')?.flags[0].id, start: 4, end: 5, kind: 'auth', why: 'Admins', isStale: false, isReviewed: false }] })
+  assert.deepEqual(now.files.get('b.ts'), { isChecked: true, flags: [] })
   assert.equal(now.files.get('new.ts')?.isChecked, false)
 
   writeFileSync(join(root, 'can.ts'), `extra line\n${CAN}\n`)
   const moved = await reviewOf(check, [{ path: 'can.ts' }], sig, lines)
   assert.equal(moved.files.get('can.ts')?.isChecked, false)
   assert.equal(moved.files.get('can.ts')?.flags[0].isStale, true)
-  assert.deepEqual(moved.files.get('can.ts')?.apart, [])
 
   writeFileSync(join(root, 'can.ts'), `${CAN}\n// a later line\n`)
   const below = await reviewOf(check, [{ path: 'can.ts' }], sig, lines)
