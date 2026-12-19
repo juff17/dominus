@@ -172,7 +172,7 @@ test('a draft in the tab is never sent: it waits without using up a try', async 
   assert.deepEqual(h.seen.notes, [])
   h.seen.how = Nudged.Sent
   const before = h.seen.told.length
-  await h.wait(RESTED_MS * 2)
+  await h.wait(RESTED_MS + 2000)
   assert.equal(h.seen.told.length, before + 1)
 })
 

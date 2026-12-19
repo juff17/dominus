@@ -13,7 +13,7 @@ export const RESTED_MS = 10_000
 export const DEAD_MS = 30_000
 const ONLINE_EVERY_MS = 5_000
 export const FRESH_MS = 10 * 60_000
-export const WAITS_MS = [0, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
+export const WAITS_MS = [0, 15_000, 30_000, 60_000, 2 * 60_000]
 const AT_ONCE = 2
 
 type Tried = { tries: number; at: number }
