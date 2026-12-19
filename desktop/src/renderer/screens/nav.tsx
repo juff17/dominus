@@ -37,13 +37,14 @@ export function Nav() {
   const todoOpen = useTodoCount()
   const draftsReady = useUnseenDrafts()
   const watching = useWatching()
+  const toApprove = snapshot?.proposals.length ?? 0
   const hubNeeds = needs + (c?.proposals ?? 0)
   const badges: Partial<Record<Screen, Badge[]>> = {
     hub: count(hubNeeds || '', Tone.Peach),
     board: count(needs ? `▲ ${needs}` : '', Tone.Peach),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
     logs: watching.needs ? count(`▲ ${watching.needs}`, Tone.Peach) : count(watching.running ? `◉ ${watching.running}` : '', Tone.Rose),
-    monitors: count(c?.watching ? `◉ ${c.watching}` : '', Tone.Rose),
+    monitors: [...count(c?.watching ? `◉ ${c.watching}` : '', Tone.Rose), ...(toApprove ? [{ text: `▲ ${toApprove}`, tone: Tone.Peach, label: `${toApprove} to approve` }] : [])],
     approvals: [...count(c?.proposals, Tone.Peach), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
     tickets: count(draftsReady, Tone.Note),
     todo: count(todoOpen),

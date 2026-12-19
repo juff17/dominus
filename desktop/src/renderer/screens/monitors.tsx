@@ -35,7 +35,7 @@ export function Monitors() {
   const live = running.data?.monitors.filter(m => m.group !== RunGroup.Ended) ?? []
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
-  const toApprove = snapshot?.counts.proposals ?? 0
+  const toApprove = snapshot?.proposals.length ?? 0
   const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
   const refresh = async () => {

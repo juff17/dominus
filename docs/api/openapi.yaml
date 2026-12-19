@@ -4202,7 +4202,7 @@ components:
 
     ProposalSummary:
       type: object
-      required: [id, kind, status, at, title, headline, agentId, isRunning, isEditable, canAlways, result]
+      required: [id, kind, status, at, title, headline, preview, agentId, isRunning, isEditable, canAlways, result]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
@@ -4223,6 +4223,7 @@ components:
             action: { type: string }
             detail: { type: string }
             ref: { type: string }
+        preview: { type: string, description: "The start of the text it would post on one line, else why it asks, cut to 200 characters. '' for neither" }
         agentId: { type: [string, 'null'] }
         isRunning: { type: boolean }
         isEditable: { type: boolean, description: Its text may be changed before approving }

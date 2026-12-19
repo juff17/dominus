@@ -32,6 +32,7 @@ export type ProposalSummary = {
   at: number
   title: string
   headline: { subject: string; action: string; detail: string; ref: string } | null
+  preview: string
   agentId: string | null
   isRunning: boolean
   isEditable: boolean
@@ -84,6 +85,9 @@ export type Snapshot = {
   revs: Record<string, string>
 }
 
+const PREVIEW_CHARS = 200
+const previewOf = (p: Proposal): string => [p.body, p.briefing, p.context, p.job?.reason].find(x => typeof x === 'string' && x.trim())?.replace(/\s+/g, ' ').trim().slice(0, PREVIEW_CHARS) ?? ''
+
 export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[], prsOf: PrsOf = noPrs): ProposalSummary {
   const agent = sessionOf(p, agents)
   return {
@@ -93,6 +97,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     at: p.at ?? 0,
     title: p.title ?? p.kind,
     headline: p.subject && p.action ? { subject: p.subject, action: p.action, detail: p.detail ?? '', ref: p.pr?.ref ?? '' } : null,
+    preview: previewOf(p),
     agentId: agent?.id ?? null,
     isRunning: runningNow(p.running),
     isEditable: editable(p) && waitsOnYou(p),
