@@ -97,7 +97,7 @@ const SKILL_KIND: [RegExp, MonitorKind][] = [
 const BABYSIT_PROMPT = new RegExp(`${skillAt('pr-babysit')}\\s+(\\S+)`)
 const WATCH_COMMAND = /dominus-watch-pr\s+['"]?([^\s'"]+)/
 const pipeOnly = (target: string | undefined): string => (target && parsePipeTarget(target) ? target : '')
-export const pipeTargetOf = (prompt: string, command = ''): string => pipeOnly(WATCH_COMMAND.exec(command)?.[1]) || pipeOnly(BABYSIT_PROMPT.exec(prompt.trim())?.[1])
+export const pipeTargetOf = (prompt: string, command = ''): string => pipeOnly((WATCH_COMMAND.exec(command) ?? BABYSIT_PROMPT.exec(prompt.trim()))?.[1])
 
 type Kinded = Pick<StripMonitor<Agent>, 'kind'> & { command?: string; agent: Pick<Agent, 'prompt'> }
 export function kindOf(m: Kinded): MonitorKind {
