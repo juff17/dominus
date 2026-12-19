@@ -78,3 +78,34 @@ test('Hub: a monitor opens in the panel, with its events and chat', async () => 
   await panel.getByRole('button', { name: 'Open in Monitors' }).click()
   await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
 })
+
+test('Hub: a click outside the panel closes it, and a click or a drag from inside leaves it open', async () => {
+  await nav('hub')
+  const panel = page.locator('.hub-peek')
+  const row = page.getByRole('button', { name: 'Open login-bug' }).first()
+  await row.click()
+  await panel.getByRole('tab', { name: 'Session' }).waitFor()
+
+  await panel.getByRole('tab', { name: /^Changes/ }).focus()
+  await page.keyboard.press('Enter')
+  await until('the Changes tab', async () => (await panel.getByRole('tab', { name: /^Changes/ }).getAttribute('aria-selected')) === 'true')
+  await panel.locator('.hub-peek-head h2').click()
+  assert.equal(await panel.count(), 1, 'a click inside closed the panel')
+
+  const box = await panel.boundingBox()
+  const counts = await page.locator('.hub-counts').boundingBox()
+  await page.mouse.move(box.x + 40, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(counts.x + 5, counts.y + 5, { steps: 4 })
+  await page.mouse.up()
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+  assert.equal(await panel.count(), 1, 'a drag that began inside closed the panel')
+
+  await page.mouse.click(counts.x + 5, counts.y + 5)
+  await panel.waitFor({ state: 'detached' })
+
+  await row.click()
+  await panel.waitFor()
+  await page.locator('[data-widget=approvals] .hw-hit').first().click({ position: { x: 4, y: 4 } })
+  await page.locator('.hub-peek[data-peek=approval]').waitFor()
+})

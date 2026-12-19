@@ -77,6 +77,23 @@ test('New agent and the terminal panel open over the Hub’s ticket panel', asyn
   await page.keyboard.press('Control+`')
 })
 
+test('a click outside the Hub’s ticket panel closes it and keeps the details typed there', async () => {
+  await nav('tickets')
+  await nav('hub')
+  const open = page.locator('[data-widget=tickets]').getByRole('button', { name: /^Open ENG-1 / })
+  await open.click()
+  const sheet = page.locator('.hub-peek aside[aria-label=ENG-1]')
+  await sheet.getByRole('button', { name: 'Add details for the tester' }).click()
+  const field = sheet.locator('#context-test')
+  await field.fill('Use the QA login.')
+  await page.locator('.hub-counts').click({ position: { x: 4, y: 4 } })
+  await sheet.waitFor({ state: 'detached' })
+  await open.click()
+  await field.waitFor()
+  assert.equal(await field.inputValue(), 'Use the QA login.')
+  await sheet.getByRole('button', { name: 'Remove details for the tester' }).click()
+})
+
 test('the tester card makes an environment, picks it, drops it and picks it from the list, and Escape closes only the list', async () => {
   await nav('tickets')
   await page.locator('[data-ticket=ENG-1]').click()

@@ -19,6 +19,7 @@ const EDIT_ROOM_ROWS = 6
 const EDGE_PX = 10
 
 const stripped = (v: HubView): Layout => ({ version: v.version, widgets: v.widgets })
+const isInPanel = (e: Event): boolean => !!(e.target as Element).closest('.hub-peek')
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 function useSize(): [(el: HTMLElement | null) => void, { width: number; height: number }] {
@@ -61,6 +62,7 @@ export function Hub() {
   const mounted = useRef(true)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const latest = useRef(0)
+  const isPressInPanel = useRef(false)
 
   useEffect(
     () => () => {
@@ -270,7 +272,17 @@ export function Hub() {
   }
   const tall = edge(bottom + (editing ? EDIT_ROOM_ROWS : 0)) - GAP_PX
   return (
-    <main class="hub" aria-label="Hub" data-grid={grid}>
+    <main
+      class="hub"
+      aria-label="Hub"
+      data-grid={grid}
+      onPointerDownCapture={e => {
+        isPressInPanel.current = isInPanel(e)
+      }}
+      onClickCapture={e => {
+        if (!isPressInPanel.current && !isInPanel(e)) setPeek(null)
+      }}
+    >
       <HubHead
         counts={counts}
         editing={editing}
