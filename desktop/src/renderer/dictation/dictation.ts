@@ -135,7 +135,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
   const toggle = () => void (mine.current ? stop(mine.current) : start())
 
   useEffect(() => {
-    if (!isOn) {
+    if (!isOn || isDisabled) {
       if (mine.current) drop(mine.current)
       return
     }
@@ -150,10 +150,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [isOn])
-  useEffect(() => {
-    if (isDisabled && mine.current) drop(mine.current)
-  }, [isDisabled])
+  }, [isOn, isDisabled])
   useEffect(
     () => () => {
       if (mine.current) drop(mine.current)

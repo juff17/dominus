@@ -134,7 +134,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             <label class="lbl" for="na-task">
               Task
             </label>
-            <PromptBox id="na-task" label="Task" rows={4} isFocused value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
+            <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
               <div class="prompt-foot">
                 <Thumbs images={images} remove={remove} />
                 <span class="grow" />
