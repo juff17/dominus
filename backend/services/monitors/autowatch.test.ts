@@ -7,7 +7,7 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
-const { FRESH_MS, MOST_PER_LOOK, autoWatcher, githubMine, gitlabMine, minePath, projectsOf, toWatch } = await import('./autowatch.ts')
+const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, minePath, projectsOf, toWatch } = await import('./autowatch.ts')
 type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow
 type HostResult = import('./forge.ts').HostResult
@@ -97,6 +97,23 @@ test('a babysitter still starting, or between re-arms, owns its PR’s pipeline'
   assert.equal(toWatch([gl({ pr: 12 })], { ...c, babysitting: ['https://gitlab.com/acme/api/-/pipelines/5'] }).length, 1)
 })
 
+test('a PR whose monitor is about to start keeps its pipeline for that monitor, and one that gets none is watched', () => {
+  const pr = { forge: 'gl', host: 'gitlab.com', repo: 'acme/api', number: 12, url: 'https://gitlab.com/acme/api/-/merge_requests/12', head: 'feat', mine: true }
+  const c = { running: [] as RunRow[], prs: [pr] as never, monitorDue: () => true, started: new Set<string>(), now: NOW }
+  assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
+  assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)
+  assert.equal(toWatch([gl({ ref: 'main' }), gl({ id: 2, pr: 13 })], c).length, 2)
+  assert.equal(toWatch([gl({ pr: 12 })], { ...c, monitorDue: () => false }).length, 1)
+})
+
+test('a PR not in the list yet gets a few minutes to show up, while new PRs get a monitor', () => {
+  const c = { running: [] as RunRow[], prs: [], monitorsNew: () => true, started: new Set<string>(), now: NOW }
+  assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
+  assert.equal(toWatch([gl({ pr: 12, at: NOW - UNLISTED_MS - 1 })], c).length, 1)
+  assert.equal(toWatch([gl({ pr: 12 })], { ...c, monitorsNew: () => false }).length, 1)
+  assert.equal(toWatch([gl({ ref: 'main' })], c).length, 1)
+})
+
 function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answer?: unknown } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'autowatch-'))
   const watched: string[] = []
@@ -113,6 +130,7 @@ function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answe
     },
     running: () => [],
     babysitting: () => [],
+    monitorDue: () => false,
     checkouts: () => new Map(),
     call: async (_f, _h, path) => {
       calls.push(path)
@@ -139,6 +157,19 @@ test('a look starts a few watchers at most, each pipeline once, the rest on the 
     assert.equal(x.refreshed(), 0)
   } finally {
     x.done()
+  }
+})
+
+test('a new PR’s pipeline is left for its monitor only while the rule that starts one is on', async () => {
+  const answer = [{ id: 5, status: 'running', source: 'merge_request_event', ref: 'refs/merge-requests/12/head', web_url: 'https://gitlab.com/acme/api/-/pipelines/5', created_at: ago(1), user: { username: 'jo' } }]
+  const on = world({ answer, settings: { automations: rulesWith({ 'gitlab-opened-me-monitor': { isOn: true } }) } })
+  const off = world({ answer })
+  try {
+    assert.deepEqual(await on.w.look(), [])
+    assert.deepEqual(await off.w.look(), ['https://gitlab.com/acme/api/-/pipelines/5'])
+  } finally {
+    on.done()
+    off.done()
   }
 })
 

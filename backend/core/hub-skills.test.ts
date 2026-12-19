@@ -29,6 +29,8 @@ test('both forms keep a session a watcher, and its kind and target readable', ()
   const watching = (command: string) => kindOf({ kind: 'pr-babysit', command, agent: { prompt: 'watch it' } })
   assert.equal(watching('dominus-watch-pr https://h/o/r/actions/runs/1 --until finished'), 'pipe')
   assert.equal(watching('dominus-watch-pr https://h/o/r/pull/1 -C /p'), 'pr')
+  const moved = { kind: 'pr-babysit', command: 'dominus-watch-pr https://h/o/r/pull/1 -C /p', agent: { prompt: '/dominus:pr-babysit https://h/o/r/actions/runs/1\nUntil: finished' } }
+  assert.deepEqual([kindOf(moved), monitorUrl(moved)], ['pr', 'https://h/o/r/pull/1'])
   for (const p of ['/dominus:pr-babysit https://h/o/r/pull/1', '/pr-babysit https://h/o/r/pull/1'])
     assert.equal(monitorUrl({ kind: 'pr-babysit', command: '', agent: { prompt: p } }), 'https://h/o/r/pull/1')
 })

@@ -80,6 +80,7 @@ export type Monitors = {
   data: MonitorsData
   running: () => RunRow[]
   babysitting: () => string[]
+  monitorDue: (pr: Pr) => boolean
   findClones: () => void
   refresh: () => Promise<void>
   refreshPrs: () => Promise<void>
@@ -328,18 +329,20 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const failedAt = new Map<string, number>()
 
-  async function autoStartPrs(): Promise<void> {
-    const v = w.settings()
-    const live = running().filter(r => r.kind === MonitorKind.Pr && !r.standIn && r.group !== RunGroup.Ended).length
+  function dueForMonitor(prs: readonly Pr[], v: Settings): Pr[] {
     const had = new Set([
       ...running()
         .filter(r => r.pr && !r.standIn)
         .map(r => sameUrl(r.pr!.url)),
       ...Object.keys(d.attached).map(sameUrl),
     ])
-    const due = inUse(d.hosts, v)
-      .flatMap(h => h.prs)
-      .filter(pr => isDue(pr, v.automations, DueAct.Monitor, w.now()) && !had.has(sameUrl(pr.url)))
+    return prs.filter(pr => isDue(pr, v.automations, DueAct.Monitor, w.now()) && !had.has(sameUrl(pr.url)))
+  }
+
+  async function autoStartPrs(): Promise<void> {
+    const v = w.settings()
+    const live = running().filter(r => r.kind === MonitorKind.Pr && !r.standIn && r.group !== RunGroup.Ended).length
+    const due = dueForMonitor(inUse(d.hosts, v).flatMap(h => h.prs), v)
     const waits = new Map<string, string>()
     if (due.length) {
       log.debug('monitors auto-starting', { n: due.length })
@@ -420,6 +423,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     data: d,
     running,
     babysitting: () => [...starting, ...babysitting([...agents()])],
+    monitorDue: pr => !d.autoWaits.has(sameUrl(pr.url)) && dueForMonitor([pr], w.settings()).length > 0,
     findClones,
     refresh: async () => {
       await refreshPrs()

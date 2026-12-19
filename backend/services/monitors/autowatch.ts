@@ -3,9 +3,10 @@ import { num, rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
-import { appOf, find } from '../../settings/automations.ts'
+import { ME, appOf, find, live as rulesOn } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Result } from '../result.ts'
+import { DueAct } from './autostart.ts'
 import { configuredHosts } from './cache.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
@@ -13,6 +14,7 @@ import { MonitorKind, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.
 
 export const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
+export const UNLISTED_MS = 5 * 60_000
 export const MOST_PER_LOOK = 5
 const KEEP_MS = 3 * 24 * 3600_000
 
@@ -77,7 +79,7 @@ export function projectsOf(forge: ForgeId, host: string, configured: readonly st
   return [...out.values()]
 }
 
-export type Choosing = { running: readonly RunRow[]; babysitting?: readonly string[]; prs: readonly Pr[]; started: ReadonlySet<string>; now: number }
+export type Choosing = { running: readonly RunRow[]; babysitting?: readonly string[]; prs: readonly Pr[]; monitorDue?: (pr: Pr) => boolean; monitorsNew?: (forge: ForgeId) => boolean; started: ReadonlySet<string>; now: number }
 
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const live = c.running.filter(r => r.group !== RunGroup.Ended && !r.standIn)
@@ -100,8 +102,15 @@ export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   ]
   const isBabysat = (m: Mine) =>
     babysat.some(b => b.forge === m.forge && b.host === m.host.toLowerCase() && b.repo.toLowerCase() === m.project.toLowerCase() && ((m.pr && b.number === m.pr) || (b.head && b.head === m.ref)))
+  const prOf = (m: Mine): Pr | undefined =>
+    c.prs.find(p => p.forge === m.forge && p.host.toLowerCase() === m.host.toLowerCase() && p.repo.toLowerCase() === m.project.toLowerCase() && (m.pr ? p.number === m.pr : p.mine && p.head === m.ref))
+  const isAwaited = (m: Mine): boolean => {
+    const pr = prOf(m)
+    if (pr) return c.monitorDue?.(pr) ?? false
+    return m.pr > 0 && c.now - m.at <= UNLISTED_MS && (c.monitorsNew?.(m.forge) ?? false)
+  }
   return mine.filter(
-    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !piped.has(`${m.host}/${m.project}#${m.id}`.toLowerCase()) && !isBabysat(m),
+    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !piped.has(`${m.host}/${m.project}#${m.id}`.toLowerCase()) && !isBabysat(m) && !isAwaited(m),
   )
 }
 
@@ -115,6 +124,7 @@ export type AutoWatchWorld = {
   refreshPrs: () => Promise<void>
   running: () => RunRow[]
   babysitting: () => string[]
+  monitorDue: (pr: Pr) => boolean
   checkouts: () => ReadonlyMap<string, string>
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   watch: (url: string) => Promise<Result>
@@ -155,7 +165,7 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const kept = readStateFile({ file: w.file, parse: parseStarted, log: w.log, unreadable: 'autowatch file unreadable' })
     const remembered = Object.fromEntries(Object.entries(kept).filter(([, at]) => now - at < KEEP_MS))
     const prs = w.hosts().flatMap(h => h.prs)
-    const picked = toWatch(found.flat(), { running: w.running(), babysitting: w.babysitting(), prs, started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
+    const picked = toWatch(found.flat(), { running: w.running(), babysitting: w.babysitting(), prs, monitorDue: w.monitorDue, monitorsNew: forge => rulesOn(v.automations, appOf(forge), 'opened').some(r => r.which === ME && r.act === DueAct.Monitor), started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
     const done: string[] = []
     for (const m of picked) {
       remembered[pipeKey(m)] = now
