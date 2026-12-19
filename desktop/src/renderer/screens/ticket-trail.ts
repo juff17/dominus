@@ -85,3 +85,24 @@ export function branchText(pr: TicketPr): Line {
 }
 
 export const MONITOR_NAME: Record<string, string> = { pr: 'PR babysit', pipe: 'Pipeline watch', logs: 'Log watcher' }
+
+export type TicketDetails = {
+  description: string
+  components: string[]
+  labels: string[]
+  reporter: string
+  links: { how: string; key: string; title: string; url: string; status: string; isDone: boolean }[]
+  comments: { id: string; by: string; at: number; body: string }[] | null
+  commentCount: number
+}
+
+export const nextRole = (hasRun: (role: Role) => boolean): Role | undefined => {
+  const order = [Role.Work, Role.Review, Role.Test]
+  const last = order.findLastIndex(hasRun)
+  return order[last + 1]
+}
+
+export function saidBy(a: { state: string; recap?: string; last?: { who: 'you' | 'agent'; text: string } }): string {
+  const last = a.last?.who === 'agent' ? a.last.text : ''
+  return a.state === 'needs' ? last || (a.recap ?? '') : a.recap || last
+}

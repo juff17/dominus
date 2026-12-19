@@ -304,6 +304,50 @@ select.auto-answer option .sub { line-height: 16px; }
 .side-group-head:hover { background: #1a1e1d; }
 .drawer { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; background: var(--mantle); overflow: auto; }
 
+.ticket-over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: min(800px, 100%); display: flex; box-shadow: -24px 0 60px rgba(0, 0, 0, .55); }
+.ticket-sheet { flex: 1; min-width: 0; overflow: hidden; container: ticket / inline-size; }
+.ticket-head { display: flex; flex-direction: column; gap: 7px; padding: 14px 18px 12px; border-bottom: 1px solid var(--surface0); }
+.ticket-head > span { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ticket-head h2 { font-size: 16px; line-height: 21px; overflow-wrap: anywhere; }
+.ticket-column { padding: 0 7px; border: 1px solid var(--surface1); border-radius: 999px; color: var(--subtext1); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.ticket-sheet > .ticket-cols { flex: 1 1 0; min-height: 0; display: flex; }
+.ticket-text, .ticket-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.ticket-text > *, .ticket-side > * { flex-shrink: 0; }
+.ticket-text { flex: 1; min-width: 0; gap: 18px; padding: 14px 18px 20px; }
+.ticket-side { flex: 0 0 332px; gap: 16px; padding: 14px 16px 18px; border-left: 1px solid var(--surface0); }
+.ticket-cols section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ticket-cols h3 { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--subtext1); }
+.ticket-cols h3 .sub { margin-left: 3px; font-weight: 400; }
+.ticket-text .md { line-height: 19px; }
+.ticket-text .md > :last-child { margin-bottom: 0; }
+.ticket-text .md :is(h2, h3, h4, h5, h6) { margin: 18px 0 6px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--subtext1); }
+.ticket-text .md > :first-child { margin-top: 0; }
+.ticket-text .md :is(ul, ol) { padding-left: 18px; }
+.ticket-text .md li { margin: 4px 0; }
+.ticket-text .md li::marker { color: var(--overlay0); }
+.ticket-text .md li.boxed { list-style: none; }
+.tick { display: inline-block; width: 13px; height: 13px; margin: 0 8px 0 -18px; vertical-align: -2px; border: 1px solid var(--overlay0); border-radius: 3px; }
+.tick.on { border-color: var(--patina); background: var(--patina); box-shadow: inset 0 0 0 2px var(--mantle); }
+.ticket-link { display: flex; gap: 8px; min-width: 0; }
+.ticket-link > .sub, .ticket-link > .link { flex-shrink: 0; }
+.ticket-link > .link { color: var(--patina); font-size: 12px; font-weight: 600; }
+.ticket-comment { display: flex; flex-direction: column; gap: 2px; }
+.ticket-comment > .sub { font-size: 11.5px; }
+.ticket-comment b { margin-right: 4px; font-weight: 600; color: var(--subtext1); }
+.ticket-role { display: flex; flex-direction: column; gap: 7px; padding: 9px 11px; border: 1px solid var(--surface0); border-radius: 10px; background: var(--base); }
+.ticket-role p { margin: 0; font-size: 12px; line-height: 17px; color: var(--subtext1); }
+.ticket-role-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.ticket-role-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 12px; }
+.ticket-role-set .quiet-link { margin-left: auto; font-size: 11.5px; }
+.ticket-facts { margin: 0; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 10px; font-size: 12px; }
+.ticket-facts > div { display: contents; }
+.ticket-facts dd { margin: 0; overflow-wrap: anywhere; }
+@container ticket (max-width: 639px) {
+  .ticket-sheet > .ticket-cols { flex-direction: column-reverse; justify-content: flex-end; overflow: auto; }
+  .ticket-text, .ticket-side { flex: none; overflow: visible; }
+  .ticket-side { border-left: 0; border-bottom: 1px solid var(--surface0); }
+}
+
 .screen { container: screen / inline-size; }
 .inspector { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #1d2120; overflow: auto; }
 .inspector.floating { display: none; }

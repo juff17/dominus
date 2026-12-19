@@ -4,7 +4,8 @@ import { ICON, Icon, useEscape } from '../../ui.tsx'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
 import { AgentTerminal } from '../session.tsx'
-import { Drawer, type View as TicketView } from '../tickets.tsx'
+import { TicketSheet } from '../ticket-sheet.tsx'
+import { type View as TicketView, columnName } from '../tickets.tsx'
 import { type Peek, PeekKind } from './widgets.tsx'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
@@ -104,14 +105,14 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
-  if (!t) {
+  if (!t || !tickets.data) {
     if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
     return tickets.error ? <Gone close={close} text={`Couldn’t read the board: ${tickets.error}`} retry={tickets.reload} /> : <Gone close={close} text="Reading the board…" />
   }
   const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
   return (
     <div class="hub-peek-box hub-peek-drawer">
-      <Drawer t={t} agentOf={agentOf} close={close} />
+      <TicketSheet t={t} column={columnName(tickets.data, t)} agentOf={agentOf} close={close} />
     </div>
   )
 }

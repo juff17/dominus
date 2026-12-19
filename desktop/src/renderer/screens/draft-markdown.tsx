@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { type ComponentChildren, createContext } from 'preact'
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
 import { D, call, enc, opened } from '../api.ts'
 import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
@@ -71,18 +71,32 @@ function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {
 
 export const diffClass = (mark?: Mark): string | undefined => (mark ? `diff-${mark}` : undefined)
 
+const HasBoxes = createContext(false)
+const BOX = /^\[([ xX])\]\s+/
+
+function boxed(list: Inline[]): { isDone: boolean; rest: Inline[] } | null {
+  const [first, ...more] = list
+  const box = first?.t === 'text' ? BOX.exec(first.v) : null
+  return first?.t === 'text' && box ? { isDone: box[1] !== ' ', rest: [{ t: 'text', v: first.v.slice(box[0].length) }, ...more] } : null
+}
+
 function Lists({ trees, d }: { trees: Tree<MarkedItem>[]; d?: Draft }) {
+  const hasBoxes = useContext(HasBoxes)
   return (
     <>
       {trees.map((tree, i) => {
-        const items = tree.items.map(({ item, sub }, k) => (
-          <li key={k}>
-            <span class={diffClass(item.mark)}>
-              <Inlines list={item.c} d={d} />
-            </span>
-            {sub.length > 0 && <Lists trees={sub} d={d} />}
-          </li>
-        ))
+        const items = tree.items.map(({ item, sub }, k) => {
+          const box = hasBoxes ? boxed(item.c) : null
+          return (
+            <li key={k} class={box ? 'boxed' : undefined}>
+              {box && <span role="img" aria-label={box.isDone ? 'Done' : 'Not done'} class={`tick${box.isDone ? ' on' : ''}`} />}
+              <span class={diffClass(item.mark)}>
+                <Inlines list={box?.rest ?? item.c} d={d} />
+              </span>
+              {sub.length > 0 && <Lists trees={sub} d={d} />}
+            </li>
+          )
+        })
         return tree.ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>
       })}
     </>
@@ -173,4 +187,13 @@ export function ForgeComment({ body, label = 'Comment' }: { body: string; label?
     return diffMarkdown(md, md).blocks
   }, [body])
   return <Markdown blocks={shown} label={label} />
+}
+
+export function TicketMarkdown({ body, label }: { body: string; label: string }) {
+  const shown = useMemo(() => diffMarkdown(body, body).blocks, [body])
+  return (
+    <HasBoxes.Provider value>
+      <Markdown blocks={shown} label={label} />
+    </HasBoxes.Provider>
+  )
 }

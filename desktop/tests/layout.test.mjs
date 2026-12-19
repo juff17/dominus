@@ -148,12 +148,13 @@ const STATES = [
     async () => {
       await t.nav('tickets')
       await page.locator('[data-ticket=ENG-1]').click()
-      await page.locator('aside[aria-label=ENG-1]').waitFor()
+      await page.locator('aside[aria-label=ENG-1]').getByRole('article', { name: 'Description' }).waitFor()
     },
   ],
   [
     'tickets, board picker',
     async () => {
+      await page.locator('aside[aria-label=ENG-1]').getByRole('button', { name: 'Close' }).click()
       await t.more('Choose another board')
       await page.getByRole('dialog', { name: 'Pick a board' }).waitFor()
     },

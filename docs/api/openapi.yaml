@@ -1734,6 +1734,35 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/{ticketKey}/details:
+    get:
+      operationId: getTicketDetails
+      x-scope: read
+      summary: A ticket's text, links and comments, read from the tracker
+      description: >-
+        Kept a minute, and read again when the board shows the ticket changed.
+        When the tracker doesn't answer, details is null and err says why.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: ticketKey, required: true, schema: { type: string }, example: ENG-412 }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The details, or why they couldn't be read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [details, err]
+                properties:
+                  details:
+                    oneOf:
+                      - { type: 'null' }
+                      - { $ref: '#/components/schemas/TicketDetails' }
+                  err: { type: [string, 'null'] }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/{ticketKey}/context:
     get:
       operationId: ticketContextChips
@@ -4895,6 +4924,39 @@ components:
             work: { $ref: '#/components/schemas/TicketEnded' }
             review: { $ref: '#/components/schemas/TicketEnded' }
             test: { $ref: '#/components/schemas/TicketEnded' }
+
+    TicketDetails:
+      type: object
+      required: [description, components, labels, reporter, links, comments, commentCount]
+      properties:
+        description: { type: string, description: Markdown }
+        components: { type: array, items: { type: string } }
+        labels: { type: array, items: { type: string } }
+        reporter: { type: string, description: Empty when the tracker names nobody }
+        links:
+          type: array
+          items:
+            type: object
+            required: [how, key, title, url, status, isDone]
+            properties:
+              how: { type: string, example: is blocked by }
+              key: { type: string }
+              title: { type: string }
+              url: { type: string }
+              status: { type: string }
+              isDone: { type: boolean }
+        comments:
+          type: [array, 'null']
+          description: The newest 20, newest first, or null when they couldn't be read
+          items:
+            type: object
+            required: [id, by, at, body]
+            properties:
+              id: { type: string }
+              by: { type: string }
+              at: { type: number }
+              body: { type: string, description: Markdown }
+        commentCount: { type: integer, description: Every comment on the ticket }
 
     TicketPr:
       type: object
