@@ -10,7 +10,7 @@ import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.t
 import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
 import { type Chrome, type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
 
-export const PeekKind = { Approval: 'approval', Note: 'note', Agent: 'agent', Ticket: 'ticket' } as const
+export const PeekKind = { Approval: 'approval', Note: 'note', Agent: 'agent', Ticket: 'ticket', Monitor: 'monitor' } as const
 export type PeekKind = (typeof PeekKind)[keyof typeof PeekKind]
 export type Peek = { kind: PeekKind; id: string }
 export type WidgetProps = { chrome: Chrome; peek: (p: Peek) => void; peeked: Peek | null }
@@ -240,12 +240,13 @@ function Pipelines({ chrome }: WidgetProps) {
   )
 }
 
-function Monitors({ chrome }: WidgetProps) {
+function Monitors({ chrome, peek, peeked }: WidgetProps) {
   const r = useRead<{ monitors: Running[] }>('/v1/monitors')
   const show = optionOf(chrome)
   const running = (r.data?.monitors ?? []).filter(m => m.group !== RunGroup.Ended)
   const list = running.filter(m => show === MonitorsShow.All || m.group === RunGroup.Needs)
   const needs = running.filter(m => m.group === RunGroup.Needs).length
+  const on = isOn(peeked, PeekKind.Monitor)
   const cols: Col<Running>[] = [
     { key: 'g', width: '12px', cell: m => glyph(STATE_GLYPH[m.state], STATE_COLOR[m.state]) },
     { key: 'kind', width: '36px', cell: m => txt(KIND[m.kind], S, true) },
@@ -256,7 +257,7 @@ function Monitors({ chrome }: WidgetProps) {
   const shown = readShown(r) ?? (list.length ? null : empty('Nothing is being watched.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(needs, 'needs you')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => void go({ screen: Screen.Monitors, tab: 'running', id: m.key })} isHot={m => m.group === RunGroup.Needs} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => peek({ kind: PeekKind.Monitor, id: m.key })} isHot={m => m.group === RunGroup.Needs} isOn={m => on(m.key)} />
     </Frame>
   )
 }

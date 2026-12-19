@@ -64,3 +64,17 @@ test('Hub: a session opens on its Session tab, with its changes one tab away', a
     rmSync(join(api, 'a.ts'))
   }
 })
+
+test('Hub: a monitor opens in the panel, with its events and chat', async () => {
+  await nav('hub')
+  await page.locator('.hub').getByRole('button', { name: /^Open .*#77$/ }).first().click()
+  const panel = page.locator('.hub-peek[data-peek=monitor]')
+  await panel.getByRole('region', { name: 'Events' }).waitFor()
+  await panel.getByRole('region', { name: 'Chat' }).waitFor()
+  await shot('hub-panel-monitor')
+
+  await panel.getByRole('button', { name: 'Events only' }).click()
+  await panel.getByRole('button', { name: 'Show Chat' }).click()
+  await panel.getByRole('button', { name: 'Open in Monitors' }).click()
+  await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
+})

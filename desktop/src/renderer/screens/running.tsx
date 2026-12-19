@@ -204,7 +204,7 @@ function Waiting({ waits }: { waits: ProposalSummary[] }) {
   )
 }
 
-function MonitorPane({ m }: { m: Running }) {
+export function MonitorPane({ m }: { m: Running }) {
   const { snapshot } = useLive()
   const agent = snapshot?.agents.find(a => a.id === m.agentId)
   const mon = agent?.monitors.find(x => x.key === m.key)
