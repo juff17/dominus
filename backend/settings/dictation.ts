@@ -1,3 +1,16 @@
-export const FIX_PATTERN = /^[^=,\s](?:[^=,]{0,58}[^=,\s])?\s?=\s?[^=,\s](?:[^=,]{0,58}[^=,\s])?$/
+export const REPLACEMENT = /^[^=,\s](?:[^=,]{0,58}[^=,\s])?\s?=\s?[^=,\s](?:[^=,]{0,58}[^=,\s])?$/
 
-export const DEFAULT_FIXES: string[] = ['dominus usd=dominusd', 'dolominous usd=dominusd', 'dolominus usd=dominusd', 'delominus usd=dominusd', 'work tree=worktree', 'work trees=worktrees', 'claud=Claude']
+export const STANDARD_WORDS: string[] = [
+  'work tree=worktree',
+  'work trees=worktrees',
+  'git hub=GitHub',
+  'git lab=GitLab',
+  'type script=TypeScript',
+  'java script=JavaScript',
+  'local host=localhost',
+  'web hook=webhook',
+  'web hooks=webhooks',
+  'post gres=Postgres',
+  'claud=Claude',
+  'dominus usd=dominusd',
+]

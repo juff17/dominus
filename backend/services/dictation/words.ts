@@ -1,8 +1,8 @@
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export function fixWords(text: string, fixes: readonly string[]): string {
+export function replaceWords(text: string, words: readonly string[]): string {
   const pairs = new Map(
-    fixes.flatMap(f => {
+    words.flatMap(f => {
       const at = f.indexOf('=')
       const [heard, meant] = [f.slice(0, at).trim(), f.slice(at + 1).trim()]
       return at > 0 && heard && meant ? [[heard.toLowerCase().replace(/\s+/g, ' '), meant] as const] : []

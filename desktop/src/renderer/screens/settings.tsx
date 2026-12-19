@@ -7,6 +7,7 @@ import { FolderField } from './folderfield.tsx'
 import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
+import { ReplacementList } from './replacements.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 
@@ -200,6 +201,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
+  if (r.key === 'dictation.words') return <ReplacementList label={label} value={Array.isArray(r.value) ? (r.value as string[]) : []} change={change} />
   if (r.key === 'jira.teamId') return <TeamSetting label={label} none={r.empty ?? ''} value={String(r.value ?? '')} change={change} />
   if (r.key === 'jira.fieldDefaults') return <FieldDefaultsSetting none={r.empty ?? ''} value={Array.isArray(r.value) ? r.value.map(String) : []} change={change} />
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />

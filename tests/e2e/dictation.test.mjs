@@ -54,7 +54,7 @@ test('on with no model, starting says so', async () => {
   assert.match(r.body.type, /no-model/)
 })
 
-test('audio comes back as corrected words while it arrives, and at the end', async () => {
+test('audio comes back as words while it arrives, and at the end', async () => {
   mkdirSync(model(), { recursive: true })
   for (const f of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) writeFileSync(join(model(), f), '')
   const { id } = (await call('POST', '/v1/dictation/sessions')).body
@@ -64,10 +64,22 @@ test('audio comes back as corrected words while it arrives, and at the end', asy
     await sleep(100)
     said = (await audio(id, 0)).body.text
   }
-  assert.match(said, /^open a worktree/)
+  assert.match(said, /^open a work tree/)
   const end = await call('POST', `/v1/dictation/sessions/${id}/finish`)
-  assert.match(end.body.text, /^open a worktree/)
+  assert.match(end.body.text, /^open a work tree/)
   assert.equal((await audio(id)).status, 404)
+})
+
+test('misheard words are replaced only once that is turned on', async () => {
+  const say = async () => {
+    const { id } = (await call('POST', '/v1/dictation/sessions')).body
+    await audio(id, 2)
+    return (await call('POST', `/v1/dictation/sessions/${id}/finish`)).body.text
+  }
+  assert.match(await say(), /^open a work tree/)
+  await d.call('PATCH', '/v1/settings', { 'dictation.replaceWords': true })
+  assert.match(await say(), /^open a worktree/)
+  await d.call('PATCH', '/v1/settings', { 'dictation.replaceWords': false })
 })
 
 test('a killed engine starts again for the next dictation, and dominusd stays up', async () => {

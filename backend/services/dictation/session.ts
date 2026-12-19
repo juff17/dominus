@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Logger } from '../../core/log.ts'
 import { SAMPLE_RATE, bytesIn, clippedIn, quietestCut, secondsOf } from './audio.ts'
 import type { Engine } from './engine-process.ts'
-import { fixWords, joined } from './words.ts'
+import { replaceWords, joined } from './words.ts'
 
 export type Heard = { text: string; isLoud: boolean }
 type Dictation = {
@@ -26,9 +26,9 @@ const LOUD_SHARE = 0.02
 
 type Session = { id: string; pending: Buffer; heard: number; kept: string; tail: string; bytes: number; clipped: number; at: number; startedAt: number; running: Promise<void> | null; err: Error | null; isGone: boolean; isEnding: boolean }
 
-type Options = { engine: Engine; isOn: () => boolean; fixes: () => readonly string[]; log: Logger }
+type Options = { engine: Engine; isOn: () => boolean; words: () => readonly string[]; log: Logger }
 
-export function dictation({ engine, isOn, fixes, log }: Options): Dictation {
+export function dictation({ engine, isOn, words, log }: Options): Dictation {
   let session: Session | null = null
 
   const find = (id: string) => (session?.id === id ? session : null)
@@ -38,7 +38,7 @@ export function dictation({ engine, isOn, fixes, log }: Options): Dictation {
     if (session === s) session = null
     log.info('dictation dropped', { id: s.id, reason })
   }
-  const heardBy = (s: Session): Heard => ({ text: fixWords(joined(s.kept, s.tail), fixes()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE })
+  const heardBy = (s: Session): Heard => ({ text: replaceWords(joined(s.kept, s.tail), words()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE })
 
   const work = async (s: Session, isLast: boolean) => {
     const [step, shortest] = isLast ? [1, SHORTEST] : [STEP, PREVIEW_FROM]

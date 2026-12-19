@@ -191,7 +191,8 @@
         "name": "Dictation",
         "where": "Speak into the boxes where you start or message an agent",
         "heads": {
-          "speaking": "Speaking"
+          "speaking": "Speaking",
+          "replacing": "Word replacements"
         },
         "pickers": {
           "speechModel": {
@@ -206,9 +207,14 @@
         "label": "Dictation",
         "sub": "**On**: a mic shows in those boxes, and Ctrl+Shift+Space starts and stops it. Audio never leaves this computer.\n**Off**: no mic, and nothing listens"
       },
-      "dictation.fixes": {
-        "label": "Word fixes",
-        "sub": "Words the model gets wrong, as heard=meant, such as work tree=worktree",
+      "dictation.replaceWords": {
+        "label": "Replace misheard words",
+        "sub": "**On**: dictation swaps the words in your list for the ones you meant\n**Off**: you get exactly what was heard",
+        "note": "It matches words, not meaning, so a rule for a real word changes it every time you say it."
+      },
+      "dictation.words": {
+        "label": "Words to replace",
+        "sub": "Whole words only, in any case",
         "empty": "none"
       },
       "sandbox.agents": {

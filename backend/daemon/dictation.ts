@@ -14,7 +14,11 @@ export function dictationRoutes(ctx: Context): Route[] {
   const model = speechModel({ log: ctx.log, onChange: ctx.publish })
   const engine = engineProcess({ modelDir: model.dir, log: ctx.log })
   const isOn = () => load()['dictation.on']
-  const live = dictation({ engine, isOn, fixes: () => load()['dictation.fixes'], log: ctx.log })
+  const words = () => {
+    const saved = load()
+    return saved['dictation.replaceWords'] ? saved['dictation.words'] : []
+  }
+  const live = dictation({ engine, isOn, words, log: ctx.log })
   setInterval(() => live.sweep(), SWEEP_MS).unref()
 
   const view = () => ({ isOn: isOn(), model: model.view() })

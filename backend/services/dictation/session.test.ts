@@ -29,7 +29,7 @@ function made({ hear = async (pcm: Uint8Array) => `${secondsOf(pcm.length)}s`, i
     isUp: () => up,
     lastUsed: () => 0,
   }
-  return { d: dictation({ engine, isOn, fixes: () => ['secret word=codeword'], log }), lines, heard, stops }
+  return { d: dictation({ engine, isOn, words: () => ['secret word=codeword'], log }), lines, heard, stops }
 }
 
 const audio = (secs: number, level = 100) => {
@@ -62,7 +62,7 @@ test('long speech is heard in parts, so no part is over 20 seconds and none is l
   assert.ok(text.split(' ').length >= 4, text)
 })
 
-test('fixes apply, and neither log nor fields hold the words', async () => {
+test('words are replaced, and neither log nor fields hold the words', async () => {
   const { d, lines } = made({ hear: async () => 'the secret word' })
   const id = d.start()
   d.add(id, audio(1))
