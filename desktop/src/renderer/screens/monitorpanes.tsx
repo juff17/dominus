@@ -1,16 +1,26 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Agent } from '../api.ts'
-import { SplitPanes, WholeRows } from '../split.tsx'
+import { type Pane, SplitPanes, WholeRows } from '../split.tsx'
 import { Fold } from '../split-model.ts'
 import { checkText, eventCount, eventRows } from './event-history.ts'
 import { Events } from './events.tsx'
 import { watcherChat } from './logs/chat.tsx'
+import { Transcript } from './past.tsx'
 
 type Rows = Parameters<typeof eventRows>
 
-export function MonitorPanes({ id, history, event, agent, children }: { id: string; history?: Rows[0]; event: Rows[1]; agent?: Agent; children: ComponentChildren }) {
+function SessionPanes({ label, top, bottom, children }: { label: string; top: Pane; bottom: Pane; children: ComponentChildren }) {
   const [fold, setFold] = useState<Fold>(Fold.None)
+  return (
+    <aside aria-label={label} class="run-monitor">
+      <div class="stack run-about">{children}</div>
+      <SplitPanes id="monitor" top={top} bottom={bottom} fold={fold} onFold={setFold} />
+    </aside>
+  )
+}
+
+export function MonitorPanes({ id, history, event, agent, children }: { id: string; history?: Rows[0]; event: Rows[1]; agent?: Agent; children: ComponentChildren }) {
   const rows = eventRows(history ?? [], event)
   const newest = rows.find(r => r.kind === 'event')
   const events = {
@@ -24,9 +34,36 @@ export function MonitorPanes({ id, history, event, agent, children }: { id: stri
     ),
   }
   return (
-    <aside aria-label="Selected monitor" class="run-monitor">
-      <div class="stack run-about">{children}</div>
-      <SplitPanes id="monitor" top={events} bottom={watcherChat(agent)} fold={fold} onFold={setFold} />
-    </aside>
+    <SessionPanes label="Selected monitor" top={events} bottom={watcherChat(agent)}>
+      {children}
+    </SessionPanes>
+  )
+}
+
+export function AgentPanes({ id, agent, children }: { id: string; agent?: Agent; children: ComponentChildren }) {
+  const label = 'Selected agent'
+  if (!agent)
+    return (
+      <aside aria-label={label} class="run-monitor">
+        <div class="stack run-about">{children}</div>
+        <Transcript id={id} />
+      </aside>
+    )
+  const chat = watcherChat(agent)
+  const text = agent.last?.text ?? 'Nothing yet.'
+  const said = {
+    name: 'Last message',
+    sub: agent.last && (agent.last.who === 'you' ? 'from you' : 'from the agent'),
+    last: text,
+    body: (
+      <p key={id} class="split-text">
+        {text}
+      </p>
+    ),
+  }
+  return (
+    <SessionPanes label={label} top={said} bottom={{ ...chat, sub: chat.sub === text ? undefined : chat.sub }}>
+      {children}
+    </SessionPanes>
   )
 }

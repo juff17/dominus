@@ -5,7 +5,7 @@ import { ICON, Icon } from './ui.tsx'
 
 const GAP = 14
 
-type Pane = { name: string; sub?: ComponentChildren; last: string; dot?: string; body: ComponentChildren }
+export type Pane = { name: string; sub?: ComponentChildren; last: string; dot?: string; body: ComponentChildren }
 
 function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () => void }) {
   const label = isAlone ? 'Show both' : `${p.name} only`
