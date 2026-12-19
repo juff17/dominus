@@ -6,7 +6,8 @@ import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 import { type Chrome, Guard, type MenuChoice } from './frame.tsx'
 import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
-import { OPENS, type Peek, VIEWS, useNeedsCount } from './widgets.tsx'
+import type { Peek } from './peek.ts'
+import { OPENS, VIEWS, useNeedsCount } from './widgets.tsx'
 
 type HubView = Layout & { isDefault: boolean; isUnreadable: boolean }
 type Failed = { message: string; retry: () => void }

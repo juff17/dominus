@@ -10,7 +10,7 @@ import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
-import { type Peek, PeekKind } from './widgets.tsx'
+import { type Peek, PeekKind } from './peek.ts'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
   const close = () => set(null)

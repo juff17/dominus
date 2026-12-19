@@ -1,5 +1,5 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
-import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType, defaultOption } from '../../../../../backend/services/hub/layout.ts'
+import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
 import { type Agent, ForgeId, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { STATE } from '../../ui.tsx'
 import { nameOf } from '../board.tsx'
@@ -8,12 +8,9 @@ import { type DraftList, DraftState } from '../draft-model.ts'
 import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
 import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.ts'
 import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
-import { type Chrome, type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
-
-export const PeekKind = { Approval: 'approval', Note: 'note', Agent: 'agent', Ticket: 'ticket', Monitor: 'monitor' } as const
-export type PeekKind = (typeof PeekKind)[keyof typeof PeekKind]
-export type Peek = { kind: PeekKind; id: string }
-export type WidgetProps = { chrome: Chrome; peek: (p: Peek) => void; peeked: Peek | null }
+import { type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
+import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
+import { TicketBoard, needsJira } from './ticketboard.tsx'
 
 const T = 'var(--text)'
 const S = 'var(--subtext0)'
@@ -34,8 +31,6 @@ const glyph = (g: string, color: string) => (
   </span>
 )
 const hotOf = (n: number, words: string, color = O): Hot | null => (n ? { text: `${n} ${words}`, color } : null)
-const optionOf = (c: Chrome) => c.w.option ?? defaultOption(c.kind)
-const isOn = (peeked: Peek | null, kind: PeekKind) => (id: string) => peeked?.kind === kind && peeked.id === id
 
 function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
@@ -285,8 +280,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
     { key: 'g', width: '12px', to: 440, cell: t => glyph(stateOf(t)[0], stateOf(t)[1]) },
     { key: 'agent', width: '84px', from: 440, cell: t => txt(stateOf(t)[2], stateOf(t)[1], false, 400, 'right') },
   ]
-  const setup = r.data && !r.data.board && r.data.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null
-  const shown = readShown(r) ?? setup ?? (list.length ? null : empty('No tickets here.'))
+  const shown = readShown(r) ?? needsJira(r.data) ?? (list.length ? null : empty('No tickets here.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', U)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={t => t.key} label={t => `${t.key} ${t.title}`} open={t => peek({ kind: PeekKind.Ticket, id: t.key })} isOn={t => on(t.key)} />
@@ -423,6 +417,7 @@ export const VIEWS: Record<WidgetType, FunctionComponent<WidgetProps>> = {
   pipelines: Pipelines,
   monitors: Monitors,
   tickets: Tickets,
+  'ticket-board': TicketBoard,
   drafts: Drafts,
   todo: TodoList,
   logs: Waits,
@@ -443,6 +438,7 @@ export const OPENS: Record<WidgetType, { name: string; screen: Screen; tab?: str
   pipelines: { name: 'Pipelines', screen: Screen.Monitors, tab: 'pipelines' },
   monitors: { name: 'Monitors', screen: Screen.Monitors, tab: 'running' },
   tickets: { name: 'Tickets', screen: Screen.Tickets },
+  'ticket-board': { name: 'Tickets', screen: Screen.Tickets },
   drafts: { name: 'Drafts', screen: Screen.Tickets, tab: 'drafts' },
   todo: { name: 'Todo', screen: Screen.Todo },
   logs: { name: 'Logs', screen: Screen.Logs },
