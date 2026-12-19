@@ -52,7 +52,7 @@ export const LogsRole = { Chat: 'chat', Watcher: 'watcher' } as const
 export type LogsRole = (typeof LogsRole)[keyof typeof LogsRole]
 const LOGS_TOOLS: Record<LogsRole, readonly string[]> = {
   chat: ['search_logs', 'service_status', 'answer_comment'],
-  watcher: ['search_logs', 'service_status', 'update_watch', 'report', 'list_reports'],
+  watcher: ['search_logs', 'service_status', 'update_watch', 'report', 'update_report', 'list_reports'],
 }
 const READERS = ['Read', 'Grep', 'Glob']
 export const logsBuiltIns = (role: LogsRole): string => [...READERS, ...(role === LogsRole.Watcher ? ['Bash'] : [])].join(',')

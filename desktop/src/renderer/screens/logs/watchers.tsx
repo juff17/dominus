@@ -8,7 +8,7 @@ import { stopAgent } from '../session.tsx'
 import { watcherChat } from './chat.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
-import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, placeName, useWatchers } from './reports.ts'
+import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, changedAt, handoff, headline, placeName, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
@@ -125,7 +125,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
             {last}
           </span>
         </span>
-        <span class="age">{moment(newest?.at ?? w.startedAt)}</span>
+        <span class="age">{moment(newest ? changedAt(newest) : w.startedAt)}</span>
       </button>
       {canStop && (
         <button type="button" class="icon-btn x" aria-label={`Stop ${w.name}`} title="Stop" onClick={() => void stopAgent(agent, askFirst)}>
@@ -146,6 +146,32 @@ function Lines({ r }: { r: Report }) {
         </div>
       ))}
     </div>
+  )
+}
+
+const UPDATES_SHOWN = 3
+
+function Updates({ r }: { r: Report }) {
+  const [isAll, setAll] = useState(false)
+  if (!r.updates.length) return null
+  const list = [...r.updates].reverse()
+  const left = list.length - UPDATES_SHOWN
+  return (
+    <ol class="log-updates" aria-label="Updates">
+      {(isAll ? list : list.slice(0, UPDATES_SHOWN)).map(u => (
+        <li key={`${u.at} ${u.text}`}>
+          <span class="at">{moment(u.at)}</span>
+          <span>{u.text}</span>
+        </li>
+      ))}
+      {left > 0 && !isAll && (
+        <li>
+          <button type="button" class="quiet-link link" onClick={() => setAll(true)}>
+            Show {left} earlier
+          </button>
+        </li>
+      )}
+    </ol>
   )
 }
 
@@ -211,6 +237,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
                   <b>{o.watcher}:</b> {o.title}. {o.why}
                 </p>
               ))}
+              <Updates r={r} />
               {r.next && <p class="next">{r.next}</p>}
               <Lines r={r} />
               <div class="log-cardfoot">
@@ -225,7 +252,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
                       <span key={id}>{name}</span>
                     ),
                   )}
-                  <span>{moment(r.at)}</span>
+                  <span>{r.updates.length ? `${moment(r.at)}, updated ${moment(changedAt(r))}` : moment(r.at)}</span>
                 </span>
               </div>
             </article>
@@ -268,13 +295,15 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
           ))}
         </span>
         <span class="when">
-          {moment(r.at)}
+          {moment(changedAt(r))}
+          {r.state === ReportState.Open && r.updates.length > 0 && <span>{r.updates.length === 1 ? '1 update' : `${r.updates.length} updates`}</span>}
           {!isOwn && <span class="ellipsis">{r.watcher}</span>}
           {r.state !== ReportState.Open && <span>{r.state === ReportState.Done ? 'done' : 'updated'}</span>}
         </span>
       </button>
       {isOn && (
         <div class="log-reportbody">
+          <Updates r={r} />
           {r.next && <p class="next">{r.next}</p>}
           <Lines r={r} />
           <Actions r={r} others={others} isOwn={isOwn} />
@@ -288,14 +317,14 @@ const CHAT_KEY = 'dominus.logs.watcherChat'
 
 export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; reports: Report[] }) {
   const askFirst = useSetting('hub.askStopAgent') !== false
-  const list = [...reports].sort((a, b) => b.at - a.at)
+  const list = [...reports].sort((a, b) => changedAt(b) - changedAt(a))
   const [isOn, setOn] = useState(() => list.find(r => r.state === ReportState.Open)?.id ?? '')
   const [isDetails, setDetails] = useState(false)
   const [fold, setFoldState] = useState<Fold>(() => (localStorage.getItem(CHAT_KEY) === 'shut' ? Fold.Bottom : Fold.None))
+  const shown = list.find(r => r.id === isOn)
   useEffect(() => {
-    const r = list.find(x => x.id === isOn)
-    if (r) seen(r)
-  }, [isOn])
+    if (shown) seen(shown)
+  }, [isOn, shown?.updates.length])
   const setFold = (f: Fold) => {
     localStorage.setItem(CHAT_KEY, f === Fold.Bottom ? 'shut' : 'open')
     setFoldState(f)

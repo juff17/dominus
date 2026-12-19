@@ -5,13 +5,16 @@ import { logger } from '../../core/log.ts'
 import { authHeader } from '../../core/token.ts'
 import { callerPid } from '../../mcp/caller.ts'
 import { cut, fenced, lineText, unfenced, when } from '../../services/logs/say.ts'
+import type { Report } from '../../services/logs/reports.ts'
 import { type WakeEvent, WakeEventKind } from '../../services/logs/wake.ts'
 
 const log = logger('logs_wait')
 const LINE_MOST = 600
 const REFUSED_MOST = 6
 
-export function wakeText(list: readonly WakeEvent[], now = Date.now()): string {
+type OpenReport = Pick<Report, 'id' | 'at' | 'kind' | 'title'>
+
+export function wakeText(list: readonly WakeEvent[], open: readonly OpenReport[] = [], now = Date.now()): string {
   const say = (e: WakeEvent): string => {
     const at = e.place ? `${e.place} ` : ''
     if (e.kind === WakeEventKind.Line && e.line) return `[match] ${at}${lineText(e.line, LINE_MOST, now)}${e.count > 1 ? ` (${e.count} like it since you were last told)` : ''}`
@@ -20,7 +23,8 @@ export function wakeText(list: readonly WakeEvent[], now = Date.now()): string {
     if (e.kind === WakeEventKind.Digest) return `[digest] ${at}${unfenced(e.text)}`
     return `[${e.kind}] ${unfenced(e.text)}`
   }
-  return `${fenced(list.map(say).join('\n'))}\nCheck what matters, report or don't, then start the waiting command again.`
+  const reports = open.length ? `\nYour open reports: ${open.map(r => `${r.id} (${r.kind}, ${when(r.at, now)}) ${unfenced(r.title)}`).join('; ')}. If this has the same cause as one, update_report it, and only with something new. If not, it is its own report.` : ''
+  return `${fenced(list.map(say).join('\n'))}${reports}\nCheck what matters, report or don't, then start the waiting command again.`
 }
 
 const ENDED = 'This watch was stopped in Dominus. Do not start the waiting command again. End your turn.'
@@ -38,9 +42,9 @@ export function waitFor(id: string, print: (text: string) => void, o: { socketPa
     }
     const hear = (e: ApiEvent) => {
       if (e.type === 'wake') {
-        const { events: list } = e.data as { events: WakeEvent[] }
+        const { events: list, open } = e.data as { events: WakeEvent[]; open?: OpenReport[] }
         log.info('log watcher woken', { id, n: list.length })
-        done(wakeText(list))
+        done(wakeText(list, open))
         return
       }
       if (e.type === 'ended') {
