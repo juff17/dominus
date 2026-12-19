@@ -225,8 +225,12 @@ export function prsView(m: Monitors) {
   }
 }
 
+const scheduledRetries = () => readProposals().filter(p => p.status === ProposalStatus.Scheduled && p.kind === 'retry')
+const retryOf = (retries: ReturnType<typeof scheduledRetries>, jobId: string): string | null => retries.find(p => String(p.job?.id ?? '') === jobId)?.id ?? null
+
 export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
+  const retries = scheduledRetries()
   const v = settings()
   const keepMs = keepMsOf(v['monitors.pipelines.keepMins'])
   const show = pipeFrom(v['monitors.pipelines.show'])
@@ -237,6 +241,7 @@ export function pipesView(m: Monitors, now = Date.now()) {
       .map(pipe => ({
         ...pipe,
         key: pipeKey(pipe),
+        broken: (pipe.broken ?? []).map(j => ({ ...j, isProduction: isProduction(j.name, j.stage), scheduled: retryOf(retries, j.id) })),
         ...(shownPipe(pipe, { skipped: p.skipped, keepMs, now }) ? {} : { isAged: true }),
         gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), isProduction: isProduction(g.name, g.stage, g.env), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
       })),
@@ -315,14 +320,14 @@ function gateOf(pipe: Pipe, key: string): Gate {
 }
 
 function jobsView(pipe: Pipe, { jobs, isLive }: PipeRead) {
-  const retries = readProposals().filter(p => p.status === ProposalStatus.Scheduled && p.kind === 'retry')
+  const retries = scheduledRetries()
   return {
     key: pipeKey(pipe),
     isLive,
     canCancel: isLive,
     canRetryAll: canRetryAll(pipe.forge, jobs, isLive),
     jobs: jobs.map(j => {
-      const scheduled = retries.find(p => String(p.job?.id ?? '') === j.id)?.id ?? null
+      const scheduled = retryOf(retries, j.id)
       return { ...j, can: scheduled ? null : canOf(pipe.forge, j, isLive), scheduled }
     }),
   }
@@ -336,7 +341,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
-    return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
+    return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], proposals(), fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
   })
   const jobNow = async (params: Record<string, string>): Promise<{ pipe: Pipe; job: PipeJob; isLive: boolean }> => {
     const pipe = pipeOf(m, params.pipelineKey)

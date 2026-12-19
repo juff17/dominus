@@ -6,7 +6,9 @@ import { test } from 'node:test'
 
 import { type RunResult, type Runner, run } from '../../core/proc.ts'
 import { onPath, whyFailed } from '../../core/forge.ts'
-import { type Pr, forgeClient, githubPipeline, gitlabPipeline, parseGithub } from './forge.ts'
+import { githubPipeline, gitlabPipeline } from './checks.ts'
+import { type Pr, forgeClient, parseGithub } from './forge.ts'
+import { noTally } from './tally.ts'
 import { othersThan, watchedSearches } from './watching.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
@@ -20,6 +22,9 @@ const fake =
 
 const byRef = (prs: Pr[]) => new Map(prs.map(p => [`${p.repo}${p.forge === 'gh' ? '#' : '!'}${p.number}`, p]))
 
+const untallied = ({ tally: _, ...p }: Pr['pipeline']) => p
+const standing = (p: Pr) => { const { job: _, ...t } = p.pipeline.tally!; return Object.entries(t).filter(([, n]) => n).map(([s, n]) => `${n} ${s}`).join(', ') }
+
 test('GitHub: one GraphQL answer gives every PR, flagged mine or review, with its checks, reviews and branch', () => {
   const json = JSON.parse(readFileSync(join(FIXTURES, 'gh-graphql.json'), 'utf8'))
   const parsed = parseGithub(json, 'github.com')
@@ -29,14 +34,15 @@ test('GitHub: one GraphQL answer gives every PR, flagged mine or review, with it
   assert.deepEqual([...prs.keys()], ['jl/dotfiles#44', 'jl/gad#77', 'jl/jstack#9', 'jl/notes#3', 'amy/site#12'])
   const dot = prs.get('jl/dotfiles#44')!
   assert.deepEqual([dot.mine, dot.review, dot.head, dot.base, dot.url], [true, false, 'jl/tidy-install', 'main', 'https://github.com/jl/dotfiles/pull/44'])
-  assert.deepEqual(dot.pipeline, { state: 'passed', job: '', done: 2, total: 2 })
+  assert.deepEqual(untallied(dot.pipeline), { state: 'passed', job: '', done: 2, total: 2 })
   assert.deepEqual(dot.reviews, { approvedBy: [], required: 0, changes: true, waiting: false, threads: 3, reviewers: ['amy'] })
   assert.deepEqual(dot.branch, { state: 'behind', behind: null })
-  assert.deepEqual(prs.get('jl/gad#77')!.pipeline, { state: 'manual', job: 'deploy:staging', done: 2, total: 3 })
+  assert.deepEqual(untallied(prs.get('jl/gad#77')!.pipeline), { state: 'manual', job: 'deploy:staging', done: 2, total: 3 })
   assert.deepEqual(prs.get('jl/gad#77')!.reviews.approvedBy, ['amy'])
-  assert.deepEqual(prs.get('jl/jstack#9')!.pipeline, { state: 'running', job: '', done: 3, total: 9 })
+  assert.deepEqual(untallied(prs.get('jl/jstack#9')!.pipeline), { state: 'running', job: '', done: 3, total: 9 })
   assert.equal(prs.get('jl/jstack#9')!.reviews.waiting, true)
-  assert.deepEqual(prs.get('jl/notes#3')!.pipeline, { state: 'failed', job: 'lint', done: 2, total: 2 })
+  assert.deepEqual(untallied(prs.get('jl/notes#3')!.pipeline), { state: 'failed', job: 'lint', done: 2, total: 2 })
+  assert.deepEqual(['jl/gad#77', 'jl/jstack#9', 'jl/notes#3'].map(r => standing(prs.get(r)!)), ['2 passed, 1 manual', '3 passed, 6 running', '1 passed, 1 failed'])
   assert.deepEqual([prs.get('amy/site#12')!.mine, prs.get('amy/site#12')!.review, prs.get('amy/site#12')!.author], [false, true, 'amy'])
   assert.equal(parseGithub({ errors: [{ message: 'no' }] }, 'github.com'), null)
 })
@@ -56,7 +62,7 @@ test('GitHub checks: none, all canceled, and a status still pending', () => {
   const cancelled = { contexts: { nodes: [{ name: 'a', status: 'COMPLETED', conclusion: 'CANCELLED' }] } }
   assert.equal(githubPipeline(cancelled).state, 'canceled')
   const status = { contexts: { nodes: [{ __typename: 'StatusContext', context: 'ci/x', state: 'PENDING' }] } }
-  assert.deepEqual(githubPipeline(status), { state: 'running', job: '', done: 0, total: 1 })
+  assert.deepEqual(githubPipeline(status), { state: 'running', job: '', done: 0, total: 1, tally: { ...noTally(), waiting: 1, job: 'ci/x' } })
 })
 
 test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', async () => {
@@ -71,14 +77,14 @@ test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', 
   assert.deepEqual(api.pipeline.state, 'passed')
   assert.deepEqual(api.reviews, { approvedBy: [], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['raj', 'mei'] })
   const ci = prs.get('jl/ci-playground!128')!
-  assert.deepEqual(ci.pipeline, { state: 'failed', job: 'test:unit', done: 3, total: 3 })
+  assert.deepEqual(untallied(ci.pipeline), { state: 'failed', job: 'test:unit', done: 3, total: 3 })
   assert.deepEqual(ci.branch, { state: 'behind', behind: 4 })
   assert.deepEqual([ci.reviews.approvedBy, ci.reviews.threads], [['mei'], 3])
   const web = prs.get('platform/web!88')!
   assert.deepEqual([web.draft, web.pipeline.state, web.branch.behind], [true, 'none', 11])
   const bump = prs.get('platform/api!520')!
   assert.deepEqual([bump.mine, bump.review, bump.asked], [false, true, true], 'GitLab lists the PRs you review, so each is asked')
-  assert.deepEqual(bump.pipeline, { state: 'running', job: '', done: 1, total: 3 })
+  assert.deepEqual(untallied(bump.pipeline), { state: 'running', job: '', done: 1, total: 3 })
 })
 
 test('GitHub: each PR carries a mark that moves with what was read, as a new comment', () => {
@@ -129,7 +135,7 @@ test('GitLab pipelines: a manual job waiting, and a pipeline still pending', () 
     { name: 'build', status: 'success' },
     { name: 'deploy:staging', status: 'manual' },
   ]
-  assert.deepEqual(gitlabPipeline({ id: 1, status: 'manual' }, jobs), { state: 'manual', job: 'deploy:staging', done: 1, total: 1 })
+  assert.deepEqual(gitlabPipeline({ id: 1, status: 'manual' }, jobs), { state: 'manual', job: 'deploy:staging', done: 1, total: 1, tally: { ...noTally(), passed: 1, manual: 1, job: 'deploy:staging' } })
   assert.equal(gitlabPipeline({ id: 1, status: 'pending' }, null).state, 'pending')
   assert.equal(gitlabPipeline(null, null).state, 'none')
 })

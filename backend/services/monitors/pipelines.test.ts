@@ -47,6 +47,8 @@ test('a GitLab pipeline: stages in the order they ran, its manual jobs the gates
   )
   assert.equal(p.trigger, 'tag')
   assert.equal(p.state, 'manual')
+  assert.deepEqual([p.tally?.manual, p.tally?.waiting, p.tally?.job], [2, 1, 'deploy:prod-eu'])
+  assert.deepEqual(p.broken, [])
   const running = gitlabPipe({ id: 1, ref: 'main', status: 'running', source: 'schedule' }, json('glab/projects_platform%2Fapi_pipelines_4510_jobs.json'), 'h', 'p')!
   assert.deepEqual(running.stages.find(s => s.name === 'security'), { name: 'security', state: 'running', done: 2, total: 3 })
   assert.equal(running.trigger, 'schedule')
@@ -66,6 +68,8 @@ test('a GitHub run: each job a stage, the deployments you may approve its gates'
   const nightly = githubPipe((json('gh/repos_jl_dotfiles_actions_runs.json') as { workflow_runs: unknown[] }).workflow_runs[0], json('gh/repos_jl_dotfiles_actions_runs_501_jobs.json'), [], 'github.com', 'jl/dotfiles')!
   assert.equal(nightly.state, 'failed')
   assert.equal(nightly.failed, 'e2e')
+  assert.deepEqual([nightly.tally?.passed, nightly.tally?.failed, nightly.tally?.job], [1, 1, 'e2e'])
+  assert.deepEqual(nightly.broken?.map(j => j.name), ['e2e'])
   assert.equal(nightly.trigger, 'schedule')
   assert.deepEqual(
     nightly.stages.map(s => s.state),

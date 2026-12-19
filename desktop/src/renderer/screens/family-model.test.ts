@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import type { Agent, AgentPr, Monitor } from '../api.ts'
-import { type Tree, briefOf, factsOf, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
+import { type Tree, factsOf, memberLabel, memberState, treeOf, troubleOf, watchOf } from './family-model.ts'
 
 type One = PrFamily['agents'][number]
 const on = (id: string, part: One['part'], isLive = true): One => ({ id, title: id, role: null, part, isLive })
@@ -79,9 +79,9 @@ test('a PR’s facts, and the one that matters most', () => {
   const facts = (o: object) => factsOf({ pipeline: { state: 'running', done: 11, total: 14 }, reviews: { approvedBy: ['a'], required: 2 }, branch: { state: 'ok', behind: null }, ...o })
   const f = facts({})
   assert.deepEqual([f.checks.text, f.reviews.text, f.branch?.text], ['◌ running · 11 of 14', '1 of 2 approved', 'up to date'])
-  assert.equal(briefOf(f)?.text, '◌ running · 11 of 14')
-  assert.equal(briefOf(facts({ reviews: { changes: true } }))?.text, 'changes asked')
-  assert.equal(briefOf(facts({ reviews: { changes: true }, branch: { state: 'conflict', behind: null } }))?.text, '⚠ conflicts')
+  assert.equal(troubleOf(f), null)
+  assert.equal(troubleOf(facts({ reviews: { changes: true } }))?.text, 'changes asked')
+  assert.equal(troubleOf(facts({ reviews: { changes: true }, branch: { state: 'conflict', behind: null } }))?.text, '⚠ conflicts')
   assert.deepEqual([facts({ pipeline: { state: 'none' } }).checks.text, facts({ branch: { state: 'unknown', behind: null } }).branch], ['no checks', null])
-  assert.equal(briefOf(null), null)
+  assert.equal(troubleOf(null), null)
 })

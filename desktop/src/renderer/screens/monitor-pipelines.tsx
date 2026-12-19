@@ -1,109 +1,45 @@
-import { useState } from 'preact/hooks'
-import { D, ago, opened } from '../api.ts'
-import { stageOf } from '../stage-look.ts'
-import { type Pipe, checkState, statusOf } from './monitor-pipelines-model.ts'
+import { sameUrl } from '../../../../backend/core/pr-label.ts'
+import type { Tally } from '../../../../backend/services/monitors/tally.ts'
+import { ago, useApi } from '../api.ts'
+import type { Pipe } from './monitor-pipelines-model.ts'
+import type { PipeList, Pipeline, PrList } from './monitors.tsx'
+import { pipesAt } from './pipe-act-model.ts'
+import { PipeAct, PipeText } from './pipe-status.tsx'
+import { sumOf, tallyOfChecks, tallyOfPr } from './wheel-model.ts'
+import { Wheel } from './wheel.tsx'
 
-const SECTION_KEY = 'dominus.monitors.pipelines'
-
-function useFold(key: string): [boolean, () => void] {
-  const [isOpen, setOpen] = useState(() => localStorage.getItem(key) !== 'closed')
-  const toggle = () => {
-    localStorage.setItem(key, isOpen ? 'closed' : 'open')
-    setOpen(!isOpen)
-  }
-  return [isOpen, toggle]
-}
-
-const caret = (isOpen: boolean) => (
-  <span class="sub" aria-hidden="true">
-    {isOpen ? '▾' : '▸'}
-  </span>
-)
-
-function Card({ p, isOpen, onToggle }: { p: Pipe; isOpen: boolean; onToggle: () => void }) {
-  const status = statusOf(p.checks)
+function Row({ p, tally, pipes }: { p: Pipe; tally: Tally; pipes: readonly Pipeline[] }) {
   return (
-    <article class="pipe-card" aria-label={p.name} data-pipe={p.key}>
-      <button type="button" class="link pipe-head" aria-expanded={isOpen} onClick={onToggle}>
-        {caret(isOpen)}
-        <span class="pipe-name">
-          <b class="ellipsis" title={p.name}>
-            {p.name}
-          </b>
-          <span class="sub mono" style={{ fontSize: 11.5 }}>
-            {p.sha}
-          </span>
-        </span>
-        <span class="pipe-chips" aria-hidden="true">
-          {p.checks.map(c => {
-            const [glyph, color, wash] = stageOf(checkState(c))
-            return (
-              <span key={c.name} class="pipe-chip" title={`${c.name}: ${checkState(c)}`} style={{ background: wash, color }}>
-                {glyph}
-              </span>
-            )
-          })}
-        </span>
-        <span class="pipe-text" style={{ color: stageOf(status.state)[1] }}>
-          {status.text}
-        </span>
-        <span class="sub" style={{ fontSize: 12 }}>
-          {ago(p.at)}
-        </span>
-      </button>
-      {isOpen && p.checks.length > 0 && (
-        <ul class="pipe-checks">
-          {p.checks.map(c => {
-            const state = checkState(c)
-            const [glyph, color] = stageOf(state)
-            return (
-              <li key={c.name}>
-                <span aria-hidden="true" style={{ color, fontWeight: 700 }}>
-                  {glyph}
-                </span>
-                <span class="mono ellipsis" title={c.name}>
-                  {c.name}
-                </span>
-                {c.url && (
-                  <button type="button" class="link sub" onClick={() => void D().open.url(c.url).then(opened)}>
-                    Job ↗
-                  </button>
-                )}
-                <span style={{ color: state === 'failed' || state === 'manual' ? color : 'var(--subtext0)' }}>{state === 'pending' ? 'not started' : state === 'manual' ? 'waits for you' : state}</span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+    <article class="pipe-row" aria-label={p.name} data-pipe={p.key}>
+      <Wheel tally={tally} />
+      <span class="pipe-name">
+        <b class="ellipsis" title={p.name}>
+          {p.name}
+        </b>
+        <span class="mono sub ellipsis">{p.sha}</span>
+      </span>
+      <span class="pipe-said">
+        <PipeText tally={tally} pipes={pipes} />
+        <PipeAct tally={tally} pipes={pipes} />
+      </span>
+      <span class="sub pipe-age">{ago(p.at)}</span>
     </article>
   )
 }
 
-export function Pipelines({ pipes }: { pipes: Pipe[] }) {
-  const [isOpen, toggle] = useFold(SECTION_KEY)
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const toggleCard = (key: string) =>
-    setUnfolded(was => {
-      const next = new Set(was)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
-  const [first] = pipes
-  const status = statusOf(first.checks)
+export function Pipelines({ pipes, url }: { pipes: Pipe[]; url: string }) {
+  const listed = useApi<PipeList>('/v1/pipelines').data?.pipelines ?? []
+  const prs = useApi<PrList>('/v1/prs').data?.prs
+  const pr = url ? prs?.find(p => sameUrl(p.url) === sameUrl(url)) : undefined
   return (
-    <section aria-label="Pipelines" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h3 style={{ fontSize: 13 }}>
-        <button type="button" class="link pipe-fold" aria-expanded={isOpen} onClick={toggle}>
-          {caret(isOpen)} Pipelines
-          {!isOpen && (
-            <span class="ellipsis" style={{ fontWeight: 400, fontSize: 12.5 }}>
-              <span class="sub">{first.name} · </span>
-              <span style={{ color: stageOf(status.state)[1] }}>{status.text}</span>
-            </span>
-          )}
-        </button>
-      </h3>
-      {isOpen && pipes.map(p => <Card key={p.key} p={p} isOpen={unfolded.has(p.key)} onToggle={() => toggleCard(p.key)} />)}
+    <section class="pipe-rows" aria-label="Pipelines">
+      <h3>Pipelines</h3>
+      {pipes.map(p => {
+        const found = pipesAt(listed, p.sha)
+        const own = p.key.startsWith('pr:') && pr ? tallyOfPr(pr.pipeline) : null
+        const known = found.flatMap(x => (x.tally ? [x.tally] : []))
+        return <Row key={p.key} p={p} pipes={found} tally={own ?? (known.length ? sumOf(known) : tallyOfChecks(p.checks))} />
+      })}
     </section>
   )
 }

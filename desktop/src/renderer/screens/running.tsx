@@ -2,7 +2,7 @@ import { useEffect } from 'preact/hooks'
 import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
 import { Empty, ICON, Icon, STATE } from '../ui.tsx'
 import { ageOf } from './board.tsx'
-import { briefOf, memberLabel } from './family-model.ts'
+import { memberLabel, troubleOf } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { type Waiting, approvalKey, approvalOfKey, inOrder, waitsOf } from './monitor-approvals-model.ts'
@@ -10,6 +10,8 @@ import { ApprovalPane, ApprovalRows } from './monitor-approvals.tsx'
 import { AgentPanes, MonitorPanes } from './monitorpanes.tsx'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
 import { Pipelines } from './monitor-pipelines.tsx'
+import { tallyOfPr } from './wheel-model.ts'
+import { Wheel } from './wheel.tsx'
 import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
 
 const GROUPS = [
@@ -59,7 +61,8 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
 
 function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
-  const brief = briefOf(useFacts()(f?.url ?? '')) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
+  const { facts, pipeline } = useFacts()(f?.url ?? '') ?? {}
+  const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
   if (!f) return null
   const look = w.group === RunGroup.Needs ? STATE.needs : STATE.watching
   const title = f.title || w.row.target
@@ -90,6 +93,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
           </span>
           <span class="grow" />
           {brief && <span style={{ color: brief.color, whiteSpace: 'nowrap' }}>{brief.text}</span>}
+          <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
         </span>
       </header>
       <div class="tree-kids">
@@ -257,7 +261,7 @@ export function MonitorPane({ m }: { m: Running }) {
           </span>
         )}
       </div>
-      {pipes.length > 0 && <Pipelines pipes={pipes} />}
+      {pipes.length > 0 && <Pipelines pipes={pipes} url={m.url ?? ''} />}
       {handed.length > 0 && (
         <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>

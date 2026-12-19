@@ -4838,6 +4838,7 @@ components:
             job: { type: string }
             done: { type: integer }
             total: { type: integer }
+            tally: { $ref: '#/components/schemas/JobTally' }
         reviews: { type: object }
         branch:
           type: object
@@ -4907,7 +4908,7 @@ components:
 
     Pipeline:
       type: object
-      required: [key, forge, host, project, id, name, number, url, ref, state, stages, gates, from]
+      required: [key, forge, host, project, id, name, number, url, ref, state, stages, gates, broken, from]
       properties:
         key: { type: string }
         forge: { type: string, enum: [gh, gl] }
@@ -4932,6 +4933,19 @@ components:
               done: { type: integer }
               total: { type: integer }
         gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
+        tally: { $ref: '#/components/schemas/JobTally' }
+        broken:
+          type: array
+          description: "Its failed jobs that block it, so each can be retried from a list"
+          items:
+            type: object
+            required: [id, name, stage, isProduction, scheduled]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              stage: { type: string, description: Empty on GitHub }
+              isProduction: { type: boolean }
+              scheduled: { type: [string, 'null'], description: "The proposal that retries it once the run ends" }
         failed: { type: string }
         at: { type: number }
         settledAt: { type: number, description: "When one that ended did: what Keep finished counts from" }
@@ -4942,6 +4956,19 @@ components:
           type: array
           description: "Why it's listed, out of what Settings › Monitors › Pipelines › Show has on: your PR's, a PR's you review, started by you, a PR's a monitor watches, or a branch or tag's"
           items: { type: string, enum: [mine, review, started, watched, branches] }
+
+    JobTally:
+      type: object
+      description: "How many jobs stand where. Skipped jobs and optional ones that failed are left out"
+      required: [passed, failed, running, manual, waiting, canceled, job]
+      properties:
+        passed: { type: integer }
+        failed: { type: integer }
+        running: { type: integer }
+        manual: { type: integer }
+        waiting: { type: integer, description: Not started }
+        canceled: { type: integer }
+        job: { type: string, description: "The first job in the most urgent state: failed, manual, running, canceled, then waiting. Empty once all passed" }
 
     PipelineJob:
       type: object

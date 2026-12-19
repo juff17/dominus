@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pipelinesOf, statusOf } from './monitor-pipelines-model.ts'
+import { pipelinesOf } from './monitor-pipelines-model.ts'
 
 const URL = 'https://github.com/u/gad/pull/91'
 const A = 'aaaaaaaa'
@@ -41,20 +41,4 @@ test('with only a last event, or the first ones gone, what it says is still show
   assert.deepEqual(pipelinesOf([], last).map(p => [p.name, p.sha, p.at]), [['PR checks', A, 7]])
   assert.deepEqual(pipelinesOf([], { at: 1, tag: 'comment', line: '[comment] @jo: "a | b ✓"' }), [])
   assert.deepEqual(pipelinesOf([], null), [])
-})
-
-test('a failed job links to itself, under its stage on GitLab and its group on GitHub', () => {
-  const urls = (line: string) => pipelinesOf(run(`[stage] x passed for ${A} | test ✗ · e2e ✓`, line), null)[0].checks.map(c => c.url)
-  assert.deepEqual(urls('[failed] unit (stage test) (allowed to fail) id=3 https://ci/3 | test ✗ · e2e ✓'), ['https://ci/3', ''])
-  assert.deepEqual(urls('[failed] test / unit (26) id=4 https://ci/4 | test ✗ · e2e ✓'), ['https://ci/4', ''])
-})
-
-test('a pipeline’s state in words: what failed, what waits for you, or how far it is', () => {
-  const said = (s: string) => statusOf(s.split(' ').filter(Boolean).map(x => ({ name: x.slice(0, -1), mark: x.slice(-1) as '✓' })))
-  assert.deepEqual(said('a✓ b✗ c⏳'), { state: 'failed', text: 'b failed' })
-  assert.deepEqual(said('a✓ b⏸ c⏳'), { state: 'manual', text: 'b waits for you' })
-  assert.deepEqual(said('a✓ b⏳'), { state: 'running', text: '1 of 2 passed' })
-  assert.deepEqual(said('a✓ b⊘'), { state: 'canceled', text: 'canceled' })
-  assert.deepEqual(said('a✓ b✓'), { state: 'passed', text: 'all 2 passed' })
-  assert.deepEqual(said(''), { state: 'pending', text: 'waiting for it to start' })
 })

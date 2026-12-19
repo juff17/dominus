@@ -23,6 +23,7 @@ export type Job = {
 }
 export type JobList = { key: string; isLive: boolean; canCancel: boolean; canRetryAll: boolean; jobs: Job[] }
 export type Group = { name: string; jobs: Job[]; passed: number }
+export type Ask = { gate?: string; job?: string }
 
 type Named = { forge: string; project: string; ref: string; prRef?: string; name?: string; number?: number }
 
@@ -32,10 +33,13 @@ export const numberOf = (p: Pick<Named, 'name' | 'number'>): string => [p.name, 
 
 export const idOf = (j: Pick<Job, 'stage' | 'name'>): string => `${j.stage}\t${j.name}`
 
+const URGENT: readonly JobState[] = [JobState.Failed, JobState.Manual, JobState.Running, JobState.Pending, JobState.Canceled, JobState.Waiting, JobState.Success, JobState.Skipped]
+const byUrgency = (a: Job, b: Job): number => URGENT.indexOf(a.state) - URGENT.indexOf(b.state)
+
 export function groupsOf(jobs: readonly Job[]): Group[] {
   const out = new Map<string, Job[]>()
   for (const j of jobs) out.set(j.stage, [...(out.get(j.stage) ?? []), j])
-  return [...out].map(([stage, list]) => ({ name: stage || 'Jobs', jobs: list, passed: list.filter(j => j.state === JobState.Success).length }))
+  return [...out].map(([stage, list]) => ({ name: stage || 'Jobs', jobs: [...list].sort(byUrgency), passed: list.filter(j => j.state === JobState.Success).length }))
 }
 
 const FIRST: readonly ((j: Job) => boolean)[] = [
@@ -49,7 +53,7 @@ export function firstOf(jobs: readonly Job[]): Job | undefined {
     const hit = jobs.find(is)
     if (hit) return hit
   }
-  return jobs.at(-1)
+  return jobs[0]
 }
 
 export const ACTIONS: Record<JobCan, { short: string; full: string; isHot?: boolean }> = {

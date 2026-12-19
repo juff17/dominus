@@ -89,8 +89,7 @@ export function factsOf(p: Pick<Pr, 'pipeline' | 'reviews' | 'branch'>): Facts {
   }
 }
 
-export function briefOf(f: Facts | null): Line | null {
-  if (!f) return null
-  if (f.branch?.color === 'var(--red)') return f.branch
-  return f.reviews.color === 'var(--peach)' ? f.reviews : f.checks
+export function troubleOf(f: Facts | null): Line | null {
+  if (f?.branch?.color === 'var(--red)') return f.branch
+  return f?.reviews.color === 'var(--peach)' ? f.reviews : null
 }

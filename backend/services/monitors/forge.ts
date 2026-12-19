@@ -5,12 +5,10 @@ import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { type Runner, pool } from '../../core/proc.ts'
+import { type Pipeline, githubPipeline, gitlabPipeline } from './checks.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
 import { type Watching, othersThan, watchedSearches } from './watching.ts'
 
-const PipelineState = { Passed: 'passed', Failed: 'failed', Running: 'running', Pending: 'pending', Manual: 'manual', Canceled: 'canceled', None: 'none' } as const
-type PipelineState = (typeof PipelineState)[keyof typeof PipelineState]
-export type Pipeline = { state: PipelineState; job: string; done: number; total: number }
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }
 export const BranchState = { Ok: 'ok', Behind: 'behind', Conflict: 'conflict', Unknown: 'unknown' } as const
 export type BranchState = (typeof BranchState)[keyof typeof BranchState]
@@ -49,47 +47,6 @@ export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostR
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
 export const markOf = (read: unknown): string => createHash('sha1').update(JSON.stringify(read)).digest('hex').slice(0, 16)
-
-const NO_PIPELINE: Pipeline = { state: PipelineState.None, job: '', done: 0, total: 0 }
-
-type Check = { name: string; done: boolean; bad: boolean; waiting: boolean; canceled: boolean }
-
-function githubCheck(n: JsonRecord): Check {
-  if (n.__typename === 'StatusContext' || 'context' in n) {
-    const state = str(n.state)
-    return {
-      name: str(n.context),
-      done: state !== 'PENDING' && state !== 'EXPECTED',
-      bad: state === 'FAILURE' || state === 'ERROR',
-      waiting: false,
-      canceled: false,
-    }
-  }
-  const status = str(n.status)
-  const conclusion = str(n.conclusion)
-  return {
-    name: str(n.name),
-    done: status === 'COMPLETED',
-    bad: ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE'].includes(conclusion),
-    waiting: status === 'WAITING' || conclusion === 'ACTION_REQUIRED',
-    canceled: conclusion === 'CANCELLED',
-  }
-}
-
-export function githubPipeline(rollup: unknown): Pipeline {
-  if (!isRecord(rollup)) return NO_PIPELINE
-  const checks = nodes(rollup.contexts).map(githubCheck)
-  const total = checks.length
-  const done = checks.filter(c => c.done).length
-  const failed = checks.find(c => c.bad)
-  if (failed) return { state: PipelineState.Failed, job: failed.name, done, total }
-  const waiting = checks.find(c => c.waiting)
-  if (waiting) return { state: PipelineState.Manual, job: waiting.name, done, total }
-  if (done < total) return { state: PipelineState.Running, job: '', done, total }
-  if (total && checks.every(c => c.canceled || !c.done)) return { state: PipelineState.Canceled, job: '', done, total }
-  if (total) return { state: PipelineState.Passed, job: '', done, total }
-  return str(rollup.state) === 'PENDING' ? { state: PipelineState.Pending, job: '', done, total } : NO_PIPELINE
-}
 
 function githubBranch(pr: JsonRecord): Branch {
   if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') return { state: BranchState.Conflict, behind: null }
@@ -170,31 +127,6 @@ export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[
   merge(out, nodes(data.review).map(n => githubPr(n, host)), PrFlag.Review, PrFlag.Asked)
   merge(out, nodes(data.reviewed).map(n => githubPr(n, host)), PrFlag.Review)
   return { me: str(data.viewer.login), prs: [...out.values()] }
-}
-
-const GL_RUNNING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled'])
-const GL_DONE = new Set(['success', 'failed', 'canceled'])
-
-export function gitlabPipeline(pipeline: unknown, jobs: unknown): Pipeline {
-  if (!isRecord(pipeline)) return NO_PIPELINE
-  const status = str(pipeline.status)
-  const all = list(jobs)
-    .filter(isRecord)
-    .map(j => ({ name: str(j.name), status: str(j.status), optional: j.allow_failure === true }))
-  const counted = all.filter(j => j.status !== 'manual' && j.status !== 'skipped')
-  const done = counted.filter(j => GL_DONE.has(j.status)).length
-  const total = counted.length
-  if (status === 'success') return { state: PipelineState.Passed, job: '', done, total }
-  if (status === 'failed') {
-    const job = all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed')
-    return { state: PipelineState.Failed, job: job?.name ?? '', done, total }
-  }
-  if (status === 'canceled') return { state: PipelineState.Canceled, job: '', done, total }
-  const manual = all.find(j => j.status === 'manual')
-  if (status === 'manual' || (manual && !all.some(j => j.status === 'running'))) return { state: PipelineState.Manual, job: manual?.name ?? '', done, total }
-  if (status === 'running') return { state: PipelineState.Running, job: '', done, total }
-  if (GL_RUNNING.has(status)) return { state: PipelineState.Pending, job: '', done, total }
-  return NO_PIPELINE
 }
 
 export type GitlabDetail = { mr: unknown; approvals: unknown; discussions: unknown; jobs: unknown }

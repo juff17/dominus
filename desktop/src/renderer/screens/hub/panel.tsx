@@ -8,8 +8,6 @@ import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
 import { useWatchers } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { One, watcherAgent } from '../logs/watchers.tsx'
-import type { PipeList } from '../monitors.tsx'
-import { PipelineJobs } from '../pipeline-jobs.tsx'
 import type { Running } from '../running-model.ts'
 import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
@@ -123,33 +121,6 @@ function MonitorPeek({ id, close }: { id: string; close: () => void }) {
   )
 }
 
-function PipelinePeek({ id, ask, close }: { id: string; ask?: { gate: string }; close: () => void }) {
-  const { data, error, reload } = useApi<PipeList>('/v1/pipelines')
-  const p = data?.pipelines.find(x => x.key === id)
-  if (!p) {
-    if (data) return <Gone close={close} text="This pipeline isn’t listed any more." />
-    return error ? <Gone close={close} text={`Couldn’t read the pipelines: ${error}`} retry={reload} /> : <Gone close={close} text="Reading the pipeline…" />
-  }
-  return (
-    <div class="hub-peek-box">
-      <PipelineJobs
-        p={p}
-        ask={ask}
-        end={
-          <>
-            <button type="button" class="b b-line" onClick={() => void go({ screen: Screen.Monitors, tab: 'pipelines', id })}>
-              Open in Monitors
-            </button>
-            <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-              <Icon d={ICON.close} size={13} width={2} />
-            </button>
-          </>
-        }
-      />
-    </div>
-  )
-}
-
 function WatcherPeek({ id, agents, close }: { id: string; agents: readonly Agent[]; close: () => void }) {
   const { data, error, reload } = useWatchers()
   const w = data?.watchers.find(x => x.id === id)
@@ -213,7 +184,6 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
         <NewTicket onWritten={close} close={close} />
       </Shell>
     )
-  if (peek.kind === PeekKind.Pipeline) return <PipelinePeek id={peek.id} ask={peek.ask} close={close} />
   if (peek.kind === PeekKind.Watcher) return <WatcherPeek id={peek.id} agents={snapshot.agents} close={close} />
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {
