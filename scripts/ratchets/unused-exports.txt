@@ -4,7 +4,6 @@ backend/agents/launch.ts 4
 backend/agents/marks.ts 3
 backend/agents/orphans.ts 1
 backend/agents/permission.ts 1
-backend/agents/proposals.ts 9
 backend/agents/sandbox-policy.ts 1
 backend/agents/stopped.ts 2
 backend/agents/tick.ts 1
