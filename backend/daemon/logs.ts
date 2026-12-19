@@ -45,7 +45,7 @@ const picked = (v: string, fallback: string): string => (v === 'default' ? fallb
 const started = (r: Result<{ name: string; jobId?: string; isHeld?: boolean }>): ActionResult => ({ ...actionBody(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}), ...(r.data?.isHeld ? { isHeld: true } : {}) })
 const holdKey = (id: string): string => `log watcher ${id}`
 
-export function openLogs(ctx: Context, svc: AgentServices): Logs {
+export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: string) => boolean = () => false): Logs {
   const log = logger('logs')
   const codeFolder = (): string | null => {
     const set = settings()['general.folder']
@@ -115,6 +115,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
     limit: () => settings()['logs.maxWatchers'],
     timing: () => ({ gather: Math.max(10, GATHER_MS * pace), hush: settings()['logger.dedup'] * 1000, flood: settings()['logger.floodLimit'] }),
     isNewLogin,
+    isCut,
     resumesAfterRestart: () => settings()['hub.restartStopped'],
     claim: jobId => void claimRestart(restartedDir(RUN), jobId),
     now: Date.now,

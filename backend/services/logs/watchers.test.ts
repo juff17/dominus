@@ -50,6 +50,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
     limit: () => 10,
     timing: () => ({ gather: 0, hush: 1000, flood: 5 }),
     isNewLogin: false,
+    isCut: () => false,
     resumesAfterRestart: () => true,
     claim: id => void calls.push(['claim', id]),
     now: () => at.now,
@@ -146,6 +147,22 @@ test('a broken file is kept beside the new one, never written over', () => {
 })
 
 const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+test('an agent cut off by a lost connection is left to carry on, not started again or ended', async () => {
+  let isCut = true
+  const s = setup(fresh(), { isCut: () => isCut })
+  await s.w.start({ prompt: 'watch checkout', place: '', until: null, lines: [] })
+  for (const agents of [[agent({})], []]) {
+    s.state.agents = agents
+    for (let i = 0; i < 5; i++) {
+      s.at.now += 100_000
+      await s.w.step()
+    }
+  }
+  assert.deepEqual(s.calls, [])
+  assert.equal(s.w.views()[0]?.state, 'running')
+  isCut = false
+})
 
 test('an agent that is not waiting is stopped, started again and told so, and never called quiet', async () => {
   const s = setup()

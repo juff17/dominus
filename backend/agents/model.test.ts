@@ -121,6 +121,25 @@ test('calls made together stay pending until each one’s own result, and a prom
   assert.deepEqual(t.tools, [])
 })
 
+test('a turn cut short by a lost connection or a restart is told from one that ended, was interrupted or hit a limit', () => {
+  const failed = (apiError: string) => ({ ...assistant(5, [{ type: 'text', text: 'API Error' }], { stop_reason: 'stop_sequence', model: '<synthetic>' }), isApiErrorMessage: true, apiError })
+  const working = [user(1, 'go'), assistant(2, [tool('a', 'Bash', { command: 'make' })], { stop_reason: 'tool_use' })]
+  const reopened = { ...assistant(9, [{ type: 'text', text: 'No response requested.' }], { stop_reason: 'stop_sequence', model: '<synthetic>' }), isApiErrorMessage: false }
+  const cut = (entries: unknown[], startedAt = at(0), status = 'idle') => classify({ session: session(status, { startedAt }), t: feed(entries) }).cut
+  assert.equal(cut([...working, failed('connection_failed')]), true)
+  assert.equal(cut([...working, failed('connection_failed')], at(0), 'busy'), undefined, 'Claude Code is trying again itself')
+  assert.equal(cut([...working, failed('usage_limit_reached')]), undefined)
+  assert.equal(cut(working), undefined, 'the process that had the turn still runs')
+  assert.equal(cut(working, at(8)), true, 'a new process never took the turn up')
+  assert.equal(cut([user(1, 'go')], at(8)), true)
+  assert.equal(cut([...working, user(9, [result('a')]), reopened], at(8)), true, 'what Claude Code writes on reopening ends nothing')
+  assert.equal(cut([...working, user(3, '[Request interrupted by user]')], at(8)), undefined)
+  assert.equal(cut([...working, assistant(3, [{ type: 'text', text: 'Done.' }], { stop_reason: 'end_turn' })], at(8)), undefined)
+  assert.equal(cut([...working, failed('connection_failed'), user(6, 'continue')]), undefined)
+  assert.equal(cut([user(1, '<command-name>/compact</command-name>')], at(8)), undefined)
+  assert.equal(cut([...babysit, user(7, notification('b5sky', '[failed] test'))], at(8)), true, 'a monitor event it never got to')
+})
+
 test('a turn that leads with a wrapper block is still the person’s prompt', () => {
   const t = feed([user(1, [{ type: 'text', text: '<ide_selection>lines 3-9</ide_selection>' }, { type: 'text', text: 'fix this' }])])
   assert.equal(t.prompt?.text, 'fix this')

@@ -19,7 +19,7 @@ const quoted = (text: string): string =>
     .map(l => `> ${l}`.trimEnd())
     .join('\n')
 
-const NOT_TYPED = /^(?:Another Claude session sent a message|\[Request interrupted|Base directory for this skill|This session is being continued from a previous conversation|Caveat: )/
+const NOT_TYPED = /^(?:Another Claude session sent a message|\[Request interrupted|Base directory for this skill|This session is being continued from a previous conversation|Caveat: |Your last turn was cut short)/
 
 const capped = (text: string): string => (text.length > SAID_MOST ? `${text.slice(0, SAID_MOST - 1)}…` : text)
 

@@ -6,7 +6,7 @@ import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, gist, plain, promptGist, promptLine, short } from './text.ts'
-import { type Ended, type MonitorEvent, type Names, type ToolCall, type ToolInput, type Transcript, type TranscriptMonitor, runsOf } from './transcript.ts'
+import { type Ended, type MonitorEvent, type Names, type ToolCall, type ToolInput, type Transcript, type TranscriptMonitor, Turn, runsOf } from './transcript.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 
@@ -70,6 +70,7 @@ export type Agent = {
   monitors: Monitor[]
   stopped?: boolean
   failed?: boolean
+  cut?: boolean
   toReview?: number
   last?: Last
   recap?: string
@@ -277,6 +278,8 @@ function historyOf(runs: TranscriptMonitor[], endedOf: (m: TranscriptMonitor) =>
   return out
 }
 
+export const wasCut = (t: Pick<Transcript, 'turn'>, startedAt: number): boolean => t.turn.is === Turn.Lost || (t.turn.is === Turn.Open && t.turn.at < startedAt)
+
 export type ClassifyInput = {
   session: Session
   t: Transcript
@@ -328,6 +331,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     draftWriter: startedToDraft(t.startPrompt?.text),
     ...(role ? { role } : {}),
     monitors,
+    ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),
     ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),
     ...lastOf(t),
   }

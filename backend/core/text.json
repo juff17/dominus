@@ -443,8 +443,8 @@
         "sub": "Stop in the desktop app asks first. Closing a tab always asks."
       },
       "hub.restartStopped": {
-        "label": "Restart stopped agents",
-        "sub": "Background agents and monitors left with no process, as after a reboot: once each per login"
+        "label": "Carry on after an interruption",
+        "sub": "Sleep, lost internet, a crash or a restart can cut an agent off in the middle of its work\n**On**: Dominus starts when you log in, restarts stopped background agents and monitors, and tells each agent that was cut off to carry on once the internet is back\n**Off**: agents stay where they stopped until you restart them or reply"
       },
       "diagrams.removeOnClose": {
         "label": "Remove diagrams when their session closes",
@@ -843,6 +843,8 @@
       "startFailed": "Couldn't start claude: {err}",
       "startedBg": "Started {name} in the background {out}",
       "bgFailed": "claude --bg failed: {err}",
+      "notCarriedOn": "It was cut off and couldn't carry on by itself: {err}. Open it and reply to continue.",
+      "keptStopping": "it kept being cut off",
       "notStopped": "{title} isn't stopped; r restarts only stopped background agents",
       "restarted": "Restarted {title}",
       "restartFailed": "Couldn't restart {title}: {err}",

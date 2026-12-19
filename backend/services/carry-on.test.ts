@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+
+import type { Agent } from '../agents/classify.ts'
+import type { Job } from '../agents/stopped.ts'
+import type { Logger } from '../core/log.ts'
+import { type CarryOnWorld, DEAD_MS, FRESH_MS, RESTED_MS, SETTLE_MS, WAITS_MS, carryOn } from './carry-on.ts'
+import { Nudged } from './nudge.ts'
+
+const root = mkdtempSync(join(tmpdir(), 'carry-on-'))
+after(() => rmSync(root, { recursive: true, force: true }))
+let files = 0
+const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} } as unknown as Logger
+
+const agent = (o: Partial<Agent> = {}): Agent => ({ id: 's1', jobId: 'j1', cwd: '/p/app', title: 'Fix login', pane: null, state: 'working', ...o }) as Agent
+const working = agent()
+const cut = agent({ state: 'done', cut: true })
+const rested = agent({ state: 'done' })
+const job = (o: Partial<Job> = {}): Job => ({ id: 'j1', sessionId: 's1', name: 'Fix login', nameSource: '', cwd: '/p/app', branch: '', startedAt: 0, live: false, state: 'done', ...o })
+
+function hub(file = join(root, `in-work-${++files}.json`), o: Partial<CarryOnWorld> = {}) {
+  const seen = { agents: [working] as Agent[] | null, jobs: [] as Job[] | null, now: 10_000_000, isOn: true, isOnline: true, isCut: true, how: Nudged.Sent as Nudged['how'], told: [] as string[], restarted: [] as string[], notes: [] as string[] }
+  const c = carryOn({
+    agents: () => seen.agents,
+    jobs: () => seen.jobs,
+    isOn: () => seen.isOn,
+    isOnline: async () => seen.isOnline,
+    wasCut: () => seen.isCut,
+    nudge: async a => (seen.told.push(a.id), { how: seen.how, err: seen.how === Nudged.Failed ? 'no tmux' : '' }),
+    restart: async id => (seen.restarted.push(id), { ok: true, err: '' }),
+    note: (title, message) => void seen.notes.push(`${title}: ${message}`),
+    file,
+    now: () => seen.now,
+    log: quiet,
+    ...o,
+  })
+  const show = async (agents: Agent[] | null, ms = 1000) => {
+    seen.agents = agents
+    seen.now += ms
+    await c.step()
+  }
+  const wait = async (ms: number, stepMs = 1000) => {
+    for (let left = ms; left > 0; left -= stepMs) await show(seen.agents, Math.min(left, stepMs))
+  }
+  return { file, seen, c, show, wait }
+}
+
+test('an agent cut off while it worked is told to carry on once, as soon as the internet is back', async () => {
+  const h = hub()
+  h.seen.isOnline = false
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(3600_000, 60_000)
+  assert.deepEqual(h.seen.told, [])
+  assert.ok(h.c.isPending(), 'dominusd stays up for it')
+  h.seen.isOnline = true
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+  await h.show([working])
+  assert.equal(h.c.isPending(), false)
+})
+
+test('every kind of agent goes the same way, and each is told', async () => {
+  const kinds = [{ id: 'bg' }, { id: 'tab', jobId: null, pane: { pane: '%1' } }, { id: 'monitor', watcher: true }, { id: 'draft', draftWriter: true }, { id: 'review', role: 'review' }] as Partial<Agent>[]
+  const h = hub()
+  await h.show(kinds.map(k => agent(k)))
+  await h.show(kinds.map(k => agent({ ...k, state: 'idle', cut: true })))
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told.sort(), ['bg', 'draft', 'monitor', 'review', 'tab'])
+})
+
+test('one never seen working, one that finished and one the user closed are left alone', async () => {
+  const h = hub()
+  await h.show([agent({ state: 'idle', cut: true })])
+  await h.wait(60_000)
+  await h.show([working])
+  await h.show([rested])
+  await h.wait(RESTED_MS)
+  await h.show([cut])
+  await h.wait(60_000)
+  await h.show([working])
+  h.c.closed('s1')
+  await h.show([cut])
+  await h.wait(60_000)
+  assert.deepEqual(h.seen.told, [])
+})
+
+test('a transcript written a moment after the session went idle still counts', async () => {
+  const h = hub()
+  await h.show([working])
+  await h.show([rested], 2000)
+  await h.show([cut], 2000)
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+})
+
+test('after a reboot the next dominusd knows who was working, and waits for the restart', async () => {
+  const before = hub()
+  await before.show([working])
+  const h = hub(before.file)
+  h.seen.jobs = [job({ state: 'failed' })]
+  await h.show([agent({ state: 'idle', stopped: true })])
+  await h.wait(60_000)
+  assert.deepEqual([h.seen.told, h.seen.restarted], [[], []])
+  await h.show([cut])
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+})
+
+test('a session Claude Code closed while it was cut off is opened again first', async () => {
+  const h = hub()
+  await h.show([working])
+  await h.show([cut], 1000)
+  h.seen.jobs = [job()]
+  await h.show([])
+  await h.wait(DEAD_MS)
+  assert.deepEqual([h.seen.restarted, h.seen.told], [['j1'], []])
+  await h.show([cut])
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+})
+
+test('a session that finished, was stopped or is no longer listed is never opened again', async () => {
+  for (const o of [{ jobs: [job()], isCut: false }, { jobs: [job({ state: 'stopped' })] }, { jobs: [] }]) {
+    const h = hub()
+    await h.show([working])
+    Object.assign(h.seen, o)
+    await h.show([])
+    await h.wait(DEAD_MS * 3)
+    assert.deepEqual([h.seen.restarted, h.c.isPending()], [[], false])
+  }
+})
+
+test('one that keeps being cut off is tried less and less often, then handed to the user', async () => {
+  const h = hub()
+  await h.show([working])
+  const at: number[] = []
+  let was = 0
+  for (let i = 0; i < 4000 && !h.seen.notes.length; i++) {
+    await h.show([cut])
+    if (h.seen.told.length === was) continue
+    was = h.seen.told.length
+    at.push(h.seen.now)
+    await h.show([working])
+  }
+  assert.equal(at.length, WAITS_MS.length)
+  assert.ok(at.slice(1).every((t, i) => t - at[i] >= WAITS_MS[i + 1]))
+  assert.match(h.seen.notes.join(), /^Fix login: .*kept being cut off/)
+  await h.wait(3600_000, 60_000)
+  assert.equal(h.seen.told.length, WAITS_MS.length)
+})
+
+test('a cut long after the last one starts the count again', async () => {
+  const h = hub()
+  for (let i = 0; i < WAITS_MS.length * 2; i++) {
+    await h.show([working], FRESH_MS + 1000)
+    await h.show([cut])
+    await h.wait(SETTLE_MS)
+  }
+  assert.deepEqual([h.seen.told.length, h.seen.notes.length], [WAITS_MS.length * 2, 0])
+})
+
+test('a draft in the tab is never sent: it waits without using up a try', async () => {
+  const h = hub()
+  h.seen.how = Nudged.Busy
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(3600_000, 5000)
+  assert.deepEqual(h.seen.notes, [])
+  h.seen.how = Nudged.Sent
+  const before = h.seen.told.length
+  await h.wait(RESTED_MS * 2)
+  assert.equal(h.seen.told.length, before + 1)
+})
+
+test('a message that could not be sent is tried again, and the reason reaches the user', async () => {
+  const h = hub()
+  h.seen.how = Nudged.Failed
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(2 * 3600_000, 5000)
+  assert.equal(h.seen.told.length, WAITS_MS.length)
+  assert.match(h.seen.notes.join(), /no tmux/)
+})
+
+test('switched off, nothing is told, restarted or kept running', async () => {
+  const h = hub()
+  h.seen.isOn = false
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(60_000)
+  assert.deepEqual([h.seen.told, h.c.isPending(), h.c.isWaiting('s1')], [[], false, false])
+})
