@@ -108,7 +108,7 @@ test('a pipeline with more than a page of jobs reads them all, up to the cap', a
     return ok(range(page < 3 ? 100 : 20).map(i => ({ id: page * 1000 + i, name: `j${i}`, stage: 'test', status: 'success' })))
   }
   const { log } = quiet()
-  const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', projects: ['a/b'], refs: ['default branch'], prs: [] })
+  const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', me: 'jl', started: [], projects: ['a/b'], refs: ['default branch'], prs: [] })
   assert.equal(r.ok, true)
   assert.equal(r.pipes[0].stages[0].total, 220)
   assert.ok(JOB_PAGES >= 3)
