@@ -3,7 +3,7 @@ import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce } from '../api.ts'
 import { STATE, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
-import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
+import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
@@ -199,7 +199,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
         <span style={{ fontSize: 11.5, color: 'var(--red)' }}>A rule couldn't start it: {failedWhy(t)}</span>
       )}
       {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
-      {!a && role === Role.Test && environment && <EnvironmentFacts e={environment} leavesSandbox={environments.leavesSandbox} />}
+      {!a && role === Role.Test && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />}
       {!a && (
         <div class="ticket-role-set">
           {role !== Role.Work && (
@@ -207,7 +207,6 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
               Fixes allowed
             </Switch>
           )}
-          {role === Role.Test && environments.isLoaded && <EnvironmentMenu list={environments.list} isAllowed={environments.isAllowed} value={environment?.id ?? ''} set={setEnvironmentId} />}
           <button type="button" class="link quiet-link sub" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(isOpen ? undefined : '')}>
             {isOpen ? 'Remove details' : 'Add details'}
           </button>

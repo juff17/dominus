@@ -41,6 +41,19 @@ export const bodyOf = (d: Draft): Body => ({
     }),
 })
 
+export type Quick = { name: string; url: string; username: string; password: string }
+
+const withScheme = (url: string): string => (!url || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `${/^(localhost|127\.|\[::1\])/i.test(url) ? 'http' : 'https'}://${url}`)
+
+export function quickBody(q: Quick): Body {
+  const variables = [
+    { name: 'URL', isSecret: false, value: withScheme(q.url.trim()) },
+    { name: 'USERNAME', isSecret: false, value: q.username.trim() },
+    { name: 'PASSWORD', isSecret: true, value: q.password },
+  ]
+  return { name: q.name.trim(), instructions: '', variables: variables.filter(v => v.value) }
+}
+
 export const isChanged = (d: Draft, saved: Environment | null): boolean => JSON.stringify(bodyOf(d)) !== JSON.stringify(bodyOf(draftOf(saved)))
 
 export const matching = <T extends { name: string }>(list: readonly T[], q: string, more: (x: T) => string = () => ''): T[] => {
