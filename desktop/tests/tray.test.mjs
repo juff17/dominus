@@ -43,7 +43,19 @@ const closeMain = async t => {
 function desktops() {
   const get = name => gdbus('org.kde.KWin', '/VirtualDesktopManager', 'org.freedesktop.DBus.Properties.Get', 'org.kde.KWin.VirtualDesktopManager', name)
   const ids = text => text.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? []
-  const window = () => ids(gdbus('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1.Match', 'Dominus'))[0]
+  const window = () => {
+    let last
+    for (let n = 0; n < 40; n++) {
+      try {
+        const found = ids(gdbus('org.kde.KWin', '/WindowsRunner', 'org.kde.krunner1.Match', 'Dominus'))[0]
+        if (found) return found
+      } catch (e) {
+        last = e
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+    }
+    throw last ?? new Error('KWin does not list the Dominus window')
+  }
   return {
     add: () => gdbus('org.kde.KWin', '/VirtualDesktopManager', 'org.kde.KWin.VirtualDesktopManager.createDesktop', '1', 'two'),
     all: () => ids(get('desktops')),
