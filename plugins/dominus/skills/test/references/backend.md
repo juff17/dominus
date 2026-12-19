@@ -17,7 +17,8 @@ until every case passes, then screenshot its output as proof.
    and a trimmed body) and ends with a pass count. It can leave cases out
    by name, so a deferred case stays out of the captured run.
 4. Run it, saving each request and response to `http/NN-<case>.http` with
-   secrets blanked.
+   secrets blanked. Have it print the UTC time of each case, then check the
+   logs for each one (`logs.md`).
 5. With `--fix`, fix each failure and run it again until every case passes.
    A failure you can't fix goes to the user as SKILL.md's step 6 says.
    With `--feedback`, record the failures.

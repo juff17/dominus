@@ -12,10 +12,11 @@ repo. With no ticket, `<KEY>` is the branch name.
 | File | Holds |
 | --- | --- |
 | `plan.md` | The cases, written before running, each with where it came from, its steps and the expected result |
-| `report.md` | The verdict, branch@sha, env, and one row per case with its status, what was fixed, and links to its evidence |
+| `report.md` | The verdict, branch@sha, env, and one row per case with its status, what was fixed, links to its evidence, and what the logs showed or why they weren't watched |
 | `screens/NN-*.png` | Frontend screenshots, in flow order |
 | `terminal/NN-*.png` | Backend and eval output screenshots in order, beside the `.ansi` they came from |
 | `http/NN-*.http` | Each request, secrets blanked, and its response |
+| `logs.md` | What the backend logged during the run (`logs.md` in these references) |
 | `commands.log` | Every command run, its exit code and how long it took |
 | `fixes.md` | What you changed and why, with commit shas |
 
