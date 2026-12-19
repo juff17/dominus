@@ -2,7 +2,7 @@ import { Dialog, Screen, go, openDialog } from '../../api.ts'
 import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { MOOD } from '../logs/watchers.tsx'
-import { Frame, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
+import { Frame, type MenuAct, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn } from './peek.ts'
 
 const BUTTON_FROM_PX = 340
@@ -15,9 +15,10 @@ export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
   const rows = r.data ? watchRows(r.data) : []
   const needs = rows.filter(x => x.mood === Mood.Needs).length
   const on = isOn(peeked, PeekKind.Watcher)
-  const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: { name: 'Start a watcher', run: () => openWatchers() } }
+  const add: MenuAct = { name: 'Add a watcher', run: () => peek({ kind: PeekKind.NewWatcher, id: '' }) }
+  const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: add }
   return (
-    <Frame chrome={chrome} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--peach)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
+    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--peach)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
       <ul class="hw-list">
         {rows.map(x => (
           <Row key={x.id} x={x} px={chrome.px} isOn={on(x.id)} open={() => (x.isKept ? peek({ kind: PeekKind.Watcher, id: x.id }) : openWatchers())} />

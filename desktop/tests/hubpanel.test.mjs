@@ -144,3 +144,37 @@ test('Hub: the panel closes once its approval or note is settled, and stays whil
   await closed()
   await shot('hub-panel-settled')
 })
+
+test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async () => {
+  const { d } = t
+  await d.call('POST', '/v1/prs/refresh?wait=true')
+  await nav('hub')
+  const list = page.locator('[data-widget=monitors]')
+  const panel = page.locator('.hub-peek[data-peek=new-monitor]')
+  const add = async () => {
+    await list.getByRole('button', { name: 'Monitors options' }).click()
+    await list.getByRole('menuitem', { name: 'Add a monitor' }).click()
+  }
+  const babysit = from => until('the babysitter', async () => w.calls('claude-calls').slice(from).find(c => c.args[0] === '--bg'))
+
+  await add()
+  const pr = panel.locator('[data-pr="https://github.com/jl/dotfiles/pull/44"]')
+  await pr.waitFor()
+  assert.equal(await panel.locator('[data-pr="https://github.com/jl/gad/pull/77"]').count(), 0, 'a watched PR is offered again')
+  await shot('hub-add-monitor')
+  await pr.getByRole('checkbox').check()
+  const form = panel.getByRole('complementary', { name: 'Attach a monitor' })
+  await form.waitFor()
+  await shot('hub-add-monitor-picked')
+  const first = w.calls('claude-calls').length
+  await form.getByRole('button', { name: 'Start' }).click()
+  assert.match((await babysit(first)).args.at(-1), /dotfiles\/pull\/44/)
+  await panel.waitFor({ state: 'detached' })
+
+  await add()
+  const second = w.calls('claude-calls').length
+  await panel.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
+  await panel.getByRole('button', { name: 'Start watching' }).click()
+  assert.match((await babysit(second)).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
+  await panel.waitFor({ state: 'detached' })
+})

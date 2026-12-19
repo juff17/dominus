@@ -9,7 +9,7 @@ import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
 import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
-import { type Col, Frame, type Hot, List, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
+import { type Col, Frame, type Hot, List, type MenuAct, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
 import { LogTail } from './logtail.tsx'
 import { LogWatchers } from './logwatchers.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
@@ -252,9 +252,10 @@ function Monitors({ chrome, peek, peeked }: WidgetProps) {
     { key: 'event', width: 'minmax(0, 1.4fr)', from: 340, cell: m => txt(m.lastEvent?.line ?? '', S) },
     { key: 'age', width: '28px', cell: m => txt(short(m.lastEvent?.at ?? m.startedAt), S, true, 400, 'right') },
   ]
-  const shown = readShown(r) ?? (list.length ? null : empty('Nothing is being watched.'))
+  const add: MenuAct = { name: 'Add a monitor', run: () => peek({ kind: PeekKind.NewMonitor, id: '' }) }
+  const shown = readShown(r) ?? (list.length ? null : { kind: ShownKind.Empty, text: 'Nothing is being watched.', act: add })
   return (
-    <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(needs, 'needs you')} shown={shown}>
+    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(needs, 'needs you')} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => peek({ kind: PeekKind.Monitor, id: m.key })} isHot={m => m.group === RunGroup.Needs} isOn={m => on(m.key)} />
     </Frame>
   )
