@@ -473,6 +473,21 @@ describe('the watch loop', () => {
     assert.deepEqual([kept, existsSync(held)], [true, false])
   })
 
+  test('a job that failed for an older head is told once and leaves; one that can be tried again stays', async () => {
+    const final = propose('7-retry-old', { kind: 'retry', status: 'failed', title: 'Retry job: unit', result: { message: 'unit is from an older head', isFinal: true } })
+    const told = propose('8-retry-told', { kind: 'retry', status: 'failed', title: 'Retry job: lint', result: { message: 'lint is from an older head', isFinal: true }, reported: true })
+    const again = propose('9-retry-again', { kind: 'retry', status: 'failed', title: 'Retry job: e2e', result: { message: 'HTTP 502' } })
+    const key = 'github.com/u/gad#91'
+    assert.deepEqual(
+      outcomes(key, 's1').map(o => o.text),
+      [
+        "retry 7-retry-old (Retry job: unit) failed: unit is from an older head. It can't be tried again, so it left Approvals; go by the newest head's pipeline",
+        'retry 9-retry-again (Retry job: e2e) failed: HTTP 502. Work out why, fix what you can, and propose it again',
+      ],
+    )
+    assert.deepEqual([existsSync(final), existsSync(told), existsSync(again)], [false, false, true])
+  })
+
   test('a merged PR withdraws its waiting proposals', async () => {
     propose('p1', { kind: 'retry', status: 'pending' })
     propose('p2', { kind: 'retry', status: 'pending', pr: { key: 'github.com/u/gad#910' } })
@@ -486,7 +501,8 @@ describe('the watch loop', () => {
     propose('new-deploy', { kind: 'deploy', status: 'pending', job: { id: '9', sha: B } })
     propose('no-sha', { kind: 'retry', status: 'pending', job: { id: '10' } })
     propose('old-failed', { kind: 'retry', status: 'failed', job: { id: '11', sha: A }, reported: true })
-    propose('a-reply', { kind: 'reply', status: 'pending' })
+    propose('a-reply', { kind: 'reply', status: 'failed', reported: true })
+    propose('new-failed', { kind: 'retry', status: 'failed', job: { id: '15', sha: B }, reported: true })
     propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/u/gad#910' } })
     propose('its-run', { kind: 'retry', status: 'pending', job: { id: '13', sha: A, pr_number: 91 }, pr: { key: 'github.com/u/gad/pipelines/5' } })
     propose('other-run', { kind: 'retry', status: 'pending', job: { id: '14', sha: A, pr_number: 910 }, pr: { key: 'github.com/u/gad/pipelines/6' } })
@@ -496,10 +512,10 @@ describe('the watch loop', () => {
       if (n === 1) left = readdirSync(dir).sort()
     })
     const [, lines] = await watch(forge, '--session', 's1')
-    assert.deepEqual(left, ['a-reply.json', 'new-deploy.json', 'no-sha.json', 'old-failed.json', 'other-pr.json', 'other-run.json'])
+    assert.deepEqual(left, ['a-reply.json', 'new-deploy.json', 'new-failed.json', 'no-sha.json', 'other-pr.json', 'other-run.json'])
     assert.deepEqual(
       lines.filter(l => l.startsWith('[push]') || l.startsWith('[superseded]')),
-      [`[push] head moved to bbbbbbbb`, `[superseded] withdrew 3 waiting approval(s) for an older head's pipeline: its-run, old-deploy, old-manual`],
+      [`[push] head moved to bbbbbbbb`, `[superseded] withdrew 4 waiting approval(s) for an older head's pipeline: its-run, old-deploy, old-failed, old-manual`],
     )
   })
 

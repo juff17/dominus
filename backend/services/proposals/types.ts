@@ -21,6 +21,8 @@ export class ProposeError extends Error {
   }
 }
 
+export class OutdatedError extends Error {}
+
 export type Exec = (args: string[], opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string | undefined> }) => Promise<RunResult>
 
 export type Fetch = FetchLike

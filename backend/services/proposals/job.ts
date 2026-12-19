@@ -3,7 +3,7 @@ import { prWord } from '../../core/pr-label.ts'
 import { ApiError, ForgeKind, MERGE_REF, type Repo, api } from '../../core/forge.ts'
 import { type Caller, type Sender, call, forgeOf, headNow, prUrlOf, proj, send, targetOf, testsHead, text } from './forge.ts'
 import { headed, prBranch, subjectOf } from './headline.ts'
-import { type Kind, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
+import { type Kind, OutdatedError, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { built, mustAsk, ran, savedNotes, whereOf } from './babysit.ts'
 import { JOB_KINDS, JobKind } from './babysit-kinds.ts'
 
@@ -103,7 +103,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   const jid = text(job.id)
   const name = text(job.name)
   const stale = !p.pr.isPipeline || kind === 'retry' ? await staleHead(cx, p.pr, job) : ''
-  if (stale) throw new Error(`${stale}; nothing was run`)
+  if (stale) throw new OutdatedError(`${stale}; nothing was run`)
   if (f.kind === ForgeKind.Github) {
     if (jid.startsWith('status:')) throw new Error(`${name} is an outside CI status; it can only be rerun from its own page`)
     if (jid.startsWith('run:')) {

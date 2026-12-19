@@ -11,7 +11,7 @@ import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
 import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OutdatedError, ProposeError } from './types.ts'
 
 const log = logger('approvals')
 
@@ -300,7 +300,7 @@ export function engine(w: World): Engine {
         }
         return finish(p, 'done', true, done.message, by, done.extra)
       } catch (err) {
-        return finish(p, 'failed', false, errorMessage(err), by)
+        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : {})
       }
     })()
       .catch((err: unknown): Settled => {

@@ -12,7 +12,7 @@ import { decide } from './policy.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OutdatedError, ProposeError } from './types.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-babysit-'))
 
@@ -250,7 +250,7 @@ test('a job from an older head than the PR’s runs nothing', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/12`]: { name: 'lint', stage: 'test', commit: { id: GL_SHA } }, [MRS]: { sha: GL_SHA } })
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '12', name: 'lint' } })
   b.forge.serve({ [MRS]: { sha: '9'.repeat(40) } })
-  await assert.rejects(b.approve(p), /^Error: lint is from 0f1e2d3, but the MR is at 9999999 now; nothing was run$/)
+  await assert.rejects(b.approve(p), (e: unknown) => e instanceof OutdatedError && e.message === 'lint is from 0f1e2d3, but the MR is at 9999999 now; nothing was run')
   assert.deepEqual(b.forge.posts(), [])
 })
 
