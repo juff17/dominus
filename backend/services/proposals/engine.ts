@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { runGroup, runningNow } from '../../agents/proposals.ts'
+import { runGroup, runningNow, withProposalLock } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
+import { LockHeld } from '../../core/lock.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
 import { decide } from './policy.ts'
-import type { Clock, Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
+import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
 const log = logger('approvals')
@@ -28,6 +29,7 @@ const ID = /^[A-Za-z0-9_-]+$/
 
 export type Store = {
   dir: string
+  locked: <T>(id: string, fn: () => T) => T
   load: (id: string) => Stored | null
   save: (p: Stored) => void
   every: () => Stored[]
@@ -52,6 +54,7 @@ export function fileStore(dir = file('approvals')): Store {
   const logFile = join(dir, 'log.jsonl')
   return {
     dir,
+    locked: (id, fn) => (ID.test(id) ? withProposalLock(dir, id, fn) : fn()),
     load: id => (ID.test(id) ? read(pathOf(id)) : null),
     save: p => {
       mkdirSync(dir, { recursive: true })
@@ -156,6 +159,7 @@ export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   clock: s => realClock(s),
 })
 
+type Claim = { p: Stored; kind: Kind; handed: HandBack | null; wasCutOff: boolean }
 type OnSettled = (p: Stored, status: string, by: By) => void
 
 export type Engine = {
@@ -206,6 +210,19 @@ export function engine(w: World): Engine {
     return ran
   }
 
+  function saveSettled(p: Stored): void {
+    const save = (): void => {
+      if (w.store.load(p.id)) w.store.save(p)
+    }
+    try {
+      w.store.locked(p.id, save)
+    } catch (err) {
+      if (!(err instanceof LockHeld)) throw err
+      log.warn('outcome saved without its lock', { id: p.id, err })
+      save()
+    }
+  }
+
   function finish(p: Stored, status: string, ok: boolean, message: string, by: By, extra: Record<string, unknown> = {}): Settled {
     const auto = by === By.Auto
     const fields = { id: p.id, kind: p.kind, status, ok, auto, by }
@@ -216,7 +233,7 @@ export function engine(w: World): Engine {
     p.result = { ok, message, at: w.now(), auto, ...extra }
     if (by === By.Agent) p.approved_by = 'agent'
     p.reported = by === By.Agent
-    if (w.store.load(p.id)) w.store.save(p)
+    saveSettled(p)
     if (status === 'done' || status === 'rejected') dropCopies(p)
     if (status === 'done' || status === 'failed') {
       try {
@@ -235,12 +252,7 @@ export function engine(w: World): Engine {
     return { ok, message, id: p.id, status }
   }
 
-  async function approve(id: string, a: Approval = {}): Promise<Settled> {
-    const by = a.by ?? By.User
-    if (busy.has(id)) {
-      log.warn('approval already running', { id })
-      return { ok: false, message: RUNNING, id }
-    }
+  function claim(id: string, a: Approval): Claim | Settled {
     const p = w.store.load(id)
     if (!p) return { ok: false, message: 'That approval is gone', id }
     const isDue = a.isDue === true && p.status === 'scheduled'
@@ -248,20 +260,38 @@ export function engine(w: World): Engine {
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
     if (kind.isDismissOnly) return { ok: false, message: 'Nothing to approve: dismiss it once you have read it', id }
+    if (runningNow(p.running)) return { ok: false, message: RUNNING, id }
+    if (a.body !== undefined && kind.isEditable && a.body !== p.body) {
+      p.body = a.body
+      p.edited = true
+    }
+    const handed = kind.handBack?.(p, a.drop ?? []) ?? null
+    const wasCutOff = !handed && Boolean(p.running)
+    if (wasCutOff) log.warn('approval was cut off', { id, started: (p.running as { at?: unknown }).at })
+    p.running = { at: w.now(), pid: process.pid }
+    w.store.save(p)
+    return { p, kind, handed, wasCutOff }
+  }
+
+  async function approve(id: string, a: Approval = {}): Promise<Settled> {
+    const by = a.by ?? By.User
+    if (busy.has(id)) {
+      log.warn('approval already running', { id })
+      return { ok: false, message: RUNNING, id }
+    }
+    let claimed: Claim | Settled
+    try {
+      claimed = w.store.locked(id, () => claim(id, a))
+    } catch (err) {
+      log.error('approval failed', { id, err })
+      return { ok: false, message: err instanceof LockHeld ? 'Its agent is still updating this approval; try again' : errorMessage(err), id }
+    }
+    if (!('p' in claimed)) return claimed
+    const { p, kind, handed, wasCutOff } = claimed
     busy.add(id)
     const work = (async (): Promise<Settled> => {
-      if (a.body !== undefined && kind.isEditable && a.body !== p.body) {
-        p.body = a.body
-        p.edited = true
-      }
-      const handed = kind.handBack?.(p, a.drop ?? [])
       if (handed) return finish(p, 'handed', true, handed.message, by, handed.extra)
-      if (p.running) {
-        log.warn('approval was cut off', { id, started: (p.running as { at?: unknown }).at })
-        return finish(p, 'failed', false, 'An earlier approval of this was cut off part way; check the PR, then try again', by)
-      }
-      p.running = { at: w.now(), pid: process.pid }
-      w.store.save(p)
+      if (wasCutOff) return finish(p, 'failed', false, 'An earlier approval of this was cut off part way; check the PR, then try again', by)
       try {
         const done = await kind.run(p, runCx())
         if (done.isLater) {
@@ -328,8 +358,10 @@ export function engine(w: World): Engine {
     for (const old of w.store.every()) {
       const same = old.pr?.key === p.pr.key && old.key === p.key && old.session === p.session && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled')
       if (!same) continue
-      if (isRunning(old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)
-      w.store.unlink(old.id)
+      w.store.locked(old.id, () => {
+        if (isRunning(w.store.load(old.id) ?? old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)
+        w.store.unlink(old.id)
+      })
       dropCopies(old)
       replaced = old.id
     }
@@ -340,26 +372,33 @@ export function engine(w: World): Engine {
     if (busy.has(id)) return { ok: false, message: RUNNING, id }
     const p = w.store.load(id)
     if (!p) return { ok: false, message: 'That approval is gone', id }
+    if (isRunning(p)) return { ok: false, message: RUNNING, id }
     if (p.status !== 'pending' && p.status !== 'scheduled') return { ok: false, message: `Already ${p.status}`, id }
     return finish(p, 'rejected', true, p.status === 'scheduled' ? 'Canceled before it ran' : 'Rejected', By.User)
   }
 
   async function dismiss(id: string): Promise<Settled> {
-    const p = w.store.load(id)
+    const p = w.store.locked(id, () => {
+      const found = w.store.load(id)
+      if (found && !isRunning(found)) w.store.unlink(id)
+      return found
+    })
     if (!p) return { ok: false, message: 'That approval is gone', id }
     if (isRunning(p)) return { ok: false, message: "It's being approved right now", id }
-    w.store.unlink(id)
     dropCopies(p)
     log.info('proposal dismissed', { id, kind: p.kind })
     return { ok: true, message: 'Dismissed', id }
   }
 
   function withdraw(id: string): Settled {
-    const p = w.store.load(id)
-    if (!p) throw new ProposeError(404, 'not-found', 'That proposal is gone')
-    if (p.status === 'done' || p.status === 'rejected') throw new ProposeError(409, 'already-settled', `Already ${p.status}`)
-    if (isRunning(p)) throw new ProposeError(409, 'running', 'It is being approved right now')
-    w.store.unlink(id)
+    const p = w.store.locked(id, () => {
+      const found = w.store.load(id)
+      if (!found) throw new ProposeError(404, 'not-found', 'That proposal is gone')
+      if (found.status === 'done' || found.status === 'rejected') throw new ProposeError(409, 'already-settled', `Already ${found.status}`)
+      if (isRunning(found)) throw new ProposeError(409, 'running', 'It is being approved right now')
+      w.store.unlink(id)
+      return found
+    })
     dropCopies(p)
     log.info('proposal withdrawn', { id, kind: p.kind, status: p.status })
     return { ok: true, message: 'Withdrawn', id, status: p.status }

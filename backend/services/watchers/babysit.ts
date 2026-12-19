@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { runningNow } from '../../agents/proposals.ts'
+import { runningNow, withProposalLock } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
-import { withLockSync } from '../../core/lock.ts'
+import { LockHeld, withLockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import type { Forge } from './forge.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
@@ -112,14 +112,16 @@ function busy(pid: unknown): boolean {
 
 export function removeProposal(pid: unknown, before?: () => void): boolean {
   const path = pathOf(pid)
-  if (busy(pid)) return false
-  before?.()
-  try {
-    unlinkSync(path)
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') throw err
-  }
-  return true
+  return withProposalLock(approvalsDir(), String(pid), () => {
+    if (busy(pid)) return false
+    before?.()
+    try {
+      unlinkSync(path)
+    } catch (err) {
+      if (errCode(err) !== 'ENOENT') throw err
+    }
+    return true
+  })
 }
 
 export type Outcome = { text: string; ran: boolean }
@@ -133,6 +135,7 @@ const firstTime = (...what: string[]): boolean => {
   return true
 }
 
+const canRetry = (e: unknown): boolean => isSystemError(e) || e instanceof LockHeld
 const unreadable = (e: unknown): boolean => e instanceof BadId || e instanceof ShapeError || e instanceof TypeError
 
 export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
@@ -151,7 +154,7 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
           event = { text: `proposal ${pid} can't be read (${errorMessage(err)}); withdraw it with the withdraw_proposal tool (id ${pid})`, ran: false }
           tell?.(event)
         }
-      } else if (isSystemError(err)) {
+      } else if (canRetry(err)) {
         if (firstTime('unsettled', pid)) LOG.warn('outcome not settled', { id: pid, ...errFields(err) })
       } else throw err
     }
@@ -202,13 +205,16 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
 }
 
 function markReported(p: Dict, before: () => void, status = 'failed'): boolean {
-  if (busy(p.id)) return false
-  const now = loadProposal(p.id)
-  if (now?.status !== status || !deepEq(now.result, p.result) || filled(now.reported)) return false
-  before()
-  now.reported = true
-  saveProposal(now)
-  return true
+  pathOf(p.id)
+  return withProposalLock(approvalsDir(), String(p.id), () => {
+    if (busy(p.id)) return false
+    const now = loadProposal(p.id)
+    if (now?.status !== status || !deepEq(now.result, p.result) || filled(now.reported)) return false
+    before()
+    now.reported = true
+    saveProposal(now)
+    return true
+  })
 }
 
 function deepEq(a: unknown, b: unknown): boolean {
@@ -241,7 +247,7 @@ function withdrawWhere(ofKey: (p: Dict & { pr: Dict }) => boolean, why: string, 
         LOG.info('proposal expired', { id: pid, kind: p.kind, why })
       }
     } catch (err) {
-      if (err instanceof BadId || isSystemError(err)) LOG.warn('proposal not expired', { id: pid, ...errFields(err) })
+      if (err instanceof BadId || canRetry(err)) LOG.warn('proposal not expired', { id: pid, ...errFields(err) })
       else throw err
     }
   }

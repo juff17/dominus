@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import { Usage } from './args.ts'
-import { WARNED, babysits, loadNotes, notesPath, prBase, setNotes } from './babysit.ts'
+import { withProposalLock } from '../../agents/proposals.ts'
+import { withFileLock } from '../../core/state-file.ts'
+import { WARNED, babysits, loadNotes, notesPath, outcomes, prBase, setNotes } from './babysit.ts'
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
 import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
 import type { Job } from './forge.ts'
@@ -434,6 +436,30 @@ describe('the watch loop', () => {
       ],
     )
     assert.deepEqual([existsSync(good), existsSync(bad), existsSync(later)], [false, true, false])
+  })
+
+  test('an outcome is told and settled under the proposal’s lock; a held lock leaves it for the next look', () => {
+    const key = 'github.com/u/gad#91'
+    const dir = join(b.run, 'agent-hub', 'approvals')
+    const removed = propose('5-reply-done')
+    const kept = propose('6-reply-failed', { status: 'failed', result: { message: 'no' } })
+    const free = (id: string): boolean => {
+      try {
+        return withFileLock(join(dir, `${id}.json`), () => true, { timeoutMs: 0 })
+      } catch {
+        return false
+      }
+    }
+    const seen: boolean[] = []
+    withProposalLock(dir, '5-reply-done', () => {
+      const later = Date.now() / 1000 + 60
+      utimesSync(`${removed}.lock`, later, later)
+      const told = outcomes(key, 's1', () => seen.push(free('6-reply-failed')))
+      assert.deepEqual([told.length, existsSync(removed)], [1, true])
+    })
+    assert.equal(JSON.parse(readFileSync(kept, 'utf8')).reported, true)
+    assert.equal(outcomes(key, 's1', () => seen.push(free('5-reply-done'))).length, 1)
+    assert.deepEqual([seen, existsSync(removed), free('5-reply-done'), free('6-reply-failed')], [[false, false], false, true, true])
   })
 
   test('a scheduled retry is told once, stays for Dominus to run, and goes when the PR merges', async () => {

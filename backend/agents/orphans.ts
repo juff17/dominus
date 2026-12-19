@@ -2,7 +2,7 @@ import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorMessage, logger } from '../core/log.ts'
-import { type ApprovalResult, type Proposal, readProposals, runningNow } from './proposals.ts'
+import { type ApprovalResult, type Proposal, readProposalFile, readProposals, runningNow, withProposalLock } from './proposals.ts'
 import { t } from '../core/text.ts'
 
 const log = logger('watch')
@@ -15,10 +15,13 @@ export type Dismiss = (p: Proposal) => Promise<ApprovalResult>
 export const removeFile =
   (dir: string): Dismiss =>
   async p => {
-    if (runningNow((p as Proposal & { running?: unknown }).running)) return { ok: false, message: t('tray.act.beingApproved') }
     if (!/^[A-Za-z0-9_-]+$/.test(p.id)) throw new Error('not an approval id')
-    unlinkSync(join(dir, `${p.id}.json`))
-    return { ok: true, message: t('tray.act.dismissed') }
+    return withProposalLock(dir, p.id, () => {
+      const now = (readProposalFile(p.id, dir) ?? p) as Proposal & { running?: unknown }
+      if (runningNow(now.running)) return { ok: false, message: t('tray.act.beingApproved') }
+      unlinkSync(join(dir, `${p.id}.json`))
+      return { ok: true, message: t('tray.act.dismissed') }
+    })
   }
 
 function listable(dir: string): boolean {
