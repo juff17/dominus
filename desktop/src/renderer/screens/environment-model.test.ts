@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Environment, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, renamed, secretsOf } from './environment-model.ts'
+import { type Environment, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 
 const QA: Environment = {
   id: 'a1',
@@ -53,4 +53,21 @@ test('the note says where the secrets really are', () => {
   assert.match(keptIn({ store: 'keyring', hasKeyring: true }), /in your system keyring\.$/)
   assert.match(keptIn({ store: 'file', hasKeyring: true }), /Save their environment again/)
   assert.match(keptIn({ store: 'file', hasKeyring: false }), /no system keyring/)
+})
+
+test('an environment made on the tester card keeps its password a secret, leaves out what is empty, and completes its URL', () => {
+  const quick = { name: ' QA ', url: 'qa.acme.example', username: 'sam', password: ' pa ss ' }
+  assert.deepEqual(quickBody(quick), {
+    name: 'QA',
+    instructions: '',
+    variables: [
+      { name: 'URL', isSecret: false, value: 'https://qa.acme.example' },
+      { name: 'USERNAME', isSecret: false, value: 'sam' },
+      { name: 'PASSWORD', isSecret: true, value: ' pa ss ' },
+    ],
+  })
+  const urlOf = (url: string) => quickBody({ name: 'QA', url, username: '', password: '' }).variables
+  assert.deepEqual(urlOf(''), [])
+  assert.equal(urlOf('localhost:3000')[0]?.value, 'http://localhost:3000')
+  assert.equal(urlOf('http://qa.acme.example')[0]?.value, 'http://qa.acme.example')
 })

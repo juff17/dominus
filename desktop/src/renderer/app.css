@@ -348,7 +348,7 @@ select.auto-answer option .sub { line-height: 16px; }
   .ticket-side { border-left: 0; border-bottom: 1px solid var(--surface0); }
 }
 
-.screen { container: screen / inline-size; }
+.screen { container: screen / inline-size; isolation: isolate; }
 .inspector { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #1d2120; overflow: auto; }
 .inspector.floating { display: none; }
 .side-label { margin: 0; padding: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
@@ -467,8 +467,21 @@ table.grid tbody tr:hover { background: #1f2625; }
 .envs-form { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 18px 20px; border: 1px solid var(--surface0); border-radius: 12px; background: var(--mantle); }
 .envs-form input.field { width: 100%; min-width: 0; outline: none; color: var(--text); font-size: 12px; }
 .envs-vars { display: grid; grid-template-columns: minmax(0, 170px) minmax(120px, 1fr) 40px 24px; gap: 8px; align-items: center; }
-.env-menu { top: calc(100% - 4px); right: 12px; width: 310px; }
-.env-menu-list { max-height: 210px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
+.env-add { width: 100%; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--surface2); border-radius: 8px; background: transparent; color: var(--subtext1); font-size: 12px; font-weight: 500; }
+.env-add:hover:not(:disabled) { border-color: var(--patina); color: var(--text); }
+.env-add:disabled { opacity: .6; }
+.env-picked { display: flex; align-items: center; padding-right: 3px; border: 1px solid var(--surface1); border-radius: 9px; background: var(--mantle); }
+.env-change { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 4px 6px 10px; border: 0; border-radius: 9px; background: transparent; font-size: 12px; line-height: 17px; text-align: left; }
+.env-change b { font-weight: 600; }
+.env-change .sub { font-size: 11.5px; }
+.env-panel { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 6px; border: 1px solid var(--surface1); border-radius: 9px; background: var(--mantle); }
+.env-list { max-height: 165px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
+.env-foot { display: flex; align-items: center; gap: 8px; }
+.env-list + .env-foot { margin-top: 6px; padding: 6px 8px 0 0; border-top: 1px solid var(--surface0); }
+.env-foot .quiet-link { font-size: 11.5px; }
+.env-new { gap: 8px; padding: 10px; }
+.env-new label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.env-new .field { width: 100%; min-width: 0; height: 30px; outline: none; color: var(--text); font-size: 12px; }
 .cd-frame { flex: 1; min-height: 0; display: flex; margin: 0 18px 18px; border-radius: 10px; border: 1px solid var(--surface0); background: var(--crust); overflow: hidden; }
 .cd-files { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid #1d2120; overflow: auto; font: 12px/18px var(--font-mono); }
 .cd-dir { width: 100%; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px 3px; border: 0; border-radius: 6px; background: transparent; color: var(--subtext0); font: 12px/18px var(--font-mono); text-align: left; cursor: pointer; }

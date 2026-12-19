@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Screen, ask, call, enc, go, guardLeaving, messageOf, say, useApi, useSetting } from '../api.ts'
-import { Chevron, Switch, autoFocus } from '../ui.tsx'
-import { type Draft, type DraftVariable, type Environment, type Environments, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, renamed, secretsOf } from './environment-model.ts'
+import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
+import { ICON, Icon, Switch, autoFocus } from '../ui.tsx'
+import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 
 const PATH = '/v1/environments'
 const text = (e: Event): string => (e.target as HTMLInputElement | HTMLTextAreaElement).value
@@ -199,135 +199,173 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
   )
 }
 
-const editEnvironments = () => void go({ screen: Screen.Settings, id: 'environments' })
-
-export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isAllowed: boolean; leavesSandbox: boolean } {
-  const { data } = useApi<Environments>(PATH)
+export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isAllowed: boolean; leavesSandbox: boolean; add: (e: Environment) => void } {
+  const { data, reload } = useApi<Environments>(PATH)
+  const [made, setMade] = useState<Environment | null>(null)
   const mode = useSetting('sandbox.agents')
   const isSandboxed = useSetting('tickets.sandbox')
-  return { list: data?.environments ?? [], isLoaded: !!data, isAllowed: mode !== 'all', leavesSandbox: mode === 'each' && isSandboxed === true }
-}
-
-export function EnvironmentFacts({ e, leavesSandbox }: { e: Environment; leavesSandbox: boolean }) {
-  const facts = [secretsOf(e), leavesSandbox && 'runs outside the sandbox'].filter(Boolean).join(' · ')
-  const address = addressOf(e)
-  return (
-    <span class="sub" data-environment={e.name} style={{ display: 'flex', gap: 5, minWidth: 0, fontSize: 11.5 }}>
-      {address && (
-        <span class="mono ellipsis" title={address}>
-          {address}
-        </span>
-      )}
-      <span style={{ whiteSpace: 'nowrap' }}>{address ? `· ${facts}` : facts}</span>
-      <span class="grow" />
-      <button type="button" class="link quiet-link" aria-label="Edit environments" onClick={editEnvironments}>
-        Edit
-      </button>
-    </span>
-  )
-}
-
-export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonly Environment[]; isAllowed: boolean; value: string; set: (id: string) => void }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [q, setQ] = useState('')
-  const box = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const picked = list.find(e => e.id === value)
-  const shut = () => {
-    setIsOpen(false)
-    setQ('')
+  useEffect(() => setMade(null), [data])
+  const saved = data?.environments ?? []
+  const list = made && !saved.some(e => e.id === made.id) ? [...saved, made] : saved
+  const add = (e: Environment) => {
+    setMade(e)
+    reload()
   }
+  return { list, isLoaded: !!data, isAllowed: mode !== 'all', leavesSandbox: mode === 'each' && isSandboxed === true, add }
+}
+
+const View = { Shut: 'shut', List: 'list', New: 'new' } as const
+type View = (typeof View)[keyof typeof View]
+const closeOnEscape = (shut: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== 'Escape') return
+  e.stopPropagation()
+  shut()
+}
+type PickerProps = { environments: ReturnType<typeof useEnvironments>; value: string; set: (id: string) => void }
+
+export function EnvironmentPicker({ environments, value, set }: PickerProps) {
+  const { list, isAllowed, leavesSandbox, add } = environments
+  const [view, setView] = useState<View>(View.Shut)
+  const box = useRef<HTMLDivElement>(null)
+  const isFirst = useRef(true)
+  const picked = list.find(e => e.id === value)
   useEffect(() => {
-    if (!isOpen) return
+    if (isFirst.current) {
+      isFirst.current = false
+      return
+    }
     box.current?.scrollIntoView({ block: 'nearest' })
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node) && shut()
-    window.addEventListener('mousedown', away)
-    return () => window.removeEventListener('mousedown', away)
-  }, [isOpen])
+    box.current?.querySelector<HTMLElement>('input, button')?.focus()
+  }, [view, value])
+  const open = () => setView(list.length ? View.List : View.New)
+  const shut = () => setView(View.Shut)
   const pick = (id: string) => {
     set(id)
     shut()
-    button.current?.focus()
   }
-  const shown = matching(list, q, addressOf)
-  const none = !q.trim() && list.length > 0
   return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        class={`b ${picked ? 'b-accent' : 'b-line'}`}
-        aria-label={picked ? `Test on ${picked.name}` : 'Test on'}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        disabled={!isAllowed}
-        title={isAllowed ? picked?.name : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'}
-        onClick={() => (isOpen ? shut() : setIsOpen(true))}
-        style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px' }}
-      >
-        <span class="ellipsis" style={{ maxWidth: picked ? 42 : undefined }}>
-          {picked?.name ?? 'Test on'}
-        </span>
-        <Chevron />
-      </button>
-      {isOpen && (
-        <div
-          ref={box}
-          role="dialog"
-          aria-label="Pick an environment"
-          class="menu env-menu"
-          onKeyDown={e => {
-            if (e.key !== 'Escape') return
-            e.stopPropagation()
-            shut()
-            button.current?.focus()
+    <div ref={box}>
+      {view === View.List ? (
+        <EnvironmentList list={list} value={value} pick={pick} create={() => setView(View.New)} shut={shut} />
+      ) : view === View.New ? (
+        <NewEnvironment
+          shut={shut}
+          saved={e => {
+            add(e)
+            pick(e.id)
           }}
-        >
-          {list.length > 0 ? (
-            <input
-              aria-label="Find an environment"
-              placeholder="Find an environment"
-              class="menu-find"
-              ref={autoFocus}
-              value={q}
-              onInput={e => setQ(text(e))}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && shown.length === 1) pick(shown[0].id)
-              }}
-            />
-          ) : (
-            <span class="sub" style={{ padding: '6px 8px', fontSize: 12 }}>
-              No environments yet. Add one to give testers a URL and a login.
-            </span>
-          )}
-          <div class="env-menu-list">
-            {none && <Option name="None" address="" isOn={!picked} pick={() => pick('')} />}
-            {shown.map(e => (
-              <Option key={e.id} name={e.name} address={addressOf(e)} isOn={e.id === value} pick={() => pick(e.id)} />
-            ))}
-            {q.trim() && !shown.length && (
-              <span class="sub" style={{ padding: 8, fontSize: 12 }}>
-                No environment has that name
-              </span>
-            )}
-          </div>
-          <span class="rule" />
-          <button type="button" class="menu-opt" style={{ color: 'var(--patina)' }} onClick={editEnvironments}>
-            {list.length ? 'Edit environments' : 'Add an environment'}
+        />
+      ) : picked ? (
+        <div class="env-picked" data-environment={picked.name}>
+          <button type="button" class="env-change" aria-label={`Change the environment, ${picked.name}`} title={addressOf(picked)} onClick={open}>
+            <b class="ellipsis">{picked.name}</b>
+            <span class="sub ellipsis">{[addressOf(picked), secretsOf(picked)].filter(Boolean).join(' · ')}</span>
+            {leavesSandbox && <span class="sub">Runs outside the sandbox</span>}
+          </button>
+          <button type="button" class="icon-btn" aria-label={`Don’t use ${picked.name}`} onClick={() => set('')}>
+            ×
           </button>
         </div>
+      ) : (
+        <button type="button" class="env-add" disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
+          <Icon d={ICON.plus} size={12} width={2.2} />
+          Add an environment
+        </button>
       )}
-    </>
+    </div>
   )
 }
 
-function Option({ name, address, isOn, pick }: { name: string; address: string; isOn: boolean; pick: () => void }) {
+function EnvironmentList({ list, value, pick, create, shut }: { list: readonly Environment[]; value: string; pick: (id: string) => void; create: () => void; shut: () => void }) {
+  const [q, setQ] = useState('')
+  const shown = matching(list, q, addressOf)
   return (
-    <button type="button" class="menu-opt" aria-pressed={isOn} title={address ? `${name} · ${address}` : name} onClick={pick}>
-      <span class="ellipsis" style={{ width: 88, flexShrink: 0 }}>
-        {name}
-      </span>
-      <span class="mono sub ellipsis">{address}</span>
-    </button>
+    <fieldset aria-label="Pick an environment" class="env-panel" onKeyDown={closeOnEscape(shut)}>
+      <input aria-label="Find an environment" placeholder="Find an environment" class="menu-find" value={q} onInput={e => setQ(text(e))} onKeyDown={e => e.key === 'Enter' && shown.length === 1 && pick(shown[0].id)} />
+      <div class="env-list">
+        {shown.map(e => (
+          <button type="button" key={e.id} class="menu-opt" aria-pressed={e.id === value} title={[e.name, addressOf(e)].filter(Boolean).join(' · ')} onClick={() => pick(e.id)}>
+            <span class="ellipsis" style={{ width: 82, flexShrink: 0 }}>
+              {e.name}
+            </span>
+            <span class="mono sub ellipsis">{addressOf(e)}</span>
+          </button>
+        ))}
+        {!shown.length && (
+          <span class="sub" style={{ padding: 8, fontSize: 12 }}>
+            No environment has that name
+          </span>
+        )}
+      </div>
+      <div class="env-foot">
+        <button type="button" class="menu-opt" style={{ color: 'var(--patina)' }} onClick={create}>
+          + New environment
+        </button>
+        <span class="grow" />
+        <button type="button" class="link quiet-link sub" onClick={shut}>
+          Cancel
+        </button>
+      </div>
+    </fieldset>
+  )
+}
+
+function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut: () => void }) {
+  const [quick, setQuick] = useState<Quick>({ name: '', url: '', username: '', password: '' })
+  const [hasLogin, setHasLogin] = useState(false)
+  const [busy, once] = useOnce()
+  const save = () =>
+    void once(async () => {
+      const r = await call<Environment>('POST', PATH, quickBody(quick))
+      const res = messageOf(r)
+      if (res.isOk) saved(r.body)
+      else say(res)
+    })
+  const change = (key: keyof Quick) => (e: Event) => setQuick({ ...quick, [key]: text(e) })
+  return (
+    <form
+      aria-label="New environment"
+      class="env-panel env-new"
+      onKeyDown={closeOnEscape(shut)}
+      onSubmit={e => {
+        e.preventDefault()
+        if (quick.name.trim()) save()
+      }}
+    >
+      <label>
+        <span class="sub">Name</span>
+        <input class="field" autocomplete="off" spellcheck={false} maxLength={40} placeholder="QA" value={quick.name} onInput={change('name')} />
+      </label>
+      <label>
+        <span class="sub">URL</span>
+        <input class="field" autocomplete="off" spellcheck={false} placeholder="https://qa.example.com" value={quick.url} onInput={change('url')} />
+      </label>
+      {hasLogin && (
+        <>
+          <label>
+            <span class="sub">Username</span>
+            <input class="field" autocomplete="off" spellcheck={false} value={quick.username} onInput={change('username')} />
+          </label>
+          <label>
+            <span class="sub">Password, saved as a secret</span>
+            <input class="field" type="password" autocomplete="off" value={quick.password} onInput={change('password')} />
+          </label>
+        </>
+      )}
+      <div class="env-foot">
+        {!hasLogin && (
+          <button type="button" class="link quiet-link sub" onClick={() => setHasLogin(true)}>
+            Add a login
+          </button>
+        )}
+        <span class="grow" />
+        <button type="button" class="b b-line" onClick={shut}>
+          Cancel
+        </button>
+        <button type="submit" class="b b-accent" disabled={busy || !quick.name.trim()}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </form>
   )
 }
