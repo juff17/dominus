@@ -35,7 +35,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
   const notes: string[] = []
   const w = watcherService({
     hub,
-    reports: reportBook({ now: () => at.now, log, dir, note: () => 'n1', dropNote: id => void calls.push(['drop', id]) }),
+    reports: reportBook({ now: () => at.now, log, dir, note: () => 'n1', editNote: () => {}, dropNote: id => void calls.push(['drop', id]) }),
     agents: () => state.agents,
     start: async () => ({ isOk: true, message: '', jobId: 'job-1' }),
     resume: async (x, prompt) => (calls.push(['resume', x.session || x.jobId, prompt]), { isOk: true, message: '', jobId: 'job-1' }),

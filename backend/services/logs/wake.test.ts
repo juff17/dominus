@@ -72,6 +72,17 @@ test('the same message wakes it again only after longer and longer gaps, with ho
   assert.ok((s.of(2)[0]?.count ?? 0) > 1)
 })
 
+test('an id after an underscore does not make the same error look new', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }])
+  s.wait()
+  s.say(s.line('{"msg":"card authorization failed","id":"pay_3ce08f0271"}', 'error'))
+  await s.settle()
+  s.wait()
+  for (const id of ['pay_0384809e4a', 'pay_a1c70fdb71', 'pay_9f04b21c3d']) s.say(s.line(`{"msg":"card authorization failed","id":"${id}"}`, 'error'))
+  await s.settle()
+  assert.equal(s.got.length, 1)
+})
+
 test('quiet logs for a day wake nobody', async () => {
   const s = setup([{ on: 'lines', level: 'error' }, { on: 'pods' }])
   s.wait()

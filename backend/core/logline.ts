@@ -33,9 +33,9 @@ export const isExceptionLine = (text: string): boolean => EXCEPTION_LINE.test(te
 
 export function normalize(text: string): string {
   return text
-    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, '<uuid>')
-    .replace(/\b[0-9a-f]{12,}\b/gi, '<hex>')
-    .replace(/\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,11}\b/gi, '<hex>')
+    .replace(/(?<![a-z0-9])[0-9a-f]{8}-[0-9a-f-]{27}(?![a-z0-9])/gi, '<uuid>')
+    .replace(/(?<![a-z0-9])[0-9a-f]{12,}(?![a-z0-9])/gi, '<hex>')
+    .replace(/(?<![a-z0-9])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,11}(?![a-z0-9])/gi, '<hex>')
     .replace(/\d+/g, '<n>')
 }
 

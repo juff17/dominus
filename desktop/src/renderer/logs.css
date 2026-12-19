@@ -199,6 +199,10 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--surface0)
 .log-card p { margin: 6px 0 0; font-size: 14px; line-height: 21px; color: var(--subtext1); }
 .log-card p.next { color: #ffc48f; }
 .log-reportbody .next { margin: 0; color: #ffc48f; overflow-wrap: anywhere; }
+.log-updates { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 19px; color: var(--subtext1); overflow-wrap: anywhere; }
+.log-updates li { display: flex; gap: 10px; }
+.log-updates .at { flex-shrink: 0; min-width: 44px; color: var(--overlay2); }
+.log-reportbody .log-updates { margin: 0 0 6px; }
 .log-quote { margin-top: 10px; padding: 7px 11px; border-radius: 8px; background: var(--crust); font-size: 12px; line-height: 20px; max-height: 220px; overflow: hidden auto; }
 .log-quote div { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .log-quote .at { color: var(--overlay2); }

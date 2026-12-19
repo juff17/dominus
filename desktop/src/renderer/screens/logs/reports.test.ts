@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Report, type Watcher, cardsOf, handoff, headline, watchRows } from './reports.ts'
 
-const report = (id: string, o: Partial<Report> = {}): Report => ({ id, watcherId: 'w1', watcher: 'Rollout', kind: 'worth_knowing', title: id, why: 'because', next: '', services: ['prod-eu/ns/api'], lines: [], sameAs: null, replaces: null, state: 'open', isSeen: false, at: Number(id.slice(1)), ...o })
+const report = (id: string, o: Partial<Report> = {}): Report => ({ id, watcherId: 'w1', watcher: 'Rollout', kind: 'worth_knowing', title: id, why: 'because', next: '', services: ['prod-eu/ns/api'], lines: [], sameAs: null, updates: [], state: 'open', isSeen: false, at: Number(id.slice(1)), ...o })
 
 test('reports on one cause make one card, the worst first, and closed ones leave', () => {
   const cards = cardsOf([report('r1'), report('r2', { sameAs: 'r1', kind: 'needs_you' }), report('r3'), report('r4', { state: 'done' }), report('r5', { kind: 'all_fine' }), report('r6', { sameAs: 'r2' })])
@@ -12,6 +12,15 @@ test('reports on one cause make one card, the worst first, and closed ones leave
 test('a report whose other half is gone stands on its own, and a loop ends', () => {
   assert.equal(cardsOf([report('r2', { sameAs: 'r1' })]).length, 1)
   assert.equal(cardsOf([report('r1', { sameAs: 'r2' }), report('r2', { sameAs: 'r1' })]).reduce((n, c) => n + 1 + c.others.length, 0), 2)
+})
+
+test('an updated report comes before newer quiet ones, shows its last change on the Hub, and hands its updates on', () => {
+  const updated = report('r1', { kind: 'needs_you', title: 'It is down', updates: [{ at: 5, text: 'Orders fail too' }, { at: 9, text: 'Staging as well' }] })
+  const other = report('r2', { kind: 'needs_you', title: 'Bad rows' })
+  assert.deepEqual(cardsOf([updated, other]).map(c => c.first.id), ['r1', 'r2'])
+  const [row] = watchRows({ watchers: [watcher('w1')], reports: [updated, other] })
+  assert.deepEqual([row?.say, row?.at], ['It is down', 9])
+  assert.match(handoff(updated, []), /\nUpdate at [\d:]+: Orders fail too\nUpdate at [\d:]+: Staging as well\n/)
 })
 
 test('the headline counts in words, and the handoff carries the cause, the lines and the rule about them', () => {

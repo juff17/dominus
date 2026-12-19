@@ -11,6 +11,7 @@ import { RouteScope } from './auth.ts'
 
 const ME = 'me'
 const MOST_REPORTS = 200
+const UPDATE_KINDS = [ReportKind.NeedsYou, ReportKind.WorthKnowing] as const
 
 const watcherView = (x: WatcherView) => ({ ...x, wakeSays: x.wakeOn.map(sayRule) })
 const reportView = ({ note: _, ...r }: Report) => r
@@ -42,6 +43,20 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
     const x = req.caller ? own(req) : watchers.get(id)
     if (!x || (req.caller && id !== ME && id !== x.id)) throw notFound('That watcher is gone')
     return x
+  }
+
+  const linesIn = (o: Record<string, unknown>): LogLine[] => {
+    const refs = [...new Set(strings(o, 'lines') ?? [])]
+    if (refs.length > REPORT_LIMITS.lines) throw invalid('lines', `Cite at most ${REPORT_LIMITS.lines} lines`)
+    const found = refs.map(ref => hub.find(ref))
+    const missing = refs.filter((_, i) => !found[i])
+    if (missing.length) throw invalid('lines', `No line has the ref ${missing.join(', ')}. Copy refs exactly from search_logs or a wake-up, and search again if they are old`)
+    return (found as LogLine[]).sort((a, b) => a.at - b.at)
+  }
+  const servicesIn = (o: Record<string, unknown>): string[] | undefined => {
+    const services = strings(o, 'services')
+    if (services && (services.length > REPORT_LIMITS.services || services.some(s => s.length > 200))) throw invalid('services', `Name at most ${REPORT_LIMITS.services} services`)
+    return services
   }
 
   return [
@@ -106,7 +121,7 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
           const off = watchers.take(
             x,
             events => {
-              to.send('wake', { events })
+              to.send('wake', { events, open: reports.open().filter(r => r.watcherId === x.id).map(({ id, at, kind, title }) => ({ id, at, kind, title })) })
               to.close()
             },
             why => {
@@ -136,16 +151,28 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       const title = atMost(o, 'title', REPORT_LIMITS.title, true) ?? ''
       const why = atMost(o, 'why', REPORT_LIMITS.why, true) ?? ''
       const next = atMost(o, 'next', REPORT_LIMITS.next) ?? ''
-      const refs = [...new Set(strings(o, 'lines') ?? [])]
-      if (refs.length > REPORT_LIMITS.lines) throw invalid('lines', `Cite at most ${REPORT_LIMITS.lines} lines`)
-      const found = refs.map(ref => hub.find(ref))
-      const missing = refs.filter((_, i) => !found[i])
-      if (missing.length) throw invalid('lines', `No line has the ref ${missing.join(', ')}. Copy refs exactly from search_logs or a wake-up, and search again if they are old`)
-      const services = strings(o, 'services') ?? x.reads
-      if (services.length > REPORT_LIMITS.services || services.some(s => s.length > 200)) throw invalid('services', `Name at most ${REPORT_LIMITS.services} services`)
-      const lines = (found as LogLine[]).sort((a, b) => a.at - b.at)
-      const made = await ruled(() => reports.add({ watcherId: x.id, watcher: x.name, kind, title, why, next, services, lines, sameAs: str(o, 'sameAs') ?? null, replaces: str(o, 'replaces') ?? null }))
+      const lines = linesIn(o)
+      const services = servicesIn(o) ?? x.reads
+      const made = await ruled(() => reports.add({ watcherId: x.id, watcher: x.name, kind, title, why, next, services, lines, sameAs: str(o, 'sameAs') ?? null }))
       ctx.log.info('log report made', { id: made.id, watcher: x.id, kind, lines: lines.length })
+      ctx.publish()
+      return ok(reportView(made), 201)
+    }),
+
+    route('POST', '/v1/reports/{reportId}/updates', RouteScope.Propose, async req => {
+      const x = own(req)
+      const o = objectBody(await req.body())
+      const id = req.params.reportId ?? ''
+      const news = atMost(o, 'news', REPORT_LIMITS.news, true) ?? ''
+      const kind = oneOf(o, 'kind', UPDATE_KINDS)
+      const title = atMost(o, 'title', REPORT_LIMITS.title)
+      const why = atMost(o, 'why', REPORT_LIMITS.why)
+      const next = atMost(o, 'next', REPORT_LIMITS.next)
+      if (title === '') throw invalid('title', 'title must not be empty')
+      const lines = linesIn(o)
+      const services = servicesIn(o) ?? []
+      const made = await ruled(() => reports.update(id, { watcherId: x.id, news, ...(kind ? { kind } : {}), ...(title ? { title } : {}), ...(why ? { why } : {}), ...(next !== undefined ? { next } : {}), services, lines }))
+      ctx.log.info('log report updated', { id, watcher: x.id, kind: made.kind, lines: lines.length, updates: made.updates.length })
       ctx.publish()
       return ok(reportView(made), 201)
     }),

@@ -7,7 +7,7 @@ import { watcherAgain, watcherPrompt } from '../../core/prompts/logs.ts'
 import type { LogHub } from './hub.ts'
 import { LogProblem } from './world.ts'
 import { PlaceError, isReadable, parsePlace, sayPath, textOf } from './place.ts'
-import { type ReportBook, ReportState } from './reports.ts'
+import { type Report, type ReportBook, ReportState, changedAt } from './reports.ts'
 import { fenced, lineText, when, zone } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 import { type Mood, type Seen, moodOf, sayOf } from './watcher-view.ts'
@@ -331,7 +331,7 @@ export function watcherService(w: WatcherWorld) {
     const facts: Seen = { agent: a, open, problems: problemsOf(x), isWaited: isWaited(x), isHeld: held.has(x.id), isStarting: !x.session && w.now() - x.startedAt < STARTING_MS }
     const mood = moodOf(x, facts)
     const { lines: _l, marks: _s, blindNote: _b, resumes: _r, session: _i, cwd: _c, doingAt: _d, ...shown } = x
-    return { ...shown, agentId: a?.id ?? null, mood, say: sayOf(x, facts, mood), problems: problemsOf(x), newest: mine.at(-1)?.id ?? null }
+    return { ...shown, agentId: a?.id ?? null, mood, say: sayOf(x, facts, mood), problems: problemsOf(x), newest: mine.reduce<Report | undefined>((a, r) => (a && changedAt(a) > changedAt(r) ? a : r), undefined)?.id ?? null }
   }
 
   async function resumeOne(id: string, why: string): Promise<Started> {

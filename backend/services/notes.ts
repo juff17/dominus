@@ -1,7 +1,7 @@
 import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { file } from '../core/contract.ts'
-import { readJsonFile, str, writeAtomic } from '../core/json.ts'
+import { isRecord, readJsonFile, str, writeAtomic } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { load as settings } from '../settings/settings.ts'
 
@@ -40,6 +40,15 @@ export function writeNote(title: string, message: string, to: NoteFor, more: Not
   }
   writeAtomic(join(dir, `${id}.json`), JSON.stringify(note))
   return { file: id, ...note }
+}
+
+export function editNote(id: string, title: string, message: string, detail = '', dir = notesDir(), now = Date.now()): void {
+  const path = join(dir, `${id}.json`)
+  const had = readJsonFile(path, onceLogger(log), 'note not changed')
+  if (!isRecord(had)) return
+  const { detail: _, ...rest } = had
+  const more = oneLine(detail).slice(0, DETAIL_MOST)
+  writeAtomic(path, JSON.stringify({ ...rest, title: oneLine(title).slice(0, TITLE_MOST), message: oneLine(message).slice(0, MESSAGE_MOST), ...(more ? { detail: more } : {}), at: now }))
 }
 
 export function readNotes(now = Date.now(), dir = notesDir()): Note[] {

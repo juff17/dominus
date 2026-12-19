@@ -3446,8 +3446,8 @@ paths:
       summary: Wait for something a watcher asked to be woken for
       description: |
         Read by `dominus-watch-logs hub`, which a watcher runs in the background. A
-        `text/event-stream` with one `wake` event, `{events}`, once a rule matches;
-        then it ends. What matched while nobody waited comes at once. An `ended` event,
+        `text/event-stream` with one `wake` event, `{events, open}`, once a rule matches;
+        then it ends. `open` is the watcher's open reports (`id`, `at`, `kind`, `title`). What matched while nobody waited comes at once. An `ended` event,
         `{why}`, comes instead when a second wait replaces this one (`replaced`) or the
         watcher stops (`ended`). `410` once the watcher has stopped.
       tags: [Logs]
@@ -3508,8 +3508,46 @@ paths:
                 next: { type: string, maxLength: 160 }
                 lines: { type: array, maxItems: 10, items: { type: string }, description: Refs of the lines that prove it }
                 services: { type: array, maxItems: 10, items: { type: string } }
-                sameAs: { type: string, description: "Another open report with the same cause: they show as one" }
-                replaces: { type: string, description: Its own earlier report that this updates }
+                sameAs: { type: string, description: "Another watcher's open report with the same cause: they show as one" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogReport' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/reports/{reportId}/updates:
+    post:
+      operationId: updateReport
+      x-scope: propose
+      summary: Add news to an open report (the log watcher that sent it)
+      description: |
+        Only with a caller-bound token of the watcher that sent the report. The
+        report keeps its id, and its note in Approvals changes in place. Turning it
+        into `needs_you` leaves a note, and out of it takes the note away. A closed
+        report is refused: the same thing again is a new report.
+      tags: [Logs]
+      parameters:
+        - { in: path, name: reportId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Caller' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [news]
+              properties:
+                news: { type: string, maxLength: 200 }
+                kind: { type: string, enum: [needs_you, worth_knowing] }
+                title: { type: string, maxLength: 80 }
+                why: { type: string, maxLength: 400 }
+                next: { type: string, maxLength: 160 }
+                lines: { type: array, maxItems: 10, items: { type: string }, description: Refs of the new lines that prove it }
+                services: { type: array, maxItems: 10, items: { type: string }, description: Places it has reached since }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5687,7 +5725,7 @@ components:
 
     LogReport:
       type: object
-      required: [id, watcherId, watcher, kind, title, why, next, services, lines, sameAs, replaces, state, isSeen, at]
+      required: [id, watcherId, watcher, kind, title, why, next, services, lines, sameAs, updates, state, isSeen, at]
       properties:
         id: { type: string, example: r12 }
         watcherId: { type: string }
@@ -5699,7 +5737,7 @@ components:
         services: { type: array, items: { type: string } }
         lines: { type: array, items: { $ref: '#/components/schemas/LogLine' } }
         sameAs: { type: [string, 'null'] }
-        replaces: { type: [string, 'null'] }
+        updates: { type: array, maxItems: 20, description: 'What its watcher added since, oldest first', items: { type: object, required: [at, text], properties: { at: { type: integer }, text: { type: string } } } }
         state: { type: string, enum: [open, done, replaced] }
         isSeen: { type: boolean }
         at: { type: integer }

@@ -356,10 +356,15 @@ test('a report: limits are refused, refs become their lines, and needs_you leave
   assert.ok(note)
   const list = (await get('/v1/watchers')).body
   assert.equal(list.watchers.find(v => v.id === watcher.id).mood, 'needs')
-  const newer = await report({ kind: 'worth_knowing', title: 'It recovered', replaces: r.body.id })
-  assert.equal((await get('/v1/watchers')).body.reports.find(x => x.id === r.body.id).state, 'replaced')
-  assert.ok(!(await d.get('/v1/snapshot')).body.notes.some(n => n.title === note.title), 'a replaced report takes its note away')
-  watcher.report = newer.body.id
+  const update = body => call('POST', `/v1/reports/${r.body.id}/updates`, body, watcher.headers)
+  for (const bad of [{}, { news: 'x'.repeat(201) }, { news: 'x', kind: 'all_fine' }, { news: 'x', lines: ['Lnope'] }]) assert.equal((await update(bad)).status, 422, JSON.stringify(bad))
+  const worse = await update({ news: 'k2x is stuck too', title: 'Two upscale-worker pods are stuck' })
+  assert.deepEqual([worse.status, worse.body.id, worse.body.updates.map(u => u.text)], [201, r.body.id, ['k2x is stuck too']])
+  const notes = (await d.get('/v1/snapshot')).body.notes.filter(n => /stuck/.test(n.title))
+  assert.deepEqual(notes.map(n => [n.file, n.title]), [[note.file, 'Two upscale-worker pods are stuck']], 'the same note, changed in place')
+  await update({ news: 'It recovered', kind: 'worth_knowing' })
+  assert.ok(!(await d.get('/v1/snapshot')).body.notes.some(n => /stuck/.test(n.title)), 'a report that stops needing you takes its note away')
+  watcher.report = r.body.id
 })
 
 let second
@@ -371,7 +376,8 @@ test('two watchers on one cause make one card, and Done closes both', async () =
   const same = await report({ kind: 'worth_knowing', title: '3 customers got a 502', sameAs: watcher.report, services: ['photocraft-api'] }, second.headers)
   assert.equal(same.body.sameAs, watcher.report)
   assert.equal((await report({ sameAs: 'r999' }, second.headers)).status, 422)
-  assert.equal((await report({ replaces: watcher.report }, second.headers)).status, 422, 'not its own')
+  assert.equal((await call('POST', `/v1/reports/${watcher.report}/updates`, { news: 'x' }, second.headers)).status, 422, 'not its own')
+  assert.equal((await report({ sameAs: watcher.report })).status, 422, 'its own: a separate event stands alone')
   assert.equal((await patch(`/v1/reports/${watcher.report}`, { isSeen: true })).body.isSeen, true)
   assert.equal((await patch(`/v1/reports/${watcher.report}`, { state: 'done' })).body.state, 'done')
   assert.deepEqual((await call('GET', '/v1/reports', undefined, second.headers)).body.reports, [])

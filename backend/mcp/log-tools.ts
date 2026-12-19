@@ -2,7 +2,7 @@ import type { ApiReply } from '../core/api.ts'
 import type { LogLine } from '../core/logline.ts'
 import { statusText } from '../services/logs/context.ts'
 import type { Details } from '../services/logs/hub.ts'
-import type { Report } from '../services/logs/reports.ts'
+import { type Report, changedAt } from '../services/logs/reports.ts'
 import { cut, fenced, lineText, unfenced, when, zone } from '../services/logs/say.ts'
 import type { LineGroup } from '../services/logs/search.ts'
 import { type Choices, Tone } from '../services/logs/types.ts'
@@ -14,6 +14,7 @@ const OPS = {
   changeLogComment: { id: 'changeLogComment', method: 'PATCH', path: '/v1/logs/comments/{commentId}' },
   updateWatcher: { id: 'updateWatcher', method: 'PATCH', path: '/v1/watchers/{watcherId}' },
   createReport: { id: 'createReport', method: 'POST', path: '/v1/reports' },
+  updateReport: { id: 'updateReport', method: 'POST', path: '/v1/reports/{reportId}/updates' },
   listReports: { id: 'listReports', method: 'GET', path: '/v1/reports' },
 } as const satisfies Record<string, Op>
 
@@ -59,7 +60,7 @@ function statusReply(r: { inside: Choices | null; details: Details | null; reach
 
 function reportsText(list: readonly Report[], now: number): string {
   if (!list.length) return 'No open reports.'
-  return list.map(r => `${r.id} ${when(r.at, now)} ${r.kind} by ${r.watcher}: ${r.title}${r.services.length ? ` (${r.services.join(', ')})` : ''}${r.sameAs ? ` same as ${r.sameAs}` : ''}`).join('\n')
+  return list.map(r => `${r.id} ${when(r.at, now)} ${r.kind} by ${r.watcher}: ${r.title}${r.services.length ? ` (${r.services.join(', ')})` : ''}${r.sameAs ? ` same as ${r.sameAs}` : ''}${r.updates.length ? `. Last update ${when(changedAt(r), now)}: ${r.updates.at(-1)?.text}` : ''}`).join('\n')
 }
 
 const tell = <T>(r: ApiReply, op: Op, say: (body: T) => string): ToolResult => (r.status === 200 || r.status === 201 ? { text: say(r.body as T) } : reply(r, op))
@@ -149,7 +150,7 @@ export const LOG_TOOLS: readonly Tool[] = [
   ),
   tool(
     'report',
-    'Only for Dominus log watchers. Tell the user one finding. It shows on the Watchers screen as plain text. Call list_reports first.',
+    'Only for Dominus log watchers. Tell the user about a new event. It shows on the Watchers screen as plain text. One report is one cause: use update_report for more of one you already reported, and a report of its own for anything else. Call list_reports first.',
     obj(
       {
         kind: prop('needs_you: the user should act. worth_knowing: it can wait. all_fine: only if the user asked to be told', { enum: ['needs_you', 'worth_knowing', 'all_fine'] }),
@@ -159,12 +160,30 @@ export const LOG_TOOLS: readonly Tool[] = [
         lines: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The refs of the lines that prove it, such as L9f3k2ab4. Leave it out only when no log line shows it' },
         services: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The places it is about; left out, what you read' },
         sameAs: prop('The id of another watcher’s open report with the same cause'),
-        replaces: prop('The id of your own earlier report that this one updates'),
       },
       ['kind', 'title', 'why'],
     ),
     OPS.createReport,
-    async (a, cx) => tell<Report>(await cx.api.call('POST', OPS.createReport.path, some(a, ['kind', 'title', 'why', 'next', 'lines', 'services', 'sameAs', 'replaces'])), OPS.createReport, r => `Reported as ${r.id}${r.sameAs ? `, on the same card as ${r.sameAs}` : ''}.`),
+    async (a, cx) => tell<Report>(await cx.api.call('POST', OPS.createReport.path, some(a, ['kind', 'title', 'why', 'next', 'lines', 'services', 'sameAs'])), OPS.createReport, r => `Reported as ${r.id}${r.sameAs ? `, on the same card as ${r.sameAs}` : ''}.`),
+  ),
+  tool(
+    'update_report',
+    'Only for Dominus log watchers. Add news to your own open report when the same cause shows something new: another error from it, another service it reached, or that it got worse, better or ended. The report keeps its id and its place, and the user sees each update with its time. Never add a different problem to it.',
+    obj(
+      {
+        id: prop('The report’s id, such as r7', { pattern: '^r[0-9]+$' }),
+        news: prop('What is new, in one sentence: 200 characters at most', { maxLength: 200 }),
+        kind: prop('Only when it changed. needs_you: the user should act now. worth_knowing: it can wait, such as when it recovered', { enum: ['needs_you', 'worth_knowing'] }),
+        title: prop('Only when the old title is no longer true: 80 characters at most', { maxLength: 80 }),
+        why: prop('Only when the cause or who it affects is now clearer: 400 characters at most', { maxLength: 400 }),
+        next: prop('Only when the suggestion changed: 160 characters at most', { maxLength: 160 }),
+        lines: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The refs of the new lines that prove it' },
+        services: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Places it has reached since' },
+      },
+      ['id', 'news'],
+    ),
+    OPS.updateReport,
+    async (a, cx) => tell<Report>(await cx.api.call('POST', `/v1/reports/${enc(String(a.id))}/updates`, some(a, ['news', 'kind', 'title', 'why', 'next', 'lines', 'services'])), OPS.updateReport, r => `Updated ${r.id}.`),
   ),
   tool(
     'list_reports',

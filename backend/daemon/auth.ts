@@ -47,6 +47,7 @@ export const BOUND_ROUTES: ReadonlySet<string> = new Set([
   'GET /v1/watchers/{watcherId}/feed',
   'GET /v1/reports',
   'POST /v1/reports',
+  'POST /v1/reports/{reportId}/updates',
 ])
 
 export type Grant = { scopes: ReadonlySet<Scope>; isCallerBound: boolean }

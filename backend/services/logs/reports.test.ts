@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { logger } from '../../core/log.ts'
-import { type NewReport, reportBook } from './reports.ts'
+import type { LogLine } from '../../core/logline.ts'
+import { type NewReport, type ReportNews, reportBook } from './reports.ts'
 
 const dirs: string[] = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
@@ -12,19 +13,68 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'reports-'))
   dirs.push(dir)
   const notes: string[] = []
-  const book = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: r => `n${notes.push(r.title)}`, dropNote: () => {} })
-  const add = (title: string, o: Partial<NewReport> = {}) => book.add({ watcherId: 'wa', watcher: 'A', kind: 'needs_you', title, why: '', next: '', services: [], lines: [], sameAs: null, replaces: null, ...o })
-  return { book, add, notes }
+  const edits: string[][] = []
+  const drops: string[] = []
+  const book = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: r => `n${notes.push(r.title)}`, editNote: (id, r) => void edits.push([id, r.title]), dropNote: id => void drops.push(id) })
+  const add = (title: string, o: Partial<NewReport> = {}) => book.add({ watcherId: 'wa', watcher: 'A', kind: 'needs_you', title, why: '', next: '', services: [], lines: [], sameAs: null, ...o })
+  const update = (id: string, o: Partial<ReportNews> = {}) => book.update(id, { watcherId: 'wa', news: 'more', services: [], lines: [], ...o })
+  return { book, add, update, notes, edits, drops, dir }
 }
 
-test('replacing a report keeps the others with the same cause on its card', () => {
-  const { book, add } = setup()
-  const first = add('first')
-  const other = add('other', { watcherId: 'wb', sameAs: first.id })
-  const next = add('first, worse', { replaces: first.id })
-  assert.equal(book.get(other.id)?.sameAs, next.id)
-  book.done(next.id)
+const line = (ref: string, at: number): LogLine => ({ ref, at, place: 'p', pod: 'p', short: 'p', container: 'c', level: 'error', text: ref, kind: 'line', head: null })
+
+test('an update keeps the report, its card and its note, and adds what is new', () => {
+  const { book, add, update, notes, edits } = setup()
+  const first = add('API down', { services: ['a'], lines: [line('L1', 1)] })
+  const other = add('customers hit', { watcherId: 'wb', sameAs: first.id })
+  book.seen(first.id)
+  const next = update(first.id, { news: 'Orders fail too', services: ['a', 'b'], lines: [line('L1', 1), line('L2', 2)] })
+  assert.deepEqual([next.id, next.at, next.state, next.isSeen, next.title], [first.id, first.at, 'open', false, 'API down'])
+  assert.deepEqual([next.services, next.lines.map(l => l.ref), next.updates.map(u => u.text)], [['a', 'b'], ['L1', 'L2'], ['Orders fail too']])
+  assert.equal(book.get(other.id)?.sameAs, first.id)
+  assert.deepEqual([notes, edits], [['API down'], [['n1', 'API down']]])
+  book.done(first.id)
   assert.deepEqual(book.open(), [])
+})
+
+test('an update that starts to need the user leaves a note, and one that stops takes it away', () => {
+  const { add, update, notes, drops } = setup()
+  const r = add('slow', { kind: 'worth_knowing' })
+  update(r.id, { kind: 'needs_you', title: 'down' })
+  assert.deepEqual([notes, drops], [['down'], []])
+  assert.equal(update(r.id, { kind: 'worth_knowing', news: 'It recovered' }).note, '')
+  assert.deepEqual(drops, ['n1'])
+})
+
+test('when one report on a card recovers, another that still needs the user takes over the note', () => {
+  const { book, add, update, notes, drops } = setup()
+  const first = add('API down')
+  const other = add('customers hit', { watcherId: 'wb', sameAs: first.id })
+  update(first.id, { kind: 'worth_knowing', news: 'It recovered' })
+  assert.deepEqual([notes, drops, book.get(other.id)?.note], [['API down', 'customers hit'], ['n1'], 'n2'])
+})
+
+test('a report takes updates only from its own watcher, and only while it is open', () => {
+  const { book, add, update } = setup()
+  const r = add('first')
+  assert.throws(() => update('r99'), /There is no report r99/)
+  assert.throws(() => update(r.id, { watcherId: 'wb' }), /another watcher/)
+  book.done(r.id)
+  assert.throws(() => update(r.id), /closed: if it is happening again, send a new report/)
+})
+
+test('a watcher can not tie a separate event to its own report', () => {
+  const { add } = setup()
+  const r = add('outage')
+  assert.throws(() => add('bad rows', { sameAs: r.id }), /your own report/)
+})
+
+test('only the newest 20 updates and 10 lines are kept, and they survive a restart', () => {
+  const { add, update, dir } = setup()
+  const r = add('outage')
+  for (let i = 1; i <= 25; i++) update(r.id, { news: `n${i}`, lines: [line(`L${i}`, i)] })
+  const again = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: () => '', editNote: () => {}, dropNote: () => {} }).get(r.id)
+  assert.deepEqual([again?.updates.length, again?.updates[0]?.text, again?.updates.at(-1)?.text, again?.lines[0]?.ref], [20, 'n6', 'n25', 'L16'])
 })
 
 test('what needs the user is told once for a cause, even when its first report did not need them', () => {
@@ -33,13 +83,4 @@ test('what needs the user is told once for a cause, even when its first report d
   add('now it matters', { watcherId: 'wb', sameAs: first.id })
   add('the same again', { watcherId: 'wc', sameAs: first.id })
   assert.deepEqual(notes, ['now it matters'])
-})
-
-test('a replacement is told again once its old cause was closed', () => {
-  const { book, add, notes } = setup()
-  const first = add('first')
-  const mine = add('mine', { watcherId: 'wb', sameAs: first.id })
-  book.done(first.id)
-  assert.equal(add('mine, worse', { watcherId: 'wb', replaces: mine.id }).sameAs, null)
-  assert.deepEqual(notes, ['first', 'mine, worse'])
 })

@@ -18,7 +18,7 @@ import { type WatcherService, watcherService } from '../services/logs/watchers.t
 import { filterLines } from '../services/logs/search.ts'
 import { TIMING } from '../services/logs/world.ts'
 import { loginId } from '../services/monitors/resume.ts'
-import { dropNote, writeNote } from '../services/notes.ts'
+import { dropNote, editNote, writeNote } from '../services/notes.ts'
 import type { Result } from '../services/result.ts'
 import { startStream } from '../services/watchers/logs.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
@@ -77,6 +77,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
       const x = watchers.get(r.watcherId)
       return writeNote(r.title, r.why, { session: x?.session ?? '', pane: '', pid: process.pid }, { detail: r.next }).file
     },
+    editNote: (id, r) => editNote(id, r.title, r.why, r.next),
     dropNote: id => {
       dropNote(id)
       ctx.publish()
