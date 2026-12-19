@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, app, clipboard, ipcMain, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, app, clipboard, ipcMain, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
@@ -11,6 +11,7 @@ import { call, follow } from './api.ts'
 import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
+import { isMicAllowed } from './permissions.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
 import { windowList } from './windows.ts'
@@ -111,6 +112,19 @@ const windows = windowList({
 const holds = terminalHolds(holders => windows.send('terminals:holders', holders))
 const relay = typeRelay()
 const asker = (e: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null => BrowserWindow.fromWebContents(e.sender)
+
+function guardPermissions(): void {
+  const own = pathToFileURL(join(HERE, 'index.html')).href
+  const isOn = () => load()['dictation.on']
+  const isOurs = (contents: Electron.WebContents | null) => contents !== null && BrowserWindow.fromWebContents(contents) !== null
+  session.defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => {
+    const kinds = 'mediaTypes' in details ? details.mediaTypes : undefined
+    const ok = isOurs(contents) && isMicAllowed({ permission, url: details.requestingUrl, isMainFrame: details.isMainFrame, kinds, own, isOn: isOn() })
+    log.info('permission asked', { id: permission, ok })
+    answer(ok)
+  })
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => isOurs(contents) && isMicAllowed({ permission, url: details.requestingUrl ?? '', isMainFrame: details.isMainFrame, kinds: details.mediaType ? [details.mediaType] : undefined, own, isOn: isOn() }))
+}
 
 ipcMain.on('win:minimize', e => asker(e)?.minimize())
 ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: String(id).slice(0, 40), type: String(type).slice(0, 40), err: String(err).slice(0, 500), stack: String(stack).slice(0, 4000) }))
@@ -289,6 +303,7 @@ app.whenReady().then(() => {
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
   stopReleases = watchReleases(app.getVersion(), notices.show)
+  guardPermissions()
   void windows.openMain()
 })
 

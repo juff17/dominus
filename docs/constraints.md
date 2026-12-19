@@ -83,6 +83,16 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/bin/dominus-logs-gate`: a PreToolUse hook refuses every tool not on the logs agent's list, because allow rules in the user's or a project's settings are merged with ours. It fails closed. A resume passes every launch flag again, because Claude Code doesn't keep them.
 - `desktop/src/renderer/screens/logs/chat.tsx`: text for a chat waits in a queue for its own environment, outside the screen, because starting a chat takes seconds and the user may be elsewhere by then.
 
+## Dictation
+
+- `backend/services/dictation/engine-process.ts`: the speech engine is native code, so it runs in its own process. A crash ends one dictation and never dominusd. It gets a short list of environment variables, so no token reaches it.
+- `backend/services/dictation/session.ts`, `desktop/src/renderer/dictation/`: audio stays in memory and is dropped once heard. Neither audio nor words are ever logged, only lengths and times, and an error's message must never quote them.
+- `backend/services/dictation/session.ts`: speech is heard in parts of at most 20 seconds, cut at the quietest moment, so the last part is quick however long someone talks. Cutting at a fixed time splits words.
+- `backend/services/dictation/engine.ts`: half a second of silence goes before every part. Without it the model drops or garbles the first word.
+- `backend/services/dictation/model.ts`: the model is unpacked only after its sha256 matches, beside its final folder, and moved in by rename, so a broken download is never loaded.
+- `desktop/src/main/main.ts`, `desktop/src/main/permissions.ts`: the window's permission handler refuses everything but the microphone, for the app's own page, while dictation is on. With no handler Electron allows every request.
+- `desktop/src/renderer/dictation/dictation.ts`: newer words replace only the stretch dictation wrote itself. If that stretch was edited, dictation stops, because replacing it would undo what the user typed.
+
 ## Approvals
 
 - `backend/services/proposals/types.ts`: settings may make a kind ask but never skip asking. Deploy-like jobs, pushes that drop commits, briefed replies and repeated auto-retries always ask.

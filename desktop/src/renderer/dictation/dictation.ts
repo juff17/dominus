@@ -1,0 +1,164 @@
+import type { RefObject } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { D, type Reply, call, messageOf, useSetting } from '../api.ts'
+import { type Mic, openMic } from './mic.ts'
+import { type Spot, caretAfter, movedSpot, writeAt } from './spot.ts'
+
+export const Phase = { Off: 'off', Starting: 'starting', Listening: 'listening', Finishing: 'finishing' } as const
+export type Phase = (typeof Phase)[keyof typeof Phase]
+export type Dictation = { isOn: boolean; phase: Phase; problem: string; isLoud: boolean; toggle: () => void }
+type Heard = { text: string; isLoud: boolean }
+type Run = { phase: Phase; isGone: boolean; mic: Mic | null; id: string; queue: Int16Array[]; sent: Promise<void> | null; spot: Spot; seen: string; stop: () => Promise<void> }
+
+const SEND_MS = 300
+const SESSIONS = '/v1/dictation/sessions'
+let active: Run | null = null
+
+const why = (err: unknown): string => {
+  const name = err instanceof Error ? err.name : ''
+  if (name === 'NotAllowedError') return 'Microphone access is blocked.'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone found.'
+  if (name === 'NotReadableError' || name === 'AbortError') return 'Couldn’t open the microphone. Another app may be using it.'
+  return `Dictation stopped: ${err instanceof Error ? err.message : String(err)}`
+}
+
+const bytesOf = (parts: readonly Int16Array[]): Uint8Array => {
+  const out = new Int16Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return new Uint8Array(out.buffer)
+}
+
+const heardFrom = (r: Reply): Heard => {
+  if (r.status !== 200) throw new Error(messageOf(r).message)
+  return r.body as Heard
+}
+
+export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChange: (text: string) => void, isDisabled: boolean): Dictation {
+  const isOn = useSetting('dictation.on') === true
+  const [shown, setShown] = useState({ phase: Phase.Off as Phase, problem: '', isLoud: false })
+  const mine = useRef<Run | null>(null)
+  const change = useRef(onChange)
+  change.current = onChange
+
+  const end = (run: Run, problem = '') => {
+    if (run.isGone) return
+    run.isGone = true
+    run.mic?.close()
+    run.queue = []
+    if (active === run) active = null
+    if (mine.current === run) mine.current = null
+    setShown({ phase: Phase.Off, problem, isLoud: false })
+  }
+  const drop = (run: Run, problem = '') => {
+    if (run.isGone) return
+    if (run.id) void call('DELETE', `${SESSIONS}/${run.id}`)
+    end(run, problem)
+  }
+  const show = (run: Run, phase: Phase) => {
+    run.phase = phase
+    setShown(s => ({ ...s, phase, problem: '' }))
+  }
+
+  const land = (run: Run, heard: Heard) => {
+    const el = box.current
+    if (run.isGone || !el) return
+    const spot = movedSpot(run.spot, run.seen, el.value)
+    if (!spot) return drop(run, el.value ? 'Dictation stopped because you changed its words.' : '')
+    const next = writeAt(el.value, spot, heard.text, el.maxLength > 0 ? el.maxLength : undefined)
+    run.spot = next.spot
+    run.seen = next.value
+    setShown(s => (s.isLoud === heard.isLoud ? s : { ...s, isLoud: heard.isLoud }))
+    if (next.value === el.value) return
+    const [from, to] = [el.selectionStart, el.selectionEnd].map(c => caretAfter(c, spot, next.spot))
+    el.value = next.value
+    el.setSelectionRange(from, to)
+    if (to === next.value.length) el.scrollTop = el.scrollHeight
+    change.current(next.value)
+  }
+
+  const send = async (run: Run) => {
+    if (run.isGone || !run.queue.length) return
+    const bytes = bytesOf(run.queue.splice(0))
+    land(run, heardFrom((await D().upload(`${SESSIONS}/${run.id}/audio`, bytes, 'audio/l16')) as Reply))
+  }
+  const pump = async (run: Run) => {
+    while (!run.isGone && run.phase === Phase.Listening) {
+      await send(run)
+      await new Promise(resolve => setTimeout(resolve, SEND_MS))
+    }
+  }
+
+  const stop = async (run: Run) => {
+    if (run.phase === Phase.Starting) return drop(run)
+    if (run.phase !== Phase.Listening) return
+    show(run, Phase.Finishing)
+    try {
+      await run.mic?.finish()
+      await run.sent
+      await send(run)
+      if (run.isGone) return
+      land(run, heardFrom(await call('POST', `${SESSIONS}/${run.id}/finish`)))
+      end(run)
+    } catch (err) {
+      drop(run, why(err))
+    }
+  }
+
+  const start = async () => {
+    if (active) await active.stop()
+    const el = box.current
+    if (!el || active || mine.current || el.disabled) return
+    el.focus()
+    const run: Run = { phase: Phase.Starting, isGone: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, stop: () => stop(run) }
+    active = run
+    mine.current = run
+    setShown({ phase: Phase.Starting, problem: '', isLoud: false })
+    try {
+      const r = await call<{ id: string }>('POST', SESSIONS)
+      if (r.status !== 201) return end(run, messageOf(r).message)
+      run.id = r.body.id
+      if (run.isGone) return void call('DELETE', `${SESSIONS}/${run.id}`)
+      const mic = await openMic({ audio: pcm => void run.queue.push(pcm), ended: () => void stop(run).then(() => setShown(s => ({ ...s, problem: 'The microphone was disconnected.' }))) })
+      if (run.isGone) return mic.close()
+      run.mic = mic
+      show(run, Phase.Listening)
+      run.sent = pump(run).catch((err: unknown) => drop(run, why(err)))
+    } catch (err) {
+      drop(run, why(err))
+    }
+  }
+
+  const toggle = () => void (mine.current ? stop(mine.current) : start())
+
+  useEffect(() => {
+    if (!isOn) {
+      if (mine.current) drop(mine.current)
+      return
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const run = mine.current
+      const isStop = run !== null && e.key === 'Escape' && (run.phase === Phase.Starting || run.phase === Phase.Listening)
+      const isToggle = e.code === 'Space' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && (run !== null || (active === null && document.activeElement === box.current))
+      if (!isStop && !isToggle) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!e.repeat) toggle()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [isOn])
+  useEffect(() => {
+    if (isDisabled && mine.current) drop(mine.current)
+  }, [isDisabled])
+  useEffect(
+    () => () => {
+      if (mine.current) drop(mine.current)
+    },
+    [],
+  )
+  return { isOn, ...shown, toggle }
+}

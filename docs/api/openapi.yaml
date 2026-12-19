@@ -68,6 +68,8 @@ tags:
   - name: Settings
   - name: Hub
     description: The home screen's widgets, where they sit and how big they are
+  - name: Dictation
+    description: Speech to text, on this computer
   - name: Automations
   - name: Media
   - name: Notes
@@ -2629,6 +2631,120 @@ paths:
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/dictation:
+    get:
+      operationId: getDictation
+      x-scope: read
+      summary: Whether dictation is on, and its speech model's state
+      tags: [Dictation]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DictationState' }
+
+  /v1/dictation/model:
+    post:
+      operationId: installSpeechModel
+      x-scope: admin
+      summary: Download the speech model, if it isn't installed
+      description: Answers at once. Read the progress from GET /v1/dictation.
+      tags: [Dictation]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '202':
+          description: The state as the download starts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DictationState' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/dictation/sessions:
+    post:
+      operationId: startDictation
+      x-scope: act
+      summary: Start a dictation, ending any other
+      description: Refused with 409 `dictation-off` while Settings has it off, and `no-model` before the model is installed. One with no audio for 30 seconds ends by itself.
+      tags: [Dictation]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/dictation/sessions/{dictationId}:
+    delete:
+      operationId: cancelDictation
+      x-scope: act
+      summary: Throw a dictation away
+      tags: [Dictation]
+      parameters:
+        - { in: path, name: dictationId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Gone }
+
+  /v1/dictation/sessions/{dictationId}/audio:
+    post:
+      operationId: addDictationAudio
+      x-scope: act
+      summary: Add the next piece of audio, and read the words heard so far
+      description: The words can still change until the dictation is finished. Send one piece at a time, in order. Audio past 15 minutes is left out. Nothing is written to disk or logged.
+      tags: [Dictation]
+      parameters:
+        - { in: path, name: dictationId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          audio/l16: { schema: { type: string, format: binary, description: 'PCM, 16 kHz, mono, 16-bit little-endian' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The words so far
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DictationText' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
+  /v1/dictation/sessions/{dictationId}/finish:
+    post:
+      operationId: finishDictation
+      x-scope: act
+      summary: End a dictation and read its final words
+      tags: [Dictation]
+      parameters:
+        - { in: path, name: dictationId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The final words
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DictationText' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
+
   /v1/flags:
     put:
       operationId: flagReview
@@ -3489,6 +3605,26 @@ components:
       description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, the MCP server's in `mcp.token` beside it, or one from `POST /v1/tokens`.
 
   schemas:
+    DictationState:
+      type: object
+      required: [isOn, model]
+      properties:
+        isOn: { type: boolean }
+        model:
+          type: object
+          required: [state, percent, err]
+          properties:
+            state: { type: string, enum: [missing, downloading, unpacking, ready, failed] }
+            percent: { type: integer, minimum: 0, maximum: 100 }
+            err: { type: string, description: Why the last download failed }
+
+    DictationText:
+      type: object
+      required: [text, isLoud]
+      properties:
+        text: { type: string }
+        isLoud: { type: boolean, description: The microphone is so loud that the sound is distorted }
+
     HubPlace:
       type: object
       required: [x, y, w, h]

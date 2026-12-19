@@ -83,14 +83,10 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--surface0)
 .log-times button { justify-content: center; }
 
 .log-watchform { padding: 8px; display: flex; flex-direction: column; gap: 10px; }
-.log-ask { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 9px; background: var(--crust); border: 1px solid var(--surface2); }
-.log-ask:focus-within { border-color: var(--patina); }
-.log-ask textarea { width: 100%; border: 0; padding: 0; background: transparent; resize: none; outline: none; font: 14px/21px var(--font-ui); field-sizing: content; max-height: 168px; }
-.log-ask span { overflow-wrap: anywhere; }
+.log-ask { color: var(--patina); overflow-wrap: anywhere; }
 .log-watchfoot { display: flex; align-items: center; gap: 10px; }
 .log-watchfoot .grow { font-size: 12px; overflow-wrap: anywhere; }
 .log-watchfoot select { flex-shrink: 0; color: var(--text); }
-.log-watchform:not(.big) textarea { min-height: 63px; }
 .log-watchform.big { padding: 0; gap: 8px; }
 
 .log-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -144,7 +140,6 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--surface0)
 
 .log-note { margin: 5px 14px 9px min(140px, 12%); max-width: 820px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--surface1); background: var(--base); font-size: 13px; line-height: 19px; }
 .log-note.draft { border-color: var(--patina); display: flex; align-items: flex-end; gap: 8px; }
-.log-note textarea { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; resize: none; outline: none; field-sizing: content; max-height: 152px; }
 .log-note p { margin: 0 0 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log-note p.agent { color: var(--subtext1); }
 .log-who { display: block; font-size: 11.5px; color: var(--subtext0); }

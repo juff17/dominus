@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
+import { PromptBox } from '../dictation/promptbox.tsx'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, Role } from './ticket-model.ts'
 import { type Agent, D, Screen, State, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
+import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
 import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
@@ -407,7 +408,7 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
       <label class="lbl" for={`context-${role}`}>
         What should the {name} know that the ticket doesn't say?
       </label>
-      <textarea id={`context-${role}`} class="textarea" rows={4} maxLength={max} ref={autoFocus} placeholder="Optional" value={text} onInput={e => set((e.target as HTMLTextAreaElement).value)} />
+      <PromptBox id={`context-${role}`} label={`What should the ${name} know that the ticket doesn't say?`} rows={4} maxLength={max} isFocused placeholder="Optional" value={text} onChange={set} />
       {!!data?.chips.length && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {data.chips.map(c => (

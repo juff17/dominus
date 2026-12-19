@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, ImageFor, Scrim, Seg, Thumbs, autoFocus, usePasted } from '../ui.tsx'
+import { Empty, ICON, Icon, ImageFor, Scrim, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-model.ts'
+import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
 import { neighboursOf } from './draft-paging.ts'
 
@@ -182,24 +183,12 @@ export function CreateTicket({ close }: { close: () => void }) {
           </button>
         </header>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <b style={{ fontWeight: 600 }}>What should the ticket do?</b>
-            <textarea
-              class="textarea"
-              aria-label="Describe the ticket"
-              rows={4}
-              ref={autoFocus}
-              value={ask}
-              onInput={e => setAsk((e.target as HTMLTextAreaElement).value)}
-              onPaste={e => void paste(e)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault()
-                  submit()
-                }
-              }}
-            />
-          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label for="ticket-ask" style={{ fontWeight: 600 }}>
+              What should the ticket do?
+            </label>
+            <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
+          </div>
           {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 12 }}>Paste images into the box to attach them.</span>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

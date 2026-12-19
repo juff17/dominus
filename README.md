@@ -367,6 +367,20 @@ context, with an agent beside them. It only ever reads.
 - Kubernetes history goes back as far as kubectl does: each container's newest log file, and the run
   before its last restart.
 
+### Dictation
+
+Off until you turn it on in Settings › Dictation and download the speech model there (490 MB, 670 MB on
+disk). Then a mic shows in the boxes where you start or message an agent. Click it or press
+Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
+
+- Speech is recognized on your computer by NVIDIA's Parakeet TDT 0.6B v3 (CC BY 4.0), through
+  sherpa-onnx (Apache 2.0). Audio is never saved or sent anywhere, and works with no network.
+- Settings › Dictation can also replace words it mishears. That's off by default, because a rule matches
+  words and not their meaning: "claw" to "Claude" would change every real claw.
+- The model is in `~/.local/share/dominus/speech`. Delete that folder to get the space back.
+- It uses about 1.1 GB of memory while in use, and lets go of it five minutes after the last dictation.
+- An agent's terminal has no mic: Claude Code has its own voice mode.
+
 ### What's on disk
 
 ```text

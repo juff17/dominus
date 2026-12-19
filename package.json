@@ -2,7 +2,7 @@
   "name": "dominus",
   "private": true,
   "type": "module",
-  "description": "Node runs backend/ as it is. @inquirer/prompts is for install.sh's walkthrough; the dev tools check the code.",
+  "description": "Node runs backend/ as it is. @inquirer/prompts is for install.sh's walkthrough and sherpa-onnx-node for dictation; the dev tools check the code.",
   "engines": {
     "node": ">=24.15"
   },
@@ -23,6 +23,7 @@
     "yaml": "2.9.1"
   },
   "dependencies": {
-    "@inquirer/prompts": "8.8.0"
+    "@inquirer/prompts": "8.8.0",
+    "sherpa-onnx-node": "2.0.4"
   }
 }

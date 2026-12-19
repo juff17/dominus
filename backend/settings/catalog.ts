@@ -8,6 +8,7 @@ import { HOME, PAGES } from './pages.ts'
 import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
 import { SandboxMode } from './sandbox-mode.ts'
+import { REPLACEMENT, STANDARD_WORDS } from './dictation.ts'
 
 export const ModelChoice = { Default: 'default', ...ModelId } as const
 export type ModelChoice = (typeof ModelChoice)[keyof typeof ModelChoice]
@@ -76,6 +77,14 @@ const DEFINED = [
     bool('diagrams.removeOnClose', false),
     head('everyAgent'),
     prompt(PromptFile.General),
+  ]),
+  define('dictation', SectionGroup.App, [
+    head('speaking'),
+    bool('dictation.on', false),
+    picker(PickerId.SpeechModel),
+    head('replacing'),
+    bool('dictation.replaceWords', false),
+    list('dictation.words', STANDARD_WORDS, { item: REPLACEMENT, max: 200, when: 'dictation.replaceWords' }),
   ]),
   define('github', SectionGroup.Integrations, [
     head('reading'),
