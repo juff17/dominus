@@ -37,7 +37,7 @@ export function openApprovalHistory(ctx: Context): ApprovalHistory {
 
 export function approvalHistoryRoutes(ctx: Context, past: ApprovalHistory): Route[] {
   ctx.resource('/v1/approval-history', past.version)
-  ctx.openedFrom(past.openedBy)
+  ctx.openedFrom(past.openedBy, past.openersOf)
   return [
     route('GET', '/v1/approval-history', RouteScope.Read, req => {
       const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? DEFAULT_LIMIT) || DEFAULT_LIMIT))

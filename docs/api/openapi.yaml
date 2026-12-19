@@ -3715,10 +3715,14 @@ components:
 
     Snapshot:
       type: object
-      required: [at, agents, counts, proposals, handed, notes, untrusted, stale, revs]
+      required: [at, agents, families, counts, proposals, handed, notes, untrusted, stale, revs]
       properties:
         at: { type: number }
         agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+        families:
+          type: array
+          description: "The PRs the listed agents wrote, review or watch, one entry per PR, with every agent on it"
+          items: { $ref: '#/components/schemas/PrFamily' }
         counts:
           type: object
           required: [needs, working, done, idle, watching, monitors, proposals, notes]
@@ -3814,31 +3818,35 @@ components:
           type: array
           description: "The open PRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"
           items: { $ref: '#/components/schemas/AgentPr' }
-        watchers:
-          type: array
-          description: "Monitors in other sessions that watch one of its prs, such as a pr-babysit started from Monitors; left out when none"
-          items: { $ref: '#/components/schemas/Watcher' }
-        openedBy:
-          type: object
-          description: "For a session that watches a PR: the session whose prs hold that PR, a live one before a stopped one, the oldest first; left out when none"
-          required: [id, title]
-          properties:
-            id: { type: string }
-            title: { type: string }
         tickets:
           type: array
           description: "Its tickets' keys: the one it was started on, then those it opened PRs for through Approvals, once each"
           items: { type: string }
 
-    Watcher:
+    PrFamily:
       type: object
-      required: [key, description, state, agentId, agentTitle]
+      required: [key, url, forge, repo, ref, title, state, ticket, agents]
       properties:
-        key: { type: string, description: "The monitor's key, as /v1/monitors/{key}/stop takes it" }
-        description: { type: string }
-        state: { type: string, enum: [watching, action, stale, ended] }
-        agentId: { type: string, description: The session that runs it }
-        agentTitle: { type: string }
+        key: { type: string, description: "The PR's link in lower case with no trailing slash, to compare with" }
+        url: { type: string }
+        forge: { type: string, enum: [gh, gl] }
+        repo: { type: string }
+        ref: { type: string, description: "#123 on GitHub, !45 on GitLab" }
+        title: { type: string, description: Empty when no list has it }
+        state: { type: string, enum: [open, merged, closed, unknown], description: "open: in the PRs screen's last read. merged and closed: as its monitor last said. unknown: neither says" }
+        ticket: { type: string, description: "The ticket it was opened for, else the only ticket of an agent that wrote or reviews it; empty when none" }
+        agents:
+          type: array
+          description: "Authors first, then reviewers, then watchers"
+          items:
+            type: object
+            required: [id, title, role, part, isLive]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              role: { type: [string, 'null'], enum: [worker, reviewer, tester, writer, todo, new, monitor, logs, null] }
+              part: { type: string, enum: [author, reviewer, watcher] }
+              isLive: { type: boolean, description: "Still listed in agents. false: it opened the PR through Approvals and has ended; /v1/history may have it" }
 
     AgentPr:
       type: object

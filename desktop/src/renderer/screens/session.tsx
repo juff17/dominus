@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
+import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { Empty, ICON, Icon, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, AgentWhere, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
@@ -14,8 +14,7 @@ import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
 import { inListOrder, nextAfter, settled } from '../lastsession.ts'
 import { SideGroup } from '../sidegroup.tsx'
-import { OpenList, OpenRow } from './openlist.tsx'
-import { type TicketOf, useTicketsOf } from './worklinks.ts'
+import { OpenIn, WorkTree } from './family.tsx'
 
 const GROUPS: [State, string][] = [
   [Lane.Needs, 'NEEDS YOU'],
@@ -183,7 +182,6 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
-  const tickets = useTicketsOf(a.id)
   const typer = useRef<Typer | null>(null)
   const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
@@ -198,7 +196,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
               {a.title}
             </h1>
             <span style={{ fontSize: 15 }} data-testid="session-where">
-              <AgentWhere a={a} />
+              <AgentWhere a={a} refsClass={isDocked ? 'only-narrow' : ''} />
             </span>
             <span class="sub" style={{ fontSize: 12 }}>
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
@@ -244,7 +242,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      {stop && <Inspector a={a} tickets={tickets} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />}
+      {stop && <Inspector a={a} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />}
     </>
   )
 }
@@ -367,103 +365,56 @@ function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
-function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tickets: TicketOf[]; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
+function Inspector({ a, ended, isDocked, open, close }: { a: Agent; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
-  const { snapshot } = useLive()
-  const session = (id: string) => snapshot?.agents.find(x => x.id === id)
-  const showSession = (id: string) => {
-    const to = session(id)
-    if (to) void openAgent(to)
-  }
-  const author = a.openedBy
-  const watchers = a.watchers ?? []
+  const tree = a.worktree?.split('/').at(-1)
   return (
     <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
       <button type="button" class={`icon-btn ${isDocked ? 'only-narrow' : ''}`} aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
         <Icon d={ICON.close} size={14} width={2} />
       </button>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <Ring pct={ctx} size={64} stroke={6} label />
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <b>Context</b>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {ctx}% used
-          </span>
-        </span>
-      </div>
-      <OpenList tickets={tickets} prs={a.prs ?? []} folder={a.cwd}>
-        {author && <OpenRow icon={ICON.session} label={`Opened by ${author.title}`} name={`Open ${author.title}, the session that opened this PR`} onClick={() => showSession(author.id)} />}
-        {!ended && (a.pane || a.jobId) && (
-          <OpenRow icon={ICON.terminal} label="Show in terminal" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)} />
-        )}
-      </OpenList>
-      <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
-        <dt class="sub">Model</dt>
-        <dd style={{ margin: 0 }}>{a.model || 'default'}</dd>
-        <dt class="sub">Runs</dt>
-        <dd style={{ margin: 0 }}>{a.where || a.kind}</dd>
-        <dt class="sub">Folder</dt>
-        <dd class="mono" style={{ margin: 0, fontSize: 11.5, wordBreak: 'break-all' }}>
-          {home(a.cwd)}
-        </dd>
-        {a.branch && (
-          <>
-            <dt class="sub">Branch</dt>
-            <dd class="mono" style={{ margin: 0, fontSize: 11.5 }}>
-              {a.branch}
-            </dd>
-          </>
-        )}
-        {a.worktree && (
-          <>
-            <dt class="sub">Worktree</dt>
-            <dd class="mono" style={{ margin: 0, fontSize: 11.5, wordBreak: 'break-all' }}>
-              {home(a.worktree)}
-            </dd>
-          </>
-        )}
-      </dl>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <b>Monitors</b>
-        {a.monitors.length || watchers.length ? (
-          <>
-            {a.monitors.map(m => (
-              <div key={m.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span class="ellipsis grow" style={{ fontSize: 12 }}>
-                  {m.description}
-                </span>
-                {m.state !== MonitorState.Ended && (
-                  <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(m, nameOf(a))}>
-                    Stop
-                  </button>
-                )}
-              </div>
-            ))}
-            {watchers.map(w => (
-              <div key={w.key} data-testid="session-watcher" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button type="button" class="link grow" title={`Open ${w.agentTitle}`} onClick={() => showSession(w.agentId)} style={{ display: 'flex', flexDirection: 'column', minWidth: 0, textAlign: 'left' }}>
-                  <span class="ellipsis" style={{ fontSize: 12 }}>
-                    {w.description}
-                  </span>
-                  <span class="ellipsis sub" style={{ fontSize: 11 }}>
-                    in {w.agentTitle}
-                  </span>
-                </button>
-                {w.state !== MonitorState.Ended && (
-                  <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(w, w.agentTitle)}>
-                    Stop
-                  </button>
-                )}
-              </div>
-            ))}
-          </>
-        ) : (
-          <span class="sub" style={{ fontSize: 12 }}>
-            None on this session. Start one from Monitors.
-          </span>
-        )}
-      </div>
+      <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} />
+      <OpenIn
+        folder={a.cwd}
+        terminal={
+          !ended && (a.pane || a.jobId)
+            ? { title: terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined), onClick: () => void act('POST', `/v1/agents/${enc(a.id)}/go`) }
+            : undefined
+        }
+      />
+      <section aria-label="This session" style={{ padding: '0 8px' }}>
+        <h2 class="sub side-label">THIS SESSION</h2>
+        <dl class="facts">
+          <dt class="sub">Context</dt>
+          <dd style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span class="ctx-bar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, ctx)}%` }} />
+            </span>
+            <span>{ctx}% used</span>
+          </dd>
+          <dt class="sub">Model</dt>
+          <dd>{a.model || 'default'}</dd>
+          <dt class="sub">Runs</dt>
+          <dd>{a.where || a.kind}</dd>
+          <dt class="sub">Folder</dt>
+          <dd class="mono" title={home(a.cwd)}>
+            {home(a.worktree ? a.cwd.split('/.claude/worktrees/')[0] : a.cwd)}
+          </dd>
+          {a.branch && (
+            <>
+              <dt class="sub">Branch</dt>
+              <dd class="mono">{a.branch}</dd>
+            </>
+          )}
+          {tree && tree !== a.branch && (
+            <>
+              <dt class="sub">Worktree</dt>
+              <dd class="mono">{tree}</dd>
+            </>
+          )}
+        </dl>
+      </section>
     </aside>
   )
 }

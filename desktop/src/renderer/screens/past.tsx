@@ -4,8 +4,8 @@ import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
+import { OpenIn, WorkTree } from './family.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { OpenList } from './openlist.tsx'
 import { RoleTag } from './roles.tsx'
 import type { TicketOf } from './worklinks.ts'
 
@@ -153,7 +153,8 @@ export function PastView({ p }: { p: PastAgent }) {
         <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={() => setDetails(false)} style={{ position: 'absolute', top: 10, right: 10 }}>
           <Icon d={ICON.close} size={14} width={2} />
         </button>
-        <OpenList tickets={links?.tickets ?? []} prs={links?.prs ?? []} folder={p.hasFolder ? p.cwd : null} />
+        <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
+        <OpenIn folder={p.hasFolder ? p.cwd : null} />
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
           <dt class="sub">Ended</dt>
           <dd style={{ margin: 0, color: h.color }}>{h.name}</dd>

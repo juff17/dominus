@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import type { Agent, Monitor } from '../../agents/classify.ts'
+import type { AgentPr } from './agent-prs.ts'
+import { type FamilySources, type Opener, prFamilies, reviewUrl } from './families.ts'
+
+const url = (n: number): string => `https://github.com/jl/app/pull/${n}`
+const pr = (n: number): AgentPr => ({ forge: 'gh', host: 'github.com', repo: 'jl/app', number: n, url: url(n), title: `PR ${n}`, ref: `#${n}` })
+const agent = (id: string, o: Partial<Agent> = {}): Agent => ({ id, title: id, cwd: `/r/${id}`, branch: '', since: 1, prompt: '', monitors: [], state: 'idle', ...o }) as Agent
+const monitor = (n: number, o: Partial<Monitor> = {}): Monitor =>
+  ({ key: `k${n}`, task: 't', description: `PR #${n}`, kind: 'pr-babysit', command: `dominus-watch-pr ${url(n)}`, state: 'watching', busy: false, event: null, startedAt: 1, ended: null, history: [], ...o }) as Monitor
+
+type World = { prs?: Record<string, number[]>; tickets?: Record<string, string[]>; openers?: Record<number, Opener[]>; open?: number[] }
+const from = (w: World): FamilySources => ({
+  prsOf: a => (w.prs?.[a.id] ?? []).map(pr),
+  ticketsOf: id => w.tickets?.[id] ?? [],
+  openersOf: u => w.openers?.[Number(u.split('/').at(-1))] ?? [],
+  prOf: u => (w.open ?? []).map(pr).find(p => p.url === u) ?? null,
+})
+const parts = (agents: Agent[], w: World) => prFamilies(agents, from(w)).map(f => [f.ref, f.agents.map(a => `${a.id}:${a.part}${a.isLive ? '' : ':ended'}`)])
+
+test('a PR lists its author, its reviewer and its monitor, in that order', () => {
+  const sitter = agent('sitter', { since: 1, prompt: `/dominus:pr-babysit ${url(9)}` })
+  const reviewer = agent('reviewer', { since: 2, prompt: `/dominus:review ${url(9)} --feedback` })
+  const writer = agent('writer', { since: 3 })
+  assert.deepEqual(parts([sitter, reviewer, writer], { prs: { writer: [9] } }), [['#9', ['writer:author', 'reviewer:reviewer', 'sitter:watcher']]])
+})
+
+test('a reviewer on the PR’s own branch is its reviewer, and a monitor there is only its monitor', () => {
+  const reviewer = agent('reviewer', { prompt: `/dominus:review ${url(9)}` })
+  const sitter = agent('sitter', { prompt: `/dominus:pr-babysit ${url(9)}`, since: 2 })
+  assert.deepEqual(parts([reviewer, sitter], { prs: { reviewer: [9], sitter: [9, 10] } }), [['#9', ['reviewer:reviewer', 'sitter:watcher']]])
+})
+
+test('an author that watches its own PR is listed once, as its author', () => {
+  assert.deepEqual(parts([agent('self', { monitors: [monitor(9)] })], { prs: { self: [9] } }), [['#9', ['self:author']]])
+})
+
+test('an author that has ended stays, from the approval that opened the PR', () => {
+  const sitter = agent('sitter', { prompt: `/dominus:pr-babysit ${url(9)}` })
+  const opener: Opener = { session: 'gone', agent: 'Fix login', ticket: 'TB-1', title: 'Fix the login' }
+  const [family] = prFamilies([sitter], from({ openers: { 9: [opener, opener] } }))
+  assert.deepEqual(family.agents[0], { id: 'gone', title: 'Fix login', role: null, part: 'author', isLive: false })
+  assert.equal(family.agents.length, 2)
+  assert.deepEqual([family.ticket, family.title, family.state], ['TB-1', 'Fix the login', 'unknown'])
+})
+
+test('the live session that opened a merged PR is its author while a monitor still shows it', () => {
+  const sitter = agent('sitter', { prompt: `/dominus:pr-babysit ${url(9)}` })
+  const opener: Opener = { session: 'writer', agent: 'writer', ticket: '', title: '' }
+  const openers = { 9: [opener, opener] }
+  assert.deepEqual(parts([agent('writer'), sitter], { openers }), [['#9', ['writer:author', 'sitter:watcher']]])
+  assert.deepEqual(parts([agent('writer')], { openers }), [])
+})
+
+test('the state is open while a list has the PR, else what its monitor last said', () => {
+  const ended = (tag: string) => agent('s', { prompt: `/dominus:pr-babysit ${url(9)}`, monitors: [monitor(9, { state: 'ended', event: { line: '', tag, at: 1 } })] })
+  const state = (a: Agent, open: number[] = []) => prFamilies([a], from({ open }))[0].state
+  assert.equal(state(ended('merged'), [9]), 'open')
+  assert.equal(state(ended('merged')), 'merged')
+  assert.equal(state(ended('closed')), 'closed')
+  assert.equal(state(ended('unwatched')), 'unknown')
+})
+
+test('a PR takes its author’s ticket only when there is one to take', () => {
+  const ticket = (keys: string[]) => prFamilies([agent('w')], from({ prs: { w: [9] }, tickets: { w: keys } }))[0].ticket
+  assert.equal(ticket(['TB-1']), 'TB-1')
+  assert.equal(ticket(['TB-1', 'TB-2']), '')
+  assert.equal(ticket([]), '')
+})
+
+test('a review names its PR only in its own command, and only a PR', () => {
+  assert.equal(reviewUrl(`/dominus:review --fix ${url(9)}.`), url(9))
+  assert.equal(reviewUrl(`/dominus:review TB-9\nLink: ${url(9)}`), '')
+  assert.equal(reviewUrl('/dominus:review https://x.atlassian.net/browse/TB-9'), '')
+  assert.equal(reviewUrl(`look at ${url(9)}`), '')
+})

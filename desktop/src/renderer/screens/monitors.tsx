@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { D, type ForgeId, MonitorState, type ProposalSummary, ReviewAgentState, RunGroup, Screen, type StandIn, Until, Whose, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Until, Whose, act, ago, enc, go, opened, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { HostBanner, type ReadHost } from './logins.tsx'
-import { MonitorActions } from './monitoractions.tsx'
-import { MonitorPanes } from './monitorpanes.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
 import { PopPageButton } from './popout.tsx'
+import { RunningView } from './running.tsx'
+import type { Running } from './running-model.ts'
 
-export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
-export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
-export const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
-export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: RunGroup; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: StandIn | null }
 export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
 export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
@@ -70,157 +66,6 @@ export function Monitors() {
       {tab === 'prs' && <PrsView data={prs.data} />}
       {tab === 'pipelines' && <PipelinesView data={pipes.data} />}
     </main>
-  )
-}
-
-function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
-  const { snapshot } = useLive()
-  const first = list.find(m => m.group === RunGroup.Needs) ?? list[0]
-  const chosen = sel ? list.find(m => m.key === sel) : first
-  useEffect(() => {
-    if (!sel && first) pin({ id: first.key })
-  }, [sel, first?.key])
-  if (!list.length) return <Empty>No monitors running. Attach one to a PR, or watch a pipeline.</Empty>
-  const groups = [
-    ['needs', '▲ NEEDS YOU', 'var(--peach)'],
-    ['watching', '◉ WATCHING', 'var(--rose)'],
-    ['ended', '✓ ENDED', 'var(--subtext0)'],
-  ] as const
-  const agent = snapshot?.agents.find(a => a.id === chosen?.agentId)
-  const mon = agent?.monitors.find(m => m.key === chosen?.key)
-  const waits = (snapshot?.proposals ?? []).filter(p => chosen?.waits.includes(p.id))
-  const handed = (snapshot?.handed ?? []).filter(p => chosen?.handed?.includes(p.id))
-  return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-      <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
-        {groups.map(([g, name, color]) => {
-          const rows = list.filter(m => m.group === g)
-          if (!rows.length) return null
-          return (
-            <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color, padding: '0 8px' }}>{name}</h2>
-              {rows.map(m => (
-                <button type="button" key={m.key} class={`link row ${m.key === chosen?.key ? 'sel' : ''}`} aria-current={m.key === chosen?.key ? 'page' : undefined} data-monitor={m.key} onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: m.key })} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
-                  <span style={{ color: STATE_COLOR[m.state] }}>{STATE_GLYPH[m.state]}</span>
-                  <span class="kind" style={{ justifySelf: 'start' }}>
-                    {KIND[m.kind]}
-                  </span>
-                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <span class="ellipsis" style={{ fontWeight: 600 }}>
-                      {m.target || m.title}
-                    </span>
-                    <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
-                      {m.ended ? m.ended.reason : (m.lastEvent?.line ?? '')}
-                    </span>
-                  </span>
-                  <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 11 }}>
-                    <span class="sub">{ago(m.lastEvent?.at ?? m.startedAt)}</span>
-                    {m.waits.length > 0 && <span style={{ color: 'var(--peach)' }}>▲ {m.waits.length} to approve</span>}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )
-        })}
-      </section>
-      {!chosen && sel && <Empty>That monitor has gone. Pick another on the left.</Empty>}
-      {chosen && (
-        <MonitorPanes id={chosen.key} history={mon?.history} event={mon?.event ?? chosen.lastEvent} agent={agent} name={mon?.description ?? chosen.title}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
-            <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span class="kind">{KIND[chosen.kind]}</span>
-                <span class="sub mono" style={{ fontSize: 12 }}>
-                  {chosen.target}
-                </span>
-              </span>
-              <h2 style={{ fontSize: 17 }}>{mon?.description ?? chosen.title}</h2>
-              {agent && (
-                <span class="sub" style={{ fontSize: 12 }}>
-                  {agent.branch ? `${agent.branch} · ` : ''}⑂ {home(agent.cwd)}
-                </span>
-              )}
-            </div>
-            <MonitorActions m={chosen} agent={agent} description={mon?.description ?? chosen.title} />
-          </div>
-          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5 }}>
-            {agent?.model && (
-              <span>
-                <span class="sub">model</span> {agent.model}
-              </span>
-            )}
-            {mon?.kind && (
-              <span>
-                <span class="sub">kind</span> {mon.kind}
-              </span>
-            )}
-            <span>
-              <span class="sub">age</span> {ago(chosen.startedAt)}
-            </span>
-            {chosen.ended && (
-              <span>
-                <span class="sub">ended</span> {chosen.ended.reason}
-              </span>
-            )}
-          </div>
-          {waits.length > 0 && (
-            <section aria-label="Waiting for you" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <h3 style={{ fontSize: 13 }}>Waiting for you · {waits.length}</h3>
-              {waits.map(p => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(255, 160, 77, 0.07)', border: '1px solid rgba(255, 160, 77, 0.35)' }}>
-                  <span style={{ color: 'var(--peach)', fontWeight: 700 }}>▲</span>
-                  <span class="grow">
-                    <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
-                  </span>
-                  {p.isOnApprovals ? (
-                    <button type="button" class="b b-accent" onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
-                      Review
-                    </button>
-                  ) : (
-                    <GateProposal p={p} />
-                  )}
-                </div>
-              ))}
-            </section>
-          )}
-          {handed.length > 0 && (
-            <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>
-              {handed.map(p => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
-                  <span class="sub">↩</span>
-                  <span class="grow">
-                    <b>{p.title}</b> <span class="sub">· approved, the session does it now</span>
-                  </span>
-                </div>
-              ))}
-            </section>
-          )}
-        </MonitorPanes>
-      )}
-    </div>
-  )
-}
-
-function GateProposal({ p }: { p: ProposalSummary }) {
-  const [busy, once] = useOnce()
-  const failed = p.status === 'failed'
-  const path = `/v1/proposals/${enc(p.id)}`
-  return (
-    <>
-      {failed ? (
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void once(() => act('DELETE', path))}>
-          Dismiss
-        </button>
-      ) : (
-        <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/reject`))}>
-          Skip
-        </button>
-      )}
-      <button type="button" class="b b-peach" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/approve`, { always: false }))}>
-        {failed ? 'Try again' : p.kind === 'deploy' ? 'Approve' : 'Run'}
-      </button>
-    </>
   )
 }
 

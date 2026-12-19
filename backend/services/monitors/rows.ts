@@ -3,12 +3,12 @@ import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../owner.ts'
 import { ForgeId } from '../../core/forge.ts'
-import { prRef } from '../../core/pr-label.ts'
+import { prRef, sameUrl } from '../../core/pr-label.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { parsePipeTarget, targetLabel } from './pipelines.ts'
 
-export const sameUrl = (url: string): string => url.trim().replace(/\/+$/, '').replace(/^http:/i, 'https:').toLowerCase()
+export { sameUrl }
 
 export type PrRef = { forge: ForgeId; host: string; repo: string; number: number }
 

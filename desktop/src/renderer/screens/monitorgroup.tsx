@@ -2,7 +2,7 @@ import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, 
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
-import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from './monitors.tsx'
+import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from './running-model.ts'
 
 const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 

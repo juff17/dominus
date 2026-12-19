@@ -3,9 +3,10 @@ import { type Proposal, cleanProposal } from '../agents/proposals.ts'
 import { parsePrUrl } from '../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
-import { prLabel, prRef } from '../core/pr-label.ts'
+import { prLabel, prRef, sameUrl } from '../core/pr-label.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
+import type { Opener } from './monitors/families.ts'
 import { By } from './proposals/engine.ts'
 import type { Stored } from './proposals/types.ts'
 import type { ProposalSummary, Work } from './snapshot.ts'
@@ -130,11 +131,23 @@ function wholeWork(found: readonly SettledApproval[], limit: number): SettledApp
 export type Opened = { url: string; ticket: string }
 export type LinkedPr = Opened & { title: string }
 
+const didOpen = (e: SettledApproval): e is SettledApproval & { agentId: string } => e.kind === 'open' && e.outcome === Outcome.Done && Boolean(e.agentId && e.url)
+
 function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
   const out = new Map<string, Opened[]>()
   for (const e of all) {
-    if (e.kind !== 'open' || e.outcome !== Outcome.Done || !e.agentId || !e.url) continue
+    if (!didOpen(e)) continue
     out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url: e.url, ticket: e.work.ticket }])
+  }
+  return out
+}
+
+function openersIn(all: readonly SettledApproval[]): Map<string, Opener[]> {
+  const out = new Map<string, Opener[]>()
+  for (const e of all) {
+    if (!didOpen(e)) continue
+    const key = sameUrl(e.url)
+    out.set(key, [...(out.get(key) ?? []), { session: e.agentId, agent: e.work.agent, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }])
   }
   return out
 }
@@ -153,13 +166,14 @@ export type ApprovalHistory = {
   add: (entries: readonly SettledApproval[]) => void
   list: (q?: string, limit?: number, isWhole?: boolean) => { approvals: SettledApproval[]; total: number }
   openedBy: (session: string) => readonly Opened[]
+  openersOf: (url: string) => readonly Opener[]
   linkedTo: (session: string) => LinkedPr[]
   version: () => string
 }
 
 export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
-  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]> } | null = null
+  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]> } | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
     const since = now() - KEEP_MS
@@ -170,7 +184,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     const version = fileVersion(w.file)
     if (cached?.version !== version) {
       const all = readStateFile({ file: w.file, parse, log: w.log, unreadable: 'approval history unreadable' })
-      cached = { version, all, opened: openedIn(all) }
+      cached = { version, all, opened: openedIn(all), openers: openersIn(all) }
     }
     return cached
   }
@@ -191,6 +205,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
       return { approvals: isWhole ? wholeWork(found, limit) : found.slice(0, limit), total: found.length }
     },
     openedBy: session => current().opened.get(session) ?? [],
+    openersOf: url => current().openers.get(sameUrl(url)) ?? [],
     linkedTo: session => linkedIn(read(), session),
     version: () => fileVersion(w.file),
   }

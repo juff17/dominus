@@ -146,6 +146,8 @@ test('openedBy names the PRs a session opened and their tickets, and nothing tha
     { url: 'https://github.com/jl/gad/pull/2', ticket: 'TB-2' },
   ])
   assert.deepEqual(past.openedBy('s-9'), [])
+  assert.deepEqual(past.openersOf('http://github.com/JL/gad/pull/3/').map(o => [o.session, o.ticket]), [['s-2', 'TB-3']])
+  assert.deepEqual(past.openersOf('https://github.com/jl/gad/pull/4'), [], 'a rejected opening opened nothing')
   past.add([open('6', 's-9', 6)])
   assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['TB-6'])
   assert.deepEqual(past.linkedTo('s-9'), [{ url: 'https://github.com/jl/gad/pull/6', ticket: 'TB-6', title: '' }])
