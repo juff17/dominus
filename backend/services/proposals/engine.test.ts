@@ -14,6 +14,8 @@ const { engine, fileStore, realClock, SEND_S } = await import('./engine.ts')
 type World = import('./engine.ts').World
 type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
+const { OutdatedError } = await import('./types.ts')
+const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
 
 const who = { session: 's-1', pane: '%3', tmux: '' }
 const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
@@ -378,6 +380,37 @@ test('a run that must wait leaves it scheduled; the tick runs it once due, by wh
     const other = await e.propose({ kind: 'retry', thing: 2 }, who)
     await e.approve(other.p.id)
     assert.deepEqual(await e.reject(other.p.id), { ok: true, message: 'Canceled before it ran', id: other.p.id, status: 'rejected' })
+  } finally {
+    done()
+  }
+})
+
+test('a scheduled run whose PR moved on leaves the waiting list with its reason kept; any other failure stays to try again', async () => {
+  const errors: Error[] = [new OutdatedError('unit is from an older head'), new Error('HTTP 502')]
+  let due = false
+  const kind = fakeKind({
+    run: async () => {
+      if (!due) return { message: 'Runs when run 5 ends', isLater: true }
+      throw errors.shift()
+    },
+    isDue: async () => due,
+  })
+  const { w, dir, done } = world(kind)
+  try {
+    const e = engine(w)
+    const old = (await e.propose({ kind: 'retry' }, who)).p
+    await e.approve(old.id)
+    due = true
+    const told: string[] = []
+    e.onSettled((p, status) => told.push(`${p.id} ${status}`))
+    assert.equal(await e.tick(), 1)
+    assert.deepEqual(readProposals(dir), [])
+    const kept = readProposalFile(old.id, dir)
+    assert.deepEqual([kept?.status, kept?.result?.message, told], ['failed', 'unit is from an older head', [`${old.id} failed`]])
+    const flaky = (await e.propose({ kind: 'retry', thing: 2 }, who)).p
+    assert.equal((await e.approve(flaky.id)).ok, false)
+    assert.deepEqual(readProposals(dir).map(p => [p.id, p.status]), [[flaky.id, 'failed']])
+    assert.equal(e.withdraw(old.id).ok, true)
   } finally {
     done()
   }

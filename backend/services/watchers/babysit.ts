@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { runningNow, withProposalLock } from '../../agents/proposals.ts'
+import { isFinal, runningNow, withProposalLock } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { LockHeld, withLockSync } from '../../core/lock.ts'
@@ -171,7 +171,7 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
     return markReported(p, () => tell?.(event), 'scheduled') ? event : null
   }
   if (p.status === 'pending' || filled(p.reported)) {
-    if (filled(p.reported) && p.status !== 'failed') removeProposal(need(p, 'id'))
+    if (filled(p.reported) && (p.status !== 'failed' || isFinal(p))) removeProposal(need(p, 'id'))
     return null
   }
   const r = filled(p.result) ? p.result : {}
@@ -182,7 +182,8 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
     const edited = filled(p.edited) ? ` with the ${show(need(p, 'kind'))} as the user edited it` : ''
     event = { text: `${what} approved${edited}: ${show(opt(r, 'message', ''))}`, ran: true }
   } else if (status === 'failed') {
-    event = { text: `${what} failed: ${show(opt(r, 'message', ''))}. Work out why, fix what you can, and propose it again`, ran: false }
+    const next = isFinal(p) ? "It can't be tried again, so it left Approvals; go by the newest head's pipeline" : 'Work out why, fix what you can, and propose it again'
+    event = { text: `${what} failed: ${show(opt(r, 'message', ''))}. ${next}`, ran: false }
   } else if (status === 'rejected') {
     event = { text: `${what} rejected by the user; keep it for the briefing`, ran: false }
   } else if (status === 'handed' && need(p, 'kind') === 'move') {
@@ -200,7 +201,7 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
   const told = () => {
     if (tell && event) tell(event)
   }
-  if (status === 'failed') return markReported(p, told) ? event : null
+  if (status === 'failed' && !isFinal(p)) return markReported(p, told) ? event : null
   return removeProposal(need(p, 'id'), told) ? event : null
 }
 
@@ -265,6 +266,6 @@ export function supersede(key: string, head: string): string[] {
   const ofPr = (p: Dict & { pr: Dict }): boolean => p.pr.key === key || (runs !== null && String(p.pr.key).startsWith(runs) && isDict(p.job) && String(p.job.pr_number ?? '') === n)
   return withdrawWhere(ofPr, 'superseded', p => {
     const sha = isDict(p.job) ? p.job.sha : null
-    return (p.status === 'pending' || p.status === 'scheduled') && JOB_KINDS.has(p.kind) && typeof sha === 'string' && sha !== '' && sha !== head
+    return (p.status === 'pending' || p.status === 'scheduled' || p.status === 'failed') && JOB_KINDS.has(p.kind) && typeof sha === 'string' && sha !== '' && sha !== head
   })
 }

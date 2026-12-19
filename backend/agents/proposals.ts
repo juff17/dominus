@@ -69,11 +69,13 @@ export type Proposal = {
   isWatched?: boolean
   pushes_to?: string
   job?: ProposalJob
-  result?: { message?: string; at?: number }
+  result?: { message?: string; at?: number; isFinal?: boolean }
 }
 
 export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'jira', 'open'])
 export const editable = (p: Pick<Proposal, 'kind'>): boolean => EDITABLE.has(p.kind)
+
+export const isFinal = (p: object): boolean => 'status' in p && p.status === ProposalStatus.Failed && 'result' in p && isRecordValue(p.result) && p.result.isFinal === true
 
 const isProposal = (v: unknown): v is Proposal =>
   typeof v === 'object' &&
@@ -83,7 +85,8 @@ const isProposal = (v: unknown): v is Proposal =>
   'kind' in v &&
   typeof v.kind === 'string' &&
   'status' in v &&
-  (v.status === 'pending' || v.status === 'failed' || v.status === 'handed' || v.status === 'scheduled')
+  (v.status === 'pending' || v.status === 'failed' || v.status === 'handed' || v.status === 'scheduled') &&
+  !isFinal(v)
 
 export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !== ProposalStatus.Handed && p.status !== ProposalStatus.Scheduled
 
