@@ -1,0 +1,96 @@
+import type { AgentRole } from '../../../../backend/agents/roles.ts'
+import { sameUrl } from '../../../../backend/core/pr-label.ts'
+import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
+import type { Agent, AgentPr, Monitor } from '../api.ts'
+import type { Pr } from './monitors.tsx'
+import { ROLE_LABEL } from './role-model.ts'
+import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
+
+export type Member = Omit<PrFamily['agents'][number], 'part'> & { part: PrFamily['agents'][number]['part'] | null }
+export type PrNode = { family: PrFamily; agents: Member[] }
+type TicketNode = { key: string; agents: Member[]; prs: PrNode[] }
+export type Tree = { tickets: TicketNode[]; prs: PrNode[] }
+type Own = { tickets: readonly string[]; prs: readonly AgentPr[] }
+type Known = Pick<Agent, 'id' | 'title' | 'role' | 'tickets'>
+
+const isOn = (f: PrFamily, id: string): boolean => f.agents.some(a => a.id === id)
+
+function ownOnly(prs: readonly AgentPr[], families: readonly PrFamily[]): PrFamily[] {
+  const keys = new Set(families.map(f => f.key))
+  return prs.filter(p => !keys.has(sameUrl(p.url))).map(p => ({ key: sameUrl(p.url), url: p.url, forge: p.forge, repo: p.repo, ref: p.ref, title: p.title, state: 'unknown', ticket: '', agents: [] }))
+}
+
+export function treeOf(id: string, own: Own, families: readonly PrFamily[], agents: readonly Known[]): Tree {
+  const mine = [...families.filter(f => isOn(f, id)), ...ownOnly(own.prs, families)]
+  const keys = [...new Set([...own.tickets, ...mine.map(f => f.ticket)].filter(Boolean))]
+  const shown = [...mine, ...families.filter(f => !mine.includes(f) && keys.includes(f.ticket))]
+  const lifted = new Map<string, Member[]>(
+    keys.map(key => {
+      const prs = shown.filter(f => f.ticket === key)
+      const spans = new Map(prs.flatMap(f => f.agents).filter(a => shown.filter(f => isOn(f, a.id)).length > 1 && shown.every(f => !isOn(f, a.id) || f.ticket === key)).map(a => [a.id, a]))
+      const apart = agents.filter(a => a.tickets?.includes(key) && !shown.some(f => isOn(f, a.id))).map((a): Member => ({ id: a.id, title: a.title, role: a.role ?? null, part: null, isLive: true }))
+      return [key, [...spans.values(), ...apart]]
+    }),
+  )
+  const node = (family: PrFamily): PrNode => {
+    const above = new Set((lifted.get(family.ticket) ?? []).map(a => a.id))
+    return { family, agents: family.agents.filter(a => !above.has(a.id)) }
+  }
+  return {
+    tickets: keys.map(key => ({ key, agents: lifted.get(key) ?? [], prs: shown.filter(f => f.ticket === key).map(node) })),
+    prs: shown.filter(f => !f.ticket).map(node),
+  }
+}
+
+const PART_LABEL = { author: 'Author', reviewer: 'Reviewer', watcher: 'Monitor' } as const
+
+export function memberLabel({ role, part }: { role: AgentRole | null; part: Member['part'] }): string {
+  if (role && role !== 'new') return ROLE_LABEL[role]
+  return part ? PART_LABEL[part] : role ? ROLE_LABEL[role] : 'Session'
+}
+
+export type Look = 'needs' | 'working' | 'done' | 'idle' | 'stopped' | 'watching' | 'stale' | 'ended'
+type Seen = Pick<Agent, 'state' | 'isStopped' | 'since' | 'stateSince' | 'monitors'>
+
+export const liveMonitors = (a: Pick<Agent, 'monitors'>): Monitor[] => a.monitors.filter(m => m.state !== 'ended')
+
+export function watchOf(a: Pick<Agent, 'monitors'>): Monitor | undefined {
+  const live = liveMonitors(a)
+  return live.find(m => m.kind === 'pr-babysit') ?? live[0]
+}
+
+export function memberState(m: Pick<Member, 'part'>, a: Seen | undefined, waits: number, ago: (at: number) => string): { look: Look; text: string } {
+  if (!a) return { look: 'ended', text: 'ended' }
+  if (waits) return { look: 'needs', text: `${waits} to approve` }
+  if (a.isStopped) return { look: 'stopped', text: 'stopped' }
+  if (a.state === 'needs') return { look: 'needs', text: 'needs you' }
+  const watch = m.part === 'watcher' ? watchOf(a) : undefined
+  if (watch?.state === 'action') return { look: 'needs', text: 'needs you' }
+  if (watch?.state === 'stale') return { look: 'stale', text: 'stale' }
+  if (watch) return { look: 'watching', text: 'watching' }
+  if (a.state === 'working') return { look: 'working', text: 'working' }
+  return { look: a.state, text: `${a.state} ${ago(a.since)}`.trim() }
+}
+
+const reviewsOf = (p: Pick<Pr, 'reviews'>) => ({ approvedBy: p.reviews.approvedBy ?? [], required: p.reviews.required ?? 0, changes: p.reviews.changes ?? false })
+
+export type Facts = { checks: Line; reviews: Line; branch: Line | null }
+
+export function factsOf(p: Pick<Pr, 'pipeline' | 'reviews' | 'branch'>): Facts {
+  const pipeline = { job: '', done: 0, total: 0, ...p.pipeline } as NonNullable<TicketPr['pipeline']>
+  const reviews = reviewsOf(p)
+  const sub = 'var(--subtext0)'
+  const isKnown = p.branch.state === 'ok' || p.branch.state === 'behind' || p.branch.state === 'conflict'
+  const where = { hasConflict: p.branch.state === 'conflict', behind: p.branch.state === 'behind' ? (p.branch.behind ?? 0) : null } as TicketPr
+  return {
+    checks: p.pipeline.state === 'none' ? { text: 'no checks', color: sub } : checksText(pipeline),
+    reviews: reviews.changes ? { text: 'changes asked', color: 'var(--peach)' } : { text: approvals(reviews), color: sub },
+    branch: isKnown ? branchText(where) : null,
+  }
+}
+
+export function briefOf(f: Facts | null): Line | null {
+  if (!f) return null
+  if (f.branch?.color === 'var(--red)') return f.branch
+  return f.reviews.color === 'var(--peach)' ? f.reviews : f.checks
+}

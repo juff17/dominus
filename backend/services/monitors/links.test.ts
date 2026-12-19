@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
-import { authorLine, authorOf, openedByOf, watchedUrls, watchersOf } from './links.ts'
+import { authorLine, authorOf, watchedUrls } from './links.ts'
 
 const URL = 'https://github.com/jl/app/pull/12'
 
@@ -34,28 +34,6 @@ test('a watcher is found from its armed monitor or, before that, its prompt', ()
   assert.deepEqual([...watchedUrls(agent('w', { prompt: `/pr-babysit ${URL}.` }))], [URL])
   assert.deepEqual([...watchedUrls(agent('w', { monitors: [babysit('m', `${URL}/`)] }))], [URL])
   assert.deepEqual([...watchedUrls(agent('w'))], [])
-})
-
-test("a session lists the other sessions' monitors on its PRs", () => {
-  const writer = agent('writer')
-  const watcher = agent('watcher', { title: 'monitor app #12', monitors: [babysit('m1', URL), babysit('m2', 'https://github.com/jl/app/pull/99')] })
-  const urls = prsBy({ writer: [URL] })
-  assert.deepEqual(watchersOf(writer, [writer, watcher], urls), [{ key: 'm1', description: 'babysit m1', state: 'watching', agentId: 'watcher', agentTitle: 'monitor app #12' }])
-  assert.deepEqual(watchersOf(watcher, [writer, watcher], urls), [])
-})
-
-test('its own monitors are not listed as watchers', () => {
-  const self = agent('self', { monitors: [babysit('m', URL)] })
-  assert.deepEqual(watchersOf(self, [self], prsBy({ self: [URL] })), [])
-})
-
-test('a watcher names the session that opened its PR; any other session names none', () => {
-  const writer = agent('writer', { title: 'Fix login' })
-  const watcher = agent('watcher', { prompt: `/dominus:pr-babysit ${URL}` })
-  const urls = prsBy({ writer: [URL] })
-  assert.deepEqual(openedByOf(watcher, [writer, watcher], urls), { id: 'writer', title: 'Fix login' })
-  assert.equal(openedByOf(writer, [writer, watcher], urls), null)
-  assert.equal(openedByOf(watcher, [watcher], urls), null)
 })
 
 test('the prompt line names the author and, when found, its transcript', () => {

@@ -36,7 +36,7 @@ export async function reopenAgent(key: string, role: Role): Promise<void> {
   }, 700)
 }
 
-const PR_STATE: Record<TicketPr['state'] | 'draft', { name: string; color: string; wash: string }> = {
+export const PR_STATE: Record<TicketPr['state'] | 'draft', { name: string; color: string; wash: string }> = {
   open: { name: 'Open', color: 'var(--patina)', wash: 'rgba(95, 204, 169, 0.14)' },
   draft: { name: 'Draft', color: 'var(--subtext0)', wash: 'var(--surface0)' },
   merged: { name: 'Merged', color: 'var(--mauve)', wash: 'rgba(187, 158, 226, 0.14)' },

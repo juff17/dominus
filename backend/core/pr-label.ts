@@ -4,6 +4,8 @@ export const RefWord = { Pr: 'PR', Mr: 'MR' } as const
 export type RefWord = (typeof RefWord)[keyof typeof RefWord]
 export const prWord = (forge: string | undefined): RefWord => (isGitLab(forge) ? RefWord.Mr : RefWord.Pr)
 
+export const sameUrl = (url: string): string => url.trim().replace(/\/+$/, '').replace(/^http:/i, 'https:').toLowerCase()
+
 export const prRef = (forge: string | undefined, n: number | string): string => `${isGitLab(forge) ? '!' : '#'}${n}`
 
 export const refWord = (ref: string): RefWord => (ref.startsWith('!') ? RefWord.Mr : RefWord.Pr)

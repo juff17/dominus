@@ -6,6 +6,7 @@ import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { Result, Tone } from '../services/result.ts'
 import type { Opened } from '../services/approval-history.ts'
 import { checkoutRemotes, prsOfAgent, withOpened } from '../services/monitors/agent-prs.ts'
+import type { Opener } from '../services/monitors/families.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
@@ -28,6 +29,7 @@ export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unkn
 
 
 type OpenedBy = (session: string) => readonly Opened[]
+type OpenersOf = (url: string) => readonly Opener[]
 
 export type Context = {
   log: Logger
@@ -42,7 +44,7 @@ export type Context = {
   listedPrsOf: PrsOf
   prsFrom: (hosts: () => readonly HostResult[]) => void
   openedBy: OpenedBy
-  openedFrom: (by: OpenedBy) => void
+  openedFrom: (by: OpenedBy, openers?: OpenersOf) => void
   ticketsFrom: (of: TicketsOf) => void
   resource: (path: string, version: () => unknown) => void
   publish: () => void
@@ -86,9 +88,10 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   let prHosts: () => readonly HostResult[] = () => []
   const prsOf: PrsOf = a => prsOfAgent(a, prHosts(), remotes)
   let openedBy: OpenedBy = () => []
+  let openersOf: OpenersOf = () => []
   const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
   let ticketsOf: TicketsOf = () => ({})
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf)
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -148,8 +151,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       prHosts = hosts
     },
     openedBy: session => openedBy(session),
-    openedFrom: by => {
+    openedFrom: (by, openers = () => []) => {
       openedBy = by
+      openersOf = openers
     },
     ticketsFrom: of => {
       ticketsOf = of

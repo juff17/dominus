@@ -7,6 +7,7 @@ import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
 import type { AgentRole } from '../../../backend/agents/roles.ts'
+import type { PrFamily } from '../../../backend/services/monitors/families.ts'
 
 export const ContextLineKind = { Add: 'add', Del: 'del', None: '' } as const
 export type ContextLineKind = (typeof ContextLineKind)[keyof typeof ContextLineKind]
@@ -35,7 +36,6 @@ export const MonitorState = { Watching: 'watching', Action: 'action', Stale: 'st
 export type MonitorState = (typeof MonitorState)[keyof typeof MonitorState]
 export type MonitorRun = { task: string; startedAt: number; ended: { reason: string; at: number } | null; events: MonitorEvent[] }
 export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: MonitorState; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null; history?: MonitorRun[] }
-type Watcher = { key: string; description: string; state: Monitor['state']; agentId: string; agentTitle: string }
 export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
 export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
 export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }
@@ -72,8 +72,6 @@ export type Agent = {
   prs?: AgentPr[]
   tickets?: string[]
   role?: AgentRole
-  watchers?: Watcher[]
-  openedBy?: { id: string; title: string }
 }
 export type ProposalSummary = {
   id: string
@@ -96,6 +94,7 @@ export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; star
 export type Snapshot = {
   at: number
   agents: Agent[]
+  families?: PrFamily[]
   counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
   proposals: ProposalSummary[]
   handed?: ProposalSummary[]

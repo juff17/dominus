@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import { launch, until } from './harness.mjs'
+
+const PR = 'https://github.com/jl/gad/pull/77'
+const OTHER = 'https://github.com/jl/dotfiles/pull/44'
+const opened = (id, agentId, agent, over = {}) => ({
+  id,
+  kind: 'open',
+  outcome: 'done',
+  by: 'user',
+  proposedAt: Date.now() - 60_000,
+  settledAt: Date.now() - 60_000,
+  title: 'Open a PR',
+  url: PR,
+  agentId,
+  work: { repo: 'gad', forge: 'github', mr: { ref: '#77', title: 'Retry the sync', url: PR }, ticket: 'ENG-1', branch: 'ENG-1-retry', base: 'main', worktree: '', agent },
+  ...over,
+})
+
+let page
+let shot
+let nav
+let t
+
+before(async () => {
+  t = await launch({
+    prepare: w => {
+      const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
+      mkdirSync(state, { recursive: true })
+      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [opened('a1', 's-done', 'login-bug'), opened('a2', 's-past', 'login-retry'), opened('a3', 's-work', 'parser', { url: OTHER, work: { repo: 'dotfiles', forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' } })] }))
+    },
+  })
+  ;({ page, shot, nav } = t)
+})
+
+after(async () => {
+  await t?.close()
+})
+
+beforeEach(async () => {
+  await t.escape()
+})
+
+const work = () => page.locator('aside[aria-label=Inspector] section[aria-label=Work]')
+const member = id => work().locator(`[data-member="${id}"] button`).first()
+const titled = text => page.getByTestId('session-title').filter({ hasText: text }).waitFor()
+
+test('the details panel shows a PR’s agents as one tree, and each one opens the others', async () => {
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await titled('login-bug')
+  await member('s-mon').waitFor()
+  assert.match(await work().innerText(), /ENG-1[\s\S]*#77[\s\S]*ended[\s\S]*Author[\s\S]*Monitor/)
+  assert.equal(await member('s-done').getAttribute('aria-current'), 'page')
+  assert.equal(await work().getByRole('button', { name: 'Stop monitor PR #77 pipeline' }).count(), 1)
+  await shot('family-author')
+  await member('s-mon').click()
+  await titled(/babysit-77|PR #77/)
+  assert.equal(await member('s-mon').getAttribute('aria-current'), 'page')
+  await shot('family-monitor')
+  await member('s-done').click()
+  await titled('login-bug')
+})
+
+test('an author that has ended opens from Past, with the way back to the monitor', async () => {
+  await member('s-past').click()
+  await titled('login-retry')
+  await page.locator('section[aria-label="Past session"]').waitFor()
+  assert.equal(await member('s-past').getAttribute('aria-current'), 'page')
+  await shot('family-past')
+  await member('s-mon').click()
+  await titled(/babysit-77|PR #77/)
+})
+
+test('the header names the PR and ticket only while the details panel is hidden', async () => {
+  await member('s-done').click()
+  await titled('login-bug')
+  const ref = page.getByTestId('session-where').getByText('ENG-1')
+  assert.equal(await ref.isVisible(), false)
+  await page.getByRole('tab', { name: /^Changes/ }).click()
+  await ref.waitFor()
+  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  await ref.waitFor({ state: 'hidden' })
+})
+
+test('Monitors groups a PR’s monitor with the agents on it', async () => {
+  await nav('monitors')
+  const list = page.locator('[aria-label="Running monitors"]')
+  const group = list.locator(`[data-family="${PR}"]`)
+  await group.waitFor()
+  assert.match(await group.locator('header').innerText(), /ENG-1/)
+  await group.locator('[data-monitor="s-mon:t1"]').click()
+  await page.locator('aside[aria-label="Selected monitor"]').waitFor()
+  await shot('family-monitors')
+  await group.locator('[data-member=s-done]').click()
+  const pane = page.locator('aside[aria-label="Selected agent"]')
+  await pane.getByText(/session cookie had the wrong path/).waitFor()
+  await shot('family-monitors-agent')
+  await pane.getByRole('button', { name: 'Go to session' }).click()
+  await titled('login-bug')
+  await until('the tree', () => work().isVisible())
+})
+
+test('a PR in the PRs list shows its checks and reviews under it', async () => {
+  await nav('monitors')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await until('the PR list', async () => (await t.d.get('/v1/prs')).body.prs.some(p => p.url === OTHER))
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-work]').click()
+  await titled('parser')
+  await work().getByTestId('pr-facts').waitFor()
+  assert.match(await work().innerText(), /#44\s+Open/)
+  await shot('family-facts')
+})

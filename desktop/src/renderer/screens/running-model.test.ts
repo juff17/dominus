@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
+import { type RunWork, type Running, agentKey, agentOfKey, firstOf, worksOf } from './running-model.ts'
+
+const row = (key: string, agentId: string, o: Partial<Running> = {}): Running => ({ key, agentId, kind: 'pr', group: 'watching', state: 'watching', title: key, target: key, url: 'https://github.com/jl/app/pull/9/', forge: 'gh', startedAt: 1, lastEvent: null, ended: null, waits: [], ...o })
+const family: PrFamily = {
+  key: 'https://github.com/jl/app/pull/9',
+  url: 'https://github.com/jl/app/pull/9',
+  forge: 'gh',
+  repo: 'jl/app',
+  ref: '#9',
+  title: 'Fix it',
+  state: 'open',
+  ticket: '',
+  agents: [
+    { id: 'w', title: 'w', role: 'worker', part: 'author', isLive: true },
+    { id: 'm', title: 'm', role: 'monitor', part: 'watcher', isLive: true },
+  ],
+}
+const kids = (w: RunWork) => w.kids.map(k => k.id)
+
+test('the monitors of one PR make one group with its other agents; anything else stands alone', () => {
+  const works = worksOf([row('m:1', 'm'), row('logs', 'l', { kind: 'logs', url: undefined }), row('m:2', 'm')], [family], [])
+  assert.deepEqual(works.map(w => [w.id, kids(w)]), [[family.key, [agentKey('w'), 'm:1', 'm:2']], ['logs', []]])
+})
+
+test('a proposal left by the author’s session takes the author’s row, and one from an unknown session gets its own', () => {
+  const [work] = worksOf([row('left:w', 'w', { standIn: 'left', group: 'needs' }), row('gone:x', '', { standIn: 'gone' })], [family], [])
+  assert.deepEqual(kids(work), ['left:w', agentKey('m'), 'gone:x'])
+})
+
+test('a PR needs you when its monitor does or any of its agents does, and ends with its last monitor', () => {
+  const group = (rows: Running[], lane: 'needs' | 'done') => worksOf(rows, [family], [{ id: 'w', lane }])[0].group
+  assert.equal(group([row('m:1', 'm')], 'done'), 'watching')
+  assert.equal(group([row('m:1', 'm')], 'needs'), 'needs')
+  assert.equal(group([row('m:1', 'm', { group: 'needs' })], 'done'), 'needs')
+  assert.equal(group([row('m:1', 'm', { group: 'ended' })], 'needs'), 'ended')
+  assert.equal(group([row('m:1', 'm', { group: 'ended' }), row('m:2', 'm')], 'done'), 'watching')
+})
+
+test('the first pick is the monitor that needs you, else the first one', () => {
+  assert.equal(firstOf([]), undefined)
+  const other = { ...family, key: 'https://github.com/jl/app/pull/8', agents: [] }
+  const works = worksOf([row('a', 'a', { url: other.key }), row('m:1', 'm'), row('m:2', 'm', { group: 'needs' })], [family, other], [])
+  assert.equal(firstOf(works), 'm:2')
+  assert.equal(firstOf(worksOf([row('logs', 'l', { kind: 'logs' })], [], [])), 'logs')
+})
+
+test('an agent’s key is told from a monitor’s', () => {
+  assert.equal(agentOfKey(agentKey('s-1')), 's-1')
+  assert.equal(agentOfKey('s-1:t1'), null)
+  assert.equal(agentOfKey(undefined), null)
+})
