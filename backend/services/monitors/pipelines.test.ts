@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 
 import { run } from '../../core/proc.ts'
 import { type Pipe, gitlabPipe, githubPipe, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
-import { refMatches } from './pipe-sources.ts'
+import { type Found, branchKey, newestPerPr, onOpenPr, refMatches } from './pipe-sources.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
@@ -350,3 +350,22 @@ for (const forge of ['gl', 'gh'] as const) {
     assert.deepEqual(seen(alone.pipes), before.pipes.map(p => [p.id, p.prRef, 'started']))
   })
 }
+
+const foundOf = (id: number, more: Partial<Found> = {}): Found => ({ project: 'x/y', id, from: ['started'], raw: { id }, pr: 'https://h/pr/1', prRef: '#1', isTag: false, isBrief: false, ...more })
+
+test('a PR shows only its newest pipeline, with every reason it is listed for; others stay as they are', () => {
+  const all = [foundOf(3), foundOf(5, { from: ['mine'] }), foundOf(4), foundOf(2, { pr: '', prRef: '' }), foundOf(1, { pr: 'https://h/pr/2' })]
+  assert.deepEqual(newestPerPr(all, 'gl').map(f => [f.id, f.from]), [[5, ['mine', 'started']], [2, ['started']], [1, ['started']]])
+})
+
+test('on GitHub a PR keeps one run per workflow, of its newest commit', () => {
+  const ran = (id: number, name: string, head_sha: string) => foundOf(id, { raw: { id, name, head_sha } })
+  const all = [ran(9, 'CI', 'bbb'), ran(8, 'Lint', 'bbb'), ran(7, 'CI', 'bbb'), ran(6, 'Docs', 'aaa')]
+  assert.deepEqual(newestPerPr(all, 'gh').map(f => f.id), [9, 8])
+})
+
+test('a push pipeline on an open PR’s branch counts as that PR’s, but not a branch or tag you list', () => {
+  const open = new Map([[branchKey('x/y', 'feature'), { project: 'x/y', branch: 'feature', url: 'https://h/pr/1', prRef: '!1' }]])
+  const on = (more: Partial<Found>) => onOpenPr(foundOf(1, { pr: '', prRef: '', raw: { id: 1, ref: 'feature' }, ...more }), open).prRef
+  assert.deepEqual([on({}), on({ from: ['branches'] }), on({ isTag: true }), on({ raw: { id: 1, ref: 'main' } })], ['!1', '', '', ''])
+})

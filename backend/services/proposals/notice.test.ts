@@ -68,6 +68,7 @@ test('a notice always asks, is never approved, and is dismissed', async () => {
       exec: cx.exec,
       fetch: cx.fetch,
       rules: () => rulesWith(),
+      mayRunManual: () => false,
       env: {},
       now: () => 1000,
       clock: s => realClock(s),

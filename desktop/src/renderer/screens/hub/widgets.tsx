@@ -6,6 +6,8 @@ import { nameOf } from '../board.tsx'
 import { Canvas, type DrawnIn } from '../diagrams.tsx'
 import { type DraftList, DraftState } from '../draft-model.ts'
 import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
+import { numberOf, refOf, repoOf } from '../pipeline-jobs-model.ts'
+import { Stages } from '../pipeline-stages.tsx'
 import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from '../running-model.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
@@ -191,49 +193,46 @@ function Prs({ chrome }: WidgetProps) {
   )
 }
 
-const STAGE: Record<string, [string, string]> = { passed: [G, G], failed: [R, R], running: ['transparent', U], manual: [O, O], waiting: [O, O], canceled: ['transparent', 'var(--surface2)'], skipped: ['transparent', 'var(--surface2)'] }
 const PIPE_WORDS: Record<string, [string, string]> = { running: ['running', U], failed: ['failed', R], manual: ['waits for you', O], passed: ['passed', S], pending: ['pending', S], canceled: ['canceled', S], skipped: ['skipped', S] }
 
-function GateButton({ p }: { p: Pipeline }) {
+function GateButton({ p, ask }: { p: Pipeline; ask: (gateKey: string) => void }) {
   const [busy, once] = useOnce()
   const gate = p.gates.find(g => !g.isSkipped)
   if (!gate) return null
+  const run = () => (gate.isProduction ? ask(gate.key) : void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/gates/${enc(gate.key)}/run`)))
   return (
-    <button type="button" class="hw-k hot" disabled={busy} title={`Run ${gate.name}`} onClick={() => void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/gates/${enc(gate.key)}/run`))}>
+    <button type="button" class="hw-k hot" disabled={busy} title={`Run ${gate.name}`} onClick={run}>
       Run
     </button>
   )
 }
 
-function Pipelines({ chrome }: WidgetProps) {
+function Pipelines({ chrome, peek, peeked }: WidgetProps) {
+  const on = isOn(peeked, PeekKind.Pipeline)
   const r = useRead<PipeList>('/v1/pipelines')
   const show = optionOf(chrome)
   const live = (r.data?.pipelines ?? []).filter(p => !p.isAged)
   const waits = (p: Pipeline) => p.gates.some(g => !g.isSkipped)
   const list = live.filter(p => show === PipelinesShow.All || waits(p) || p.state === 'failed')
   const gates = live.filter(waits).length
+  const target = (p: Pipeline) => (
+    <span class="hw-c hw-m" title={[p.project, refOf(p), numberOf(p)].join(' ')}>
+      {repoOf(p)} {refOf(p)}
+    </span>
+  )
   const cols: Col<Pipeline>[] = [
-    { key: 'target', width: 'minmax(0, 124px)', cell: p => txt(`${p.project.split('/').pop()} ${p.prRef || p.ref}`, T, true) },
-    {
-      key: 'stages',
-      width: 'max-content',
-      cell: p => (
-        <span style={{ display: 'flex', gap: 3 }}>
-          {p.stages.map(s => {
-            const [bg, edge] = STAGE[s.state] ?? ['transparent', 'var(--surface2)']
-            return <span key={s.name} class="hw-sq" title={`${s.name}: ${s.state}`} style={{ background: bg, border: `1px solid ${edge}` }} />
-          })}
-        </span>
-      ),
-    },
+    { key: 'target', width: 'minmax(0, 1fr)', to: 340, cell: target },
+    { key: 'target', width: 'minmax(0, 124px)', from: 340, cell: target },
+    { key: 'number', width: 'fit-content(96px)', from: 340, cell: p => txt(numberOf(p), S, true) },
+    { key: 'stages', width: 'max-content', cell: p => <Stages p={p} /> },
     { key: 'state', width: 'minmax(0, 1fr)', from: 340, cell: p => txt(waits(p) ? `${p.gates.find(g => !g.isSkipped)?.name ?? ''} waits` : p.failed ? `${p.failed} failed` : (PIPE_WORDS[p.state]?.[0] ?? p.state), waits(p) ? O : (PIPE_WORDS[p.state]?.[1] ?? S)) },
     { key: 'age', width: '28px', cell: p => txt(short(p.at), S, true, 400, 'right') },
-    { key: 'act', width: '40px', cell: p => <GateButton p={p} /> },
+    { key: 'act', width: '40px', cell: p => <GateButton p={p} ask={gate => peek({ kind: PeekKind.Pipeline, id: p.key, ask: { gate } })} /> },
   ]
   const shown = readShown(r) ?? (list.length ? null : empty('Nothing waits or fails.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(gates, gates === 1 ? 'waits' : 'wait')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.key} label={p => `${p.project} ${p.ref}`} open={p => void go({ screen: Screen.Monitors, tab: 'pipelines', id: p.key })} isHot={waits} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.key} label={p => [p.project, refOf(p), numberOf(p)].join(' ')} open={p => peek({ kind: PeekKind.Pipeline, id: p.key })} isHot={waits} isOn={p => on(p.key)} />
     </Frame>
   )
 }

@@ -9,6 +9,7 @@ import { errCode, errorMessage, logger } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
+import { JobKind } from './babysit-kinds.ts'
 import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { OutdatedError, ProposeError } from './types.ts'
@@ -130,6 +131,7 @@ export type World = {
   exec: Exec
   fetch: Fetch
   rules: () => readonly Rule[]
+  mayRunManual: () => boolean
   env: Record<string, string | undefined>
   now: () => number
   clock: (seconds: number) => Clock
@@ -154,16 +156,19 @@ export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   exec: runExec,
   fetch: fetch as unknown as Fetch,
   rules: () => loadSettings().automations,
+  mayRunManual: () => loadSettings()['monitors.pipelines.runManual'],
   env: process.env,
   now: Date.now,
   clock: s => realClock(s),
 })
 
+const MANUAL: ReadonlySet<string> = new Set([JobKind.Manual, JobKind.Deploy])
+
 type Claim = { p: Stored; kind: Kind; handed: HandBack | null; wasCutOff: boolean }
 type OnSettled = (p: Stored, status: string, by: By) => void
 
 export type Engine = {
-  propose: (req: Record<string, unknown>, who: Who) => Promise<Proposed>
+  propose: (req: Record<string, unknown>, who: Who, isByUser?: boolean) => Promise<Proposed>
   approve: (id: string, a?: Approval) => Promise<Settled>
   reject: (id: string) => Promise<Settled>
   dismiss: (id: string) => Promise<Settled>
@@ -259,6 +264,7 @@ export function engine(w: World): Engine {
     if (p.status !== 'pending' && p.status !== 'failed' && !isDue) return { ok: false, message: `Already ${p.status}`, id }
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
+    if (a.by !== undefined && a.by !== By.User && MANUAL.has(p.kind) && !w.mayRunManual()) return { ok: false, message: t('monitors.pipes.notes.manualOff'), id }
     if (kind.isDismissOnly) return { ok: false, message: 'Nothing to approve: dismiss it once you have read it', id }
     if (runningNow(p.running)) return { ok: false, message: RUNNING, id }
     if (a.body !== undefined && kind.isEditable && a.body !== p.body) {
@@ -315,15 +321,16 @@ export function engine(w: World): Engine {
 
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
-    if (!kind || p.kind === 'deploy') return false
+    if (!kind || p.kind === 'deploy' || (MANUAL.has(p.kind) && !w.mayRunManual())) return false
     if (decide(p, w.rules()).policy !== Policy.Agent) return false
     return !kind.mustAsk?.(p, proposeCx())
   }
 
-  async function propose(req: Record<string, unknown>, who: Who): Promise<Proposed> {
+  async function propose(req: Record<string, unknown>, who: Who, isByUser = false): Promise<Proposed> {
     const name = typeof req.kind === 'string' ? req.kind : ''
     const kind = w.kind(name)
     if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice, worktree`, 'kind')
+    if (MANUAL.has(name) && !w.mayRunManual()) throw new ProposeError(422, 'kind-off', t('monitors.pipes.notes.manualOff'))
     const cx = proposeCx()
     const built = await kind.build(req, who, cx)
     const at = w.now()
@@ -338,7 +345,7 @@ export function engine(w: World): Engine {
       tmux: who.tmux,
     }
     const said = decide(p, w.rules())
-    const policy: Policy = said.policy !== Policy.Off && kind.mustAsk?.(p, cx) ? Policy.Ask : said.policy
+    const policy: Policy = isByUser ? Policy.Ask : said.policy !== Policy.Off && kind.mustAsk?.(p, cx) ? Policy.Ask : said.policy
     let replaced: string | null
     try {
       if (policy === Policy.Off) throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
@@ -349,7 +356,7 @@ export function engine(w: World): Engine {
     }
     w.store.save(p)
     log.info('proposed', { id: p.id, kind: p.kind, mode: policy, pr: p.pr.key, replaced })
-    const started = policy === Policy.Auto ? approve(p.id, { by: By.Auto }) : null
+    const started = isByUser ? approve(p.id, { by: By.User }) : policy === Policy.Auto ? approve(p.id, { by: By.Auto }) : null
     return { p, policy, replaced, started }
   }
 

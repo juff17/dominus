@@ -572,6 +572,10 @@
         "label": "Branches and tags",
         "sub": "Which refs Branches and tags lists. Globs like v* work."
       },
+      "monitors.pipelines.runManual": {
+        "label": "Run manual jobs",
+        "sub": "For agents and automations, on GitHub and GitLab. You can always run one yourself.\n**On**: agents may ask to run a manual job or a deployment, as Automations says\n**Off**: they leave it to you"
+      },
       "monitors.pipelines.model": {
         "label": "Model",
         "sub": "For pr-babysit monitors of a pipeline, started from Pipelines or on their own"
@@ -980,6 +984,16 @@
         "approved": "Approved the deployment to {env} on {ref}",
         "changed": "{job} changed since it was shown ({why}), so it didn't run; r refreshes",
         "failed": "Couldn't run {job}: {err}",
+        "manualOff": "Agents and automations may not run manual jobs. Run manual jobs is off in Settings › Pipelines.",
+        "wholePipe": "the pipeline on {ref}",
+        "cancel": "cancel {what}",
+        "canceled": "Canceled {what}",
+        "retryAll": "retry the failed jobs on {ref}",
+        "retriedAll": "Retried the failed jobs on {ref}",
+        "notDone": "Couldn't {what}: {err}",
+        "retry": "retry {what}",
+        "retried": "Retried {what}",
+        "retryLater": "{what} will be retried when the run ends",
         "watching": "Started a pipeline monitor on {target}; it shows here once it's watching",
         "watchFailed": "Couldn't start a monitor on {target}: {err}"
       }
@@ -1046,6 +1060,8 @@
       "diagramGone": "That diagram is gone.",
       "closedSession": "Closed session",
       "gateGone": "That manual job is gone.",
+      "jobGone": "That job is gone.",
+      "jobMoved": "{job} changed since it was shown, so nothing was done.",
       "jiraFailed": "Couldn't reach Jira.",
       "monitorGone": "That monitor isn't running any more.",
       "noAlways": "This kind of proposal has no \"always\".",
@@ -1275,11 +1291,11 @@
         },
         "manual": {
           "name": "Run manual jobs",
-          "about": "When one waits on a PR with a monitor. Deploy jobs always ask."
+          "about": "When one waits on a PR with a monitor. Deploy jobs always ask. Needs Run manual jobs in Settings › Pipelines."
         },
         "deploy": {
           "name": "Approve deployments",
-          "about": "When one waits for approval. This always asks you."
+          "about": "When one waits for approval. This always asks you. Needs Run manual jobs in Settings › Pipelines."
         },
         "open": {
           "name": "Open a finished PR",

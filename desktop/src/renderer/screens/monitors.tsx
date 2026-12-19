@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
-import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Whose, act, ago, enc, go, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ForgeId, MonitorState, ReviewAgentState, RunGroup, Screen, Whose, act, ago, enc, go, opened, useApi, useLive, useNav } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
-import { stageOf } from '../stage-look.ts'
-import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
+import { prRef } from '../../../../backend/core/pr-label.ts'
 import { AttachForm, PipeWatch } from './monitor-attach.tsx'
+import { PipeState, PipelineJobs } from './pipeline-jobs.tsx'
+import { numberOf, refOf, repoOf } from './pipeline-jobs-model.ts'
+import { Stages } from './pipeline-stages.tsx'
 import { PopPageButton } from './popout.tsx'
 import { RunningView } from './running.tsx'
 import type { Running } from './running-model.ts'
@@ -13,10 +15,9 @@ import type { Running } from './running-model.ts'
 export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
 export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 export type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
-type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
-export type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string; from: string[] }
+type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean; isProduction?: boolean }
+export type Pipeline = { key: string; forge: string; project: string; name?: string; number?: number; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string; from: string[] }
 export type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
-const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
 const TABS = [
   ['running', 'Running'],
@@ -64,7 +65,7 @@ export function Monitors() {
       </nav>
       {tab === 'running' && <RunningView list={running.data?.monitors ?? []} sel={route.id} />}
       {tab === 'prs' && <PrsView data={prs.data} />}
-      {tab === 'pipelines' && <PipelinesView data={pipes.data} />}
+      {tab === 'pipelines' && <PipelinesView data={pipes.data} sel={route.id} />}
     </main>
   )
 }
@@ -176,8 +177,27 @@ function PrsView({ data }: { data: PrList | null }) {
 const SHOW_KEY = 'monitors.pipelines.show'
 type ShowRow = { key?: string; value?: unknown; choices?: { value: string; label: string }[] }
 
-function PipelinesView({ data }: { data: PipeList | null }) {
-  const [busy, once] = useOnce()
+function PipeRow({ p, isOn }: { p: Pipeline; isOn: boolean }) {
+  return (
+    <button type="button" class={`link row pl-row ${isOn ? 'sel' : ''}`} aria-current={isOn ? 'page' : undefined} data-pipeline={p.key} onClick={() => void go({ screen: Screen.Monitors, tab: 'pipelines', id: p.key })}>
+      <span>
+        <span class="ellipsis" title={`${p.project} ${p.ref}`}>
+          <b>{repoOf(p)}</b> <span class="mono sub">{refOf(p)}</span>
+        </span>
+        <Stages p={p} />
+      </span>
+      <span>
+        <PipeState p={p} />
+        <span class="mono sub ellipsis" title={numberOf(p)} style={{ maxWidth: 130 }}>
+          {numberOf(p)}
+        </span>
+        <span class="mono sub">{ago(p.at)}</span>
+      </span>
+    </button>
+  )
+}
+
+function PipelinesView({ data, sel }: { data: PipeList | null; sel?: string }) {
   const [q, setQ] = useState('')
   const settings = useApi<{ sections: { rows: ShowRow[] }[] }>('/v1/settings')
   const row = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === SHOW_KEY)
@@ -204,8 +224,9 @@ function PipelinesView({ data }: { data: PipeList | null }) {
     setHidden(h => h.slice(0, -1))
     void act('DELETE', `/v1/pipelines/${enc(key)}/dismiss`)
   }
-  const shown = data.pipelines.filter(p => !p.isAged && (!ql || `${p.project} ${p.ref} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
+  const shown = data.pipelines.filter(p => !p.isAged && (!ql || `${p.project} ${p.ref} ${p.prRef ?? ''} ${numberOf(p)} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
   const groups = kinds.map(k => [k.label, shown.filter(p => p.from[0] === k.value)] as const)
+  const chosen = shown.find(p => p.key === sel) ?? groups.flatMap(([, rows]) => rows)[0]
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -228,77 +249,35 @@ function PipelinesView({ data }: { data: PipeList | null }) {
           </span>
         )}
       </div>
-      <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {groups.map(([name, rows]) =>
-          rows.length ? (
-            <section key={name} aria-label={name} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
-              <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase' }}>
-                {name}
-              </h2>
-              {rows.map(p => (
-                <div key={p.key} data-pipeline={p.key} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, borderRadius: 10, border: `1px solid ${waitingGates(p).length ? 'rgba(255, 160, 77, 0.35)' : '#1d2120'}`, background: 'var(--mantle)', overflow: 'hidden' }}>
-                  <div class="prow" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0,1.2fr) 70px auto minmax(0,1.4fr) 50px 90px 24px', alignItems: 'center', gap: 12, padding: '9px 12px' }}>
-                    <span class="kind">{p.forge}</span>
-                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                      <button type="button" class="link ellipsis" style={{ fontWeight: 600 }} onClick={() => void D().open.url(p.url).then(opened)}>
-                        {p.project}
-                      </button>
-                      <span class="mono sub" style={{ fontSize: 11.5 }}>
-                        {p.prRef || p.ref}
-                      </span>
-                    </span>
-                    <span class="sub" style={{ fontSize: 12 }}>
-                      {p.trigger ?? ''}
-                    </span>
-                    <span role="img" aria-label={`Stages ${p.stages.map(s => `${s.name} ${s.state}`).join(', ')}`} style={{ display: 'flex', gap: 3 }}>
-                      {p.stages.map(s => {
-                        const [g, c, w] = stageOf(s.state)
-                        return (
-                          <span key={s.name} title={`${s.name}: ${s.state}`} style={{ width: 20, height: 20, borderRadius: 5, display: 'flex', alignItems: 'center', justifyContent: 'center', background: w, color: c, fontSize: 11, fontWeight: 700 }}>
-                            {g}
-                          </span>
-                        )
-                      })}
-                    </span>
-                    <span class="ellipsis" style={{ color: stageOf(p.state)[1] }}>
-                      {stageOf(p.state)[0]} {p.failed ? `${p.failed} failed` : waitingGates(p).length ? `${waitingGates(p)[0].name} waits for you` : p.state}
-                    </span>
-                    <span class="sub" style={{ fontSize: 12 }}>
-                      {ago(p.at)}
-                    </span>
-                    <span class="sub" style={{ fontSize: 12 }}>
-                      {p.pr ? `via ${p.prRef ? `${refWord(p.prRef)} ${p.prRef}` : 'PR'}` : ''}
-                    </span>
-                    <button type="button" class="icon-btn" aria-label={`Hide ${p.project} ${p.ref}`} title="Hide" onClick={() => hide(p.key)}>
-                      ×
-                    </button>
-                  </div>
-                  {waitingGates(p).map((g, i) => (
-                    <div key={g.key} data-gate={g.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderTop: '1px solid var(--surface0)', background: i === 0 ? 'rgba(255, 160, 77, 0.07)' : 'var(--base)' }}>
-                      <span style={{ color: 'var(--peach)' }}>⏸</span>
-                      <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-                        <b>Run {g.name}?</b>
-                        <span class="sub" style={{ fontSize: 11.5 }}>
-                          {[g.sha?.slice(0, 7), g.stage && `stage ${g.stage}`, g.env && `environment ${g.env}`].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                      <button type="button" class="b b-peach" disabled={busy} onClick={() => void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/gates/${enc(g.key)}/run`))}>
-                        Run
-                      </button>
-                      {g.url && (
-                        <button type="button" class="b b-line" onClick={() => void D().open.url(g.url as string).then(opened)}>
-                          Job ↗
-                        </button>
-                      )}
-                    </div>
+      {chosen ? (
+        <div class="pl">
+          <div class="pl-list">
+            {groups.map(([name, rows]) =>
+              rows.length ? (
+                <section key={name} aria-label={name}>
+                  <h2 class="sub">{name}</h2>
+                  {rows.map(p => (
+                    <PipeRow key={p.key} p={p} isOn={p === chosen} />
                   ))}
-                </div>
-              ))}
-            </section>
-          ) : null,
-        )}
-        {!shown.length && <Empty>{data.isRefreshing ? 'Reading pipelines…' : show.length ? 'No pipelines to show.' : 'Tick a kind above to list its pipelines.'}</Empty>}
-      </div>
+                </section>
+              ) : null,
+            )}
+          </div>
+          <PipelineJobs
+            key={chosen.key}
+            p={chosen}
+            end={
+              <button type="button" class="b b-line" title="Leave it out of this list" onClick={() => hide(chosen.key)}>
+                Hide
+              </button>
+            }
+          />
+        </div>
+      ) : (
+        <div style={{ flex: 1 }}>
+          <Empty>{data.isRefreshing ? 'Reading pipelines…' : show.length ? 'No pipelines to show.' : 'Tick a kind above to list its pipelines.'}</Empty>
+        </div>
+      )}
       <PipeWatch />
     </>
   )

@@ -291,7 +291,7 @@ async function watchWith(forge: PrForge, deps: Partial<PrDeps>, ...argv: string[
   return [code, c.lines]
 }
 
-const ON = 'clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), ci fixes on: fix a failure the code caused (its push waits for approval)'
+const ON = 'clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), ci fixes on: fix a failure the code caused (its push waits for approval), manual jobs off: don\'t propose one, nor a deployment'
 const SETTINGS_LINE = `[settings] comment rules, first match wins: 1. anyone: address without asking, reply rules, first match wins: 1. anyone: propose the reply for approval, ${ON}`
 const saved = (...a: Parameters<typeof rulesWith>): string => JSON.stringify({ automations: rulesWith(...a) })
 
@@ -389,7 +389,7 @@ describe('the watch loop', () => {
     const [, lines] = await watch(stand([snap(), snap({ state: 'merged' })], change), '--session', 's1')
     assert.deepEqual(lines.slice(1), [
       SETTINGS_LINE,
-      "[settings] comment rules, first match wins: 1. anyone: reply only, no fix, reply rules, first match wins: 1. anyone: propose the reply, then approve it yourself once it's right, clean rebase on: rebase whenever the branch is behind its base (its push goes out without asking), conflicted rebase off: on a conflict abort the rebase and leave it to the user, ci fixes off: report a failure the code caused, don't fix it, retries off: don't propose one, moves off: don't propose one",
+      "[settings] comment rules, first match wins: 1. anyone: reply only, no fix, reply rules, first match wins: 1. anyone: propose the reply, then approve it yourself once it's right, clean rebase on: rebase whenever the branch is behind its base (its push goes out without asking), conflicted rebase off: on a conflict abort the rebase and leave it to the user, ci fixes off: report a failure the code caused, don't fix it, retries off: don't propose one, moves off: don't propose one, manual jobs off: don't propose one, nor a deployment",
       `[merged] ${URL}`,
     ])
   })

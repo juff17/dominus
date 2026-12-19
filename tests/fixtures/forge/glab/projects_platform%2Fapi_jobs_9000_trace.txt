@@ -1,0 +1,5 @@
+section_start:1763629200:prepare[0KPreparing
+[32;1m$ npm test[0;m
+  1% 50%100%
+ERROR: Job failed: exit code 1
+section_end:1763629260:prepare[0K

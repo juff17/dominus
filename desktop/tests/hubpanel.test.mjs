@@ -79,6 +79,24 @@ test('Hub: a monitor opens in the panel, with its events and chat', async () => 
   await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
 })
 
+test('Hub: a pipeline opens in the panel with its jobs, and the widget’s Run asks there for production', async () => {
+  await nav('monitors')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+  await page.locator('[data-pipeline]').first().waitFor()
+  await nav('hub')
+  const widget = page.locator('[data-widget=pipelines]')
+  await widget.getByRole('button', { name: /^Open jl\/gad #77 deploy #31/ }).click()
+  const panel = page.locator('.hub-peek[data-peek=pipeline]')
+  await panel.getByRole('region', { name: 'deploy:staging' }).waitFor()
+  await shot('hub-panel-pipeline')
+  await widget.getByRole('listitem').filter({ hasText: 'v2.14.0' }).getByRole('button', { name: 'Run' }).click()
+  await panel.getByText('Run on production?').waitFor()
+  await shot('hub-panel-pipeline-ask')
+  await panel.getByRole('button', { name: 'Open in Monitors' }).click()
+  await page.locator('[data-pipeline="gl:gitlab.example.com:platform/api:4512"][aria-current=page]').waitFor()
+})
+
 test('Hub: a click outside the panel closes it, and a click or a drag from inside leaves it open', async () => {
   await nav('hub')
   const panel = page.locator('.hub-peek')

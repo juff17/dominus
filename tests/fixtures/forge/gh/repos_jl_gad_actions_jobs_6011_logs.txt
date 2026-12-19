@@ -1,0 +1,4 @@
+2026-11-20T09:00:01.1234567Z ##[group]Run npm ci
+2026-11-20T09:00:02.1234567Z [32madded 412 packages[0m
+2026-11-20T09:00:03.1234567Z ##[endgroup]
+2026-11-20T09:00:04.1234567Z ##[error]Process completed with exit code 1.

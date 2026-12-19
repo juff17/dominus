@@ -1,11 +1,12 @@
 import { isRecord } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
+import { prRef } from '../../core/pr-label.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { ForgeId } from '../../core/forge.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { PipeFrom, pipeFrom } from '../../settings/pipe-from.ts'
 import { projectsOf } from './autowatch.ts'
-import type { Pipe, PipeHost, PipeQuery, PrSource } from './pipelines.ts'
+import type { OpenPr, Pipe, PipeHost, PipeQuery, PrSource } from './pipelines.ts'
 import { MonitorKind, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { MonitorState } from '../../agents/classify.ts'
@@ -32,7 +33,7 @@ const isHost = (v: unknown, list: 'prs' | 'pipes'): boolean =>
 const isHostResult = (v: unknown): v is HostResult => isHost(v, 'prs')
 const isPipeHost = (v: unknown): v is PipeHost => isHost(v, 'pipes')
 
-const withFrom = (p: Pipe): Pipe => (Array.isArray(p.from) ? p : { ...p, from: [p.pr ? PipeFrom.Watched : PipeFrom.Branches] })
+const withFrom = (p: Pipe): Pipe => ({ ...p, name: p.name ?? '', number: p.number ?? (p.forge === ForgeId.Gl ? p.id : 0), from: Array.isArray(p.from) ? p.from : [p.pr ? PipeFrom.Watched : PipeFrom.Branches] })
 
 function cacheOf(v: unknown): Cache {
   const none: Cache = { prs: [], pipes: { hosts: [], sources: [], skipped: {}, dismissed: [] } }
@@ -80,6 +81,11 @@ function prSources(prHosts: readonly HostResult[], running: readonly RunRow[], s
   return [...out.values()]
 }
 
+function openPrs(prs: readonly Pr[]): OpenPr[] {
+  const bases = new Set(prs.map(pr => `${pr.repo}\t${pr.base}`))
+  return prs.filter(pr => pr.head && !bases.has(`${pr.repo}\t${pr.head}`)).map(pr => ({ project: pr.repo, branch: pr.head, url: pr.url, prRef: prRef(pr.forge, pr.number) }))
+}
+
 export function pipeQueries(
   v: HostSettings & Pick<Settings, 'monitors.pipelines.projects' | 'monitors.pipelines.refs' | 'monitors.pipelines.show'>,
   prHosts: readonly HostResult[],
@@ -99,6 +105,6 @@ export function pipeQueries(
     const all = sources.filter(p => p.forge === forge && p.host.toLowerCase() === host.toLowerCase())
     if (all.length > MOST_PRS) log.info('pipelines read for the newest PRs only', { forge, host, n: all.length, most: MOST_PRS })
     const prs = all.slice(0, MOST_PRS)
-    return projects.length || prs.length || started.length ? [{ forge, host, me, projects, refs: v['monitors.pipelines.refs'], prs, started }] : []
+    return projects.length || prs.length || started.length ? [{ forge, host, me, projects, refs: v['monitors.pipelines.refs'], prs, started, ...(started.length ? { open: openPrs(read?.prs ?? []) } : {}) }] : []
   })
 }

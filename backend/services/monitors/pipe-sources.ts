@@ -2,7 +2,7 @@ import { ForgeId } from '../../core/forge.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
 import { PipeFrom } from '../../settings/pipe-from.ts'
 import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from './mine.ts'
-import type { Pipe, PipeHost, PrSource } from './pipelines.ts'
+import type { OpenPr, Pipe, PipeHost, PrSource } from './pipelines.ts'
 
 const STARTED_MS = 7 * 24 * 3600_000
 const STARTED_READ = 50
@@ -116,4 +116,33 @@ export function merged(all: readonly Found[]): Found[] {
     out.set(key, { ...had, from: [...new Set([...had.from, ...f.from])], raw: raw.raw, isBrief: raw.isBrief, pr: pr.pr, prRef: pr.prRef, isTag: had.isTag || f.isTag, had: had.had ?? f.had })
   }
   return [...out.values()]
+}
+
+const shaOf = (f: Found): string => str(f.raw?.sha) || str(f.raw?.head_sha) || (f.had?.sha ?? '')
+const nameOf = (f: Found): string => str(f.raw?.name) || (f.had?.name ?? '')
+
+export const branchKey = (project: string, branch: string): string => `${project}\t${branch}`.toLowerCase()
+
+export function onOpenPr(f: Found, open: ReadonlyMap<string, OpenPr>): Found {
+  if (f.pr || f.isTag || f.from.includes(PipeFrom.Branches)) return f
+  const branch = str(f.raw?.ref) || str(f.raw?.head_branch) || (f.had?.ref ?? '')
+  const pr = open.get(branchKey(f.project, branch))
+  return pr ? { ...f, pr: pr.url, prRef: pr.prRef } : f
+}
+
+export function newestPerPr(all: readonly Found[], forge: ForgeId): Found[] {
+  const groups = new Map<string, Found[]>()
+  for (const f of all) if (f.pr) groups.set(f.pr.toLowerCase(), [...(groups.get(f.pr.toLowerCase()) ?? []), f])
+  const kept = new Map<Found, Found>()
+  for (const group of groups.values()) {
+    const sorted = [...group].sort((a, b) => b.id - a.id)
+    const from = [...new Set(sorted.flatMap(f => f.from))]
+    const seen = new Set<string>()
+    for (const f of sorted) {
+      const isCurrent = f === sorted[0] || (forge === ForgeId.Gh && shaOf(f) === shaOf(sorted[0]) && !seen.has(nameOf(f)))
+      seen.add(nameOf(f))
+      if (isCurrent) kept.set(f, { ...f, from })
+    }
+  }
+  return all.flatMap(f => (f.pr ? (kept.get(f) ?? []) : f))
 }

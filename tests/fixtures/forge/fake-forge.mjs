@@ -36,7 +36,8 @@ function file() {
   const [base, query = ''] = path.split('?')
   if (cli === 'glab' && base === 'merge_requests') return /scope=created_by_me/.test(query) ? 'glab/merge_requests_mine.json' : 'glab/merge_requests_review.json'
   const more = /scope=tags/.test(query) ? '_tags' : /head_sha=/.test(query) ? '_pr' : ''
-  return `${cli === 'gh' ? 'gh' : 'glab'}/${base.replaceAll('/', '_')}${more}.json`
+  const type = /\/(logs|trace)$/.test(base) ? 'txt' : 'json'
+  return `${cli === 'gh' ? 'gh' : 'glab'}/${base.replaceAll('/', '_')}${more}.${type}`
 }
 
 const name = file()

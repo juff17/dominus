@@ -9,6 +9,7 @@
       "event": "schedule",
       "status": "completed",
       "conclusion": "failure",
+      "run_number": 88,
       "html_url": "https://github.com/jl/dotfiles/actions/runs/501",
       "run_started_at": "@-7h",
       "created_at": "@-7h"

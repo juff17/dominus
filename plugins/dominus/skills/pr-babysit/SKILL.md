@@ -242,7 +242,7 @@ so the push lists only the branch's own commits.
 | Event | Meaning | Do |
 |-------|---------|----|
 | `[failed]` | A job or check failed | [references/pipelines.md](references/pipelines.md) |
-| `[manual]` | A blocking manual job, environment approval, or workflow approval is waiting | Propose it (step 6); the proposal is the notification |
+| `[manual]` | A blocking manual job, environment approval, or workflow approval is waiting | Propose it (step 6); the proposal is the notification. With `manual jobs off` in `[settings]`, notify instead |
 | `[stuck]` | A job has waited for a runner longer than `--stuck-after` | One chat line. The desktop app already shows the stuck job, so no notification |
 | `[stage]` | Every job in one stage finished. On GitLab a stage; on GitHub the part of the check name before ` / ` | Chat line only, no desktop notification |
 | `[pipeline]` | All checks for the head commit finished: passed, failed, or canceled (none failed, at least one canceled) | Notify with the result |

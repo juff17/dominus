@@ -39,7 +39,7 @@ function firstMatch(what: string, rules: readonly Rule[], said: (r: Rule) => str
 const onOff = (what: string, r: Rule | undefined): string => (r ? '' : `${what} off: don't propose one`)
 
 export function babysitSettings(app: ForgeApp): string {
-  const rules = settings().automations
+  const { automations: rules, 'monitors.pipelines.runManual': mayRunManual } = settings()
   const gate = (event: string, which: string): string => find(rules, app, event, which)?.gate ?? 'off'
   return [
     firstMatch('comment rules', live(rules, app, 'comment'), r => COMMENT[r.act]),
@@ -49,7 +49,7 @@ export function babysitSettings(app: ForgeApp): string {
     rebaseLine(CI, gate('fails', 'monitored')),
     onOff('retries', find(rules, app, 'flaky', 'pr')),
     onOff('moves', find(rules, app, 'pushed', 'local')),
-    app === ForgeApp.Gitlab ? onOff('manual jobs', find(rules, app, 'manual', 'pr')) : '',
+    mayRunManual ? (app === ForgeApp.Gitlab ? onOff('manual jobs', find(rules, app, 'manual', 'pr')) : '') : "manual jobs off: don't propose one, nor a deployment",
   ]
     .filter(Boolean)
     .join(', ')

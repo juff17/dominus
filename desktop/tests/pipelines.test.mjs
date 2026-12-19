@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './harness.mjs'
+import { launch, until } from './harness.mjs'
 
 const PR = 'https://github.com/jl/gad/pull/77'
 const A = 'a'.repeat(40)
@@ -96,4 +96,32 @@ test('Monitors › Pipelines lists the kinds that are ticked, and reads one just
   await list('Started by you').waitFor({ state: 'detached' })
   await kinds.getByLabel('Branches and tags').check()
   await list('Branches and tags').locator('[data-pipeline]').first().waitFor()
+})
+
+test('Monitors › Pipelines: a pipeline has its number, and its jobs open with their log beside the list', async () => {
+  await page.getByRole('group', { name: 'Show' }).getByLabel('Started by you').check()
+  const row = page.locator('[data-pipeline]').filter({ hasText: 'v2.14.0' })
+  await row.waitFor()
+  assert.match(await row.innerText(), /#4512/)
+  await row.click()
+  const jobs = page.locator('[data-pipeline-jobs="gl:gitlab.example.com:platform/api:4512"]')
+  const deploy = jobs.getByRole('region', { name: 'deploy:prod-eu' })
+  await deploy.waitFor()
+  await jobs.getByRole('button', { name: 'scan, passed' }).click()
+  await jobs.getByRole('log').getByText('ERROR: Job failed: exit code 1').waitFor()
+  await shot('pipelines-jobs')
+})
+
+test('a production job asks once more, and No leaves it waiting', async () => {
+  const jobs = page.locator('[data-pipeline-jobs]')
+  await jobs.locator('[data-job="deploy:prod-eu"]').getByRole('button', { name: 'Run deploy:prod-eu' }).click()
+  const deploy = jobs.getByRole('region', { name: 'deploy:prod-eu' })
+  await deploy.getByText('Run on production?').waitFor()
+  await shot('pipelines-jobs-ask')
+  const played = () => t.w.calls('forge-calls').filter(c => JSON.stringify(c).includes('/play')).length
+  await deploy.getByRole('button', { name: 'No' }).click()
+  assert.equal(played(), 0)
+  await deploy.getByRole('button', { name: 'Run deploy:prod-eu' }).click()
+  await deploy.getByRole('button', { name: 'Run it' }).click()
+  await until('the job played', async () => played() === 1)
 })

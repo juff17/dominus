@@ -10,7 +10,7 @@ backend/agents/tick.ts 1
 backend/agents/transcript.ts 2
 backend/core/api.ts 2
 backend/core/contract.ts 1
-backend/core/forge.ts 2
+backend/core/forge.ts 1
 backend/core/hub-skills.ts 1
 backend/core/images.ts 2
 backend/core/log.ts 4

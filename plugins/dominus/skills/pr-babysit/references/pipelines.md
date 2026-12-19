@@ -48,12 +48,14 @@ status (`status:` id) can't be retried from here: give its URL.
 
 ## Manual, approval, and stuck jobs
 
-These need a person. Propose them, and the desktop app shows them at once.
+These need a person. With `manual jobs off` in `[settings]`, the default,
+propose neither a manual job nor a deployment: notify the user with its link,
+and leave it to them. Otherwise propose them, and the desktop app shows them
+at once.
 
 - GitLab manual job: `propose_manual` with `jobId`, `jobName` and
-  `jobStage`. The user's rules may play it on its own, and with `manual jobs
-  off` in `[settings]` you notify instead of proposing it. A job whose name or stage
-  says deploy, release or prod always waits for the user.
+  `jobStage`. The user's rules may play it on its own. A job whose name or
+  stage says deploy, release or prod always waits for the user.
 - GitHub environment or workflow approval: `propose_deploy` with `jobId`
   and `jobName`. A deployment approval always waits for the user. If the
   token can't approve it, the `[approval]` failure says so: tell the user to
