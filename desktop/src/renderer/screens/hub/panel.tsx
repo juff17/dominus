@@ -1,5 +1,5 @@
 import { Component, type ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
 import { ICON, Icon, useEscape } from '../../ui.tsx'
@@ -74,6 +74,11 @@ function Gone({ close, text, retry }: { close: () => void; text: string; retry?:
   )
 }
 
+function Settled({ close }: { close: () => void }) {
+  useLayoutEffect(close, [])
+  return null
+}
+
 function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
   const [tab, setTab] = useState<PopTab>(PopTab.Terminal)
   const isChanges = tab === PopTab.Changes
@@ -118,7 +123,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   if (!snapshot) return <Gone close={close} text="Connecting to dominusd…" />
   if (peek.kind === PeekKind.Approval) {
     const list = snapshot.proposals.filter(p => p.isOnApprovals)
-    if (!list.some(p => p.id === peek.id)) return <Gone close={close} text="Nothing waits here any more." />
+    if (!list.some(p => p.id === peek.id)) return <Settled close={close} />
     return (
       <Shell title="Approval" close={close} open={() => void go({ screen: Screen.Approvals, id: peek.id })} openName="Open in Approvals">
         <Detail key={peek.id} id={peek.id} list={list} step={id => set(id ? { kind: PeekKind.Approval, id } : null)} />
@@ -128,7 +133,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   if (peek.kind === PeekKind.Note) {
     const notes = snapshot.notes
     const note = notes.find(n => n.file === peek.id)
-    if (!note) return <Gone close={close} text="This note is gone." />
+    if (!note) return <Settled close={close} />
     return (
       <Shell title="Note" close={close} open={() => void go({ screen: Screen.Approvals, id: `${NOTE_ID}${note.file}` })} openName="Open in Approvals">
         <NoteDetail note={note} notes={notes} onStep={to => set(to ? { kind: PeekKind.Note, id: to.file } : null)} />

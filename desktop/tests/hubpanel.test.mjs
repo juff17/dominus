@@ -109,3 +109,38 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   await page.locator('[data-widget=approvals] .hw-hit').first().click({ position: { x: 4, y: 4 } })
   await page.locator('.hub-peek[data-peek=approval]').waitFor()
 })
+
+test('Hub: the panel closes once its approval or note is settled, and stays while one still waits', async () => {
+  const { d } = t
+  await nav('hub')
+  const panel = page.locator('.hub-peek')
+  const open = (widget, name) => page.locator(`[data-widget=${widget}]`).getByRole('button', { name }).first().click()
+  const actions = panel.getByRole('toolbar', { name: 'Actions' })
+  const closed = () => panel.waitFor({ state: 'detached' })
+
+  await open('approvals', /FAIL push/)
+  await panel.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
+  await d.call('PATCH', '/v1/settings', { 'approvals.requireViewed': false })
+  await actions.getByRole('button', { name: 'Push', exact: true }).click()
+  await panel.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
+  await d.call('DELETE', '/v1/settings/approvals.requireViewed')
+  await actions.getByRole('button', { name: 'Dismiss' }).click()
+  await closed()
+  assert.equal((await d.get('/v1/proposals/1004-push-fail')).status, 404)
+
+  await open('approvals', /Retry test:unit/)
+  await actions.getByRole('button', { name: 'Reject' }).click()
+  await closed()
+  assert.equal((await d.get('/v1/proposals/1003-retry')).body.status, 'rejected')
+
+  await open('approvals', /^Open .*[Rr]eply/)
+  await actions.getByRole('button', { name: 'Post', exact: true }).click()
+  await closed()
+  assert.equal((await d.get('/v1/proposals/1002-reply-ci')).body.status, 'done')
+
+  await open('notes', /PR #77 is green/)
+  await panel.getByTestId('note-detail').waitFor()
+  await actions.getByRole('button', { name: 'Dismiss' }).click()
+  await closed()
+  await shot('hub-panel-settled')
+})
