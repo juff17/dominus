@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
+source "$(dirname "$(readlink -f "$0")")/lib/mcp-bundle.sh"
 
 find_node || exit 127
-exec "$NODE" "$DOMINUS_BACKEND/mcp/server.ts" "$@"
+
+if ! mcp_bundle_current "$DOMINUS_BACKEND"; then
+  err=$(build_mcp_bundle "$DOMINUS_BACKEND" "$NODE" 2>&1)
+  case $? in
+    0) ah_log info "$AH_COMPONENT" "bundle built" path "$DOMINUS_BACKEND/dist/mcp.mjs" ;;
+    2) ah_log debug "$AH_COMPONENT" "bundle skipped" err "$err" ;;
+    *) ah_log warn "$AH_COMPONENT" "bundle not built" err "$err" ;;
+  esac
+  mcp_bundle_current "$DOMINUS_BACKEND" || exec "$NODE" "$DOMINUS_BACKEND/mcp/server.ts" "$@"
+fi
+exec "$NODE" "$DOMINUS_BACKEND/dist/mcp.mjs" "$@"

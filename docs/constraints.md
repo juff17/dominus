@@ -118,6 +118,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 ## stdout as a protocol
 
 - `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
+- `backend/bin/lib/mcp-bundle.sh`, `backend/bin/dominus-mcp`: the server runs as one JavaScript file because each Claude session starts its own, and loading the TypeScript takes about 42 MB against 16 MB. A bundle older than any backend source is rebuilt, and without esbuild the source runs. It stays one folder below `backend/`, because `core/paths.ts` finds `bin/` from there, and its time is when the build started, so an edit during the build counts as newer.
 - `backend/services/watchers/shared.ts`, `backend/bin/dominus-watch-*`: watcher stdout belongs to Claude Code's Monitor. Each event goes to the fd as one whole line, line breaks in forge-supplied names are flattened, and the wrappers exec Node so the Monitor can signal the watcher. SIGTERM exits through `process.exit` so cleanups run.
 - `ghostty/bin/lib/workspace.sh`, `plugins/dominus/lib/ts/log.ts`: logs never go to stdout or stderr there, because those belong to the terminal or the hook decision.
 - `backend/core/crash.ts`: crash logging uses uncaughtExceptionMonitor, so Node's own stderr and exit code stay as the bin/ scripts expect.
