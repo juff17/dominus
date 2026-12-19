@@ -1,0 +1,98 @@
+import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
+import { Screen, State, act, go, useLive } from '../../api.ts'
+import { Phase, ROLE_NAME } from '../ticket-model.ts'
+import { useTicketMoves } from '../ticket-moves.ts'
+import { statusLine } from '../ticket-pr.tsx'
+import { failedWhy } from '../ticket-sheet.tsx'
+import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
+import { Frame, type Hot, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
+import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
+
+export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
+
+const TYPE_FROM_PX = 150
+const LANES: readonly [Lane, string][] = [
+  [Lane.Unassigned, 'Unassigned'],
+  [Lane.Mine, 'Mine'],
+]
+
+function boardShown(v: TicketView | null): Shown | null {
+  if (!v || v.board) return null
+  if (v.fetch.state !== FetchState.Failed) return { kind: ShownKind.Loading }
+  return { kind: ShownKind.Error, text: v.fetch.err ?? v.fetch.why ?? 'Jira did not answer.', act: { name: 'Try now', run: () => void act('POST', '/v1/tickets/refresh') } }
+}
+
+export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
+  const { snapshot } = useLive()
+  const r = useRead<TicketView>('/v1/tickets')
+  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>(r.reload)
+  const show = optionOf(chrome)
+  const lanes = LANES.filter(([lane]) => show === TicketBoardShow.All || show === lane)
+  const tickets = (r.data?.tickets ?? []).filter(t => lanes.some(([lane]) => lane === t.lane))
+  const columns = r.data?.board?.columns ?? []
+  const on = isOn(peeked, PeekKind.Ticket)
+  const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
+  const hasRoomForType = chrome.px / Math.max(1, columns.length) >= TYPE_FROM_PX
+  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--yellow)' } : null
+  const shown = readShown(r) ?? needsJira(r.data) ?? boardShown(r.data)
+  const card = (t: Ticket) => {
+    const lead = leadOf(t, agentOf)
+    const line = statusLine(t, lead)
+    const moving = isMoving(t)
+    const refused = t.startFailed && !t.agents[t.startFailed.role] ? `✗ ${ROLE_NAME[t.startFailed.role]} didn’t start: ${failedWhy(t)}` : ''
+    const status = moving ? 'moving in Jira…' : refused || line.text
+    return (
+      <button type="button" key={t.key} class={`hw-card hw-ticket${lead?.[1]?.state === State.Needs ? ' needs' : ''}${on(t.key) ? ' on' : ''}`} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
+        <span class="hw-ticket-top">
+          <span class="hw-m" style={{ color: 'var(--patina)' }}>
+            {t.key}
+          </span>
+          {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}
+          <span class="grow" />
+          {t.points !== undefined && <span class="sub">{t.points}</span>}
+        </span>
+        <span class="hw-ticket-title" title={t.title}>
+          {t.title}
+        </span>
+        {status && (
+          <span class="hw-c" title={status} style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : refused ? 'var(--red)' : line.color }}>
+            {status}
+          </span>
+        )}
+      </button>
+    )
+  }
+  return (
+    <Frame chrome={chrome} count={r.data?.board ? tickets.length : undefined} hot={staleHot(r) ?? failed} shown={shown}>
+      <div class="hw-tickets" style={{ gridTemplateColumns: `repeat(${columns.length || 1}, minmax(112px, 1fr))`, gridTemplateRows: `auto ${lanes.map(() => (lanes.length > 1 ? 'auto minmax(min-content, 1fr)' : 'minmax(min-content, 1fr)')).join(' ')}` }}>
+        {columns.map(c => (
+          <h3 key={c.id}>
+            <span class="ellipsis">{c.name}</span>
+            <span class="hw-m sub">{tickets.filter(t => inColumn(columnOf(t), c)).length}</span>
+          </h3>
+        ))}
+        {lanes.map(([lane, name]) => {
+          const rows = tickets.filter(t => t.lane === lane)
+          return (
+            <section key={lane} aria-label={name} style={{ display: 'contents' }}>
+              {lanes.length > 1 && (
+                <h4 class="sub">
+                  {name} <span class="hw-m">{rows.length}</span>
+                </h4>
+              )}
+              {columns.map(c => {
+                const cards = rows.filter(t => inColumn(columnOf(t), c))
+                const isFolded = c.phase === Phase.Done && !r.data?.showDone
+                return (
+                  <section key={c.id} aria-label={`${name}: ${c.name}`} data-column={c.id} class={`hw-ticket-col${isOver(lane, c.id) ? ' over' : ''}`} {...columnProps(lane, c.id)}>
+                    {isFolded ? cards.length > 0 && <span class="sub hw-ticket-done">{cards.length} done</span> : cards.map(card)}
+                  </section>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
+    </Frame>
+  )
+}

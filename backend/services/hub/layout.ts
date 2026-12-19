@@ -9,6 +9,7 @@ export const WidgetType = {
   Pipelines: 'pipelines',
   Monitors: 'monitors',
   Tickets: 'tickets',
+  TicketBoard: 'ticket-board',
   Drafts: 'drafts',
   Todo: 'todo',
   Logs: 'logs',
@@ -31,6 +32,7 @@ export const PrsShow = { All: 'all', Mine: 'mine', Review: 'review' } as const
 export const PipelinesShow = { All: 'all', Hot: 'hot' } as const
 export const MonitorsShow = { All: 'all', Needs: 'needs' } as const
 export const TicketsShow = { All: 'all', Mine: 'mine', Free: 'free' } as const
+export const TicketBoardShow = { All: 'all', Mine: 'mine', Unassigned: 'unassigned' } as const
 export const TerminalSession = { Waiting: 'waiting' } as const
 const LogTailService = { Worst: 'worst' } as const
 const OutsideShow = { All: 'all', Ci: 'ci', Git: 'git', Jira: 'jira', Logs: 'logs' } as const
@@ -63,7 +65,8 @@ export const WIDGETS = {
   prs: { type: 'prs', name: 'PRs', group: 'Code', say: 'Yours, and the ones you review', min: [4, 4], def: [5, 9], max: [10, 24], option: { name: 'Show', choices: choices([PrsShow.All, 'All'], [PrsShow.Mine, 'Mine'], [PrsShow.Review, 'To review']) } },
   pipelines: { type: 'pipelines', name: 'Pipelines', group: 'Code', say: 'Stages, and what waits', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices([PipelinesShow.All, 'All'], [PipelinesShow.Hot, 'Waiting or broken']) } },
   monitors: { type: 'monitors', name: 'Monitors', group: 'Code', say: 'What your watchers saw last', min: [4, 4], def: [5, 7], max: [9, 20], option: { name: 'Show', choices: choices([MonitorsShow.All, 'All'], [MonitorsShow.Needs, 'Needs you']) } },
-  tickets: { type: 'tickets', name: 'Tickets', group: 'Planning', say: 'Your board, and who works on what', min: [4, 4], def: [5, 10], max: [10, 24], option: { name: 'Show', choices: choices([TicketsShow.All, 'All'], [TicketsShow.Mine, 'Mine'], [TicketsShow.Free, 'Nobody on it']) } },
+  tickets: { type: 'tickets', name: 'Tickets', group: 'Planning', say: 'Your tickets in a list, and who works on what', min: [4, 4], def: [5, 10], max: [10, 24], option: { name: 'Show', choices: choices([TicketsShow.All, 'All'], [TicketsShow.Mine, 'Mine'], [TicketsShow.Free, 'Nobody on it']) } },
+  'ticket-board': { type: 'ticket-board', name: 'Ticket board', group: 'Planning', say: 'Your Jira board in columns', min: [6, 6], def: [8, 12], max: [18, 30], option: { name: 'Show', choices: choices([TicketBoardShow.All, 'All'], [TicketBoardShow.Mine, 'Mine'], [TicketBoardShow.Unassigned, 'Unassigned']) } },
   drafts: { type: 'drafts', name: 'Drafts', group: 'Planning', say: 'Ticket drafts agents write', min: [4, 4], def: [5, 5], max: [8, 14] },
   todo: { type: 'todo', name: 'Todo', group: 'Planning', say: 'Your list, across repos', min: [4, 4], def: [5, 6], max: [8, 24] },
   logs: { type: 'logs', name: 'Logs', group: 'Logs', say: 'Pods and errors per service', min: [4, 4], def: [5, 6], max: [10, 20], waitsFor: 'the Logs redesign' },
