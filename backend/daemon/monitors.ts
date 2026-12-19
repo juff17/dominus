@@ -19,6 +19,7 @@ import { typedPart } from '../settings/prompts.ts'
 import { readTurns } from './transcript.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
+import { followedShas, savedBase } from '../services/monitors/follows.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
@@ -96,6 +97,8 @@ export function openMonitors(ctx: Context): Monitors {
     running: m.running,
     babysitting: m.babysitting,
     monitorDue: m.monitorDue,
+    followed: () => followedShas(Date.now()),
+    baseOf: savedBase,
     checkouts: () => m.data.checkouts,
     call: forgeCall(jsonCall(run, 30_000)),
     watch: url => m.watchPipe(url, { auto: true }),

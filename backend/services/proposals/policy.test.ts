@@ -57,6 +57,12 @@ test('a rule switched off turns its kind off, for that app alone', () => {
   assert.equal(policy({ kind: 'retry', pr: { ...gh, isPipeline: true } }, rules), 'auto')
 })
 
+test('watching on after a merge follows its own rule: off at first, then ask or automatic', () => {
+  assert.equal(policy({ kind: 'follow' }), 'off')
+  for (const gate of ['ask', 'auto'] as const) assert.equal(policy({ kind: 'follow' }, rulesWith({ 'github-after-monitored-follow': { isOn: true, gate } })), gate)
+  assert.equal(policy({ kind: 'follow', pr: gl }, rulesWith({ 'github-after-monitored-follow': { isOn: true } })), 'off')
+})
+
 const rebase = (kind: string, fresh = 0, more = {}) => ({ kind: 'push', rebase: kind, fresh, isWatched: true, ...more })
 
 test('a rebase alone follows its own rule, and asks when that rule is off', () => {

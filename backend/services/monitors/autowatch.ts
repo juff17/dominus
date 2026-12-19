@@ -10,7 +10,7 @@ import { DueAct } from './autostart.ts'
 import { configuredHosts } from './cache.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
-import { MonitorKind, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
+import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
 export const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
@@ -18,7 +18,7 @@ export const UNLISTED_MS = 5 * 60_000
 export const MOST_PER_LOOK = 5
 const KEEP_MS = 3 * 24 * 3600_000
 
-export type Mine = { forge: ForgeId; host: string; project: string; id: number; url: string; ref: string; isLive: boolean; at: number; pr: number }
+export type Mine = { forge: ForgeId; host: string; project: string; id: number; url: string; ref: string; sha: string; isLive: boolean; at: number; pr: number }
 
 const GL_NOT_YOURS = new Set(['schedule', 'parent_pipeline'])
 const GH_NOT_YOURS = new Set(['schedule'])
@@ -35,6 +35,7 @@ export function gitlabMine(list: unknown, host: string, project: string, me: str
       id: num(p.id),
       url: str(p.web_url),
       ref: str(p.ref),
+      sha: str(p.sha),
       isLive: GL_LIVE.has(str(p.status)),
       at: Date.parse(str(p.created_at)) || 0,
       pr: Number(MR_REF.exec(str(p.ref))?.[1] ?? 0),
@@ -53,6 +54,7 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
       id: num(r.id),
       url: str(r.html_url),
       ref: str(r.head_branch),
+      sha: str(r.head_sha),
       isLive: str(r.status) !== 'completed',
       at: Date.parse(str(r.run_started_at) || str(r.created_at)) || 0,
       pr: num(records(r.pull_requests)[0]?.number),
@@ -79,7 +81,18 @@ export function projectsOf(forge: ForgeId, host: string, configured: readonly st
   return [...out.values()]
 }
 
-export type Choosing = { running: readonly RunRow[]; babysitting?: readonly string[]; prs: readonly Pr[]; monitorDue?: (pr: Pr) => boolean; monitorsNew?: (forge: ForgeId) => boolean; started: ReadonlySet<string>; now: number }
+export type Choosing = {
+  running: readonly RunRow[]
+  babysitting?: readonly string[]
+  prs: readonly Pr[]
+  monitorDue?: (pr: Pr) => boolean
+  monitorsNew?: (forge: ForgeId) => boolean
+  followsMerges?: (forge: ForgeId) => boolean
+  followed?: ReadonlySet<string>
+  baseOf?: (url: string) => string
+  started: ReadonlySet<string>
+  now: number
+}
 
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const live = c.running.filter(r => r.group !== RunGroup.Ended && !r.standIn)
@@ -93,24 +106,28 @@ export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const babysat = [
     ...live.flatMap(r => {
       const ref = r.kind === MonitorKind.Pr && r.url ? parsePrUrl(r.url) : null
-      return ref ? [{ ...ref, head: r.pr?.head ?? headOf(r.url) }] : []
+      return ref ? [{ ...ref, url: r.url, head: r.pr?.head ?? headOf(r.url) }] : []
     }),
     ...(c.babysitting ?? []).flatMap(url => {
       const ref = parsePrUrl(url)
-      return ref ? [{ ...ref, head: headOf(url) }] : []
+      return ref ? [{ ...ref, url, head: headOf(url) }] : []
     }),
   ]
+  const isIn = (b: PrRef, m: Mine): boolean => b.forge === m.forge && b.host === m.host.toLowerCase() && b.repo.toLowerCase() === m.project.toLowerCase()
   const isBabysat = (m: Mine) =>
-    babysat.some(b => b.forge === m.forge && b.host === m.host.toLowerCase() && b.repo.toLowerCase() === m.project.toLowerCase() && ((m.pr && b.number === m.pr) || (b.head && b.head === m.ref)))
+    babysat.some(b => isIn(b, m) && ((m.pr && b.number === m.pr) || (b.head && b.head === m.ref)))
   const prOf = (m: Mine): Pr | undefined =>
     c.prs.find(p => p.forge === m.forge && p.host.toLowerCase() === m.host.toLowerCase() && p.repo.toLowerCase() === m.project.toLowerCase() && (m.pr ? p.number === m.pr : p.mine && p.head === m.ref))
+  const isYoung = (m: Mine): boolean => c.now - m.at <= UNLISTED_MS
+  const isFollowed = (m: Mine): boolean =>
+    (m.sha !== '' && !!c.followed?.has(m.sha)) || (isYoung(m) && !!c.followsMerges?.(m.forge) && babysat.some(b => isIn(b, m) && c.baseOf?.(b.url) === m.ref))
   const isAwaited = (m: Mine): boolean => {
     const pr = prOf(m)
     if (pr) return c.monitorDue?.(pr) ?? false
-    return m.pr > 0 && c.now - m.at <= UNLISTED_MS && (c.monitorsNew?.(m.forge) ?? false)
+    return m.pr > 0 && isYoung(m) && (c.monitorsNew?.(m.forge) ?? false)
   }
   return mine.filter(
-    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !piped.has(`${m.host}/${m.project}#${m.id}`.toLowerCase()) && !isBabysat(m) && !isAwaited(m),
+    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !piped.has(`${m.host}/${m.project}#${m.id}`.toLowerCase()) && !isBabysat(m) && !isFollowed(m) && !isAwaited(m),
   )
 }
 
@@ -125,6 +142,8 @@ export type AutoWatchWorld = {
   running: () => RunRow[]
   babysitting: () => string[]
   monitorDue: (pr: Pr) => boolean
+  followed: () => ReadonlySet<string>
+  baseOf: (url: string) => string
   checkouts: () => ReadonlyMap<string, string>
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   watch: (url: string) => Promise<Result>
@@ -165,7 +184,19 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const kept = readStateFile({ file: w.file, parse: parseStarted, log: w.log, unreadable: 'autowatch file unreadable' })
     const remembered = Object.fromEntries(Object.entries(kept).filter(([, at]) => now - at < KEEP_MS))
     const prs = w.hosts().flatMap(h => h.prs)
-    const picked = toWatch(found.flat(), { running: w.running(), babysitting: w.babysitting(), prs, monitorDue: w.monitorDue, monitorsNew: forge => rulesOn(v.automations, appOf(forge), 'opened').some(r => r.which === ME && r.act === DueAct.Monitor), started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
+    const choosing: Choosing = {
+      running: w.running(),
+      babysitting: w.babysitting(),
+      prs,
+      monitorDue: w.monitorDue,
+      monitorsNew: forge => rulesOn(v.automations, appOf(forge), 'opened').some(r => r.which === ME && r.act === DueAct.Monitor),
+      followsMerges: forge => !!find(v.automations, appOf(forge), 'after', 'monitored'),
+      followed: w.followed(),
+      baseOf: w.baseOf,
+      started: new Set(Object.keys(remembered)),
+      now,
+    }
+    const picked = toWatch(found.flat(), choosing).slice(0, MOST_PER_LOOK)
     const done: string[] = []
     for (const m of picked) {
       remembered[pipeKey(m)] = now

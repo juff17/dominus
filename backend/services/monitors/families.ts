@@ -1,5 +1,5 @@
 import { monitorsOf, startedToWatch } from '../../agents/board.ts'
-import { type Agent, MonitorState } from '../../agents/classify.ts'
+import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { AgentRole } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import { skillAt } from '../../core/hub-skills.ts'
@@ -52,12 +52,14 @@ function partsOf(a: Member, prs: readonly AgentPr[]): Map<string, { url: string;
 const PART_RANK: Record<Part, number> = { author: 0, reviewer: 1, watcher: 2 }
 const ENDED_AS: Record<string, FamilyState> = { merged: FamilyState.Merged, closed: FamilyState.Closed }
 
+const tagsOf = (m: Pick<Monitor, 'event' | 'history'>): string[] => [...m.history.flatMap(r => r.events.map(e => e.tag)), m.event?.tag ?? '']
+
 function endedAs(key: string, members: readonly Member[]): FamilyState {
-  const last = monitorsOf(members)
-    .filter(m => m.state === MonitorState.Ended && sameUrl(monitorUrl(m)) === key)
+  const said = monitorsOf(members)
+    .filter(m => sameUrl(monitorUrl(m)) === key)
     .sort((a, b) => b.startedAt - a.startedAt)
-    .find(m => ENDED_AS[m.event?.tag ?? ''])
-  return ENDED_AS[last?.event?.tag ?? ''] ?? FamilyState.Unknown
+    .flatMap(m => tagsOf(m).findLast(tag => ENDED_AS[tag]) ?? [])
+  return ENDED_AS[said[0] ?? ''] ?? FamilyState.Unknown
 }
 
 export function prFamilies(agents: readonly Member[], from: FamilySources): PrFamily[] {

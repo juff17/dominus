@@ -63,7 +63,7 @@ backend/services/tickets/login.ts 2
 backend/services/todos/store.ts 9
 backend/services/todos/work.ts 1
 backend/services/watchers/args.ts 4
-backend/services/watchers/babysit.ts 8
+backend/services/watchers/babysit.ts 5
 backend/services/watchers/fixtures/box.ts 1
 backend/services/watchers/forge.ts 1
 backend/services/watchers/shared-read.ts 1

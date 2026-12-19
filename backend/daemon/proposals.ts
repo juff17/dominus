@@ -74,7 +74,7 @@ function waiting(id: string, orScheduled = false): Proposal {
 const log = logger('dominusd')
 const SCHEDULE_TICK_MS = 30_000
 
-const HUB_ONLY: ReadonlySet<string> = new Set(['worktree'])
+const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
 
 const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === ProposalStatus.Pending || p.status === ProposalStatus.Failed)
 const git = { exec: runExec }

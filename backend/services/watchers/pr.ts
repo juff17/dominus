@@ -1,21 +1,24 @@
-import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 
-import { ApiError, AuthError, CLI, ForgeKind, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
+import { ApiError, AuthError, CLI, ForgeKind, loginHint, parsePrUrl, quote } from '../../core/forge.ts'
 import { Level, errorMessage, logger } from '../../core/log.ts'
 import { OptKind, type Spec, fail, parse } from './args.ts'
-import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
+import { type Notes, NotesError, type Outcome, type Tell, dropFollow, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
 import { sessionOr } from './cli.ts'
-import { type Forge, GitHub, GitLab, type Job, JobState, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
+import { type Forge, GitHub, GitLab, type Job, JobState, type Make, ageMinutes, forgeFor } from './forge.ts'
 import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
 import type { Git } from '../merge-cleanup.ts'
+import { type AfterCx, type Ask, type MergeRun, afterOf, answerAfter, askToFollow, startAfter, stepAfter } from './pr-after.ts'
+import { reportChecks } from './pr-checks.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
+import { findRemote } from './pr-remote.ts'
 import { supersedeOlder, tellHandoffs } from './pr-pushes.ts'
 import { takeLock } from './pr-lock.ts'
 
 export { isWatcher, takeLock } from './pr-lock.ts'
+export { findRemote } from './pr-remote.ts'
 import { babysitSettings } from './pr-settings.ts'
 import {
   type Emit,
@@ -63,11 +66,13 @@ export type Snap = {
   needs_rebase?: unknown
   behind?: unknown
   runs_open?: unknown
+  merged_sha?: unknown
 }
 
 export type PrForge = Pick<Forge, 'host' | 'project' | 'cli' | 'problem'> & {
   me(): Promise<string>
   snapshot(n: number): Promise<Snap>
+  mergeRun(sha: string, base: string): Promise<MergeRun>
 }
 
 const branchPath = (ref: unknown): string => quote(textIn(ref, 'the base branch')).replace(/%2F/g, '/')
@@ -91,7 +96,7 @@ export class PrGitHub extends GitHub {
       comments: [],
       reviews: [],
     }
-    if (snap.state !== 'open') return snap
+    if (snap.state !== 'open') return { ...snap, merged_sha: opt(pr, 'merge_commit_sha') }
 
     const ms = opt(pr, 'mergeable_state')
     const known = opt(pr, 'mergeable') !== null && ms !== 'unknown'
@@ -144,6 +149,11 @@ export class PrGitHub extends GitHub {
       }
     }
     return checks
+  }
+
+  async mergeRun(sha: string): Promise<MergeRun> {
+    const checks = await this.checks(sha)
+    return { checks, runs_open: this.runsOpen, url: '' }
   }
 
   async threadComments(n: number): Promise<Comment[]> {
@@ -259,7 +269,7 @@ export class PrGitLab extends GitLab {
       comments: [],
       reviews: [],
     }
-    if (state !== 'open') return snap
+    if (state !== 'open') return { ...snap, merged_sha: opt(mr, 'merge_commit_sha') || opt(mr, 'squash_commit_sha') || snap.sha }
 
     const dms = opt(mr, 'detailed_merge_status')
     const known = !UNSETTLED.has(dms)
@@ -297,6 +307,12 @@ export class PrGitLab extends GitLab {
     }
     return snap
   }
+
+  async mergeRun(sha: string, base: string): Promise<MergeRun> {
+    const [latest] = items((await this.api(`${this.proj()}/pipelines?sha=${quote(sha)}&ref=${quote(base)}&order_by=id&sort=desc&per_page=1`)) ?? [], 'pipelines')
+    if (!latest) return { checks: [], runs_open: false, url: '' }
+    return { checks: await this.pipelineJobs(need(latest, 'id')), runs_open: false, url: show(need(latest, 'web_url')) }
+  }
 }
 
 const makeForge: Make = (kind, host, project) => (kind === ForgeKind.Github ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
@@ -324,17 +340,12 @@ export function savePrState(path: string, state: PrState): void {
   saveState(path, { ...rest, resolved: state.resolved ?? new Set() }, [...SETS, 'resolved'])
 }
 
-const runOf = (c: Job): string => (c.run ? `#${c.run}` : '')
-
 export type Note = (title: string, message: string) => void
 
 export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note = (t, m) => void trayNote(t, m, LOG)): void {
   const sha = textIn(snap.sha, 'the head sha')
   const sh = sha.slice(0, 8)
   const fresh = (state.sha ?? null) !== sha
-  const groups = stages(snap.checks)
-  const line = progress(groups)
-  const tail = line ? ` | ${line}` : ''
 
   if (filled(state.sha) && state.sha !== sha) emit('push', `head moved to ${sh}`)
   state.sha = sha
@@ -359,46 +370,9 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     state.lagging = [lagging, rebase, behind, sha]
   }
 
-  const blocking = snap.checks.filter(c => !c.allow_failure)
-  for (const c of snap.checks) {
-    let tag: string | null = null
-    if (c.status === 'failed') tag = 'failed'
-    else if (c.status === 'manual' && !c.allow_failure) tag = 'manual'
-    if (tag && once(state, `${sha}:${show(c.id)}${runOf(c)}:${c.status}`)) {
-      const optional = c.allow_failure ? ' (allowed to fail)' : ''
-      emit(tag, `${c.name}${optional} id=${show(c.id)} ${c.url}${tail}`)
-    }
-    if (c.status === 'pending' && c.waited >= stuckAfter && once(state, `${sha}:${show(c.id)}:stuck`)) {
-      emit('stuck', `${c.name} has waited ${Math.trunc(c.waited)} min for a runner id=${show(c.id)} ${c.url}${tail}`)
-    }
-  }
-
-  const finished = blocking.length > 0 && !blocking.some(c => UNFINISHED.has(c.status)) && !filled(snap.runs_open)
-  for (const g of groups) {
-    if (g.done && once(state, `${sha}:stage:${g.name}`) && !(fresh || finished)) {
-      emit('stage', `${g.name} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
-      if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${g.name} ${g.status}`, progress(groups, g.name))
-    }
-  }
-  if (finished) {
-    const failed = blocking.filter(c => c.status === 'failed').map(c => c.name)
-    const canceled = blocking.filter(c => c.status === 'canceled').map(c => c.name)
-    const [result, names] = failed.length ? ['failed', failed] : canceled.length ? ['canceled', canceled] : ['passed', []]
-    const runs = createHash('sha1')
-      .update(
-        blocking
-          .map(c => `${show(c.id)}${runOf(c)}=${c.status}`)
-          .sort()
-          .join('\n'),
-        'utf8',
-      )
-      .digest('hex')
-      .slice(0, 12)
-    if (once(state, `${sha}:pipeline:${result}:${blocking.length}:${runs}`)) {
-      const detail = names.length ? `: ${names.join(', ')}` : ''
-      emit('pipeline', `${result} for ${sh}${duration(blocking)}, ${names.length} of ${blocking.length} checks ${names.length ? result : 'failed'}${detail}${tail}`)
-    }
-  }
+  reportChecks({ sha, checks: snap.checks, runs_open: snap.runs_open, isFresh: fresh }, state, stuckAfter, emit, (what, line) => {
+    if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${what}`, line)
+  })
 
   for (const r of snap.reviews) {
     if (r.author !== me && once(state, `review:${show(r.id)}`)) emit('review', `@${show(r.author)} ${show(r.state)} ${show(r.url)}`)
@@ -422,30 +396,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     const where = filled(c.where) ? ` on ${show(c.where)}` : ''
     emit('comment', `@${show(c.author)}${where}: "${flat(c.body, 240)}" id=${show(c.id)} ${show(c.url)}`)
   }
-}
-
-export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => callFor(LOG)(['git', 'remote', '-v'], c)): Promise<string | null> {
-  let out: string
-  try {
-    out = await git(cwd)
-  } catch (err) {
-    if (err instanceof ApiError || err instanceof AuthError || isSystemError(err)) return null
-    throw err
-  }
-  const wantHost = forge.host.split(':')[0].toLowerCase()
-  const wantProject = forge.project.toLowerCase()
-  const byPath = new Set<string>()
-  for (const line of out.split('\n')) {
-    if (line === '') continue
-    const words = line.split(/\s+/).filter(Boolean)
-    if (words.length < 2) throw new ShapeError(`git remote -v gave a line without a URL: ${JSON.stringify(line)}`)
-    const [name, url] = words
-    const [host, project] = parseRemote(url)
-    if (host.toLowerCase() === wantHost && project.toLowerCase() === wantProject) return name
-    const alias = !host.includes('.') || host.toLowerCase().startsWith(`${wantHost}-`) || host.toLowerCase().startsWith(`${wantHost}_`)
-    if (project.toLowerCase() === wantProject && alias) byPath.add(name)
-  }
-  return byPath.size === 1 ? [...byPath][0] : null
 }
 
 const APPROVAL_CHECK = 2
@@ -482,6 +432,7 @@ export type PrDeps = {
   hosts?: () => readonly HostResult[]
   now?: () => number
   git?: Git
+  ask?: Ask
 }
 
 class Watch {
@@ -571,6 +522,7 @@ class Watch {
   }
 
   async pollOnce(): Promise<number | null> {
+    if (this.state.after) return this.follow()
     const shared = this.args.once ? null : this.sharedRead()
     const mark = shared && 'mark' in shared ? shared.mark : null
     if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
@@ -593,22 +545,60 @@ class Watch {
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()
-      if (snap.state !== 'open') return this.end(snap)
+      if (snap.state !== 'open') return await this.end(snap)
     } catch (err) {
-      this.mark = null
-      if (err instanceof AuthError) {
-        this.emit('auth', `${loginHint(this.forge.cli, this.forge.host)} (${err.message})`)
-        this.log.error('token refused', errFields(err))
-        return 2
-      }
-      if (!isRetryable(err)) throw err
-      this.failures++
-      pollFailed(this.emit, this.log, this.failures, this.errorAfter, err)
+      return this.failed(err)
     }
     return null
   }
 
-  end(snap: Snap): number {
+  failed(err: unknown): number | null {
+    this.mark = null
+    if (err instanceof AuthError) {
+      this.emit('auth', `${loginHint(this.forge.cli, this.forge.host)} (${err.message})`)
+      this.log.error('token refused', errFields(err))
+      return 2
+    }
+    if (!isRetryable(err)) throw err
+    this.failures++
+    pollFailed(this.emit, this.log, this.failures, this.errorAfter, err)
+    return null
+  }
+
+  afterCx(): AfterCx {
+    return { state: this.state, emit: this.emit, log: this.log, now: () => this.now(), stuckAfter: this.args.stuckAfter }
+  }
+
+  save(): void {
+    if (this.path) savePrState(this.path, this.state)
+  }
+
+  async follow(): Promise<number | null> {
+    const a = afterOf(this.state)
+    if (!this.attached && a) this.emit('watch', `resumed ${this.args.url}, merged, watching ${a.base} at ${a.sha} after the merge, polling every ${this.args.interval}s`)
+    this.attached = true
+    try {
+      const isOver = await stepAfter(this.afterCx(), (sha, base) => this.forge.mergeRun(sha, base))
+      this.failures = 0
+      this.save()
+      return isOver ? 0 : null
+    } catch (err) {
+      return this.failed(err)
+    }
+  }
+
+  async goesOn(snap: Snap): Promise<boolean> {
+    if (!this.path || snap.state !== 'merged') return false
+    const session = this.args.session ?? ''
+    const pr = { url: this.args.url, branch: show(snap.branch), base: show(snap.base), sha: show(snap.merged_sha) }
+    const isOn = await startAfter(this.afterCx(), pr, this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab, session, this.deps.ask ?? askToFollow)
+    if (!isOn) return false
+    setNotes(notesPath(this.base, session), [`follows=${pr.sha}`])
+    this.save()
+    return true
+  }
+
+  async end(snap: Snap): Promise<number | null> {
     let expired: string[] = []
     try {
       expired = expire(prKey(this.forge, this.n), show(snap.state))
@@ -617,6 +607,7 @@ class Watch {
       this.log.warn('proposals not expired', errFields(err))
     }
     this.emit(show(snap.state), show(snap.url) + (snap.state === 'merged' ? this.cleaned(show(snap.url)) : ''))
+    if (await this.goesOn(snap)) return null
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
     return 0
   }
@@ -632,10 +623,15 @@ class Watch {
   async waitForApprovals(): Promise<void> {
     const interval = this.args.interval
     const sleep = this.deps.sleep ?? sleepS
-    const tell: Tell = one => this.emit('approval', one.text)
+    const tell: Tell = one => {
+      this.emit('approval', one.text)
+      if (one.follows === undefined) return
+      answerAfter(this.afterCx(), one.follows)
+      this.save()
+    }
     for (let i = 0; i < Math.max(1, Math.floor(interval / APPROVAL_CHECK)); i++) {
       const settled = this.deps.outcomes ? this.deps.outcomes(this.forge, this.n, this.args.session ?? '', tell) : approvalOutcomes(this.forge, this.n, this.args.session ?? '', tell)
-      if (settled.some(one => one.ran)) {
+      if (settled.some(one => one.ran || one.follows !== undefined)) {
         this.mark = null
         return
       }
@@ -658,7 +654,7 @@ function spec(): Spec {
       { flags: ['--stuck-after'], dest: 'stuck_after', int: true, dflt: stuck, help: `minutes a job may wait for a runner before [stuck] (default ${stuck}, from Settings)` },
       { flags: ['--session'], dest: 'session', help: 'babysit session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
       { flags: ['--once'], dest: 'once', kind: OptKind.Flag, help: 'poll once and print events; no lock, state not saved' },
-      { flags: ['--set'], dest: 'set', kind: OptKind.Append, metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--set'], dest: 'set', kind: OptKind.Append, metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup, follows; empty VALUE clears it), print what is saved, and exit; repeatable' },
     ],
   }
 }
@@ -714,6 +710,7 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
       return 0
     }
     if (!args.once && stoppedByUser([COMMAND, ...argv], LOG)) {
+      dropFollow(prKey(forge, n), 'unwatched')
       emit('unwatched', 'stopped by the user from Monitors; do not re-arm')
       return 0
     }

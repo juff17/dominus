@@ -270,6 +270,7 @@ function stand(snaps: (Snap | Error)[], before?: (left: number) => void): PrForg
     cli: 'gh',
     me: async () => 'me',
     problem: () => null,
+    mergeRun: async () => ({ checks: [], runs_open: false, url: '' }),
     snapshot: async () => {
       before?.(snaps.length)
       const s = snaps.shift()
@@ -740,10 +741,11 @@ describe('the forge side', () => {
     assert.deepEqual([s.conflict, s.needs_rebase, s.behind, s.runs_open, s.fork], [false, true, 3, true, false])
     assert.equal(s.comments.length, 9)
     assert.deepEqual(s.reviews.map(r => r.id), ['rv:7001', 'rv:7002'])
-    Object.assign(routes['repos/u/gad/pulls/91'] as object, { merged: true, state: 'closed' })
+    Object.assign(routes['repos/u/gad/pulls/91'] as object, { merged: true, state: 'closed', merge_commit_sha: 'c'.repeat(40) })
     b.routes(routes)
     b.resetCalls()
-    assert.equal((await gh.snapshot(91)).state, 'merged')
+    const done = await gh.snapshot(91)
+    assert.deepEqual([done.state, done.merged_sha], ['merged', 'c'.repeat(40)])
     assert.deepEqual(b.paths(), [['gh', 'GET', 'repos/u/gad/pulls/91']])
   })
 
@@ -758,6 +760,27 @@ describe('the forge side', () => {
     mr.head_pipeline = { id: 555, sha: merge, ref: 'refs/merge-requests/92/merge' }
     b.routes(routes)
     assert.deepEqual((await new PrGitLab('gitlab.com', 'grp/sub/gad', LOG).snapshot(91)).checks, [])
+  })
+
+  test('after a merge, a GitLab watch reads the newest pipeline of the merge commit on its base', async () => {
+    const routes = fixture('gitlab_mr.json')
+    const sha = 'c'.repeat(40)
+    const mr = routes[`${GL_PROJ}/merge_requests/91?include_diverged_commits_count=true`] as Record<string, unknown>
+    const path = `${GL_PROJ}/pipelines?sha=${sha}&ref=main&order_by=id&sort=desc&per_page=1`
+    const gl = new PrGitLab('gitlab.com', 'grp/sub/gad', LOG)
+    for (const [how, over, want] of [['a merge commit', { merge_commit_sha: sha, squash_commit_sha: 'd'.repeat(40) }, sha], ['a squash', { merge_commit_sha: null, squash_commit_sha: sha }, sha], ['a fast-forward', { merge_commit_sha: null, squash_commit_sha: null }, mr.sha]] as const) {
+      Object.assign(mr, { state: 'merged', ...over })
+      b.routes(routes)
+      assert.equal((await gl.snapshot(91)).merged_sha, want, how)
+    }
+    routes[path] = []
+    b.routes(routes)
+    assert.deepEqual(await gl.mergeRun(sha, 'main'), { checks: [], runs_open: false, url: '' })
+    routes[path] = [{ id: 555, web_url: 'https://gitlab.com/grp/sub/gad/-/pipelines/555' }]
+    b.routes(routes)
+    const run = await gl.mergeRun(sha, 'main')
+    assert.equal(run.url, 'https://gitlab.com/grp/sub/gad/-/pipelines/555')
+    assert.ok(run.checks.length > 0)
   })
 
   test('only a watcher of this PR for the session is taken over', () => {
