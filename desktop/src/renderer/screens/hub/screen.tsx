@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, ROW_PX, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, editLayout, gridOf, heightPx, isArrow, kindOf, nudge, pitchPx, removeWidget, sameLayout, setOption, sizeFor } from '../../../../../backend/services/hub/layout.ts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, sizeFor } from '../../../../../backend/services/hub/layout.ts'
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
+import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 import { type Chrome, Guard, type MenuChoice } from './frame.tsx'
 import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
@@ -20,20 +21,24 @@ const EDGE_PX = 10
 const stripped = (v: HubView): Layout => ({ version: v.version, widgets: v.widgets })
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-function useSize(): [(el: HTMLElement | null) => void, number] {
-  const [width, setWidth] = useState(0)
+function useSize(): [(el: HTMLElement | null) => void, { width: number; height: number }] {
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const seen = useRef<{ el: HTMLElement | null; o: ResizeObserver | null }>({ el: null, o: null })
   const ref = useRef((el: HTMLElement | null) => {
     if (seen.current.el === el) return
     seen.current.o?.disconnect()
     seen.current = { el, o: null }
     if (!el) return
-    const o = new ResizeObserver(([e]) => setWidth(Math.floor(e?.contentRect.width ?? 0)))
+    const o = new ResizeObserver(([e]) => {
+      const width = Math.floor(e?.contentRect.width ?? 0)
+      const height = Math.floor(e?.contentRect.height ?? 0)
+      setSize(was => (was.width === width && was.height === height ? was : { width, height }))
+    })
     o.observe(el)
     seen.current.o = o
   }).current
   useEffect(() => () => seen.current.o?.disconnect(), [])
-  return [ref, width]
+  return [ref, size]
 }
 
 export function Hub() {
@@ -41,13 +46,14 @@ export function Hub() {
   const { snapshot } = useLive()
   const [layout, setLayout] = useState<Layout | null>(null)
   const [editing, setEditing] = useState(false)
+  const [editRows, setEditRows] = useState(1)
   const [past, setPast] = useState<Layout[]>([])
   const [hold, setHold] = useState<Hold | null>(null)
   const [adding, setAdding] = useState(false)
   const [failed, setFailed] = useState<Failed | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [peek, setPeek] = useState<Peek | null>(null)
-  const [measure, inner] = useSize()
+  const [measure, { width: inner, height: viewPx }] = useSize()
   const seen = useRef('')
   const dragging = useRef(false)
   const pending = useRef(0)
@@ -82,6 +88,15 @@ export function Hub() {
   const cols = COLS[grid]
   const pitch = pitchPx(inner, cols)
   const counts = useNeedsCount()
+  const stacked = isStacked(inner)
+  const filled = (l: Layout): Layout => (stacked ? l : placeAll(l, grid, fill(cellsOf(l, grid), cols)))
+
+  useLayoutEffect(() => {
+    if (!editing || !inner || !layout || dragging.current) return
+    const next = filled(layout)
+    setLayout(next)
+    setEditRows(bottomOf(cellsOf(next, grid)))
+  }, [editing, grid, stacked])
 
   const fail = (message: string, retry: () => void) => {
     isFailed.current = true
@@ -130,7 +145,7 @@ export function Hub() {
   }
 
   const clear = () => {
-    setLayout(START)
+    setLayout(filled(START))
     seen.current = JSON.stringify(START)
     const del = async (): Promise<Sent> => {
       const r = await call('DELETE', '/v1/hub')
@@ -162,8 +177,12 @@ export function Hub() {
     )
   }
 
-  const cells = cellsOf(layout, grid)
-  const bottom = Math.max(1, ...cells.map(c => c.y + c.h))
+  const placed = cellsOf(layout, grid)
+  const cells = editing ? placed : fill(placed, cols, stacked)
+  const bottom = bottomOf(cells)
+  const unit = unitPx(viewPx, editing ? editRows : bottom, stacked && !editing)
+  const edge = (row: number): number => Math.floor(row * unit)
+  const tallPx = (c: Cell): number => edge(c.y + c.h) - edge(c.y) - GAP_PX
   const undo = () => {
     const prev = past[past.length - 1]
     if (!prev) return
@@ -194,7 +213,7 @@ export function Hub() {
     const view = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
     const move = (ev: PointerEvent) => {
       const dx = Math.round((ev.clientX - x0) / pitch)
-      const dy = Math.round((ev.clientY - y0) / ROW_PX)
+      const dy = Math.round((ev.clientY - y0) / unit)
       const change: Change = how === Drag.Move ? { x: cell.x + dx, y: cell.y + dy } : { w: cell.w + dx, h: cell.h + dy }
       now = editLayout(from, grid, cell.id, change)
       setLayout(now)
@@ -234,7 +253,7 @@ export function Hub() {
       w,
       kind: k,
       px: Math.round(cell.w * pitch - GAP_PX),
-      rows: cell.h,
+      rows: rowsIn(tallPx(cell)),
       editing,
       held: hold?.id === cell.id,
       size: `${cell.w} × ${cell.h}${cell.w === s.minW && cell.h === s.minH ? ' min' : ''}`,
@@ -249,7 +268,7 @@ export function Hub() {
       keys: keys(cell),
     }
   }
-  const tall = heightPx(bottom + (editing ? EDIT_ROOM_ROWS : 0))
+  const tall = edge(bottom + (editing ? EDIT_ROOM_ROWS : 0)) - GAP_PX
   return (
     <main class="hub" aria-label="Hub" data-grid={grid}>
       <HubHead
@@ -293,7 +312,7 @@ export function Hub() {
             const View = VIEWS[cell.type]
             const isHeld = hold?.id === cell.id
             return (
-              <div key={cell.id} class="hub-slot" style={{ left: cell.x * pitch, top: cell.y * ROW_PX, width: chrome.px, height: heightPx(cell.h), zIndex: isHeld ? 20 : 'auto', transition: editing && !isHeld ? 'left .14s, top .14s' : 'none' }}>
+              <div key={cell.id} class="hub-slot" style={{ left: cell.x * pitch, top: edge(cell.y), width: chrome.px, height: tallPx(cell), zIndex: isHeld ? 20 : 'auto', transition: editing && !isHeld ? 'left .14s, top .14s' : 'none' }}>
                 <Guard chrome={chrome}>
                   <View chrome={chrome} peek={setPeek} peeked={peek} />
                 </Guard>
