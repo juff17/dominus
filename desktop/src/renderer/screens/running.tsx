@@ -5,9 +5,11 @@ import { ageOf } from './board.tsx'
 import { briefOf, memberLabel } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
+import { type Waiting, approvalKey, approvalOfKey, inOrder, waitsOf } from './monitor-approvals-model.ts'
+import { ApprovalPane, ApprovalRows } from './monitor-approvals.tsx'
 import { MonitorPanes } from './monitorpanes.tsx'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
-import { GateProposal, Pipelines } from './monitor-pipelines.tsx'
+import { Pipelines } from './monitor-pipelines.tsx'
 import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, worksOf } from './running-model.ts'
 
 const GROUPS = [
@@ -16,6 +18,9 @@ const GROUPS = [
   [RunGroup.Ended, '✓ ENDED', 'var(--subtext0)'],
 ] as const
 
+const glyphOf = (m: Running) => (m.waits.length && m.state === 'action' ? { glyph: STATE_GLYPH.watching, color: STATE_COLOR.watching } : { glyph: STATE_GLYPH[m.state], color: STATE_COLOR[m.state] })
+const textOf = (m: Running): string => lastLine(m) || (m.waits.length ? `${m.waits.length} to approve` : '')
+
 const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', id })
 
 export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
@@ -23,11 +28,14 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const works = worksOf(list, snapshot?.families ?? [], snapshot?.agents ?? [])
   const first = firstOf(works)
   const at = sel ?? first
+  const asks = inOrder(works, GROUPS.map(([g]) => g), snapshot?.proposals ?? [])
   useEffect(() => {
     if (!sel && first) pin({ id: first })
   }, [sel, first])
   if (!list.length) return <Empty>No monitors running. Attach one to a PR, or watch a pipeline.</Empty>
   const row = list.find(m => m.key === at)
+  const asked = approvalOfKey(at)
+  const ask = asked === null ? undefined : asks.find(x => x.p.id === asked)
   const picked = agentOfKey(at)
   const kid = picked ? works.flatMap(w => w.kids.map(k => ({ work: w, kid: k }))).find(x => x.kid.member.id === picked) : undefined
   return (
@@ -39,17 +47,17 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
           return (
             <div key={g} data-run-group={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color, padding: '0 8px' }}>{name}</h2>
-              {inGroup.map(w => (w.family ? <Work key={w.id} w={w} at={at} /> : <Single key={w.id} m={w.row} isAt={w.row.key === at} />))}
+              {inGroup.map(w => (w.family ? <Work key={w.id} w={w} at={at} asks={asks} /> : <Single key={w.id} m={w.row} at={at} asks={asks} />))}
             </div>
           )
         })}
       </section>
-      {row ? <MonitorPane m={row} /> : kid ? <AgentPane kid={kid.kid} work={kid.work} /> : sel && <Empty>That monitor has gone. Pick another on the left.</Empty>}
+      {ask ? <ApprovalPane at={ask} list={asks} agent={snapshot?.agents.find(a => a.id === ask.row.agentId)} /> : row ? <MonitorPane m={row} /> : kid ? <AgentPane kid={kid.kid} work={kid.work} /> : sel && <Empty>{asked === null ? 'That monitor has gone.' : 'That one was settled or dismissed.'} Pick another on the left.</Empty>}
     </div>
   )
 }
 
-function Work({ w, at }: { w: RunWork; at?: string }) {
+function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
   const brief = briefOf(useFacts()(f?.url ?? '')) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
   if (!f) return null
@@ -88,6 +96,7 @@ function Work({ w, at }: { w: RunWork; at?: string }) {
         {w.kids.map(k => (
           <div key={k.id} class="tree-kid">
             <Kid k={k} isAt={k.id === at} />
+            {k.row && <Asks m={k.row} at={at} asks={asks} />}
           </div>
         ))}
       </div>
@@ -95,22 +104,25 @@ function Work({ w, at }: { w: RunWork; at?: string }) {
   )
 }
 
+function Asks({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
+  return <ApprovalRows waits={waitsOf(m, asks.map(x => x.p))} list={asks} at={at} />
+}
+
 function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
   const look = useMemberState()(k.member)
   const { row } = k
-  const glyph = row ? { glyph: STATE_GLYPH[row.state], color: STATE_COLOR[row.state] } : look
-  const waits = row?.waits.length ?? 0
-  const text = waits ? `${waits} to approve` : row ? lastLine(row) : look.text
+  const glyph = row ? glyphOf(row) : look
+  const text = row ? textOf(row) : look.text
   const at = row ? lastAt(row) : look.agent && ageOf(look.agent)
   return (
     <button type="button" class={`link row run-kid ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} {...(row ? { 'data-monitor': row.key } : { 'data-member': k.member.id })} title={k.member.title} onClick={() => show(k.id)}>
-      <span aria-hidden="true" class="tree-glyph" style={{ color: waits ? 'var(--peach)' : glyph.color }}>
-        {waits ? STATE_GLYPH.action : glyph.glyph}
+      <span aria-hidden="true" class="tree-glyph" style={{ color: glyph.color }}>
+        {glyph.glyph}
       </span>
       <span class="ellipsis" style={{ fontWeight: 600 }}>
         {memberLabel(k.member)}
       </span>
-      <span class="ellipsis" style={{ fontSize: 12, color: waits || look.isUrgent ? 'var(--peach)' : 'var(--subtext0)' }}>
+      <span class="ellipsis" style={{ fontSize: 12, color: !row && look.isUrgent ? 'var(--peach)' : 'var(--subtext0)' }}>
         {text}
       </span>
       <span class="sub" style={{ fontSize: 11 }}>
@@ -120,26 +132,32 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
   )
 }
 
-function Single({ m, isAt }: { m: Running; isAt: boolean }) {
+function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
+  const isAt = m.key === at
+  const { glyph, color } = glyphOf(m)
   return (
-    <button type="button" class={`link row ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
-      <span style={{ color: STATE_COLOR[m.state] }}>{STATE_GLYPH[m.state]}</span>
-      <span class="kind" style={{ justifySelf: 'start' }}>
-        {KIND[m.kind]}
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <span class="ellipsis" style={{ fontWeight: 600 }}>
-          {m.target || m.title}
+    <div>
+      <button type="button" class={`link row ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)} style={{ width: '100%', display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
+        <span style={{ color }}>{glyph}</span>
+        <span class="kind" style={{ justifySelf: 'start' }}>
+          {KIND[m.kind]}
         </span>
-        <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
-          {lastLine(m)}
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span class="ellipsis" style={{ fontWeight: 600 }}>
+            {m.target || m.title}
+          </span>
+          <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
+            {textOf(m)}
+          </span>
         </span>
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 11 }}>
-        <span class="sub">{ago(lastAt(m))}</span>
-        {m.waits.length > 0 && <span style={{ color: 'var(--peach)' }}>▲ {m.waits.length} to approve</span>}
-      </span>
-    </button>
+        <span class="sub" style={{ fontSize: 11 }}>
+          {ago(lastAt(m))}
+        </span>
+      </button>
+      <div class="run-asks">
+        <Asks m={m} at={at} asks={asks} />
+      </div>
+    </div>
   )
 }
 
@@ -169,7 +187,7 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
           {agent ? 'Go to session' : 'Open from Past'}
         </button>
       </div>
-      <Waiting waits={waits} />
+      <AgentWaits waits={waits} />
       {agent?.last && (
         <section aria-label="Last message" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h3 style={{ fontSize: 13 }}>{agent.last.who === 'you' ? 'You said last' : 'It said last'}</h3>
@@ -180,7 +198,7 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
   )
 }
 
-function Waiting({ waits }: { waits: ProposalSummary[] }) {
+function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
   if (!waits.length) return null
   return (
     <section aria-label="Waiting for you" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -191,13 +209,9 @@ function Waiting({ waits }: { waits: ProposalSummary[] }) {
           <span class="grow">
             <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
           </span>
-          {p.isOnApprovals ? (
-            <button type="button" class="b b-accent" onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
-              Review
-            </button>
-          ) : (
-            <GateProposal p={p} />
-          )}
+          <button type="button" class="b b-accent" onClick={() => show(approvalKey(p.id))}>
+            Review
+          </button>
         </div>
       ))}
     </section>
@@ -208,10 +222,8 @@ export function MonitorPane({ m }: { m: Running }) {
   const { snapshot } = useLive()
   const agent = snapshot?.agents.find(a => a.id === m.agentId)
   const mon = agent?.monitors.find(x => x.key === m.key)
-  const waits = (snapshot?.proposals ?? []).filter(p => m.waits.includes(p.id))
   const handed = (snapshot?.handed ?? []).filter(p => m.handed?.includes(p.id))
   const pipes = pipelinesOf(mon?.history ?? [], mon?.event ?? m.lastEvent)
-  const gates = pipes.length ? waits.filter(p => !p.isOnApprovals) : []
   return (
     <MonitorPanes id={m.key} history={mon?.history} event={mon?.event ?? m.lastEvent} agent={agent}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
@@ -251,8 +263,7 @@ export function MonitorPane({ m }: { m: Running }) {
           </span>
         )}
       </div>
-      <Waiting waits={waits.filter(p => !gates.includes(p))} />
-      {pipes.length > 0 && <Pipelines pipes={pipes} gates={gates} />}
+      {pipes.length > 0 && <Pipelines pipes={pipes} />}
       {handed.length > 0 && (
         <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>

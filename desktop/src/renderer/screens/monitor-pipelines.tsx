@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, enc, opened, useOnce } from '../api.ts'
+import { D, ago, opened } from '../api.ts'
 import { stageOf } from '../stage-look.ts'
 import { type Pipe, checkState, statusOf } from './monitor-pipelines-model.ts'
 
@@ -21,46 +21,10 @@ const caret = (isOpen: boolean) => (
   </span>
 )
 
-export function GateProposal({ p }: { p: ProposalSummary }) {
-  const [busy, once] = useOnce()
-  const failed = p.status === 'failed'
-  const path = `/v1/proposals/${enc(p.id)}`
-  return (
-    <>
-      {failed ? (
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void once(() => act('DELETE', path))}>
-          Dismiss
-        </button>
-      ) : (
-        <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/reject`))}>
-          Skip
-        </button>
-      )}
-      <button type="button" class="b b-peach" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/approve`, { always: false }))}>
-        {failed ? 'Try again' : p.kind === 'deploy' ? 'Approve' : 'Run'}
-      </button>
-    </>
-  )
-}
-
-const Gates = ({ gates }: { gates: ProposalSummary[] }) => (
-  <>
-    {gates.map(p => (
-      <div key={p.id} class="pipe-gate">
-        <span style={{ color: 'var(--peach)', fontWeight: 700 }}>▲</span>
-        <span class="grow" style={{ overflowWrap: 'anywhere' }}>
-          <b>{p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
-        </span>
-        <GateProposal p={p} />
-      </div>
-    ))}
-  </>
-)
-
-function Card({ p, gates, isOpen, onToggle }: { p: Pipe; gates: ProposalSummary[]; isOpen: boolean; onToggle: () => void }) {
+function Card({ p, isOpen, onToggle }: { p: Pipe; isOpen: boolean; onToggle: () => void }) {
   const status = statusOf(p.checks)
   return (
-    <article class={`pipe-card ${gates.length ? 'is-held' : ''}`} aria-label={p.name} data-pipe={p.key}>
+    <article class="pipe-card" aria-label={p.name} data-pipe={p.key}>
       <button type="button" class="link pipe-head" aria-expanded={isOpen} onClick={onToggle}>
         {caret(isOpen)}
         <span class="pipe-name">
@@ -88,7 +52,6 @@ function Card({ p, gates, isOpen, onToggle }: { p: Pipe; gates: ProposalSummary[
           {ago(p.at)}
         </span>
       </button>
-      <Gates gates={gates} />
       {isOpen && p.checks.length > 0 && (
         <ul class="pipe-checks">
           {p.checks.map(c => {
@@ -117,7 +80,7 @@ function Card({ p, gates, isOpen, onToggle }: { p: Pipe; gates: ProposalSummary[
   )
 }
 
-export function Pipelines({ pipes, gates }: { pipes: Pipe[]; gates: ProposalSummary[] }) {
+export function Pipelines({ pipes }: { pipes: Pipe[] }) {
   const [isOpen, toggle] = useFold(SECTION_KEY)
   const [isFirstOpen, toggleFirst] = useFold(CHECKS_KEY)
   const [others, setOthers] = useState<ReadonlySet<string>>(new Set())
@@ -142,13 +105,7 @@ export function Pipelines({ pipes, gates }: { pipes: Pipe[]; gates: ProposalSumm
           )}
         </button>
       </h3>
-      {isOpen
-        ? pipes.map((p, i) => <Card key={p.key} p={p} gates={i ? [] : gates} isOpen={i ? others.has(p.key) : isFirstOpen} onToggle={i ? () => toggleOther(p.key) : toggleFirst} />)
-        : gates.length > 0 && (
-            <div class="pipe-card is-held">
-              <Gates gates={gates} />
-            </div>
-          )}
+      {isOpen && pipes.map((p, i) => <Card key={p.key} p={p} isOpen={i ? others.has(p.key) : isFirstOpen} onToggle={i ? () => toggleOther(p.key) : toggleFirst} />)}
     </section>
   )
 }

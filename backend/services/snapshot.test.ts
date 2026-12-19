@@ -36,6 +36,15 @@ test('manual jobs and deployments wait on Monitors only; retries, pushes and not
   )
 })
 
+test('an approval previews the text it would post on one line, else why it asks', () => {
+  const preview = (o: Partial<Proposal>) => buildSnapshot(null, () => [{ ...proposal('x', 'reply'), ...o }], 0).proposals[0].preview
+  assert.equal(preview({ body: 'Fixed.\n\n  See 8f21c3a.', briefing: 'amy asked' }), 'Fixed. See 8f21c3a.')
+  assert.equal(preview({ body: '  ', briefing: 'amy asked' }), 'amy asked')
+  assert.equal(preview({ job: { name: 'unit', reason: 'timed out' } }), 'timed out')
+  assert.equal(preview({}), '')
+  assert.equal(preview({ body: 'x'.repeat(500) }).length, 200)
+})
+
 test("the rows are stale once the watch's last step is a few ticks old", () => {
   assert.equal(staleness(95_000, 100_000), '')
   assert.equal(staleness(95_000, 130_000), 'dominusd last looked 35s ago')
