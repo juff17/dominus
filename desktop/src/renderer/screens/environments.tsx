@@ -239,7 +239,8 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
   }
   useEffect(() => {
     if (!isOpen) return
-    box.current?.scrollIntoView({ block: 'nearest' })
+    box.current?.showPopover()
+    box.current?.querySelector<HTMLElement>('input, button')?.focus()
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node) && shut()
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
@@ -256,7 +257,7 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
       <button
         ref={button}
         type="button"
-        class={`b ${picked ? 'b-accent' : 'b-line'}`}
+        class={`b env-pick ${picked ? 'b-accent' : 'b-line'}`}
         aria-label={picked ? `Test on ${picked.name}` : 'Test on'}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
@@ -273,6 +274,7 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
       {isOpen && (
         <div
           ref={box}
+          popover="manual"
           role="dialog"
           aria-label="Pick an environment"
           class="menu env-menu"
@@ -288,7 +290,6 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
               aria-label="Find an environment"
               placeholder="Find an environment"
               class="menu-find"
-              ref={autoFocus}
               value={q}
               onInput={e => setQ(text(e))}
               onKeyDown={e => {

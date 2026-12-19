@@ -348,7 +348,7 @@ select.auto-answer option .sub { line-height: 16px; }
   .ticket-side { border-left: 0; border-bottom: 1px solid var(--surface0); }
 }
 
-.screen { container: screen / inline-size; }
+.screen { container: screen / inline-size; isolation: isolate; }
 .inspector { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #1d2120; overflow: auto; }
 .inspector.floating { display: none; }
 .side-label { margin: 0; padding: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
@@ -467,7 +467,9 @@ table.grid tbody tr:hover { background: #1f2625; }
 .envs-form { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 18px 20px; border: 1px solid var(--surface0); border-radius: 12px; background: var(--mantle); }
 .envs-form input.field { width: 100%; min-width: 0; outline: none; color: var(--text); font-size: 12px; }
 .envs-vars { display: grid; grid-template-columns: minmax(0, 170px) minmax(120px, 1fr) 40px 24px; gap: 8px; align-items: center; }
-.env-menu { top: calc(100% - 4px); right: 12px; width: 310px; }
+.ticket-role-set { anchor-scope: --env-pick; }
+.env-pick { anchor-name: --env-pick; }
+.env-menu { position: fixed; position-anchor: --env-pick; inset: auto; top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; width: 310px; max-width: 92vw; margin: 4px 0; color: var(--text); }
 .env-menu-list { max-height: 210px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
 .cd-frame { flex: 1; min-height: 0; display: flex; margin: 0 18px 18px; border-radius: 10px; border: 1px solid var(--surface0); background: var(--crust); overflow: hidden; }
 .cd-files { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid #1d2120; overflow: auto; font: 12px/18px var(--font-mono); }

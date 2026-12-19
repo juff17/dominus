@@ -52,6 +52,50 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn't read the ticket's text/).waitFor()
 })
 
+const isOnTop = locator =>
+  locator.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    return [0.02, 0.5, 0.98].every(x => [0.02, 0.5, 0.98].every(y => el.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))))
+  })
+
+test('New agent and the terminal panel open over the Hub’s ticket panel', async () => {
+  await nav('hub')
+  await page.locator('[data-widget=tickets]').getByRole('button', { name: /^Open ENG-1 / }).click()
+  const sheet = page.locator('.hub-peek aside[aria-label=ENG-1]')
+  await sheet.waitFor()
+  await page.keyboard.press('Control+n')
+  const dialog = page.getByRole('dialog', { name: 'New agent' })
+  await dialog.waitFor()
+  assert.equal(await isOnTop(dialog), true, 'the ticket panel covers New agent')
+  await t.shot('newagent-over-ticket')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(await sheet.count(), 1, 'closing New agent closed the ticket too')
+  await page.keyboard.press('Control+`')
+  const panel = page.getByTestId('terminal-panel')
+  await until('the terminal panel on top', () => isOnTop(panel))
+  await page.keyboard.press('Control+`')
+})
+
+test('the environment menu opens beside its button, and Escape closes only the menu', async () => {
+  await nav('tickets')
+  await page.locator('[data-ticket=ENG-1]').click()
+  const sheet = page.locator('aside[aria-label=ENG-1]')
+  const button = sheet.getByRole('button', { name: 'Test on', exact: true })
+  await button.click()
+  const menu = page.getByRole('dialog', { name: 'Pick an environment' })
+  await menu.waitFor()
+  const [at, box] = [await button.boundingBox(), await menu.boundingBox()]
+  const gap = Math.max(box.y - (at.y + at.height), at.y - (box.y + box.height))
+  assert.ok(gap >= 0 && gap < 12, `the menu is ${gap}px from its button`)
+  assert.ok(box.x < at.x + at.width && box.x + box.width > at.x, 'the menu is not beside its button')
+  assert.equal(await isOnTop(menu), true, 'the menu is cut off')
+  await t.shot('environment-menu')
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  assert.equal(await sheet.count(), 1, 'Escape closed the ticket too')
+})
+
 test('Automations: turn a Jira column on, change its setting, turn it off, and Tickets has no Automation tab', async () => {
   const rules = async () => (await t.d.get('/v1/automations')).body.rules.filter(r => r.event === 'column')
   await nav('tickets')
