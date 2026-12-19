@@ -102,3 +102,40 @@
 .hw-acts { display: flex; gap: 6px; padding: 0 10px 8px; }
 .hw-diagram { flex: 1; min-height: 0; display: flex; margin: 0 8px 8px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--base); cursor: pointer; }
 .hw-diagram > * { flex: 1; }
+
+.hub-peek-watcher { display: flex; }
+.hw.editing .hw-body.live { pointer-events: auto; opacity: 1; }
+
+.hw-watch { grid-template-columns: 8px minmax(0, 1fr) auto; min-height: 44px; }
+.hw-watch-text { min-width: 0; display: flex; flex-direction: column; }
+.hw-watch-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hw-watch-name b { font-weight: 600; }
+.hw-watch-name .hw-m { flex-shrink: 0; white-space: nowrap; }
+
+.hw-pick { flex: 1; min-height: 0; padding: 0 10px 8px; display: flex; flex-direction: column; overflow: hidden auto; }
+.hw-pick > .log-find, .hw-path { flex-shrink: 0; }
+.hw-path { display: flex; align-items: center; gap: 6px; height: 28px; white-space: nowrap; }
+.hw-path .link { min-width: 0; color: var(--subtext0); }
+.hw-path .link:hover { color: var(--text); }
+
+.hw-tail { flex: 1; min-height: 0; display: flex; background: var(--crust); }
+.hw-tail-row { width: 100%; height: 18px; padding: 0 12px; border: 0; display: flex; align-items: center; gap: 9px; background: transparent; color: var(--text); font: 11.5px/18px var(--font-mono); text-align: left; }
+.hw-tail-row:hover { background: #1a1f1e; }
+.hw-tail-row.error { background: rgba(242, 100, 126, .07); }
+.hw-tail-row.event { color: var(--peach); }
+.hw-tail-row > span { flex-shrink: 0; }
+.hw-tail-row > .ellipsis { flex-shrink: 1; min-width: 0; }
+.hw-tail-row > .pod { flex: 0 0 44px; }
+.hw-tail-row .at { color: var(--subtext0); }
+.hw-tail-row .more { margin-left: auto; color: var(--subtext0); }
+
+.hw-strip { flex-shrink: 0; height: 26px; padding: 0 12px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--surface0); font-size: 11.5px; white-space: nowrap; }
+.hw-strip > span { flex-shrink: 0; }
+.hw-strip > .ellipsis { flex-shrink: 1; min-width: 0; }
+.hw-strip .link:hover { color: var(--text); }
+.hw-ready, .hw-tally, .hw-span { display: flex; align-items: center; }
+.hw-ready { gap: 6px; }
+.hw-tally { gap: 12px; }
+.hw-span { gap: 4px; }
+.hw-span select.field { min-width: 0; height: 20px; padding: 0 18px 0 6px; border-color: transparent; background-color: transparent; background-position: right 4px center; background-size: 10px; font-size: 11.5px; line-height: 18px; }
+.hw-span select.field:hover { background-color: var(--surface0); }

@@ -8,16 +8,16 @@ import { stopAgent } from '../session.tsx'
 import { watcherChat } from './chat.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
-import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, useWatchers } from './reports.ts'
+import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, handoff, headline, placeName, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 
-const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
+export const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
 const KIND = { needs_you: 'var(--peach)', worth_knowing: 'var(--blue)', all_fine: 'var(--overlay0)' } as const
 const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--text)', debug: 'var(--overlay2)' } as const
 
-const placeName = (place: string): string => pathOf(place).slice(0, 3).map(nameOf).join(' / ')
+export const watcherAgent = (agents: readonly Agent[], w: Watcher): Agent | undefined => agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
 const open = (id: string) => void go({ screen: Screen.Logs, tab: 'watchers', id: id || undefined })
 const Known = createContext<ReadonlySet<string>>(new Set())
 const useKnown = (): ((id: string) => boolean) => {
@@ -45,7 +45,7 @@ export function Watchers({ at }: { at: string }) {
       </>
     )
   const one = data.watchers.find(w => w.id === at)
-  const agentOf = (w: Watcher) => snapshot?.agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
+  const agentOf = (w: Watcher) => watcherAgent(snapshot?.agents ?? [], w)
   const cards = cardsOf(data.reports)
   const needs = cards.filter(c => c.first.kind === ReportKind.NeedsYou)
   const running = data.watchers.filter(w => w.state === WatcherState.Running).sort((a, b) => b.startedAt - a.startedAt)
@@ -286,7 +286,7 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
 
 const CHAT_KEY = 'dominus.logs.watcherChat'
 
-function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; reports: Report[] }) {
+export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefined; reports: Report[] }) {
   const askFirst = useSetting('hub.askStopAgent') !== false
   const list = [...reports].sort((a, b) => b.at - a.at)
   const [isOn, setOn] = useState(() => list.find(r => r.state === ReportState.Open)?.id ?? '')

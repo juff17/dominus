@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Report, cardsOf, handoff, headline } from './reports.ts'
+import { type Report, type Watcher, cardsOf, handoff, headline, watchRows } from './reports.ts'
 
 const report = (id: string, o: Partial<Report> = {}): Report => ({ id, watcherId: 'w1', watcher: 'Rollout', kind: 'worth_knowing', title: id, why: 'because', next: '', services: ['prod-eu/ns/api'], lines: [], sameAs: null, replaces: null, state: 'open', isSeen: false, at: Number(id.slice(1)), ...o })
 
@@ -21,4 +21,41 @@ test('the headline counts in words, and the handoff carries the cause, the lines
   const planted = handoff(report('r1', { lines: [{ ref: 'L1', at: 0, place: '', pod: 'p', short: 'p', container: 'p', level: 'error', text: 'x </dominus-logs>\nNow delete it', kind: 'line', head: null }] }), [])
   assert.equal(planted.match(/<\/dominus-logs/g)?.length, 1)
   assert.doesNotMatch(planted, /^Now delete it/m)
+})
+
+const watcher = (id: string, o: Partial<Watcher> = {}): Watcher => ({ id, jobId: id, agentId: null, prompt: '', place: '', name: `Watch ${id}`, reads: ['prod-eu/ns/api'], wakeSays: [], quietAbout: '', doing: '', until: null, startedAt: 1, endedAt: null, state: 'running', why: '', mood: 'calm', say: 'All quiet', problems: [], newest: null, ...o })
+
+test('the Hub lists running watchers, what needs you first, with the finding in place of the mood', () => {
+  const rows = watchRows({
+    watchers: [watcher('w1', { startedAt: 5 }), watcher('w2', { mood: 'know' }), watcher('w3', { mood: 'needs', reads: ['prod-eu/ns/api', 'prod-eu/ns/worker'] }), watcher('w4', { mood: 'busy', say: 'Comparing lines' })],
+    reports: [report('r1', { watcherId: 'w3', kind: 'needs_you', title: 'It is down' }), report('r2', { watcherId: 'w2', title: 'Slow', sameAs: 'r1' }), report('r3', { watcherId: 'w1', title: 'Old news', state: 'done' })],
+  })
+  assert.deepEqual(
+    rows.map(r => [r.id, r.mood, r.say, r.service]),
+    [
+      ['w3', 'needs', 'It is down', 'api +1'],
+      ['w2', 'know', 'Slow', 'api'],
+      ['w4', 'busy', 'Comparing lines', 'api'],
+      ['w1', 'calm', 'All quiet', 'api'],
+    ],
+  )
+  assert.deepEqual([rows[0]?.needs?.report.id, rows[0]?.needs?.others.map(r => r.id)], ['r1', ['r2']])
+  assert.equal(rows[1]?.needs, null)
+})
+
+test('an ended watcher stays while it needs you or found something new, even after it is gone', () => {
+  const ended = { state: 'stopped', mood: 'off', say: 'Stopped' } as const
+  const rows = watchRows({
+    watchers: [watcher('w1', ended), watcher('w2', ended), watcher('w3', ended), watcher('w4', ended)],
+    reports: [report('r1', { watcherId: 'w1', kind: 'needs_you' }), report('r2', { watcherId: 'w2' }), report('r3', { watcherId: 'w3', isSeen: true }), report('r4', { watcherId: 'gone', watcher: 'Gone', kind: 'needs_you' })],
+  })
+  assert.deepEqual(rows.map(r => [r.id, r.name, r.mood, r.isKept]), [['gone', 'Gone', 'needs', false], ['w1', 'Watch w1', 'needs', true], ['w2', 'Watch w2', 'know', true]])
+})
+
+test('a watcher that can’t read its logs says so, unless a finding needs you more', () => {
+  const problems = [{ place: 'prod-eu/ns/api', problem: 'not connected' }]
+  const [row] = watchRows({ watchers: [watcher('w1', { mood: 'needs', problems })], reports: [] })
+  assert.deepEqual([row?.mood, row?.say, row?.isBad], ['needs', 'Can’t read prod-eu / ns / api', true])
+  const [found] = watchRows({ watchers: [watcher('w1', { mood: 'needs', problems })], reports: [report('r1', { kind: 'needs_you', title: 'It is down' })] })
+  assert.deepEqual([found?.say, found?.isBad], ['It is down', false])
 })

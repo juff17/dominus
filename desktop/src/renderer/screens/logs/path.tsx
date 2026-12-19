@@ -11,7 +11,7 @@ type Level = { name: string; title: string; parent: readonly string[]; isSet: bo
 const LEVELS = { docker: ['Where', 'Project', 'Service', 'Container'], kube: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'] }
 const ANY: Record<string, string> = { Service: 'all services', Container: 'all containers', Pod: 'all pods' }
 
-function levelsOf(path: readonly string[], hasBelow: boolean): Level[] {
+export function levelsOf(path: readonly string[], hasBelow: boolean): Level[] {
   const names = isLocal(path) ? LEVELS.docker : LEVELS.kube
   const set = path.map((seg, i): Level => ({ name: nameOf(seg), title: names[i] ?? '', parent: path.slice(0, i), isSet: true }))
   const next = names[path.length]

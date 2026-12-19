@@ -1,3 +1,5 @@
+import { PlaceError, isReadable, parsePlace, textOf } from '../logs/place.ts'
+
 export const WidgetType = {
   Board: 'board',
   Sessions: 'sessions',
@@ -12,7 +14,7 @@ export const WidgetType = {
   TicketBoard: 'ticket-board',
   Drafts: 'drafts',
   Todo: 'todo',
-  Logs: 'logs',
+  LogWatchers: 'log-watchers',
   LogTail: 'log-tail',
   Outside: 'outside',
   Diagrams: 'diagrams',
@@ -34,7 +36,8 @@ export const MonitorsShow = { All: 'all', Needs: 'needs' } as const
 export const TicketsShow = { All: 'all', Mine: 'mine', Free: 'free' } as const
 export const TicketBoardShow = { All: 'all', Mine: 'mine', Unassigned: 'unassigned' } as const
 export const TerminalSession = { Waiting: 'waiting' } as const
-const LogTailService = { Worst: 'worst' } as const
+export const LogSpan = { Min1: '1m', Min5: '5m', Min15: '15m', Min30: '30m', Hour1: '1h', Hours4: '4h', Day1: '1d' } as const
+export type LogSpan = (typeof LogSpan)[keyof typeof LogSpan]
 const OutsideShow = { All: 'all', Ci: 'ci', Git: 'git', Jira: 'jira', Logs: 'logs' } as const
 
 type Size = readonly [number, number]
@@ -49,6 +52,7 @@ export type WidgetKind = {
   readonly def: Size
   readonly max: Size
   readonly option?: WidgetOption
+  readonly spans?: readonly Choice[]
   readonly isOne?: boolean
   readonly waitsFor?: string
 }
@@ -69,8 +73,8 @@ export const WIDGETS = {
   'ticket-board': { type: 'ticket-board', name: 'Ticket board', group: 'Planning', say: 'Your Jira board in columns', min: [6, 6], def: [8, 12], max: [18, 30], option: { name: 'Show', choices: choices([TicketBoardShow.All, 'All'], [TicketBoardShow.Mine, 'Mine'], [TicketBoardShow.Unassigned, 'Unassigned']) } },
   drafts: { type: 'drafts', name: 'Drafts', group: 'Planning', say: 'Ticket drafts agents write', min: [4, 4], def: [5, 5], max: [8, 14] },
   todo: { type: 'todo', name: 'Todo', group: 'Planning', say: 'Your list, across repos', min: [4, 4], def: [5, 6], max: [8, 24] },
-  logs: { type: 'logs', name: 'Logs', group: 'Logs', say: 'Pods and errors per service', min: [4, 4], def: [5, 6], max: [10, 20], waitsFor: 'the Logs redesign' },
-  'log-tail': { type: 'log-tail', name: 'Log tail', group: 'Logs', say: 'One service, line by line', min: [6, 6], def: [8, 10], max: [18, 30], option: { name: 'Service', choices: choices([LogTailService.Worst, 'The one with the most errors']), pick: Pick.Service }, waitsFor: 'the Logs redesign' },
+  'log-watchers': { type: 'log-watchers', name: 'Log watchers', group: 'Logs', say: 'What each one found last', min: [4, 4], def: [5, 7], max: [10, 20] },
+  'log-tail': { type: 'log-tail', name: 'Log tail', group: 'Logs', say: 'One service, line by line', min: [6, 6], def: [8, 10], max: [18, 30], option: { name: 'Service', choices: [], pick: Pick.Service }, spans: choices([LogSpan.Min1, '1 min'], [LogSpan.Min5, '5 min'], [LogSpan.Min15, '15 min'], [LogSpan.Min30, '30 min'], [LogSpan.Hour1, '1 hour'], [LogSpan.Hours4, '4 hours'], [LogSpan.Day1, '1 day']) },
   outside: { type: 'outside', name: 'Outside', group: 'Activity', say: 'What CI, people and Jira did', min: [4, 5], def: [8, 11], max: [10, 30], option: { name: 'Show', choices: choices([OutsideShow.All, 'All'], [OutsideShow.Ci, 'CI'], [OutsideShow.Git, 'Git'], [OutsideShow.Jira, 'Jira'], [OutsideShow.Logs, 'Logs']) }, waitsFor: 'a kept list of outside changes' },
   diagrams: { type: 'diagrams', name: 'Diagrams', group: 'Activity', say: 'The newest drawing', min: [4, 6], def: [5, 9], max: [12, 24] },
   automations: { type: 'automations', name: 'Automations', group: 'Activity', say: 'What your rules did', min: [4, 4], def: [5, 7], max: [9, 20], waitsFor: 'a record of what rules did' },
@@ -78,6 +82,7 @@ export const WIDGETS = {
 
 export const kindOf = (type: string): WidgetKind | undefined => (Object.hasOwn(WIDGETS, type) ? WIDGETS[type as WidgetType] : undefined)
 export const defaultOption = (k: WidgetKind): string => k.option?.choices[0]?.id ?? ''
+export const defaultSpan = (k: WidgetKind): string => k.spans?.[0]?.id ?? ''
 
 export const Grid = { Wide: 'wide', Narrow: 'narrow' } as const
 export type Grid = (typeof Grid)[keyof typeof Grid]
@@ -90,7 +95,7 @@ export const MAX_UNDO = 30
 const LAYOUT_VERSION = 1
 
 type Place = { x: number; y: number; w: number; h: number }
-export type Widget = { id: string; type: string; option?: string; wide: Place; narrow?: Place }
+export type Widget = { id: string; type: string; option?: string; span?: string; wide: Place; narrow?: Place }
 export type Layout = { version: typeof LAYOUT_VERSION; widgets: Widget[] }
 export type Cell = Place & { id: string; type: WidgetType }
 export const Drag = { Move: 'move', Size: 'size' } as const
@@ -245,6 +250,18 @@ export function setOption(layout: Layout, id: string, option: string): Layout {
   }
 }
 
+export function setSpan(layout: Layout, id: string, span: string): Layout {
+  return {
+    ...layout,
+    widgets: layout.widgets.map(w => {
+      if (w.id !== id) return w
+      const k = kindOf(w.type)
+      const { span: _was, ...rest } = w
+      return k?.spans && span !== defaultSpan(k) ? { ...rest, span } : rest
+    }),
+  }
+}
+
 function settleBoth(layout: Layout): Layout {
   const full = withNarrow(layout)
   return withCells(withCells(full, Grid.Wide, settle(cellsOf(full, Grid.Wide))), Grid.Narrow, settle(cellsOf(full, Grid.Narrow)))
@@ -256,10 +273,25 @@ const PLAIN_OPTION = /^[A-Za-z0-9._:@-]{1,200}$/
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+export function isService(text: string): boolean {
+  try {
+    const place = parsePlace(text)
+    return isReadable(place) && textOf(place) === text
+  } catch (err) {
+    if (err instanceof PlaceError) return false
+    throw err
+  }
+}
+
+const PICKED: Readonly<Record<Pick, (option: string) => boolean>> = { session: option => PLAIN_OPTION.test(option), service: isService }
+const MOST_SPAN = 20
+
+const spanIsValid = (k: WidgetKind | undefined, span: unknown): boolean => span === undefined || (typeof span === 'string' && (k ? (k.spans ?? []).some(c => c.id === span) : span.length <= MOST_SPAN))
+
 function optionIsValid(k: WidgetKind, option: unknown): boolean {
   if (option === undefined) return true
   if (typeof option !== 'string' || !k.option) return false
-  return k.option.choices.some(c => c.id === option) || (k.option.pick !== undefined && PLAIN_OPTION.test(option))
+  return k.option.choices.some(c => c.id === option) || (k.option.pick !== undefined && PICKED[k.option.pick](option))
 }
 
 function placeProblems(v: unknown, field: string, k: WidgetKind | undefined, cols: number): Problem[] {
@@ -297,7 +329,7 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
       problems.push({ field: at, message: `${at} must be an object` })
       return
     }
-    const { id, type, option, wide, narrow } = v
+    const { id, type, option, span, wide, narrow } = v
     if (typeof id !== 'string' || !ID.test(id)) problems.push({ field: `${at}.id`, message: 'id must be 1 to 40 letters, digits and dashes' })
     else if (ids.has(id)) problems.push({ field: `${at}.id`, message: `id ${id} is used twice` })
     else ids.add(id)
@@ -308,9 +340,10 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
     const k = kindOf(type)
     if (k && !optionIsValid(k, option)) problems.push({ field: `${at}.option`, message: `${String(option)} isn’t an option of ${k.name}` })
     if (!k && option !== undefined && (typeof option !== 'string' || option.length > 200)) problems.push({ field: `${at}.option`, message: 'option must be text' })
+    if (!spanIsValid(k, span)) problems.push({ field: `${at}.span`, message: k ? `${String(span)} isn’t a time span of ${k.name}` : 'span must be short text' })
     problems.push(...placeProblems(wide, `${at}.wide`, k, COLS.wide))
     if (narrow !== undefined) problems.push(...placeProblems(narrow, `${at}.narrow`, k, COLS.narrow))
-    widgets.push({ id: String(id), type, ...(option !== undefined ? { option: String(option) } : {}), wide: placeOf(wide), ...(narrow !== undefined ? { narrow: placeOf(narrow) } : {}) })
+    widgets.push({ id: String(id), type, ...(option !== undefined ? { option: String(option) } : {}), ...(span !== undefined ? { span: String(span) } : {}), wide: placeOf(wide), ...(narrow !== undefined ? { narrow: placeOf(narrow) } : {}) })
   })
   if (problems.length) return { layout: null, problems }
   const ones = Object.values(WIDGETS).filter(k => k.isOne && widgets.filter(w => w.type === k.type).length > 1)
@@ -347,9 +380,10 @@ export function normalize(raw: unknown): Layout | null {
     if (!wide) continue
     const narrow = forgivingPlace(v.narrow, k, COLS.narrow)
     const option = typeof v.option === 'string' && (k ? optionIsValid(k, v.option) && v.option !== defaultOption(k) : v.option.length <= 200) ? v.option : undefined
+    const span = typeof v.span === 'string' && spanIsValid(k, v.span) && !(k && v.span === defaultSpan(k)) ? v.span : undefined
     ids.add(v.id)
     if (k?.isOne) ones.add(k.type)
-    widgets.push({ id: v.id, type: v.type, ...(option ? { option } : {}), wide, ...(narrow ? { narrow } : {}) })
+    widgets.push({ id: v.id, type: v.type, ...(option ? { option } : {}), ...(span ? { span } : {}), wide, ...(narrow ? { narrow } : {}) })
   }
   return settleBoth({ version: LAYOUT_VERSION, widgets })
 }
