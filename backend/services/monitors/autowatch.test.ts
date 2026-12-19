@@ -7,7 +7,8 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
-const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, minePath, projectsOf, toWatch } = await import('./autowatch.ts')
+const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, projectsOf, toWatch } = await import('./autowatch.ts')
+const { minePath } = await import('./mine.ts')
 type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow
 type HostResult = import('./forge.ts').HostResult

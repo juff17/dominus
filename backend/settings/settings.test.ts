@@ -181,7 +181,7 @@ test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its o
   assert.equal(row('newAgent.logs.model').default, 'haiku')
   assert.equal(row('newAgent.logs.effort').default, 'low')
   assert.equal(row('monitors.pipelines.model').default, 'haiku')
-  assert.equal(row('monitors.pipelines.fromPrs').default, false)
+  assert.deepEqual(row('monitors.pipelines.show').default, ['mine', 'review', 'started'])
 })
 
 test('a list: words comma apart, each once and matching its row; too many or a bad one isn’t taken', () => {
@@ -227,6 +227,17 @@ test('Keep finished is minutes now: an old 24h, 7d or always carries over, and n
   const file = fresh()
   const kept = (old?: string) => (writeFileSync(file, JSON.stringify(old ? { 'monitors.pipelines.keepFinished': old } : {})), load(file)['monitors.pipelines.keepMins'])
   assert.deepEqual([kept('24h'), kept('7d'), kept('always'), kept()], [1440, 10080, 0, 5])
+})
+
+test('Pipelines shows yours and those you review, and keeps what an older version was set to list', () => {
+  const file = fresh()
+  const show = (old: Record<string, unknown>) => (writeFileSync(file, JSON.stringify(old)), load(file)['monitors.pipelines.show'])
+  assert.deepEqual(show({}), ['mine', 'review', 'started'])
+  assert.deepEqual(show({ 'monitors.pipelines.fromPrs': false }), ['mine', 'review', 'started'])
+  assert.deepEqual(show({ 'monitors.pipelines.fromPrs': true }), ['mine', 'review', 'started', 'watched'])
+  assert.deepEqual(show({ 'monitors.pipelines.projects': ['gitlab.com/acme/api'] }), ['mine', 'review', 'started', 'branches'])
+  assert.deepEqual(show({ 'monitors.pipelines.projects': [] }), ['mine', 'review', 'started'])
+  assert.deepEqual(show({ 'monitors.pipelines.fromPrs': true, 'monitors.pipelines.show': ['review'] }), ['review'])
 })
 
 test('a code color saved under its old British key carries over, and the old key goes on the next save', () => {

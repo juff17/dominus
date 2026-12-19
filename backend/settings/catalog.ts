@@ -5,6 +5,7 @@ import { LoginId, PickerId, type Section, SectionGroup, type SectionRow, type Se
 import { type Person, type Rule, SEEDS, isPeople, isRules, peopleOf, rulesOf } from './automations.ts'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 import { HOME, PAGES } from './pages.ts'
+import { PIPE_FROM, PIPE_FROM_DEFAULT } from './pipe-from.ts'
 import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
 import { SandboxMode } from './sandbox-mode.ts'
@@ -200,7 +201,7 @@ const DEFINED = [
   ]),
   define('pipelines', SectionGroup.Monitors, [
     head('pipelines'),
-    bool('monitors.pipelines.fromPrs', false),
+    flags('monitors.pipelines.show', PIPE_FROM, [...PIPE_FROM_DEFAULT]),
     list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
     list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
     number('monitors.pipelines.keepMins', 5, { min: 1, max: 43200, none: true }),

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import { run } from '../../core/proc.ts'
-import { type Pipe, gitlabPipe, githubPipe, parsePipeTarget, pipelinesClient, refMatches, targetLabel } from './pipelines.ts'
+import { type Pipe, gitlabPipe, githubPipe, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
+import { refMatches } from './pipe-sources.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
@@ -103,9 +104,11 @@ test('fetching a GitLab host: each project’s default branch and tags, the newe
   const h = await client.fetch({
     forge: 'gl',
     host: 'gitlab.example.com',
+    me: 'jl',
+    started: [],
     projects: ['platform/api', 'infra/terraform', 'gone/project'],
     refs: ['default branch', 'v*'],
-    prs: [{ forge: 'gl', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128' }],
+    prs: [{ forge: 'gl', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', from: ['watched'] }],
   })
   assert.equal(h.ok, true)
   assert.deepEqual(
@@ -125,9 +128,11 @@ test('a GitLab refresh keeps a finished or waiting pipeline it had, without read
   const q = {
     forge: 'gl' as const,
     host: 'gitlab.example.com',
+    me: 'jl',
+    started: [],
     projects: ['platform/api', 'infra/terraform'],
     refs: ['default branch', 'v*'],
-    prs: [{ forge: 'gl' as const, host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128' }],
+    prs: [{ forge: 'gl' as const, host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', from: ['watched' as const] }],
   }
   const first = await client.fetch(q)
   const from = calls().length
@@ -142,7 +147,7 @@ test('a GitLab refresh keeps a finished or waiting pipeline it had, without read
 })
 
 test('a waiting pipeline whose updated_at moved is read again: one played gate can stop at the next, manual again', async () => {
-  const q = { forge: 'gl' as const, host: 'gitlab.example.com', projects: ['platform/api'], refs: ['default branch', 'v*'], prs: [] }
+  const q = { forge: 'gl' as const, host: 'gitlab.example.com', me: 'jl', started: [], projects: ['platform/api'], refs: ['default branch', 'v*'], prs: [] }
   const first = await client.fetch(q)
   const manual = first.pipes.find(p => p.state === 'manual')
   assert.ok(manual)
@@ -153,7 +158,7 @@ test('a waiting pipeline whose updated_at moved is read again: one played gate c
 })
 
 test("a project that fails to read keeps the pipelines it had, so a gate waiting there doesn't vanish", async () => {
-  const q = { forge: 'gl' as const, host: 'gitlab.example.com', projects: ['platform/api', 'gone/project'], refs: ['default branch', 'v*'], prs: [] }
+  const q = { forge: 'gl' as const, host: 'gitlab.example.com', me: 'jl', started: [], projects: ['platform/api', 'gone/project'], refs: ['default branch', 'v*'], prs: [] }
   const first = await client.fetch(q)
   const waiting = { ...first.pipes[0], project: 'gone/project', id: 9, pr: '' }
   const second = await client.fetch(q, { ...first, pipes: [...first.pipes, waiting] })
@@ -168,9 +173,11 @@ test('fetching a GitHub host: runs per ref and workflow, and a watched PR’s ru
   const h = await client.fetch({
     forge: 'gh',
     host: 'github.com',
+    me: 'jl',
+    started: [],
     projects: ['jl/dotfiles'],
     refs: ['default branch'],
-    prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77' }],
+    prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77', from: ['watched'] }],
   })
   assert.deepEqual(
     h.pipes.map(p => [p.project, p.id, p.state, p.gates.length]),
@@ -185,7 +192,7 @@ test('fetching a GitHub host: runs per ref and workflow, and a watched PR’s ru
 test('a host whose CLI isn’t logged in fails as a whole, keeping nothing', async () => {
   process.env.FAKE_FORGE_DOWN = 'glab'
   try {
-    const h = await client.fetch({ forge: 'gl', host: 'gitlab.example.com', projects: ['platform/api'], refs: ['v*'], prs: [] })
+    const h = await client.fetch({ forge: 'gl', host: 'gitlab.example.com', me: 'jl', started: [], projects: ['platform/api'], refs: ['v*'], prs: [] })
     assert.equal(h.ok, false)
     assert.equal(!h.ok && h.why, 'auth')
     assert.deepEqual(h.pipes, [])
@@ -197,8 +204,8 @@ test('a host whose CLI isn’t logged in fails as a whole, keeping nothing', asy
 const pipeOf = async (forge: 'gl' | 'gh'): Promise<Pipe> => {
   const h =
     forge === 'gl'
-      ? await client.fetch({ forge: 'gl', host: 'gitlab.example.com', projects: ['platform/api'], refs: ['v*'], prs: [] })
-      : await client.fetch({ forge: 'gh', host: 'github.com', projects: [], refs: [], prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77' }] })
+      ? await client.fetch({ forge: 'gl', host: 'gitlab.example.com', me: 'jl', started: [], projects: ['platform/api'], refs: ['v*'], prs: [] })
+      : await client.fetch({ forge: 'gh', host: 'github.com', me: 'jl', started: [], projects: [], refs: [], prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77', from: ['watched'] }] })
   return h.pipes[0]
 }
 
@@ -247,3 +254,99 @@ test('y on a GitHub deployment checks the run still waits on it, then approves i
   ])
   assert.deepEqual((await client.run(pipe, { ...pipe.gates[0], id: '99' })).ok, false, 'an environment it no longer waits on')
 })
+
+type Answers = Record<string, unknown>
+function scripted(answers: Answers) {
+  const asked: string[] = []
+  const find = (path: string) => Object.entries(answers).find(([k]) => path === k || path.split('?')[0] === k || (k.endsWith('*') && path.startsWith(k.slice(0, -1))))?.[1]
+  const c = pipelinesClient({
+    run: async args => {
+      const path = String(args.at(-1))
+      asked.push(path)
+      const a = find(path)
+      return a === undefined ? { ok: false, out: '', err: 'HTTP 404: Not Found', exit: 1 } : { ok: true, out: JSON.stringify(a), err: '', exit: 0 }
+    },
+    log,
+    now: () => Date.parse('2026-12-19T12:00:00Z'),
+  })
+  return { c, asked }
+}
+
+const glRun = (id: number, ref: string, more: Record<string, unknown> = {}) => ({ id, ref, sha: `s${id}`, status: 'success', source: 'push', web_url: `https://gl.example/acme/api/-/pipelines/${id}`, created_at: '2026-12-19T10:00:00Z', updated_at: '2026-12-19T10:05:00Z', ...more })
+const ghRun = (id: number, branch: string, more: Record<string, unknown> = {}) => ({ id, name: 'ci', head_branch: branch, head_sha: `s${id}`, event: 'push', status: 'completed', conclusion: 'success', html_url: `https://github.com/acme/api/actions/runs/${id}`, run_started_at: '2026-12-19T10:00:00Z', updated_at: '2026-12-19T10:05:00Z', actor: { login: 'jo' }, pull_requests: [], ...more })
+const seen = (pipes: readonly Pipe[]) => pipes.map(p => [p.id, p.prRef, [...p.from].sort().join(' ')])
+
+const GL_PR = 'https://gl.example/acme/api/-/merge_requests/7'
+const GL = {
+  'projects/acme%2Fapi/merge_requests/7/pipelines': [glRun(30, 'refs/merge-requests/7/head', { source: 'merge_request_event' })],
+  'projects/acme%2Fapi/pipelines/30': glRun(30, 'refs/merge-requests/7/head', { source: 'merge_request_event' }),
+  'projects/acme%2Fapi/pipelines': [
+    glRun(32, 'main', { source: 'schedule' }),
+    glRun(31, 'feat', { user: { username: 'Jo' } }),
+    glRun(30, 'refs/merge-requests/7/head', { source: 'merge_request_event' }),
+    glRun(29, 'refs/merge-requests/9/head', { source: 'merge_request_event' }),
+    glRun(28, 'feat'),
+    glRun(27, 'other', { user: { username: 'sam' } }),
+  ],
+  'projects/acme%2Fapi/pipelines/*': [{ id: 1, name: 'unit', stage: 'test', status: 'success' }],
+}
+const GH_PR = 'https://github.com/acme/api/pull/7'
+const GH = {
+  'repos/acme/api/pulls/7': { head: { sha: 's30' } },
+  'repos/acme/api/actions/runs?head_sha=*': { workflow_runs: [ghRun(30, 'fix', { event: 'pull_request', pull_requests: [{ number: 7 }] })] },
+  'repos/acme/api/actions/runs': {
+    workflow_runs: [
+      ghRun(32, 'main', { event: 'schedule' }),
+      ghRun(31, 'feat', { actor: { login: 'Jo' } }),
+      ghRun(30, 'fix', { event: 'pull_request', pull_requests: [{ number: 7 }] }),
+      ghRun(29, 'more', { event: 'pull_request', pull_requests: [{ number: 9 }] }),
+      ghRun(28, 'feat'),
+      ghRun(27, 'other', { triggering_actor: { login: 'sam' } }),
+    ],
+  },
+  'repos/acme/api/actions/runs/*': { jobs: [{ id: 1, name: 'unit', status: 'completed', conclusion: 'success' }] },
+}
+const ASKS = {
+  gl: { answers: GL, q: { forge: 'gl' as const, host: 'gl.example', me: 'jo', projects: [], refs: [], started: ['acme/api'], prs: [{ forge: 'gl' as const, host: 'gl.example', project: 'acme/api', number: 7, url: GL_PR, from: ['review' as const] }] } },
+  gh: { answers: GH, q: { forge: 'gh' as const, host: 'github.com', me: 'jo', projects: [], refs: [], started: ['acme/api'], prs: [{ forge: 'gh' as const, host: 'github.com', project: 'acme/api', number: 7, url: GH_PR, from: ['review' as const] }] } },
+}
+
+for (const forge of ['gl', 'gh'] as const) {
+  const { answers, q } = ASKS[forge]
+  const mark = forge === 'gl' ? '!' : '#'
+
+  test(`${forge}: the ones you started and a PR’s, each listed once with every reason, not a schedule’s or another user’s`, async () => {
+    const { c, asked } = scripted(answers)
+    const h = await c.fetch(q)
+    assert.ok(h.ok)
+    assert.equal(h.missed, undefined)
+    assert.deepEqual(seen(h.pipes), [
+      [30, `${mark}7`, 'review started'],
+      [31, '', 'started'],
+      [29, `${mark}9`, 'started'],
+    ])
+    assert.equal(h.pipes[2].pr, forge === 'gl' ? GL_PR.replace('/7', '/9') : GH_PR.replace('/7', '/9'))
+    assert.equal(asked.filter(p => p.split('?')[0].endsWith('/30/jobs')).length, 1, 'its jobs are read once')
+    assert.ok(asked.some(p => (forge === 'gl' ? /username=jo&updated_after=2026-12-12/ : /actor=jo&created=.*2026-12-12/).test(p)))
+  })
+
+  test(`${forge}: a refresh reads no jobs of a finished one again`, async () => {
+    const { c, asked } = scripted(answers)
+    const first = await c.fetch(q)
+    const from = asked.length
+    const second = await c.fetch(q, first)
+    assert.deepEqual(asked.slice(from).filter(p => p.includes('/jobs')), [])
+    assert.deepEqual(second.pipes, first.pipes)
+  })
+
+  test(`${forge}: when one kind can’t be read, what it had stays and the other kind still shows`, async () => {
+    const before = await scripted(answers).c.fetch(q)
+    const broken = Object.fromEntries(Object.entries(answers).filter(([k]) => !/merge_requests\/7|pulls\/7/.test(k)))
+    const h = await scripted(broken).c.fetch(q, before)
+    assert.ok(h.ok)
+    assert.deepEqual(h.missed, ['acme/api'])
+    assert.deepEqual(seen(h.pipes), seen(before.pipes))
+    const alone = await scripted({}).c.fetch({ ...q, prs: [] }, before)
+    assert.deepEqual(seen(alone.pipes), before.pipes.map(p => [p.id, p.prRef, 'started']))
+  })
+}
