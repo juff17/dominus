@@ -75,8 +75,11 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
     }
   }
 
-  screen.page(++n, of, ['Background agents and monitors left with no process, as after a reboot: restarted once each per login.'])
-  const restartStopped = await ask.confirm({ message: 'Restart stopped background agents and monitors after a reboot?', default: now.restartStopped })
+  screen.page(++n, of, [
+    'Sleep, lost internet, a crash or a restart can cut an agent off in the middle of its work. Dominus then',
+    'starts when you log in, restarts stopped background agents and monitors, and tells them to carry on.',
+  ])
+  const restartStopped = await ask.confirm({ message: 'Carry on by themselves after sleep, lost internet or a restart?', default: now.restartStopped })
 
   screen.page(++n, of, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
   const folderOk = (v: string): true | string => {

@@ -12,6 +12,9 @@ export type Armed = { description: string; command: string; at: number }
 export type TranscriptMonitor = Armed & { task: string; runningAt: number; events: MonitorEvent[]; ended: Ended | null }
 export type Names = { custom: string; agent: string; ai: string; auto: string; prev: string }
 
+export const Turn = { Closed: 'closed', Open: 'open', Lost: 'lost' } as const
+export type Turn = (typeof Turn)[keyof typeof Turn]
+
 export type Transcript = {
   prompt: Said | null
   startPrompt: Said | null
@@ -19,6 +22,7 @@ export type Transcript = {
   recap: Said | null
   tools: ToolCall[]
   turnEndAt: number
+  turn: { is: Turn; at: number }
   ctx: number
   baseCtx: number
   model: string
@@ -39,6 +43,7 @@ export function emptyTranscript(): Transcript {
     recap: null,
     tools: [],
     turnEndAt: 0,
+    turn: { is: Turn.Closed, at: 0 },
     ctx: 0,
     baseCtx: 0,
     model: '',
@@ -105,6 +110,7 @@ function addNotification(t: Transcript, text: string, at: number, queued = false
       return
     }
   }
+  if (!queued) t.turn = { is: Turn.Open, at }
   const n = parseNotification(text)
   if (!n) return
   if (!n.summary.startsWith('Monitor event')) {
@@ -235,7 +241,19 @@ function addUser(t: Transcript, content: unknown, at: number): void {
   }
   const interrupted = (typeof content === 'string' ? [content] : Array.isArray(content) ? textBlocks(content) : []).some(s => s.startsWith('[Request interrupted'))
   if (prompt !== null || interrupted) t.tools = []
+  if (interrupted) t.turn = { is: Turn.Closed, at }
+  else if (prompt !== null && !isCommand(content)) t.turn = { is: Turn.Open, at }
 }
+
+const LOST = 'connection_failed'
+
+function addTurn(t: Transcript, entry: JsonRecord, msg: JsonRecord, at: number): void {
+  if (entry.isApiErrorMessage === true) t.turn = { is: entry.apiError === LOST ? Turn.Lost : Turn.Closed, at }
+  else if (msg.model === '<synthetic>' || typeof msg.stop_reason !== 'string') return
+  else t.turn = { is: msg.stop_reason === 'tool_use' ? Turn.Open : Turn.Closed, at }
+}
+
+const isCommand = (content: unknown): boolean => typeof content === 'string' && content.includes('<command-name>')
 
 function addCompaction(t: Transcript, meta: unknown): void {
   const kept = isRecord(meta) ? num(meta.postTokens) : 0
@@ -265,6 +283,9 @@ export function addEntry(t: Transcript, entry: unknown): void {
   }
   const msg = entry.message
   if (!isRecord(msg)) return
-  if (entry.type === 'assistant') addAssistant(t, msg, at, entry.isApiErrorMessage === true)
+  if (entry.type === 'assistant') {
+    addAssistant(t, msg, at, entry.isApiErrorMessage === true)
+    addTurn(t, entry, msg, at)
+  }
   else if (entry.type === 'user' && !entry.isMeta && !entry.isCompactSummary && !entry.isVisibleInTranscriptOnly) addUser(t, msg.content, at)
 }

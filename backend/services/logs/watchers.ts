@@ -125,6 +125,7 @@ export type WatcherWorld = {
   limit: () => number
   timing: () => Timing
   isNewLogin: boolean
+  isCut: (session: string) => boolean
   resumesAfterRestart: () => boolean
   claim: (jobId: string) => void
   now: () => number
@@ -435,7 +436,7 @@ export function watcherService(w: WatcherWorld) {
       goneSince.delete(id)
       const isDoneDoing = x.doing !== '' && a.state !== AgentState.Working && now - x.doingAt > 3000
       if (x.session !== a.id || isDoneDoing) saved.put({ ...x, session: a.id, ...(isDoneDoing ? { doing: '' } : {}) })
-      if (live.isWaited || a.state === AgentState.Working || a.state === AgentState.Needs) {
+      if (live.isWaited || a.state === AgentState.Working || a.state === AgentState.Needs || w.isCut(a.id)) {
         unwaitedSince.delete(id)
         return
       }
@@ -451,6 +452,7 @@ export function watcherService(w: WatcherWorld) {
       await resumeOne(id, 'The computer restarted.')
       return
     }
+    if (x.session && w.isCut(x.session)) return
     const since = goneSince.get(id) ?? now
     goneSince.set(id, since)
     if (now - since < (a || met.has(id) ? GONE_MS : UNMET_GONE_MS) || isFresh) return

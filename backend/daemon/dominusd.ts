@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
+import type { Job } from '../agents/stopped.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { startDominusd } from '../core/api.ts'
@@ -17,8 +18,10 @@ import { REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
+import type { CarryOn } from '../services/carry-on.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
+import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
 import { flagRoutes } from './flags.ts'
 import { type Context, createContext } from './context.ts'
@@ -58,7 +61,7 @@ const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED): Route[] {
+export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED, isCut: CarryOn['isWaiting'] = () => false): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
@@ -68,7 +71,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   const approved = openApprovalHistory(ctx)
-  const logs = openLogs(ctx, agents)
+  const logs = openLogs(ctx, agents, isCut)
   return [
     route('POST', '/v1/tokens', RouteScope.Admin, async req => {
       const o = objectBody(await req.body())
@@ -289,6 +292,8 @@ async function main(): Promise<void> {
   const requests = inflight()
   let server: Server
   let mcp: HttpMcp
+  let carrying: CarryOn
+  let jobs: Job[] | null = null
   const sessions = mcpSessions()
   let lastUsed = Date.now()
   const touch = () => {
@@ -311,8 +316,9 @@ async function main(): Promise<void> {
     tok = tokens()
     past = openHistory(ctx)
     diagrams = openDiagrams(ctx, past)
+    carrying = openCarryOn(ctx, () => jobs)
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }), touch, tok, idempotency(), requests))
+    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests))
     await listen(server, sock)
     mcp.start()
   } finally {
@@ -323,7 +329,15 @@ async function main(): Promise<void> {
   } catch (err) {
     log.warn('old images not swept', { err })
   }
-  const agentd = createAgentd({ review: reviewChecker({ dir: VIEWED }), onState: state => ctx.setState(state), onStep: at => ctx.stepped(at), onJobs: jobs => past.record(jobs) })
+  const agentd = createAgentd({
+    review: reviewChecker({ dir: VIEWED }),
+    onState: state => ctx.setState(state),
+    onStep: at => ctx.stepped(at),
+    onJobs: all => {
+      jobs = all
+      past.record(all)
+    },
+  })
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => {
     diagrams.sync()
@@ -383,10 +397,10 @@ async function main(): Promise<void> {
       if (!stopping && still()) void stop(reason)
     })
   }
-  const idleNow = () => !stay && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const idleNow = () => !stay && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
-    if (stay || ctx.streams() || sessions.inUse()) return touch()
+    if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()
     if (idleNow()) stopOnceSettled('idle', () => ctx.settled(), idleNow)
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
