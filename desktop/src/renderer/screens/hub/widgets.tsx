@@ -2,6 +2,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
 import { type Agent, ForgeId, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { STATE } from '../../ui.tsx'
+import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
 import { Canvas, type DrawnIn } from '../diagrams.tsx'
 import { type DraftList, DraftState } from '../draft-model.ts'
@@ -266,6 +267,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
   const r = useRead<TicketView>('/v1/tickets')
+  useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
   const show = optionOf(chrome)
   const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || (show === TicketsShow.Mine ? t.lane === Lane.Mine : !agentsOn(t).length))
   const on = isOn(peeked, PeekKind.Ticket)
