@@ -74,6 +74,7 @@ export function fakeWorld(dir: string) {
     board: async () => ({ ok: true, value: structuredClone(BOARD) }),
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
+    text: async () => ({ ok: true, value: { description: 'Retry payouts that failed.', components: [], labels: [], reporter: '', links: [], comments: [], commentCount: 0 } }),
     move: async () => ({ ok: true, value: { status: 'In Progress' } }),
     assign: async () => ({ ok: true, value: null }),
   }

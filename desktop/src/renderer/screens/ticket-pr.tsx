@@ -50,14 +50,14 @@ export function PrSection({ pr }: { pr: TicketPr }) {
   if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), color: pr.reviews.changes ? 'var(--peach)' : 'var(--text)' }])
   if (pr.isLive) rows.push(['Branch', branchText(pr)])
   return (
-    <section aria-label={refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 18px 0' }}>
-      <h3 style={{ fontSize: 13 }}>{refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'}</h3>
-      <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
+    <section aria-label={refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h3>{refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'}</h3>
+      <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 10, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span class="pill" style={{ background: st.wash, color: st.color, fontWeight: 600 }}>
             {st.name}
           </span>
-          <span class="mono ellipsis" style={{ fontSize: 12, fontWeight: 600 }}>
+          <span class="mono ellipsis" title={pr.title} style={{ fontSize: 12, fontWeight: 600 }}>
             {pr.repo}
             {pr.ref}
           </span>
@@ -66,9 +66,8 @@ export function PrSection({ pr }: { pr: TicketPr }) {
             Open {refWord(pr.ref)} ↗
           </button>
         </span>
-        <span style={{ fontWeight: 500 }}>{pr.title}</span>
         {(rows.length > 0 || pr.monitors.length > 0) && (
-          <div style={{ display: 'grid', gridTemplateColumns: '72px minmax(0, 1fr)', gap: '6px 10px', fontSize: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr)', gap: '3px 10px', fontSize: 12 }}>
             {rows.map(([name, l]) => (
               <div key={name} data-pr-row={name} style={{ display: 'contents' }}>
                 <span class="sub">{name}</span>

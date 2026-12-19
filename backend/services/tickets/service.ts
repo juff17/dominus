@@ -4,8 +4,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type TicketSpec, launch, roleFact } from '../../agents/launch.ts'
-import { ROLES, Role, slug } from '../../agents/launch.ts'
+import { ROLES, Role, type TicketSpec, launch, roleFact, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
@@ -131,6 +130,7 @@ export type TicketsService = {
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
   writer: () => TicketWriter | null
+  tracker: () => Tracker
   busy: () => boolean
   settled: () => Promise<void>
 }
@@ -514,8 +514,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   return {
     load,
     agents(): void {
-      const a = io.agents()
-      if (a) s.agents = a
+      s.agents = io.agents() ?? s.agents
     },
     check,
     refresh,
@@ -535,6 +534,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       return site ? browseUrl(site, key) : ''
     },
     writer,
+    tracker,
     busy: work.busy,
     settled: work.settled,
   }

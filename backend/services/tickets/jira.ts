@@ -4,6 +4,7 @@ import { errorMessage, type Logger } from '../../core/log.ts'
 import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
+import { COMMENTS_SHOWN, TEXT_FIELDS, parseText } from './ticket-text.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
 
@@ -386,6 +387,27 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       } catch (e) {
         const f = fail(e)
         log.warn('ticket details not fetched', { id: key, why: f.why, err: f.err })
+        return f
+      }
+    },
+    async text(key) {
+      const gone = missing()
+      if (gone) return gone
+      const started = now()
+      try {
+        const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}`
+        const [issue, comments] = await Promise.all([
+          call(`${url}?fields=${TEXT_FIELDS}`),
+          call(`${url}/comment?orderBy=-created&maxResults=${COMMENTS_SHOWN}`).catch((e: unknown) => {
+            log.warn('ticket comments not fetched', { id: key, err: errorMessage(e) })
+            return null
+          }),
+        ])
+        log.debug('ticket text fetched', { id: key, ms: now() - started })
+        return { ok: true, value: parseText(issue, comments, k => browseUrl(site, k)) }
+      } catch (e) {
+        const f = fail(e)
+        log.warn('ticket text not fetched', { id: key, ms: now() - started, why: f.why, err: f.err })
         return f
       }
     },

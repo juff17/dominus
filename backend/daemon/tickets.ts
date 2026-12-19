@@ -15,6 +15,7 @@ import type { BoardChoice } from '../services/tickets/tracker.ts'
 import { STARTING_MS, type TicketsModel, agentsOf, missing, relinked, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
 import { CONTEXT_MAX } from '../services/tickets/context.ts'
 import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView } from '../services/tickets/trail.ts'
+import { ticketTexts } from '../services/tickets/ticket-text.ts'
 import { followPrs } from '../services/tickets/follow.ts'
 import { checkoutRemotes, type RemotesOf } from '../services/monitors/agent-prs.ts'
 import { forgeCall } from '../services/monitors/autowatch.ts'
@@ -184,6 +185,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     return [...k.m.board.unassigned, ...k.m.board.mine].map(x => [prView(k.m.links[x.key], t.world.hosts, t.monitors), endedOf(k.m.links[x.key], t.world)])
   }
   const opened = () => openedTickets(k, ctx.agents(), ctx.openedBy)
+  const textOf = ticketTexts(() => k.svc.tracker())
   ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
   ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
@@ -253,6 +255,13 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
         ctx.publish()
         return actionBody(await moving)
       })
+    }),
+
+    route('GET', '/v1/tickets/{ticketKey}/details', RouteScope.Read, async req => {
+      const ticket = ticketOf(k.m.board, req.params.ticketKey)
+      if (!ticket) throw notFound(t('desktop.api.ticketGone'))
+      const r = await textOf(ticket.key, ticket.updated)
+      return ok(r.ok ? { details: r.value, err: null } : { details: null, err: r.err || t('desktop.api.jiraFailed') })
     }),
 
     route('GET', '/v1/tickets/{ticketKey}/context', RouteScope.Read, req => {

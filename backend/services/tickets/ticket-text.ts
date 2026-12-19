@@ -1,0 +1,67 @@
+import { list, text as str } from '../../core/coerce.ts'
+import { rec } from '../../core/json.ts'
+import { adfMarkdown } from './adf-markdown.ts'
+import { type Result, type TicketComment, type TicketLink, type TicketText, type Tracker, Why } from './tracker.ts'
+
+export const TEXT_FIELDS = 'description,components,labels,reporter,issuelinks'
+export const COMMENTS_SHOWN = 20
+const KEPT_MS = 60_000
+const KEPT_MOST = 100
+
+function linkOf(v: unknown, browse: (key: string) => string): TicketLink | null {
+  const l = rec(v)
+  const isInward = !!str(rec(l.inwardIssue).key)
+  const issue = rec(isInward ? l.inwardIssue : l.outwardIssue)
+  const key = str(issue.key)
+  if (!key) return null
+  const f = rec(issue.fields)
+  const type = rec(l.type)
+  return { how: str(isInward ? type.inward : type.outward) || 'linked to', key, title: str(f.summary), url: browse(key), status: str(rec(f.status).name), isDone: str(rec(rec(f.status).statusCategory).key) === 'done' }
+}
+
+const commentOf = (v: unknown): TicketComment => {
+  const c = rec(v)
+  return { id: str(c.id), by: str(rec(c.author).displayName) || 'Someone', at: Date.parse(str(c.created)) || 0, body: adfMarkdown(c.body) }
+}
+
+export function parseText(issue: unknown, comments: unknown, browse: (key: string) => string): TicketText {
+  const f = rec(rec(issue).fields)
+  const said = list(rec(comments).comments).map(commentOf)
+  return {
+    description: adfMarkdown(f.description),
+    components: list(f.components).map(c => str(rec(c).name)).filter(Boolean),
+    labels: list(f.labels).map(str).filter(Boolean),
+    reporter: str(rec(f.reporter).displayName),
+    links: list(f.issuelinks).map(l => linkOf(l, browse)).filter((l): l is TicketLink => l !== null),
+    comments: comments === null ? null : said,
+    commentCount: Math.max(said.length, Number(rec(comments).total) || 0),
+  }
+}
+
+export function ticketTexts(tracker: () => Pick<Tracker, 'text'>, now: () => number = Date.now): (key: string, updated: string) => Promise<Result<TicketText>> {
+  const kept = new Map<string, { updated: string; until: number; read: Promise<Result<TicketText>> }>()
+  let from: unknown = null
+  return (key, updated) => {
+    const tr = tracker()
+    if (from !== tr) {
+      kept.clear()
+      from = tr
+    }
+    const was = kept.get(key)
+    if (was && was.updated === updated && now() < was.until) return was.read
+    const entry = { updated, until: now() + KEPT_MS, read: tr.text(key) }
+    kept.delete(key)
+    kept.set(key, entry)
+    const [oldest] = kept.keys()
+    if (kept.size > KEPT_MOST && oldest !== undefined) kept.delete(oldest)
+    const drop = () => {
+      if (kept.get(key) === entry) kept.delete(key)
+    }
+    entry.read.then(r => {
+      if (r.ok) return
+      if (r.why === Why.Limited) entry.until = now() + (r.retryAfter ?? 30) * 1000
+      else drop()
+    }, drop)
+    return entry.read
+  }
+}

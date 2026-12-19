@@ -38,6 +38,18 @@ test('tickets: an Add details note reaches the worker prompt, and the context ch
   assert.equal((await get('/v1/tickets/ENG-99/context?role=review')).status, 404)
 })
 
-test('every ticket context operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/tickets\/\{[^}]+\}\/context/.test(k) && !called.has(k)), [])
+test('tickets: details give the text as Markdown, links and comments, and say why when Jira has no answer', async () => {
+  const { details, err } = (await get('/v1/tickets/ENG-1/details')).body
+  assert.equal(err, null)
+  assert.match(details.description, /^As a partner.*\n\n## Acceptance Criteria\n\n- \[ \] The 101st call in a minute returns 429\n- \[x\] Other tenants are not affected$/s)
+  assert.deepEqual([details.reporter, details.labels, details.links[0].how, details.links[0].key], ['Sam Lee', ['exports'], 'blocks', 'ENG-4'])
+  assert.deepEqual([details.commentCount, details.comments[0].by, details.comments[0].body], [1, 'Sam Lee', 'Partners share one key, so limit per tenant.'])
+  const none = (await get('/v1/tickets/ENG-2/details')).body
+  assert.equal(none.details, null)
+  assert.match(none.err, /404/)
+  assert.equal((await get('/v1/tickets/ENG-99/details')).status, 404)
+})
+
+test('every ticket context and details operation in the spec was called', () => {
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/tickets\/\{[^}]+\}\/(context|details)/.test(k) && !called.has(k)), [])
 })

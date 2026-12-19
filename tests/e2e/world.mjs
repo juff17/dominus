@@ -92,7 +92,25 @@ function program(dir, name, text) {
   return path
 }
 
+const adf = (...content) => ({ type: 'doc', version: 1, content })
+const para = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+
 const JIRA = {
+  '/issue/ENG-1/comment': { total: 1, comments: [{ id: '1', author: { displayName: 'Sam Lee' }, created: '2026-11-21T09:00:00.000+0000', body: adf(para('Partners share one key, so limit per tenant.')) }] },
+  '/issue/ENG-1?': {
+    key: 'ENG-1',
+    fields: {
+      description: adf(
+        para('As a partner, I want export calls limited, so that one tenant can’t slow the rest.'),
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance Criteria' }] },
+        { type: 'taskList', content: [{ type: 'taskItem', attrs: { state: 'TODO' }, content: [{ type: 'text', text: 'The 101st call in a minute returns 429' }] }, { type: 'taskItem', attrs: { state: 'DONE' }, content: [{ type: 'text', text: 'Other tenants are not affected' }] }] },
+      ),
+      components: [],
+      labels: ['exports'],
+      reporter: { displayName: 'Sam Lee' },
+      issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'ENG-4', fields: { summary: 'Fix the flaky checkout test', status: { name: 'To Do', statusCategory: { key: 'new' } } } } }],
+    },
+  },
   '/rest/api/3/myself': { accountId: 'me-1', displayName: 'Me' },
   '/configuration': {
     name: 'Payments',

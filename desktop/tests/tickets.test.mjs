@@ -26,11 +26,30 @@ test('a ticket’s Start reviewer button starts the review in one click, with no
   const drawer = page.locator('aside[aria-label=ENG-1]')
   await drawer.waitFor()
   assert.equal(await drawer.getByRole('textbox').count(), 0)
+  assert.equal(await drawer.getByRole('button', { name: 'Start worker', exact: true }).evaluate(b => b.classList.contains('b-fill')), true)
   const before = w.calls('claude-calls').length
   await drawer.getByRole('button', { name: 'Start reviewer', exact: true }).click()
   const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(review.args.at(-1), /review .*ENG-1/)
   assert.doesNotMatch(review.args.at(-1), /Context from the user/)
+})
+
+test('a ticket’s sheet shows its text, checkboxes, links, comments and facts from Jira', async () => {
+  await nav('tickets')
+  await page.locator('[data-ticket=ENG-1]').click()
+  const sheet = page.locator('aside[aria-label=ENG-1]')
+  const text = sheet.getByRole('article', { name: 'Description' })
+  await text.waitFor()
+  assert.match(await text.innerText(), /As a partner.*Acceptance Criteria/s)
+  assert.deepEqual(await text.getByRole('img').evaluateAll(all => all.map(x => x.getAttribute('aria-label'))), ['Not done', 'Done'])
+  assert.match(await sheet.getByRole('region', { name: 'Linked' }).innerText(), /blocks\s+ENG-4/)
+  assert.match(await sheet.getByRole('region', { name: 'Comments' }).innerText(), /Sam Lee.*limit per tenant/s)
+  assert.match(await sheet.getByRole('region', { name: 'Facts' }).innerText(), /Reporter\s+Sam Lee/)
+  await t.shot('ticket-sheet')
+  await page.keyboard.press('Escape')
+  await sheet.waitFor({ state: 'detached' })
+  await page.locator('[data-ticket=ENG-2]').click()
+  await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn't read the ticket's text/).waitFor()
 })
 
 test('Automations: turn a Jira column on, change its setting, turn it off, and Tickets has no Automation tab', async () => {

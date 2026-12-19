@@ -1,23 +1,22 @@
 import { useEffect, useState } from 'preact/hooks'
-import { PromptBox } from '../dictation/promptbox.tsx'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
-import { type Column, Phase, ROLE_NAME, Role } from './ticket-model.ts'
-import { type Agent, D, Screen, State, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Search, Switch, useEscape } from '../ui.tsx'
-import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
+import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
+import { Screen, State, act, ago, enc, go, useApi, useLive, useNav } from '../api.ts'
+import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
-import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
+import { statusLine } from './ticket-pr.tsx'
+import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
+import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
 import { onBoard, statusOf } from './ticket-search.ts'
 
 const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 type Lane = (typeof Lane)[keyof typeof Lane]
-export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; updated?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
 type CheckState = (typeof CheckState)[keyof typeof CheckState]
 type Check = { state: CheckState; name?: string; why?: string; err?: string }
@@ -32,6 +31,7 @@ export type View = {
   board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
   tickets: Ticket[]
 }
+export const columnName = (v: View, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
 type Drag = { key: string; lane: Ticket['lane']; column: string }
 
 export function Tickets() {
@@ -229,7 +229,11 @@ export function Tickets() {
           data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== FetchState.Failed && <Empty>Reading the board…</Empty>
         )}
       </main>
-      {chosen && <Drawer key={chosen.key} t={chosen} agentOf={agentOf} />}
+      {chosen && (
+        <div class="ticket-over">
+          <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} close={() => void go({ screen: Screen.Tickets })} />
+        </div>
+      )}
       {picking && <BoardPicker close={() => setPicking(false)} />}
       {creating && <CreateTicket close={() => setCreating(false)} />}
     </div>
@@ -290,145 +294,4 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
       </div>
     </section>
   )
-}
-
-export function Drawer({ t, agentOf, close = () => void go({ screen: Screen.Tickets }) }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined; close?: () => void }) {
-  const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
-  const [busy, once] = useOnce()
-  const [details, setDetails] = useState<Partial<Record<Role, string>>>({})
-  const environments = useEnvironments()
-  const [environmentId, setEnvironmentId] = useState('')
-  const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
-  const setDetail = (role: Role, text: string | undefined) => setDetails(x => ({ ...x, [role]: text }))
-  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : close()))
-  const start = (role: Role) =>
-    void once(async () => {
-      const context = details[role] ?? ''
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === Role.Work ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}), ...(role === Role.Test && environment ? { environmentId: environment.id } : {}) })
-      if (r.isOk) setDetail(role, undefined)
-    })
-  return (
-    <aside aria-label={t.key} class="drawer" style={{ width: 360 }}>
-      <header style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '18px 18px 14px', borderBottom: '1px solid var(--surface0)' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-          <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
-            {t.key}
-          </span>
-          <span class="sub">{[t.type, t.points !== undefined ? `${t.points} pts` : '', t.priority].filter(Boolean).join(' · ')}</span>
-          <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
-            Jira ↗
-          </button>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            ×
-          </button>
-        </span>
-        <h2 style={{ fontSize: 16 }}>{t.title}</h2>
-      </header>
-      {t.pr && <PrSection pr={t.pr} />}
-      <section aria-label="Agents" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 18 }}>
-        <h3 style={{ fontSize: 13 }}>Agents</h3>
-        {(['work', 'review', 'test'] as const).map(role => {
-          const a = agentOf(t.agents[role])
-          const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
-          const e = a ? undefined : t.ended?.[role]
-          const h = e ? howOf(e) : null
-          const name = ROLE_NAME[role].toLowerCase()
-          const detail = details[role]
-          const isOpen = detail !== undefined
-          return (
-            <div key={role} data-role={role} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
-                <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <span style={{ display: 'flex' }}>
-                    <RoleTag role={TICKET_ROLE[role]} />
-                  </span>
-                  <span class="sub" style={{ display: 'flex', gap: 5, minWidth: 0, fontSize: 11.5 }}>
-                    <span class="ellipsis" data-ended={e?.how} title={e && endedText(e)}>
-                      {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : e ? endedText(e) : 'Not started'}
-                    </span>
-                    {!a && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <button type="button" class="link quiet-link" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(role, isOpen ? undefined : '')}>
-                          {isOpen ? 'Remove details' : 'Add details'}
-                        </button>
-                      </>
-                    )}
-                  </span>
-                </span>
-                {a && (
-                  <button type="button" class="b b-line" onClick={() => openAgent(a)}>
-                    Open
-                  </button>
-                )}
-                {e?.id && (
-                  <button type="button" class="b b-line" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from History'} onClick={() => void once(() => reopenAgent(t.key, role))}>
-                    Reopen
-                  </button>
-                )}
-              </div>
-              {!a && t.startFailed?.role === role && (
-                <span class="sub" style={{ fontSize: 11.5, color: 'var(--red)' }}>
-                  A rule couldn't start it: {failedWhy(t)}
-                </span>
-              )}
-              {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={text => setDetail(role, text)} />}
-              {!a && role === Role.Test && environment && <EnvironmentFacts e={environment} leavesSandbox={environments.leavesSandbox} />}
-              {!a && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: role === Role.Test ? 5 : 8 }}>
-                  {role !== Role.Work && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
-                  <span class="grow" />
-                  {role === Role.Test && environments.isLoaded && <EnvironmentMenu list={environments.list} isAllowed={environments.isAllowed} value={environment?.id ?? ''} set={setEnvironmentId} />}
-                  <button type="button" class="b b-fill" disabled={busy} onClick={() => start(role)}>
-                    Start {name}
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </section>
-    </aside>
-  )
-}
-
-function FixSwitch({ role, on, set }: { role: Role; on: boolean; set: (v: boolean) => void }) {
-  return (
-    <Switch label={`${ROLE_NAME[role]} may fix`} on={on} onChange={set}>
-      Fixes allowed
-    </Switch>
-  )
-}
-
-type Chip = { id: string; label: string; text: string }
-
-function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role; text: string; set: (text: string) => void }) {
-  const { data } = useApi<{ max: number; chips: Chip[] }>(`/v1/tickets/${enc(ticket)}/context?role=${role}`)
-  const max = data?.max ?? 2000
-  const name = ROLE_NAME[role].toLowerCase()
-  const add = (c: Chip) => set((text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
-  return (
-    <div data-details={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <label class="lbl" for={`context-${role}`}>
-        What should the {name} know that the ticket doesn't say?
-      </label>
-      <PromptBox id={`context-${role}`} label={`What should the ${name} know that the ticket doesn't say?`} rows={4} maxLength={max} isFocused placeholder="Optional" value={text} onChange={set} />
-      {!!data?.chips.length && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {data.chips.map(c => (
-            <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
-              + {c.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const failedWhy = (t: Ticket): string => {
-  const m = t.startFailed?.message ?? ''
-  return m.startsWith(`${t.key}: `) ? m.slice(t.key.length + 2) : m
 }

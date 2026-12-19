@@ -65,12 +65,17 @@ export type HandoffFacts = {
 
 export type TicketDetails = { description: string; components: string[]; labels: string[] }
 
+export type TicketLink = { how: string; key: string; title: string; url: string; status: string; isDone: boolean }
+export type TicketComment = { id: string; by: string; at: number; body: string }
+export type TicketText = TicketDetails & { reporter: string; links: TicketLink[]; comments: TicketComment[] | null; commentCount: number }
+
 export type Tracker = {
   id: string
   me(): Promise<Result<Person>>
   board(opts?: { fresh?: boolean; reconcile?: string[] }): Promise<Result<Board>>
   boards(name: string): Promise<Result<BoardChoice[]>>
   details(key: string): Promise<Result<TicketDetails>>
+  text(key: string): Promise<Result<TicketText>>
   move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
   assign(key: string, accountId: string): Promise<Result<null>>
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Ended, type TicketPr, branchText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
+import { type Ended, type TicketPr, branchText, endedLine, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
 
 const open = (o: Partial<TicketPr> = {}): TicketPr => ({
   url: 'u',
@@ -48,4 +48,16 @@ test('the branch row says conflicts, how far behind, or up to date', () => {
   assert.equal(branchText(open({ hasConflict: true })).text, '⚠ conflicts')
   assert.equal(branchText(open({ behind: 3 })).text, '3 behind')
   assert.equal(branchText(open()).text, 'up to date')
+})
+
+test('the next agent is the one after the last that ran, and none once the tester has', () => {
+  const ran = (...roles: string[]) => nextRole(r => roles.includes(r))
+  assert.deepEqual([ran(), ran('work'), ran('review'), ran('work', 'test')], ['work', 'review', 'test', undefined])
+})
+
+test('an agent that needs you shows its question, and any other its recap', () => {
+  const last = { who: 'agent' as const, text: 'Which limit?' }
+  assert.equal(saidBy({ state: 'needs', recap: 'Added limits', last }), 'Which limit?')
+  assert.equal(saidBy({ state: 'done', recap: 'Added limits', last }), 'Added limits')
+  assert.equal(saidBy({ state: 'working', last: { who: 'you', text: 'go' } }), '')
 })
