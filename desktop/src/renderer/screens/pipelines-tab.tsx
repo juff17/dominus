@@ -32,10 +32,9 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
   return (
     <article class="pipe-card" aria-label={name} data-pipeline={p.key}>
       <div class="pipe-head">
-        <button type="button" class="link pipe-cover" aria-label={`Jobs of ${name}`} aria-expanded={isOpen} onClick={toggle} />
-        <span class="sub" aria-hidden="true">
+        <button type="button" class="link sub pipe-toggle" aria-label={`Jobs of ${name}`} aria-expanded={isOpen} onClick={toggle}>
           {isOpen ? '▾' : '▸'}
-        </span>
+        </button>
         <Wheel tally={tally} />
         <span class="pipe-name">
           <span class="pipe-title">
