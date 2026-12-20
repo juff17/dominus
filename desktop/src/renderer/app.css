@@ -75,7 +75,7 @@ h2, h3 { margin: 0; }
 .nav .item[aria-current=page] svg { stroke: var(--accent); }
 .nav .rule { height: 1px; margin: 6px 8px; background: var(--raised); }
 .nav .pill + .pill { margin-left: -6px; }
-.nav .shut-count { position: absolute; top: 1px; left: 28px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--radius-pill); display: flex; align-items: center; justify-content: center; background: var(--tone); color: var(--accent-ink); font: 700 var(--text-xs)/1 var(--font-mono); box-shadow: 0 0 0 2px var(--panel); }
+.nav .shut-count { position: absolute; top: 1px; left: 28px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: var(--radius-pill); align-content: center; text-align: center; background: var(--tone); color: var(--accent-ink); font: 700 var(--text-xs)/1 var(--font-mono); text-box: trim-both cap alphabetic; box-shadow: 0 0 0 2px var(--panel); }
 .nav .shut-count + .shut-count { top: auto; bottom: 1px; left: auto; right: 28px; }
 .nav .item[aria-current=page] .shut-count { box-shadow: 0 0 0 2px var(--selected); }
 .nav .search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: var(--radius-md); background: var(--sunken); border: 1px solid var(--raised); color: var(--sub); }
