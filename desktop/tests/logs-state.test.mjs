@@ -95,7 +95,7 @@ test('a comment being written keeps its words and its place while lines stream p
 
 test('a comment that its filter hides does not take the toolbar away', async () => {
   await open(WORKER)
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).waitFor()
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('heartbeat')
@@ -122,7 +122,7 @@ test('downloaded lines hold their stack traces', async () => {
 
 test('picked lines go to the chat of the environment they are from, wherever the user is by then', async () => {
   await open(WORKER)
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Ask' }).click()
   await moveTo('stage-eu', 'photocraft', 'upscale-worker')
   await line('passing').first().waitFor()
