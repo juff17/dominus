@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
 import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -218,7 +218,7 @@ export function EnvironmentPicker({ environments, value, set }: PickerProps) {
   const box = useRef<HTMLDivElement>(null)
   const isFirst = useRef(true)
   const picked = list.find(e => e.id === value)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isFirst.current) {
       isFirst.current = false
       return

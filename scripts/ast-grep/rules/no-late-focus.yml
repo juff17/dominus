@@ -1,0 +1,27 @@
+id: no-late-focus
+language: Tsx
+severity: error
+message: Move the focus in useLayoutEffect, not useEffect.
+note: useEffect runs after the screen is drawn. Someone who types at once has the focus taken away between two keys, and the rest lands in another field. useLayoutEffect moves it before anyone can type.
+files:
+  - desktop/src/renderer/**
+ignores:
+  - desktop/src/renderer/screens/terminal.tsx
+rule:
+  any:
+    - pattern: $X.focus($$$)
+    - pattern: $X?.focus($$$)
+  inside:
+    kind: arrow_function
+    stopBy:
+      any:
+        - kind: arrow_function
+        - kind: function_expression
+        - kind: function_declaration
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has:
+          field: function
+          regex: ^useEffect$

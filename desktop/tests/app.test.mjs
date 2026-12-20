@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { isHeadless, launch, until } from './harness.mjs'
+import { clickInRow, isHeadless, launch, until } from './harness.mjs'
 
 let w
 let d
@@ -772,8 +772,7 @@ test('Stop on a session row stops it, and Don’t ask again stops the next witho
   await q.getByRole('button', { name: 'Stop agent', exact: true }).click()
   await until('claude stop job-done', async () => stops() === 1)
   await until('the question turned off', async () => (await askStop()) === false)
-  await side.locator('[data-agent=s-done]').focus()
-  await page.getByRole('button', { name: 'Stop login-bug' }).click()
+  await clickInRow(side.locator('[data-agent=s-done]'), page.getByRole('button', { name: 'Stop login-bug' }))
   await until('claude stop job-done again', async () => stops() === 2)
   assert.equal(await page.getByRole('alertdialog').count(), 0)
   await d.call('DELETE', '/v1/settings/hub.askStopAgent')

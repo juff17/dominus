@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ICON, Icon } from '../ui.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
 
@@ -29,7 +29,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
   const own = useRef<HTMLTextAreaElement>(null)
   const el = box ?? own
   const dictation = useDictation(el, onChange, isDisabled || isSending)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isFocused) el.current?.focus()
   }, [])
   const onKeyDown = (e: KeyboardEvent) => {

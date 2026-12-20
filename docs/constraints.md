@@ -115,4 +115,5 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `scripts/release.sh`: the GitHub Release is made as a draft with every file and published only after. Published at once, `releases/latest` could name a release whose files are still uploading.
 - `test.sh`: the variables a git hook exports, such as GIT_DIR, are unset, or tests that run git in a temp folder would act on this repo. CLAUDE_CODE_SESSION_ID is unset and logs go to a temp folder, so test runs never tag or fill your real logs.
 - `desktop/tests/harness.mjs`: after the app closes, what is left of Electron's process group is killed. A crashed Electron leaves zygotes that hold stderr open, and the test file would never end.
+- `desktop/tests/xvfb.sh`: Xvfb picks its own display number with `-displayfd`. When the script guessed one, two runs at once could share a server, and the first to end closed the other's app.
 - `ruff.toml`: target-version is py310 because `desktop/src/main/ptybridge.py` runs on the first python3 on PATH, which is 3.10 on Ubuntu 22.04. The rules are listed one by one so a newer Ruff's default set changes nothing.

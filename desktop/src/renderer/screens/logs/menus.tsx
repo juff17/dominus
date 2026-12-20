@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
@@ -337,7 +337,7 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
   const keyOf = useIdempotencyKey()
   const box = useRef<HTMLTextAreaElement>(null)
   const focused = useRef(focus)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (focus === focused.current && isBig) return
     focused.current = focus
     box.current?.focus()

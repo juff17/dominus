@@ -64,23 +64,34 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
 
 const textOf = (p: Pipeline): string => [p.project, p.ref, p.prRef ?? '', numberOf(p), ...p.stages.map(s => s.name), ...p.gates.map(g => `${g.name} ${g.env ?? ''}`)].join(' ').toLowerCase()
 
+const SETTLE_MS = 3000
+
 export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | null; error: string | null; sel?: string; titleOf: (url: string) => string }) {
   const [q, setQ] = useState('')
   const { row, data: settings } = useSettingRow(SHOW_KEY)
   const kinds = row?.choices ?? []
   const [ticked, setTicked] = useState<string[] | null>(null)
+  const [saves, setSaves] = useState(0)
   const saving = useRef(0)
+  const stored = Array.isArray(row?.value) ? row.value.map(String) : []
+  const drop = () => setTicked(was => (saving.current ? was : null))
   useEffect(() => {
-    if (!saving.current) setTicked(null)
+    if (ticked?.join() === stored.join()) drop()
   }, [settings])
-  const show = ticked ?? (Array.isArray(row?.value) ? row.value.map(String) : [])
+  useEffect(() => {
+    if (!saves) return
+    const id = setTimeout(drop, SETTLE_MS)
+    return () => clearTimeout(id)
+  }, [saves])
+  const show = ticked ?? stored
   const tick = async (kind: string, on: boolean) => {
     const next = kinds.map(k => k.value).filter(k => (k === kind ? on : show.includes(k)))
     setTicked(next)
     saving.current += 1
     const saved = await act('PATCH', '/v1/settings', { [SHOW_KEY]: next })
     saving.current -= 1
-    if (!saved.isOk && !saving.current) setTicked(null)
+    if (saved.isOk) setSaves(n => n + 1)
+    else drop()
   }
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(sel ? [sel] : []))
   useEffect(() => {

@@ -63,7 +63,8 @@ test('every other place that states the minimum agrees with node.sh', () => {
   assert.ok(readFileSync(join(REPO, 'install.sh'), 'utf8').includes(`Needs Node.js ${MIN} or later`), 'install.sh help')
   assert.ok(readFileSync(join(BIN, 'dominus-hook'), 'utf8').includes(`DOMINUS_NODE_MIN:-${MIN}}`), 'dominus-hook fallback')
   const ci = readFileSync(join(REPO, '.github', 'workflows', 'tests.yml'), 'utf8')
-  assert.ok(ci.includes(`node: ["${MIN}", `), 'CI matrix starts at the minimum')
+  const matrices = [...ci.matchAll(/^ +node: .*$/gm)].map(m => m[0])
+  assert.ok(matrices.length > 0 && matrices.every(m => m.includes(`'["${MIN}", `)), 'every CI matrix starts at the minimum in the nightly run')
 })
 
 function lowestOnLine(range, major) {

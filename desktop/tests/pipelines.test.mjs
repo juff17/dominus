@@ -84,7 +84,7 @@ test('Monitors › Pipelines lists the kinds that are ticked, and reads one just
 
 test('Monitors › Pipelines: a pipeline has its number, and its jobs open with their log beside the list', async () => {
   await page.getByRole('group', { name: 'Show' }).getByLabel('Started by you').check()
-  const row = page.locator('[data-pipeline]').filter({ hasText: 'v2.14.0' })
+  const row = page.locator('section[aria-label="Started by you"] [data-pipeline]').filter({ hasText: 'v2.14.0' })
   await row.waitFor()
   assert.match(await row.innerText(), /3\/6[\s\S]*deploy:prod-eu and 1 more wait for you[\s\S]*#4512/)
   await shot('pipelines-rows')

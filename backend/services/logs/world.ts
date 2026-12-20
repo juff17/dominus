@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import type { Streaming } from '../watchers/logs.ts'
@@ -50,10 +52,21 @@ export function pause(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-const DRAIN_MS = 500
+const QUIET_MS = 500
+const DRAIN_MOST_MS = 10_000
+
+async function quiet(out: Pick<Socket, 'bytesRead'>, signal: AbortSignal): Promise<void> {
+  const until = performance.now() + DRAIN_MOST_MS
+  for (let read = -1; read !== out.bytesRead && !signal.aborted && performance.now() < until; ) {
+    read = out.bytesRead
+    await pause(QUIET_MS, signal)
+    await nextTurn()
+  }
+}
+
 export async function finished(s: Streaming, signal: AbortSignal = new AbortController().signal): Promise<number | null> {
   const code = await s.exited
-  await Promise.race([s.ended, pause(DRAIN_MS, signal)])
+  await Promise.race([s.ended, s.proc.stdout ? quiet(s.proc.stdout as Socket, signal) : undefined])
   if (s.proc.stdout && !s.proc.stdout.readableEnded) s.proc.stdout.destroy()
   return code
 }

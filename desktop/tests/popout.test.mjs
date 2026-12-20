@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
-import { isHeadless, launch, until } from './harness.mjs'
+import { clickToClose, isHeadless, launch, until } from './harness.mjs'
 
 let t
 let app
@@ -64,7 +64,7 @@ test('the arrow in a pop-out takes it back to the main window at the same tab', 
   await pop.getByRole('tab', { name: 'Shell' }).click()
   await until('the list to follow the tab', () => main.evaluate(() => window.dominus.win.list().then(l => l.some(w => w.address?.tab === 'shell'))))
   await t.nav('board')
-  await pop.getByRole('button', { name: 'Bring it back to the main window' }).click()
+  await clickToClose(pop.getByRole('button', { name: 'Bring it back to the main window' }))
   await closed()
   await main.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
   assert.equal(await main.getByRole('tab', { name: 'Shell' }).getAttribute('aria-selected'), 'true')
