@@ -10,7 +10,7 @@ import { SAFE_GIT } from '../proposals/forge.ts'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
 
-const { RETRY_MS, headRef, prWorktree, reviewAgents, reviewSpec, reviewsDue, testSpec } = await import('./review-agents.ts')
+const { RETRY_MS, headRef, prWorktree, reviewAgents, reviewSpec, reviewsDue } = await import('./review-agents.ts')
 const { launch } = await import('../../agents/launch.ts')
 const { load } = await import('../../settings/settings.ts')
 type Pr = import('./forge.ts').Pr
@@ -42,14 +42,14 @@ const GL_PR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platf
 const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
-function box({ on = true, failStart = '', extra = [] as readonly Rule[], world = {} as Partial<Parameters<typeof reviewAgents>[0]> } = {}) {
+function box({ on = true, asked = {} as Parameters<typeof aRule>[4], failStart = '', extra = [] as readonly Rule[], world = {} as Partial<Parameters<typeof reviewAgents>[0]> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-agents-'))
   const clone = join(dir, 'site')
   mkdirSync(clone)
   const gitCalls: string[][] = []
   const starts: TicketSpec[] = []
   let now = NOW
-  const settings = { ...load(), automations: rulesWith({ 'github-asked-me-review': { isOn: on } }, extra) } as Settings
+  const settings = { ...load(), automations: rulesWith({ 'github-asked-me-review': { isOn: on, ...asked } }, extra) } as Settings
   const agents = reviewAgents({
     run: async args => {
       gitCalls.push(args.slice(1))
@@ -73,16 +73,26 @@ test('due: asked PRs on hosts read this time, none started or busy; not a PR you
   const down = host([{ ...PR, url: 'u/down' }], { ok: false, why: 'failed', err: 'x' } as Partial<HostResult>)
   const due = reviewsDue([host([PR, reviewed, mine, { ...PR, url: 'u/started' }, { ...PR, url: 'u/busy' }]), down], rulesWith({ 'github-asked-me-review': { isOn: true } }), NOW, { 'u/started': { at: 1, job: '' } }, url => url === 'u/busy')
   assert.deepEqual(
-    due.map(d => [d.pr.url, d.role]),
+    due.map(d => [d.pr.url, d.scope]),
     [[PR.url, 'review']],
   )
+})
+
+test('due: the half and environment come from the rule that fired, and review only takes no environment', () => {
+  const env = 'a1b2c3d4e5f6'
+  const at = (scope: 'both' | 'review' | 'test') => reviewsDue([host([PR])], rulesWith({ 'github-asked-me-review': { isOn: true, scope, env } }), NOW, {}, () => false)[0]
+  assert.deepEqual([at('both').scope, at('both').env], ['both', env])
+  assert.deepEqual([at('test').scope, at('test').env], ['test', env])
+  assert.deepEqual([at('review').scope, at('review').env], ['review', ''])
+  const opened = reviewsDue([host([{ ...PR, asked: false }])], rulesWith({}, [aRule('github', 'opened', 'anyone', 'review')]), NOW, {}, () => false)[0]
+  assert.equal(opened.scope, 'review', 'Review new PRs starts on review only')
 })
 
 test('the PR head to fetch and the worktree it reads in, inside the clone', () => {
   assert.equal(headRef(PR), 'refs/pull/12/head')
   assert.equal(headRef(GL_PR), 'refs/merge-requests/5/head')
-  assert.equal(prWorktree('/c/site', PR, 'review'), '/c/site/.claude/worktrees/review-pr-12-amy-header')
-  assert.equal(prWorktree('/c/site', GL_PR, 'test'), '/c/site/.claude/worktrees/test-mr-5-amy-header')
+  assert.equal(prWorktree('/c/site', PR), '/c/site/.claude/worktrees/review-pr-12-amy-header')
+  assert.equal(prWorktree('/c/site', GL_PR), '/c/site/.claude/worktrees/review-mr-5-amy-header')
 })
 
 test('switched off, nothing starts', async () => {
@@ -100,7 +110,7 @@ test('asked to review: fetches the head from the PR’s own remote, makes a deta
   const b = box()
   try {
     await b.agents.check([host([PR])], b.checkouts)
-    const wt = prWorktree(b.clone, PR, 'review')
+    const wt = prWorktree(b.clone, PR)
     assert.deepEqual(b.gitCalls, [
       ['-C', b.clone, 'remote', '-v'],
       [...SAFE_GIT, '-C', b.clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', 'upstream', 'refs/pull/12/head'],
@@ -175,7 +185,7 @@ test('no clone: no agent, and Monitors is told why; a clone found later gets one
   try {
     await b.agents.check([host([PR])], new Map())
     assert.deepEqual([b.gitCalls, b.starts], [[], []])
-    assert.deepEqual(b.agents.states().get(PR.url), { state: 'no-clone', note: 'No review agent: no clone of amy/site on this machine' })
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'no-clone', note: 'No reviewer: no clone of amy/site on this machine' })
     await b.agents.check([host([PR])], b.checkouts)
     assert.equal(b.starts.length, 1)
     assert.equal(b.agents.states().get(PR.url)?.state, 'started')
@@ -188,7 +198,7 @@ test('a start that failed says why, and is tried again only after a while', asyn
   const b = box({ failStart: 'claude not found' })
   try {
     await b.agents.check([host([PR])], b.checkouts)
-    assert.deepEqual(b.agents.states().get(PR.url), { state: 'failed', note: 'Review agent didn’t start: claude not found' })
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'failed', note: 'Reviewer didn’t start: claude not found' })
     await b.agents.check([host([PR])], b.checkouts)
     assert.equal(b.starts.length, 1, 'not every refresh')
     b.later(RETRY_MS)
@@ -199,11 +209,11 @@ test('a start that failed says why, and is tried again only after a while', asyn
   }
 })
 
-test('the launch: /dominus:review <PR> --feedback, read-only and sandboxed, with the read-only rules in its settings', () => {
-  const spec = reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', load())
+test('the launch of a review only: /dominus:check <PR> --review-only --feedback, read-only and sandboxed, with the read-only rules in its settings', () => {
+  const spec = reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', load(), 'review')
   const plan = launch(spec)
   const prompt = plan.argv.at(-1)!
-  assert.match(prompt, /^\/dominus:review https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
+  assert.match(prompt, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --review-only --feedback\n/)
   const rules = plan.argv[plan.argv.indexOf('--append-system-prompt') + 1]
   assert.match(rules, /You are read-only/)
   assert.doesNotMatch(rules, /Stage with git add|This session is for the ticket/, 'no rules for a writer or a ticket')
@@ -214,79 +224,51 @@ test('the launch: /dominus:review <PR> --feedback, read-only and sandboxed, with
   assert.ok(settings.sandbox.filesystem.denyWrite.includes('/c/site'))
 })
 
-const TESTER = aRule('github', 'asked', 'me', 'test')
-
-test('a review request starts the tester a rule names, in its own worktree, able to run the app', async () => {
-  const b = box({ on: false, extra: [TESTER] })
+test('a review request that tests starts the reviewer able to run the app, in its own worktree', async () => {
+  const b = box({ asked: { scope: 'both' } })
   try {
     await b.agents.check([host([PR])], b.checkouts)
-    const wt = prWorktree(b.clone, PR, 'test')
-    assert.equal(b.starts.length, 1)
+    await b.agents.check([host([PR])], b.checkouts)
+    const wt = prWorktree(b.clone, PR)
+    assert.equal(b.starts.length, 1, 'one reviewer per PR, whatever it does')
     const [spec] = b.starts
-    assert.deepEqual([spec.role, spec.fix, spec.url, spec.cwd, spec.readOnly], ['test', false, PR.url, wt, undefined])
-    assert.deepEqual(b.agents.states().get(PR.url), { state: 'started', note: 'Tester started; its report will be in its session' })
+    assert.deepEqual([spec.role, spec.scope, spec.fix, spec.url, spec.cwd, spec.readOnly], ['review', 'both', false, PR.url, wt, undefined])
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'started', note: 'Reviewer started; its comments wait in Approvals' })
   } finally {
     b.done()
   }
 })
 
-test('reviewer and tester on one PR: one of each, the clone fetched for one at a time, both on the PR’s row', async () => {
-  const b = box({ extra: [TESTER] })
-  try {
-    await b.agents.check([host([PR])], b.checkouts)
-    await b.agents.check([host([PR])], b.checkouts)
-    assert.deepEqual(b.starts.map(s => s.role).sort(), ['review', 'test'])
-    assert.deepEqual(
-      b.gitCalls.map(c => c[c.indexOf('-C') + 2]),
-      ['remote', 'fetch', 'rev-parse', 'worktree', 'remote', 'fetch', 'rev-parse', 'worktree'],
-    )
-    assert.deepEqual(b.agents.states().get(PR.url), { state: 'started', note: 'Review agent started; its comments wait in Approvals · Tester started; its report will be in its session' })
-  } finally {
-    b.done()
-  }
-})
-
-test('a tester added after the reviewer ran still starts', async () => {
-  const b = box()
-  try {
-    await b.agents.check([host([PR])], b.checkouts)
-    Object.assign(b.settings, { automations: rulesWith({ 'github-asked-me-review': { isOn: true } }, [TESTER]) })
-    await b.agents.check([host([PR])], b.checkouts)
-    assert.deepEqual(b.starts.map(s => s.role), ['review', 'test'])
-  } finally {
-    b.done()
-  }
-})
-
-test('the tester’s launch: /dominus:test <PR> --feedback, with the tester’s settings and its sandbox choice', () => {
+test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with the reviewer’s settings and its sandbox choice', () => {
   const v = load()
-  const at = (more: Partial<Settings>) => testSpec(PR, '/c/site', '/c/site/.claude/worktrees/test-pr-12', 'abc123', { ...v, ...more } as Settings)
-  const spec = at({ 'tickets.sandbox': false, 'tickets.test.effort': 'low' })
+  const at = (scope: 'both' | 'test', more: Partial<Settings>) => reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', { ...v, ...more } as Settings, scope)
+  const spec = at('both', { 'tickets.sandbox': false, 'tickets.review.effort': 'low' })
   const plan = launch(spec)
-  assert.match(plan.argv.at(-1)!, /^\/dominus:test https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
-  assert.deepEqual([plan.name, plan.sandboxed, spec.effort], ['test amy/site #12', false, 'low'])
-  assert.equal(at({ 'tickets.sandbox': true }).sandbox, true)
+  assert.match(plan.argv.at(-1)!, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
+  assert.deepEqual([plan.name, plan.sandboxed, spec.effort], ['review amy/site #12', false, 'low'])
+  assert.match(launch(at('test', {})).argv.at(-1)!, / --test-only --feedback\n/)
+  assert.equal(at('both', { 'tickets.sandbox': true }).sandbox, true)
 })
 
-test('a tester rule with a test environment hands the tester its values, outside the sandbox, and a gone one starts nothing', async () => {
+test('a rule that tests with an environment hands the reviewer its values, outside the sandbox, and a gone one starts nothing', async () => {
   const QA = { id: 'a1b2c3d4e5f6', name: 'QA', instructions: '', values: [{ name: 'BASE_URL', value: 'https://qa.example', isSecret: false }] }
   const runs: string[] = []
   const world = {
     environment: (id: string) => (id === QA.id ? QA : { gone: true as const }),
     testRun: () => ({ env: { DOMINUS_TEST_ENV: '/run/x' }, claim: (job: string) => void runs.push(`claim ${job}`), drop: () => void runs.push('drop') }),
   }
-  const b = box({ on: false, extra: [aRule('github', 'asked', 'me', 'test', { env: QA.id })], world })
+  const b = box({ asked: { scope: 'test', env: QA.id }, world })
   try {
     Object.assign(b.settings, { 'tickets.sandbox': true })
     await b.agents.check([host([PR])], b.checkouts)
     const [spec] = b.starts
-    assert.deepEqual([spec.role, spec.env, spec.sandbox], ['test', { DOMINUS_TEST_ENV: '/run/x' }, false])
+    assert.deepEqual([spec.role, spec.scope, spec.env, spec.sandbox], ['review', 'test', { DOMINUS_TEST_ENV: '/run/x' }, false])
     assert.ok(spec.hub?.some(line => /QA environment/.test(line)))
     assert.deepEqual(runs, ['claim job1'])
   } finally {
     b.done()
   }
-  const gone = box({ on: false, extra: [aRule('github', 'asked', 'me', 'test', { env: 'ffffffffffff' })], world })
+  const gone = box({ asked: { scope: 'test', env: 'ffffffffffff' }, world })
   try {
     await gone.agents.check([host([PR])], gone.checkouts)
     assert.equal(gone.starts.length, 0)

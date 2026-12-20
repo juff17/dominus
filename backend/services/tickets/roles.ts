@@ -4,13 +4,13 @@ import { t } from '../../core/text.ts'
 import { type Settings, row } from '../../settings/catalog.ts'
 import { type Failure, Refusal, type Ticket, Why } from './tracker.ts'
 
-const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff')
+const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : 'tickets.handoff')
 
 export const roleSkill = (role: Role): string => row(`${rowsOf(role)}.skill`).default
 
 export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; skill: string; sandbox: boolean } {
   const rows = rowsOf(role)
-  const starter = role === Role.Review ? 'ticket-review' : role === Role.Test ? 'ticket-test' : 'ticket-work'
+  const starter = role === Role.Review ? 'ticket-review' : 'ticket-work'
   return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[`${rows}.skill`], sandbox: sandboxed(starter, v) }
 }
 

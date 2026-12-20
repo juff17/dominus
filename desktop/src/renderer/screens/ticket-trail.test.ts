@@ -38,8 +38,8 @@ test('a merged, closed or unpolled PR says so', () => {
 
 test('the newest ended role leads, and the line says how and when', () => {
   const e = (how: Ended['how'], at: number): Ended => ({ id: 'x', how, at, branch: '', hasFolder: true })
-  const last = lastEnded({ work: e('finished', 5), test: e('failed', 9) })
-  assert.equal(last?.[0], 'test')
+  const last = lastEnded({ work: e('finished', 5), review: e('failed', 9) })
+  assert.equal(last?.[0], 'review')
   assert.equal(endedLine('work', e('closed', 5), () => '2d').text, '■ Worker closed 2d ago')
   assert.equal(endedLine('work', e('closed', 0), () => '2d').text, '■ Worker closed')
   assert.equal(lastEnded({}), undefined)
@@ -51,9 +51,9 @@ test('the branch row says conflicts, how far behind, or up to date', () => {
   assert.equal(branchText(open()).text, 'up to date')
 })
 
-test('the next agent is the one after the last that ran, and none once the tester has', () => {
+test('the next agent is the one after the last that ran, and none once the reviewer has', () => {
   const ran = (...roles: string[]) => nextRole(r => roles.includes(r))
-  assert.deepEqual([ran(), ran('work'), ran('review'), ran('work', 'test')], ['work', 'review', 'test', undefined])
+  assert.deepEqual([ran(), ran('work'), ran('review'), ran('work', 'review')], ['work', 'review', undefined, undefined])
 })
 
 test('an agent that needs you shows its question, and any other its recap', () => {

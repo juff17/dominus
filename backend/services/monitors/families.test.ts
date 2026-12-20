@@ -75,7 +75,7 @@ test('a PR takes its author’s ticket only when there is one to take', () => {
 test('a review names its PR only in its own command, and only a PR', () => {
   assert.equal(reviewUrl(`/dominus:review --fix ${url(9)}.`), url(9))
   assert.equal(reviewUrl(`/dominus:check ${url(9)} --feedback`), url(9), 'a check reviews too')
-  assert.equal(reviewUrl(`/dominus:check ${url(9)} --test-only`), '')
+  assert.equal(reviewUrl(`/dominus:check ${url(9)} --test-only --feedback`), url(9), 'a reviewer that only tests is still the PR’s reviewer')
   assert.equal(reviewUrl(`/dominus:review TB-9\nLink: ${url(9)}`), '')
   assert.equal(reviewUrl('/dominus:review https://x.atlassian.net/browse/TB-9'), '')
   assert.equal(reviewUrl(`look at ${url(9)}`), '')

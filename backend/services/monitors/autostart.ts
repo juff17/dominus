@@ -11,10 +11,12 @@ function ruleFor(pr: Pick<Pr, 'forge' | 'author' | 'mine'>, rules: readonly Rule
 
 export const DueAct = { Monitor: 'monitor', Review: 'review' } as const
 export type DueAct = (typeof DueAct)[keyof typeof DueAct]
-export function isDue(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: DueAct, now: number): boolean {
+export function dueRule(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: DueAct, now: number): Rule | undefined {
   const r = ruleFor(pr, rules, act)
-  return !!r?.isOn && pr.createdAt > 0 && now - pr.createdAt < Number(r.opt) * DAY_MS
+  return r?.isOn && pr.createdAt > 0 && now - pr.createdAt < Number(r.opt) * DAY_MS ? r : undefined
 }
+
+export const isDue = (pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: DueAct, now: number): boolean => !!dueRule(pr, rules, act, now)
 
 export function openers(rules: readonly Rule[], forge: ForgeId): { authors: string[]; isAnyone: boolean } {
   const mine = live(rules, appOf(forge), 'opened')

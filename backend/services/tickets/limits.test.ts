@@ -16,7 +16,7 @@ import { isBoard } from './tracker.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'tickets.handoff.skill': 'dominus:ticket-work', 'tickets.review.skill': 'dominus:review', 'tickets.test.skill': 'dominus:test' } as unknown as Settings
+const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'tickets.handoff.skill': 'dominus:ticket-work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
 const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 
@@ -95,8 +95,8 @@ test('links another process wrote since this one read them are kept, and the new
   const file = join(dir, 'links.json')
   const now = 40 * 86_400_000
   assert.deepEqual(
-    mergeLinks({ 'PAY-1': { work: { name: 'a', at: now - 5 } }, 'PAY-2': { work: { name: 'old', at: 1 } } }, { 'PAY-1': { work: { name: 'b', at: now }, test: { name: 't', at: now } } }, now - 1000),
-    { 'PAY-1': { work: { name: 'b', at: now }, test: { name: 't', at: now } } },
+    mergeLinks({ 'PAY-1': { work: { name: 'a', at: now - 5 } }, 'PAY-2': { work: { name: 'old', at: 1 } } }, { 'PAY-1': { work: { name: 'b', at: now }, review: { name: 't', at: now } } }, now - 1000),
+    { 'PAY-1': { work: { name: 'b', at: now }, review: { name: 't', at: now } } },
   )
   assert.deepEqual(mergeLinks({ 'PAY-2': { work: { name: 'old', at: 1 } } }, {}, now - 1000, l => l.name === 'old'), { 'PAY-2': { work: { name: 'old', at: 1 } } })
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } } }))
@@ -114,7 +114,7 @@ test('links another process wrote since this one read them are kept, and the new
   assert.deepEqual(Object.keys(s.links), ['PAY-9'])
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } }, 'PAY-7': { work: { name: 'later', at: now } } }))
   const ticket = BOARD.unassigned[0]
-  assert.equal((await svc.start(ticket, 'test', false)).isOk, true)
+  assert.equal((await svc.start(ticket, 'review', false, '', '', 'test')).isOk, true)
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(Object.keys(saved).sort(), ['PAY-7', 'PAY-9', ticket.key].sort(), 'what the other process wrote is still there')
   assert.ok(s.links['PAY-7'], 'and this process knows it now')

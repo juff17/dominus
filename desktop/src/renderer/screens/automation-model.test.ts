@@ -41,12 +41,14 @@ test('a save’s answer holds until a read at least as new arrives', () => {
 
 test('every column of the board has a row; turning one on makes a rule on this board, and off keeps its setting', () => {
   const review = topic('jira', 'column-review')
-  assert.deepEqual(shown(view(), 'jira', review), ['To Do off report', 'Review off report'])
+  assert.deepEqual(shown(view(), 'jira', review), ['To Do off both report ', 'Review off both report '])
   const on = change(view(), 'jira', review, '2', { answer: 'on' })
-  assert.deepEqual(on.rules.find(r => r.id === 'new'), { id: 'new', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'report', isOn: true, board: '42' })
-  const fixes = change(on, 'jira', review, '2', { field: review.fields[0], value: 'fix' })
+  assert.deepEqual(on.rules.find(r => r.id === 'new'), { id: 'new', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'report', scope: 'both', isOn: true, board: '42' })
+  const may = review.fields.find(f => f.of === 'opt')
+  assert.ok(may)
+  const fixes = change(on, 'jira', review, '2', { field: may, value: 'fix' })
   const off = change(fixes, 'jira', review, '2', { answer: 'off' })
-  assert.deepEqual(shown(off, 'jira', review), ['To Do off report', 'Review off fix'])
+  assert.deepEqual(shown(off, 'jira', review), ['To Do off both report ', 'Review off both fix '])
   assert.deepEqual(shown(off, 'jira', topic('jira', 'column-work')), ['To Do off', 'Review off'])
 })
 
@@ -62,11 +64,13 @@ test('another board’s rules stay out; a column that left this board stays list
 
 test('new PRs: me, then people, then everyone else, each with an age of their own', () => {
   const review = topic('github', 'opened-review')
-  assert.deepEqual(shown(view(), 'github', review), ['Me off 7', 'Everyone else off 7'])
+  assert.deepEqual(shown(view(), 'github', review), ['Me off review 7 ', 'Everyone else off review 7 '])
+  const age = review.fields.find(f => f.id === 'age')
+  assert.ok(age)
   const alice = apply(view(), 'github', review, addedRules(view(), 'github', review, '@alice', 'a'))
-  const young = change(alice, 'github', review, '@alice', { field: review.fields[0], value: '1' })
+  const young = change(alice, 'github', review, '@alice', { field: age, value: '1' })
   const all = change(young, 'github', review, 'anyone', { answer: 'on' })
-  assert.deepEqual(shown(all, 'github', review), ['Me off 7', 'alice on 1', 'Everyone else on 7'])
+  assert.deepEqual(shown(all, 'github', review), ['Me off review 7 ', 'alice on review 1 ', 'Everyone else on review 7 '])
   assert.deepEqual(shown(all, 'github', topic('github', 'opened-monitor')), ['Me off 7', 'Everyone else off 7'])
 })
 
@@ -84,10 +88,13 @@ test('comments: off is ignoring them, and a person’s settings start as everyon
 })
 
 test('a rule with nothing to list is one row, made the first time it’s turned on', () => {
-  const tester = topic('github', 'asked-test')
-  assert.deepEqual(shown(view(), 'github', tester), [' off '])
-  const on = change(view(), 'github', tester, 'me', { answer: 'on' })
-  assert.deepEqual([shown(on, 'github', tester), shown(on, 'github', topic('github', 'asked-review'))], [[' on '], [' off']])
+  const asked = topic('github', 'asked')
+  assert.deepEqual(shown(view(), 'github', asked), [' off review '])
+  const on = change(view(), 'github', asked, 'me', { answer: 'on' })
+  assert.deepEqual(shown(on, 'github', asked), [' on review '])
+  const scope = asked.fields.find(f => f.of === 'scope')
+  assert.ok(scope)
+  assert.deepEqual(shown(change(on, 'github', asked, 'me', { field: scope, value: 'both' }), 'github', asked), [' on both '])
   const clean = topic('github', 'behind-clean')
   const off = change(view(), 'github', clean, 'clean', { answer: 'off' })
   assert.deepEqual([shown(off, 'github', clean), shown(off, 'github', topic('github', 'behind-conflict'))], [[' off'], [' ask']])
@@ -126,20 +133,22 @@ test('the list says On or Off, or the answer for everyone else, and counts the r
   assert.equal(said(change(view(), 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Off')
 })
 
-test('a tester can take a test environment, and picking none takes it off the rule', () => {
-  const tester = topic('jira', 'column-test')
-  const env = tester.fields.find(f => f.of === 'env')
+test('a reviewer can take a test environment, and picking none takes it off the rule', () => {
+  const review = topic('jira', 'column-review')
+  const env = review.fields.find(f => f.of === 'env')
   assert.deepEqual(env?.options, [{ value: '', label: 'No environment' }, { value: QA.id, label: 'QA' }])
-  assert.equal(topic('jira', 'column-review').fields.some(f => f.of === 'env'), false)
-  const on = change(view(), 'jira', tester, '2', { answer: 'on' })
-  const picked = change(on, 'jira', tester, '2', { field: env!, value: QA.id })
+  assert.equal(topic('jira', 'column-work').fields.some(f => f.of === 'env'), false)
+  const on = change(view(), 'jira', review, '2', { answer: 'on' })
+  const picked = change(on, 'jira', review, '2', { field: env!, value: QA.id })
   assert.equal(picked.rules.find(r => r.id === 'new')?.env, QA.id)
-  assert.deepEqual(shown(picked, 'jira', tester)[1], `Review on report ${QA.id}`)
-  const none = change(picked, 'jira', tester, '2', { field: env!, value: '' })
+  assert.deepEqual(shown(picked, 'jira', review)[1], `Review on both report ${QA.id}`)
+  const none = change(picked, 'jira', review, '2', { field: env!, value: '' })
   assert.equal('env' in (none.rules.find(r => r.id === 'new') ?? {}), false)
-  const gh = topic('github', 'asked-test')
-  const ghOn = change(change(view(), 'github', gh, 'me', { answer: 'on' }), 'github', gh, 'me', { field: gh.fields[0], value: QA.id })
-  assert.equal(ghOn.rules.find(r => r.app === 'github' && r.act === 'test')?.env, QA.id)
+  const gh = topic('github', 'asked')
+  const ghEnv = gh.fields.find(f => f.of === 'env')
+  assert.ok(ghEnv)
+  const ghOn = change(change(view(), 'github', gh, 'me', { answer: 'on' }), 'github', gh, 'me', { field: ghEnv, value: QA.id })
+  assert.equal(ghOn.rules.find(r => r.app === 'github' && r.event === 'asked')?.env, QA.id)
 })
 
 test('a tab counts the rules that are on', () => {

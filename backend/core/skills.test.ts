@@ -49,10 +49,10 @@ test('the skills on offer are your own and those of plugins you turned on, each 
 
 test('a skill row offers the Dominus skill first, then the rest, and keeps a chosen one that is gone', () => {
   const r = row('tickets.review.skill')
-  assert.equal(r.default, 'dominus:review')
-  const installed = [{ id: 'dominus:review' }, { id: 'acme:deep-review' }]
-  assert.deepEqual(skillChoices(r, 'dominus:review', installed), [
-    { value: 'dominus:review', label: 'review (Dominus)' },
+  assert.equal(r.default, 'dominus:check')
+  const installed = [{ id: 'dominus:check' }, { id: 'acme:deep-review' }]
+  assert.deepEqual(skillChoices(r, 'dominus:check', installed), [
+    { value: 'dominus:check', label: 'check (Dominus)' },
     { value: 'acme:deep-review', label: 'acme:deep-review' },
   ])
   assert.deepEqual(skillChoices(r, 'acme:qa', installed).at(-1), { value: 'acme:qa', label: 'acme:qa (not installed)' })
@@ -61,7 +61,7 @@ test('a skill row offers the Dominus skill first, then the rest, and keeps a cho
 })
 
 test('every ticket skill row warns about swapping out its own Dominus skill', () => {
-  for (const [key, name] of [['tickets.handoff.skill', 'ticket-work'], ['tickets.review.skill', 'review'], ['tickets.test.skill', 'test']] as const) {
+  for (const [key, name] of [['tickets.handoff.skill', 'ticket-work'], ['tickets.review.skill', 'check']] as const) {
     const r = row(key)
     assert.ok(r.type === 'skill' && r.warn.includes(`in place of Dominus’s ${name}.`), key)
     assert.ok(!r.warn.includes('{'), key)

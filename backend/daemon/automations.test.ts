@@ -69,12 +69,12 @@ test('the view lists every app’s events with the starting rules, who was seen,
   assert.ok(json.rules.length > 20)
 })
 
-test('a tester’s rule offers your environments, and names one that was deleted', async () => {
-  const envOf = (json: View) => json.apps.find(a => a.id === 'jira')?.groups.flatMap(g => g.topics).find(o => o.id === 'column-test')?.fields.find(f => f.of === 'env')?.options
+test('a reviewer’s rule offers your environments, and names one that was deleted', async () => {
+  const envOf = (json: View) => json.apps.find(a => a.id === 'jira')?.groups.flatMap(g => g.topics).find(o => o.id === 'column-review')?.fields.find(f => f.of === 'env')?.options
   const first = await call('GET', '/v1/automations')
   assert.deepEqual(envOf(first.json), [{ value: '', label: 'No environment' }, { value: 'a1b2c3d4e5f6', label: 'QA' }])
-  const tester = aRule('github', 'asked', 'me', 'test', { env: 'ffffffffffff' })
-  const { json } = await put('github', 'asked', [tester])
+  const asked = aRule('github', 'asked', 'me', 'review', { scope: 'both', env: 'ffffffffffff' })
+  const { json } = await put('github', 'asked', [asked])
   assert.deepEqual(envOf(json)?.at(-1), { value: 'ffffffffffff', label: 'A deleted environment' })
 })
 
@@ -142,7 +142,7 @@ test('Jira: only columns on the picked board, and a rule whose column left the b
 })
 
 test('another board’s rules are kept when this board’s change', async () => {
-  const there = aRule('jira', 'column', '8', 'test', { board: '7' })
+  const there = aRule('jira', 'column', '8', 'review', { board: '7' })
   set('automations', [there, ...load().automations])
   await put('jira', 'column', [])
   assert.deepEqual(load().automations.filter(r => r.event === 'column'), [there])

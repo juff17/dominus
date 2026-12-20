@@ -1,4 +1,5 @@
 import { Role } from '../../agents/launch.ts'
+import { type Scope, isTesting } from '../../core/scope.ts'
 import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
 import { type TestRun, openTestRun } from '../../agents/test-env.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -14,8 +15,8 @@ const log = logger('tickets')
 export type EnvironmentWorld = { environment?: typeof fillEnvironment; testRun?: typeof openTestRun }
 type Picked = { line: string; open: () => Result | null; env: () => Record<string, string>; started: (jobId: string) => void; failed: () => void }
 
-export function pickEnvironment(key: string, role: Role, id: string, v: Settings, io: EnvironmentWorld): Picked | Result {
-  if (role !== Role.Test) return bad(t('environments.testerOnly'), 'invalid')
+export function pickEnvironment(key: string, role: Role, scope: Scope, id: string, v: Settings, io: EnvironmentWorld): Picked | Result {
+  if (role !== Role.Review || !isTesting(scope)) return bad(t('environments.reviewerOnly'), 'invalid')
   if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxed', { key }), 'sandboxed')
   const e = (io.environment ?? fillEnvironment)(id)
   if ('gone' in e) return bad(t('environments.gone'), 'not-found')

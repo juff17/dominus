@@ -75,7 +75,7 @@ With `Role: worker`, the ticket's worker called you from `ticket-work` to
 check its own change. Do every step as written, except:
 
 - Keep the test half's proof in the run folder and propose no Jira comment.
-  That comment is the tester's.
+  That comment is the reviewer's, started from the ticket board.
 - Keep a backend test script in the run folder without asking to commit it.
 - Leave out step 5's closing question and hand back to `ticket-work`.
 

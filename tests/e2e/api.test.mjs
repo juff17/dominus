@@ -569,7 +569,7 @@ test('tickets: a card dragged to another column moves in Jira, and a refused mov
 
 test('tickets: a rule starts its agent on a ticket moved into its column', async () => {
   await call('POST', '/v1/tickets/refresh?wait=true')
-  const rule = { id: 'r1', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'fix', isOn: true, board: (await get('/v1/automations')).body.board.id }
+  const rule = { id: 'r1', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'fix', scope: 'review', isOn: true, board: (await get('/v1/automations')).body.board.id }
   const saved = await put('/v1/automations/jira/column', { rules: [rule] })
   assert.deepEqual(saved.body.rules.filter(r => r.event === 'column'), [rule])
   const before = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
@@ -577,7 +577,7 @@ test('tickets: a rule starts its agent on a ticket moved into its column', async
   assert.equal(moved.body.isOk, true, moved.body.message)
   const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
   assert.match(started.name, /^ENG-1: (?!.*reviewer)/)
-  assert.equal(w.calls('claude-calls').filter(c => c.args[0] === '--bg').length, before + 1)
+  assert.deepEqual(w.calls('claude-calls').filter(c => c.args[0] === '--bg').slice(before).map(c => c.args.at(-1).split('\n')[0].replace(/ \S+ /, ' <url> ')), ['/dominus:check <url> --review-only --fix'])
   assert.deepEqual((await put('/v1/automations/jira/column', { rules: [] })).body.rules.filter(r => r.event === 'column'), [])
 })
 
@@ -695,7 +695,7 @@ test('settings: read, change, refuse, reset', async () => {
 
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
-  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'test', 'logs'])
+  assert.deepEqual(prompts.map(p => p.id), ['general', 'flags', 'task', 'todo-handoff', 'ticket', 'review', 'logs'])
   assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
   assert.equal(prompts.find(p => p.id === 'task').body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')

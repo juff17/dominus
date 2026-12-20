@@ -20,7 +20,7 @@ const SOURCES: readonly Source[] = [
   {
     id: 'worker-session',
     label: 'Worker’s session',
-    roles: [Role.Review, Role.Test],
+    roles: [Role.Review],
     text: f => {
       const worker = f.agents.find(a => a.role === Role.Work)?.agent
       const path = worker ? f.transcript(worker) : null

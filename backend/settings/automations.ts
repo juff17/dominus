@@ -1,6 +1,7 @@
 import { isRecord } from '../core/json.ts'
 import { type Vars, t } from '../core/text.ts'
 import { ForgeId } from '../core/forge.ts'
+import { SCOPES, Scope, isScope } from '../core/scope.ts'
 
 export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab', Sessions: 'sessions' } as const
 export type App = (typeof App)[keyof typeof App]
@@ -22,6 +23,7 @@ export type Rule = {
   readonly which: string
   readonly act: string
   readonly opt?: string
+  readonly scope?: Scope
   readonly env?: string
   readonly gate?: Gate
   readonly isOn: boolean
@@ -41,6 +43,8 @@ type Def = {
   opts?: Readonly<Record<string, readonly string[]>>
   field?: 'age' | 'may' | 'how' | 'until'
   envFor?: readonly string[]
+  scopeFor?: readonly string[]
+  scopeStart?: Scope
   off?: string
   sends?: readonly string[]
   sendsFor?: string
@@ -63,8 +67,20 @@ export const FollowUntil = { Finishes: 'finishes', Passes: 'passes', Fails: 'fai
 export type FollowUntil = (typeof FollowUntil)[keyof typeof FollowUntil]
 
 const forge = (app: ForgeApp): Def[] => [
-  { id: 'opened', group: 'new', pick: Picks.People, which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, field: 'age', seeds: [{ which: ME, act: 'monitor', isOn: false }] },
-  { id: 'asked', group: 'new', which: [ME], acts: ['review', 'test'], envFor: ['test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
+  {
+    id: 'opened',
+    group: 'new',
+    pick: Picks.People,
+    which: [ME, ANYONE],
+    acts: ['monitor', 'review'],
+    opts: { monitor: DAYS, review: DAYS },
+    field: 'age',
+    scopeFor: ['review'],
+    scopeStart: Scope.Review,
+    envFor: ['review'],
+    seeds: [{ which: ME, act: 'monitor', isOn: false }],
+  },
+  { id: 'asked', group: 'new', which: [ME], acts: ['review'], scopeFor: ['review'], scopeStart: Scope.Review, envFor: ['review'], seeds: [{ which: ME, act: 'review', isOn: false }] },
   { id: 'comment', group: 'comments', pick: Picks.People, acts: ['fix', 'askFirst', 'reply', 'ignore'], field: 'how', off: 'ignore', sends: ['fix', 'askFirst', 'reply'], isFirst: true, rest: 'fix' },
   { id: 'answer', group: 'comments', pick: Picks.People, acts: ['reply', 'leave'], off: 'leave', sends: ['reply'], isFirst: true, rest: 'reply' },
   {
@@ -123,7 +139,7 @@ const forge = (app: ForgeApp): Def[] => [
 
 const DEFS: Record<App, Def[]> = {
   jira: [
-    { id: 'column', group: 'tickets', pick: Picks.Columns, acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES }, field: 'may', envFor: ['test'] },
+    { id: 'column', group: 'tickets', pick: Picks.Columns, acts: ['work', 'review'], opts: { review: FIXES }, field: 'may', scopeFor: ['review'], envFor: ['review'] },
     { id: 'comment', group: 'ticketComments', acts: ['post'], sends: ['post'], isFirst: true, rest: 'post' },
     { id: 'filed', group: 'drafts', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
   ],
@@ -161,6 +177,7 @@ export function ruleFor(e: Event, seed: Seed): Rule {
     which: seed.which,
     act: seed.act,
     ...(opts ? { opt: seed.opt ?? opts[0] } : {}),
+    ...(e.scopeFor?.includes(seed.act) ? { scope: seed.scope ?? e.scopeStart ?? Scope.Both } : {}),
     ...(seed.env && e.envFor?.includes(seed.act) ? { env: seed.env } : {}),
     ...(gates.length ? { gate: seed.gate ?? gates[0] } : {}),
     isOn: seed.isOn ?? true,
@@ -190,16 +207,17 @@ function isWhich(e: Event, which: string, board: unknown): boolean {
 
 export function ruleOf(v: unknown): Rule | null {
   if (!isRecord(v)) return null
-  const { id, which, act, opt, env, gate, isOn, board } = v
+  const { id, which, act, opt, scope, env, gate, isOn, board } = v
   const e = eventOf(v.app, v.event)
   if (!e || typeof id !== 'string' || !ID.test(id) || typeof isOn !== 'boolean' || typeof act !== 'string' || typeof which !== 'string') return null
   if (!isWhich(e, which, board) || !e.acts.includes(act) || (e.pairs && e.pairs[which] !== act) || (e.isFirst && !isOn)) return null
   const opts = e.opts?.[act]
   const gates = gatesFor(e, which, act)
   if (opts ? !opts.includes(opt as string) : opt !== undefined) return null
+  if (scope !== undefined && (!isScope(scope) || !e.scopeFor?.includes(act))) return null
   if (env !== undefined && (typeof env !== 'string' || !ENV.test(env) || !e.envFor?.includes(act))) return null
   if (gates.length ? !gates.includes(gate as Gate) : gate !== undefined) return null
-  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, env: env as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined })
+  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, scope: scope as Scope | undefined, env: env as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined })
 }
 
 const sameWhich = (e: Event, a: string, b: string): boolean => (e.pick === Picks.Repos ? a === b || sameRepo(a, b) : a.toLowerCase() === b.toLowerCase())
@@ -266,7 +284,7 @@ export function placeOf(p: Place): string {
 }
 export const ruleName = (r: Rule): string => (r.which.startsWith('@') || r.which.includes('/') ? `${placeOf(r)} (${r.which.replace(/^@/, '')})` : placeOf(r))
 
-const FieldOf = { Act: 'act', Opt: 'opt', Env: 'env' } as const
+const FieldOf = { Act: 'act', Opt: 'opt', Scope: 'scope', Env: 'env' } as const
 type FieldOf = (typeof FieldOf)[keyof typeof FieldOf]
 type Field = { id: string; name: string; of: FieldOf; start: string; options: { value: string; label: string }[] }
 
@@ -286,7 +304,13 @@ function chosenFields({ e, act }: Topic): Field[] {
   return [{ id: e.field, name: t(`automations.fields.${e.field}.name`), of, start: values[0], options: sorted.map(value => ({ value, label: label(value) })) }]
 }
 
-const fieldsOf = (o: Topic, envs: readonly EnvChoice[]): Field[] => [...chosenFields(o), ...envField(o, envs)]
+function scopeField({ e, act }: Topic): Field[] {
+  if (!e.scopeFor?.includes(act)) return []
+  const options = SCOPES.map(value => ({ value, label: t(`automations.fields.scope.${value}`) }))
+  return [{ id: 'scope', name: t('automations.fields.scope.name'), of: 'scope', start: e.scopeStart ?? Scope.Both, options }]
+}
+
+const fieldsOf = (o: Topic, envs: readonly EnvChoice[]): Field[] => [...scopeField(o), ...chosenFields(o), ...envField(o, envs)]
 
 function answersOf({ e, which, act }: Topic) {
   const gates = gatesFor(e, which, act)

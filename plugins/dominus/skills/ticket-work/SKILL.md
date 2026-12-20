@@ -144,9 +144,9 @@ In that worktree only:
 ## 4. Review and test it
 
 Once the change is committed, check it yourself on the same branch, in the
-same worktree. Follow `references/self-check.md`: run `dominus:review`, then
-`dominus:test`, both with `--fix`. A change with nothing to run, docs or
-config only, skips the test and says why.
+same worktree. Follow `references/self-check.md`: run `dominus:check` with
+`--fix`, which reviews it, then tests it. A change with nothing to run, docs
+or config only, skips the test and says why.
 
 Go on to step 5 only when every review finding is fixed or deferred, every
 test case passes or is deferred, and the fixes are committed.

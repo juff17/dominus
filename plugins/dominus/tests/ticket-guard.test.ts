@@ -101,8 +101,9 @@ test('the hub marker guards any skill', t => {
   denied(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'work' }), 'Dominus moves')
   const edit = { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN } }
   assert.equal(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'work' }), null)
-  denied(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'test' }), 'only reads')
-  denied(g.hook('addCommentToJiraIssue', COMMENT, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'review' }), "doesn't comment")
+  denied(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'review' }), 'only reads')
+  denied(g.hook('addCommentToJiraIssue', COMMENT, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'review' }), 'propose the comment')
+  assert.equal(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'test' }), null, 'a tester is no marker any more')
   assert.equal(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'other' }), null, 'an unknown role is no marker')
 })
 
@@ -113,7 +114,7 @@ test("the hub's facts shape guards a resumed session with any skill", t => {
   assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'a worker may set the assignee')
   g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:checker').replace('worker', 'reviewer'))
   denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
-  denied(g.hook('addCommentToJiraIssue', COMMENT), "doesn't comment")
+  denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')
   const [first, ...facts] = HANDOFF.split('\n')
   g.start(`<command-message>my-own:worker</command-message>\n<command-name>/my-own:worker</command-name>\n<command-args>${first.split(' ')[1]}\n${facts.join('\n')}</command-args>`)
   denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')

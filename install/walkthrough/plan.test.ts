@@ -123,7 +123,7 @@ test('the review lists each step and totals what apt fetches', () => {
     "  dominus the hub's skills and hooks",
     "  diagram-pane for the desktop app's Diagrams, with mermaid from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
-    '  playwright from claude-plugins-official, for the tester’s browser',
+    '  playwright from claude-plugins-official, for the reviewer’s browser',
     'Desktop app built in desktop/, run from this checkout',
     '  Electron and its npm packages npm ci',
     '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',

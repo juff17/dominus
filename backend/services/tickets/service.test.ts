@@ -178,7 +178,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   assert.deepEqual(timers, [30_000, 120_000])
 })
 
-test('a reviewer and a tester run their own skill and Settings, read-only facts, and link beside the worker', async t => {
+test('a reviewer runs its own skill and Settings, read-only facts, and the half it was given', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned, timers } = fakeWorld(dir)
@@ -191,7 +191,7 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1: ENG-1 title'])
   assert.ok(review.args.includes('sonnet') && review.args.includes('high'))
   assert.deepEqual((review.args.at(-1) ?? '').split('\n'), [
-    '/dominus:review https://acme.atlassian.net/browse/ENG-1 --feedback',
+    '/dominus:check https://acme.atlassian.net/browse/ENG-1 --feedback',
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
@@ -202,11 +202,16 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   ])
   assert.equal(systemOf(review.args), RULES('review'))
   assert.equal(JSON.parse(review.args[review.args.indexOf('--settings') + 1]).env.DOMINUS_TICKET_ROLE, 'review')
-  await fx.start(BOARD.unassigned[0], 'test', true)
+  await fx.start(BOARD.unassigned[0], 'review', true, '', '', 'test')
   const tester = spawned.at(-1)
-  assert.ok(!tester?.args.includes('--chrome'), 'a tester starts without Chrome: agents test in a browser through Playwright')
-  assert.match(tester?.args.at(-1) ?? '', /^\/dominus:test https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --fix\n/)
-  assert.deepEqual(Object.keys(readLinks(w.linksFile)['ENG-1'] ?? {}), ['review', 'test'])
+  assert.ok(!tester?.args.includes('--chrome'), 'a reviewer starts without Chrome: agents test in a browser through Playwright')
+  assert.match(tester?.args.at(-1) ?? '', /^\/dominus:check https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --test-only --fix\n/)
+  await fx.start(BOARD.unassigned[0], 'review', false, '', '', 'review')
+  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/dominus:check https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --review-only --feedback\n/)
+  w.settings = () => ({ ...SETTINGS, 'tickets.review.scope': 'review' }) as Settings
+  await fx.start(BOARD.unassigned[0], 'review', false)
+  assert.match(spawned.at(-1)?.args.at(-1) ?? '', / --review-only --feedback\n/, 'with no half given, the Settings choice')
+  assert.deepEqual(Object.keys(readLinks(w.linksFile)['ENG-1'] ?? {}), ['review'])
   assert.deepEqual(timers, [])
 })
 
@@ -235,11 +240,11 @@ test('a role set to a skill that is gone starts nothing and names the skill', as
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.test.skill': 'acme:qa' }) as Settings
+  w.settings = () => ({ ...SETTINGS, 'tickets.review.skill': 'acme:qa' }) as Settings
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   await fx.refresh()
-  const r = await fx.start(BOARD.unassigned[0], 'test', false)
+  const r = await fx.start(BOARD.unassigned[0], 'review', false)
   assert.equal(r.isOk, false)
   assert.equal(r.code, 'no-skill')
   assert.match(r.message, /acme:qa/)
@@ -329,8 +334,8 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   await fx.refresh()
-  for (const role of ['review', 'test'] as const) {
-    const r = await fx.start(BOARD.unassigned[0], role, false)
+  for (const scope of ['review', 'test'] as const) {
+    const r = await fx.start(BOARD.unassigned[0], 'review', false, '', '', scope)
     assert.equal(r.tone, 'ok', r.message)
     assert.equal(spawned.at(-1)?.cwd, tree)
     assert.ok(!sandboxedArgs(spawned.at(-1)?.args), 'the sandbox is off')
@@ -368,7 +373,7 @@ test("an agent on a ticket with an earlier branch in its repo starts in that bra
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
   git('branch', 'eng-1-retry-payouts')
   const tree = join(repo, '.claude', 'worktrees', 'eng-1-retry-payouts')
-  for (const role of ['work', 'review', 'test'] as const) {
+  for (const role of ['work', 'review'] as const) {
     const r = await fx.start(BOARD.unassigned[0], role, true)
     assert.equal(r.tone, 'ok', r.message)
     assert.equal(spawned.at(-1)?.cwd, tree)
@@ -600,7 +605,7 @@ test('a link past 30 days is dropped once its agent is gone, and kept while it i
   const fx = ticketsService(s, w)
   fx.load()
   await fx.refresh()
-  await fx.start(BOARD.unassigned[0], 'test', false)
+  await fx.start(BOARD.unassigned[0], 'review', false)
   assert.deepEqual(Object.keys(readLinks(w.linksFile)).sort(), ['ENG-1', 'OLD-1'])
   writeFileSync(w.linksFile, JSON.stringify({ 'OLD-2': { work: { name: 'old-gone', at: 1 } } }))
   w.agents = () => null
@@ -732,24 +737,25 @@ test('with no rules a move starts no agent, and a move Jira reports on a read st
   assert.equal(claudes(spawned).length, 0)
 })
 
-test('a move into a column with two rules starts both agents, as a start by hand would', async t => {
+test('a move into a column with a reviewer rule starts it with the rule’s half, as a start by hand would', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
-  withRules(w, [column('2', 'review', { opt: 'fix' }), column('2', 'test'), column('2', 'work', { board: '7' })])
+  withRules(w, [column('2', 'review', { opt: 'fix', scope: 'test' }), column('2', 'work', { board: '7' })])
   const s = start(setup, prefs)
   s.board = structuredClone(BOARD)
   const fx = ticketsService(s, w)
   assert.ok((await fx.move('ENG-1', '2')).isOk)
   await fx.settled()
-  assert.deepEqual(Object.keys(s.links['ENG-1'] ?? {}).sort(), ['review', 'test'])
+  assert.deepEqual(Object.keys(s.links['ENG-1'] ?? {}), ['review'])
   const started = claudes(spawned)
-  assert.equal(started.length, 2)
+  assert.equal(started.length, 1)
+  assert.match(started[0].args.at(-1) ?? '', / --test-only --fix\n/)
   const byHand = fakeWorld(dir)
   const h = start(setup, prefs)
   h.board = structuredClone(BOARD)
   h.board.unassigned[0].column = '2'
-  await ticketsService(h, byHand.w).start(BOARD.unassigned[0], 'review', true)
+  await ticketsService(h, byHand.w).start(BOARD.unassigned[0], 'review', true, '', '', 'test')
   assert.deepEqual(started[0], claudes(byHand.spawned)[0])
 })
 
@@ -773,8 +779,8 @@ test('a ticket that already has the rule role starting or running gets no second
   const s = start(setup, prefs)
   s.board = structuredClone(BOARD)
   const fx = ticketsService(s, { ...w, agents: () => [{ id: 'a1', kind: 'bg', title: 'old-review', state: 'working' } as Agent] })
-  s.links['ENG-1'] = { review: { name: 'old-review', at: 1 }, test: { name: 'fresh-test', at: 1_000_000 } }
-  withRules(w, [column('2', 'review'), column('2', 'test')])
+  s.links['ENG-1'] = { review: { name: 'old-review', at: 1 } }
+  withRules(w, [column('2', 'review')])
   assert.ok((await fx.move('ENG-1', '2')).isOk)
   await fx.settled()
   assert.equal(claudes(spawned).length, 0)

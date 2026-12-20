@@ -5,7 +5,7 @@ import { logger, onceLogger } from '../core/log.ts'
 
 const log = logger('watch')
 
-export const AgentRole = { Worker: 'worker', Reviewer: 'reviewer', Tester: 'tester', Writer: 'writer', Todo: 'todo', New: 'new', Monitor: 'monitor', Logs: 'logs' } as const
+export const AgentRole = { Worker: 'worker', Reviewer: 'reviewer', Writer: 'writer', Todo: 'todo', New: 'new', Monitor: 'monitor', Logs: 'logs' } as const
 export type AgentRole = (typeof AgentRole)[keyof typeof AgentRole]
 const AGENT_ROLES: readonly AgentRole[] = Object.values(AgentRole)
 
@@ -16,15 +16,13 @@ export const isHiddenRole = (role: AgentRole | null | undefined): boolean => rol
 
 export const isAgentRole = (v: unknown): v is AgentRole => typeof v === 'string' && (AGENT_ROLES as readonly string[]).includes(v)
 
-const ROLE_FACT = /^Role: (worker|reviewer|tester)$/m
+const ROLE_FACT = /^Role: (worker|reviewer)$/m
 
 const startsWith = (skills: string): RegExp => new RegExp(`^/${HUB_PLUGIN}:(?:${skills})(?=\\s|$)`)
 
 const BY_SKILL: [RegExp, AgentRole][] = [
   [startsWith('ticket-work'), AgentRole.Worker],
-  [new RegExp(`${startsWith('check').source}.*\\s--test-only(?=\\s|$)`), AgentRole.Tester],
-  [startsWith('review|check'), AgentRole.Reviewer],
-  [startsWith('test'), AgentRole.Tester],
+  [startsWith('review|check|test'), AgentRole.Reviewer],
   [startsWith('ticket-write'), AgentRole.Writer],
   [startsWith('pr-babysit|pipeline-watch|log-watcher'), AgentRole.Monitor],
 ]

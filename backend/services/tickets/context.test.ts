@@ -14,7 +14,7 @@ import { startModel as start } from './board.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'tickets.handoff.skill': 'dominus:ticket-work', 'tickets.review.skill': 'dominus:review', 'tickets.test.skill': 'dominus:test' } as unknown as Settings
+const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'tickets.handoff.skill': 'dominus:ticket-work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
 const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
@@ -71,11 +71,11 @@ test('a note from the Start sheet goes into the prompt after the ticket facts, a
   await fx.start(BOARD.unassigned[0], 'review', false, '  Look hardest at tenant isolation.\r\nSkip naming.  ')
   const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.deepEqual(lines.slice(-4), ['Folder: /work', 'Context from the user:', 'Look hardest at tenant isolation.', 'Skip naming.'])
-  await fx.start(BOARD.unassigned[0], 'test', false, '   ')
+  await fx.start(BOARD.unassigned[0], 'review', false, '   ', '', 'test')
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Context from the user:'))
 })
 
-test("a reviewer and tester get a chip that points at the worker's transcript, and the worker gets none", async t => {
+test("a reviewer gets a chip that points at the worker's transcript, and the worker gets none", async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
@@ -86,7 +86,7 @@ test("a reviewer and tester get a chip that points at the worker's transcript, a
   s.agents = [bgAgent('sess-9', 'ENG-1-eng-1-title', 'job-9')]
   assert.deepEqual(fx.chips('ENG-1', 'review'), [], 'no transcript found, no chip')
   w.transcript = a => `/home/me/.claude/projects/-work/${a.id}.jsonl`
-  const [chip, ...rest] = fx.chips('ENG-1', 'test')
+  const [chip, ...rest] = fx.chips('ENG-1', 'review')
   assert.deepEqual(rest, [])
   assert.equal(chip?.id, 'worker-session')
   assert.equal(chip?.label, 'Worker’s session')

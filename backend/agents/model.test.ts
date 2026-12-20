@@ -753,9 +753,9 @@ test('every agent the hub starts gets the general prompt once: tasks, hand-offs,
 
 test('a ticket session’s role and key are read back from its first prompt', () => {
   const facts = 'https://x/browse/A-1\nTicket: A-1 (jira)'
-  assert.deepEqual(ticketSessionOf(`/my-own:qa ${facts}\nRole: tester\nRepo: /p`), { role: 'test', key: 'A-1' }, 'any skill')
+  assert.deepEqual(ticketSessionOf(`/my-own:qa ${facts}\nRole: reviewer\nRepo: /p`), { role: 'review', key: 'A-1' }, 'any skill')
   assert.deepEqual(ticketSessionOf(`/dominus:ticket-work ${facts}\nFrom the hub: x`), { role: 'work', key: 'A-1' }, 'started before the role was a fact')
-  assert.deepEqual(ticketSessionOf('/dominus:review https://x/pull/1 --feedback\nRepo: /p'), { role: 'review' }, 'a PR review has no ticket')
+  assert.deepEqual(ticketSessionOf('/dominus:check https://x/pull/1 --review-only --feedback\nRepo: /p'), { role: 'review' }, 'a PR review has no ticket')
   assert.equal(ticketSessionOf('fix the page, see /dominus:review'), null)
   assert.equal(ticketSessionOf('/dominus:pr-babysit https://x/pull/1'), null)
 })
@@ -773,9 +773,9 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
   assert.ok(!systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).includes(SANDBOX), 'no rules without the sandbox')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
   assert.equal(systemOf(ticket), systemPrompt([SANDBOX, GENERAL]))
-  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
-  assert.equal(systemOf(keyed), systemPrompt([SANDBOX, TICKET_CORE, ROLE_LINE.test, GENERAL]))
-  assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'test')
+  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
+  assert.equal(systemOf(keyed), systemPrompt([SANDBOX, TICKET_CORE, ROLE_LINE.review, GENERAL]))
+  assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'review')
   assert.equal(settings(keyed).env.DOMINUS_TICKET, 'A-1')
   assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], sandbox: true }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
   assert.ok(!systemOf(mon.argv).includes(SANDBOX))

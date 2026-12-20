@@ -441,6 +441,8 @@ button.card:hover { background: var(--hover); }
 .ticket-said { margin: 0; color: var(--soft); font-size: var(--text-sm); line-height: 17px; }
 .ticket-branch { font-size: var(--text-sm); }
 .ticket-details { display: flex; flex-direction: column; gap: 8px; }
+.ticket-halves { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ticket-half-env { align-self: stretch; padding-left: 21px; }
 .ticket-role-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: var(--text-sm); }
 .ticket-role-set .quiet-link { margin-left: auto; font-size: var(--text-sm); }
 .ticket-pr-ref { font-weight: 600; }

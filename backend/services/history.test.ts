@@ -76,9 +76,9 @@ test('a reopened ticket session gets its own role’s rules and guard, and anoth
     const args = s.calls[0]?.args ?? []
     return { rules: args[args.indexOf('--append-system-prompt') + 1], env: JSON.parse(args[args.indexOf('--settings') + 1]).env }
   }
-  const tester = await reopened('<command-name>/my-own:qa</command-name>\n<command-args>https://x/browse/A-1 --fix\nTicket: A-1 (jira)\nRole: tester</command-args>')
-  assert.match(tester.rules, /You are the ticket's tester/)
-  assert.deepEqual([tester.env.DOMINUS_TICKET_ROLE, tester.env.DOMINUS_TICKET, tester.env.DOMINUS_ROLE], ['test', 'A-1', 'tester'])
+  const reviewer = await reopened('<command-name>/my-own:qa</command-name>\n<command-args>https://x/browse/A-1 --test-only --fix\nTicket: A-1 (jira)\nRole: reviewer</command-args>')
+  assert.match(reviewer.rules, /You are the ticket's reviewer/)
+  assert.deepEqual([reviewer.env.DOMINUS_TICKET_ROLE, reviewer.env.DOMINUS_TICKET, reviewer.env.DOMINUS_ROLE], ['review', 'A-1', 'reviewer'])
   const task = await reopened('fix the page')
   assert.doesNotMatch(task.rules, /the ticket's/)
   assert.equal(task.env?.DOMINUS_TICKET_ROLE, undefined)

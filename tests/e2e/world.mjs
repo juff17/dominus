@@ -410,7 +410,7 @@ export async function world({ pushesTo = '' } = {}) {
     claude_session: 's-mon',
     pr: { key: 'jira:ENG-1', url: 'https://example.atlassian.net/browse/ENG-1', number: 'ENG-1', forge: 'jira', repo: 'ENG-1', ref: '' },
     body: 'Tested: it works.',
-    result: { ok: true, message: 'Approved: the tester posts it to ENG-1', at: min(1), auto: false },
+    result: { ok: true, message: 'Approved: the reviewer posts it to ENG-1', at: min(1), auto: false },
   })
 
   const notes = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')

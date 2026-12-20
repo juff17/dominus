@@ -174,7 +174,7 @@ test('a repo matches whole, whatever its case', () => {
 test('changing one event leaves the others, and another board’s rules, as they were', () => {
   const column = eventOf('jira', 'column')!
   const here = aRule('jira', 'column', '1', 'work', { board: '42' })
-  const there = aRule('jira', 'column', '1', 'test', { board: '7' })
+  const there = aRule('jira', 'column', '1', 'review', { board: '7' })
   const start = rulesWith({}, [here, there])
   const next = putEvent(start, column, [], '42')
   assert.deepEqual(next, rulesWith({}, [there]))
@@ -221,23 +221,29 @@ test('resetting every setting keeps the rules and the people', () => {
   assert.deepEqual([v.automations, v['automations.people'], v['hub.askStopAgent']], [mine, people, true])
 })
 
-test('a review request can start the reviewer and the tester, each its own rule', () => {
-  const both = (['github', 'gitlab'] as const).flatMap(app => ['review', 'test'].map(act => aRule(app, 'asked', 'me', act)))
-  assert.deepEqual(both.map(ruleOf), both)
-  assert.deepEqual(rulesOf(both).filter(r => r.event === 'asked'), both)
+test('a review request starts one reviewer, on review only unless its rule says to test', () => {
+  const asked = (['github', 'gitlab'] as const).map(app => aRule(app, 'asked', 'me', 'review'))
+  assert.deepEqual(asked.map(ruleOf), asked)
+  assert.deepEqual(asked.map(r => r.scope), ['review', 'review'])
+  assert.equal(aRule('jira', 'column', '2', 'review', { board: '42' }).scope, 'both', 'a column’s reviewer reviews and tests')
+  assert.equal(aRule('github', 'opened', 'anyone', 'review').scope, 'review', 'a new PR’s reviewer reviews only')
+  assert.equal(aRule('github', 'opened', 'anyone', 'monitor').scope, undefined)
+  const gone = [aRule('github', 'asked', 'me', 'review'), { id: 'github-asked-me-test', app: 'github', event: 'asked', which: 'me', act: 'test', isOn: true }]
+  assert.deepEqual(gone.map(ruleOf), [gone[0], null], 'a tester rule from before is skipped')
+  for (const bad of [{ ...asked[0], scope: 'all' }, { ...aRule('jira', 'column', '2', 'work', { board: '42' }), scope: 'both' }]) assert.equal(ruleOf(bad), null, JSON.stringify(bad))
 })
 
-test('only a tester takes a test environment, by its id, and it survives a save and a read', () => {
+test('only a reviewer takes a test environment, by its id, and it survives a save and a read', () => {
   const env = 'a1b2c3d4e5f6'
-  const tester = aRule('jira', 'column', '2', 'test', { board: '42', env })
-  const prTester = aRule('gitlab', 'asked', 'me', 'test', { env })
-  for (const r of [tester, prTester]) assert.deepEqual(ruleOf(r), r)
-  assert.equal(isRules(rulesOf([...SEEDS, tester, prTester])), true)
+  const column = aRule('jira', 'column', '2', 'review', { board: '42', scope: 'test', env })
+  const asked = aRule('gitlab', 'asked', 'me', 'review', { scope: 'both', env })
+  for (const r of [column, asked]) assert.deepEqual(ruleOf(r), r)
+  assert.equal(isRules(rulesOf([...SEEDS, column, asked])), true)
   const bad: [string, unknown][] = [
     ['on a worker', { ...aRule('jira', 'column', '2', 'work', { board: '42' }), env }],
-    ['on a reviewer', { ...aRule('github', 'asked', 'me', 'review'), env }],
-    ['not an id', { ...tester, env: 'QA' }],
-    ['empty', { ...tester, env: '' }],
+    ['on a monitor', { ...aRule('github', 'opened', 'me', 'monitor'), env }],
+    ['not an id', { ...column, env: 'QA' }],
+    ['empty', { ...column, env: '' }],
   ]
   for (const [why, r] of bad) assert.equal(ruleOf(r), null, why)
 })

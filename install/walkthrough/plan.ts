@@ -51,7 +51,7 @@ export const REPO_PLUGINS = ['dominus@dominus', 'diagram-pane@dominus'] as const
 
 export const TOOLKITS = [
   { id: 'pr-review-toolkit@claude-plugins-official', name: 'pr-review-toolkit', why: 'the reviewer’s general pass' },
-  { id: 'playwright@claude-plugins-official', name: 'playwright', why: 'the tester’s browser' },
+  { id: 'playwright@claude-plugins-official', name: 'playwright', why: 'the reviewer’s browser' },
 ] as const
 
 export const packagesFor = (c: Choices): string[] => [

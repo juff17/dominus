@@ -41,7 +41,7 @@ export type TicketsService = {
   boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
   pick: (board: BoardChoice) => Promise<Result>
   move: (key: string, columnId: string) => Promise<Result>
-  start: (ticket: Ticket, role: Role, fix: boolean, context?: string, environmentId?: string) => Promise<Result>
+  start: (ticket: Ticket, role: Role, fix: boolean, context?: string, environmentId?: string, scope?: TicketSpec['scope']) => Promise<Result>
   chips: (key: string, role: Role) => ContextChip[]
   setLinks: (links: Record<string, Links>) => void
   checkMcp: (force?: boolean) => Promise<void>
@@ -331,10 +331,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   async function fireOne(key: string, rule: Rule): Promise<void> {
     const ticket = ticketOf(s.board, key)
     if (!ticket) return
-    log.info('rule fired', { id: key, role: rule.role, column: rule.column, ...(rule.env ? { env: rule.env } : {}) })
+    log.info('rule fired', { id: key, role: rule.role, column: rule.column, ...(rule.role === Role.Review ? { scope: rule.scope } : {}), ...(rule.env ? { env: rule.env } : {}) })
     let r: Result
     try {
-      r = await start(ticket, rule.role, rule.isFix, '', rule.env, true)
+      r = await start(ticket, rule.role, rule.isFix, '', rule.env, rule.scope, true)
     } catch (err) {
       r = bad(t('tickets.notes.startFailed', { key, err: errorMessage(err) }))
     }
@@ -343,18 +343,18 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     log.error('rule start failed', { id: key, role: rule.role, column: rule.column, err: r.message })
   }
 
-  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = '', isAuto = false): Promise<Result> {
+  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = '', scope?: TicketSpec['scope'], isAuto = false): Promise<Result> {
     const id = `${ticket.key}:${role}`
     const under = starting.get(id)
     if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
-    const p = work.track(startOnce(ticket, role, fix, context, environmentId, isAuto)).finally(() => starting.delete(id))
+    const p = work.track(startOnce(ticket, role, fix, context, environmentId, scope ?? io.settings()['tickets.review.scope'], isAuto)).finally(() => starting.delete(id))
     starting.set(id, p)
     return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, isAuto: boolean): Promise<Result> {
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, scope: NonNullable<TicketSpec['scope']>, isAuto: boolean): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
-    const picked = environmentId ? pickEnvironment(ticket.key, role, environmentId, io.settings(), io) : null
+    const picked = environmentId ? pickEnvironment(ticket.key, role, scope, environmentId, io.settings(), io) : null
     if (picked && 'isOk' in picked) return picked
     const b = s.board
     if (!b) return bad(t('desktop.api.ticketGone'), 'not-found')
@@ -400,7 +400,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     const spec: TicketSpec = {
       kind: 'ticket',
       key: ticket.key,
-      role,
+      ...(role === Role.Review ? { role, scope } : { role }),
       fix,
       cwd,
       model: run.model,
@@ -414,7 +414,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       env: picked?.env(),
       name: agentName(ticket),
     }
-    const { err, name, jobId, refused } = await spawnBg(spec, ticket.key, `${ticket.key} ${t(`tickets.roles.${role}`)}: ${ticket.title}`, isAuto, () => start(ticket, role, fix, context, environmentId, isAuto))
+    const { err, name, jobId, refused } = await spawnBg(spec, ticket.key, `${ticket.key} ${t(`tickets.roles.${role}`)}: ${ticket.title}`, isAuto, () => start(ticket, role, fix, context, environmentId, scope, isAuto))
     if (err) {
       picked?.failed()
       return bad(refused ?? t('tickets.notes.startFailed', { key: ticket.key, err }))
