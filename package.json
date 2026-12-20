@@ -17,7 +17,8 @@
     "lint:ast-grep": "ast-grep scan",
     "test:ast-grep": "ast-grep test --skip-snapshot-tests",
     "check:links": "node scripts/links/run.ts",
-    "look": "./scripts/look.sh"
+    "look": "./scripts/look.sh",
+    "fuzz": "node tests/fuzz/guard.mjs"
   },
   "dominus": {
     "shots": [
