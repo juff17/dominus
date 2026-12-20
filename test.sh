@@ -22,7 +22,7 @@ export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
 export AGENT_HUB_SETTINGS=$AGENT_HUB_LOG_DIR/settings.json
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
-suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
+suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "desktop/canvas/*.test.mjs" "scripts/**/*.test.ts"; }
 suite_changed() {
   local tests
   mapfile -t tests < <(node scripts/affected/run.ts "${changed[@]}")
