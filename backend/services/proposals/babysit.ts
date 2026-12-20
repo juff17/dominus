@@ -9,6 +9,7 @@ import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.
 import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
+import { uiShots } from './ui-shots.ts'
 import { RebaseKind } from './babysit-kinds.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -389,7 +390,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === RebaseKind.Conflict })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, ...(await uiShots(cx, wt, rebase ? null : { from: lease, head }, req)), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {

@@ -9,6 +9,7 @@ import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
+import { uiShots } from './ui-shots.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
@@ -127,6 +128,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
     pushes_to: await pushesTo(cx, wt, remote),
     body,
     ...handoff,
+    ...(await uiShots(cx, wt, { from, head }, req)),
     command: pushCommand(plan),
     where: `${prOf(f, branch).repo} ${branch} → ${base}`,
   }

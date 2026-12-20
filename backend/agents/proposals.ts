@@ -42,6 +42,7 @@ export type Proposal = {
   comment?: { path: string; line: number; side?: string; sha?: string }
   context?: string
   images?: string[]
+  no_shots?: string
   briefing?: string
   category?: string
   cause?: string

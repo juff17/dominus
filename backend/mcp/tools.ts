@@ -9,6 +9,7 @@ import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
+const IMAGES = "Absolute paths of screenshots that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals beside the diff, and they are never posted. Needed when the repo's package.json lists the changed files under dominus.shots"
 const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
 const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
@@ -267,12 +268,14 @@ export const TOOLS: readonly Tool[] = [
         commitNotes: { type: 'array', description: 'A line per commit, shown next to it', items: obj({ sha: prop('The commit', SHA), note: prop('The line') }, ['sha', 'note']) },
         reason: { type: 'string', enum: ['ci', 'review', 'work'], description: "Why it pushes, shown in its title: ci (fixes a failing pipeline), review (addresses review comments), work (anything else, the default). A rebase is told from git; don't name it" },
         comments: { type: 'array', maxItems: 50, description: "With reason review: the ids of the comments these commits address, from the watcher's [comment] events. Their authors' rules in Automations say whether it asks first; left out, every comment rule counts, the strictest first", items: prop('A comment id', { pattern: '^(rc|ic|rv|note):[0-9]+$' }) },
+        images: { type: 'array', maxItems: 20, items: { type: 'string' }, description: IMAGES },
+        noShots: prop("Only when the change touches the UI's code but nothing looks different, or it can't be shown: why, in one sentence. The user reads it in place of screenshots", { minLength: 1, maxLength: 300 }),
         handoff: prop("When you wrote this PR and these commits change something the PR's monitor should know: only what differs from your last handoff and why, such as a decision that changed or something new it must not undo. Never repeat the earlier one. The monitor is told it; it is never posted. Leave it out when nothing differs", { maxLength: 1200 }),
       },
       ['prUrl', 'worktree'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff']) } }),
+    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots']) } }),
   ),
   apiTool(
     'propose_open',
@@ -283,6 +286,8 @@ export const TOOLS: readonly Tool[] = [
         title: prop('The PR title, one line'),
         body: prop('The PR description, in Markdown'),
         handoff: prop("For the agent that watches the PR and fixes its failures, conflicts and review comments, which knows nothing of this session: what the user asked for and decided, why it's built this way, what you ruled out and why, the risky spots, and what looks wrong but is on purpose and must not be changed. Facts that aren't in the diff or the body, in short bullets, with no secrets. It is never posted on the PR", { minLength: 1, maxLength: 4000 }),
+        images: { type: 'array', maxItems: 20, items: { type: 'string' }, description: IMAGES },
+        noShots: prop("Only when the change touches the UI's code but nothing looks different, or it can't be shown: why, in one sentence. The user reads it in place of screenshots", { minLength: 1, maxLength: 300 }),
         remote: prop('The remote to push to and open it on (default origin)'),
         forge: { type: 'string', enum: ['github', 'gitlab'], description: "Only when the remote's host name doesn't say which it is" },
         checks: { type: 'array', description: 'Local checks you ran, shown in the review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
@@ -290,7 +295,7 @@ export const TOOLS: readonly Tool[] = [
       ['worktree', 'title', 'body', 'handoff'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks']) } }),
+    a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks', 'images', 'noShots']) } }),
   ),
   jobTool(JobKind.Retry, "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
   jobTool(JobKind.Manual, 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
