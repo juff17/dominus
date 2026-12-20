@@ -31,7 +31,6 @@ import { MODEL_IDS } from '../settings/models.ts'
 import { writeNote } from '../services/notes.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
-import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
 import { authorLine, authorOf } from '../services/monitors/links.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
@@ -142,7 +141,6 @@ const GIT_MS = 30_000
 
 function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
   const svc = servicesOf(ctx)
-  const remotes = checkoutRemotes()
   const call = forgeCall(jsonCall(run, 30_000))
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json') })
   const cleanup = mergeCleanup({
@@ -154,7 +152,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     },
     log,
     agents: () => ctx.agents(),
-    prsOf: a => prsOfAgent(a, m.data.hosts, remotes),
+    prsOf: ctx.listedPrsOf,
     closable,
     close: a => svc.close(a, ''),
     babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
