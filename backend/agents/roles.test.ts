@@ -48,6 +48,9 @@ test('a reopened session keeps its old role, or none, unless it is a ticket’s'
 test('a session Dominus didn’t start takes the role its starting skill implies, and none without one', () => {
   assert.equal(roleOfStart('/dominus:review https://x/pull/1 --feedback'), 'reviewer')
   assert.equal(roleOfStart('/dominus:test https://x/browse/A-1'), 'tester')
+  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --fix'), 'reviewer', 'it reviews first')
+  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --test-only --fix'), 'tester')
+  assert.equal(roleOfStart('/dominus:check https://x/pull/1\nleave out --test-only'), 'reviewer', 'a flag is on the first line')
   assert.equal(roleOfStart('/dominus:ticket-work https://x/browse/A-1\nTicket: A-1 (jira)'), 'worker')
   assert.equal(roleOfStart('/dominus:ticket-write write draft dabc1234'), 'writer')
   assert.equal(roleOfStart('/dominus:pipeline-watch https://x/-/pipelines/1'), 'monitor')

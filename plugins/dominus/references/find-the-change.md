@@ -1,6 +1,6 @@
 # Find the change
 
-The first step of review and test: pick the mode, then find the branch.
+The first step of `dominus:check`: pick the mode, then find the branch.
 
 ## The mode
 
@@ -38,4 +38,4 @@ Before going on, say in one line which branch you're on and where: its
 worktree, found or made, or the repo you read it from. Give the number of
 commits it has past its base, and name any other branches that matched. For
 example "Found `ENG-412-retry-failed-payouts` with 3 commits in its worktree,
-reviewing it there".
+checking it there".

@@ -38,8 +38,8 @@ Before the first case:
    on those services and that environment. Use `docker` for local, with the
    full container names `docker ps` gives, and `k8s` with `--context` for an
    environment.
-3. Add the branch's change markers when the app runs the branch, which step 4
-   of SKILL.md settled.
+3. Add the branch's change markers when the app runs the branch, which step 3
+   of `test.md` settled.
 
 The watch can't always run: the sandbox may block it, or kubectl may not know
 a context that `service_status` lists. Then leave it out, and call
@@ -49,7 +49,7 @@ This run changes three of log-watcher's rules:
 
 - Its events go into your cases and `logs.md`, not the chat.
 - Don't ask the user about the target. Section 1 settles it.
-- Stop it in step 8, with the rest of what you started.
+- Stop it in `test.md`'s step 7, with the rest of what you started.
 
 ## 3. Check each case
 

@@ -6,13 +6,13 @@ comment with the proof.
 
 ## The run folder
 
-`~/.local/state/agent-hub/runs/<KEY>/test-<YYYYmmdd-HHMMSS>/`, outside the
-repo. With no ticket, `<KEY>` is the branch name.
+The run folder is the one SKILL.md's step 5 names. Make it before the first
+case.
 
 | File | Holds |
 | --- | --- |
 | `plan.md` | The cases, written before running, each with where it came from, its steps and the expected result |
-| `report.md` | The verdict, branch@sha, env, and one row per case with its status, what was fixed, links to its evidence, and what the logs showed or why they weren't watched |
+| `report.md` | The run's one report. The test half's section holds the env, and one row per case with its status, what was fixed, links to its evidence, and what the logs showed or why they weren't watched |
 | `screens/NN-*.png` | Frontend screenshots, in flow order |
 | `terminal/NN-*.png` | Backend and eval output screenshots in order, beside the `.ansi` they came from |
 | `http/NN-*.http` | Each request, secrets blanked, and its response |
@@ -32,8 +32,9 @@ Each case has one status.
 | deferred | It failed or can't be met here, and the user answered "Fine, defer it". Keep their reason |
 | open | It waits on design (`design-escalation.md`) |
 
-The first line of `report.md` is the verdict with the counts. Passes come
-first, then deferred and open cases apart from them.
+The test verdict is one line with the counts. In a test-only run it is the
+first line of `report.md`. Passes come first, then deferred and open cases
+apart from them.
 
 | Verdict | When | Example |
 | --- | --- | --- |
@@ -43,10 +44,11 @@ first, then deferred and open cases apart from them.
 
 ## The Jira comment
 
-Propose it only when there's a ticket and the verdict is `PASS`, so every
-case passed or the user deferred it. A failure the user hasn't deferred,
-an open design question or a blocked run means no comment. With no ticket,
-the summary stays in the chat. With `--feedback`, nothing goes to Jira and
+Propose it only when there's a ticket and the run's verdict is `PASS`, so
+every case passed or the user deferred it, and the review half, when it ran,
+left no [blocking] finding. A failure the user hasn't deferred, an open
+design question or a blocked run means no comment. With no ticket, the
+summary stays in the chat. With `--feedback`, nothing goes to Jira and
 the findings stay in `report.md` and the chat.
 
 1. Draft it in Markdown: two or three lines on what was tested, on which

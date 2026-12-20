@@ -9,19 +9,19 @@
  },
  {
   "query": "QA ENG-412: boot the app, click through the new checkout flow and screenshot it",
-  "should_trigger": true
+  "should_trigger": false
  },
  {
   "query": "test the new /invoices endpoints against the local docker app with real API calls",
-  "should_trigger": true
+  "should_trigger": false
  },
  {
   "query": "I changed the triage agent's prompt on this branch, run the evals and make sure nothing regressed",
-  "should_trigger": true
+  "should_trigger": false
  },
  {
   "query": "test this PR end to end in the browser: https://github.com/acme/web/pull/88",
-  "should_trigger": true
+  "should_trigger": false
  },
  {
   "query": "/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nRole: worker\nRepo: ~/projects/payments\nWorktree: ~/projects/payments/.claude/worktrees/ENG-412-retry-failed-payouts (existing branch ENG-412-retry-failed-payouts)",

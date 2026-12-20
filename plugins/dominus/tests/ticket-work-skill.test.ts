@@ -22,12 +22,10 @@ test('the worker calls the plugin’s own review, then its test, as the worker a
   assert.match(check, /^Worktree: /m)
 })
 
-test('only a call from the worker changes what review and test do', () => {
-  for (const skill of ['review', 'test']) {
-    const body = read(skill, 'SKILL.md')
-    const inline = body.split('\n\n').filter(p => p.includes('`Role: worker`'))
-    assert.equal(inline.length, 1, skill)
-    assert.match(inline[0], /`ticket-work`/, skill)
-    assert.match(body, /Then ask one AskUserQuestion:\n\n- Header: "(Review|Test)"/, skill)
-  }
+test('only a call from the worker changes what check does', () => {
+  const body = read('check', 'SKILL.md')
+  const inline = body.split('\n\n').filter(p => p.includes('`Role: worker`'))
+  assert.equal(inline.length, 1)
+  assert.match(inline[0], /`ticket-work`/)
+  assert.match(body, /Then ask one AskUserQuestion, and only one/)
 })

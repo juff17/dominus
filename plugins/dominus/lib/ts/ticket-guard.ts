@@ -10,6 +10,7 @@ type Args = Record<string, unknown>
 const ROLES = new Set<string>(['work', 'review', 'test'])
 const MARKS = new Map<string, Role>([
   ['/dominus:ticket-work', Role.Work],
+  ['/dominus:check', Role.Ticket],
   ['/dominus:review', Role.Review],
   ['/dominus:test', Role.Test],
 ])

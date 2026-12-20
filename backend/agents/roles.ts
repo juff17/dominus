@@ -22,7 +22,8 @@ const startsWith = (skills: string): RegExp => new RegExp(`^/${HUB_PLUGIN}:(?:${
 
 const BY_SKILL: [RegExp, AgentRole][] = [
   [startsWith('ticket-work'), AgentRole.Worker],
-  [startsWith('review'), AgentRole.Reviewer],
+  [new RegExp(`${startsWith('check').source}.*\\s--test-only(?=\\s|$)`), AgentRole.Tester],
+  [startsWith('review|check'), AgentRole.Reviewer],
   [startsWith('test'), AgentRole.Tester],
   [startsWith('ticket-write'), AgentRole.Writer],
   [startsWith('pr-babysit|pipeline-watch|log-watcher'), AgentRole.Monitor],

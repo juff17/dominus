@@ -24,6 +24,6 @@ plugin installed mid-session only loads in a new session, and stop.
 Run the `pr-review-toolkit:review-pr` skill on the diff. Tell it the base,
 the files changed, and to use the repo's CLAUDE.md and
 `${CLAUDE_PLUGIN_ROOT}/references/standards.md` as the project's guidelines.
-Take its findings into step 6. Don't post or fix anything from inside it.
+Take its findings into `review.md`'s step 3. Don't post or fix anything from inside it.
 
 With `--feedback`, skip its `code-simplifier`, which changes code.
