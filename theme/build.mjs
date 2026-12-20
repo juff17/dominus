@@ -19,6 +19,7 @@ export function css(theme = readTheme()) {
   for (const [k, v] of Object.entries(theme.roles)) lines.push(`  --${kebab(k)}: var(--${kebab(v)});`)
   for (const [k, v] of Object.entries(theme.shades)) lines.push(`  --${k}: ${v};`)
   for (const role of theme.tinted) for (const [k, v] of Object.entries(theme.tints)) lines.push(`  --${role}-${k}: color-mix(in srgb, var(--${role}) ${v}, transparent);`)
+  for (const [k, v] of Object.entries(theme.soft)) lines.push(`  --${k}-soft: color-mix(in srgb, var(--${k}) ${v}, white);`)
   for (const [k, v] of Object.entries(theme.fonts)) lines.push(`  --font-${k}: ${v};`)
   for (const group of ['radius', 'text', 'shadow', 'layer']) for (const [k, v] of Object.entries(theme[group])) lines.push(`  --${group}-${k}: ${v};`)
   lines.push('}', '')

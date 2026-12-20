@@ -52,6 +52,7 @@
   },
   "shades": { "hairline": "#1d2120", "hover": "#1a1e1d", "selected": "#1f2625" },
   "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "merged"],
+  "soft": { "danger": "50%", "warn": "62%", "info": "71%" },
   "tints": { "wash": "8%", "fill": "14%", "line": "45%" },
   "states": {
     "needs": { "glyph": "▲", "color": "peach" },

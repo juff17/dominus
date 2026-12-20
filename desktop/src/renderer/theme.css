@@ -74,6 +74,9 @@
   --merged-wash: color-mix(in srgb, var(--merged) 8%, transparent);
   --merged-fill: color-mix(in srgb, var(--merged) 14%, transparent);
   --merged-line: color-mix(in srgb, var(--merged) 45%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 50%, white);
+  --warn-soft: color-mix(in srgb, var(--warn) 62%, white);
+  --info-soft: color-mix(in srgb, var(--info) 71%, white);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --font-ui: Inter, "Noto Sans", system-ui, sans-serif;
   --radius-xs: 4px;
