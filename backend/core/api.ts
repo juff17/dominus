@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { request } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
+import { writeAtomic } from './json.ts'
 import { errCode, errorMessage, logger } from './log.ts'
 import { bin } from './paths.ts'
 import { authHeader } from './token.ts'
@@ -90,7 +91,7 @@ function noteFailed(socketPath: string, since: number): void {
   if (was && was.at >= since && was.at <= Date.now()) return
   const n = (was?.n ?? 0) + 1
   try {
-    writeFileSync(failedFile(socketPath), JSON.stringify({ n, at: Date.now() }))
+    writeAtomic(failedFile(socketPath), JSON.stringify({ n, at: Date.now() }))
   } catch (err) {
     log.warn('start record not written', { path: failedFile(socketPath), err })
   }

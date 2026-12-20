@@ -35,6 +35,8 @@ const kindOf = (name: string): Kind => {
   return k
 }
 
+const PAST_CHECK = 'A remote, sha or job id that an agent wrote got past its check. Accept only plain remote names, shas and job ids in their own form, because anything else could reach git’s argv or a forge API path as an option.'
+
 const refused = (type: string, message: RegExp | string) => (e: unknown) => {
   assert.ok(e instanceof ProposeError, `not a ProposeError: ${e}`)
   assert.equal(e.type, type, e.message)
@@ -350,7 +352,7 @@ test('an outside status or a workflow run is never a retry', async t => {
   const b = box(t, GH_JOBS)
   await assert.rejects(b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: 'status:ci/jenkins', name: 'jenkins' } }), refused('invalid', /outside CI/))
   await assert.rejects(b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: 'run:5', name: 'fork workflow' } }), refused('invalid', /run: id/))
-  await assert.rejects(b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '../x', name: 'x' } }), refused('invalid', /needs a job id/))
+  await assert.rejects(b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '../x', name: 'x' } }), refused('invalid', /needs a job id/), PAST_CHECK)
   await assert.rejects(b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '77' } }), refused('invalid', /needs job.id and job.name/))
   const base = { id: 'x', status: 'pending', at: 1, session: 's1', title: '', key: '', pr: { key: GH_KEY, url: GH_URL, number: 91, forge: 'github', repo: 'gad', ref: '#91' } }
   await assert.rejects(b.approve({ ...base, kind: 'retry', job: { id: 'status:ci/jenkins', name: 'jenkins' } }), /outside CI status/)
@@ -542,7 +544,7 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
     { name: 'e2e', ok: false },
   ])
   assert.deepEqual(p.removes, [])
-  assert.equal(p.command, `git push --no-follow-tags --no-recurse-submodules --force-with-lease=feat:${lease} --end-of-options origin ${head}:refs/heads/feat`)
+  assert.equal(p.command, `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=feat:${lease} --end-of-options origin ${head}:refs/heads/feat`)
   assert.equal(mustAsk(p, b.cx), false)
   assert.deepEqual(await b.approve(p), { message: `Pushed 2 commits to feat, now at ${head.slice(0, 7)}`, extra: { head } })
   assert.equal(git(remote, 'rev-parse', 'feat'), head)
@@ -584,7 +586,7 @@ test('a push in an LFS repo sends its large files first', async t => {
   }
   await b.approve(p, 170, recorded)
   assert.ok(steps.indexOf('lfs push') >= 0, steps.join(', '))
-  assert.ok(steps.indexOf('lfs push') < steps.indexOf('push --no-follow-tags'), 'its files go before the branch')
+  assert.ok(steps.indexOf('lfs push') < steps.indexOf('push --receive-pack=git-receive-pack'), 'git lfs push must run before the branch push, because SAFE_GIT turns off the pre-push hook that would upload the LFS objects.')
 })
 
 test('notes naming no remote of the worktree, no sha, or another worktree are refused', async t => {
@@ -593,7 +595,7 @@ test('notes naming no remote of the worktree, no sha, or another worktree are re
   const good = { lease_sha: lease, worktree: clone, branch: 'feat', remote: 'origin' }
   for (const bad of [{ remote: '--upload-pack=touch /tmp/x #' }, { remote: 'fork' }, { lease_sha: '--output=/tmp/x' }, { worktree: `${clone}/nope` }]) {
     b.notes({ ...good, ...bad })
-    await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /save it again|needs a commit sha|isn’t the worktree this babysit saved/))
+    await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /save it again|needs a commit sha|isn’t the worktree this babysit saved/), `${JSON.stringify(bad)}: ${PAST_CHECK}`)
   }
 })
 
@@ -704,7 +706,7 @@ test('a push that takes commits off the branch shows them and always asks', asyn
 test('the push command quotes as the shell reads it', () => {
   assert.equal(
     pushCommand({ branch: "it's", lease: 'abc', remote: 'origin', head: 'def' }),
-    `git push --no-follow-tags --no-recurse-submodules '--force-with-lease=it'"'"'s:abc' --end-of-options origin 'def:refs/heads/it'"'"'s'`,
+    `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules '--force-with-lease=it'"'"'s:abc' --end-of-options origin 'def:refs/heads/it'"'"'s'`,
   )
 })
 

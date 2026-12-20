@@ -46,6 +46,22 @@ test('the scout can only read, answers to a schema of the listed repos, and gets
   assert.ok(!scoutArgv('w', REPOS, { ...OPTS, model: 'default', effort: 'default' }).some(a => a === '--model' || a === '--effort'))
 })
 
+const LIST_FLAGS = new Set(['--tools', '--allowedTools', '--disallowedTools', '--add-dir'])
+const swallowed = (argv: readonly string[]): string[] => {
+  const out: string[] = []
+  let isList = false
+  for (const a of argv) {
+    if (a.startsWith('-')) isList = LIST_FLAGS.has(a)
+    else if (isList) out.push(a)
+  }
+  return out
+}
+
+test('the prompt and single-value options never follow the values of a multi-value flag, which would read them as more of its values', () => {
+  const why = 'Put the prompt and single-value options before or after the multi-value flags (--tools, --allowedTools, --disallowedTools, --add-dir). Claude Code reads every later word as one more value of those flags.'
+  for (const opts of [OPTS, { ...OPTS, model: 'default', effort: 'default' }]) assert.deepEqual(swallowed(scoutArgv('ENG-7: Retry failed payouts', REPOS, opts)), ['Read,Grep,Glob'], why)
+})
+
 test("the scout's answer counts only when it names a listed repo", () => {
   assert.deepEqual(readLocated(answer({ repo: '/p/api', sure: true, candidates: ['/p/api', '/elsewhere', '/p/api'] }), REPOS), { ok: true, repo: '/p/api', sure: true, candidates: ['/p/api'] })
   assert.deepEqual(readLocated(answer({ repo: '/p/payouts', sure: false, candidates: REPOS }), REPOS), { ok: true, repo: '/p/payouts', sure: false, candidates: REPOS })

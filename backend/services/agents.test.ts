@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from '../agents/classify.ts'
@@ -9,7 +12,7 @@ type Call = string[]
 const okRun = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
 const failRun = (err: string): RunResult => ({ ok: false, out: '', err, exit: 1 })
 
-function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined) {
+function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined, claudeDir = '/c') {
   const calls: Call[] = []
   const record = (call: Call) => {
     calls.push(call)
@@ -20,7 +23,7 @@ function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = 
     tabs: async (...args: string[]) => record(['tabs', ...args]),
     spawn: () => assert.fail('nothing is started'),
     claude: '/bin/claude',
-    claudeDir: '/c',
+    claudeDir,
     agents: () => agents,
     now: () => 0,
     log: { enabled: () => false, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
@@ -97,4 +100,15 @@ test('a working or waiting agent is stopped when the user asks for it', async ()
     assert.equal(r.isOk, true, state)
     assert.deepEqual(calls[0], ['run', '/bin/claude', 'stop', 'job3'], state)
   }
+})
+
+test('a second answer while the first is still checking the screen sends no key, so it can’t land on the next dialog', async () => {
+  const claudeDir = mkdtempSync(join(tmpdir(), 'answer-'))
+  mkdirSync(join(claudeDir, 'sessions'))
+  writeFileSync(join(claudeDir, 'sessions', '41.json'), JSON.stringify({ status: 'waiting' }))
+  const screen = '────────────────\n Bash command\n   ls -la\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
+  const asking = agent({ id: 'ask', state: 'needs', need: 'permission', pane, pid: 41, cmd: 'Allow Bash(ls -la)?' })
+  const { svc, calls } = world([asking], call => (call.includes('capture-pane') ? okRun(screen) : undefined), claudeDir)
+  await Promise.all([svc.answer(asking, true), svc.answer(asking, true)])
+  assert.equal(calls.filter(c => c.includes('send-keys')).length, 1, 'Refuse a second key press while the first is still checking the screen. It could land on the next dialog and approve a call the user never saw.')
 })

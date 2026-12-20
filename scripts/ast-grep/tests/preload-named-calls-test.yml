@@ -1,0 +1,17 @@
+id: preload-named-calls
+valid:
+  - "import { contextBridge, ipcRenderer } from 'electron'"
+  - "const call = (method: string, path: string): Promise<Reply> => ipcRenderer.invoke('api:call', method, path)"
+  - "const minimize = () => ipcRenderer.send('win:minimize')"
+  - |
+    const onEvent = (cb: (e: Event) => void): (() => void) => {
+      const fn = (_: unknown, e: Event) => cb(e)
+      ipcRenderer.on('api:event', fn)
+      return () => ipcRenderer.off('api:event', fn)
+    }
+invalid:
+  - "const send = (channel: string, ...args: unknown[]) => ipcRenderer.send(channel, ...args)"
+  - "const call = (name: string) => ipcRenderer.invoke(`api:${name}`)"
+  - "contextBridge.exposeInMainWorld('ipc', ipcRenderer)"
+  - "const dominus = { ipcRenderer }"
+  - "const dominus = { invoke: ipcRenderer.invoke }"

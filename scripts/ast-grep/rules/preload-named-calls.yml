@@ -1,0 +1,36 @@
+id: preload-named-calls
+language: TypeScript
+severity: error
+message: Call ipcRenderer in the preload only with a fixed channel name, and never expose ipcRenderer itself.
+note: A page that could pick the channel could reach every handler in the main process. Add a named call to the dominus object instead.
+files:
+  - desktop/src/preload.ts
+rule:
+  any:
+    - all:
+        - kind: call_expression
+        - has:
+            field: function
+            pattern: ipcRenderer.$M
+        - not:
+            has:
+              field: arguments
+              regex: ^\(\s*('[^']*'|"[^"]*")\s*[,)]
+    - all:
+        - pattern: ipcRenderer.$M
+        - not:
+            inside:
+              kind: call_expression
+              field: function
+    - all:
+        - any:
+            - kind: identifier
+            - kind: shorthand_property_identifier
+        - regex: ^ipcRenderer$
+        - not:
+            inside:
+              kind: member_expression
+              field: object
+        - not:
+            inside:
+              kind: import_specifier

@@ -14,6 +14,8 @@ import { ticketsService } from './service.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 const sandboxedArgs = (args: readonly string[]): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
+const ON_COMMAND_LINE = 'A secret value reached the tester’s command line. Pass only the folder in DOMINUS_TEST_ENV and only secret names in the prompt, because other programs on the machine can read a process’s command line.'
+const UNSANDBOXED = 'A tester with an environment must run unsandboxed, because the sandbox can’t read its secret values. With Sandbox set to every agent, pickEnvironment must refuse the start, never turn the sandbox off.'
 
 const QA = {
   id: '0123456789ab',
@@ -51,10 +53,10 @@ test('a tester with an environment is told its values and the names of its secre
   assert.match(prompt, /bin\/dominus-env -- <command>`/)
   assert.match(prompt, /PASSWORD is a secret: you know only the name/)
   assert.match(prompt, /For this environment: Use the tenant "qa-bots"\. Delete what you create\./)
-  assert.ok(!args.join('\n').includes('hunter2'))
+  assert.ok(!args.join('\n').includes('hunter2'), ON_COMMAND_LINE)
   const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
   assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['test', '/run/x', '/run/x/secrets.env'])
-  assert.equal(sandboxedArgs(args), false, 'the sandbox switch gives way to the environment')
+  assert.equal(sandboxedArgs(args), false, UNSANDBOXED)
   assert.deepEqual(runs, ['open QA 2'])
 })
 
@@ -77,8 +79,8 @@ test('an environment starts nothing when it is gone, unreadable, not for a teste
   assert.match((await fx.start(ticket, 'test', false, '', QA.id)).message, /couldn’t read PASSWORD of QA/)
   w.environment = () => QA
   w.settings = () => ({ ...SETTINGS, 'sandbox.agents': 'all' }) as Settings
-  assert.equal((await fx.start(ticket, 'test', false, '', QA.id)).code, 'sandboxed')
-  assert.equal(claudes().length, 0)
+  assert.equal((await fx.start(ticket, 'test', false, '', QA.id)).code, 'sandboxed', UNSANDBOXED)
+  assert.equal(claudes().length, 0, UNSANDBOXED)
 })
 
 test('the secrets are cleaned up when the agent does not start', async t => {

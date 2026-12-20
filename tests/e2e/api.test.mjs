@@ -10,6 +10,7 @@ import { request } from 'node:http'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
 
+
 let w
 let d
 const called = new Set()
@@ -206,7 +207,7 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     assert.match(d.diff, /^\+export const path = "\/"$/m)
     assert.equal((await get('/v1/agents/s-done/changes/diff?path=../web/x')).body.diff, '')
     assert.equal((await get('/v1/agents/s-done/changes?base=branch')).status, 422)
-    assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422)
+    assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
     assert.equal((await get('/v1/agents/s-done/changes/diff')).status, 422)
     assert.equal((await get('/v1/agents/nobody/changes')).status, 404)
 
@@ -316,7 +317,7 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.deepEqual(whole.files.map(f => f.path).sort(), ['log.js', 'sync.js'])
   assert.match(whole.diff, /\+export const log/)
   const one = (await get(`/v1/proposals/1001-push-gad/diff?commit=${w.shas.first}`)).body
-  assert.equal((await get('/v1/proposals/1001-push-gad/diff?commit=--output=/tmp/x')).status, 422)
+  assert.equal((await get('/v1/proposals/1001-push-gad/diff?commit=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
   assert.deepEqual(one.files.map(f => f.path), ['sync.js'])
   const file = (await get('/v1/proposals/1001-push-gad/diff?path=log.js')).body
   assert.deepEqual(file.files.map(f => f.path).sort(), ['log.js', 'sync.js'], 'the file list stays whole')

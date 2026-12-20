@@ -1,0 +1,17 @@
+id: store-move-at-start
+valid:
+  - |
+    export function todoRoutes(ctx: Context): Route[] {
+      moveOldStoreOnce()
+      return []
+    }
+  - |
+    export async function main(argv: string[]): Promise<number> {
+      todo.moveOldStoreOnce()
+      return 0
+    }
+invalid:
+  - "moveOldStoreOnce()"
+  - "todo.moveOldStoreOnce()"
+  - |
+    if (import.meta.main) moveOldStoreOnce()

@@ -1,5 +1,5 @@
 backend/services/tickets/service.ts 506
 backend/services/watchers/logs.ts 674
 backend/services/watchers/pr.ts 691
-plugins/dominus/lib/ts/approval-guard.ts 896
+plugins/dominus/lib/ts/approval-guard.ts 884
 tests/e2e/api.test.mjs 887

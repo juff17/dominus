@@ -46,3 +46,12 @@ test('the mod and dominusd name a tmux pane’s file and a job’s file alike', 
   assert.equal(MOD.tmux, READER.tmux)
   assert.equal(MOD.job, READER.job)
 })
+
+test('kept diagrams live in the state folder, because the cache may be cleared', () => {
+  const why = 'Kept diagrams live in the state folder because ~/.cache may be cleared. Keep contract.json’s diagrams file under state and open the store at file(\'diagrams\').'
+  for (const at of [['backend', 'core', 'contract.json'], ['plugins', 'dominus', 'lib', 'contract.json']]) {
+    const { files } = JSON.parse(read(...at))
+    assert.equal(files.diagrams?.dir, 'state', `${at.join('/')}: ${why}`)
+  }
+  assert.match(read('backend', 'daemon', 'diagrams.ts'), /diagramStore\(\{ dir: file\('diagrams'\)/, why)
+})

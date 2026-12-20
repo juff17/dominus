@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { gitAsync } from './diff.ts'
 import { reviewChecker } from './review.ts'
 import { markAllViewed, markViewed, sigOf, viewedOf } from './viewed.ts'
 
@@ -61,6 +62,29 @@ test('a finished agent has every changed file to review until each is viewed as 
   markViewed(marks, 's1', 'new.txt', null)
   assert.deepEqual(Object.keys(viewedOf(marks, 's1')), ['a.txt'])
   assert.equal((await check(2))?.left, 2)
+})
+
+test('a mark written while the changes are read is counted on the next refresh, not left stale until the next full check', async () => {
+  const cwd = repo()
+  const marks = temp('viewed-')
+  const sig = await sigOf(cwd, 'a.txt')
+  let isMarked = false
+  const git = async (at: string, args: string[]): Promise<string> => {
+    const out = await gitAsync(at, args)
+    if (!isMarked) {
+      isMarked = true
+      markViewed(marks, 's1', 'a.txt', sig)
+    }
+    return out
+  }
+  const checker = reviewChecker({ dir: marks, git, now: () => 1000 })
+  const check = async () => {
+    checker.refresh([{ id: 's1', cwd, since: 1 }], 1000)
+    await checker.settled()
+    return checker.get('s1')?.left
+  }
+  await check()
+  assert.equal(await check(), 1, 'Take the marks’ stamp before reading the marks. Taken after, a mark written in between counts as seen, and the review count stays stale until the next full check.')
 })
 
 test('a folder that is not a repo has nothing to review, and one that is gone keeps the last answer', async () => {

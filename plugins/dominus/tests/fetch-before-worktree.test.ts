@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -122,4 +122,22 @@ test('dirty with a modified tracked file: the change stays put and out of the ne
   assert.equal(w.fetched(), true)
   assert.deepEqual(w.checkout(), before)
   w.assertNewWorktreeStartsClean()
+})
+
+test('repo config that names an fsmonitor, a hooks folder or an upload-pack runs nothing, and the fetch still goes', t => {
+  const w = world(t)
+  const hooks = join(w.tmp, 'hooks')
+  mkdirSync(hooks)
+  const scripts = [join(w.tmp, 'fsmonitor'), join(w.tmp, 'upload-pack'), join(hooks, 'reference-transaction')]
+  for (const path of scripts) writeFileSync(path, `#!/bin/sh\ntouch '${path}.ran'\nexit 0\n`, { mode: 0o755 })
+  w.git(w.repo, 'config', 'core.fsmonitor', join(w.tmp, 'fsmonitor'))
+  w.git(w.repo, 'config', 'core.hooksPath', hooks)
+  w.git(w.repo, 'config', 'remote.origin.uploadpack', join(w.tmp, 'upload-pack'))
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.deepEqual(
+    scripts.filter(path => existsSync(`${path}.ran`)),
+    [],
+    "fetch-before-worktree ran something from the repo's config. The fetch runs outside the sandbox in a repo the agent can write, so keep the -c flags that turn off fsmonitor, hooks and ext::, and pass --upload-pack=git-upload-pack on the command line, because git takes the repo's own uploadpack over -c.",
+  )
+  assert.equal(w.fetched(), true)
 })

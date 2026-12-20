@@ -103,7 +103,7 @@ test('it lists the branch’s commits, then pushes them and opens the PR with th
   assert.equal(p.from, git(b.wt, 'rev-parse', 'origin/main'))
   assert.deepEqual(p.checks, [{ name: 'unit', ok: true }])
   assert.deepEqual([p.pr.key, p.pr.url, p.pr.forge, p.pr.repo, p.pr.ref], [`github.com/u/gad@${BRANCH}`, '', 'github', 'gad', BRANCH])
-  assert.equal(p.command, `git push --no-follow-tags --no-recurse-submodules --force-with-lease=${BRANCH}: --end-of-options origin ${head}:refs/heads/${BRANCH}`)
+  assert.equal(p.command, `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=${BRANCH}: --end-of-options origin ${head}:refs/heads/${BRANCH}`)
   const ran = await b.approve({ ...p, body: 'Edited before approving.' })
   assert.deepEqual(ran, { message: `Pushed 2 commits to ${BRANCH} and opened https://github.com/u/gad/pull/7`, extra: { url: 'https://github.com/u/gad/pull/7', head } })
   assert.equal(git(b.remote, 'rev-parse', BRANCH), head)

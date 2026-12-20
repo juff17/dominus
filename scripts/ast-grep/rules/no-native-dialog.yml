@@ -1,0 +1,14 @@
+id: no-native-dialog
+language: TypeScript
+severity: error
+message: Ask with ask() from desktop/src/renderer/api.ts, not the browser's own dialog.
+note: A native confirm, alert or prompt stops every window and terminal until it is answered.
+files:
+  - desktop/src/renderer/**
+ignores:
+  - "**/*.test.ts"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: ^((window|globalThis|self)\.)?(confirm|alert|prompt)$

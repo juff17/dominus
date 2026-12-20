@@ -9,14 +9,15 @@ export type TicketTree = { path: string; branch: string; found: boolean } | { er
 
 const worktrees = (repo: string): string => join(repo, '.claude', 'worktrees')
 
-const SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', '-c', 'remote.origin.uploadpack=git-upload-pack']
+const SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']
+const UPLOAD = '--upload-pack=git-upload-pack'
 const NET = { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }
 
 async function fetchOrigin(io: Io, repo: string): Promise<boolean> {
   const remotes = await io.run(['git', '-C', repo, 'remote'])
   if (!remotes.ok || !remotes.out.split('\n').includes('origin')) return false
   if (io.fetch === false) return true
-  const r = await io.run(['git', ...SAFE, '-C', repo, 'fetch', '--quiet', 'origin'], NET)
+  const r = await io.run(['git', ...SAFE, '-C', repo, 'fetch', '--quiet', UPLOAD, 'origin'], NET)
   if (!r.ok) io.log.warn('worktree fetch failed', { path: repo, err: (r.err || r.out).trim() })
   return true
 }
@@ -28,8 +29,10 @@ async function originDefault(io: Io, repo: string): Promise<string> {
   }
   let ref = await head()
   if (!ref) {
-    const r = await io.run(['git', ...SAFE, '-C', repo, 'remote', 'set-head', 'origin', '--auto'], NET)
-    if (!r.ok) io.log.warn('origin default branch unknown', { path: repo, err: (r.err || r.out).trim() })
+    const r = await io.run(['git', ...SAFE, '-C', repo, 'ls-remote', '--symref', UPLOAD, 'origin', 'HEAD'], NET)
+    const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(r.out)?.[1]
+    if (r.ok && branch) await io.run(['git', '-C', repo, 'remote', 'set-head', 'origin', branch])
+    else io.log.warn('origin default branch unknown', { path: repo, err: (r.err || r.out).trim() })
     ref = await head()
   }
   if (ref && (await io.run(['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok) return ref

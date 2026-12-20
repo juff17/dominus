@@ -1,0 +1,7 @@
+id: no-clipboard-tools-tsx
+valid:
+  - "const copy = (text: string) => window.dominus.clipboard.write(text)"
+  - "const label = 'Show in folder'"
+invalid:
+  - "const tool = 'wl-paste'"
+  - "const open = ['dolphin', '--select', path]"

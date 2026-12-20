@@ -75,8 +75,6 @@ ah_log_append() {
       size=$(stat -c %s "$file" 2>/dev/null) || size=0
       ((size > AH_LOG_MAX_BYTES)) && mv -f "$file" "$file.1"
     fi
-    if [[ ! -e $file && ! -L $file || -f $file && ! -L $file ]]; then
-      printf '%s\n' "$REPLY" >>"$file"
-    fi
+    printf '%s\n' "$REPLY" | dd of="$file" oflag=append,nofollow,nonblock conv=notrunc status=none
   } 2>/dev/null
 }

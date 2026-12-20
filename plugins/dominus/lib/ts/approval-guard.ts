@@ -1,6 +1,7 @@
-import { type Command, LexError, Lexer, ShlexError, shlexSplit } from './bash.ts'
+import { type Command, ShlexError, shlexSplit } from './bash.ts'
 import { envFile } from './envfile.ts'
 import { fnmatchcase, iglob } from './fnmatch.ts'
+import { commands, markDeep, wentTooDeep } from './guard-lex.ts'
 import { Level, logger } from './log.ts'
 import { TEST_ENV_REASON, TEST_ENV_WORD, mcpWords, protectedFiles, testEnvFiles } from './protected.ts'
 import {
@@ -381,29 +382,6 @@ function near(word: string, cwd: At, files: string[], above = true): boolean {
   }
 }
 
-function commands(whole: string): [Command[], string] {
-  let text = whole
-  let rest = ''
-  for (let round = 0; round < 8; round++) {
-    try {
-      return [new Lexer(text).run(), rest]
-    } catch (e) {
-      if (e instanceof LexError) {
-        LOG.debug('command unparsable', { err: e })
-        const end = Math.max(0, e.at)
-        const cut = (end > 0 ? text.lastIndexOf('\n', end - 1) : -1) + 1
-        if (cut <= 0) return [[], text + rest]
-        rest = text.slice(cut) + rest
-        text = text.slice(0, cut)
-      } else if (e instanceof RangeError) {
-        LOG.debug('command unparsable', { err: e })
-        return [[], text + rest]
-      } else throw e
-    }
-  }
-  return [[], text + rest]
-}
-
 function inner(c: Command): string[] {
   let words = unwrap(c.words)
   if (!words.length) return []
@@ -501,7 +479,11 @@ function walk(command: string, start: At, unread: string[] | null, depth = 0): [
     out.push([c, there])
     if (depth < MAX_DEPTH) {
       for (const text of inner(c)) for (const x of walk(text, there, unread, depth + 1)) out.push(x)
-    } else if (unread !== null) for (const text of inner(c)) unread.push(text)
+    } else {
+      const texts = inner(c)
+      if (texts.length) markDeep()
+      if (unread !== null) for (const text of texts) unread.push(text)
+    }
     const words = unwrap(c.words)
     if (!words.length || DECLARES.has(pyName(words[0]))) {
       const env = new Map(cwd.env)
@@ -928,6 +910,7 @@ export function decide(input: string): string | null {
   const given = get(payload, 'cwd')
   const cwd = typeof given === 'string' && given ? given : here()
   const started = performance.now()
+  wentTooDeep()
   const fields = () => ({ command: command.slice(0, 500), ms: Math.round(performance.now() - started) })
   if (touchesApi(command, cwd)) {
     LOG.info('api use denied', fields())
@@ -944,6 +927,10 @@ export function decide(input: string): string | null {
   if (readsJiraEnv(command, cwd)) {
     LOG.info('jira token read denied', fields())
     return JIRA_REASON
+  }
+  if (wentTooDeep()) {
+    LOG.info('command too deep denied', fields())
+    return CANT_READ_REASON
   }
   if (LOG.enabled(Level.Debug)) LOG.debug('command allowed', fields())
   return null

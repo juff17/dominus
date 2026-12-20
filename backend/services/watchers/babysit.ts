@@ -94,7 +94,8 @@ export function every(): unknown[] {
   const out: unknown[] = []
   for (const f of names.sort()) {
     try {
-      out.push(JSON.parse(readFileSync(join(dir, f), 'utf8')))
+      const p: unknown = JSON.parse(readFileSync(join(dir, f), 'utf8'))
+      if (isDict(p) && `${p.id}.json` === f) out.push(p)
     } catch {
     }
   }

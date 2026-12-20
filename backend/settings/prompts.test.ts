@@ -8,7 +8,7 @@ import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { DOMINUS, GENERAL, SANDBOX } from '../core/prompts/shared.ts'
-import { AGENTS, type PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, viewOf } from './prompts.ts'
+import { AGENTS, type PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
@@ -123,4 +123,12 @@ test('your instructions live in the config folder, outside the repo', () => {
     if (saved === undefined) delete process.env.XDG_CONFIG_HOME
     else process.env.XDG_CONFIG_HOME = saved
   }
+})
+
+test('typedPart strips the From the hub: header older sessions began with, so they keep their titles, and leaves other text alone', () => {
+  const why = 'typedPart no longer strips the From the hub: header. Sessions started before the rules moved to the system prompt still begin with it, and keep their titles only while it is stripped.'
+  assert.equal(typedPart('From the hub: Before anything else, make a worktree.\n\nMy prompt:\nfix the page'), 'fix the page', why)
+  assert.equal(typedPart('From the hub: only hub text'), '', why)
+  assert.equal(typedPart('fix the page\n\nMy prompt:\nand more'), 'fix the page\n\nMy prompt:\nand more')
+  assert.equal(typedPart(undefined), '')
 })

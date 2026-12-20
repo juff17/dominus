@@ -9,6 +9,7 @@ const ENV_FILE = join(mkdtempSync(join(tmpdir(), 'sandbox-env-')), '.env')
 writeFileSync(ENV_FILE, 'JIRA_API_TOKEN=x\n')
 process.env.DOMINUS_ENV_FILE = ENV_FILE
 const { launch } = await import('./launch.ts')
+const { file: contractFile } = await import('../core/contract.ts')
 const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, isSecretName, prepareSandbox, sandboxRefusal, sandboxRules, sandboxSettings, secretReadDenies } = await import('./sandbox.ts')
 
 const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
@@ -22,6 +23,18 @@ test('a sandboxed agent can still read outside its repo: only secret files are c
   const sent = JSON.parse(sandboxSettings(false))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
   assert.equal(sent.sandbox.filesystem.allowRead, undefined)
+})
+
+test('the user’s API and MCP tokens stay unreadable at both places the runtime folder can be', () => {
+  const message = 'api.token or mcp.token left the sandbox’s denyRead. Agents must never hold the user’s token, so both files stay unreadable in backend/agents/sandbox.json and the approval guard keeps refusing commands that name them.'
+  const sent: string[] = JSON.parse(sandboxSettings(false, '/p')).sandbox.filesystem.denyRead
+  for (const name of ['apiToken', 'mcpToken'] as const) {
+    for (const env of [{ XDG_RUNTIME_DIR: '/run/user/*', HOME: '/h' }, { HOME: '/h' }]) {
+      const path = contractFile(name, env)
+      assert.ok(sandbox.filesystem.denyRead.includes(path), `${path}: ${message}`)
+      assert.ok(sent.includes(path), `${path}: ${message}`)
+    }
+  }
 })
 
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
@@ -111,7 +124,7 @@ test('.env rules walk only the agent’s folder, never the whole home folder', (
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-cwd-')))
   const deny = sandboxRules(false, cwd).sandbox.filesystem.denyRead
   for (const name of ['.env', '.env.local', '.env.*.local', '.env.production']) assert.ok(deny.includes(join(cwd, '**', name)), name)
-  assert.ok(!deny.some(p => p.startsWith('~/**') || p.startsWith('**/')), 'no glob from home, and none left to resolve elsewhere')
+  assert.ok(!deny.some(p => p.startsWith('~/**') || p.startsWith('**/')), 'A .env rule globs from the home folder. Claude Code walks the folder under every denyRead glob and Read() deny before each sandboxed command, so a home-wide glob made commands take a minute on slower machines.')
   assert.ok(deny.includes(ENV_FILE), 'the Jira login’s .env stays closed')
   for (const p of ['~/.ssh', '~/.config/gh', '/tmp/agent-hub/mcp.token']) assert.ok(deny.includes(p), p)
 })

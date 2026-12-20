@@ -1,0 +1,11 @@
+id: write-through-rename
+valid:
+  - "writeAtomic(path, JSON.stringify(state))"
+  - "writeFileSync(path, data, { flag: 'wx', mode: 0o600 })"
+  - "writeFileSync(join(dir, jobId), '', { flag: 'wx' })"
+  - "writeFileSync(fd, String(pid))"
+invalid:
+  - "writeFileSync(path, '')"
+  - "writeFileSync(failedFile(socketPath), JSON.stringify({ n, at: Date.now() }))"
+  - "writeFileSync(file, body, { mode: 0o600 })"
+  - "writeFileSync(file, body, { flag: 'w' })"

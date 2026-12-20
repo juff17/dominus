@@ -45,6 +45,7 @@ const fakeRenders = (
     png = [720, 860],
     svgOut = '{"width":1600,"height":900,"problems":[]}',
     electron = [RELEASE_ELECTRON],
+    links = [],
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -57,9 +58,11 @@ const fakeRenders = (
     png?: [number, number]
     svgOut?: string
     electron?: string[]
+    links?: string[]
   } = {},
 ) => {
   const ran: string[][] = []
+  const reads: string[] = []
   const written: Record<string, string> = {}
   let opens = 0
   let session = 'sess-1'
@@ -100,6 +103,7 @@ const fakeRenders = (
     return { value: undefined }
   })
   on('fs.read', (_, e) => {
+    reads.push(e.path)
     if (e.path in files) return { value: files[e.path]! }
     return { value: { base64: pngHeader(...png) } }
   })
@@ -108,7 +112,7 @@ const fakeRenders = (
       if (!electron.includes(e.path)) return { deny: 'ENOENT: no such file' }
       return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
     }
-    return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+    return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: links.includes(e.path) } }
   })
   on('ui.open', () => {
     opens++
@@ -120,6 +124,7 @@ const fakeRenders = (
   on('session.end', () => ({ sessionId: session }))
   return {
     ran,
+    reads,
     written,
     opens: () => opens,
     setSession: (id: string) => {
@@ -264,6 +269,37 @@ test('a tab dominusd asked to close goes on the next change, and the request wit
   expect(removed?.slice(5)).toEqual(['64769:1234', name])
 })
 
+const CLOSES_WHY = 'A close request outside the diagram-id form, or a link, reached rm. Remove close requests only by name and by the folder’s device and inode, so a link to ~/.ssh can’t get files deleted.'
+
+test('a close request not named for a diagram id never reaches rm', async ($, on) => {
+  const closes: Record<string, string[]> = {}
+  const { written, ran } = fakeRenders(on, { tmux: true, closes })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'First')
+  const first = JSON.parse(written[PANE_FILE]!).diagrams[0].id as string
+  const dir = PANE_FILE.replace(/\.json$/, '.closed')
+  const planted = ['..%2F..%2F.ssh%2Fid_ed25519', '%2E%2E', 'id_ed25519', '1-a.b', '1-A', `${first}%2Fx`]
+  closes[dir] = planted
+  await show($, 'Second')
+  expect(ran.some(argv => argv[0] === 'sh' && argv[4] === dir), CLOSES_WHY).toBe(false)
+  const name = encodeURIComponent(first).replace(/\./g, '%2E')
+  closes[dir] = [...planted, name]
+  await show($, 'Third')
+  const removed = ran.find(argv => argv[0] === 'sh' && argv[4] === dir)
+  expect(removed?.slice(5), CLOSES_WHY).toEqual(['64769:1234', name])
+})
+
+test('a pane file that is a link is never read, so a planted link can’t feed the pane another file', async ($, on) => {
+  const { reads, written } = fakeRenders(on, { tmux: true, links: [PANE_FILE], files: { [PANE_FILE]: JSON.stringify({ session: 'sess-1', diagrams: [], current: 0 }) } })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'First')
+  await show($, 'Second')
+  expect(reads, CLOSES_WHY).not.toContain(PANE_FILE)
+  expect(JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title), CLOSES_WHY).toEqual(['First', 'Second'])
+})
+
 test('after a /clear the tabs start over, and the old session keeps its own', async ($, on) => {
   const { written, setSession } = fakeRenders(on, { tmux: true })
 
@@ -360,7 +396,7 @@ test('the pane file is moved in whole, never written where it lies', async ($, o
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await show($, 'Loop')
-  expect(ran).toContainEqual(['mv', '-fT', `${SCRATCH}/pane.json`, JOB_FILE])
+  expect(ran, 'Finished diagram files must be moved in with mv -fT from a scratch folder on the same filesystem. A rename replaces a link planted at the target instead of writing through it, and stays atomic.').toContainEqual(['mv', '-fT', `${SCRATCH}/pane.json`, JOB_FILE])
 })
 
 test('a job keeps its file when its session ends', async ($, on) => {

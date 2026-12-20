@@ -136,3 +136,34 @@ test('every job that skips on an earlier pass waits for the changes job, and sec
   assert.deepEqual(jobs.filter(j => !skips.includes(j)).map(name), ['changes', 'secrets', 'audit'])
   for (const j of skips) assert.match(j, /\n {4}needs: changes\n/, name(j))
 })
+
+const WORKFLOW = readFileSync(join(REPO, '.github/workflows/tests.yml'), 'utf8')
+const workflowJobs = () =>
+  WORKFLOW.split('\njobs:\n')[1]
+    .split(/\n(?= {2}[a-z]+:\n)/)
+    .map(job => ({ name: job.trim().split(':')[0], steps: job.split(/\n {6}- /).slice(1) }))
+
+test('every CI job refreshes the apt lists before it installs from them, since stale lists name versions the mirror no longer has', () => {
+  const installing = workflowJobs().filter(j => j.steps.some(s => /\bapt-get install\b/.test(s)))
+  assert.ok(installing.length > 0, 'no job installs apt packages, so this check checks nothing')
+  for (const job of installing) {
+    const install = job.steps.findIndex(s => /\bapt-get install\b/.test(s))
+    const update = job.steps.findIndex(s => /\bsudo apt-get update\b/.test(s))
+    assert.ok(
+      update >= 0 && update < install,
+      `${job.name}: A CI job installs apt packages without refreshing the lists first. Run sudo apt-get update before it, because the runner image's lists can be older than the mirror and their stale versions 404.`,
+    )
+  }
+})
+
+test('the changes step is named for the commit it tests, in the form ci-tested.sh reads back', () => {
+  const why = "tests.yml's changes step and scripts/ci-tested.sh no longer agree on the name 'Pipeline for <sha>'. The script reads the commit an earlier run tested from that name, so rename both together."
+  const steps = workflowJobs().find(j => j.name === 'changes')?.steps ?? []
+  const name = steps.map(s => s.match(/^ *name: (.+)$/m)?.[1] ?? '').find(n => n.startsWith('Pipeline for')) ?? ''
+  const shaOf = /\$\{\{ github\.sha \}\}/
+  assert.match(name, /^Pipeline for \$\{\{ github\.sha \}\}$/, why)
+  const capture = readFileSync(join(REPO, 'scripts/ci-tested.sh'), 'utf8').match(/capture\("(.+?)"\)/)?.[1] ?? ''
+  assert.notEqual(capture, '', why)
+  const sha = 'a'.repeat(40)
+  assert.equal(new RegExp(capture).exec(name.replace(shaOf, sha))?.groups?.sha, sha, why)
+})

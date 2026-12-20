@@ -1,0 +1,23 @@
+id: store-move-at-start
+language: TypeScript
+severity: error
+message: Call moveOldStoreOnce from a program's start, never at a module's top level.
+note: Tests and tools import the store, and importing it must never move the user's todo list.
+files:
+  - backend/**
+  - plugins/**
+ignores:
+  - "**/*.test.ts"
+rule:
+  all:
+    - any:
+        - pattern: moveOldStoreOnce()
+        - pattern: $MOD.moveOldStoreOnce()
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: function_declaration
+            - kind: function_expression
+            - kind: arrow_function
+            - kind: method_definition

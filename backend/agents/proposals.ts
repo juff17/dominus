@@ -146,7 +146,6 @@ export function cleanProposal(p: Proposal): Proposal {
   return out as Proposal
 }
 
-export const APPROVAL_MS = 180_000
 const KILL_AFTER_MS = 5000
 
 export const runGroup: Runner = (args, opts = {}) =>

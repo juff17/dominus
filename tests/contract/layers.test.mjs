@@ -51,3 +51,19 @@ test('the MCP server imports no dominusd code', () => {
   }
   assert.deepEqual(bad, [])
 })
+
+test('the clone finder runs nothing in a clone it finds: neither it nor what it imports can start a process', () => {
+  const seen = new Set()
+  const walk = file => {
+    if (seen.has(file)) return
+    seen.add(file)
+    for (const target of imports(file)) walk(target)
+  }
+  walk('services/monitors/checkout.ts')
+  const runs = [...seen].filter(f => f === 'core/proc.ts' || /['"](node:)?child_process['"]/.test(readFileSync(join(CONF, f), 'utf8')))
+  assert.deepEqual(
+    runs,
+    [],
+    'The clone finder may run nothing in a clone it finds. Read .git and config files directly, because git there would run that clone’s fsmonitor and other config.',
+  )
+})

@@ -1,0 +1,11 @@
+id: no-clipboard-tools
+valid:
+  - "clipboard.writeText(text)"
+  - "shell.showItemInFolder(path)"
+  - "ipcRenderer.send('clipboard:write', text)"
+  - "const note = 'Copied to the clipboard'"
+invalid:
+  - "run(['xclip', '-selection', 'clipboard'])"
+  - "spawn('wl-copy', [text])"
+  - "execFile('xdg-open', [path])"
+  - "const cmd = `nautilus ${dir}`"

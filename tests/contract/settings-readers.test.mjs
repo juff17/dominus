@@ -8,6 +8,7 @@ import { CONF, sandbox } from '../harness.mjs'
 import { needs } from '../fixtures/shell/lib.mjs'
 
 const settings = await import(join(CONF, 'settings/catalog.ts'))
+const answers = await import(join(CONF, '../install/walkthrough/answers.ts'))
 const read = f => readFileSync(f, 'utf8')
 
 function jqReads(script, key, files) {
@@ -38,4 +39,21 @@ function readsBool(script, key) {
 
 test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {
   readsBool(join(CONF, '../plugins/dominus/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
+})
+
+test('no key of settings.json or install.json names a token, password or API key, as agents can read both files', () => {
+  const box = sandbox('contract-answers')
+  try {
+    const file = join(box.root, 'install.json')
+    answers.saveAnswers({ asked: true, desktop: true }, file)
+    const keys = [...settings.ROWS.map(r => r.key), ...Object.keys(JSON.parse(read(file))), ...Object.keys(answers.loadAnswers(file))]
+    assert.ok(keys.length > 10)
+    assert.deepEqual(
+      keys.filter(k => /token|passw|secret|api[_.-]?key|credential/i.test(k)),
+      [],
+      'A tracker token turned up in settings.json or install.json. Agents can read those files, so the Jira token goes only to the system keyring, or to .env (0600) when there is no keyring.',
+    )
+  } finally {
+    box.cleanup()
+  }
 })

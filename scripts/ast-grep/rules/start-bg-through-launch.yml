@@ -1,0 +1,17 @@
+id: start-bg-through-launch
+language: TypeScript
+severity: error
+message: Start background agents through startInBackground in backend/services/launch.ts, never startBg.
+note: Only there can an agent wait for its repo to be trusted and start over with its bookkeeping, through the again its caller passes.
+files:
+  - backend/**
+  - plugins/**
+  - desktop/src/**
+ignores:
+  - "**/*.test.ts"
+  - backend/services/launch.ts
+  - backend/agents/launch.ts
+rule:
+  any:
+    - pattern: startBg($$$)
+    - pattern: $MOD.startBg($$$)

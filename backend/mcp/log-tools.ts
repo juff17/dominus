@@ -52,7 +52,7 @@ function statusReply(r: { inside: Choices | null; details: Details | null; reach
     `${s.place} (${s.kind}): ${statusText(s, now)}. ${s.ready} of ${s.total} ready.`,
     ...(s.following ? [`Dominus follows ${s.following.n} of its ${s.following.of} containers, the ones with problems first.`] : []),
     ...d.groups.flatMap(g => [`${g.name}: ${g.count}`, ...(g.tone === Tone.Ok && g.count > 5 ? g.pods.slice(0, 5) : g.pods).map(p => `  ${p.pod}${p.say ? `: ${p.say}` : ''}, ${p.age} old`), ...(g.count > g.pods.length ? [`  and ${g.count - g.pods.length} more`] : [])]),
-    ...(d.events.length ? [fenced(['Kubernetes events, newest first:', ...d.events.map(e => `  ${when(e.at, now)} ${e.about}: ${unfenced(e.text)}`)].join('\n'))] : []),
+    ...(d.events.length ? [fenced(['Kubernetes events, newest first:', ...d.events.map(e => unfenced(`  ${when(e.at, now)} ${e.about}: ${e.text}`))].join('\n'))] : []),
     ...(d.eventsProblem ? [`Kubernetes events could not be read: ${d.eventsProblem}`] : []),
     ...(r.reach ? [`The logs go back to ${when(r.reach, now)}. Times are ${zone(new Date(now))}.`] : []),
   ].join('\n')

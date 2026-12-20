@@ -76,5 +76,5 @@ test('a session id that is no plain name, or whose folder is a link, gets nothin
 test('file names come from titles, safe and short on any file system', () => {
   assert.equal(pictureName('../Login / flow: v2?', '1-a', '.png'), 'login-flow-v2-1-a.png')
   assert.equal(pictureName('!!!', '1-a', '.png'), '1-a.png')
-  assert.ok(Buffer.byteLength(pictureName('図'.repeat(200), '1700000000000-ab12', '.png')) <= 143)
+  assert.ok(Buffer.byteLength(pictureName('図'.repeat(200), '1700000000000-ab12', '.png')) <= 143, 'Kept diagram file names must stay at most 143 bytes, eCryptfs’s limit, or the copy fails on an encrypted home.')
 })

@@ -1,0 +1,7 @@
+id: start-bg-through-launch
+valid:
+  - "await startInBackground(w, plan, cwd, { id, kind: 'agent', again })"
+  - "const run = startBgLater"
+invalid:
+  - "await startBg(w.spawn, w.claude, plan, cwd)"
+  - "await launch.startBg(spawn, claude, plan)"

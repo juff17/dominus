@@ -532,3 +532,33 @@ test('two processes on one session make one agent, the one in a tab', async () =
     ],
   )
 })
+
+test('every tmux and claude call from the tick has a time limit, so one hung tmux server or claude call can’t stall every later tick', async () => {
+  setRestart(true)
+  const run = join(box.root, `run-${Math.random().toString(36).slice(2)}`)
+  for (const d of ['reviewed', 'stopped', 'clients']) mkdirSync(join(run, d), { recursive: true })
+  const calls: { args: string[]; timeout: number }[] = []
+  const runner: Runner = async (args, opts) => {
+    calls.push({ args, timeout: Number(opts?.timeout ?? 0) })
+    return { ok: true, out: args.includes('agents') ? JSON.stringify(JOBS) : '', err: '', exit: 0 }
+  }
+  let clock = BASE
+  const d = createAgentd({ runner, now: () => clock, claudeDir: box.claude, run, state: run, tabsSocket: 'tabs-sock', scanProcs: () => [] })
+  try {
+    await d.tick()
+    clock += 5000
+    await d.tick()
+    await d.jobsListed()
+    await new Promise(r => setTimeout(r, 20))
+    const kinds = (a: string[]) => (a.includes('respawn') ? 'claude respawn' : a.includes('agents') ? 'claude agents' : a[0] === 'tmux' ? 'tmux' : a.join(' '))
+    assert.deepEqual([...new Set(calls.map(c => kinds(c.args)))].sort(), ['claude agents', 'claude respawn', 'tmux'])
+    assert.deepEqual(
+      calls.filter(c => !(c.timeout > 0)).map(c => c.args),
+      [],
+      'Give every tmux and claude call from the tick and the agent routes a timeout. One hung tmux server or claude stop would otherwise stall every later tick.',
+    )
+  } finally {
+    d.stop()
+    setRestart(false)
+  }
+})

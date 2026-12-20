@@ -165,3 +165,43 @@ test('the sandbox protects the state folder the contract names', () => {
   assert.ok(sandboxJson.allowWrite.includes(state))
   assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
 })
+
+function homePaths() {
+  const box = sandbox('shared-paths-home')
+  try {
+    /** @type {Record<string, string | undefined>} */
+    const env = { ...box.env }
+    for (const d of Object.values(contract.dirs)) delete env[d.env]
+    delete env.XDG_CONFIG_HOME
+    const m = f => JSON.stringify(join(CONF, f))
+    const got = nodeJson(
+      { env },
+      `const environments = await import(${m('settings/environments.ts')})
+const store = await import(${m('services/logs/store.ts')})
+console.log(JSON.stringify({ environments: environments.environmentsFile(), secrets: environments.secretsFile(), center: store.centerDir() }))`,
+    )
+    const home = box.home
+    const tilde = p => {
+      assert.ok(p.startsWith(`${home}/`), p)
+      return `~/${p.slice(home.length + 1)}`
+    }
+    return Object.fromEntries(Object.entries(got).map(([k, p]) => [k, tilde(p)]))
+  } finally {
+    box.cleanup()
+  }
+}
+
+test('a sandboxed agent can neither write the test environments nor read their secrets', () => {
+  const { environments, secrets } = homePaths()
+  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
+  const under = (p, dir) => p === dir || p.startsWith(`${dir}/`)
+  const message = 'environments.json moved where a sandboxed agent can write it. Keep it in ~/.config/dominus, because an agent that changes a URL there would send a test password to its own server.'
+  for (const p of [environments, secrets]) assert.deepEqual(fs.allowWrite.filter(w => under(p, w)), [], `${p}: ${message}`)
+  assert.ok(fs.denyRead.includes(secrets), `${secrets} stays in denyRead, so no sandboxed agent reads a test password`)
+})
+
+test('the sandbox may not write log-center, where the logs screen keeps what drives its agents', () => {
+  const { center } = homePaths()
+  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
+  assert.ok(fs.denyWrite.includes(center), `${center}: log-center left the sandbox’s denyWrite. The logs screen’s chats, watchers and reports drive agents, so agents must not be able to write them.`)
+})

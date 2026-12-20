@@ -8,7 +8,7 @@ import { logger } from '../core/log.ts'
 import { diagramStore } from '../services/diagram-store.ts'
 import type { Context } from './context.ts'
 import { CLOSED_FOR_MS, diagramRoutes, openDiagrams } from './diagrams.ts'
-import type { Request } from './http.ts'
+import { Problem, type Request } from './http.ts'
 
 let root: string
 let panes: string
@@ -131,6 +131,23 @@ test('a diagram shows before it is kept, once, and one removed stays out though 
   draw('job-j1.json', 's1', 'a', 'b')
   diagrams.sync()
   assert.deepEqual(await listed(), [['s1', true, ['b']]])
+})
+
+test('only a PNG or SVG in the mod’s own folder is served or kept, because agents can write the pane file that names it', async () => {
+  const why = 'A diagram outside the mod’s folder, or one that is not a PNG or SVG, was served or kept. The pane file that names it can be written by agents, so serve only PNG or SVG files from the mod’s own folder.'
+  const { diagrams, board, call, kept } = world()
+  board({ id: 's1', jobId: 'j1', title: 'Open', pane: null })
+  const outside = join(root, 'secret.png')
+  const text = join(panes, '..', 'note.txt')
+  const drawn = join(panes, '..', 'ok.png')
+  for (const f of [outside, text, drawn]) writeFileSync(f, 'x')
+  const listed = [outside, text, drawn].map(file => ({ title: 'Drawn', file, width: 1, height: 1 }))
+  writeFileSync(join(panes, 'job-j1.json'), JSON.stringify({ session: 's1', diagrams: listed }))
+  const image = (diagramId: string) => call('GET', `${ONE}/image`, { agentId: 's1', diagramId })
+  assert.equal((await image('ok')).status, 200, why)
+  for (const id of ['secret', 'note']) await assert.rejects(image(id), (e: unknown) => e instanceof Problem && e.status === 404, why)
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['ok'], why)
 })
 
 test('a closed session’s diagram is served from the kept copy and can be removed', async () => {

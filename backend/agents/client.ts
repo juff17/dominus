@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
@@ -23,7 +23,7 @@ export function markReviewed(id: string): void {
   const path = join(REVIEWED, id)
   try {
     mkdirSync(REVIEWED, { recursive: true })
-    writeFileSync(path, '')
+    writeAtomic(path, '')
   } catch (err) {
     warnOnce(log, 'review mark not written', err, { path })
   }

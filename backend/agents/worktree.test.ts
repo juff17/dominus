@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { run } from '../core/proc.ts'
+import { type Runner, run } from '../core/proc.ts'
 import { newWorktree, reopenWorktree, ticketWorktree } from './worktree.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }
 const io = { run, log }
+
+const RAN_CONFIG = "Making a worktree ran something from the checkout's config, or the branch tracks origin. Pass --upload-pack=git-upload-pack on the command line, because git takes the repo's own uploadpack over -c and agents can write that config, and keep --no-track so a bare git push can't go to the default branch."
 
 async function git(repo: string, ...args: string[]): Promise<string> {
   const r = await run(['git', '-C', repo, ...args])
@@ -82,7 +84,34 @@ test("a new worktree starts from origin's default branch, not the checkout's mai
   assert.ok(!('err' in made))
   assert.equal(await git(made.path, 'rev-parse', 'HEAD'), await git(bare, 'rev-parse', 'master'))
   assert.equal(await git(repo, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'), 'origin/master')
-  assert.equal((await run(['git', '-C', made.path, 'rev-parse', '--abbrev-ref', '@{upstream}'])).ok, false)
+  assert.equal((await run(['git', '-C', made.path, 'rev-parse', '--abbrev-ref', '@{upstream}'])).ok, false, RAN_CONFIG)
+})
+
+test("the fetch and remote set-head before a new worktree run nothing the checkout's config names", async t => {
+  const { repo, bare } = await repoWithOrigin(t)
+  const tip = await git(bare, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit-tree', 'master^{tree}', '-p', 'master', '-m', 'pushed later')
+  await git(bare, 'update-ref', 'refs/heads/master', tip)
+  const out = realpathSync(mkdtempSync(join(tmpdir(), 'worktree-config-')))
+  t.after(() => rmSync(out, { recursive: true, force: true }))
+  const hooks = join(out, 'hooks')
+  mkdirSync(hooks)
+  const script = (path: string) => writeFileSync(path, `#!/bin/sh\ntouch '${path}.ran'\nexit 0\n`, { mode: 0o755 })
+  const scripts = [join(out, 'fsmonitor'), join(out, 'upload-pack'), join(hooks, 'reference-transaction')]
+  for (const path of scripts) script(path)
+  await git(repo, 'config', 'core.fsmonitor', join(out, 'fsmonitor'))
+  await git(repo, 'config', 'core.hooksPath', hooks)
+  await git(repo, 'config', 'remote.origin.uploadpack', join(out, 'upload-pack'))
+  const ran: string[] = []
+  const watched: Runner = async (args, opts) => {
+    const r = await run(args, opts)
+    if (args.includes('fetch') || args.includes('set-head') || args.includes('ls-remote')) for (const path of scripts) if (existsSync(`${path}.ran`)) ran.push(`${args.slice(-3).join(' ')}: ${path}`)
+    return r
+  }
+  const made = await newWorktree({ run: watched, log }, repo, 'fix-it', dir => `worktree-${dir}`)
+  assert.ok(!('err' in made))
+  assert.deepEqual(ran, [], RAN_CONFIG)
+  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), tip, 'the fetch still ran, through the real upload-pack')
+  assert.equal((await run(['git', '-C', made.path, 'rev-parse', '--abbrev-ref', '@{upstream}'])).ok, false, RAN_CONFIG)
 })
 
 test("a ticket's new branch fetches first and starts from origin's default branch", async t => {
