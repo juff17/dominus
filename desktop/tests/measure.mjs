@@ -18,7 +18,7 @@ export function measure() {
     return false
   }
   const inTerminal = el => !!el.closest('.xterm')
-  const things = [...document.querySelectorAll('button, a, input, textarea, select, [role=tab], [role=option], h1, h2, h3, label, .chip, .pill, [role=tooltip], [role=dialog]')].filter(el => shown(el) && !inTerminal(el))
+  const things = [...document.querySelectorAll('button, a, input, textarea, select, [role=tab], [role=option], h1, h2, h3, label, .tag, .pill, .chip-edit, .toggle-pill, [role=tooltip], [role=dialog]')].filter(el => shown(el) && !inTerminal(el))
 
   if (document.documentElement.scrollWidth > W + 1) out.push(`the page is ${document.documentElement.scrollWidth}px wide in a ${W}px window`)
 
@@ -62,7 +62,7 @@ export function measure() {
   }
 
   const controls = things.filter(el => el.matches('button, input, textarea, select, [role=tab], [role=option]') && !el.classList.contains('scrim'))
-  const topLayer = el => el.closest('[role=dialog], .drawer, [role=tooltip]')
+  const topLayer = el => el.closest('[role=dialog], .over, .drawer, [role=tooltip]')
   const seen = el => {
     const r = el.getBoundingClientRect()
     const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
