@@ -141,7 +141,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
               c.open()
             }}
           >
-            Open {c.openName}
+            {c.openName}
           </button>
           <button
             type="button"

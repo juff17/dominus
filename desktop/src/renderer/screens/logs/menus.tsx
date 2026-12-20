@@ -371,7 +371,7 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
           ))}
         </select>
         <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
-          {busy ? 'Starting…' : 'Start'}
+          {busy ? 'Adding…' : 'Add watcher'}
         </button>
       </div>
     </form>

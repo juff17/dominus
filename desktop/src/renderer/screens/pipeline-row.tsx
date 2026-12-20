@@ -34,7 +34,9 @@ export function PipelineRow({ name, data, sub, tally, pipes, at, full = name, ur
             <Chevron isShut={!fold.isOpen} />
           </button>
         )}
-        <Wheel tally={tally} />
+        <span>
+          <Wheel tally={tally} />
+        </span>
         <span class="pipe-name">
           <span class="pipe-title">
             <b class="ellipsis" title={full}>

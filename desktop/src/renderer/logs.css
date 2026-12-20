@@ -35,7 +35,7 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--raised); 
 .log-head > .pop-box { flex-shrink: 0; }
 .log-head > .pop-box:has(.pods) { flex: 0 .25 auto; min-width: 64px; }
 .log-head > .pop-box:has(.log-watch) { flex: 0 100000 auto; min-width: 36px; }
-.log-head .b.log-watch { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: center; gap: 0 6px; overflow: hidden; }
+.log-head .b.log-watch { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: center; gap: 0 6px; overflow: hidden; text-overflow: ellipsis; }
 .log-watch > * { height: 28px; line-height: 28px; }
 .log-head .b.pods { flex-shrink: 1; min-width: 0; }
 .log-pop { top: 36px; max-height: min(560px, calc(100vh - 130px)); font-size: var(--text-md); line-height: 18px; overflow: hidden auto; overscroll-behavior: contain; }
@@ -106,7 +106,7 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--raised); 
 .log-event-rule { flex: 1; min-width: 12px; height: 1px; background: var(--warn-line); }
 .log-cell .log-event { padding: 0 8px 0 24px; }
 
-.log-splithead { position: relative; z-index: var(--layer-sticky); flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); border-bottom: 1px solid var(--raised); background: var(--panel); }
+.log-splithead { position: relative; z-index: calc(var(--layer-sticky) + 1); flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); border-bottom: 1px solid var(--raised); background: var(--panel); }
 .log-cellhead { min-width: 0; height: 38px; padding: 0 8px 0 5px; display: flex; align-items: center; gap: 8px; }
 .log-cellhead > .ellipsis { flex: 0 1 auto; }
 .log-pair { display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); align-items: start; min-height: 20px; }
@@ -203,7 +203,8 @@ button.log-sidehead:hover { background: var(--hover); }
 .log-topbody { flex: 1; min-height: 0; display: flex; }
 .log-topbody > div:first-child { flex: 1; min-width: 0; }
 .inspector.log-details { display: flex; }
-.log-details .facts { grid-template-columns: 84px minmax(0, 1fr); gap: 12px 10px; }
+.log-details .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.log-details dt:not(:first-child) { margin-top: 10px; }
 .log-details dd { white-space: pre-wrap; }
 
 @media (max-width: 1180px) {

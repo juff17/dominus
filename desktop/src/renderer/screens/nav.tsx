@@ -18,7 +18,8 @@ const MAX_SHUT_COUNT = 99
 const NEEDS = STATE.needs.glyph
 const WATCHING = STATE.watching.glyph
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
-const count = (n = 0, tone: Tone = Tone.Quiet, mark = ''): Badge[] => (n ? [{ n, text: mark ? `${mark} ${n}` : n, tone }] : [])
+const most = (n: number): string => (n > MAX_SHUT_COUNT ? `${MAX_SHUT_COUNT}+` : `${n}`)
+const count = (n = 0, tone: Tone = Tone.Quiet, mark = ''): Badge[] => (n ? [{ n, text: mark ? `${mark} ${most(n)}` : most(n), tone }] : [])
 
 function popFor(page: Screen): (() => void) | null {
   const address = popAddress({ kind: PopKind.Page, page })
@@ -42,7 +43,7 @@ export function Nav() {
     board: count(needs, Tone.Warn, NEEDS),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
     logs: watching.needs ? count(watching.needs, Tone.Warn, NEEDS) : count(watching.running, Tone.Watch, WATCHING),
-    monitors: [...count(c?.watching, Tone.Watch, WATCHING), ...(toApprove ? [{ n: toApprove, text: `${NEEDS} ${toApprove}`, tone: Tone.Warn, label: `${toApprove} to approve` }] : [])],
+    monitors: [...count(c?.watching, Tone.Watch, WATCHING), ...(toApprove ? [{ n: toApprove, text: `${NEEDS} ${most(toApprove)}`, tone: Tone.Warn, label: `${toApprove} to approve` }] : [])],
     approvals: [...count(c?.proposals, Tone.Warn, NEEDS), ...(c?.notes ? [{ n: c.notes, text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
     tickets: count(draftsReady, Tone.Note),
     todo: count(todoOpen),

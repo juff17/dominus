@@ -3,6 +3,7 @@ import { type AgentPr, type PastAgent, Screen, act, ago, ask, call, currentNav, 
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
+import { timeOf } from '../clock.ts'
 import { Banner } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
@@ -79,7 +80,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   )
 }
 
-const when = (ms: number): string => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { weekday: 'short' })} ${timeOf(ms)}`
 
 function ran(p: PastAgent): string {
   const m = Math.max(0, Math.round((p.endedAt - p.startedAt) / 60_000))

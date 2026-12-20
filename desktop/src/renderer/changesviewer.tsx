@@ -5,7 +5,8 @@ import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, not
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
-import { Check, LineCount, Stepper, Tag } from './parts.tsx'
+import { Banner, Check, LineCount, Stepper, Tag } from './parts.tsx'
+import { Tone } from './states.ts'
 import { Chevron, Empty, ICON, Icon } from './ui.tsx'
 
 export type ViewerFile = TreeFile & { review?: FileReview }
@@ -378,7 +379,9 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
       {!isShut && (
         <div class="cd-scroll" data-testid="diff" style={isRead ? undefined : { minHeight: Math.min(1600, lines * 20 + 40) }}>
           {d.error && !shown ? (
-            <Empty>Couldn’t read the diff: {d.error}</Empty>
+            <div class="pane-said">
+              <Banner tone={Tone.Danger}>Couldn’t read the diff: {d.error}</Banner>
+            </div>
           ) : !shown ? (
             <Empty>Reading the diff…</Empty>
           ) : parsed.isBinary || f.binary ? (

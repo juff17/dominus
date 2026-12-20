@@ -40,8 +40,8 @@ test('the newest ended role leads, and the line says how and when', () => {
   const e = (how: Ended['how'], at: number): Ended => ({ id: 'x', how, at, branch: '', hasFolder: true })
   const last = lastEnded({ work: e('finished', 5), test: e('failed', 9) })
   assert.equal(last?.[0], 'test')
-  assert.equal(endedLine('work', e('closed', 5), () => '2d').text, '○ Worker closed 2d ago')
-  assert.equal(endedLine('work', e('closed', 0), () => '2d').text, '○ Worker closed')
+  assert.equal(endedLine('work', e('closed', 5), () => '2d').text, '■ Worker closed 2d ago')
+  assert.equal(endedLine('work', e('closed', 0), () => '2d').text, '■ Worker closed')
   assert.equal(lastEnded({}), undefined)
 })
 

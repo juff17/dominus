@@ -96,7 +96,7 @@ function Notes({ chrome, peek, peeked }: WidgetProps) {
 }
 
 const LANE_ORDER: State[] = [State.Needs, State.Working, State.Done, State.Idle]
-const doing = (a: Agent): string => (a.state === State.Needs ? a.last?.text || 'Waiting for you' : a.recap || a.last?.text || '')
+const doing = (a: Agent): string => (a.state === State.Needs ? a.last?.text || STATE.needs.name : a.recap || a.last?.text || '')
 const byLane = (a: Agent, b: Agent) => LANE_ORDER.indexOf(a.lane ?? State.Idle) - LANE_ORDER.indexOf(b.lane ?? State.Idle) || b.stateSince - a.stateSince
 
 function Sessions({ chrome, peek, peeked }: WidgetProps) {

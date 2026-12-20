@@ -109,7 +109,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
             <li key={r.key} data-row class="event">
               <span class="age">{ago(r.at)}</span>
               <EventTag tag={r.tag} />
-              <span>{r.text}</span>
+              <span>{r.text.replaceAll('⏳', STATE.working.glyph)}</span>
             </li>
           ),
         )}

@@ -273,6 +273,7 @@
       "newAgent.task.branch": {
         "label": "Branch",
         "choices": {
+          "worktree": "Own worktree",
           "current": "Current branch"
         }
       },

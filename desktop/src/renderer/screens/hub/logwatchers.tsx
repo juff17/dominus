@@ -40,7 +40,6 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
         <span class="hw-watch-name">
           <b class="ellipsis">{x.name}</b>
           {px >= SERVICE_FROM_PX && x.service && <span class="mono sub">{x.service}</span>}
-          <span class="age">{short(x.at)}</span>
         </span>
         <span class="ellipsis" style={{ color: x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)' }}>
           {x.say}
@@ -51,6 +50,7 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
           Start an agent
         </button>
       )}
+      <span class="age">{short(x.at)}</span>
     </li>
   )
 }

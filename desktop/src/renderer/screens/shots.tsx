@@ -1,7 +1,7 @@
 import { createPortal } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
-import { Dialog, Stepper } from '../parts.tsx'
+import { Dialog, Pill, Stepper } from '../parts.tsx'
 import { Empty } from '../ui.tsx'
 
 type Shot = { url: string | null; name: string; why?: string }
@@ -31,7 +31,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
   return (
     <section aria-label="Screenshots" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span class="lbl">
-        {label} · {shots.length}
+        {label} <Pill>{shots.length}</Pill>
       </span>
       <div class="thumbs" data-testid="shots">
         {shots.map((s, n) => (

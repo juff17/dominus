@@ -1,4 +1,5 @@
 import { D, act, enc, opened, useApi } from '../api.ts'
+import { timeOf } from '../clock.ts'
 import { Banner } from '../parts.tsx'
 import { type Look, Tone, lookOf } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
@@ -45,8 +46,6 @@ const loginArgv = (cli: Cli, host: string): string[] => (cli === Cli.Gh ? ['gh',
 
 export type ReadHost = { forge: string; host: string; at: number; isOk: boolean; why?: string; err?: string }
 
-const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
 export function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
   const cli = CLI_OF[h.forge] ?? Cli.Gh
   if (h.why === 'auth') {
@@ -54,7 +53,7 @@ export function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'lo
     return { cli, action: LoginAction.Login, text: `${cli} isn’t logged in to ${h.host}` }
   }
   if (h.why === 'missing') return { cli, action: LoginAction.Install, text: `${cli} isn’t installed` }
-  if (h.why === 'limited') return { cli, action: null, text: `${FORGE[cli]} is rate-limiting ${h.host}: ${h.at ? `showing what was read at ${clock(h.at)}` : 'nothing read yet'}` }
+  if (h.why === 'limited') return { cli, action: null, text: `${FORGE[cli]} is rate-limiting ${h.host}: ${h.at ? `showing what was read at ${timeOf(h.at)}` : 'nothing read yet'}` }
   const err = (h.err ?? '').slice(0, 140)
   return { cli, action: null, text: `Couldn’t read ${h.host}${err ? `: ${err}` : ''}` }
 }

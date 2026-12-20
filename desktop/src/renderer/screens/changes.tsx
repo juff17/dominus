@@ -85,7 +85,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }
 
   if (list.notApplicable) return isShown ? <Empty>{home(list.notApplicable)}</Empty> : null
-  if (!c) return isShown ? <Empty>{list.error ? `Couldn’t read the changes: ${list.error}` : 'Reading the changes…'}</Empty> : null
+  if (!c) return isShown ? <div class="pane-said">{list.error ? <Banner tone={Tone.Danger}>Couldn’t read the changes: {list.error}</Banner> : <Empty>Reading the changes…</Empty>}</div> : null
   const base = c.base
   const label = base === 'work' ? 'uncommitted changes' : base === 'branch' ? `${c.branch ?? 'HEAD'} against ${c.main}` : base
   const pick = (b: string) => {
@@ -116,7 +116,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn} style={{ flex: '1 1 200px' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
+            <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn} style={{ flex: noteBlock ? '1 1 100%' : '1 1 200px' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
             <button type="button" class="b b-line" onClick={() => setNote(null)}>
               Cancel
             </button>

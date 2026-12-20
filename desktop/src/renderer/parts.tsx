@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { ICON, Icon, Scrim, autoFocus } from './ui.tsx'
 import type { Look, Tone } from './states.ts'
 
-export const CloseButton = ({ label = 'Close', onClick, isSmall, isFocused }: { label?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
-  <button type="button" class={`icon-btn${isSmall ? ' small' : ''}`} aria-label={label} title={label} ref={isFocused ? autoFocus : undefined} onClick={onClick}>
+export const CloseButton = ({ label = 'Close', title = label, onClick, isSmall, isFocused }: { label?: string; title?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
+  <button type="button" class={`icon-btn${isSmall ? ' small' : ''}`} aria-label={label} title={title} ref={isFocused ? autoFocus : undefined} onClick={onClick}>
     <Icon d={ICON.close} size={isSmall ? 12 : 14} width={2.2} />
   </button>
 )
@@ -42,7 +42,8 @@ export const Check = ({ on, onChange, children, label, disabled, title }: { on: 
 export function LineCount({ add, del }: { add: number; del: number }) {
   return (
     <span class="line-count">
-      <span class={add ? 'add' : 'none'}>+{add}</span> <span class={del ? 'del' : 'none'}>−{del}</span>
+      <span class={add ? 'add' : 'none'}>+{add}</span>
+      <span class={del ? 'del' : 'none'}>−{del}</span>
     </span>
   )
 }
@@ -59,7 +60,7 @@ export function Stepper({ prev, next, at, of, isVertical, isSmall }: { prev: Ste
       {button(prev, isVertical ? ICON.stepUp : ICON.stepLeft)}
       {of !== undefined && (
         <span class="sub">
-          {at} of {of}
+          {at ?? '–'} of {of}
         </span>
       )}
       {button(next, isVertical ? ICON.stepDown : ICON.stepRight)}

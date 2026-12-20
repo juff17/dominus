@@ -25,7 +25,7 @@ export function MonitorPanes({ id, history, event, agent, children }: { id: stri
   const newest = rows.find(r => r.kind === 'event')
   const events = {
     name: 'Events',
-    sub: eventCount(rows) || '',
+    count: eventCount(rows),
     last: newest ? checkText(newest.text) : 'Nothing yet.',
     body: (
       <WholeRows key={id}>

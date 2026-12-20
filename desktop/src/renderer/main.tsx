@@ -26,6 +26,7 @@ import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
 import { Banner } from './parts.tsx'
+import { readName } from './read-names.ts'
 import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
@@ -61,7 +62,7 @@ function Banners() {
       )}
       {isUp && failed.length > 0 && (
         <Banner tone={Tone.Danger} isFlat role="alert" testId="read-failed">
-          Couldn’t read {failed.map(f => `${f.path} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
+          Couldn’t read {failed.map(f => `${readName(f.path)} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
         </Banner>
       )}
       {snapshot?.stale && (

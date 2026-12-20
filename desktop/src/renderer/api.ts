@@ -263,7 +263,7 @@ export function ask(text: string, yes: string, isDanger = false, skip?: string):
 }
 async function dontAsk(key: string): Promise<void> {
   const r = messageOf(await call('PATCH', '/v1/settings', { [key]: false }))
-  if (!r.isOk) say({ isOk: false, message: `Couldn't save “don't ask again”: ${r.message}` })
+  if (!r.isOk) say({ isOk: false, message: `Couldn’t save “Don’t ask again”: ${r.message}` })
 }
 export function useQuestion(): Question | null {
   const [, bump] = useState(0)

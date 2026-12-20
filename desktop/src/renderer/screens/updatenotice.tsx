@@ -30,7 +30,7 @@ export function UpdateNotice({ version, isInstalling }: { version: string; isIns
           </button>
         </div>
       </div>
-      {!isInstalling && <CloseButton label="Dismiss" onClick={dismiss} />}
+      {!isInstalling && <CloseButton label="Dismiss" title="Hide until you next open Dominus" onClick={dismiss} />}
     </div>
   )
 }

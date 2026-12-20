@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
+import { Tone } from '../states.ts'
 import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type ForgeApp, Picks, type Row, type Topic, type View, isListed, matches } from './automation-model.ts'
 
@@ -50,7 +51,7 @@ export function AddRow(p: Props) {
 
 function AddMenu({ v, app, o, rows, add }: Props) {
   const [typed, setTyped] = useState('')
-  const [said, setSaid] = useState<Pick<Reply, 'message' | 'bot'> | null>(null)
+  const [said, setSaid] = useState<(Pick<Reply, 'message' | 'bot'> & { isBad?: boolean }) | null>(null)
   const [isAsking, setAsking] = useState(false)
   const alive = useRef(true)
   const form = useRef<HTMLFormElement>(null)
@@ -77,7 +78,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     const reply = await call<Reply>('POST', '/v1/automations/people', { app, name })
     if (!alive.current) return
     setAsking(false)
-    if (reply.status !== 200) setSaid({ message: messageOf(reply).message })
+    if (reply.status !== 200) setSaid({ message: messageOf(reply).message, isBad: true })
     else if (reply.body.status === ReplyStatus.Found && reply.body.name) take(`@${reply.body.name}`)
     else setSaid(reply.body)
   }
@@ -109,7 +110,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
       ))}
       {!said && (isAsking || !found.length) && <Empty isSmall>{isAsking ? 'Checking…' : !isPeople ? (typed.trim() ? `No repo matches “${typed.trim()}”.` : 'No repos to add.') : typed.trim() ? 'Not on your PRs yet. Press Enter to check the name.' : 'Type a username and press Enter.'}</Empty>}
       {said && (
-        <span role="status" class="auto-said">
+        <span role="status" class="auto-said" data-tone={said.isBad ? Tone.Danger : undefined}>
           {said.message}
           {said.bot && (
             <button type="button" class="b b-line" onClick={() => void check(said.bot ?? '')}>

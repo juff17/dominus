@@ -251,7 +251,7 @@ export function Hub() {
       size: `${cell.w} × ${cell.h}${cell.w === s.minW && cell.h === s.minH ? ' min' : ''}`,
       isSmallest: cell.w === s.minW || cell.h === s.minH,
       open: () => void go({ screen: opens.screen, tab: opens.tab }),
-      openName: opens.name,
+      openName: cell.type === 'terminal' ? 'Go to session' : `Open ${opens.name}`,
       choices: choicesOf(cell.type),
       setOption: id => save(setOption(layout, cell.id, id === defaultOption(k) ? '' : id), editing ? layout : undefined),
       setSpan: id => save(setSpan(layout, cell.id, id === defaultSpan(k) ? '' : id), editing ? layout : undefined),

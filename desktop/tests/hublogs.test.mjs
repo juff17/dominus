@@ -123,7 +123,7 @@ test('Hub: Log watchers adds a watcher from its menu, keeps what you typed, and 
   await add()
   assert.equal(await form.getByLabel('What should I watch?').inputValue(), 'Tell me if uploads slow down')
   const before = (await d.get('/v1/watchers')).body.watchers.length
-  await button('Start', form).click()
+  await button('Add watcher', form).click()
   await page.locator('.hub-peek[data-peek=watcher] .log-one').waitFor()
   assert.equal((await d.get('/v1/watchers')).body.watchers.length, before + 1)
   await button('Close', page.locator('.hub-peek')).click()

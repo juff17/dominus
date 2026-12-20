@@ -156,7 +156,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
           </label>
           <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
         </div>
-        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="said">Paste images to attach them.</span>}
+        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="said">Paste images to attach them</span>}
         <div class="draft-picks">
           <label class="draft-ask">
             <span class="lbl">Written with</span>

@@ -332,7 +332,7 @@ test('Watch from picked lines starts a watcher with them, and opens it', async (
   await form.getByText(/^\[1 line · tq7zz/).waitFor()
   assert.equal(await form.getByRole('textbox').inputValue(), 'Tell me if this happens again.')
   await form.getByRole('textbox').fill('Tell me if this rollout goes bad, and whether any customers notice.')
-  await form.getByRole('button', { name: 'Start' }).click()
+  await form.getByRole('button', { name: 'Add watcher' }).click()
   await page.locator('.log-one').waitFor({ timeout: 20000 })
   const w = (await d.get('/v1/watchers')).body.watchers[0]
   assert.equal(w.place, WORKER)

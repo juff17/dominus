@@ -15,7 +15,7 @@ export const RowText = ({ top, sub, title, isFailed, isTall }: { top: string; su
     <b class={isTall ? 'clamp2' : 'ellipsis'} title={title}>
       {top}
     </b>
-    <span class={`ellipsis ${isFailed ? 'in-tone' : 'sub'}`} data-tone={isFailed ? Tone.Danger : undefined}>
+    <span class={`ellipsis ${isFailed ? 'in-tone' : 'sub'}`} data-tone={isFailed ? Tone.Danger : undefined} title={sub}>
       {sub}
     </span>
   </span>

@@ -4,7 +4,7 @@ import { ICON, Icon } from '../ui.tsx'
 
 export type MoreAction = { label: string; short: string; icon: string; sub?: string; isExternal?: boolean; disabled?: boolean; isDanger?: boolean; onClick: () => void }
 
-export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreAction }) {
+export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; last?: MoreAction; isFolded?: boolean }) {
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -25,7 +25,7 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
   }, [isOpen])
   const all = last ? [...links, last] : links
   if (!all.length) return null
-  if (all.length === 1) {
+  if (all.length === 1 && !isFolded) {
     const [only] = all
     return (
       <button type="button" class={`b ${only.isDanger ? 'b-danger' : 'b-line'}`} disabled={only.disabled} onClick={only.onClick}>

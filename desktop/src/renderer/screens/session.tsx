@@ -139,7 +139,7 @@ const CHANGES_EVERY_MS = 8000
 
 function noteBlockOf(a: Agent): string {
   if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
-  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} is waiting on you: answer it in its terminal first`
+  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} needs you: answer it in its terminal first`
   return ''
 }
 

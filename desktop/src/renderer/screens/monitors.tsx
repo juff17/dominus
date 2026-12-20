@@ -57,7 +57,7 @@ export function Monitors() {
     <main class="main" aria-label="Monitors">
       <header class="head">
         <h1>Monitors</h1>
-        {tab === 'pipelines' ? gates > 0 && <HeadCount>⏸ {gates} waiting for you</HeadCount> : toApprove > 0 && <HeadCount>▲ {toApprove} to approve</HeadCount>}
+        {tab === 'pipelines' ? gates > 0 && <HeadCount>⏸ {gates} {gates === 1 ? 'job waits' : 'jobs wait'} for you</HeadCount> : toApprove > 0 && <HeadCount>▲ {toApprove} to approve</HeadCount>}
         <span class="grow" />
         <span class="sub read-at">
           {isRefreshing ? 'Reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
@@ -182,9 +182,9 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                         <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />
                       ) : (
                         <>
-                          <button type="button" class="b b-line b-small" onClick={() => mark(p.url, true)}>
+                          <button type="button" class="b b-line b-small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
                             <Icon d={ICON.plus} size={12} width={2.2} />
-                            Add a monitor
+                            <span class="pr-add-text">Add a monitor</span>
                           </button>
                           {p.autoStartWaits && (
                             <span class="sub ellipsis pr-waits" title={`Not started on its own: ${p.autoStartWaits}`}>

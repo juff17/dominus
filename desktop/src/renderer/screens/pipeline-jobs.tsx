@@ -147,6 +147,12 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
         </span>
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />
+        {job.url && (
+          <button type="button" class="b b-line" onClick={() => openUrl(job.url)}>
+            Job
+            <Icon d={ICON.external} size={12} width={2.2} />
+          </button>
+        )}
         {acting.asking === job.id ? (
           <AskProduction busy={acting.busy} no={acting.stop} yes={() => acting.sure(job)} />
         ) : (
@@ -155,12 +161,6 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
               {job.scheduled ? 'Undo' : action?.isHot ? `${action.full} ${job.name}` : action?.full}
             </button>
           )
-        )}
-        {job.url && (
-          <button type="button" class="b b-line" onClick={() => openUrl(job.url)}>
-            Job
-            <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
         )}
       </header>
       {facts.length > 0 && (

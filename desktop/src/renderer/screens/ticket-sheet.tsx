@@ -190,7 +190,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
         ) : (
           <>
             {e?.id && (
-              <button type="button" class="b b-line b-small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from History'} onClick={() => void once(() => reopenAgent(t.key, role))}>
+              <button type="button" class="b b-line b-small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void once(() => reopenAgent(t.key, role))}>
                 Reopen
               </button>
             )}

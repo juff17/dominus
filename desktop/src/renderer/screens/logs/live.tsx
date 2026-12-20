@@ -457,7 +457,7 @@ function Earlier({ stream }: { stream: Stream }) {
   if (stream.hasAll) return <span class="sub small">The logs start here</span>
   return (
     <button type="button" class="b b-quiet b-small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
-      {stream.isEarlier ? 'Reading earlier lines…' : 'Load earlier lines'}
+      {stream.isEarlier ? 'Reading older lines…' : 'Show older lines'}
     </button>
   )
 }

@@ -56,7 +56,7 @@ export function DraftFields({ d, fields, busy, setField }: { d: Draft; fields: T
           ))}
           {extra.length > 0 && (
             <button type="button" class="link more-btn" aria-expanded={isMore} onClick={() => setMore(m => !m)}>
-              {isMore ? 'Show fewer' : `Show ${extra.length} more`}
+              {isMore ? 'Show fewer' : `Show ${extra.length} more ${extra.length === 1 ? 'field' : 'fields'}`}
             </button>
           )}
         </>

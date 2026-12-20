@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { ask, call, messageOf, say, useOnce } from '../api.ts'
 import { RemoveButton, Tag } from '../parts.tsx'
 import { Chevron, Switch } from '../ui.tsx'
@@ -14,6 +14,8 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
   const [lit, flash] = useFlash()
   const rows = rowsOf(v, app, o)
+  const latest = useRef(v)
+  latest.current = v
   const save = (rules: Rule[], which = '') =>
     void once(async () => {
       const reply = await call<View>('PUT', `/v1/automations/${app}/${o.event}`, { rules })
@@ -24,7 +26,7 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
     })
   const change = (row: Row, c: Change) => save(changedRules(v, app, o, row, c, crypto.randomUUID()), row.which)
   const remove = async (row: Row) => {
-    if (await ask(`Remove the rule for ${row.name} from “${o.name}”?`, 'Remove', true)) save(withoutRow(v, app, o, row))
+    if (await ask(`Remove the rule for ${row.name} from “${o.name}”?`, 'Remove', true)) save(withoutRow(latest.current, app, o, row))
   }
   const flip = (which: string) =>
     setShut(was => {

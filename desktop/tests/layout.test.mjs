@@ -156,7 +156,8 @@ const STATES = [
     'tickets, board picker',
     async () => {
       await page.locator('aside[aria-label=ENG-1]').getByRole('button', { name: 'Close' }).click()
-      await page.getByRole('button', { name: 'Choose a board' }).click()
+      await page.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Choose a board' }).click()
       await page.getByRole('dialog', { name: 'Choose a board' }).waitFor()
     },
   ],

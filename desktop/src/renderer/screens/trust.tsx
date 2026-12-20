@@ -74,7 +74,9 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
           ))}
         </ul>
       )}
-      <div class="quote in-tone">Claude doesn’t trust {home(r.folder)} yet</div>
+      <div class="quote trust-why in-tone">
+        Claude doesn’t trust <span class="mono">{home(r.folder)}</span> yet
+      </div>
       <p>{whatRuns(r.brings)}</p>
       <BringsList brings={r.brings} />
       <div class="card-foot">

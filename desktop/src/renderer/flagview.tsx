@@ -89,16 +89,16 @@ export function FileFlagChips({ review, checkedAt }: { review?: FileReview; chec
 export function ReviewBar({ review, files, stops, at, step }: { review: Review; files: readonly { review?: FileReview }[]; stops: readonly FlagStop[]; at: number; step: (dir: 1 | -1) => void }) {
   const s = reviewState(review, files)
   if (s.kind === 'off') return null
-  const checked = review?.checkedAt ? <span class="said">Checked by the agent {ago(review.checkedAt)}</span> : null
+  const checked = review?.checkedAt ? <span class="said">Checked by the agent {ago(review.checkedAt)} ago</span> : null
   const done = stops.filter(x => x.flag.isReviewed).length
   const stepper = stops.length > 0 && (
-    <span class="fl-step">
-      <span class="fl-step-label in-tone" data-tone={done === stops.length ? Tone.Ok : Tone.Warn}>
+    <span class="fl-step" data-tone={done === stops.length ? Tone.Ok : Tone.Warn}>
+      <span class="fl-step-label in-tone">
         <FlagIcon />
         Flags
         {done > 0 && <span>· {done === stops.length ? 'all' : done} reviewed</span>}
       </span>
-      <Stepper isVertical prev={{ label: 'Previous flag', title: 'Previous flag (F)', onClick: () => step(-1) }} next={{ label: 'Next flag', title: 'Next flag (f)', onClick: () => step(1) }} at={at + 1} of={stops.length} />
+      <Stepper isVertical prev={{ label: 'Previous flag', title: 'Previous flag (F)', onClick: () => step(-1) }} next={{ label: 'Next flag', title: 'Next flag (f)', onClick: () => step(1) }} at={at < 0 ? undefined : at + 1} of={stops.length} />
     </span>
   )
   if (s.kind === 'unchecked') return <Tag>Not checked yet · the agent hasn’t flagged this diff</Tag>

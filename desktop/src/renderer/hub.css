@@ -102,13 +102,13 @@
 .hub-start-text .mono { font-size: var(--text-sm); }
 .hw.editing .hw-body.live { pointer-events: auto; opacity: 1; }
 
-.hw-watch { grid-template-columns: 8px minmax(0, 1fr); min-height: 44px; }
-.hw-watch:has(> .b) { grid-template-columns: 8px minmax(0, 1fr) auto; }
+.hw-watch { grid-template-columns: 8px minmax(0, 1fr) minmax(24px, auto); min-height: 44px; }
+.hw-watch:has(> .b) { grid-template-columns: 8px minmax(0, 1fr) auto minmax(24px, auto); }
 .hw-watch-text { min-width: 0; display: flex; flex-direction: column; }
 .hw-watch-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .hw-watch-name b { font-weight: 600; }
 .hw-watch-name .mono { flex-shrink: 0; white-space: nowrap; }
-.hw-watch-name .age { margin-left: auto; line-height: 17px; }
+.hw-watch > .age { text-align: right; }
 
 .hw-pick { flex: 1; min-height: 0; padding: 0 10px 8px; display: flex; flex-direction: column; overflow: hidden auto; }
 .hw-pick > label, .hw-path { flex-shrink: 0; }
@@ -135,5 +135,5 @@
 .hw-ready { gap: 6px; }
 .hw-tally { gap: 10px; }
 .hw-span { gap: 4px; }
-.hw-span select.field { min-width: 0; height: 20px; padding: 0 18px 0 6px; background-position: right 9px center, right 4px center; border-color: transparent; background-color: transparent; font-size: var(--text-xs); line-height: 18px; }
+.hw-span select.field { min-width: 0; height: 20px; padding: 0 20px 0 6px; background-position: right 8px center, right 4px center; background-size: 4px 4px; border-color: transparent; background-color: transparent; font-size: var(--text-xs); line-height: 18px; }
 .hw-span select.field:hover { background-color: var(--raised); }

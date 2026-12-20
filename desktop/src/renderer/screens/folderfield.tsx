@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { enc, useApi } from '../api.ts'
 import { bare, matching, startedOver, typedPath, under, upFrom } from '../folderpath.ts'
 import { Tag } from '../parts.tsx'
+import { Tone } from '../states.ts'
 import { Chevron, Empty, Hit, ICON, Icon } from '../ui.tsx'
 
 type Folder = { name: string; isRepoRoot: boolean; hasFolders: boolean }
@@ -160,7 +161,13 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
               ))}
             </div>
             {data && !hits.length && <Empty isSmall>{whyEmpty(data, q.trim(), files)}</Empty>}
-            {error && <Empty isSmall>Couldn’t read the folder: {error}</Empty>}
+            {error && (
+              <Empty isSmall>
+                <span class="in-tone" data-tone={Tone.Danger}>
+                  Couldn’t read the folder: {error}
+                </span>
+              </Empty>
+            )}
             {all.length > SHOWN && <Empty isSmall>{`${all.length - SHOWN} more. Type to narrow the list.`}</Empty>}
           </div>
           <div class="key-hints">

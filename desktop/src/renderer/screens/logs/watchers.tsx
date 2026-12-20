@@ -345,7 +345,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
   }
   const told = {
     name: 'Reports',
-    sub: list.length || '',
+    count: list.length,
     last: list[0]?.title ?? 'No reports yet.',
     body: (
       <div class="log-topbody">

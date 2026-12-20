@@ -98,7 +98,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
             {w.row.target}
           </span>
           <span class="grow" />
-          {brief && <span style={{ color: brief.color, whiteSpace: 'nowrap' }}>{brief.text}</span>}
+          {brief && <span class="ellipsis run-brief" style={{ color: brief.color }} title={brief.text}>{brief.text}</span>}
           <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
         </span>
       </header>

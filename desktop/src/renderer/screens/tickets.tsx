@@ -89,8 +89,8 @@ export function Tickets() {
               <Icon d={ICON.refresh} size={14} width={2} />
             </button>
           </span>
-          {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={260} />}
-          <MoreActions links={isSetup ? [] : menu} />
+          {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={210} />}
+          <MoreActions isFolded links={isSetup ? [] : menu} />
           {data.board && (
             <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
               <Icon d={ICON.plus} size={12} width={2.4} />
@@ -131,7 +131,9 @@ export function Tickets() {
                         // biome-ignore lint/a11y/useSemanticElements: a board column that takes dropped cards, not a form's fieldset
                         <div key={c.id} role="group" aria-label={c.name} data-column={c.id} {...columnProps(lane, c.id)} class="lane" data-over={isOver(lane, c.id) || undefined}>
                           <h3 class="sect">
-                            <span>{c.name}</span>
+                            <span class="ellipsis" title={c.name}>
+                              {c.name}
+                            </span>
                             <Pill>{cards.length}</Pill>
                           </h3>
                           {c.phase !== Phase.Done || data.showDone ? cards.map(t => <TicketCard key={t.key} t={t} lead={leadOf(t, agentOf)} isOn={t.key === chosen?.key} isMoving={isMoving(t)} drag={cardProps(t)} />) : cards.length > 0 && <span class="said">{cards.length} done</span>}

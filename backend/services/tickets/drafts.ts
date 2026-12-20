@@ -128,7 +128,7 @@ const refuse = (code: string, message: string): never => {
 
 function editable(d: Draft): void {
   if (d.state === DraftState.Filed) refuse('filed', `${d.id} is filed as ${d.filed?.key ?? 'a ticket'}: change it in the tracker`)
-  if (d.state === DraftState.Filing) refuse('filing', `${d.id} is being filed`)
+  if (d.state === DraftState.Filing) refuse('filing', 'This draft is being submitted')
 }
 
 const clean = (title: string, body: string): { title: string; body: string } => {

@@ -28,15 +28,15 @@ export function draftOptions(fields: Pick<TicketFields, 'types' | 'teams' | 'def
 }
 
 export function settingOptions(values: readonly Value[] | null, isReading: boolean, none: string, chosen: string): Option[] {
-  if (!values && isReading && chosen) return [{ value: chosen, label: 'Reading from Jira…' }]
+  if (!values && isReading && chosen) return [{ value: chosen, label: 'Reading the list…' }]
   return [{ value: '', label: none }, ...named(values ?? [], chosen)]
 }
 
 export function teamsNote(fields: Pick<TicketFields, 'types' | 'teams' | 'teamsErr'> | null, why: string): string {
-  if (why) return `Can't list the teams: ${why}`
+  if (why) return `Couldn’t list the teams: ${why}`
   if (!fields) return ''
-  if (fields.teamsErr) return `Can't list the teams: ${fields.teamsErr}`
-  if (!fields.types.some(t => t.fields.some(f => f.kind === FieldKind.Team))) return "This project's tickets have no Team field."
+  if (fields.teamsErr) return `Couldn’t list the teams: ${fields.teamsErr}`
+  if (!fields.types.some(t => t.fields.some(f => f.kind === FieldKind.Team))) return 'This project’s tickets have no Team field.'
   return fields.teams.length ? '' : 'No ticket in this project has a team yet. Set one on a ticket in Jira to see it here.'
 }
 
