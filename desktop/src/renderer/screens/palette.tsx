@@ -158,7 +158,7 @@ export function Palette() {
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link pal-row" key={`${name}${idx}`} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)}>
+                  <button type="button" class="link pal-row" key={keys[idx]} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)}>
                     <span class="pal-mark" style={{ color: r.color }}>
                       {r.glyph}
                     </span>

@@ -6,3 +6,4 @@
 - **Read errors shown once.** A page that can’t be read says so in one red message, not twice.
 - **Remove a failed agent.** An agent that failed now offers Remove agent, which is what the button did.
 - **A log watcher waiting for folder trust shows as needing you.** It used to look busy.
+- **Search keeps your place.** Tabbing through results no longer loses the focus when tickets and todos load in.

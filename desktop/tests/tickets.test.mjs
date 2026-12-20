@@ -241,6 +241,35 @@ test('the palette shows 6 tickets, then all of them, by keyboard, and stays on s
   }
 })
 
+test('a palette row keeps the focus when tickets load in above it', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    const held = new Promise(r => (globalThis.releaseTickets = r))
+    globalThis.restoreCalls = () => handlers.set('api:call', real)
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      if (method === 'GET' && path === '/v1/tickets') await held
+      return real(e, method, path, ...rest)
+    })
+  })
+  try {
+    await nav('board')
+    await page.keyboard.press('Control+k')
+    const dialog = page.getByRole('dialog', { name: 'Search or run' })
+    const row = dialog.getByRole('option', { name: 'Automations What happens on its own' })
+    await row.focus()
+    assert.equal(await dialog.getByRole('option', { name: /^ENG-1 · / }).count(), 0)
+    await t.app.evaluate(() => globalThis.releaseTickets())
+    await dialog.getByRole('option', { name: /^ENG-1 · / }).waitFor()
+    assert.equal(await row.evaluate(el => el === document.activeElement), true, 'the row lost the focus')
+  } finally {
+    await t.app.evaluate(() => {
+      globalThis.releaseTickets()
+      globalThis.restoreCalls()
+    })
+  }
+})
+
 test('the Hub’s Ticket board shows the board’s columns, opens a ticket and moves one with a drag', async () => {
   await nav('tickets')
   const main = page.locator('main[aria-label=Tickets]')
