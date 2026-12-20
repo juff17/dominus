@@ -6,6 +6,91 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.0] - 2026-12-19
+
+### New
+
+- **See every agent on a PR, and move between them.** A session's details panel shows its ticket, PR and the agents that wrote, reviewed and watch it as one tree. Click any of them to go there, even an author that has ended.
+- **Approve from Monitors.** Each approval is a row under its monitor. Post, retry or reject it with one click, or open it to edit the text and read the diff without leaving Monitors. A push always opens first.
+- **Agents carry on after an interruption.** When sleep, lost internet, a crash or a restart cuts one off, Dominus tells it to continue once the internet is back. Settings › Agents has the switch.
+- **Dominus starts when you log in.** That way your agents carry on after a reboot before you open the app. Only with Carry on after an interruption turned on, which replaces Restart stopped agents.
+- **Check off review flags.** Each flag in the Changes tab and Approvals has a Mark reviewed button, and
+  the top bar counts how many you've done. A mark clears if the flagged code changes, and never blocks a push.
+- **See what your log watchers found, on the Hub.** The Log watchers widget lists each one with its latest finding. Click it to open the side panel, or start an agent on what needs you.
+- **Follow a service on the Hub.** The Log tail widget shows one service's logs live, with its pods and a count of errors and warnings over the last minute, up to the last day.
+- **See a session's changes from the Hub.** Click a session there and its panel has two tabs, Session and Changes. It opens on Session.
+- **See your Jira board on the Hub.** Add the Ticket board widget for a small copy of it, with the same columns and cards. Drag a card to move it in Jira, or click it to open it in the side panel.
+- **Open a pipeline to see its jobs and logs.** Click one in Monitors › Pipelines to read a job's log, and run, retry or cancel jobs from there. A production job asks once more first.
+- **Open a session or page in its own window.** Use the button at the right of its header to watch
+  several agents at once, or to keep the Hub on another monitor. Closing the window never stops an agent.
+- **Open windows straight from a list.** Ctrl+click or middle-click an agent or a page, or press
+  Ctrl+Enter on an agent in Search.
+- **See every open window.** A count in the title bar lists your pop-outs, brings one to the front or
+  closes them all.
+- **Dominus sits in your system tray.** Closing the last window keeps it there, and a click brings it back on the desktop you're on. Right-click to quit, or turn it off in Settings › General.
+- **Dictate to your agents.** Turn it on in Settings › Dictation, then click the mic or press Ctrl+Shift+Space in New agent, Create ticket and six more boxes. Words appear as you talk, and audio never leaves your computer.
+- **Fix words dictation mishears.** Turn on Replace misheard words in Settings › Dictation and list what it hears and what you meant. It's off until you do.
+- **A PR's monitor can watch on after the merge.** Turn on Watch after merge in Automations, and the same monitor follows the pipeline on the base branch until it finishes, passes or fails. Set it to Ask me to decide each time in Approvals.
+- **Monitors shows a PR's pipelines in one place.** The monitor's panel has a Pipelines section with every check, for the PR and for the base branch after the merge. Each pipeline starts folded, click it for its checks.
+
+### Improved
+
+- **More room for an agent's chat in Monitors.** The last message takes only the space it needs, and the chat gets the rest. Double-click the gap to go back to that after dragging it.
+- **Monitors › Running is grouped by PR.** Each PR's monitor sits with its other agents, and a PR moves to Needs you when any of them does.
+- **The details panel says things once.** The ticket and PR moved into the tree, and Editor, Folder and Terminal are one row of buttons.
+- **Every agent can read logs through Dominus.** Agents search a service's logs and check its pods with read-only tools, even in a sandbox, in the kubectl contexts Settings allows. They're told when to use them over docker and kubectl.
+- **The sidebar's Monitors item shows what waits for you.** An orange count sits next to the purple one.
+- **See an agent's session in Monitors.** Pick a PR's author or reviewer and its live session sits under its last message, with the same split as a monitor: drag the gap, or fold either one. One that has ended shows its transcript.
+- **Start agent ends dictation.** The mic closes as soon as you start the agent, and words it hasn't written yet are dropped.
+- **Comments you reply to keep their formatting.** Approvals and its history show a GitHub or GitLab
+  comment with its headings, bold, links, lists, tables, quotes and code, and hide its HTML comments.
+- **Monitors › Running shows only what's running.** A monitor that has ended leaves the list, unless an approval of its own still waits for you.
+- **Add a monitor or a log watcher from the Hub.** The ⋯ menu on the Monitors and Log watchers widgets opens a form in the side panel, so you can start one without leaving the Hub.
+- **Empty Hub widgets center their message.** Text such as “Nothing to approve” sits in the middle of the widget instead of at the left.
+- **Create a ticket from the Hub.** The ⋯ menu on the Tickets, Ticket board and Drafts widgets opens the form in the side panel, so you can have a draft written without leaving the Hub.
+- **The Hub fits its window.** Widgets keep their places and shrink or grow with the window, with no empty columns. A small window switches to two columns, then one.
+- **Open a monitor without leaving the Hub.** Click one in the Monitors widget and it opens in the side panel, with its approvals, events and chat, the same as on the Monitors screen.
+- **Show only your tickets on the Hub.** The Tickets widget's menu has a new Mine choice. It still starts on All.
+- **Click away to close the Hub's side panel.** Click anywhere else on the Hub and the panel closes. Details you typed for a ticket's agent are still there when you open it again.
+- **PR rows in the Hub are plain text.** Click the PRs widget's title to open your PRs.
+- **Agents started from a log watcher's report dig further.** The prompt says the lines are only a starting point, and what else to check in the logs before settling on a cause.
+- **Log watchers keep one report per problem.** More of the same problem updates its report, with the time of each update, and a different problem gets its own. They keep watching while a report waits for you.
+- **Each session's Dominus server uses about 60% less memory.** It takes about 16 MB instead of 42, and starts sooner.
+- **Events and chat share the space in Monitors.** Drag the gap between them: one grows by what the other gives up. Either can fold to a single line, and the split is remembered. A log watcher's reports and chat work the same way.
+- **Review flags only.** The Changes tab and Approvals no longer fold boilerplate away under Set apart.
+  Every file and line shows as usual, and flags alone mark what needs your judgement.
+- **Agents no longer offer to run manual jobs.** They leave manual jobs and deployments to you until you turn on Run manual jobs in Settings › Pipelines. Your own Run buttons still work.
+- **A PR shows only its newest pipeline.** Older pushes no longer add rows, and each pipeline now shows its number.
+- **One wheel for every pipeline.** PRs, monitors, the Hub and Monitors › Pipelines all show the same small wheel: how many jobs passed, and what failed, runs or waits. Hover over it for the counts.
+- **Retry or run from the row.** A failed pipeline has Retry and a waiting one has Run, right where it's listed. A production job still asks first.
+- **Monitors › Pipelines opens in place.** Click a pipeline to see its jobs and logs under it. In monitors and the Hub, pipelines are now plain rows.
+- **Open a PR in one click.** An icon beside each PR in Monitors, and in the Hub's PRs and Monitors widgets, opens it in the browser.
+- **Monitors › Pipelines shows your PRs' pipelines, those of PRs you review and those you started.** It works the same on GitHub and GitLab. PRs a monitor watches, and branches and tags, are there to tick.
+- **PR monitors know why the code was written.** The agent that opens a PR leaves its monitor a note on your decisions and what not to undo, and adds what changed with later pushes. It's never posted.
+- **Find any ticket from search.** Ctrl+K now finds tickets by status, assignee and type too, shows every match, and is wider so long titles fit.
+- **Filter the Tickets board.** Type a key, title, assignee or status in the board's header to narrow its cards.
+- **All your sessions share one Dominus server.** Each used to run its own copy. Working from a checkout? Run `./install.sh` again. Then restart your sessions once.
+- **The Kibana key for short links goes in Dominus's `.env`.** Agents can't read it there. An exported `KIBANA_API_KEY` counts only when dominusd starts with it.
+- **Counts on the collapsed sidebar.** Each icon shows its number in place of a plain dot, so you no longer have to open the sidebar to see it.
+- **Testers watch the backend's logs while they test.** A tester follows the logs of the services behind the change, in Docker or in the environment it tests on, and an error a case causes fails that case.
+- **The Jira board keeps itself up to date.** It now reads Jira again each time you open it or come back to the window, on the Tickets screen and in the Hub's Ticket board and Tickets widgets.
+- **A ticket opens in a wide sheet.** Its description, links and comments from Jira sit on the left. Agents, PR and facts sit on the right, with what each agent last said and one green button for the next step.
+
+### Fixed
+
+- **Approvals can't be overwritten mid-click.** Approving, retrying or dismissing something at the moment its PR monitor updates it no longer loses the result or brings a dismissed one back.
+- **The Hub's side panel closes when an approval is done.** Approve, reject or dismiss one, or dismiss a note, and the panel closes instead of staying open with nothing in it.
+- **Log watchers no longer wake for every repeat of an error.** An id such as `pay_3ce08f0271` made each repeat look new, which used tokens for nothing.
+- **A new PR gets one monitor, not two.** Its monitor already watches the pipeline, so Dominus no longer starts a second one for the same run just before it.
+- **Old job retries no longer get stuck in Approvals.** When a PR gets a new push, a retry, manual job or deployment from the older commit leaves the list by itself, even if it already failed. History keeps the reason.
+- **Ticking two kinds in Monitors › Pipelines quickly no longer unticks the second.** A settings refresh landing between the two clicks used to reset it.
+- **Ticket agents no longer stop to ask about a worktree that isn't there.** A leftover git lock file could keep an agent from making its ticket's worktree, and Claude Code then asked you to approve entering the missing folder.
+
+### Internal
+
+- **A clean rebase can skip this repo's tests.** When an earlier run of the PR already passed on exactly the same files, CI reuses its results. `docs/rebase-ci.md` says when, and why GitLab has no safe way.
+- **Groundwork for more than one window.** The desktop app can hold several windows, each with its own terminals, and CI tests them on GNOME and KDE.
+
 ## [0.3.0] - 2026-12-18
 
 ### New
