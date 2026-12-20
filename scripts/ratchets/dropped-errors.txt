@@ -25,7 +25,6 @@ backend/services/merge-cleanup.ts 2
 backend/services/monitors/checkout.ts 1
 backend/services/proposals/babysit.ts 1
 backend/services/proposals/engine.ts 1
-backend/services/proposals/jira.ts 1
 backend/services/proposals/open.ts 1
 backend/services/tickets/jira.ts 3
 backend/services/watchers/pr-lock.ts 2

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 
-import type { Streaming } from '../watchers/logs.ts'
+import type { Streaming } from '../watchers/logs-stream.ts'
 import { finished } from './world.ts'
 
 function fakeStream() {

@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { dir, file } from '../../core/contract.ts'
 import { readPlainBytes } from '../../core/json.ts'
-import { errCode, errorMessage } from '../../core/log.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { ProposeError } from './types.ts'
 
 type Env = Record<string, string | undefined>
@@ -18,12 +18,15 @@ const PICTURES = [
 ]
 const MAX_PICTURE = 20 * 1024 * 1024
 
+const log = logger('approvals')
+
 class PictureError extends Error {}
 
 function realPath(p: string): string {
   try {
     return realpathSync(p)
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'picture path not resolved', err, { path: p })
     const parent = dirname(p)
     return parent === p ? p : join(realPath(parent), basename(p))
   }
