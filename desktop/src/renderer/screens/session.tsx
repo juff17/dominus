@@ -203,7 +203,10 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
-  const ndiagrams = diagrams.data?.diagrams.length ?? 0
+  const drawnLast = useRef<Diagram[] | null>(null)
+  if (diagrams.data) drawnLast.current = diagrams.data.diagrams
+  const drawn = diagrams.data?.diagrams ?? (ended ? (drawnLast.current ?? []) : null)
+  const hasNone = drawn?.length === 0
   const { changes, pane, onTyper } = useChangesPane(a, tab === 'changes', ended)
   return (
     <>
@@ -230,14 +233,14 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'This agent has ended. Its changes are in its folder.' : undefined} onClick={() => setTab('changes')}>
             Changes {changes.data && <Pill>{changes.data.files.length}</Pill>}
           </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn’t drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
-            Diagrams {diagrams.data && <Pill>{ndiagrams}</Pill>}
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={hasNone} title={hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
+            Diagrams {drawn && <Pill>{drawn.length}</Pill>}
           </button>
         </div>
         {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
         {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
-        {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
+        {tab === 'diagrams' && <SessionDiagrams agent={a} list={drawn ?? []} />}
       </section>
       {stop && (
         <Inspector isDocked={isDocked} isOpen={details} close={() => setDetails(false)}>

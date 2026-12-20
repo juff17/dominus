@@ -71,7 +71,7 @@ export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, s
   return (
     <section aria-label="Notes to the agent" class="draft-part">
       <h3 class="sect">Notes to the agent{at ? ` at v${at}` : isClosed ? ' (closed)' : ''}</h3>
-      {!threads.length && <span class="said">{at ? `No notes yet at v${at}.` : 'Ask for a change below. Select text in the Markdown view to note one part.'}</span>}
+      {!threads.length && <span class="said">{at ? `No notes yet at v${at}.` : isClosed ? 'No notes.' : 'Ask for a change below. Select text in the Markdown view to note one part.'}</span>}
       {threads.map(t => (
         <article key={t.id} class="panel draft-thread">
           {t.says.map((s, i) => (

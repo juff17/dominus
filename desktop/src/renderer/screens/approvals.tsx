@@ -6,7 +6,7 @@ import { splitPath, useBarHeight } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
 import { Banner, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
-import { Tone } from '../states.ts'
+import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
@@ -25,7 +25,7 @@ type Proposal = ProposalSummary & {
   comment: Comment | null
   context: string | null
   alwaysPlaces: string[]
-  push: { local?: string; branch: string; remote?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
+  push: { local?: string; branch: string; remote?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes: Commit[] } | null
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string; url?: string } | null
   notice: { category: string; cause: string; fix: string } | null
@@ -233,6 +233,14 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               </div>
             </div>
           )}
+          {p.kind === 'move' && p.onto && (
+            <div class="ap-part">
+              <span class="lbl">What happens</span>
+              <span>
+                Its session moves the branch’s commits onto <span class="mono ap-sha">{p.onto.slice(0, 7)}</span>, the newest commit of {p.pr?.ref ?? `the ${prWord(p.pr?.forge)}`}. Nothing is pushed until you approve the push it proposes next.
+              </span>
+            </div>
+          )}
           {p.job && (
             <div class="ap-part">
               <span class="lbl">Job</span>
@@ -253,6 +261,16 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           )}
           {p.push && (
             <>
+              {p.push.removes.length > 0 && (
+                <section aria-label="Commits it removes" class="ap-part">
+                  <Banner tone={Tone.Danger} role="alert">
+                    This push takes {counted(p.push.removes.length, 'commit')} off {p.push.branch}.
+                  </Banner>
+                  {p.push.removes.map(c => (
+                    <CommitRow key={c.sha} c={c} isRemoved />
+                  ))}
+                </section>
+              )}
               <section aria-label="Commits" class="ap-part">
                 <h3 class="sect">
                   Commits {!p.open && <span class="sub">· untick one to drop it; the monitor rebuilds and proposes again</span>}

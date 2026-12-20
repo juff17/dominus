@@ -1988,7 +1988,8 @@ paths:
         The board's project, its issue types with the fields Dominus shows
         (priority, components, labels, team) and any other required field, each
         with its kind and the values the tracker allows, the board's active and future
-        sprints, and the teams. Kept 15 minutes.
+        sprints, and the teams. Kept 15 minutes. With no Jira login or board
+        yet, it answers `422 not-set-up`.
       tags: [Tickets]
       parameters:
         - { in: query, name: fresh, description: true reads it again, schema: { type: boolean, default: false } }
@@ -2002,6 +2003,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TicketFields' }
         '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
 
   /v1/tickets/drafts:
     get:
@@ -5126,8 +5128,8 @@ components:
             state: { type: string, enum: [starting, working, waiting, needs, ended, none] }
             agentId: { type: [string, 'null'] }
             name: { type: string }
-        refused: { type: [object, 'null'], properties: { at: { type: integer }, err: { type: string }, fields: { type: array, items: { type: string }, description: The fields the tracker named } } }
-        filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer } } }
+        refused: { type: [object, 'null'], properties: { at: { type: integer }, err: { type: string }, by: { type: string, enum: [tracker, dominus, stopped], description: 'Who stopped it: the tracker refused it, Dominus could not send it, or Dominus stopped part way, so the ticket may exist' }, fields: { type: array, items: { type: string }, description: The fields the tracker named } } }
+        filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer }, type: { type: string, description: The issue type's name }, sprint: { type: string, description: 'The sprint''s name, or Backlog' } } }
         isUnseen: { type: boolean }
 
     Ticket:

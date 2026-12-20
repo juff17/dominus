@@ -240,7 +240,7 @@ function problemOf(status: number, text: string): string {
   try {
     const b = JSON.parse(text) as { title?: unknown; detail?: unknown }
     const said = [b.title, b.detail].filter(x => typeof x === 'string' && x).join(': ')
-    if (said) return `${status} ${said}`
+    if (said) return said
   } catch {
   }
   return `dominusd answered ${status}`

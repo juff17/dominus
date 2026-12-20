@@ -50,6 +50,9 @@ export function lineRows(lines: readonly LogLine[], s: Shape): (LineRow | EventR
   return under.size ? out.flatMap(r => [r, ...(under.get(r.key) ?? [])]) : out
 }
 
+const isLine = (row: LineRow | EventRow | null): boolean => row?.kind === RowKind.Line
+export const hasLines = (rows: readonly (LineRow | EventRow | Extract<PairRow, { kind: 'pair' }>)[]): boolean => rows.some(r => (r.kind === RowKind.Pair ? isLine(r.left) || isLine(r.right) : isLine(r)))
+
 export const refsIn = (row: LineRow | EventRow | null): string[] => (row?.kind === RowKind.Line ? [row.key, ...row.folded] : [])
 
 export function notesOff(rows: readonly (LineRow | EventRow)[], notes: readonly Asked[]): Set<string> {
@@ -203,6 +206,9 @@ export function withTerm(text: string, term: string): string {
   const words = text.trim()
   return ` ${words} `.includes(` ${term} `) ? words : [words, term].filter(Boolean).join(' ')
 }
+
+const STAMP = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g
+export const sayCut = (why: string, now = Date.now()): string => ended(why.replace(STAMP, at => moment(Date.parse(at), now)).replace('Give from and to for older lines', 'Pick a time range for older lines'))
 
 export const ended = (text: string): string => (/[.…?!]$/.test(text) ? text : `${text}.`)
 

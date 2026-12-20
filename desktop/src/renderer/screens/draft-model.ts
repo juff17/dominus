@@ -8,6 +8,9 @@ export const DraftBy = { Agent: 'agent', You: 'you' } as const
 export type DraftBy = (typeof DraftBy)[keyof typeof DraftBy]
 export const DraftState = { Writing: 'writing', Ready: 'ready', Revising: 'revising', Filing: 'filing', Refused: 'refused', Filed: 'filed' } as const
 export type DraftState = (typeof DraftState)[keyof typeof DraftState]
+export const RefusedBy = { Tracker: 'tracker', Dominus: 'dominus', Stopped: 'stopped' } as const
+export type RefusedBy = (typeof RefusedBy)[keyof typeof RefusedBy]
+export const REFUSED: Record<RefusedBy, string> = { tracker: 'Jira refused the ticket, so nothing was submitted.', dominus: 'The ticket couldn’t be submitted.', stopped: 'Dominus stopped while it was submitting, so the ticket may already be in Jira.' }
 export type Draft = {
   id: string
   board: { id: string; name: string; project: string }
@@ -25,8 +28,8 @@ export type Draft = {
   fields: Fields
   notes: DraftNote[]
   writer: { state: WriterState; agentId: string | null; name: string }
-  refused: { at: number; err: string; fields?: string[] } | null
-  filed: { key: string; url: string; at: number; attached: number } | null
+  refused: { at: number; err: string; by?: RefusedBy; fields?: string[] } | null
+  filed: { key: string; url: string; at: number; attached: number; type?: string; sprint?: string } | null
   isUnseen: boolean
 }
 export type DraftList = { drafts: Draft[]; unseen: number }
@@ -43,7 +46,7 @@ export const STATE: Record<DraftState, Look> = {
   ready: lookOf('●', Tone.Accent, 'Ready to review'),
   revising: lookOf('✻', Tone.Info, 'Revising your note'),
   filing: lookOf('✻', Tone.Info, 'Submitting…'),
-  refused: lookOf('✗', Tone.Danger, 'Jira refused it'),
+  refused: lookOf('✗', Tone.Danger, 'Not submitted'),
   filed: lookOf('✓', Tone.Ok, 'Submitted'),
 }
 

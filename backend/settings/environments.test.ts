@@ -138,3 +138,7 @@ test('a broken file is an error, not an empty list the next save would write ove
   assert.throws(() => saveEnvironment(null, QA, p))
   assert.equal(text(p.file), '{ broken')
 })
+
+test('a variable with no name is named in plain words', () => {
+  assert.throws(() => saveEnvironment(null, { ...QA, variables: [{ name: ' ', value: 'x', isSecret: false }] }, place()), /Give every variable a name/)
+})

@@ -55,7 +55,7 @@ function LogPane({ p, job }: { p: Pipeline; job: Job }) {
     const el = box.current
     if (!el || !count) return
     const bad = job.state === JobState.Failed ? [...el.querySelectorAll('.pj-bad')].at(-1) : null
-    if (bad) bad.scrollIntoView({ block: 'center' })
+    if (bad) el.scrollTop += bad.getBoundingClientRect().top - el.getBoundingClientRect().top - (el.clientHeight - bad.clientHeight) / 2
     else el.scrollTop = el.scrollHeight
     isAtEnd.current = !bad
   }, [of, count > 0])

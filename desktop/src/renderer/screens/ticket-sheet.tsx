@@ -188,7 +188,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
             Go to session
           </button>
         ) : (
-          <>
+          <span class="ticket-role-acts">
             {e?.id && (
               <button type="button" class="b b-line b-small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void once(() => reopenAgent(t.key, role))}>
                 Reopen
@@ -197,7 +197,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
             <button type="button" class={`b b-small ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy} onClick={start}>
               Start
             </button>
-          </>
+          </span>
         )}
       </div>
       {said && <p class="clamp4 ticket-said">{said}</p>}

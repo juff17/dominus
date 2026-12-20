@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { noTally } from '../../../../backend/services/monitors/tally.ts'
 import { act, enc, useOnce } from '../api.ts'
 import { Check } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Empty, Search } from '../ui.tsx'
 import { PipeWatch } from './monitor-attach.tsx'
 import type { PipeList, Pipeline } from './monitors.tsx'
@@ -63,7 +64,7 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
 
 const textOf = (p: Pipeline): string => [p.project, p.ref, p.prRef ?? '', numberOf(p), ...p.stages.map(s => s.name), ...p.gates.map(g => `${g.name} ${g.env ?? ''}`)].join(' ').toLowerCase()
 
-export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; sel?: string; titleOf: (url: string) => string }) {
+export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | null; error: string | null; sel?: string; titleOf: (url: string) => string }) {
   const [q, setQ] = useState('')
   const { row, data: settings } = useSettingRow(SHOW_KEY)
   const kinds = row?.choices ?? []
@@ -92,7 +93,7 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
       return next
     })
   const [hidden, setHidden] = useState<string[]>([])
-  if (!data) return <Empty>Reading the pipelines…</Empty>
+  if (!data) return error ? <ReadError what="the pipelines" why={error} /> : <Empty>Reading the pipelines…</Empty>
   const hide = (key: string) => {
     setHidden(h => [...h, key])
     void act('POST', `/v1/pipelines/${enc(key)}/dismiss`)

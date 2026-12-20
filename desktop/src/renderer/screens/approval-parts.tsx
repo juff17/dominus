@@ -46,7 +46,7 @@ export function DetailHead({ box, repo, name, title, isClamped, testId, sub, chi
 
 export type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Keep = { on: boolean; disabled: boolean; onChange: (on: boolean) => void }
-export function CommitRow({ c, keep, isDropped }: { c: Commit; keep?: Keep; isDropped?: boolean }) {
+export function CommitRow({ c, keep, isDropped, isRemoved }: { c: Commit; keep?: Keep; isDropped?: boolean; isRemoved?: boolean }) {
   const sha = c.sha.slice(0, 7)
   const about = (
     <>
@@ -55,6 +55,7 @@ export function CommitRow({ c, keep, isDropped }: { c: Commit; keep?: Keep; isDr
         {c.subject}
       </span>
       {isDropped && <Tag>Dropped</Tag>}
+      {isRemoved && <Tag tone={Tone.Danger}>Removed</Tag>}
       <LineCount add={c.added ?? 0} del={c.removed ?? 0} />
     </>
   )

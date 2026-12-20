@@ -63,6 +63,6 @@ test('a sandboxed start is refused with what to run, unless local sockets keep t
 })
 
 test('missing packages are named before AppArmor', () => {
-  assert.match(sandboxHostRefusal(true, host(SET_UP, ['/usr/bin/socat'])) ?? '', /needs bubblewrap, which/)
-  assert.match(sandboxHostRefusal(false, host({ [APPARMOR]: 'Y\n' }, [])) ?? '', /needs bubblewrap and socat/)
+  assert.match(sandboxHostRefusal(true, host(SET_UP, ['/usr/bin/socat'])) ?? '', /needs bubblewrap, which isn’t installed/)
+  assert.match(sandboxHostRefusal(false, host({ [APPARMOR]: 'Y\n' }, [])) ?? '', /needs bubblewrap and socat, which aren’t installed/)
 })

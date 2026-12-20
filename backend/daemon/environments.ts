@@ -23,7 +23,7 @@ function inputOf(body: unknown): EnvironmentInput {
     if (!isObj(x)) throw invalid(`variables[${i}]`, 'a variable is { name, isSecret, value }')
     const value = str(x, 'value')
     const from = str(x, 'from')
-    return { name: str(x, 'name', { required: true }) ?? '', isSecret: bool(x, 'isSecret') ?? false, ...(value === undefined ? {} : { value }), ...(from === undefined ? {} : { from }) }
+    return { name: str(x, 'name', { required: true, empty: true }) ?? '', isSecret: bool(x, 'isSecret') ?? false, ...(value === undefined ? {} : { value }), ...(from === undefined ? {} : { from }) }
   })
   return { name: str(o, 'name', { required: true }) ?? '', instructions: str(o, 'instructions') ?? '', variables }
 }

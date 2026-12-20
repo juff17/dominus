@@ -1,4 +1,4 @@
-const NOT_APPLICABLE: ReadonlySet<unknown> = new Set(['not-a-repo'])
+const NOT_APPLICABLE: ReadonlySet<unknown> = new Set(['not-a-repo', 'not-set-up'])
 
 export const CallOutcome = { Ok: 'ok', NotApplicable: 'notApplicable', Failed: 'failed' } as const
 export type CallOutcome = (typeof CallOutcome)[keyof typeof CallOutcome]

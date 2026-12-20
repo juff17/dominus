@@ -188,7 +188,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
         </Banner>
       )}
       {!c.files.length ? (
-        <Empty>No changes against {label}.</Empty>
+        <Empty>{base === 'work' ? 'No uncommitted changes.' : base === 'branch' ? `No changes on ${c.branch ?? 'HEAD'} since it left ${c.main}.` : `No changes in ${base}.`}</Empty>
       ) : (
         <div class="cd-frame">
           <FileTree v={v} />

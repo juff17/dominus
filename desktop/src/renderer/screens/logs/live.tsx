@@ -8,7 +8,7 @@ import { couldntRead } from '../../read-names.ts'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, ended, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, hasLines, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, sayCut, withNotes } from './model.ts'
 import { ChoiceList, LOOK, Path, levelsOf } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
@@ -250,7 +250,8 @@ export function Live() {
     />
   )
   const beside = second.length ? second : first.slice(0, -1).slice(0, 2)
-  const isEmpty = (rows: readonly unknown[], st: Stream) => !rows.length && !st.isLoading && !st.problem
+  const hasRead = all.some(l => l.kind !== RowKind.Event)
+  const isEmpty = (rows: Parameters<typeof hasLines>[0], st: Stream) => (hasRead ? !hasLines(rows) : !rows.length) && !st.isLoading && !st.problem
   const listKey = `${s.looks.isWrapped}${s.looks.hasMs}`
   const hasToolbar = pickedLines.length > 0 && !isDraftShown
 
@@ -408,7 +409,7 @@ export function Live() {
           )}
           {isReadable(first) && (!s.isSplit || isReadable(second)) && (s.isSplit ? isEmpty(pairs, a) && !b.isLoading : isEmpty(aRows, a)) && (
             <div class="log-none">
-              <Empty>{all.length ? (s.query.trim() ? `No line matches “${s.query.trim()}”.` : 'No line has a level you picked.') : s.time.mode === TimeMode.Live ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</Empty>
+              <Empty>{hasRead ? (s.query.trim() ? `No line matches “${s.query.trim()}”.` : 'No line has a level you picked.') : s.time.mode === TimeMode.Live ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</Empty>
             </div>
           )}
           {older.length > 0 && !a.isLoading && (
@@ -468,7 +469,7 @@ function Cut({ stream, name }: { stream: Stream; name: string }) {
   return (
     <Banner tone={Look.Warn} isFlat>
       {name ? `${name}: ` : ''}
-      {ended(stream.isCut)}
+      {sayCut(stream.isCut)}
     </Banner>
   )
 }

@@ -10,7 +10,7 @@ import { type DraftSpec, launch } from '../../agents/launch.ts'
 import { CONF } from '../../core/paths.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type DraftWorld, draftsService, ticketOf, withPictures } from './draft-service.ts'
-import { draftStore, newDraft, saveByAgent } from './drafts.ts'
+import { draftOf, draftStore, newDraft, saveByAgent } from './drafts.ts'
 import type { NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
 
 const FIELDS: TicketFields = {
@@ -250,7 +250,7 @@ test('a note from an older version gives the writer that version, and filing sen
 })
 
 test('a refusal keeps the draft with the tracker’s reason, and Backlog files without a sprint', async () => {
-  const { svc, filed } = world({ file: () => ({ ok: false, why: 'failed', err: 'HTTP 400: components: Component is required.' }) })
+  const { svc, filed } = world({ file: () => ({ ok: false, why: 'failed', err: 'HTTP 400: components: Component is required.', status: 400 }) })
   const made = await svc.create({ ask: 'x' })
   assert.ok(made.ok)
   const id = made.value.id
@@ -261,7 +261,32 @@ test('a refusal keeps the draft with the tracker’s reason, and Backlog files w
   const d = svc.get(id)
   assert.equal(d.state, 'refused')
   assert.match(d.refused?.err ?? '', /Component is required/)
+  assert.equal(d.refused?.by, 'tracker')
   assert.equal(d.versions.length, 1)
+})
+
+test('only an answer from the tracker counts as its refusal', async () => {
+  for (const status of [undefined, 500]) {
+    const { svc } = world({ file: () => ({ ok: false, why: 'failed', err: 'no answer', ...(status ? { status } : {}) }) })
+    const made = await svc.create({ ask: 'x' })
+    assert.ok(made.ok)
+    svc.saveFromAgent(made.value.id, bg('job1'), { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } })
+    await svc.file(made.value.id, 1)
+    assert.equal(svc.get(made.value.id).refused?.by, 'dominus')
+  }
+})
+
+test('a filed draft keeps the names of its type and sprint, through a restart', async () => {
+  for (const [sprint, name] of [['backlog', 'Backlog'], [undefined, FIELDS.sprints.find(s => s.state === 'active')?.name]] as const) {
+    const { svc } = world()
+    const made = await svc.create({ ask: 'x' })
+    assert.ok(made.ok)
+    svc.saveFromAgent(made.value.id, bg('job1'), { title: 'T', body: 'b', version: 0, fields: { type: '10012', ...(sprint ? { sprint } : {}) } })
+    assert.ok((await svc.file(made.value.id, 1)).ok)
+    const d = svc.get(made.value.id)
+    assert.deepEqual([d.filed?.type, d.filed?.sprint], ['Story', name])
+    assert.deepEqual(draftOf(JSON.parse(JSON.stringify(d)))?.filed, d.filed)
+  }
 })
 
 test('a draft with no type is refused before the tracker is called', () => {

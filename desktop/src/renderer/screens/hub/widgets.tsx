@@ -168,7 +168,8 @@ const reviewOf = (p: Pr): [string, string] => {
   if (p.review) return ['you', O]
   if (p.reviews.changes) return ['changes', O]
   const got = p.reviews.approvedBy?.length ?? 0
-  const need = p.reviews.required ?? 1
+  const need = p.reviews.required
+  if (!need) return got ? [`${got}/${got}`, G] : ['—', S]
   return [`${got}/${need}`, got >= need ? G : S]
 }
 

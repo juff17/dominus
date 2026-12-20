@@ -53,6 +53,7 @@ test('the verdict says who settled it, and a rejection says what did not happen'
   assert.equal(verdictOf({ outcome: 'rejected', by: 'user' }), 'Rejected by you')
   assert.equal(resultOf({ outcome: 'rejected', kind: 'push', message: 'Rejected' }), 'Nothing was pushed.')
   assert.equal(resultOf({ outcome: 'rejected', kind: 'reply', message: 'Rejected' }), 'Nothing was posted.')
+  assert.equal(resultOf({ outcome: 'rejected', kind: 'follow', message: 'Rejected' }), 'Its monitor ended instead of watching on.')
   assert.equal(resultOf({ outcome: 'done', kind: 'push', message: 'Pushed 1 commit' }), 'Pushed 1 commit')
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type AgentPr, type PastAgent, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
@@ -176,10 +176,16 @@ export function Transcript({ id }: { id: string }) {
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [isRead, setRead] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const below = useRef(0)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight - below.current
+  }, [turns])
   const load = (from: string | null, kept: Turn[]) => {
     void call<Page>('GET', `/v1/history/${enc(id)}/transcript?limit=${PAGE}${from ? `&cursor=${enc(from)}` : ''}`).then(r => {
       setRead(true)
       if (r.status !== 200) return setWhy(messageOf(r).message)
+      below.current = kept.length && box.current ? box.current.scrollHeight - box.current.scrollTop : 0
       setTurns([...[...r.body.turns].reverse(), ...kept])
       setCursor(r.body.nextCursor)
     })
@@ -196,7 +202,7 @@ export function Transcript({ id }: { id: string }) {
         <Icon d={ICON.lock} size={14} width={2} />
         <span class="grow">Transcript · read-only</span>
       </div>
-      <div class="transcript-body">
+      <div ref={box} class="transcript-body">
         {cursor && (
           <button type="button" class="link more-btn" onClick={() => load(cursor, turns)}>
             Show older

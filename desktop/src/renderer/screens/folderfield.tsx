@@ -10,6 +10,7 @@ type Inside = { path: string; exists: boolean; isReadable: boolean; folders: Fol
 type Entry = Folder & { isFile: boolean }
 export type Files = 'any' | 'exec'
 const SHOWN = 200
+const PANEL_GAP = 4
 
 function whyEmpty(d: Inside, q: string, files?: Files): string {
   if (!d.exists) return 'This folder doesn’t exist.'
@@ -41,6 +42,8 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
 
   useLayoutEffect(() => {
     if (!isOpen) return
+    const at = input.current?.closest('.field')?.getBoundingClientRect()
+    if (at) panel.current?.style.setProperty('--folder-room', `${Math.max(at.top, innerHeight - at.bottom) - 2 * PANEL_GAP}px`)
     panel.current?.addEventListener('mousedown', e => e.preventDefault())
     panel.current?.showPopover()
   }, [isOpen])

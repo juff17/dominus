@@ -5,13 +5,15 @@ import { Tone } from '../states.ts'
 import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { type Draft, DraftState, type FieldSpec, type Fields, SprintState, type TicketFields, WRITER, WriterState } from './draft-model.ts'
+import { sprintText, typeText } from './draft-names.ts'
 import { historyOf } from './draft-threads.ts'
 
 type Version = Draft['versions'][number]
 
-export const sprintName = (fields: TicketFields | null, id?: string): string => (id === 'backlog' ? 'Backlog' : (fields?.sprints.find(s => s.id === id)?.name ?? fields?.sprints.find(s => s.state === SprintState.Active)?.name ?? 'Active sprint'))
+const NO_NAME = '—'
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
-export function DraftFields({ d, fields, busy, setField }: { d: Draft; fields: TicketFields | null; busy: boolean; setField: (f: Fields) => void }) {
+export function DraftFields({ d, fields, isUnread, busy, setField }: { d: Draft; fields: TicketFields | null; isUnread: boolean; busy: boolean; setField: (f: Fields) => void }) {
   const [isMore, setMore] = useState(false)
   const isFiled = d.state === DraftState.Filed
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
@@ -21,8 +23,9 @@ export function DraftFields({ d, fields, busy, setField }: { d: Draft; fields: T
       <Row name="Board">{d.board.name}</Row>
       {isFiled || !fields ? (
         <>
-          <Row name="Type">{type?.name ?? d.fields.type ?? '—'}</Row>
-          <Row name="Sprint">{sprintName(fields, d.fields.sprint)}</Row>
+          <Row name="Type">{typeText(d)}</Row>
+          <Row name="Sprint">{isFiled ? d.filed?.sprint || NO_NAME : capital(sprintText(null, d.fields.sprint))}</Row>
+          {!isFiled && <span class="said draft-unread">{isUnread ? 'Couldn’t read this board’s fields, so they can’t be changed now.' : 'Reading this board’s fields…'}</span>}
         </>
       ) : (
         <>

@@ -187,7 +187,7 @@ export function messageOf(r: Reply): Result {
     if (b && typeof b === 'object' && 'isOk' in b) return { isOk: Boolean(b.isOk), message: String(b.message ?? '') }
     return { isOk: true, message: '' }
   }
-  const title = b && typeof b === 'object' ? String(b.title ?? b.detail ?? '') : String(b ?? '')
+  const title = b && typeof b === 'object' ? String((b.type === 'internal' && b.detail) || (b.title ?? b.detail ?? '')) : String(b ?? '')
   const field = b && typeof b === 'object' && Array.isArray(b.errors) ? b.errors.map((e: { message?: string }) => e.message).filter(m => m && m !== title).join(' · ') : ''
   return { isOk: false, message: [title, field].filter(Boolean).join(': ') || `dominusd answered ${r.status}` }
 }

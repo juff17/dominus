@@ -43,6 +43,7 @@ export function BoardPicker({ close }: { close: () => void }) {
     setFound(null)
     if (!words || !near || near.length) return
     const mine = ++asked.current
+    setWhy('')
     const timer = setTimeout(() => {
       void askBoards(words).then(v => {
         if (mine !== asked.current) return

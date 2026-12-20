@@ -213,3 +213,13 @@ button.log-sidehead:hover { background: var(--hover); }
   .inspector.log-details { width: 240px; }
   .log-head .b { max-width: 170px; }
 }
+@container screen (max-width: 640px) {
+  .log-watchers { flex-direction: column; }
+  .log-side { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--raised); }
+  .log-watchers > section { width: 100%; min-height: 0; }
+  .log-one > header { flex-wrap: wrap; }
+  .log-onetitle { flex-basis: 100%; }
+  .log-column { padding: 0 16px; }
+  .log-watchfoot { flex-wrap: wrap; justify-content: flex-end; }
+  .log-watchfoot .grow { flex-basis: 100%; }
+}
