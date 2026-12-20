@@ -16,10 +16,10 @@ type Tone = (typeof Tone)[keyof typeof Tone]
 type Badge = { n: number; text: ComponentChildren; tone: Tone; label?: string }
 const MAX_SHUT_COUNT = 99
 const TONE: Record<Tone, [string, string]> = {
-  peach: ['rgba(255, 160, 77, 0.16)', 'var(--peach)'],
-  rose: ['rgba(217, 139, 196, 0.16)', 'var(--rose)'],
+  peach: ['rgba(255, 160, 77, 0.16)', 'var(--warn)'],
+  rose: ['rgba(217, 139, 196, 0.16)', 'var(--watch)'],
   note: [NOTE.badge, NOTE.color],
-  grey: ['var(--surface0)', 'var(--subtext0)'],
+  grey: ['var(--raised)', 'var(--sub)'],
 }
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
 const count = (n = 0, tone: Tone = Tone.Grey, mark = ''): Badge[] => (n ? [{ n, text: mark ? `${mark} ${n}` : n, tone }] : [])
@@ -75,14 +75,14 @@ export function Nav() {
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>
       <div class="brand">
-        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" style={{ flexShrink: 0, fill: 'var(--patina)' }}>
+        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" style={{ flexShrink: 0, fill: 'var(--accent)' }}>
           <path d={GEAR_PATH} />
         </svg>
         {!shut && (
           <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontWeight: 700, fontSize: 15 }}>Dominus</span>
             <span style={{ fontSize: 11 }} class="sub" data-testid="connection">
-              <span style={{ color: isUp ? 'var(--green)' : 'var(--red)' }}>●</span> {isUp ? 'live' : 'connecting…'}
+              <span style={{ color: isUp ? 'var(--ok)' : 'var(--danger)' }}>●</span> {isUp ? 'live' : 'connecting…'}
             </span>
           </span>
         )}

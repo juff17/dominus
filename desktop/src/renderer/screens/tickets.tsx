@@ -130,7 +130,7 @@ export function Tickets() {
                           aria-label={c.name}
                           data-column={c.id}
                           {...columnProps(lane, c.id)}
-                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--patina)' : undefined, outlineOffset: -1 }}
+                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--panel)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--accent)' : undefined, outlineOffset: -1 }}
                         >
                           <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
                             <span>{c.name}</span>
@@ -151,10 +151,10 @@ export function Tickets() {
                                   data-moving={moving || undefined}
                                   {...cardProps(t)}
                                   onClick={() => go({ screen: Screen.Tickets, id: t.key })}
-                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
+                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--accent)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
                                 >
                                   <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
-                                    <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
+                                    <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                                       {t.key}
                                     </span>
                                     <span class="sub">{t.type}</span>
@@ -162,7 +162,7 @@ export function Tickets() {
                                     {t.points !== undefined && <span class="sub">{t.points} pts</span>}
                                   </span>
                                   <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--sub)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
                                     {moving ? 'moving in Jira…' : line.text}
                                     {!moving && line.role && (
                                       <>
@@ -172,7 +172,7 @@ export function Tickets() {
                                     )}
                                   </span>
                                   {t.startFailed && !t.agents[t.startFailed.role] && (
-                                    <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--red)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                    <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--danger)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                                       ✗ {ROLE_NAME[t.startFailed.role]} didn't start: {failedWhy(t)}
                                     </span>
                                   )}
@@ -211,10 +211,10 @@ const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
 const JIRA_NAME: Record<(typeof JIRA_KEYS)[number], string> = { JIRA_SITE: 'Jira site', JIRA_EMAIL: 'Jira email', JIRA_API_TOKEN: 'Jira API token' }
 
 const MARK = {
-  ok: { glyph: '✓', color: 'var(--green)' },
-  warn: { glyph: '!', color: 'var(--yellow)' },
-  no: { glyph: '✗', color: 'var(--red)' },
-  wait: { glyph: '…', color: 'var(--subtext0)' },
+  ok: { glyph: '✓', color: 'var(--ok)' },
+  warn: { glyph: '!', color: 'var(--caution)' },
+  no: { glyph: '✗', color: 'var(--danger)' },
+  wait: { glyph: '…', color: 'var(--sub)' },
 }
 
 function Setup({ v, pick }: { v: View; pick: () => void }) {
@@ -244,7 +244,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
           <div key={name} data-setup={name} style={{ display: 'contents' }}>
             <span style={{ color: MARK[m].color, fontWeight: 700 }}>{MARK[m].glyph}</span>
             <span>{name}</span>
-            <span style={{ color: m === 'no' && name === 'Test call' ? 'var(--red)' : 'var(--subtext0)', minWidth: 0 }}>{text}</span>
+            <span style={{ color: m === 'no' && name === 'Test call' ? 'var(--danger)' : 'var(--sub)', minWidth: 0 }}>{text}</span>
           </div>
         ))}
       </div>

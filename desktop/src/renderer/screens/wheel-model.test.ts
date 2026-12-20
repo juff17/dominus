@@ -7,7 +7,7 @@ const t = (o: object) => ({ ...noTally(), ...o })
 
 test('the wheel shows every state, with one job still easy to see among many', () => {
   const look = wheelOf(t({ passed: 199, failed: 1, job: 'e2e' }))
-  assert.deepEqual([look?.text, look?.tip, look?.color, look?.live], ['199/200', '199 passed, 1 failed', 'var(--red)', null])
+  assert.deepEqual([look?.text, look?.tip, look?.color, look?.live], ['199/200', '199 passed, 1 failed', 'var(--danger)', null])
   const arcs = arcsOf(t({ passed: 199, failed: 1 }))
   assert.deepEqual(arcs.map(a => a.state), ['passed', 'failed'])
   assert.ok(arcs[1].to - arcs[1].from > 20 && arcs[1].to <= 360)

@@ -90,14 +90,14 @@ export function Settings() {
                   class="link"
                   aria-expanded={!isClosed}
                   onClick={() => setClosed(c => ({ ...c, [g]: !c[g] }))}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid #1d2120' : undefined, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--patina)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid #1d2120' : undefined, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' }}
                 >
                   <span style={{ fontSize: 10, width: 10 }}>{isClosed ? '▸' : '▾'}</span>
                   {g}
                 </button>
               )}
               {!isClosed && (
-                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--fg)' : 'var(--sub)', fontWeight: on ? 600 : 500 }}>
                   {s.name}
                 </button>
               )}
@@ -123,7 +123,7 @@ export function Settings() {
             {sec.rows.filter(shown).map((r, i) =>
               r.head ? (
                 <div key={`h${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>{r.head}</h3>
+                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>{r.head}</h3>
                   {r.sub && (
                     <span class="sub" style={{ fontSize: 12 }}>
                       <Rich text={r.sub} />
@@ -148,7 +148,7 @@ export function Settings() {
             )}
             {sec.id === 'general' && (
               <>
-                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>Reset</h3>
+                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>Reset</h3>
                 <div data-setting-fact="reset" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>Reset to defaults</b>
@@ -335,7 +335,7 @@ function Rich({ text }: { text: string }) {
     <>
       {text.split('\n').map((line, i) => (
         <span key={i} style={{ display: 'block' }}>
-          {line.split(/\*\*(.+?)\*\*/).map((part, j) => (j % 2 ? <b key={j} style={{ fontWeight: 600, color: 'var(--subtext1)' }}>{part}</b> : part))}
+          {line.split(/\*\*(.+?)\*\*/).map((part, j) => (j % 2 ? <b key={j} style={{ fontWeight: 600, color: 'var(--soft)' }}>{part}</b> : part))}
         </span>
       ))}
     </>
@@ -412,8 +412,8 @@ function OrderControl({ label, choices, value, change }: { label: string; choice
   return (
     <ol aria-label={label} style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220 }}>
       {list.map((v, i) => (
-        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 8, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
-          <span class="mono" style={{ width: 14, fontSize: 11.5, fontWeight: 700, color: 'var(--patina)' }}>
+        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 8, background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
+          <span class="mono" style={{ width: 14, fontSize: 11.5, fontWeight: 700, color: 'var(--accent)' }}>
             {i + 1}
           </span>
           <span class="grow" style={{ fontWeight: 600 }}>

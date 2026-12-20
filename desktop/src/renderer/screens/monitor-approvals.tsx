@@ -37,14 +37,14 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
   return (
     <div class={`row run-ask ${isAt ? 'sel' : ''}`} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
-        <span class="glyph-box" aria-hidden="true" style={{ background: isFailed ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: isFailed ? 'var(--red)' : 'var(--peach)' }}>
+        <span class="glyph-box" aria-hidden="true" style={{ background: isFailed ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: isFailed ? 'var(--danger)' : 'var(--warn)' }}>
           {isFailed ? '✗' : (GLYPH[p.kind] ?? '▲')}
         </span>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <span class="ellipsis" style={{ fontWeight: 600 }}>
             {top}
           </span>
-          <span class="ellipsis sub" style={{ fontSize: 11.5, lineHeight: '16px', color: isFailed ? 'var(--red)' : undefined }}>
+          <span class="ellipsis sub" style={{ fontSize: 11.5, lineHeight: '16px', color: isFailed ? 'var(--danger)' : undefined }}>
             {sub}
           </span>
         </span>
@@ -88,7 +88,7 @@ function Folded({ name, text, row }: { name: string; text: string; row: Running 
     <button type="button" class="split-fold" aria-label={`Show ${name}`} onClick={() => show(row.key)}>
       <b>{name}</b>
       <span class="ellipsis grow sub">{text}</span>
-      <Icon d={ICON.up} size={13} width={2.2} color="var(--subtext0)" />
+      <Icon d={ICON.up} size={13} width={2.2} color="var(--sub)" />
     </button>
   )
 }

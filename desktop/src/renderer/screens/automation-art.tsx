@@ -49,7 +49,7 @@ export function Face({ o, which, name, at, of }: { o: Topic; which: string; name
       </svg>
     )
   const icon = iconOf(o, which)
-  const hue = which === o.first?.value ? 'var(--patina)' : icon ? 'var(--subtext0)' : hueOf(name)
+  const hue = which === o.first?.value ? 'var(--accent)' : icon ? 'var(--sub)' : hueOf(name)
   return (
     <span class="auto-face" aria-hidden="true" style={{ color: hue, background: `color-mix(in srgb, ${hue} 15%, transparent)` }}>
       {icon ? <Icon d={icon} size={16} /> : name.slice(0, 2).toUpperCase()}

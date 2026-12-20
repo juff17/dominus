@@ -117,7 +117,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
       </div>
       <footer class="hw-strip">
         {s.problem ? (
-          <span class="ellipsis" style={{ color: 'var(--red)' }} title={s.problem}>
+          <span class="ellipsis" style={{ color: 'var(--danger)' }} title={s.problem}>
             {s.problem}
           </span>
         ) : (
@@ -130,13 +130,13 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         )}
         <span class="hw-tally" role="status" title={tally.failed || tally.why || undefined}>
           {tally.failed ? (
-            <span style={{ color: 'var(--yellow)' }}>Couldn’t count</span>
+            <span style={{ color: 'var(--caution)' }}>Couldn’t count</span>
           ) : tally.isCounting ? (
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <span style={{ color: tally.errors ? '#f8b3c0' : 'var(--subtext0)' }}>{sayCount(tally.errors, 'error')}</span>
-              <span style={{ color: tally.warnings ? 'var(--peach)' : 'var(--subtext0)' }}>{sayCount(tally.warnings, 'warning')}</span>
+              <span style={{ color: tally.errors ? '#f8b3c0' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
+              <span style={{ color: tally.warnings ? 'var(--warn)' : 'var(--sub)' }}>{sayCount(tally.warnings, 'warning')}</span>
             </>
           )}
         </span>
@@ -168,7 +168,7 @@ function TailRow({ row, hasPods, path }: { row: LineRow | EventRow; hasPods: boo
           {l.short}
         </span>
       )}
-      <span class="dot7" style={{ background: isEvent ? 'var(--peach)' : DOT[l.level] }} />
+      <span class="dot7" style={{ background: isEvent ? 'var(--warn)' : DOT[l.level] }} />
       <span class="ellipsis">{isEvent ? l.text : <LineText line={l} query={PLAIN.query} />}</span>
       {row.kind === RowKind.Line && row.more > 0 && <span class="more">+{row.more}</span>}
     </button>

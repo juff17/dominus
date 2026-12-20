@@ -120,7 +120,7 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
         <span aria-hidden="true" class="pj-glyph" style={{ color }}>
           {g}
         </span>
-        <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--subtext0)' } : undefined}>
+        <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--sub)' } : undefined}>
           {job.name}
         </span>
         {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}

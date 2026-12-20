@@ -21,7 +21,7 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
   if (!rows.length) return null
   const live = rows.filter(r => r.m.group !== RunGroup.Ended).length
   return (
-    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
+    <SideGroup id="monitors" name="MONITORS" color="var(--watch)" rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
     </SideGroup>
   )
@@ -48,7 +48,7 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
         <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
           {m.ended ? m.ended.reason : (m.lastEvent?.line ?? (owner ? nameOf(owner) : ''))}
         </span>
-        {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 11, color: 'var(--peach)' }}>▲ {m.waits.length} to approve</span>}
+        {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 11, color: 'var(--warn)' }}>▲ {m.waits.length} to approve</span>}
       </button>
       {owner && (
         <button type="button" class="icon-btn row-x go" aria-label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor}>

@@ -51,7 +51,7 @@ export const ICON = {
   spinner: 'M12 3a9 9 0 1 0 9 9',
 }
 
-export const NOTE = { color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
+export const NOTE = { color: 'var(--note)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
 
 export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d: string; size?: number; width?: number; color?: string }) {
   return (
@@ -64,13 +64,13 @@ export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d:
 export const Chevron = ({ up }: { up?: boolean }) => <Icon d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} size={14} width={2} />
 
 export const STATE: Record<State | 'watching' | 'broke' | 'stopped', { glyph: string; color: string; wash: string; name: string }> = {
-  needs: { glyph: '▲', color: 'var(--peach)', wash: 'rgba(255, 160, 77, 0.14)', name: 'Needs you' },
-  working: { glyph: '✻', color: 'var(--blue)', wash: 'rgba(134, 175, 226, 0.14)', name: 'Working' },
-  done: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'Done' },
-  idle: { glyph: '○', color: 'var(--subtext0)', wash: 'var(--surface0)', name: 'Idle' },
-  watching: { glyph: '◉', color: 'var(--rose)', wash: 'rgba(217, 139, 196, 0.14)', name: 'Watching' },
-  broke: { glyph: '✗', color: 'var(--red)', wash: 'rgba(242, 100, 126, 0.14)', name: 'Broke' },
-  stopped: { glyph: '■', color: 'var(--overlay1)', wash: 'var(--surface0)', name: 'Stopped' },
+  needs: { glyph: '▲', color: 'var(--warn)', wash: 'rgba(255, 160, 77, 0.14)', name: 'Needs you' },
+  working: { glyph: '✻', color: 'var(--info)', wash: 'rgba(134, 175, 226, 0.14)', name: 'Working' },
+  done: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'Done' },
+  idle: { glyph: '○', color: 'var(--sub)', wash: 'var(--raised)', name: 'Idle' },
+  watching: { glyph: '◉', color: 'var(--watch)', wash: 'rgba(217, 139, 196, 0.14)', name: 'Watching' },
+  broke: { glyph: '✗', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'Broke' },
+  stopped: { glyph: '■', color: 'var(--muted)', wash: 'var(--raised)', name: 'Stopped' },
 }
 
 // A bar that doesn't fit becomes a menu. The bar stays laid out, hidden, so it keeps the space it
@@ -192,10 +192,10 @@ export function Ring({ pct, size = 16, stroke = 2.5, label }: { pct: number; siz
   const p = Math.max(0, Math.min(100, Math.round(pct)))
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Context ${p}% used`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface0)" stroke-width={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--blue)" stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--raised)" stroke-width={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--info)" stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       {label && (
-        <text x={size / 2} y={size / 2 + 5} text-anchor="middle" fill="var(--text)" style={{ font: '700 14px var(--font-ui)' }}>
+        <text x={size / 2} y={size / 2 + 5} text-anchor="middle" fill="var(--fg)" style={{ font: '700 14px var(--font-ui)' }}>
           {p}%
         </text>
       )}
@@ -306,7 +306,7 @@ function ImageView({ image, close }: { image: Pasted; close: () => void }) {
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
         </header>
-        <img src={image.url} alt={`Pasted #${image.n}`} style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--crust)' }} />
+        <img src={image.url} alt={`Pasted #${image.n}`} style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--sunken)' }} />
       </div>
     </>,
     document.body,
@@ -351,7 +351,7 @@ export function AskDialog({ q }: { q: Question }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
           {q.skip && (
             <label class="sub" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', fontSize: 12, cursor: 'pointer' }}>
-              <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
+              <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
               Don't ask again
             </label>
           )}

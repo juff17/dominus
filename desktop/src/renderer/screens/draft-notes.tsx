@@ -10,7 +10,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
   return (
     <div data-say={x.key} class={isFlashed ? 'flash' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderRadius: 6 }}>
       <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
-        <b style={{ color: x.who === Who.You ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
+        <b style={{ color: x.who === Who.You ? 'var(--accent)' : 'var(--info)' }}>{x.who}</b>
         <span>
           {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
           {made && (
@@ -24,7 +24,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
         </span>
       </span>
       {x.quote && (
-        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
+        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--border)', fontSize: 12 }}>
           {x.quote}
         </span>
       )}
@@ -55,7 +55,7 @@ function Reply({ busy, send, close }: { busy: boolean; send: (text: string) => P
           e.stopPropagation()
           close()
         }}
-        style={{ color: 'var(--text)' }}
+        style={{ color: 'var(--fg)' }}
       />
       <button type="button" class="b b-line" onClick={close}>
         Cancel
@@ -70,7 +70,7 @@ function Reply({ busy, send, close }: { busy: boolean; send: (text: string) => P
 export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, show }: { threads: Thread[]; at: string; isClosed: boolean; canReply: boolean; busy: boolean; flashed: string; reply: (threadId: string, text: string) => Promise<boolean>; show: Show }) {
   const [open, setOpen] = useState('')
   return (
-    <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
+    <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--raised)' }}>
       <h3 style={{ fontSize: 13 }}>Notes to the agent{at ? ` at v${at}` : isClosed ? ' (closed)' : ''}</h3>
       {!threads.length && (
         <span class="sub" style={{ fontSize: 12 }}>
@@ -78,9 +78,9 @@ export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, s
         </span>
       )}
       {threads.map(t => (
-        <article key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
+        <article key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
           {t.says.map((s, i) => (
-            <div key={s.key} style={i ? { marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--surface1)' } : undefined}>
+            <div key={s.key} style={i ? { marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--border)' } : undefined}>
               <Comment x={s} isFlashed={flashed === s.key} show={show} />
             </div>
           ))}

@@ -10,9 +10,9 @@ import { RoleTag } from './roles.tsx'
 import type { TicketOf } from './worklinks.ts'
 
 export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
-  finished: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'finished' },
-  closed: { glyph: '■', color: 'var(--subtext0)', wash: 'var(--surface0)', name: 'closed' },
-  failed: { glyph: '✕', color: 'var(--red)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
+  finished: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'finished' },
+  closed: { glyph: '■', color: 'var(--sub)', wash: 'var(--raised)', name: 'closed' },
+  failed: { glyph: '✕', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
 }
 
 const NEWEST = 5
@@ -51,7 +51,7 @@ export function PastGroup({ past: { ql, page, q, older, isHelpers, showHelpers }
     </button>
   )
   return (
-    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Searching…' : ql ? 'No past agent matches.' : 'No past agents.'}>
+    <SideGroup id="past" name="PAST" color="var(--sub)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Searching…' : ql ? 'No past agent matches.' : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -139,8 +139,8 @@ export function PastView({ p }: { p: PastAgent }) {
           </button>
         </header>
         {!p.hasFolder && (
-          <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'rgba(242, 100, 126, .1)', borderColor: 'rgba(242, 100, 126, .45)', color: 'var(--text)' }}>
-            <b style={{ color: 'var(--red)' }}>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
+          <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'rgba(242, 100, 126, .1)', borderColor: 'rgba(242, 100, 126, .45)', color: 'var(--fg)' }}>
+            <b style={{ color: 'var(--danger)' }}>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
             <span class="sub">
               {home(p.cwd)} no longer exists.
               {p.worktree && ` Reopen in new worktree checks out ${p.branch || 'its branch'} in a fresh worktree there and carries on the same conversation.`}

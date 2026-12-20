@@ -31,7 +31,7 @@ export function actOf(tally: Tally, pipes: readonly Pipeline[]): Act | null {
 export function saidOf(tally: Tally, pipes: readonly Pipeline[]): Said {
   const said = statusOf(tally, gateOf(pipes)?.gate.name)
   if (actOf(tally, pipes)?.kind !== 'undo') return said
-  return { ...said, text: `${tally.job} ${tally.failed > 1 ? `and ${tally.failed - 1} more retry` : 'retries'} when the run ends`, color: 'var(--peach)' }
+  return { ...said, text: `${tally.job} ${tally.failed > 1 ? `and ${tally.failed - 1} more retry` : 'retries'} when the run ends`, color: 'var(--warn)' }
 }
 
 export function callsOf(act: Act): string[] {

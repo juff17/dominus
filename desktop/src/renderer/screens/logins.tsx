@@ -80,20 +80,20 @@ export type Said = { glyph: string; color: string; text: string; detail: string[
 
 export function said(l: Login): Said {
   const detail: string[] = []
-  if (l.state === LoginState.Checking) return { glyph: '◌', color: 'var(--subtext0)', text: 'checking…', detail }
-  if (l.state === LoginState.Missing) return { glyph: '✗', color: 'var(--red)', text: `${l.cli} isn't installed`, detail: [`Install it, then log in to ${l.host}.`] }
-  if (l.state === LoginState.Failed) return { glyph: '!', color: 'var(--peach)', text: "couldn't check", detail: l.err ? [l.err] : [] }
+  if (l.state === LoginState.Checking) return { glyph: '◌', color: 'var(--sub)', text: 'checking…', detail }
+  if (l.state === LoginState.Missing) return { glyph: '✗', color: 'var(--danger)', text: `${l.cli} isn't installed`, detail: [`Install it, then log in to ${l.host}.`] }
+  if (l.state === LoginState.Failed) return { glyph: '!', color: 'var(--warn)', text: "couldn't check", detail: l.err ? [l.err] : [] }
   if (l.state === LoginState.Out) {
     if (l.source === TokenSource.Env && l.envVar) detail.push(`${l.envVar} is exported, so ${l.cli} uses it instead of a login, and ${FORGE[l.cli]} refused it. Unset it in your shell profile, then log in.`)
     if (l.isEnterprise) detail.push('A GitHub Enterprise host needs a login of its own, apart from github.com.')
     if (l.err) detail.push(l.err)
-    return { glyph: '✗', color: 'var(--red)', text: 'not logged in', detail }
+    return { glyph: '✗', color: 'var(--danger)', text: 'not logged in', detail }
   }
   if (l.source === TokenSource.Env && l.envVar) detail.push(`The token comes from ${l.envVar}, which wins over a login. Every agent's shell holds it too, so unset it in your shell profile and log in.`)
   if (l.missingScopes.length) detail.push(`The token lacks ${l.missingScopes.join(', ')}, which Monitors needs to read PRs.`)
   const where = l.source === TokenSource.Keyring ? 'token in your system keyring' : l.source === TokenSource.File ? `token in ${l.cli}'s config file` : ''
   const text = [l.account ? `logged in as ${l.account}` : 'logged in', where].filter(Boolean).join(' · ')
-  return { glyph: detail.length ? '!' : '✓', color: detail.length ? 'var(--peach)' : 'var(--green)', text, detail }
+  return { glyph: detail.length ? '!' : '✓', color: detail.length ? 'var(--warn)' : 'var(--ok)', text, detail }
 }
 
 const LoginAction = { Install: 'install', Scopes: 'scopes', Login: 'login' } as const

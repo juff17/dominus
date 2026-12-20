@@ -76,7 +76,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
           )}
           <span style={{ flex: 1 }} />
           {c.editing && (
-            <span class="hw-m" style={{ color: c.isSmallest ? 'var(--peach)' : 'var(--subtext0)', whiteSpace: 'nowrap' }}>
+            <span class="hw-m" style={{ color: c.isSmallest ? 'var(--warn)' : 'var(--sub)', whiteSpace: 'nowrap' }}>
               {c.size}
             </span>
           )}
@@ -115,7 +115,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
                     c.setOption(o.id)
                   }}
                 >
-                  <span style={{ width: 12, color: 'var(--patina)' }}>{o.id === option ? '✓' : ''}</span>
+                  <span style={{ width: 12, color: 'var(--accent)' }}>{o.id === option ? '✓' : ''}</span>
                   <span class="ellipsis">{o.name}</span>
                 </button>
               ))}
@@ -237,7 +237,7 @@ export function readShown<T>(r: Read<T>): Shown | null {
   return { kind: ShownKind.Loading }
 }
 
-export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.okAt || Date.now())} ago`, color: 'var(--yellow)' } : null)
+export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.okAt || Date.now())} ago`, color: 'var(--caution)' } : null)
 
 export const empty = (text: string): Shown => ({ kind: ShownKind.Empty, text })
 

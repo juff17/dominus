@@ -155,7 +155,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
               <FolderField label="Folder" disabled={runsIn === RunsIn.Default} value={where} onChange={setFolder} />
               {isMissing && (
-                <span role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>
+                <span role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>
                   This folder doesn’t exist.
                 </span>
               )}
@@ -167,7 +167,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
                   {folders.data?.folders.map(f => {
                     const on = home(f.path) === folder
                     return (
-                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
+                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 11.5 }}>
                         {f.path.split('/').pop()}
                       </button>
                     )
@@ -208,7 +208,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
         </div>
         <footer>
           <label class="sub" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
-            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
+            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
             Jump to session
           </label>
           <span class="grow" />

@@ -41,7 +41,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const hasRoomForType = chrome.px / Math.max(1, columns.length) >= TYPE_FROM_PX
-  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--yellow)' } : null
+  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--caution)' } : null
   const shown = readShown(r) ?? needsJira(r.data) ?? boardShown(r.data)
   const card = (t: Ticket) => {
     const lead = leadOf(t, agentOf)
@@ -52,7 +52,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     return (
       <button type="button" key={t.key} class={`hw-card hw-ticket${lead?.[1]?.state === State.Needs ? ' needs' : ''}${on(t.key) ? ' on' : ''}`} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
-          <span class="hw-m" style={{ color: 'var(--patina)' }}>
+          <span class="hw-m" style={{ color: 'var(--accent)' }}>
             {t.key}
           </span>
           {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}
@@ -63,7 +63,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
           {t.title}
         </span>
         {status && (
-          <span class="hw-c" title={status} style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : refused ? 'var(--red)' : line.color }}>
+          <span class="hw-c" title={status} style={{ fontSize: 11.5, color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
             {status}
           </span>
         )}

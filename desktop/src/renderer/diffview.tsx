@@ -19,13 +19,13 @@ export function useBarHeight() {
 }
 
 const STATUS: Record<string, [string, string]> = {
-  M: ['var(--yellow)', 'Modified'],
-  A: ['var(--green)', 'Added'],
-  D: ['var(--red)', 'Deleted'],
-  R: ['var(--blue)', 'Renamed'],
-  C: ['var(--blue)', 'Copied'],
-  U: ['var(--peach)', 'Conflicted'],
-  T: ['var(--yellow)', 'Type changed'],
+  M: ['var(--caution)', 'Modified'],
+  A: ['var(--ok)', 'Added'],
+  D: ['var(--danger)', 'Deleted'],
+  R: ['var(--info)', 'Renamed'],
+  C: ['var(--info)', 'Copied'],
+  U: ['var(--warn)', 'Conflicted'],
+  T: ['var(--caution)', 'Type changed'],
 }
 export const statusOf = (f: TreeFile): [string, string, string] => {
   const letter = STATUS[f.status] ? f.status : 'M'
@@ -62,7 +62,7 @@ export function DirRow({ dir, isShut, toggle }: { dir: string; isShut: boolean; 
       <span class="sub" style={{ width: 10 }}>
         {isShut ? '▸' : '▾'}
       </span>
-      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: 'var(--overlay1)', strokeWidth: 2, strokeLinejoin: 'round' }}>
+      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: 'var(--muted)', strokeWidth: 2, strokeLinejoin: 'round' }}>
         <path d="M3 6.5h6l2 2h10v10H3z" />
       </svg>
       <span class="ellipsis">{dir}</span>
@@ -84,8 +84,8 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
         <span class="sub">bin</span>
       ) : (
         <>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span>
-          <span style={{ color: f.del ? 'var(--red)' : 'var(--surface2)' }}>−{f.del ?? 0}</span>
+          <span style={{ color: 'var(--ok)' }}>+{f.add ?? 0}</span>
+          <span style={{ color: f.del ? 'var(--danger)' : 'var(--border-strong)' }}>−{f.del ?? 0}</span>
         </>
       )}
       <span class="st" style={{ color }} title={statusName}>

@@ -37,12 +37,12 @@ export type SprintState = (typeof SprintState)[keyof typeof SprintState]
 export type TicketFields = { project: string; types: { id: string; name: string; fields: FieldSpec[] }[]; sprints: { id: string; name: string; state: SprintState }[]; teams: Team[]; defaults: Record<string, string>; teamsErr?: string }
 
 export const STATE: Record<Draft['state'], { glyph: string; name: string; color: string }> = {
-  writing: { glyph: '✻', name: 'Writing…', color: 'var(--blue)' },
-  ready: { glyph: '●', name: 'Ready to review', color: 'var(--patina)' },
-  revising: { glyph: '✻', name: 'Revising your note', color: 'var(--blue)' },
-  filing: { glyph: '…', name: 'Filing…', color: 'var(--subtext0)' },
-  refused: { glyph: '✗', name: 'Jira refused it', color: 'var(--red)' },
-  filed: { glyph: '✓', name: 'Filed', color: 'var(--green)' },
+  writing: { glyph: '✻', name: 'Writing…', color: 'var(--info)' },
+  ready: { glyph: '●', name: 'Ready to review', color: 'var(--accent)' },
+  revising: { glyph: '✻', name: 'Revising your note', color: 'var(--info)' },
+  filing: { glyph: '…', name: 'Filing…', color: 'var(--sub)' },
+  refused: { glyph: '✗', name: 'Jira refused it', color: 'var(--danger)' },
+  filed: { glyph: '✓', name: 'Filed', color: 'var(--ok)' },
 }
 
 export const WRITER: Record<WriterState, string> = {

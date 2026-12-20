@@ -298,7 +298,7 @@ function EnvironmentList({ list, value, pick, create, shut }: { list: readonly E
         )}
       </div>
       <div class="env-foot">
-        <button type="button" class="menu-opt" style={{ color: 'var(--patina)' }} onClick={create}>
+        <button type="button" class="menu-opt" style={{ color: 'var(--accent)' }} onClick={create}>
           + New environment
         </button>
         <span class="grow" />

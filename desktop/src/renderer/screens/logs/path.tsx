@@ -5,7 +5,7 @@ import { ICON, Icon, autoFocus } from '../../ui.tsx'
 import { isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './model.ts'
 import { Pop } from './pop.tsx'
 
-export const TONE: Record<Tone, string> = { ok: 'var(--green)', warn: 'var(--peach)', bad: 'var(--red)', off: 'var(--overlay0)' }
+export const TONE: Record<Tone, string> = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--danger)', off: 'var(--faint)' }
 
 type Level = { name: string; title: string; parent: readonly string[]; isSet: boolean }
 const LEVELS = { docker: ['Where', 'Project', 'Service', 'Container'], kube: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'] }
@@ -96,7 +96,7 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
               onOpen={o => onOpen(o ? i : null)}
               button={({ isOpen, toggle }) => (
                 <button type="button" class={`log-seg${i === service ? ' service' : ''}${l.isSet ? '' : ' any'}`} aria-label={`${l.title}: ${l.name}`} aria-expanded={isOpen} onClick={toggle}>
-                  {i === 0 && <span class="dot7" style={{ background: !path.length ? 'var(--overlay0)' : isLocal(path) ? 'var(--green)' : 'var(--peach)' }} />}
+                  {i === 0 && <span class="dot7" style={{ background: !path.length ? 'var(--faint)' : isLocal(path) ? 'var(--ok)' : 'var(--warn)' }} />}
                   <span class="ellipsis">{l.name}</span>
                 </button>
               )}

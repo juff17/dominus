@@ -24,7 +24,7 @@ export function TrustNotice({ folder, brings }: { folder: string; brings: Brings
   return (
     <div role="status" class="trust-notice" title={folder}>
       <strong>
-        <Icon d={ICON.shield} size={16} color="var(--peach)" />
+        <Icon d={ICON.shield} size={16} color="var(--warn)" />
         Claude doesn’t trust this folder yet
       </strong>
       <p>{whatRuns(brings)}</p>
@@ -52,7 +52,7 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
     <div class="card trust-card" data-untrusted={r.id}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
         <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
-          <Icon d={ICON.shield} size={14} color="var(--peach)" />
+          <Icon d={ICON.shield} size={14} color="var(--warn)" />
         </span>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
           <span class="ellipsis" style={{ fontWeight: 600 }} title={r.starts.map(s => s.title).join('\n')}>

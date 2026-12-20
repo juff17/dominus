@@ -109,7 +109,7 @@ export function PopPage({ page, children }: { page: PopPage; children: preact.Co
   useTitle(pageName(page))
   return (
     <>
-      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--overlay2)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })} />
+      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--dim)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })} />
       <PopBody>{children}</PopBody>
     </>
   )
@@ -170,7 +170,7 @@ export function WindowsMenu() {
     const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Terminal]}${needs}` : 'Ended'
     return (
       <button type="button" key={id} class="menu-opt" role="menuitem" onClick={pick(() => D().win.show(id))}>
-        <span aria-hidden="true" style={{ width: 14, textAlign: 'center', color: look?.color ?? 'var(--overlay2)' }}>
+        <span aria-hidden="true" style={{ width: 14, textAlign: 'center', color: look?.color ?? 'var(--dim)' }}>
           {address.kind === PopKind.Page ? <Icon d={ICON[address.page]} size={14} /> : (look?.glyph ?? '○')}
         </span>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>

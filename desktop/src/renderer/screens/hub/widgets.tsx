@@ -21,13 +21,13 @@ import { LogWatchers } from './logwatchers.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 
-const T = 'var(--text)'
-const S = 'var(--subtext0)'
-const O = 'var(--peach)'
-const U = 'var(--blue)'
-const G = 'var(--green)'
-const R = 'var(--red)'
-const Y = 'var(--yellow)'
+const T = 'var(--fg)'
+const S = 'var(--sub)'
+const O = 'var(--warn)'
+const U = 'var(--info)'
+const G = 'var(--ok)'
+const R = 'var(--danger)'
+const Y = 'var(--caution)'
 
 const txt = (t: ComponentChildren, color = T, mono = false, weight = 400, align: 'left' | 'right' | 'center' = 'left') => (
   <span class={`hw-c${mono ? ' hw-m' : ''}`} style={{ color, fontWeight: weight, textAlign: align }}>
@@ -76,7 +76,7 @@ function Notes({ chrome, peek, peeked }: WidgetProps) {
   const notes = snapshot?.notes ?? []
   const on = isOn(peeked, PeekKind.Note)
   const cols: Col<Note>[] = [
-    { key: 'g', width: '12px', cell: () => glyph('●', 'var(--sky)') },
+    { key: 'g', width: '12px', cell: () => glyph('●', 'var(--note)') },
     { key: 'name', width: 'minmax(0, 1fr)', cell: n => txt(n.title || n.message, T, false, 500) },
     { key: 'msg', width: 'minmax(0, 1.3fr)', from: 430, cell: n => txt(n.message, S) },
     { key: 'age', width: '28px', cell: n => txt(short(n.at), S, true, 400, 'right') },
@@ -273,7 +273,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   }
   const fresh = list.filter(t => !agentsOn(t).length).length
   const cols: Col<Ticket>[] = [
-    { key: 'key', width: '64px', cell: t => txt(t.key, 'var(--patina)', true) },
+    { key: 'key', width: '64px', cell: t => txt(t.key, 'var(--accent)', true) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: t => txt(t.title, T, false, 500) },
     { key: 'col', width: '76px', from: 440, cell: t => txt(r.data?.board?.columns.find(c => c.id === t.column)?.name ?? t.column, S) },
     { key: 'g', width: '12px', to: 440, cell: t => glyph(stateOf(t)[0], stateOf(t)[1]) },

@@ -94,24 +94,24 @@ export function checksHead(checks: readonly Check[]): string {
 }
 
 const TAG_COLOR: Record<string, string> = {
-  push: 'var(--blue)',
-  pipeline: 'var(--green)',
-  merged: 'var(--green)',
-  done: 'var(--green)',
-  after: 'var(--blue)',
-  failed: 'var(--red)',
-  crash: 'var(--red)',
-  error: 'var(--red)',
-  comment: 'var(--peach)',
-  review: 'var(--peach)',
-  approval: 'var(--peach)',
-  behind: 'var(--yellow)',
-  conflict: 'var(--yellow)',
-  stuck: 'var(--yellow)',
-  manual: 'var(--mauve)',
+  push: 'var(--info)',
+  pipeline: 'var(--ok)',
+  merged: 'var(--ok)',
+  done: 'var(--ok)',
+  after: 'var(--info)',
+  failed: 'var(--danger)',
+  crash: 'var(--danger)',
+  error: 'var(--danger)',
+  comment: 'var(--warn)',
+  review: 'var(--warn)',
+  approval: 'var(--warn)',
+  behind: 'var(--caution)',
+  conflict: 'var(--caution)',
+  stuck: 'var(--caution)',
+  manual: 'var(--merged)',
 }
 
-export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? 'var(--subtext0)'
+export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? 'var(--sub)'
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 

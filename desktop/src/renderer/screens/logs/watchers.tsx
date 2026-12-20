@@ -13,9 +13,9 @@ import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 
-export const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
-const KIND = { needs_you: 'var(--peach)', worth_knowing: 'var(--blue)', all_fine: 'var(--overlay0)' } as const
-const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--text)', debug: 'var(--overlay2)' } as const
+export const MOOD: Record<Mood, string> = { needs: 'var(--warn)', know: 'var(--info)', busy: 'var(--accent)', calm: 'var(--ok)', off: 'var(--faint)', failed: 'var(--danger)' }
+const KIND = { needs_you: 'var(--warn)', worth_knowing: 'var(--info)', all_fine: 'var(--faint)' } as const
+const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--fg)', debug: 'var(--dim)' } as const
 
 export const watcherAgent = (agents: readonly Agent[], w: Watcher): Agent | undefined => agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
 const open = (id: string) => void go({ screen: Screen.Logs, tab: 'watchers', id: id || undefined })
@@ -118,10 +118,10 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
   return (
     <div class={`log-item${canStop ? ' has-x' : ''}`}>
       <button type="button" aria-current={isOn ? 'page' : undefined} onClick={() => open(w.id)} title={`${w.name}: ${last}`}>
-        <span class="dot8" style={{ background: w.problems.length ? 'var(--red)' : MOOD[w.mood] }} />
+        <span class="dot8" style={{ background: w.problems.length ? 'var(--danger)' : MOOD[w.mood] }} />
         <span class="log-itemtext">
           <span class="ellipsis name">{w.name}</span>
-          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--red)' : w.mood === Mood.Needs ? '#ffc48f' : undefined }}>
+          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--danger)' : w.mood === Mood.Needs ? '#ffc48f' : undefined }}>
             {last}
           </span>
         </span>

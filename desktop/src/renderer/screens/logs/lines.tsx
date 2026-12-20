@@ -6,8 +6,8 @@ import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, Pa
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
-export const DOT: Record<Level, string> = { error: 'var(--red)', warn: 'var(--peach)', info: 'var(--surface2)', debug: 'var(--surface1)' }
-const INK: Record<Level, string> = { error: '#f8b3c0', warn: 'var(--text)', info: 'var(--text)', debug: 'var(--overlay2)' }
+export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--border-strong)', debug: 'var(--border)' }
+const INK: Record<Level, string> = { error: '#f8b3c0', warn: 'var(--fg)', info: 'var(--fg)', debug: 'var(--dim)' }
 const TONE = { key: '#7d958e', value: '#a9c6e8' } as const
 
 export function LineText({ line, query }: { line: LogLine; query: Query }) {
@@ -51,7 +51,7 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
         {isOn ? '✓' : '+'}
       </button>
       {!isHalf && <span class="log-at">{row.isMore ? '' : clock(l.at, a.looks.hasMs)}</span>}
-      <span class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} style={{ color: a.looks.hasColor ? podColor(l.pod) : 'var(--subtext0)' }}>
+      <span class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} style={{ color: a.looks.hasColor ? podColor(l.pod) : 'var(--sub)' }}>
         {row.isMore ? '' : l.short}
       </span>
       <span class="log-dot" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />

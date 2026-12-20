@@ -311,7 +311,7 @@ export function Live() {
             <>
               {sayMore(s.looks).map(([key, name]) => (
                 <button type="button" key={key} class="log-row" role="menuitemcheckbox" aria-checked={s.looks[key]} onClick={() => setLive({ looks: { ...s.looks, [key]: !s.looks[key] } })}>
-                  <span style={{ width: 14, color: 'var(--patina)' }}>{s.looks[key] ? '✓' : ''}</span>
+                  <span style={{ width: 14, color: 'var(--accent)' }}>{s.looks[key] ? '✓' : ''}</span>
                   <span class="grow">{name}</span>
                 </button>
               ))}
@@ -342,7 +342,7 @@ export function Live() {
                 <div key={i} class="log-cellhead" style={{ gridColumn: i ? 3 : 1 }}>
                   {path(i, st.status)}
                   {st.status && (
-                    <span class="ellipsis small" style={{ color: st.status.tone === Tone.Ok || st.status.tone === Tone.Off ? 'var(--subtext0)' : TONE[st.status.tone] }}>
+                    <span class="ellipsis small" style={{ color: st.status.tone === Tone.Ok || st.status.tone === Tone.Off ? 'var(--sub)' : TONE[st.status.tone] }}>
                       {st.status.say}
                     </span>
                   )}

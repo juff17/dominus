@@ -43,9 +43,9 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
         setOpen(false)
         a.onClick()
       }}
-      style={{ color: a.isDanger ? 'var(--red)' : undefined }}
+      style={{ color: a.isDanger ? 'var(--danger)' : undefined }}
     >
-      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? 'var(--red)' : 'var(--subtext0)'} />
+      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? 'var(--danger)' : 'var(--sub)'} />
       <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
         <span class="ellipsis">{a.label}</span>
         {a.sub && <span class="sub ellipsis">{a.sub}</span>}

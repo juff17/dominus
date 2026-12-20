@@ -233,7 +233,7 @@ export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram;
     }
   }, [session, d.id, d.kind])
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: pad, display: 'flex', alignItems: zoom === 'fit' ? 'center' : 'flex-start', justifyContent: zoom === 'fit' ? 'center' : 'flex-start', background: 'var(--crust)' }}>
+    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: pad, display: 'flex', alignItems: zoom === 'fit' ? 'center' : 'flex-start', justifyContent: zoom === 'fit' ? 'center' : 'flex-start', background: 'var(--sunken)' }}>
       {why && <span class="sub">{why}</span>}
       {url && <img src={url} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: width * zoom }} />}
     </div>

@@ -46,7 +46,7 @@ export function Palette() {
           {
             id: 'show-all',
             glyph: '⌄',
-            color: 'var(--subtext0)',
+            color: 'var(--sub)',
             text: `Show all ${found.length} tickets`,
             sub: '',
             isStaying: true,
@@ -72,34 +72,34 @@ export function Palette() {
       'MONITORS AND PRS',
       [
         ...(snapshot?.agents ?? []).flatMap(a =>
-          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: '◉', color: 'var(--rose)', text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
+          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: '◉', color: 'var(--watch)', text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
         ),
-        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--mauve)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
+        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--merged)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
       ],
     ],
     [
       TICKETS,
       [
-        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
+        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--note)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
         ...showAll,
       ],
     ],
-    ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--yellow)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
+    ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--caution)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
     [
       'ACTIONS',
       [
-        { id: 'new-agent', glyph: '+', color: 'var(--patina)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
-        { id: 'logs', glyph: '≡', color: 'var(--rose)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
-        { id: 'watchers', glyph: '◉', color: 'var(--rose)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
-        { id: 'pipelines', glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
-        { id: 'approvals', glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
-        { id: 'automations', glyph: '↯', color: 'var(--patina)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
-        { id: 'restart', glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
+        { id: 'new-agent', glyph: '+', color: 'var(--accent)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
+        { id: 'logs', glyph: '≡', color: 'var(--watch)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
+        { id: 'watchers', glyph: '◉', color: 'var(--watch)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
+        { id: 'pipelines', glyph: '⏸', color: 'var(--warn)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
+        { id: 'approvals', glyph: '↑', color: 'var(--warn)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
+        { id: 'automations', glyph: '↯', color: 'var(--accent)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
+        { id: 'restart', glyph: '↻', color: 'var(--info)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],
     [
       'SETTINGS',
-      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--overlay2)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
+      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--dim)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
   ]
   const shown = groups.map(([name, rows]) => [name, name === TICKETS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
@@ -122,8 +122,8 @@ export function Palette() {
     <>
       <Scrim close={close} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} />
       <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(960px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
-          <Icon d={ICON.search} color="var(--patina)" width={2} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--raised)' }}>
+          <Icon d={ICON.search} color="var(--accent)" width={2} />
           <input
             aria-label="Search or run"
             ref={input}
@@ -168,7 +168,7 @@ export function Palette() {
             </div>
           ))}
         </div>
-        <footer style={{ color: 'var(--subtext0)', fontSize: 12, padding: '10px 16px' }}>
+        <footer style={{ color: 'var(--sub)', fontSize: 12, padding: '10px 16px' }}>
           <span>Ctrl+Enter opens an agent in its own window</span>
           <span class="grow" />
           <span>Agents, PRs, tickets, todos, settings and actions</span>

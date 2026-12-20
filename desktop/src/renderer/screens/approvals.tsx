@@ -56,7 +56,7 @@ export function Waiting() {
               {(g.repo || 'Other').toUpperCase()}
             </span>
             {g.items.map(item => (
-              <div key={item.key} data-work={item.key} style={{ display: 'flex', flexDirection: 'column', gap: 1, marginLeft: 8, paddingLeft: 8, borderLeft: '1px solid var(--surface0)' }}>
+              <div key={item.key} data-work={item.key} style={{ display: 'flex', flexDirection: 'column', gap: 1, marginLeft: 8, paddingLeft: 8, borderLeft: '1px solid var(--raised)' }}>
                 {item.name && (
                   <span class="ellipsis" title={item.name} style={{ padding: '4px 8px 0 2px', fontSize: 12.5, fontWeight: 600 }}>
                     {item.name}
@@ -75,7 +75,7 @@ export function Waiting() {
                   const sub = [p.work.agent, p.kind].filter(Boolean).join(' · ')
                   return (
                     <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
-                      <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--red)' : 'var(--peach)' }}>
+                      <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--danger)' : 'var(--warn)' }}>
                         {bad ? '✗' : (GLYPH[p.kind] ?? '▲')}
                       </span>
                       <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -135,7 +135,7 @@ export function Waiting() {
               const agent = snapshot?.agents.find(a => a.id === p.agentId)
               return (
                 <div key={p.id} data-handed={p.id} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8, alignItems: 'center' }}>
-                  <span class="glyph-box" style={{ background: 'rgba(137, 180, 250, 0.14)', color: 'var(--blue)' }}>
+                  <span class="glyph-box" style={{ background: 'rgba(137, 180, 250, 0.14)', color: 'var(--info)' }}>
                     ↩
                   </span>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
@@ -295,7 +295,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   return (
     <section aria-label="Proposal" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
-        <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 8, background: failed ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: failed ? 'var(--red)' : 'var(--peach)' }}>
+        <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 8, background: failed ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: failed ? 'var(--danger)' : 'var(--warn)' }}>
           {failed ? '✗' : (GLYPH[p.kind] ?? '▲')}
         </span>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
@@ -304,7 +304,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               {named.repo && <span style={{ fontWeight: 700, letterSpacing: '.06em' }}>{named.repo.toUpperCase()}</span>}
               {named.repo && crumb && <span aria-hidden="true">{' › '}</span>}
               {crumb && (
-                <span title={crumb} style={{ color: 'var(--text)', fontWeight: 600 }}>
+                <span title={crumb} style={{ color: 'var(--fg)', fontWeight: 600 }}>
                   {crumb}
                 </span>
               )}
@@ -327,10 +327,10 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
       <div role="toolbar" aria-label="Actions" class="ap-bar">
         <span class="sub grow">
           {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : 'Reading the diff…'}</span>
+            <span style={{ color: 'var(--caution)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : 'Reading the diff…'}</span>
           ) : p.push && files.length ? (
             <>
-              <span style={{ color: allViewed ? 'var(--green)' : mustView ? 'var(--yellow)' : undefined }}>{files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.</span>{' '}
+              <span style={{ color: allViewed ? 'var(--ok)' : mustView ? 'var(--caution)' : undefined }}>{files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.</span>{' '}
               {canApprove ? '' : 'Tick them all to unlock.'}
             </>
           ) : (
@@ -362,7 +362,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
         <div ref={setScroller} class="stack" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {failed && <div class="banner">This failed: {p.result?.message ?? 'no reason given'}. Approve tries it again; Dismiss drops it.</div>}
           {p.briefing && (
-            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--raised)' }}>
               <span class="lbl">Why it asks</span>
               <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)}</div>
             </div>
@@ -391,7 +391,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               <div class="banner">{p.notice.category === 'released' ? 'The fix is a code change in code already merged or being released, so nothing was committed or pushed.' : 'This isn’t a code problem: something outside the repo needs changing.'} Dismiss it once you have read it.</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span class="lbl">Cause</span>
-                <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', whiteSpace: 'pre-wrap' }}>
+                <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--sunken)', fontSize: 11.5, lineHeight: '17px', whiteSpace: 'pre-wrap' }}>
                   {p.notice.cause}
                 </code>
               </div>
@@ -431,14 +431,14 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
                   )}
                 </h3>
                 {p.push.commits.map(c => (
-                  <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
-                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
-                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
+                  <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--panel)', border: '1px solid #1d2120' }}>
+                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
+                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--caution)' }}>
                       {c.sha.slice(0, 7)}
                     </span>
                     <span class="ellipsis grow">{c.subject}</span>
                     <span class="mono" style={{ fontSize: 11 }}>
-                      <span style={{ color: 'var(--green)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{c.removed ?? 0}</span>
+                      <span style={{ color: 'var(--ok)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--danger)' }}>−{c.removed ?? 0}</span>
                     </span>
                   </label>
                 ))}
@@ -467,7 +467,7 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
   const lines = c.around ?? []
   const at = lines.findIndex(l => l.at)
   const row = (l: ContextLine, i: number) => (
-    <span key={i} class={`ln ${l.kind}`} style={l.at ? { boxShadow: 'inset 3px 0 var(--patina)' } : undefined}>
+    <span key={i} class={`ln ${l.kind}`} style={l.at ? { boxShadow: 'inset 3px 0 var(--accent)' } : undefined}>
       <span class="n">{l.old ?? ''}</span>
       <span class="n">{l.new ?? ''}</span>
       <span style={{ width: 14, flexShrink: 0 }}>{l.kind === ContextLineKind.Add ? '+' : l.kind === ContextLineKind.Del ? '−' : ' '}</span>
@@ -475,8 +475,8 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
     </span>
   )
   return (
-    <section aria-label="Where it goes" data-testid="comment-place" style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid var(--surface0)', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', background: 'var(--mantle)', borderBottom: '1px solid var(--surface0)' }}>
+    <section aria-label="Where it goes" data-testid="comment-place" style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid var(--raised)', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', background: 'var(--panel)', borderBottom: '1px solid var(--raised)' }}>
         <span class="lbl">Where it goes</span>
         <span class="mono ellipsis grow" style={{ fontSize: 12 }}>
           {c.path} · line {c.line}
@@ -493,7 +493,7 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
       </div>
       <div class="diff" style={{ display: 'flex', flexDirection: 'column', padding: '6px 0' }}>
         {lines.slice(0, at + 1).map(row)}
-        <div style={{ margin: lines.length ? '6px 12px 8px 102px' : '6px 12px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--patina)', background: 'var(--base)', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'var(--font-ui)', whiteSpace: 'normal' }}>
+        <div style={{ margin: lines.length ? '6px 12px 8px 102px' : '6px 12px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--accent)', background: 'var(--bg)', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'var(--font-ui)', whiteSpace: 'normal' }}>
           <span class="sub" style={{ fontSize: 12 }}>
             {lines.length ? `Your comment on line ${c.line}` : `Your comment on line ${c.line} (the diff around it wasn't read)`}
             {isEditable ? ' · edit it before you post' : ''}
@@ -509,7 +509,7 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
 function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
   const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])
   return (
-    <div data-testid="comment-context" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
+    <div data-testid="comment-context" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--raised)' }}>
       <span class="lbl">Why</span>
       <div style={{ marginTop: 4, whiteSpace: 'pre-wrap', lineHeight: '20px' }}>
         {parts.map((x, i) =>
@@ -519,7 +519,7 @@ function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: st
               href={x.url}
               class={x.isCode ? 'mono' : undefined}
               title={x.url}
-              style={{ color: 'var(--blue)', fontSize: x.isCode ? 12 : undefined, cursor: 'pointer' }}
+              style={{ color: 'var(--info)', fontSize: x.isCode ? 12 : undefined, cursor: 'pointer' }}
               onClick={e => {
                 e.preventDefault()
                 openLink(x.url as string)

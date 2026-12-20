@@ -33,8 +33,8 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   }
   if (!prs.length) return null
   return (
-    <aside aria-label="Attach a monitor" class="drawer" style={{ width: 340, borderRadius: 12, border: '1px solid var(--surface0)' }}>
-      <header style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
+    <aside aria-label="Attach a monitor" class="drawer" style={{ width: 340, borderRadius: 12, border: '1px solid var(--raised)' }}>
+      <header style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', borderBottom: '1px solid var(--raised)' }}>
         <h2 class="grow" style={{ fontSize: 15 }}>
           Attach to {prs.length} PR{prs.length > 1 ? 's' : ''}
         </h2>
@@ -43,7 +43,7 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
       <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16, overflow: 'auto' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {prs.map(p => (
-            <div key={p.url} style={{ display: 'flex', flexDirection: 'column', padding: '6px 8px', borderRadius: 8, background: 'var(--base)' }}>
+            <div key={p.url} style={{ display: 'flex', flexDirection: 'column', padding: '6px 8px', borderRadius: 8, background: 'var(--bg)' }}>
               <span class="mono" style={{ fontSize: 12 }}>
                 {p.forge} {p.repo} {prRef(p.forge, p.number)}
               </span>
@@ -66,7 +66,7 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
             ] as const
           ).map(([k, label]) => (
             <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="checkbox" checked={watch[k]} onChange={e => setWatch(w => ({ ...w, [k]: (e.target as HTMLInputElement).checked }))} style={{ accentColor: 'var(--patina)' }} />
+              <input type="checkbox" checked={watch[k]} onChange={e => setWatch(w => ({ ...w, [k]: (e.target as HTMLInputElement).checked }))} style={{ accentColor: 'var(--accent)' }} />
               {label}
             </label>
           ))}
@@ -84,7 +84,7 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
           <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the babysitter should know." value={brief} onChange={setBrief} />
         </div>
       </div>
-      <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid var(--surface0)', marginTop: 'auto' }}>
+      <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid var(--raised)', marginTop: 'auto' }}>
         <span class="sub grow" style={{ fontSize: 12 }}>
           Starts {prs.length} background pr-babysit{prs.length > 1 ? 's' : ''}
         </span>
@@ -109,9 +109,9 @@ export function PipeWatch({ onStarted }: { onStarted?: () => void }) {
     }
   }
   return (
-    <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)' }}>
-      <span style={{ color: 'var(--patina)', fontWeight: 600 }}>+ Watch</span>
-      <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} style={{ height: 30, border: '1px solid var(--surface0)', outline: 'none' }} />
+    <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--panel)' }}>
+      <span style={{ color: 'var(--accent)', fontWeight: 600 }}>+ Watch</span>
+      <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} style={{ height: 30, border: '1px solid var(--raised)', outline: 'none' }} />
       <button type="button" class="b b-accent" disabled={busy || !link.trim()} onClick={() => void watchStart()}>
         Start watching
       </button>

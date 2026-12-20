@@ -41,7 +41,7 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
   }
   const step = (to: Note | undefined) => (onStep ? onStep(to) : go({ screen: Screen.Approvals, id: to ? `${NOTE_ID}${to.file}` : undefined }))
   const link = note.url ? (
-    <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
+    <button type="button" class="link" style={{ color: 'var(--note)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
       {note.url}
     </button>
   ) : null
@@ -90,7 +90,7 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span class="lbl">Message</span>
-          <div data-testid="note-message" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)', fontSize: 14, lineHeight: '21px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          <div data-testid="note-message" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--raised)', fontSize: 14, lineHeight: '21px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {note.message}
           </div>
         </div>

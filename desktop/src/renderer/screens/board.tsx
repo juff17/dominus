@@ -43,7 +43,7 @@ export const ageOf = (a: Agent): number => (a.state === Lane.Working ? a.stateSi
 export const whereOf = (a: Agent): string => a.where
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
-const MON_STATE = { action: ['▲', 'needs action', 'var(--peach)'], watching: ['◉', 'watching', 'var(--rose)'], stale: ['◌', 'stale', 'var(--subtext0)'], ended: ['✓', 'ended', 'var(--subtext0)'] } as const
+const MON_STATE = { action: ['▲', 'needs action', 'var(--warn)'], watching: ['◉', 'watching', 'var(--watch)'], stale: ['◌', 'stale', 'var(--sub)'], ended: ['✓', 'ended', 'var(--sub)'] } as const
 
 export const Lane = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
 export type Lane = (typeof Lane)[keyof typeof Lane]
@@ -132,7 +132,7 @@ export function Board() {
         <div class="lanes">
           {!hidden.has('needs') && (
             <section class="lane" aria-label="Needs you" style={{ gap: 10 }}>
-              <h2 style={{ color: 'var(--peach)' }}>
+              <h2 style={{ color: 'var(--warn)' }}>
                 <span>▲ Needs you</span>
                 <span class="pill" style={{ background: STATE.needs.wash }}>
                   {needCount}
@@ -157,7 +157,7 @@ export function Board() {
                       </span>
                     </span>
                   </div>
-                  <div class="quote" style={{ color: 'var(--peach)' }}>
+                  <div class="quote" style={{ color: 'var(--warn)' }}>
                     {a.cmd || a.prompt}
                   </div>
                 </button>
@@ -171,7 +171,7 @@ export function Board() {
 
           {!hidden.has('working') && (
             <section class="lane" aria-label="Working">
-              <h2 style={{ color: 'var(--blue)' }}>
+              <h2 style={{ color: 'var(--info)' }}>
                 <span>✻ Working</span>
                 <span class="pill" style={{ background: STATE.working.wash }}>
                   {working.length}
@@ -180,7 +180,7 @@ export function Board() {
               {working.map(a => {
                 const sel = hover?.id === a.id
                 return (
-                  <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--accent)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
@@ -190,7 +190,7 @@ export function Board() {
                       </span>
                       <Ring pct={ctxPct(a)} />
                     </span>
-                    <span class="mono ellipsis" style={{ fontSize: 11.5, color: 'var(--blue)' }}>
+                    <span class="mono ellipsis" style={{ fontSize: 11.5, color: 'var(--info)' }}>
                       {a.cmd || 'Thinking…'}
                     </span>
                   </button>
@@ -202,7 +202,7 @@ export function Board() {
 
           {!hidden.has('done') && (
             <section class="lane" aria-label="Done">
-              <h2 style={{ color: 'var(--green)' }}>
+              <h2 style={{ color: 'var(--ok)' }}>
                 <span>✓ Done</span>
                 <span class="pill" style={{ background: 'rgba(166, 227, 95, 0.14)' }}>
                   {done.length}
@@ -227,13 +227,13 @@ export function Board() {
                 </button>
               ))}
               {done.length > 4 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 6, borderTop: '1px dashed var(--surface0)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 6, borderTop: '1px dashed var(--raised)' }}>
                   <span class="sub" style={{ fontSize: 12, padding: '2px 4px' }}>
                     {done.length - 4} older
                   </span>
                   {done.slice(4).map(a => (
                     <button type="button" key={a.id} class="link row sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
-                      <span style={{ color: 'var(--green)' }}>✓</span>
+                      <span style={{ color: 'var(--ok)' }}>✓</span>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
                         {a.cmd || a.prompt.split('\n')[0]}
@@ -248,14 +248,14 @@ export function Board() {
 
           {!hidden.has('idle') && (
             <section class="lane" aria-label="Idle" style={{ gap: 6 }}>
-              <h2 style={{ color: 'var(--subtext0)' }}>
+              <h2 style={{ color: 'var(--sub)' }}>
                 <span>○ Idle</span>
                 <span class="pill">{idle.length}</span>
               </h2>
               {idle.map(a => {
                 const s = a.isStopped ? STATE.stopped : STATE.idle
                 return (
-                  <button type="button" key={a.id} class="link row" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
+                  <button type="button" key={a.id} class="link row" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--muted)' : 'var(--fg)' }}>
                     <span style={{ display: 'flex', gap: 6 }}>
                       <span style={{ fontWeight: 600 }}>{s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
@@ -273,13 +273,13 @@ export function Board() {
       )}
 
       <section class="strip" aria-label="Monitors">
-        <h2 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--rose)' }}>
+        <h2 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--watch)' }}>
           <span>◉ Monitors</span>
           <span class="pill" style={{ background: STATE.watching.wash }}>
             {monitors.length}
           </span>
           <span class="grow" />
-          <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--patina)' }}>
+          <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--accent)' }}>
             Open Monitors →
           </button>
         </h2>
@@ -374,11 +374,11 @@ function AgentTip({ a }: { a: Agent }) {
         <span class="mono ellipsis">{branch}</span>
         <span class="tip-ctx">
           {a.model && `${modelName(a.model)} · `}
-          <span style={{ color: isHigh ? 'var(--peach)' : undefined }}>{pct}%</span>
+          <span style={{ color: isHigh ? 'var(--warn)' : undefined }}>{pct}%</span>
         </span>
       </div>
       <div class="tip-bar" role="img" aria-label={`Context ${pct}% used`}>
-        <div style={{ width: `${pct}%`, background: isHigh ? 'var(--peach)' : 'var(--blue)' }} />
+        <div style={{ width: `${pct}%`, background: isHigh ? 'var(--warn)' : 'var(--info)' }} />
       </div>
     </>
   )
@@ -405,7 +405,7 @@ const ALL_HIDDEN = 'Every lane is hidden. Click a count above to show its lane.'
 
 function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
+    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--panel)' }}>
       <table class="grid" aria-label="Agents">
         <thead>
           <tr>

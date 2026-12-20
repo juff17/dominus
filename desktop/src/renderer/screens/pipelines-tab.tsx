@@ -119,7 +119,7 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
         <fieldset aria-label="Show" style={{ border: 0, margin: 0, padding: 0, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           {kinds.map(k => (
             <label key={k.value} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="checkbox" checked={show.includes(k.value)} onChange={e => void tick(k.value, (e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--patina)' }} />
+              <input type="checkbox" checked={show.includes(k.value)} onChange={e => void tick(k.value, (e.target as HTMLInputElement).checked)} style={{ accentColor: 'var(--accent)' }} />
               {k.label}
             </label>
           ))}
@@ -128,7 +128,7 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
         {hidden.length > 0 && (
           <span class="sub" style={{ fontSize: 12 }}>
             {hidden.length} hidden ·{' '}
-            <button type="button" class="link" style={{ color: 'var(--patina)' }} onClick={undo}>
+            <button type="button" class="link" style={{ color: 'var(--accent)' }} onClick={undo}>
               Undo last
             </button>
           </span>

@@ -5,7 +5,7 @@ import { type Check, type CheckGroup, checksHead, checkText, type EventRow, even
 const FIRST = 8
 const STEP = 10
 
-const MARK_COLOR: Record<Mark, string> = { '✓': 'var(--patina)', '✗': 'var(--red)', '⊘': 'var(--subtext0)', '⏳': 'var(--yellow)', '⏸': 'var(--mauve)', '': 'var(--subtext0)' }
+const MARK_COLOR: Record<Mark, string> = { '✓': 'var(--accent)', '✗': 'var(--danger)', '⊘': 'var(--sub)', '⏳': 'var(--caution)', '⏸': 'var(--merged)', '': 'var(--sub)' }
 
 const ROW = { display: 'grid', gridTemplateColumns: '56px 84px minmax(0,1fr)', gap: 10, alignItems: 'baseline', padding: '3px 0', fontSize: 12.5 }
 
@@ -53,7 +53,7 @@ function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onTog
         </span>
       </button>
       {isOpen && (
-        <ul style={{ listStyle: 'none', margin: '0 0 4px 66px', padding: '0 0 0 10px', borderLeft: '1px solid var(--surface0)' }}>
+        <ul style={{ listStyle: 'none', margin: '0 0 4px 66px', padding: '0 0 0 10px', borderLeft: '1px solid var(--raised)' }}>
           {g.events.map(e => (
             <li key={e.key} style={{ display: 'grid', gridTemplateColumns: '46px minmax(0,1fr)', gap: 10, fontSize: 12, padding: '1px 0' }}>
               <span class="sub">{ago(e.at)}</span>
@@ -88,11 +88,11 @@ export function Events({ rows }: { rows: EventRow[] }) {
               <Checks key={r.key} g={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />
             ) : r.kind === 'run' ? (
               <li key={r.key} data-row class="sub" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 4px', fontSize: 11.5 }}>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
+                <span class="grow" style={{ height: 1, background: 'var(--raised)' }} />
                 <span>
                   Run {r.run} · {r.reason} {ago(r.at)} ago
                 </span>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
+                <span class="grow" style={{ height: 1, background: 'var(--raised)' }} />
               </li>
             ) : (
               <li key={r.key} data-row style={ROW}>
@@ -108,7 +108,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
       )}
       {left > 0 ? (
         <div data-row style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 6 }}>
-          <button type="button" class="b b-line" style={{ color: 'var(--patina)', fontWeight: 600 }} onClick={() => setShown(s => s + STEP)}>
+          <button type="button" class="b b-line" style={{ color: 'var(--accent)', fontWeight: 600 }} onClick={() => setShown(s => s + STEP)}>
             Show {Math.min(STEP, left)} more
           </button>
           <span class="sub" style={{ fontSize: 12 }}>

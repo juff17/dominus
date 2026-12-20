@@ -24,7 +24,7 @@ type How = (typeof How)[keyof typeof How]
 export type Ended = { id: string; how: How; at: number; branch: string; hasFolder: boolean }
 export type Line = { text: string; color: string; role?: Role }
 
-const C = { open: 'var(--patina)', bad: 'var(--red)', ask: 'var(--peach)', run: 'var(--sapphire)', warn: 'var(--yellow)', merged: 'var(--mauve)', done: 'var(--green)', sub: 'var(--subtext0)' }
+const C = { open: 'var(--accent)', bad: 'var(--danger)', ask: 'var(--warn)', run: 'var(--sapphire)', warn: 'var(--caution)', merged: 'var(--merged)', done: 'var(--ok)', sub: 'var(--sub)' }
 
 export function approvals(r: NonNullable<TicketPr['reviews']>): string {
   const n = r.approvedBy.length

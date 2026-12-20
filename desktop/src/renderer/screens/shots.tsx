@@ -79,7 +79,7 @@ function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (
           </button>
         </header>
         {s.url ? (
-          <img src={s.url} alt={s.name} data-testid="shot-image" style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--crust)' }} />
+          <img src={s.url} alt={s.name} data-testid="shot-image" style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--sunken)' }} />
         ) : (
           <span class="sub" style={{ padding: 22 }}>
             {s.why || 'Reading the screenshot…'}

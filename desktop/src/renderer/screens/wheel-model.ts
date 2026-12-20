@@ -2,8 +2,8 @@ import { TALLIED, type Tallied, type Tally, noTally, topOf } from '../../../../b
 import type { Check } from './event-history.ts'
 
 const SHOWN: readonly Tallied[] = ['passed', 'running', 'failed', 'manual', 'canceled', 'waiting']
-const FILL: Record<Tallied, string> = { passed: 'var(--green)', failed: 'var(--red)', running: 'var(--blue)', manual: 'var(--peach)', waiting: 'var(--surface2)', canceled: 'var(--overlay0)' }
-const INK: Record<Tallied, string> = { ...FILL, waiting: 'var(--subtext0)', canceled: 'var(--subtext0)' }
+const FILL: Record<Tallied, string> = { passed: 'var(--ok)', failed: 'var(--danger)', running: 'var(--info)', manual: 'var(--warn)', waiting: 'var(--border-strong)', canceled: 'var(--faint)' }
+const INK: Record<Tallied, string> = { ...FILL, waiting: 'var(--sub)', canceled: 'var(--sub)' }
 const WORD: Record<Tallied, string> = { passed: 'passed', failed: 'failed', running: 'running', manual: 'waiting for you', waiting: 'not started', canceled: 'canceled' }
 const LEAST = 46
 const GAP = 14

@@ -48,7 +48,7 @@ function ValueInput({ f, value, busy, isRefused, onChange, type, hint }: PickPro
     disabled: busy,
     onInput: (e: Event) => setText((e.target as HTMLInputElement).value),
     onBlur: commit,
-    style: { color: 'var(--text)', ...(isRefused || (f.required && !text) ? RED : {}) },
+    style: { color: 'var(--fg)', ...(isRefused || (f.required && !text) ? RED : {}) },
   }
   if (type === InputType.Number) return <input type="number" step="any" {...props} />
   return type === InputType.Text ? <input type="text" {...props} /> : <input type={type} {...props} />

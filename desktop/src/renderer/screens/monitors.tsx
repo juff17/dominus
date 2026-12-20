@@ -48,7 +48,7 @@ export function Monitors() {
     <main class="main" aria-label="Monitors">
       <header class="head">
         <h1>Monitors</h1>
-        {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--peach)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--peach)' }}>▲ {toApprove} to approve</span>}
+        {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--warn)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--warn)' }}>▲ {toApprove} to approve</span>}
         <span class="grow" />
         <span class="sub" style={{ fontSize: 12 }}>
           {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
@@ -61,7 +61,7 @@ export function Monitors() {
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
           <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
-            {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'rgba(255, 160, 77, 0.16)', color: 'var(--peach)' } : undefined}>{count(id)}</span>}
+            {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'rgba(255, 160, 77, 0.16)', color: 'var(--warn)' } : undefined}>{count(id)}</span>}
           </button>
         ))}
       </nav>
@@ -116,7 +116,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
             <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
           ))}
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--panel)' }}>
           <table class="grid" aria-label="PRs">
             <thead>
               <tr>
@@ -149,7 +149,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                       </span>
                       <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
                       {p.reviewAgent && (
-                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--patina)' : 'var(--yellow)' }}>
+                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--accent)' : 'var(--caution)' }}>
                           {p.reviewAgent.note}
                         </span>
                       )}
@@ -160,8 +160,8 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                     <td class="sub ellipsis" style={{ maxWidth: 140 }} title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
-                    <td style={{ color: p.branch.state === 'conflict' ? 'var(--red)' : p.branch.state === 'behind' ? 'var(--yellow)' : 'var(--subtext0)' }}>{branchText(p.branch)}</td>
-                    <td style={{ color: mon ? (mon.state === MonitorState.Action ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
+                    <td style={{ color: p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)' }}>{branchText(p.branch)}</td>
+                    <td style={{ color: mon ? (mon.state === MonitorState.Action ? 'var(--warn)' : 'var(--watch)') : 'var(--accent)' }}>
                       {mon ? (
                         <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })}>{mon.state === MonitorState.Action ? '▲ needs you' : mon.state === MonitorState.Stale ? '◌ stale' : '◉ watching'}</button>
                       ) : (

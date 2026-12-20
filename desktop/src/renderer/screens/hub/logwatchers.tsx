@@ -18,7 +18,7 @@ export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
   const add: MenuAct = { name: 'Add a watcher', run: () => peek({ kind: PeekKind.NewWatcher, id: '' }) }
   const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: add }
   return (
-    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--peach)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
+    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--warn)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
       <ul class="hw-list">
         {rows.map(x => (
           <Row key={x.id} x={x} px={chrome.px} isOn={on(x.id)} open={() => (x.isKept ? peek({ kind: PeekKind.Watcher, id: x.id }) : openWatchers())} />
@@ -34,13 +34,13 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   return (
     <li class={`hw-r hw-watch${on ? ' on' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
-      <span class="dot8" style={{ background: x.isBad ? 'var(--red)' : MOOD[x.mood] }} />
+      <span class="dot8" style={{ background: x.isBad ? 'var(--danger)' : MOOD[x.mood] }} />
       <span class="hw-watch-text">
         <span class="hw-watch-name">
           <b class="ellipsis">{x.name}</b>
           <span class="hw-m sub">{[px >= SERVICE_FROM_PX ? x.service : '', short(x.at)].filter(Boolean).join(' · ')}</span>
         </span>
-        <span class="ellipsis" style={{ color: x.isBad ? 'var(--red)' : isHot ? 'var(--peach)' : 'var(--subtext0)' }}>
+        <span class="ellipsis" style={{ color: x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)' }}>
           {x.say}
         </span>
       </span>

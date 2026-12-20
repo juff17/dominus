@@ -55,7 +55,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
         <section aria-label="Filed tickets" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
           {filed.map(d => (
             <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr) 170px 110px', gap: 14, alignItems: 'center', padding: '10px 14px' }}>
-              <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
+              <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                 {d.filed?.key}
               </span>
               <span class="ellipsis" style={{ fontWeight: 500 }}>
@@ -89,7 +89,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
                   {titleOf(d)}
                 </span>
                 {d.refused && (
-                  <span class="ellipsis" style={{ fontSize: 11.5, color: 'var(--red)' }}>
+                  <span class="ellipsis" style={{ fontSize: 11.5, color: 'var(--danger)' }}>
                     {d.refused.err}
                   </span>
                 )}
@@ -125,13 +125,13 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
                 {titleOf(d)}
               </span>
               {d.refused && (
-                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 12, color: 'var(--red)' }}>
+                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 12, color: 'var(--danger)' }}>
                   {d.refused.err}
                 </span>
               )}
               <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
                 {[d.skill, ...tagsOf(d)].map(t => (
-                  <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 6, background: 'var(--surface0)' }}>
+                  <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 6, background: 'var(--raised)' }}>
                     {t}
                   </span>
                 ))}
@@ -148,7 +148,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
 const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 70px 100px'
 
 const cardTone = (d: Draft): Record<string, string> =>
-  d.state === DraftState.Refused ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--patina)', background: '#1f2625' } : {}
+  d.state === DraftState.Refused ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--accent)', background: '#1f2625' } : {}
 
 type Choice = { value: string; label: string }
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }

@@ -362,10 +362,10 @@ function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, se
   return (
     <header class="hub-head">
       <div class="hub-counts">
-        <span style={{ color: 'var(--peach)' }}>▲ {counts.needs} need you</span>
-        <span style={{ color: 'var(--blue)' }}>✻ {counts.working} working</span>
-        <span style={{ color: 'var(--red)' }}>✗ {counts.broken} broken</span>
-        <span style={{ color: 'var(--rose)' }}>◉ {counts.watching} watching</span>
+        <span style={{ color: 'var(--warn)' }}>▲ {counts.needs} need you</span>
+        <span style={{ color: 'var(--info)' }}>✻ {counts.working} working</span>
+        <span style={{ color: 'var(--danger)' }}>✗ {counts.broken} broken</span>
+        <span style={{ color: 'var(--watch)' }}>◉ {counts.watching} watching</span>
       </div>
       <span style={{ flex: 1 }} />
       {editing ? (

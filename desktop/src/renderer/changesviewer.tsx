@@ -259,7 +259,7 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
     <>
       {children}
       <span class="sub" style={{ fontSize: 12 }}>
-        {n} {n === 1 ? 'file' : 'files'} · <b class="mono" style={{ color: 'var(--green)' }}>+{files.reduce((s, f) => s + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{files.reduce((s, f) => s + (f.del ?? 0), 0)}</b>
+        {n} {n === 1 ? 'file' : 'files'} · <b class="mono" style={{ color: 'var(--ok)' }}>+{files.reduce((s, f) => s + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--danger)' }}>−{files.reduce((s, f) => s + (f.del ?? 0), 0)}</b>
       </span>
       {v.o.review !== undefined && <ReviewBar review={v.o.review ?? null} files={files} stops={v.stops} at={v.flagAt} step={v.stepFlag} />}
       <span class="grow" />
@@ -363,7 +363,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           {statusName}
         </span>
         <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
+          <span style={{ color: 'var(--ok)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--danger)' }}>−{f.del ?? 0}</span>
         </span>
         <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />
         <span class="grow" />

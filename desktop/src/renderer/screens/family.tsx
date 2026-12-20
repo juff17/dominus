@@ -9,7 +9,7 @@ import { STATE_COLOR, STATE_GLYPH } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
 
-const LOOK: Record<Look, { glyph: string; color: string }> = { ...STATE, stale: { glyph: STATE_GLYPH.stale, color: STATE_COLOR.stale }, ended: { glyph: '○', color: 'var(--subtext0)' } }
+const LOOK: Record<Look, { glyph: string; color: string }> = { ...STATE, stale: { glyph: STATE_GLYPH.stale, color: STATE_COLOR.stale }, ended: { glyph: '○', color: 'var(--sub)' } }
 
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
@@ -33,7 +33,7 @@ export function useMemberState(): (m: Member) => { agent: Agent | undefined; gly
 function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: string; name: string; detail: string; pill?: ComponentChildren; title: string; testId: string; url: string | null }) {
   const inner = (
     <>
-      <Icon d={icon} size={14} width={2} color="var(--subtext0)" />
+      <Icon d={icon} size={14} width={2} color="var(--sub)" />
       <span class="mono tree-ref">{name}</span>
       {pill}
       <span class="sub ellipsis grow" style={{ fontSize: 12 }}>
@@ -77,7 +77,7 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
         <span class="ellipsis grow" style={{ fontWeight: 600 }}>
           {memberLabel(m)}
         </span>
-        <span style={{ fontSize: 12, whiteSpace: 'nowrap', color: isUrgent ? 'var(--peach)' : 'var(--subtext0)' }}>{text}</span>
+        <span style={{ fontSize: 12, whiteSpace: 'nowrap', color: isUrgent ? 'var(--warn)' : 'var(--sub)' }}>{text}</span>
       </button>
       {watch && agent && <Stop m={watch} owner={nameOf(agent)} />}
     </div>
@@ -190,7 +190,7 @@ export function OpenIn({ folder, terminal }: { folder: string | null; terminal?:
   if (!folder && !terminal) return null
   const button = (icon: string, label: string, name: string, onClick: () => void, title = name) => (
     <button type="button" class="b b-line" aria-label={name} title={title} onClick={onClick}>
-      <Icon d={icon} size={13} width={2} color="var(--subtext0)" />
+      <Icon d={icon} size={13} width={2} color="var(--sub)" />
       {label}
     </button>
   )

@@ -14,10 +14,10 @@ import { PopPageButton } from './popout.tsx'
 const MOST_SESSIONS = 50
 
 const LOOK: Record<Outcome, { glyph: string; color: string; wash: string; name: string }> = {
-  done: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'done' },
-  rejected: { glyph: '✕', color: 'var(--subtext1)', wash: 'var(--surface0)', name: 'rejected' },
-  failed: { glyph: '!', color: 'var(--red)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
-  handed: { glyph: '↩', color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', name: 'handed back' },
+  done: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'done' },
+  rejected: { glyph: '✕', color: 'var(--soft)', wash: 'var(--raised)', name: 'rejected' },
+  failed: { glyph: '!', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
+  handed: { glyph: '↩', color: 'var(--note)', wash: 'rgba(143, 211, 234, 0.14)', name: 'handed back' },
 }
 
 export const ApprovalsTab = { Waiting: 'waiting', History: 'history' } as const
@@ -171,7 +171,7 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
         <span class="glyph-box" style={{ borderRadius: 12, background: look.wash, color: look.color }}>
           {look.glyph}
         </span>
-        {!isLast && <span style={{ flex: 1, width: 1, minHeight: 16, background: 'var(--surface0)' }} />}
+        {!isLast && <span style={{ flex: 1, width: 1, minHeight: 16, background: 'var(--raised)' }} />}
       </span>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0 20px' }}>
         {canOpen ? (
@@ -191,7 +191,7 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
 }
 
 function More({ e }: { e: SettledApproval }) {
-  const box = { padding: '10px 12px', borderRadius: 9, background: 'var(--mantle)', border: '1px solid var(--surface0)', lineHeight: '20px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+  const box = { padding: '10px 12px', borderRadius: 9, background: 'var(--panel)', border: '1px solid var(--raised)', lineHeight: '20px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
       {e.thread && (
@@ -214,8 +214,8 @@ function More({ e }: { e: SettledApproval }) {
         </div>
       )}
       {e.commits.map(c => (
-        <span key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120', opacity: c.isDropped ? 0.6 : 1 }}>
-          <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
+        <span key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 8, background: 'var(--panel)', border: '1px solid #1d2120', opacity: c.isDropped ? 0.6 : 1 }}>
+          <span class="mono" style={{ fontSize: 11.5, color: 'var(--caution)' }}>
             {c.sha.slice(0, 7)}
           </span>
           <span class="ellipsis grow" title={c.subject}>
@@ -227,7 +227,7 @@ function More({ e }: { e: SettledApproval }) {
             </span>
           )}
           <span class="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-            <span style={{ color: 'var(--green)' }}>+{c.added}</span> <span style={{ color: 'var(--red)' }}>−{c.removed}</span>
+            <span style={{ color: 'var(--ok)' }}>+{c.added}</span> <span style={{ color: 'var(--danger)' }}>−{c.removed}</span>
           </span>
         </span>
       ))}

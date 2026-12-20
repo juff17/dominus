@@ -15,8 +15,8 @@ import { Wheel } from './wheel.tsx'
 import { KIND, type RunKid, type RunWork, type Running, STATE_COLOR, STATE_GLYPH, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
 
 const GROUPS = [
-  [RunGroup.Needs, '▲ NEEDS YOU', 'var(--peach)'],
-  [RunGroup.Watching, '◉ WATCHING', 'var(--rose)'],
+  [RunGroup.Needs, '▲ NEEDS YOU', 'var(--warn)'],
+  [RunGroup.Watching, '◉ WATCHING', 'var(--watch)'],
 ] as const
 
 const glyphOf = (m: Running) => (m.waits.length && m.state === 'action' ? { glyph: STATE_GLYPH.watching, color: STATE_COLOR.watching } : { glyph: STATE_GLYPH[m.state], color: STATE_COLOR[m.state] })
@@ -62,7 +62,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
 function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
   const { facts, pipeline } = useFacts()(f?.url ?? '') ?? {}
-  const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--green)' } : null)
+  const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--ok)' } : null)
   if (!f) return null
   const look = w.group === RunGroup.Needs ? STATE.needs : STATE.watching
   const title = f.title || w.row.target
@@ -126,7 +126,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
       <span class="ellipsis" style={{ fontWeight: 600 }}>
         {memberLabel(k.member)}
       </span>
-      <span class="ellipsis" style={{ fontSize: 12, color: !row && look.isUrgent ? 'var(--peach)' : 'var(--subtext0)' }}>
+      <span class="ellipsis" style={{ fontSize: 12, color: !row && look.isUrgent ? 'var(--warn)' : 'var(--sub)' }}>
         {text}
       </span>
       <span class="sub" style={{ fontSize: 11 }}>
@@ -203,7 +203,7 @@ function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
       <h3 style={{ fontSize: 13 }}>Waiting for you · {waits.length}</h3>
       {waits.map(p => (
         <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(255, 160, 77, 0.07)', border: '1px solid rgba(255, 160, 77, 0.35)' }}>
-          <span style={{ color: 'var(--peach)', fontWeight: 700 }}>▲</span>
+          <span style={{ color: 'var(--warn)', fontWeight: 700 }}>▲</span>
           <span class="grow">
             <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
           </span>
@@ -266,7 +266,7 @@ export function MonitorPane({ m }: { m: Running }) {
         <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>
           {handed.map(p => (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--raised)' }}>
               <span class="sub">↩</span>
               <span class="grow">
                 <b>{p.title}</b> <span class="sub">· approved, the session does it now</span>

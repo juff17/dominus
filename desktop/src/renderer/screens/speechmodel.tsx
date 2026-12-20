@@ -15,13 +15,13 @@ export function SpeechModelRow({ label, sub }: { label: string; sub: string }) {
           {sub}
         </span>
         {model?.state === 'failed' && (
-          <span role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>
+          <span role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>
             Couldn’t install it: {model.err}
           </span>
         )}
       </div>
       {model?.state === 'ready' ? (
-        <span style={{ color: 'var(--green)' }}>✓ Installed</span>
+        <span style={{ color: 'var(--ok)' }}>✓ Installed</span>
       ) : isGetting ? (
         <span role="status" class="sub">
           {model.state === 'unpacking' ? 'Unpacking…' : `Downloading ${model.percent}%`}

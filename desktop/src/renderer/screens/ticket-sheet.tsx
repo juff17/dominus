@@ -21,7 +21,7 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
     <aside aria-label={t.key} class="drawer ticket-sheet">
       <header class="ticket-head">
         <span>
-          <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
+          <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
             {t.key}
           </span>
           <span class="sub">{t.type}</span>
@@ -79,7 +79,7 @@ function TicketText({ d }: { d: TicketDetails }) {
               <span class="ellipsis" title={l.title}>
                 {l.title}
               </span>
-              <span style={{ flexShrink: 0, color: l.isDone ? 'var(--green)' : 'var(--subtext0)' }}>{l.status}</span>
+              <span style={{ flexShrink: 0, color: l.isDone ? 'var(--ok)' : 'var(--sub)' }}>{l.status}</span>
             </span>
           ))}
         </section>
@@ -123,7 +123,7 @@ function Facts({ t, d }: { t: Ticket; d: TicketDetails | null }) {
           .map(([name, value]) => (
             <div key={name}>
               <dt class="sub">{name}</dt>
-              <dd style={{ color: name === 'Priority' && URGENT.has(value.toLowerCase()) ? 'var(--peach)' : undefined }}>{value}</dd>
+              <dd style={{ color: name === 'Priority' && URGENT.has(value.toLowerCase()) ? 'var(--warn)' : undefined }}>{value}</dd>
             </div>
           ))}
       </dl>
@@ -174,9 +174,9 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
   return (
     <div data-role={role} class="ticket-role" style={{ borderColor: needsYou ? 'rgba(255, 160, 77, 0.5)' : undefined }}>
       <div class="ticket-role-head">
-        <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
+        <span style={{ color: s?.color ?? h?.color ?? 'var(--sub)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
         <RoleTag role={TICKET_ROLE[role]} />
-        <span class="ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ fontSize: 11.5, color: s?.color ?? h?.color ?? 'var(--subtext0)' }}>
+        <span class="ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ fontSize: 11.5, color: s?.color ?? h?.color ?? 'var(--sub)' }}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </span>
         {a ? (
@@ -203,7 +203,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
         </span>
       )}
       {!a && t.startFailed?.role === role && (
-        <span style={{ fontSize: 11.5, color: 'var(--red)' }}>A rule couldn't start it: {failedWhy(t)}</span>
+        <span style={{ fontSize: 11.5, color: 'var(--danger)' }}>A rule couldn't start it: {failedWhy(t)}</span>
       )}
       {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
       {!a && role === Role.Test && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />}

@@ -84,7 +84,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
             {repos.map(r => {
               const on = r.root === target.root
               return (
-                <button type="button" key={r.root} aria-pressed={on} title={r.root ? home(r.root) : "Settings' Default folder"} onClick={() => setRoot(r.root)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
+                <button type="button" key={r.root} aria-pressed={on} title={r.root ? home(r.root) : "Settings' Default folder"} onClick={() => setRoot(r.root)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 11.5 }}>
                   {r.repo}
                 </button>
               )
@@ -103,7 +103,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
           </p>
         )}
         {error && (
-          <p role="alert" style={{ margin: '0 20px 14px', color: 'var(--red)' }}>
+          <p role="alert" style={{ margin: '0 20px 14px', color: 'var(--danger)' }}>
             {error}
           </p>
         )}

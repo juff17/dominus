@@ -124,7 +124,7 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { 
   return (
     <>
       <button type="button" class="log-chatbar" aria-label={`Open ${name}`} aria-expanded={isOpen} hidden={isOpen} onClick={onToggle}>
-        <span class="mono" style={{ color: 'var(--patina)' }}>
+        <span class="mono" style={{ color: 'var(--accent)' }}>
           &gt;
         </span>
         {dot && <span class="dot7" style={{ background: dot }} />}
@@ -161,7 +161,7 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { 
   )
 }
 
-const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stopped.color : STATE[a.state].color) : 'var(--overlay0)')
+const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stopped.color : STATE[a.state].color) : 'var(--faint)')
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat

@@ -164,11 +164,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
           </span>
           <span class="sub">/</span>
           {isFiled ? (
-            <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
+            <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
               {d.filed?.key}
             </span>
           ) : (
-            <span style={{ padding: '1px 8px', borderRadius: 999, background: 'rgba(230, 210, 124, 0.14)', color: 'var(--yellow)', fontSize: 11.5, fontWeight: 600 }}>Draft{d.version ? ` · v${d.label}` : ''}</span>
+            <span style={{ padding: '1px 8px', borderRadius: 999, background: 'rgba(230, 210, 124, 0.14)', color: 'var(--caution)', fontSize: 11.5, fontWeight: 600 }}>Draft{d.version ? ` · v${d.label}` : ''}</span>
           )}
           <span style={{ color: STATE[d.state].color, fontSize: 12, fontWeight: 600 }}>
             {STATE[d.state].glyph} {STATE[d.state].name}
@@ -188,7 +188,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
           <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', overflowWrap: 'anywhere', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {d.refused && (
               <div role="alert" data-refused style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(242, 100, 126, 0.1)', border: '1px solid rgba(242, 100, 126, 0.45)' }}>
-                <span style={{ color: 'var(--red)', fontWeight: 700 }}>✗</span>
+                <span style={{ color: 'var(--danger)', fontWeight: 700 }}>✗</span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <b>Jira refused the ticket, so nothing was filed</b>
                   <span>{d.refused.err}</span>
@@ -200,7 +200,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
             )}
             {isFiled && d.filed && (
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', borderRadius: 10, background: 'rgba(166, 227, 95, 0.08)', border: '1px solid rgba(166, 227, 95, 0.35)' }}>
-                <span style={{ color: 'var(--green)', fontWeight: 700 }}>✓</span>
+                <span style={{ color: 'var(--ok)', fontWeight: 700 }}>✓</span>
                 <span class="grow">
                   Filed as <b>{d.filed.key}</b> {ago(d.filed.at)} ago. This copy is read-only: change it in Jira.
                 </span>
@@ -210,7 +210,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               </div>
             )}
             {version && (viewing || isDiff) && (
-              <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)', boxShadow: '0 -18px 0 var(--base)' }}>
+              <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--raised)', boxShadow: '0 -18px 0 var(--bg)' }}>
                 <span class="grow" style={{ fontSize: 12 }}>
                   {viewing && `Viewing v${version.label}. The current version is v${d.label}.${isFiled ? '' : ` From here, a reply makes v${nextMinor(d.versions, version.label)} and a new note makes v${nextMajor(d.versions)}.`}`}
                   {isDiff && (
@@ -223,7 +223,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                         `The title and text are the same as in v${prior.label}.`
                       ) : (
                         <>
-                          Changes since v{prior.label} <b style={{ color: 'var(--patina)' }}>+{added}</b> <b style={{ color: 'var(--red)' }}>−{removed}</b>
+                          Changes since v{prior.label} <b style={{ color: 'var(--accent)' }}>+{added}</b> <b style={{ color: 'var(--danger)' }}>−{removed}</b>
                         </>
                       )}
                     </span>
@@ -252,11 +252,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === CardView.Markdown && !isFiled ? (
               <>
-                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38, flexShrink: 0 }} />
+                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--fg)', height: 38, flexShrink: 0 }} />
                 <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5, flexShrink: 0 }} />
                 {isDirty && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
-                    <span style={{ color: 'var(--yellow)' }}>●</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--raised)' }}>
+                    <span style={{ color: 'var(--caution)' }}>●</span>
                     <span class="grow" style={{ fontSize: 12 }}>
                       Your edit, not saved. Saving makes it v{nextMajor(d.versions)}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
                     </span>
@@ -298,7 +298,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {quote && (
                   <span class="sub" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-                    <span class="ellipsis grow" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)' }}>
+                    <span class="ellipsis grow" style={{ paddingLeft: 8, borderLeft: '2px solid var(--border)' }}>
                       On: {quote}
                     </span>
                     <button type="button" class="icon-btn" aria-label="Note on the whole draft" onClick={() => setQuote('')}>
@@ -321,7 +321,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               </div>
             )}
           </div>
-          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
+          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--raised)', background: 'var(--panel)' }}>
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13, justifyContent: 'center' }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
@@ -377,11 +377,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                 </>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--raised)' }}>
               <h3 class="sub" style={{ fontSize: 11, letterSpacing: '.04em' }}>
                 WRITER
               </h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--raised)' }}>
                 <span class="grow" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                   <b>{isFiled ? 'Ended when filed' : WRITER[d.writer.state]}</b>
                   <span class="sub ellipsis" style={{ fontSize: 11.5 }}>
@@ -397,7 +397,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               </div>
             </div>
             {d.versions.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 14, borderTop: '1px solid var(--raised)' }}>
                 <h3 class="sub" style={{ fontSize: 11, letterSpacing: '.04em' }}>
                   VERSION HISTORY
                 </h3>
@@ -405,7 +405,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   <div key={major.n}>
                     <VersionRow v={major} why={whyOf(major)} isOn={major.n === (version?.n ?? d.version)} isLatest={major.n === d.version} show={show} />
                     {minors.length > 0 && (
-                      <div style={{ marginLeft: 10, paddingLeft: 10, borderLeft: '1px solid var(--surface1)' }}>
+                      <div style={{ marginLeft: 10, paddingLeft: 10, borderLeft: '1px solid var(--border)' }}>
                         {minors.map(m => (
                           <VersionRow key={m.n} v={m} why={whyOf(m)} isOn={m.n === (version?.n ?? d.version)} isLatest={m.n === d.version} show={show} />
                         ))}
@@ -437,7 +437,7 @@ type PastVersion = { n: number; by: VersionBy; at: number; why: string; title: s
 function VersionRow({ v, why, isOn, isLatest, show }: { v: Draft['versions'][number]; why: string; isOn: boolean; isLatest: boolean; show: (n: number) => void }) {
   return (
     <button type="button" class={`link row ${isOn ? 'sel' : ''}`} aria-current={isOn ? 'true' : undefined} onClick={() => show(v.n)} style={{ display: 'flex', gap: 8, width: 'calc(100% + 12px)', fontSize: 12, padding: '4px 6px', margin: '0 -6px', borderRadius: 6 }}>
-      <span class="mono" style={{ minWidth: 30, color: isLatest ? 'var(--patina)' : 'var(--subtext0)', fontWeight: 600 }}>
+      <span class="mono" style={{ minWidth: 30, color: isLatest ? 'var(--accent)' : 'var(--sub)', fontWeight: 600 }}>
         v{v.label}
       </span>
       <span class="sub grow ellipsis" title={why}>
@@ -482,7 +482,7 @@ function FieldPick({ f, d, busy, set }: { f: FieldSpec; d: Draft; busy: boolean;
       </select>
     )
   return (
-    <span class="sub" style={{ fontSize: 12, color: f.required ? 'var(--red)' : undefined }} title="Dominus can't set this field yet">
+    <span class="sub" style={{ fontSize: 12, color: f.required ? 'var(--danger)' : undefined }} title="Dominus can't set this field yet">
       {f.required ? 'required: set it in Jira' : '—'}
     </span>
   )
@@ -490,5 +490,5 @@ function FieldPick({ f, d, busy, set }: { f: FieldSpec; d: Draft; busy: boolean;
 
 function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
   const [text, setText] = useState((d.fields.labels ?? []).join(' '))
-  return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--text)' }} />
+  return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--fg)' }} />
 }

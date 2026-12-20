@@ -4,7 +4,7 @@ import type { Agent, RunGroup, StandIn } from '../api.ts'
 import type { Member } from './family-model.ts'
 
 export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
-export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
+export const STATE_COLOR = { action: 'var(--warn)', watching: 'var(--watch)', stale: 'var(--sub)', ended: 'var(--sub)' } as const
 export const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
 export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: RunGroup; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: StandIn | null }

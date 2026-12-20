@@ -135,10 +135,10 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
 const pathForContainer = (path: readonly string[], p: { pod: string; short: string }): string[] => (path.length >= 3 ? [...path.slice(0, 3), p.pod] : [...path.slice(0, 2), p.short.replace(/-\d+$/, '')])
 
 const NAMES: readonly [Level, string, string][] = [
-  ['error', 'Error', 'var(--red)'],
-  ['warn', 'Warn', 'var(--peach)'],
-  ['info', 'Info', 'var(--blue)'],
-  ['debug', 'Debug', 'var(--overlay2)'],
+  ['error', 'Error', 'var(--danger)'],
+  ['warn', 'Warn', 'var(--warn)'],
+  ['info', 'Info', 'var(--info)'],
+  ['debug', 'Debug', 'var(--dim)'],
 ]
 
 export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen }: { text: string; error: string; onText: (t: string) => void; off: ReadonlySet<Level>; onOff: (l: Level) => void; lines: () => readonly LogLine[]; isOpen: boolean; onOpen: (o: boolean) => void }) {
@@ -160,7 +160,7 @@ export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen 
                 <Icon d={ICON.close} size={11} width={2.2} />
               </button>
             )}
-            <button type="button" class="log-mini" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle} style={{ color: off.size ? 'var(--patina)' : undefined }}>
+            <button type="button" class="log-mini" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle} style={{ color: off.size ? 'var(--accent)' : undefined }}>
               <Icon d={ICON.down} size={11} width={2.4} />
             </button>
           </div>
@@ -234,8 +234,8 @@ export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { t
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class="log-btn" aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle} style={{ color: isLive ? 'var(--patina)' : 'var(--yellow)', fontWeight: 600 }}>
-          {isLive && <span class="dot7" style={{ background: 'var(--patina)' }} />}
+        <button type="button" class="log-btn" aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle} style={{ color: isLive ? 'var(--accent)' : 'var(--caution)', fontWeight: 600 }}>
+          {isLive && <span class="dot7" style={{ background: 'var(--accent)' }} />}
           <span class="ellipsis">{sayTime(time)}</span>
           <Icon d={ICON.down} size={11} width={2.4} />
         </button>

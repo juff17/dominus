@@ -24,7 +24,7 @@ export function TitleBar() {
   return (
     <header class="titlebar" data-testid="titlebar">
       <span class="title">
-        <Icon d={ICON[route.screen]} size={15} color="var(--overlay2)" />
+        <Icon d={ICON[route.screen]} size={15} color="var(--dim)" />
         <span class="ellipsis">{NAME[route.screen]}</span>
       </span>
       <div class="win-btns">

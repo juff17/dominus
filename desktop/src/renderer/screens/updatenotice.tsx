@@ -14,7 +14,7 @@ function dismiss(): void {
 export function UpdateNotice({ version, isInstalling }: { version: string; isInstalling: boolean }) {
   return (
     <div class="update-notice" role="status" data-testid="update">
-      <Icon d={ICON.update} color="var(--patina)" width={2} />
+      <Icon d={ICON.update} color="var(--accent)" width={2} />
       <div class="grow">
         <strong>Dominus {version} is out</strong>
         <div class="update-text">
