@@ -31,6 +31,7 @@ async function setSidebar(open) {
   if ((await sidebar()) > 64 === open) return
   await page.getByRole('button', { name: open ? 'Expand sidebar' : 'Collapse sidebar' }).click()
   await until('the sidebar', async () => ((await sidebar()) > 64) === open)
+  await page.locator('nav[aria-label=Dominus]').evaluate(n => Promise.allSettled(n.getAnimations().map(a => a.finished)))
 }
 
 const STATES = [

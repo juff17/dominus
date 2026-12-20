@@ -40,7 +40,7 @@ suite_desktop() {
     [[ ${CI:-} != true ]]
     return
   fi
-  (cd "$ROOT/desktop" && npm test)
+  (cd "$ROOT/desktop" && npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
 }
 suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts"; }
 suite_mods() {

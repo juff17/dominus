@@ -55,7 +55,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
   const [isAsking, setAsking] = useState(false)
   const alive = useRef(true)
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => form.current?.querySelector('input')?.focus(), [])
+  useLayoutEffect(() => form.current?.querySelector('input')?.focus(), [])
   useEffect(
     () => () => {
       alive.current = false

@@ -103,6 +103,14 @@ check_branch() {
   [[ $(git -C "$ROOT" rev-parse HEAD) == $(git -C "$ROOT" rev-parse "origin/$branch" 2>/dev/null) ]] || die "$branch isn't the same as origin/$branch: pull or push first"
 }
 
+check_nightly() {
+  local last
+  last=$(gh run list --repo "$SLUG" --workflow tests.yml --branch "$branch" --limit 30 --json event,conclusion,status,url \
+    --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0] // empty | "\(.status) \(.conclusion) \(.url)"') || die "couldn't read the last full test run from GitHub"
+  [[ $last == "completed success "* ]] && return
+  die "the last full test run on $branch didn't pass (${last:-there is none}): start one with gh workflow run tests.yml --ref $branch, and release once it passes"
+}
+
 fetch_node() {
   local into=$1 cache=$DIST/.cache name=node-v$NODE_VERSION-$ARCH
   mkdir -p "$cache"
@@ -178,6 +186,7 @@ publish() {
 release() {
   local old v tag
   check_branch
+  check_nightly
   old=$(cat "$ROOT/VERSION")
   v=$(next_version "$1") || exit 1
   tag=v$v

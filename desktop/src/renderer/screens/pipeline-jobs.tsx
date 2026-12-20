@@ -200,7 +200,7 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
   const first = firstOf(jobs)
   const firstId = first ? idOf(first) : ''
   useEffect(() => {
-    if (!picked && firstId) setPicked(firstId)
+    if (firstId) setPicked(was => was || firstId)
   }, [firstId])
   const job = jobs.find(j => idOf(j) === picked) ?? first
 

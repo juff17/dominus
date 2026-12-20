@@ -25,4 +25,4 @@ A conflicted rebase, a fix commit, a moved base, or any error in the lookup runs
 
 Of the 300 PR runs before this change, 12 tested the same files as the run before them after a rebase, and 5 of those came after a pass and would have been skipped.
 
-`main` requires no checks today. If it ever does, require `changes` and don't require a matrix job such as `unit (26)`: a skipped matrix job may not report under that name, and the PR would wait for it.
+Require only `ci-ok` on `main`. It always runs, and it counts a skipped job as passed. Don't require a matrix job such as `unit (26)`: a skipped matrix job may not report under that name, and the PR would wait for it.

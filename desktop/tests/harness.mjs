@@ -19,6 +19,23 @@ export async function until(what, fn, ms = 15000) {
   }
 }
 
+export const clickToClose = button =>
+  button.click().catch(err => {
+    if (!/has been closed/.test(err.message)) throw err
+  })
+
+export const clickInRow = (row, button) =>
+  until('a button that shows while its row has the focus', async () => {
+    await row.focus()
+    return button.click({ timeout: 1000 }).then(
+      () => true,
+      err => {
+        if (err.name !== 'TimeoutError') throw err
+        return false
+      },
+    )
+  })
+
 export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   const w = await world()
   let d
@@ -111,7 +128,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
       if (process.env.DESKTOP_TEST_LOG) {
         for (const f of readdirSync(w.root, { recursive: true })) if (String(f).endsWith('desktop.log')) console.error(readFileSync(join(w.root, String(f)), 'utf8').slice(-6000))
       }
-      const shut = await Promise.race([app.close().then(() => true), sleep(15000).then(() => false)])
+      const shut = await Promise.race([app.close().then(() => true), sleep(15000, false, { ref: false })])
       if (!shut) {
         console.error('electron would not close: killed')
         app.process().kill('SIGKILL')

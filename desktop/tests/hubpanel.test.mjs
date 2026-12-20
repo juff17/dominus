@@ -102,7 +102,7 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   const panel = page.locator('.hub-peek')
   const row = page.getByRole('button', { name: 'Open login-bug' }).first()
   await row.click()
-  await panel.getByRole('tab', { name: 'Terminal' }).waitFor()
+  await panel.getByTestId('terminal').filter({ hasText: 'attached to job-done' }).waitFor()
 
   await panel.getByRole('tab', { name: /^Changes/ }).focus()
   await page.keyboard.press('Enter')

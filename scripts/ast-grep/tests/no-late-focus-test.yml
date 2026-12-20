@@ -1,0 +1,8 @@
+id: no-late-focus
+valid:
+  - "useLayoutEffect(() => box.current?.focus(), [])"
+  - "useEffect(() => { const esc = () => { toggle.current?.focus() }; window.addEventListener('keydown', esc) }, [])"
+  - "const open = () => input.current?.focus()"
+invalid:
+  - "useEffect(() => form.current?.querySelector('input')?.focus(), [])"
+  - "useEffect(() => { if (isFocused) el.current.focus() }, [])"

@@ -517,7 +517,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
 | `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
-| `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
+| `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
@@ -558,15 +558,27 @@ locally, after that.
 
 ### CI checks
 
-Every job has a time limit, a new push to a PR cancels the run
-before it, and actions are pinned by commit. The `desktop` job runs only when a PR touches
-`desktop/` or the files its tests run on. `npm run check` runs all of these but the audit:
+CI runs more than pre-commit does. Every job has a time limit, a new push to a PR cancels the run
+before it, and actions are pinned by commit.
+
+- **`ci-ok`** runs last and passes when every other job passed or was skipped. It is the one check
+  `main` should require, so adding or splitting a job never changes the branch rule.
+- **`desktop`** runs when a PR touches `desktop/`, the files its tests run on, or a backend file the
+  app is built from ([`scripts/ci-app-files.mjs`](scripts/ci-app-files.mjs) lists them). It is split
+  into four jobs, named in [`desktop/tests/run.mjs`](desktop/tests/run.mjs). A new test file lands in
+  `rest`.
+- **PRs run on Node 26.** Every night, and when you start it with `gh workflow run tests.yml`, the
+  same workflow also runs on the oldest Node Dominus supports and runs every window test. A PR runs
+  the window tests only when it touches the windows' own code.
+- **Flaky tests** get fixed at the cause. Don't add a retry: the last ones were real bugs.
+
+`npm run check` runs all of these but the audit:
 
 | Check | Fails when | Fix |
 |---|---|---|
 | `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment, an export nothing imports, or, in the desktop app, an inline style or a hand-typed color, text size or corner | split the file, fix what the rule flags, drop the comment or the `export`, use a shared class or a theme variable. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
 | `npm run knip` | a file nothing imports, or a dependency nothing uses or that isn't listed | delete it, or add the entry point to [`knip.json`](knip.json) |
-| `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
+| `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects, a focus moved after the screen is drawn | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
 | `npm run constraints -- --check` | a rule in [`docs/constraints.md`](docs/constraints.md) names a file that is gone, or no file at all | name the file the rule covers now, or delete the rule |
 | `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
@@ -613,6 +625,8 @@ to date:
 scripts/release.sh minor      # or patch, major, 0.3.0
 ```
 
+It starts only when the last nightly or hand-started run of `tests.yml` on the branch passed.
+
 What it does, in order:
 
 1. Merges the files in `changelog.d/` into the new version's section of `CHANGELOG.md`, group by
@@ -632,8 +646,9 @@ Other modes:
 - **A hotfix while main has unreleased work:**
   1. Fix it on main first.
   2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`.
-  3. Run `scripts/release.sh patch` on that branch.
-  4. Don't merge the branch back. Delete it once the next release from main ships.
+  3. Push it, start `gh workflow run tests.yml --ref release-0.4` and wait for it to pass.
+  4. Run `scripts/release.sh patch` on that branch.
+  5. Don't merge the branch back. Delete it once the next release from main ships.
 
 ## History
 
