@@ -368,7 +368,6 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
   const tree = a.worktree?.split('/').at(-1)
   return (
     <>
-      <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} />
       <OpenIn
         folder={a.cwd}
         terminal={
@@ -406,6 +405,7 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
           </>
         )}
       </SessionFacts>
+      <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} />
     </>
   )
 }

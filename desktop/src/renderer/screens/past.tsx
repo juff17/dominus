@@ -141,7 +141,6 @@ export function PastView({ p }: { p: PastAgent }) {
         <Transcript id={p.id} />
       </section>
       <Inspector isDocked isOpen={details} close={() => setDetails(false)}>
-        <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
         <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.">
           <dt class="sub">Ended</dt>
@@ -159,6 +158,7 @@ export function PastView({ p }: { p: PastAgent }) {
             </>
           )}
         </SessionFacts>
+        <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
       </Inspector>
     </>
   )
