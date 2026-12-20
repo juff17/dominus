@@ -50,6 +50,10 @@ rule in Automations names, the prompt is the PR link with `--feedback`, then
 session is read-only: editing files, committing and pushing are denied, so
 don't try. Read the code there and propose comments.
 
+With `Role: worker`, the ticket's worker called you from `ticket-work` to
+check its own change. Do steps 1 to 8 as written, but leave out step 8's
+closing question and hand back to `ticket-work`.
+
 ## 1. Find the change
 
 Pick the mode and find the branch as `${CLAUDE_PLUGIN_ROOT}/references/find-the-change.md` says.

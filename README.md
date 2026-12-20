@@ -315,6 +315,9 @@ Approvals and the ticket board keep working:
 - The tester proposes its proof as one ticket comment, with screenshots saved under
   `~/.local/state/agent-hub/runs/`.
 
+Dominus's own worker skill also reviews its change and tests it in the running app before it
+proposes the PR, with the same review and test skills.
+
 **What's up to your skill.** How the work is planned, built, reviewed or tested, and the wording of
 PR titles and comments.
 

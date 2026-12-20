@@ -10,9 +10,12 @@ GitHub or GitLab app for Jira. Put the key in the title too.
    propose a push to it with `propose_push` instead.
 2. Otherwise call `propose_open` with the worktree's absolute path, the
    title `<KEY>: <summary>` (the tracker's summary word for word), the body,
-   a `handoff` for the agent that will watch the PR,
-   and the tests and lint you ran as `checks`. The tool's description says
-   what the body holds and when the hub refuses it.
+   a `handoff` for the agent that will watch the PR, and the tests, lint,
+   review and app test you ran as `checks`. The tool's description says
+   what the body holds and when the hub refuses it. In the body, say in a
+   few lines what was reviewed, what was tested in the running app and how,
+   and anything deferred or skipped with the reason. Name no path on this
+   machine there.
 3. Wait for it with `wait_for_proposal`. Done: give the user the link from
    its message. If they want it watched, they can start
    `/dominus:pr-babysit <link>`; don't start it yourself.
