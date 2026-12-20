@@ -23,6 +23,15 @@ export AGENT_HUB_SETTINGS=$AGENT_HUB_LOG_DIR/settings.json
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
 suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
+suite_changed() {
+  local tests
+  mapfile -t tests < <(node scripts/affected/run.ts "${changed[@]}")
+  if [ ${#tests[@]} -eq 0 ]; then
+    echo "no unit test reaches the changed files"
+    return
+  fi
+  node --test "$TIMEOUT" "${tests[@]}"
+}
 suite_contract() { node --test "$TIMEOUT" --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 suite_api() { node --test "$TIMEOUT" "$ROOT"/tests/e2e/*.test.mjs; }
 suite_desktop() {
@@ -43,14 +52,20 @@ suite_mods() {
   (cd "$ROOT/plugins/diagram-pane" && claude plugin test .)
 }
 
+changed=()
+if [[ ${1:-} == changed ]]; then
+  changed=("${@:2}")
+  set -- changed
+fi
+
 suites=("$@")
 [ ${#suites[@]} -eq 0 ] && suites=(unit contract api desktop hub mods)
 
 failed=()
 for suite in "${suites[@]}"; do
   case $suite in
-    unit | contract | api | desktop | hub | mods) ;;
-    *) echo "unknown suite: $suite (unit, contract, api, desktop, hub, mods)" >&2; exit 2 ;;
+    unit | changed | contract | api | desktop | hub | mods) ;;
+    *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods)" >&2; exit 2 ;;
   esac
   echo "== $suite"
   "suite_$suite" || failed+=("$suite")

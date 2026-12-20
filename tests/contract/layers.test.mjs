@@ -3,9 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF } from '../harness.mjs'
+import { CONF, failure } from '../harness.mjs'
 
 const LAYER = { core: 1, settings: 2, agents: 3, services: 4, bin: 5, daemon: 5, mcp: 5, release: 5 }
+
+const ORDER = 'core < settings < agents < services < bin, daemon, mcp, release'
+const FIX = `Imports may only point down the layers: ${ORDER}. Move the shared code down to the lowest layer that uses it, or pass it in from above.`
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 
@@ -20,7 +23,7 @@ test('the modules are found', () => {
 
 test('every module is in a known layer', () => {
   const unknown = modules.filter(f => !(f.split('/')[0] in LAYER))
-  assert.deepEqual(unknown, [])
+  assert.deepEqual(unknown, [], failure(`Put each file in one of backend's layers: ${ORDER}. A new top folder needs its place in LAYER here.`, unknown))
 })
 
 test('imports point down the layers', () => {
@@ -34,12 +37,12 @@ test('imports point down the layers', () => {
       else if (LAYER[to] > LAYER[top]) bad.push(`${file} (${top}) imports ${target} (${to}), a layer up`)
     }
   }
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure(FIX, bad))
 })
 
 test('every background agent starts through services/launch.ts, where an untrusted repo is held for the user', () => {
   const users = modules.filter(f => /\bstartBg\b/.test(readFileSync(join(CONF, f), 'utf8')))
-  assert.deepEqual(users.sort(), ['agents/launch.ts', 'services/launch.ts'])
+  assert.deepEqual(users.sort(), ['agents/launch.ts', 'services/launch.ts'], failure('Start agents with startInBackground from backend/services/launch.ts. startBg on its own skips the trust check. These files use it:', users))
 })
 
 test('the MCP server imports no dominusd code', () => {
@@ -49,7 +52,7 @@ test('the MCP server imports no dominusd code', () => {
       if (target.split('/')[0] === 'daemon') bad.push(`${file} imports ${target}`)
     }
   }
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('The MCP server is its own process. Call dominusd over its API (backend/mcp/tool-kit.ts), or move the shared code to core, settings, agents or services.', bad))
 })
 
 test('the clone finder runs nothing in a clone it finds: neither it nor what it imports can start a process', () => {

@@ -39,29 +39,21 @@ repos:
 
   - repo: local
     hooks:
-      - id: typecheck
-        name: typecheck (tsc)
-        entry: npm run --silent typecheck
+      - id: check
+        name: types, ratchets, knip, lint rules, links and constraints
+        entry: ./scripts/check.sh
         language: system
         pass_filenames: false
-        files: ^((backend|theme|install|scripts)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
-      - id: test-unit
-        name: tests (unit)
-        entry: ./test.sh unit
+        always_run: true
+      - id: test-changed
+        name: unit tests the changed files reach
+        entry: ./test.sh changed
         language: system
-        pass_filenames: false
-        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|scripts/|changelog\.d/|tests/(harness\.mjs|fixtures/))
-        exclude: ^(?!changelog\.d/).*\.md$
+        require_serial: true
+        files: ^(backend|theme|install|desktop/src|scripts|plugins/dominus|tests|changelog\.d)/
       - id: plugin-version
         name: plugin versions
         entry: tests/plugin-version.sh
         language: system
         pass_filenames: false
         files: ^plugins/
-      - id: test-hub
-        name: tests (hub plugin)
-        entry: ./test.sh hub
-        language: system
-        pass_filenames: false
-        files: ^(plugins/dominus/|backend/bin/lib/log\.sh$)
-        exclude: \.md$

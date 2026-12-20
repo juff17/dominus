@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
 
-import { CONF, REPO } from '../harness.mjs'
+import { CONF, REPO, failure } from '../harness.mjs'
 
 const { TOOLS } = await import(join(CONF, 'mcp', 'tools.ts'))
 const { contract, port } = await import(join(CONF, 'core', 'contract.ts'))
@@ -26,7 +26,7 @@ test('every tool calls an operation in the contract, at its method and path, nee
     else if (o.method !== t.op.method || o.path !== t.op.path) bad.push(`${t.name}: ${t.op.id} is ${o.method} ${o.path}, not ${t.op.method} ${t.op.path}`)
     else if (!['read', 'act', 'propose'].includes(o.scope)) bad.push(`${t.name}: ${t.op.id} needs ${o.scope}`)
   }
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('Make each tool’s op match docs/api/openapi.yaml: the same operationId, method and path, with x-scope read, act or propose.', bad))
 })
 
 test("the MCP server's token reaches exactly the routes its tools, the logs chat's hook, a watcher's wait and the header script call, and health", () => {

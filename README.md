@@ -442,7 +442,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
-| [`scripts/`](scripts) | `release.sh`, which makes a release | |
+| [`scripts/`](scripts) | the checks behind `npm run check`, and `release.sh`, which makes a release | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries the logs agents' prompts on real Claude by hand (`node tests/evals/logs.mjs`) | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against, and what CI does after a clean rebase ([`docs/rebase-ci.md`](docs/rebase-ci.md)) | |
@@ -499,16 +499,21 @@ backend. To try a worktree's:
 
 ### Tests
 
-Run every suite before committing a change, agents included:
+While you work, run what the change reaches. CI runs every suite, and `desktop` takes minutes, so
+there's no need to run them all before each commit:
 
 ```bash
+npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
+npm run check            # types, ratchets, knip, lint rules, links and constraints, in about 2 s
+./test.sh changed        # the unit and hub tests this branch's changes reach
+./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods
 ./test.sh                # every suite
-./test.sh unit contract       # one or more of: unit, contract, api, desktop, hub, mods
 ```
 
 | Suite | Covers | Runner |
 |---|---|---|
 | `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
+| `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
 | `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
@@ -524,8 +529,8 @@ behaviour, add or update the test that pins it in the same commit.
 
 ### Pre-commit
 
-[pre-commit](https://pre-commit.com) lints the staged files, then runs the test suite for each part
-they touch. Set it up once per clone:
+[pre-commit](https://pre-commit.com) lints the staged files, runs `npm run check`, then the unit
+tests the staged files reach. Set it up once per clone, after `npm run setup`:
 
 ```bash
 uv tool install pre-commit
@@ -539,8 +544,9 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py`, the one Python file | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
-| `typecheck (tsc)` | the types in `backend/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
-| `tests (unit / hub)` | `./test.sh <suite>`, only when a file that suite covers is staged. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run them by hand with `./test.sh` before a PR that touches what they cover | |
+| `check` | `npm run check`: the types of `backend/`, `install/`, `desktop/` and the tests, and every check in [CI checks](#ci-checks) but the audit, side by side | [`scripts/check.sh`](scripts/check.sh) |
+| `test-changed` | `./test.sh changed` with the staged files. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
+| `plugin-version` | a change in `plugins/` comes with a new plugin version | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
 runs the lint hooks in its `lint` job, and the type check and the `unit`, `contract`, `api`,
@@ -551,9 +557,9 @@ locally, after that.
 
 ### CI checks
 
-CI runs more than pre-commit does. Every job has a time limit, a new push to a PR cancels the run
+Every job has a time limit, a new push to a PR cancels the run
 before it, and actions are pinned by commit. The `desktop` job runs only when a PR touches
-`desktop/` or the files its tests run on. Run any of these by hand after `npm ci`:
+`desktop/` or the files its tests run on. `npm run check` runs all of these but the audit:
 
 | Check | Fails when | Fix |
 |---|---|---|
@@ -561,6 +567,7 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 | `npm run knip` | a file nothing imports, or a dependency nothing uses or that isn't listed | delete it, or add the entry point to [`knip.json`](knip.json) |
 | `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
+| `npm run constraints -- --check` | a rule in [`docs/constraints.md`](docs/constraints.md) names a file that is gone, or no file at all | name the file the rule covers now, or delete the rule |
 | `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
 
 ### Changelog
