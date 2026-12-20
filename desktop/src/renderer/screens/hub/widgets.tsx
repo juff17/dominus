@@ -53,11 +53,13 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Approval)
   const ref = (p: ProposalSummary) => p.headline?.ref || p.work.mr?.ref || p.work.ticket || ''
   const said = (p: ProposalSummary) => p.headline?.action || p.title
+  const action = (p: ProposalSummary) => (p.status === 'failed' ? name(`${STATE.failed.glyph} ${said(p)}`, STATE.failed.color) : name(said(p)))
   const cols: Col<ProposalSummary>[] = [
-    { key: 'name', width: 'minmax(0, 1fr)', cell: p => (p.status === 'failed' ? name(`${STATE.failed.glyph} ${said(p)}`, STATE.failed.color) : name(said(p))) },
+    { key: 'name', width: 'minmax(0, 1fr)', to: 500, cell: action },
+    { key: 'name', width: '120px', from: 500, cell: action },
     { key: 'ref', width: '50px', to: 440, cell: p => txt(ref(p), S, true) },
     { key: 'where', width: '122px', from: 440, cell: p => txt([p.work.repo, ref(p)].filter(Boolean).join(' '), S, true) },
-    { key: 'size', width: '52px', from: 500, cell: p => txt(p.headline?.detail ?? '', S, true) },
+    { key: 'size', width: 'minmax(0, 1fr)', from: 500, cell: p => txt(p.headline?.detail ?? '', S, true) },
     { key: 'age', width: '28px', isEnd: true, cell: p => age(p.at) },
     {
       key: 'act',
