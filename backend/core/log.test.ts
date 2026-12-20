@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
@@ -116,6 +117,19 @@ test('a log folder removed while a process runs is made again on its next line',
   rmSync(dir, { recursive: true })
   log.info('after')
   assert.deepEqual(lines('rail').map(l => l.split(' ')[3]), ['after'])
+})
+
+test('a link or FIFO planted at a log path is never written through or waited on, because agents can write some log folders', () => {
+  const why = 'A logger wrote through a planted link or blocked on a FIFO. Open log files with O_NOFOLLOW and O_NONBLOCK and write only to a plain file, because sandboxed agents can write some log folders.'
+  const target = join(dir, 'elsewhere')
+  writeFileSync(target, 'kept\n')
+  symlinkSync(target, join(dir, 'linked.log'))
+  execFileSync('mkfifo', [join(dir, 'piped.log')])
+  assert.doesNotThrow(() => logger('linked').error('planted link', {}), why)
+  assert.doesNotThrow(() => logger('piped').error('planted fifo', {}), why)
+  assert.equal(readFileSync(target, 'utf8'), 'kept\n', why)
+  assert.equal(lstatSync(join(dir, 'linked.log')).isSymbolicLink(), true, why)
+  assert.equal(lstatSync(join(dir, 'piped.log')).isFIFO(), true, why)
 })
 
 test('a log that cannot be written is dropped quietly', () => {

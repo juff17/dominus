@@ -1,0 +1,14 @@
+id: no-clipboard-tools-tsx
+language: Tsx
+severity: error
+message: Use Electron's clipboard and shell instead of xclip, wl-clipboard, xdg-open or a file manager.
+note: Electron needs none of them installed, so this works on every distro.
+files:
+  - desktop/src/**
+ignores:
+  - "**/*.test.tsx"
+rule:
+  any:
+    - kind: string
+    - kind: template_string
+  regex: (?i)\b(xclip|xsel|wl-copy|wl-paste|wl-clipboard|xdg-open|nautilus|dolphin|thunar|nemo|caja|pcmanfm)\b

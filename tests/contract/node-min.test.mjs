@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { BIN, REPO } from '../harness.mjs'
+import { BIN, REPO, sandbox } from '../harness.mjs'
 
 const NODE_SH = join(BIN, 'lib', 'node.sh')
 const MIN = readFileSync(NODE_SH, 'utf8').match(/^DOMINUS_NODE_MIN=([\d.]+)$/m)?.[1] ?? ''
@@ -64,4 +64,48 @@ test('every other place that states the minimum agrees with node.sh', () => {
   assert.ok(readFileSync(join(BIN, 'dominus-hook'), 'utf8').includes(`DOMINUS_NODE_MIN:-${MIN}}`), 'dominus-hook fallback')
   const ci = readFileSync(join(REPO, '.github', 'workflows', 'tests.yml'), 'utf8')
   assert.ok(ci.includes(`node: ["${MIN}", `), 'CI matrix starts at the minimum')
+})
+
+function lowestOnLine(range, major) {
+  const lows = range
+    .split('||')
+    .map(part => part.trim().match(/^(\^|>=)(\d+)(?:\.(\d+))?/))
+    .filter(m => m !== null)
+    .filter(m => (m[1] === '^' ? Number(m[2]) === major : Number(m[2]) <= major))
+    .map(m => (Number(m[2]) < major ? 0 : Number(m[3] ?? 0)))
+  return lows.length ? Math.min(...lows) : null
+}
+
+test('the minimum runs @inquirer/prompts, which the walkthrough needs before anything else', () => {
+  const lock = JSON.parse(readFileSync(join(REPO, 'package-lock.json'), 'utf8'))
+  const range = lock.packages['node_modules/@inquirer/prompts']?.engines?.node ?? ''
+  assert.notEqual(range, '', '@inquirer/prompts in package-lock.json states no Node range')
+  const [major, minor] = MIN.split('.').map(Number)
+  const lowest = lowestOnLine(range, major)
+  assert.ok(
+    lowest !== null && minor >= lowest,
+    `DOMINUS_NODE_MIN in backend/bin/lib/node.sh is below what @inquirer/prompts in package-lock.json needs on that Node line (${range}). Raise it, or install.sh's walkthrough can't start on the oldest Node it accepts.`,
+  )
+})
+
+test('a node’s fit is remembered, and checked again once the minimum changes', () => {
+  const box = sandbox('node-min')
+  try {
+    const runs = join(box.root, 'runs')
+    const node = join(box.root, 'node')
+    writeFileSync(node, `#!/bin/sh\necho run >> '${runs}'\necho 'ts 24.20.0'\n`)
+    chmodSync(node, 0o755)
+    const fits = min => spawnSync('bash', ['-c', 'source "$1"; DOMINUS_NODE_MIN=$3; node_runs_ts "$2"', 'bash', join(BIN, 'dominus-lib.sh'), node, min], { env: box.env, encoding: 'utf8' }).status === 0
+    const count = () => readFileSync(runs, 'utf8').trim().split('\n').length
+    assert.equal(fits('24.15'), true)
+    assert.equal(count(), 1)
+    assert.equal(fits('24.15'), true)
+    assert.equal(count(), 1, 'a fit already checked for this node is remembered')
+    assert.equal(fits('24.30'), false, 'node_runs_ts used its memo after DOMINUS_NODE_MIN changed. Keep the minimum in the memo key, so raising it checks every remembered Node again.')
+    assert.equal(count(), 2, 'node_runs_ts used its memo after DOMINUS_NODE_MIN changed. Keep the minimum in the memo key, so raising it checks every remembered Node again.')
+    assert.equal(fits('24.30'), false)
+    assert.equal(count(), 2)
+  } finally {
+    box.cleanup()
+  }
 })

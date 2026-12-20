@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { BIN, sandbox } from '../harness.mjs'
+import { BIN, GHOSTTY, sandbox } from '../harness.mjs'
 import { needs } from '../fixtures/shell/lib.mjs'
 
 const skip = needs('tmux')
@@ -83,4 +83,20 @@ test('once moved to a Ghostty tab, opening it shows that tab, and letting go lea
   assert.equal(tabs('display', '-p', '-t', '=term-job-1:', '#{session_windows}'), '1')
   close()
   assert.ok(sessionsOf(wid).includes('ghostty-1'), 'the tab stays in the workspace')
+})
+
+test('closing a tab that is gone leaves the active tab open, since tmux resolves a missing window id to the active one', { skip }, () => {
+  tabs('new-session', '-d', '-s', 'ghostty-gone', ';', 'set', '-t', '=ghostty-gone:', 'destroy-unattached', 'off')
+  const active = tabs('display', '-p', '-t', '=ghostty-gone:', '#{window_id}')
+  const gone = tabs('new-window', '-d', '-P', '-F', '#{window_id}', '-t', '=ghostty-gone:')
+  assert.match(gone ?? '', /^@\d+$/)
+  tabs('kill-window', '-t', gone)
+  const r = spawnSync('bash', ['-c', 'source "$1"; close_tab "$2" "$3"', 'bash', join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'ghostty-gone', gone ?? ''], { env: box.env, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(
+    (tabs('list-windows', '-t', '=ghostty-gone', '-F', '#{window_id}') ?? '').split('\n'),
+    [active],
+    'close_tab closed the active tab when it was given a tab that is gone. Look the tab up in list-windows, not display -t, because tmux resolves a missing window id to the session’s active window.',
+  )
+  tabs('kill-session', '-t', '=ghostty-gone')
 })

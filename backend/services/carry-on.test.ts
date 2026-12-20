@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -61,6 +61,21 @@ test('an agent cut off while it worked is told to carry on once, as soon as the 
   assert.deepEqual(h.seen.told, ['s1'])
   await h.show([working])
   assert.equal(h.c.isPending(), false)
+})
+
+test('the try is saved before the carry-on message goes out, so a dominusd that stops in between can’t send it again on every start', async () => {
+  const file = join(root, `in-work-${++files}.json`)
+  const onDisk: number[] = []
+  const h = hub(file, {
+    nudge: async a => {
+      onDisk.push(Number(JSON.parse(readFileSync(file, 'utf8')).sessions[a.id]?.tries ?? 0))
+      return { how: Nudged.Sent, err: '' }
+    },
+  })
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(SETTLE_MS + 1000)
+  assert.deepEqual(onDisk, [1], 'Save the try before the carry-on message goes out. A dominusd that stops in between would otherwise send it again on every start, without limit.')
 })
 
 test('every kind of agent goes the same way, and each is told', async () => {

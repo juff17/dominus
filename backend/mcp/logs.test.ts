@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -37,6 +37,19 @@ test('markers: a call wrapped over lines is joined, a repeat or a docs file is s
   ])
   assert.deepEqual(found, [{ where: 'app.py:3', text: 'payment (retry) took too long', regex: 'payment\\ \\(retry\\)\\ took\\ too\\ long' }])
   assert.equal(pyEscape('a.b-c_d'), 'a\\.b\\-c_d')
+})
+
+test('a marker’s regex matches its own text once the logs watcher compiles it as a --match pattern', () => {
+  const why = 'A change marker’s regex no longer matches its own text once the logs watcher compiles it as a --match pattern. The log-watcher skill passes markers straight to --match, so escape them the way JavaScript’s RegExp reads them.'
+  const found = markers([['app.py', 1, 'logger.info("cache [hit] for user-42 (ok?) #done & ~kept")']])
+  assert.deepEqual(found.map(m => m.text), ['cache [hit] for user-42 (ok?) #done & ~kept'])
+  const texts = [...found.map(m => m.text), 'a.b-c_d [x]{2}?*+|^$ & ~ # end', 'tab\there, slash \\ and / both', 'curly {} and (?P<name>x) kept as text']
+  for (const text of texts) {
+    const regex = pyEscape(text)
+    assert.ok(new RegExp(regex, 'i').test(text), `${why} ${JSON.stringify(text)}`)
+    assert.ok(new RegExp(`^(?:${regex})$`, 'i').test(text), `${why} ${JSON.stringify(text)}`)
+  }
+  for (const m of found) assert.ok(new RegExp(m.regex, 'i').test(m.text), why)
 })
 
 test('Kibana links: Rison, and UTC to the second', () => {
@@ -106,6 +119,30 @@ test('change markers: committed, uncommitted and untracked log calls; a repo fil
     assert.deepEqual(await changeMarkers(dir, 'main'), want)
     assert.deepEqual(await changeMarkers(dir, '--output=x'), want)
     await assert.rejects(changeMarkers(tmpdir()), /not in a git work tree/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('change markers read the same whatever the user’s diff config, because git diff gets explicit options', async () => {
+  const why = 'changeMarkers read the user’s diff config. Keep git diff’s explicit options (--src-prefix, --dst-prefix, --no-relative, --no-color, --no-ext-diff), because diff config changes what the parser reads.'
+  const dir = mkdtempSync(join(tmpdir(), 'markers-config-'))
+  try {
+    git(dir, 'init', '-q', '-b', 'main')
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'app.py'), 'def pay(order):\n    return charge(order)\n')
+    writeFileSync(join(dir, 'jobs.py'), 'def run():\n    pass\n')
+    git(dir, 'add', '.')
+    git(dir, 'commit', '-qm', 'base')
+    git(dir, 'checkout', '-qb', 'feature')
+    writeFileSync(join(dir, 'src', 'app.py'), 'def pay(order):\n    logger.info(f"starting payment for order {order.id}")\n    return charge(order)\n')
+    writeFileSync(join(dir, 'jobs.py'), 'def run():\n    log.warn("the nightly job is running late")\n')
+    git(dir, 'commit', '-qam', 'log it')
+    const cwd = join(dir, 'src')
+    const plain = await changeMarkers(cwd, 'main')
+    assert.deepEqual(plain.map(m => m.where), ['jobs.py:2', 'src/app.py:2'])
+    for (const [key, value] of [['diff.noprefix', 'true'], ['diff.mnemonicPrefix', 'true'], ['diff.relative', 'true'], ['color.diff', 'always'], ['color.ui', 'always'], ['diff.external', 'false']]) git(dir, 'config', key, value)
+    assert.deepEqual(await changeMarkers(cwd, 'main'), plain, why)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

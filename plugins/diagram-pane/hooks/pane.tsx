@@ -103,9 +103,15 @@ async function paneFile($: EngineInterface) {
   return `${await cacheDir($)}/panes/${socket}-${pane.replace('%', '')}.json`
 }
 
+async function readPane($: EngineInterface, file: string): Promise<string> {
+  const st = await $.fs.stat(file)
+  if (st.isLink || st.kind !== 'file') throw new Error(`${file} is not a plain file`)
+  return $.fs.read(file)
+}
+
 async function fileOwner($: EngineInterface, file: string): Promise<{ session: string; tabs: boolean }> {
   try {
-    const shown = JSON.parse(await $.fs.read(file)) as { session?: unknown; diagrams?: unknown }
+    const shown = JSON.parse(await readPane($, file)) as { session?: unknown; diagrams?: unknown }
     return { session: typeof shown.session === 'string' ? shown.session : '', tabs: Array.isArray(shown.diagrams) && shown.diagrams.length > 0 }
   } catch {
     return { session: '', tabs: false }
@@ -205,7 +211,7 @@ async function syncFromViewer($: EngineInterface) {
   await takeCloses($, file)
   let shown: { session?: unknown; diagrams?: unknown; current?: unknown }
   try {
-    shown = JSON.parse(await $.fs.read(file))
+    shown = JSON.parse(await readPane($, file))
   } catch {
     return
   }

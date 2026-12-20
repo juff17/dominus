@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, utimesSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
@@ -12,6 +13,7 @@ import { ShapeError, need, opt } from './reply.ts'
 import { MAX_AGE, emitter, failureText, firstCall, flat, lockHeld, pollFailed, runs, sessionState, shellWords, stoppedByUser, takeLock } from './shared.ts'
 
 const log = logger('watch_test')
+const LOCK_WHY = 'A watcher lock followed a link or blocked on a FIFO. Lock files live under ~/.cache, which agents can write, so read and remove them only as plain files and never through a link.'
 
 let b: Box
 let restore: () => void
@@ -187,6 +189,33 @@ describe('locks and state', () => {
     assert.ok(again)
     assert.equal(readFileSync(path, 'utf8').split(' ')[0], String(process.pid))
     again.release()
+  })
+
+  test('releasing a lock never reads or removes a link put in its place', () => {
+    const path = join(b.cache, 'x', 'b.lock')
+    const target = join(b.cache, 'x', 'kept')
+    const held = takeLock(path)
+    assert.ok(held)
+    writeFileSync(target, `${process.pid} 1`)
+    unlinkSync(path)
+    symlinkSync(target, path)
+    held.release()
+    assert.equal(lstatSync(path).isSymbolicLink(), true, LOCK_WHY)
+    assert.equal(readFileSync(target, 'utf8'), `${process.pid} 1`, LOCK_WHY)
+  })
+
+  test('a FIFO at a lock path is removed and never opened, and a release leaves one put in its place', () => {
+    const path = join(b.cache, 'x', 'c.lock')
+    mkdirSync(join(b.cache, 'x'), { recursive: true })
+    execFileSync('mkfifo', [path], { env: { PATH: '/usr/bin:/bin' } })
+    assert.equal(lockHeld(path), false, LOCK_WHY)
+    const held = takeLock(path)
+    assert.ok(held, LOCK_WHY)
+    assert.equal(lstatSync(path).isFile(), true, LOCK_WHY)
+    unlinkSync(path)
+    execFileSync('mkfifo', [path], { env: { PATH: '/usr/bin:/bin' } })
+    held.release()
+    assert.equal(lstatSync(path).isFIFO(), true, LOCK_WHY)
   })
 
   test('a new session removes the old sessions’ files, not another target’s', () => {

@@ -1,7 +1,5 @@
 import { execFile } from 'node:child_process'
 
-import { runSync } from '../core/proc.ts'
-
 export type DiffFile = {
   path: string
   old?: string
@@ -38,13 +36,6 @@ export function parseNumstat(text: string): Map<string, Counts> {
 }
 
 export type Git = (cwd: string, args: string[]) => string | Promise<string>
-
-export const gitOrThrow: Git = (cwd, args) => {
-  const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 24, timeout: 20_000 })
-  if (!r.ok && r.code === 'ENOBUFS' && r.out.length > 1 << 20) return r.out
-  if (!r.ok) throw new Error(r.err.split('\n')[0] || 'git failed')
-  return r.out
-}
 
 export type GitFailure = Error & { exit: number | null; stderr: string }
 export const isGitFailure = (e: unknown): e is GitFailure => e instanceof Error && 'stderr' in e

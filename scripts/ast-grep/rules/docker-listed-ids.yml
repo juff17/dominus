@@ -1,0 +1,19 @@
+id: docker-listed-ids
+language: TypeScript
+severity: error
+message: Pass docker logs and docker inspect the container's id from dominusd's own listing, never a name from the request.
+note: A listed id can only be a container already matched to the place. Take it as c.id from containers() and inPlace(), never from what the request named.
+files:
+  - backend/services/logs/**
+ignores:
+  - "**/*.test.ts"
+rule:
+  any:
+    - all:
+        - pattern: dockerLogs($ID, $$$REST)
+        - not:
+            pattern: dockerLogs($C.id, $$$)
+    - all:
+        - pattern: inspect($W, $IDS)
+        - not:
+            pattern: inspect($W, $LIST.map($C => $C.id))

@@ -1,0 +1,36 @@
+id: electron-windows
+language: TypeScript
+severity: error
+message: Make windows only through createWindow in desktop/src/main/main.ts, with sandbox and contextIsolation on and nodeIntegration off.
+note: createWindow denies window.open and keeps navigation on index.html, so a page can't reach Node or load another site.
+files:
+  - desktop/src/main/**
+ignores:
+  - "**/*.test.ts"
+rule:
+  any:
+    - all:
+        - pattern: new BrowserWindow($$$)
+        - not:
+            inside:
+              stopBy: end
+              kind: function_declaration
+              has:
+                field: name
+                regex: ^createWindow$
+    - all:
+        - pattern: new BrowserWindow($$$)
+        - not:
+            has:
+              stopBy: end
+              kind: pair
+              regex: ^sandbox\s*:\s*true$
+    - all:
+        - pattern: new BrowserWindow($$$)
+        - not:
+            has:
+              stopBy: end
+              kind: pair
+              regex: ^contextIsolation\s*:\s*true$
+    - kind: pair
+      regex: ^(nodeIntegration\w*\s*:\s*true|sandbox\s*:\s*false|contextIsolation\s*:\s*false|webSecurity\s*:\s*false)$

@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { writeAtomic } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
 const log = logger('watch')
@@ -135,7 +136,7 @@ function moveFile(from: string, to: string): boolean {
 
 export function review(dir: string, id: string): void {
   try {
-    writeFileSync(join(dir, id), '')
+    writeAtomic(join(dir, id), '')
   } catch (err) {
     warnOnce(log, 'review mark not written', err, { path: join(dir, id) })
   }

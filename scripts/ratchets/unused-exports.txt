@@ -6,7 +6,6 @@ backend/agents/orphans.ts 1
 backend/agents/permission.ts 1
 backend/agents/sandbox-policy.ts 1
 backend/agents/stopped.ts 2
-backend/agents/tick.ts 1
 backend/agents/transcript.ts 2
 backend/core/api.ts 2
 backend/core/contract.ts 1
@@ -30,8 +29,7 @@ backend/mcp/logs.ts 2
 backend/release/layout.ts 2
 backend/services/agents.ts 7
 backend/services/changes.ts 1
-backend/services/diagrams.ts 3
-backend/services/diff.ts 1
+backend/services/diagrams.ts 1
 backend/services/logins.ts 1
 backend/services/monitors/attach.ts 1
 backend/services/monitors/autowatch.ts 1
@@ -46,7 +44,7 @@ backend/services/navigate.ts 1
 backend/services/notes.ts 1
 backend/services/proposals.ts 2
 backend/services/proposals/babysit.ts 6
-backend/services/proposals/engine.ts 4
+backend/services/proposals/engine.ts 3
 backend/services/proposals/forge.ts 1
 backend/services/proposals/jira.ts 8
 backend/services/proposals/kinds.ts 2
@@ -59,10 +57,10 @@ backend/services/snapshot.ts 3
 backend/services/tickets/board.ts 2
 backend/services/tickets/jira.ts 3
 backend/services/tickets/login.ts 2
-backend/services/todos/store.ts 9
+backend/services/todos/store.ts 7
 backend/services/todos/work.ts 1
 backend/services/watchers/args.ts 4
-backend/services/watchers/babysit.ts 5
+backend/services/watchers/babysit.ts 4
 backend/services/watchers/fixtures/box.ts 1
 backend/services/watchers/forge.ts 1
 backend/services/watchers/shared-read.ts 1
@@ -78,7 +76,6 @@ backend/settings/terminal.ts 1
 desktop/src/main/updates.ts 2
 desktop/src/renderer/api.ts 2
 desktop/src/renderer/diffrows.ts 4
-desktop/src/renderer/drawing.ts 1
 desktop/src/renderer/screens/jira.tsx 2
 desktop/src/renderer/screens/logins.tsx 4
 desktop/src/renderer/screens/todoform.tsx 1

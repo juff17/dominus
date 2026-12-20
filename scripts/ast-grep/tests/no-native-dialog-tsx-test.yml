@@ -1,0 +1,6 @@
+id: no-native-dialog-tsx
+valid:
+  - "const onClick = async () => { if (await ask('Stop it?', 'Stop', true)) stop() }"
+invalid:
+  - "const onClick = () => { if (window.confirm('Stop it?')) stop() }"
+  - "const onSave = () => alert('Saved')"

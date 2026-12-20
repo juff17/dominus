@@ -50,7 +50,7 @@ function fileName(ext: string, now: number): string {
 export function saveImage(data: Buffer, ext: string, dir: string, now = Date.now()): string {
   mkdirSync(dir, { recursive: true })
   const path = join(dir, fileName(ext, now))
-  writeFileSync(path, data)
+  writeFileSync(path, data, { flag: 'wx' })
   return path
 }
 

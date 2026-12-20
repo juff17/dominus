@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aliveIn } from './procfs.ts'
+import { aliveIn, statFields } from './procfs.ts'
+
+test('a /proc stat line is split after the last ), because a process name can hold spaces and )', () => {
+  assert.deepEqual(statFields('123 (a) b) S 1 2 3'), ['S', '1', '2', '3'], "statFields must split /proc/<pid>/stat after the last ')'. A process name can hold spaces and ')', so the first ')' isn't where it ends.")
+})
 
 test("a monitor's command counts as running as its shell holds it, or as what it runs, quotes and all", () => {
   const cmd = "python3 watch_logs.py docker api worker --match 'order synced to ledger' 2>&1"

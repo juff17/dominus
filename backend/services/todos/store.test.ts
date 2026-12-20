@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { launch } from '../../agents/launch.ts'
 import { chosenFolderSetting } from '../../settings/settings.ts'
-import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, category, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, taskType } from './store.ts'
+import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, category, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, taskType, update } from './store.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -71,7 +71,7 @@ test('done items older than a week are dropped', () => {
   assert.deepEqual(prune(items, now, KEEP_DONE_MS).map(i => i.id), ['b', 'c'])
 })
 
-test('the store adds, changes and removes under its lock', () => {
+test('the store adds, changes and removes under its lock, because dominusd and every dominus-todo process write the one file and would lose each other’s change without it', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
   const first = add({ title: 'One', root: '/r' } as NewItem, file)!
   const second = add({ title: 'Two', cat: 'bug', root: '/r' } as NewItem, file)!
@@ -83,6 +83,13 @@ test('the store adds, changes and removes under its lock', () => {
   assert.deepEqual(load(file).map(i => i.title), [])
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).v, 1)
   assert.deepEqual(load(join(file, '..', 'none.json')), [])
+})
+
+test('a change made through update() runs while the store’s lock is held', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
+  const held = update(items => ({ items, value: existsSync(`${file}.lock`) }), file)
+  assert.equal(held, true, 'Change the todo list only through update(), under its lock. dominusd and every dominus-todo process write this one file, and a read, change and write without the lock loses the other’s change.')
+  assert.ok(!existsSync(`${file}.lock`), 'the lock is let go once the change is written')
 })
 
 test('a file that parses but isn’t a todo list this version reads is refused, never written over', () => {

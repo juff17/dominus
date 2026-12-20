@@ -154,6 +154,12 @@ test('rejected, withdrawn or left unanswered, it ends without reading main', asy
   assert.deepEqual(waiting(), [])
 })
 
+test('a merge commit the user said no to watching keeps its follows note, so dominusd starts no second monitor on that run either', async () => {
+  rule({ gate: 'ask' })
+  await watch([run()], { sleep: async () => { for (const p of waiting()) await sharedEngine().reject(p.id) } })
+  assert.equal(notes().follows, MERGE, 'Keep the follows note when the user says no to watching the merge commit. dominusd reads it for a day to start no second monitor on that run, and a run the user said no to must get none either.')
+})
+
 test('when it cannot ask, it says so and ends at the merge', async () => {
   rule({ gate: 'ask' })
   const ask = async () => {

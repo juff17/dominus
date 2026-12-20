@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -13,6 +13,7 @@ type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow
 type HostResult = import('./forge.ts').HostResult
 type Settings = import('../../settings/catalog.ts').Settings
+type Result = import('../result.ts').Result
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()
@@ -126,7 +127,7 @@ test('the run on main after a merge is the PR’s monitor’s, and a young one w
   assert.equal(toWatch([gl()], { ...open, followsMerges: () => false }).length, 1)
 })
 
-function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answer?: unknown } = {}) {
+function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answer?: unknown; watch?: (url: string, file: string) => Promise<Result> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'autowatch-'))
   const watched: string[] = []
   const calls: string[] = []
@@ -152,7 +153,7 @@ function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answe
     },
     watch: async url => {
       watched.push(url)
-      return { isOk: true, tone: 'ok', message: 'started' }
+      return over.watch ? over.watch(url, join(dir, 'autowatch.json')) : { isOk: true, tone: 'ok', message: 'started' }
     },
     file: join(dir, 'autowatch.json'),
     now: () => NOW,
@@ -169,6 +170,31 @@ test('a look starts a few watchers at most, each pipeline once, the rest on the 
     assert.deepEqual(await x.w.look(), [])
     assert.equal(new Set(x.watched).size, 7)
     assert.equal(x.refreshed(), 0)
+  } finally {
+    x.done()
+  }
+})
+
+test('a pipeline is recorded as started before its watcher starts, so a failed start or a dominusd that stops in between never gets a second watcher on the run', async () => {
+  const recorded: number[] = []
+  let calls = 0
+  const x = world({
+    watch: async (_url, file) => {
+      recorded.push(Object.keys(JSON.parse(readFileSync(file, 'utf8')).started).length)
+      calls++
+      if (calls === 1) throw new Error('the watcher would not start')
+      return { isOk: true, tone: 'ok', message: 'started' }
+    },
+  })
+  const why = 'Record a pipeline as started before its watcher starts. If dominusd stops or the start fails in between, the next look would otherwise start a second watcher on the same run.'
+  try {
+    assert.deepEqual(await x.w.look(), [])
+    assert.deepEqual(recorded, [1], why)
+    await x.w.look()
+    await x.w.look()
+    assert.deepEqual(recorded, [1, 2, 3, 4, 5, 6, 7], why)
+    const first = x.watched[0]
+    assert.equal(x.watched.filter(u => u === first).length, 1, why)
   } finally {
     x.done()
   }

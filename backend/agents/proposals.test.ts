@@ -48,7 +48,11 @@ test('a proposal with parts of the wrong shape is read without them', () => {
   const odd = { ...proposal('push', { id: 'o1' }), commits: null, removes: [null, { sha: 'a', subject: 'x' }], images: ['/a.png', 3], pr: { url: 'https://git^hub.com/o/r/pull/1', project: 'o/r', repo: 5 }, thread: 'not a record' }
   writeFileSync(join(dir, 'o1.json'), JSON.stringify(odd))
   const [p] = readApprovals(dir)
-  assert.deepEqual([p.commits, p.removes?.length, p.images, p.pr?.repo, p.thread], [[], 1, ['/a.png'], undefined, undefined])
+  assert.deepEqual(
+    [p.commits, p.removes?.length, p.images, p.pr?.repo, p.thread],
+    [[], 1, ['/a.png'], undefined, undefined],
+    'A proposal field of the wrong type must be dropped when read. One bad file would otherwise throw in every snapshot and crash dominusd.',
+  )
 })
 
 test('runGroup stops the whole process group on a timeout, so a child of the script can’t finish its work after', async () => {

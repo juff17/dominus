@@ -22,7 +22,7 @@ export class GitError extends Error {
 export type Caller = { exec: Exec; clock?: Clock }
 export type Sender = { exec: Exec; clock: Clock }
 
-const MAX_S = 120
+export const MAX_S = 120
 
 export const timeoutMs = (clock?: Clock): number => Math.round(Math.min(MAX_S, Math.max(1, clock ? clock.left() : MAX_S)) * 1000)
 
@@ -120,7 +120,7 @@ export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<s
   const dir = mkdtempSync(join(tmpdir(), 'dominus-body-'))
   try {
     const file = join(dir, 'body.json')
-    writeFileSync(file, JSON.stringify(body), { mode: 0o600 })
+    writeFileSync(file, JSON.stringify(body), { flag: 'wx', mode: 0o600 })
     const out = await call(cx)([f.cli, 'api', '--hostname', f.host, '-X', method, path, '-H', 'Content-Type: application/json', '--input', file])
     return out.trim() ? JSON.parse(out) : null
   } finally {

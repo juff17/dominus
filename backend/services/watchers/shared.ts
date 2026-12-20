@@ -274,7 +274,7 @@ export function takeLock(path: string): Held | null {
 function releaseLock(path: string): void {
   held.delete(path)
   try {
-    if (holder(readFileSync(path, 'utf8'))?.pid === process.pid) unlinkSync(path)
+    if (lstatSync(path).isFile() && holder(readPlain(path))?.pid === process.pid) unlinkSync(path)
   } catch {
   }
 }

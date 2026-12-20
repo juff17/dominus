@@ -10,7 +10,9 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
 
-const { engine, fileStore, realClock, SEND_S } = await import('./engine.ts')
+const { engine, fileStore, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
+const { MAX_S } = await import('./forge.ts')
+const { WAIT_MS } = await import('../../core/api.ts')
 type World = import('./engine.ts').World
 type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
@@ -328,10 +330,19 @@ test('an agent may approve its own only while the kind is set to agent, never a 
 
 test("the deadline: a step that sends refuses to start with under a minute and a half left", () => {
   let t = 0
-  const clock = realClock(170, () => t)
-  assert.doesNotThrow(() => clock.inTime('the push'))
-  t = (170 - SEND_S + 1) * 1000
-  assert.throws(() => clock.inTime('the push'), /Ran out of time before the push; nothing was sent/)
+  const clock = realClock(DEADLINE_S, () => t)
+  const why = `A step that sends must not start with under SEND_S (${SEND_S} s) left of the DEADLINE_S (${DEADLINE_S} s) clock. Started later it could be cut off half way, or still be sending after the caller has given up.`
+  assert.doesNotThrow(() => clock.inTime('the push'), why)
+  t = (DEADLINE_S - SEND_S + 1) * 1000
+  assert.throws(() => clock.inTime('the push'), /Ran out of time before the push; nothing was sent/, why)
+})
+
+test('the approval clock outlasts its slowest step, a push, so no push is cut off part way', () => {
+  assert.ok(DEADLINE_S > MAX_S, `The ${DEADLINE_S} s approval clock must stay longer than its slowest step, a ${MAX_S} s push, or a push is cut off part way. Raise DEADLINE_S or shorten MAX_S.`)
+})
+
+test('a ?wait=true call waits longer than the approval behind it, so the client never reports a failure for one that succeeded', () => {
+  assert.ok(WAIT_MS > DEADLINE_S * 1000, 'A ?wait=true call must wait longer than the action behind it, or the client reports a failure for an approval that succeeded. Keep WAIT_MS above the approval clock.')
 })
 
 test('a proposal from an older version, with no kind dominusd runs, fails on approve', async () => {

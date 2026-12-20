@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Rule } from '../../settings/automations.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { SAFE_GIT } from '../proposals/forge.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
@@ -102,7 +103,7 @@ test('asked to review: fetches the head from the PR’s own remote, makes a deta
     const wt = prWorktree(b.clone, PR, 'review')
     assert.deepEqual(b.gitCalls, [
       ['-C', b.clone, 'remote', '-v'],
-      ['-C', b.clone, 'fetch', '--quiet', 'upstream', 'refs/pull/12/head'],
+      [...SAFE_GIT, '-C', b.clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', 'upstream', 'refs/pull/12/head'],
       ['-C', b.clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'],
       ['-C', b.clone, 'worktree', 'add', '--quiet', '--detach', wt, 'abc123def4567890'],
     ])
@@ -236,7 +237,7 @@ test('reviewer and tester on one PR: one of each, the clone fetched for one at a
     await b.agents.check([host([PR])], b.checkouts)
     assert.deepEqual(b.starts.map(s => s.role).sort(), ['review', 'test'])
     assert.deepEqual(
-      b.gitCalls.map(c => c[2]),
+      b.gitCalls.map(c => c[c.indexOf('-C') + 2]),
       ['remote', 'fetch', 'rev-parse', 'worktree', 'remote', 'fetch', 'rev-parse', 'worktree'],
     )
     assert.deepEqual(b.agents.states().get(PR.url), { state: 'started', note: 'Review agent started; its comments wait in Approvals · Tester started; its report will be in its session' })

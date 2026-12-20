@@ -8,10 +8,13 @@ import type { LaunchSpec } from './launch.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'shared-settings-root-'))
 process.env.DOMINUS_HOME = root
+process.env.AGENT_HUB_PROMPTS = join(root, 'prompts')
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
-const { launch } = await import('./launch.ts')
+const { APPEND_SYSTEM, launch } = await import('./launch.ts')
 const { SANDBOX_SETTINGS, sandboxSettings } = await import('./sandbox.ts')
-const { sharedSettings, withSandbox } = await import('./shared-settings.ts')
+const { LogsRole, logsSettings, sharedSettings, withSandbox } = await import('./shared-settings.ts')
+const { PromptFile, instructions } = await import('../settings/prompts.ts')
+const { GENERAL } = await import('../core/prompts/shared.ts')
 
 const FILE = fileURLToPath(new URL('./claude-settings.json', import.meta.url))
 const raw = readFileSync(FILE, 'utf8')
@@ -121,4 +124,62 @@ test('a logs watcher that is resumed keeps every read-only flag it started with'
   assert.deepEqual([first.includes('dontAsk'), first.includes('--tools=Read,Grep,Glob,Bash')], [true, true])
   const s = JSON.parse(first[first.indexOf('--settings') + 1] ?? '')
   assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "'/a b/gate'\\''s' watcher 'wait w1' || exit 2")
+})
+
+test('every agent’s settings go inline as one JSON value, never as a file the next agent would read', () => {
+  const specs: LaunchSpec[] = [
+    { kind: 'task', cwd: '/p', prompt: 'go' },
+    { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true },
+    { kind: 'task', cwd: '/p', prompt: 'go', readOnly: ['/p'] },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
+    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
+    { kind: 'draft', cwd: '/p', id: 'd1', lines: [] },
+    { kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g' },
+    { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1' },
+  ]
+  const message = 'Agent settings must go as one inline JSON --settings value, never a file, because agents can write the cache and state folders and the next agent’s claude would read what they wrote.'
+  for (const spec of specs) {
+    const argv = launch(spec).argv
+    const value = argv[argv.indexOf('--settings') + 1] ?? ''
+    assert.ok(value.startsWith('{'), `${spec.kind}: ${message}`)
+    assert.equal(typeof JSON.parse(value), 'object', `${spec.kind}: ${message}`)
+  }
+})
+
+test('no Read() deny in the shipped settings globs from home or the root, as Claude Code walks the folder under each before every command', () => {
+  const reads = (file.permissions.deny as string[]).filter(r => r.startsWith('Read('))
+  assert.ok(reads.length > 0)
+  for (const rule of reads) {
+    const path = rule.slice('Read('.length, -1)
+    assert.ok(!path.startsWith('~/**') && !path.startsWith('//'), `${rule}: A .env rule globs from the home folder. Claude Code walks the folder under every denyRead glob and Read() deny before each sandboxed command, so a home-wide glob made commands take a minute on slower machines.`)
+  }
+})
+
+test('a logs agent may use only the read tools, its own MCP tools and, for a watcher, its one waiting command', () => {
+  const message = 'A logs agent reads untrusted log text all day, so it gets only the read tools, its own MCP tools and its one waiting command. Adding a tool here hands it to whoever can write a log line.'
+  const mcp = (names: string[]) => names.map(n => `mcp__plugin_dominus_dominus__${n}`)
+  const chat = JSON.parse(logsSettings(LogsRole.Chat, { gate: '/g' }))
+  assert.equal(chat.permissions.defaultMode, 'dontAsk', message)
+  assert.deepEqual(chat.permissions.allow, ['Read', 'Grep', 'Glob', ...mcp(['search_logs', 'service_status', 'answer_comment'])], message)
+  assert.equal(chat.permissions.ask, undefined, message)
+  const watcher = JSON.parse(logsSettings(LogsRole.Watcher, { gate: '/g', command: 'wait w1' }))
+  assert.equal(watcher.permissions.defaultMode, 'dontAsk', message)
+  assert.deepEqual(watcher.permissions.allow, ['Read', 'Grep', 'Glob', ...mcp(['search_logs', 'service_status', 'update_watch', 'report', 'update_report', 'list_reports']), 'Bash(wait w1)'], message)
+  assert.equal(watcher.permissions.ask, undefined, message)
+})
+
+test('a logs agent gets only its own system prompt, never the general one that tells agents to ask the user', () => {
+  const message = 'A logs agent gets only its own system prompt. The general one tells agents to ask the user questions, and a watcher must never ask.'
+  const general = [...GENERAL.split('\n\n'), ...instructions(PromptFile.General).split('\n\n')].filter(Boolean)
+  assert.ok(general.length > 0)
+  const specs: LaunchSpec[] = [
+    { kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g', prompt: 'go' },
+    { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1', prompt: 'go' },
+  ]
+  for (const spec of specs) {
+    const argv = launch(spec).argv
+    const prompt = argv[argv.indexOf(APPEND_SYSTEM) + 1] ?? ''
+    assert.ok(prompt.length > 0, spec.kind)
+    for (const part of general) assert.ok(!prompt.includes(part), `${part.slice(0, 40)}: ${message}`)
+  }
 })

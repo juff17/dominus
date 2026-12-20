@@ -25,9 +25,8 @@ else
   exit 0
 fi
 
-safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.ext.allow=never
-  -c "remote.$remote.uploadpack=git-upload-pack")
-if ! err=$(GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet "$remote" </dev/null 2>&1); then
+safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.ext.allow=never)
+if ! err=$(GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet --upload-pack=git-upload-pack "$remote" </dev/null 2>&1); then
   msg="git fetch $remote failed before making the worktree, so it starts from the last fetch: ${err:-timed out}"
   jq -n --arg m "$msg" '{systemMessage: $m}'
 fi

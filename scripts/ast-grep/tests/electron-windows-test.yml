@@ -1,0 +1,23 @@
+id: electron-windows
+valid:
+  - |
+    function createWindow({ hash, isPopout }: { hash?: string; isPopout: boolean }): BrowserWindow {
+      const win = new BrowserWindow({
+        show: false,
+        webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+      })
+      return win
+    }
+  - "const win = BrowserWindow.fromWebContents(e.sender)"
+invalid:
+  - "const about = new BrowserWindow({ webPreferences: { contextIsolation: true, sandbox: true } })"
+  - |
+    function createWindow(): BrowserWindow {
+      return new BrowserWindow({ webPreferences: { preload, contextIsolation: true } })
+    }
+  - |
+    function createWindow(): BrowserWindow {
+      return new BrowserWindow({ webPreferences: { preload, contextIsolation: true, sandbox: false } })
+    }
+  - "const prefs = { nodeIntegration: true }"
+  - "const prefs = { contextIsolation: false }"

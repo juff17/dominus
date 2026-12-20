@@ -1,0 +1,10 @@
+id: docker-listed-ids
+valid:
+  - "dockerLogs(c.id, { follow: true, ...range })"
+  - "here.slice(0, 3).map(c => dockerLogs(c.id, {}))"
+  - "await inspect(w, here.map(c => c.id))"
+invalid:
+  - "dockerLogs(ask.container, since(ask.from))"
+  - "dockerLogs(name, {})"
+  - "await inspect(w, [ask.container])"
+  - "await inspect(w, names)"

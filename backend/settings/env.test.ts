@@ -82,6 +82,8 @@ test('the login view gives site, email and kind, only whether a token is set, an
   assert.ok(!JSON.stringify(v).includes('secret'))
 })
 
+const TOKEN_HOME = 'The Jira token goes only to the system keyring, or to .env (0600) when there is no keyring, never to settings.json or install.json, because agents can read those files.'
+
 const memoryKeyring = (works = true) => {
   const kept = new Map<string, string>()
   const k: Keyring = {
@@ -100,10 +102,10 @@ test('with a keyring, the token goes there and .env keeps only a mark', () => {
     const { k, kept } = memoryKeyring()
     writeEnv({ JIRA_API_TOKEN: 'fresh-token' }, file, join(dir, 'none'), k)
     const text = readFileSync(file, 'utf8')
-    assert.ok(!text.includes('fresh-token') && !text.includes('old'), text)
-    assert.match(text, /^JIRA_API_TOKEN=$/m)
-    assert.match(text, /^JIRA_TOKEN_STORE=keyring$/m)
-    assert.equal(kept.get('jira-api-token'), 'fresh-token')
+    assert.ok(!text.includes('fresh-token') && !text.includes('old'), `${TOKEN_HOME}\n${text}`)
+    assert.match(text, /^JIRA_API_TOKEN=$/m, TOKEN_HOME)
+    assert.match(text, /^JIRA_TOKEN_STORE=keyring$/m, TOKEN_HOME)
+    assert.equal(kept.get('jira-api-token'), 'fresh-token', TOKEN_HOME)
     assert.equal(readEnv({ file, environ: {}, keyring: k }).JIRA_API_TOKEN, 'fresh-token')
     assert.equal(envSet({ file, environ: {}, keyring: null }).JIRA_API_TOKEN, true, 'set without asking the keyring')
     const v = jiraLogin({ file, environ: {}, keyring: k })
@@ -123,8 +125,8 @@ test('a keyring that refuses the token leaves it in .env, and no keyring at all 
   try {
     const file = join(dir, '.env')
     writeEnv({ JIRA_API_TOKEN: 'tok' }, file, join(dir, 'none'), memoryKeyring(false).k)
-    assert.match(readFileSync(file, 'utf8'), /^JIRA_API_TOKEN=tok$/m)
-    assert.doesNotMatch(readFileSync(file, 'utf8'), /JIRA_TOKEN_STORE/)
+    assert.match(readFileSync(file, 'utf8'), /^JIRA_API_TOKEN=tok$/m, TOKEN_HOME)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /JIRA_TOKEN_STORE/, TOKEN_HOME)
     writeEnv({ JIRA_API_TOKEN: 'tok2' }, file, join(dir, 'none'), null)
     const v = jiraLogin({ file, environ: {}, keyring: null })
     assert.deepEqual([v.store, v.hasKeyring], ['file', false])
@@ -159,8 +161,8 @@ test('a token saved before the keyring was there moves into it', () => {
     assert.equal(moveToKeyring(file, memoryKeyring(false).k), 'refused')
     const { k, kept } = memoryKeyring()
     assert.equal(moveToKeyring(file, k), 'moved')
-    assert.equal(kept.get('jira-api-token'), 'plain')
-    assert.doesNotMatch(readFileSync(file, 'utf8'), /plain/)
+    assert.equal(kept.get('jira-api-token'), 'plain', TOKEN_HOME)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /plain/, TOKEN_HOME)
     assert.equal(moveToKeyring(file, k), 'none')
   } finally {
     rmSync(dir, { recursive: true, force: true })

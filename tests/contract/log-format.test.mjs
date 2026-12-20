@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, REPO } from '../harness.mjs'
+import { CONF, GHOSTTY, REPO } from '../harness.mjs'
 
 const LOG_SH = join(CONF, 'bin', 'lib', 'log.sh')
 const PLUGIN_LOG = join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'log.ts')
@@ -71,4 +71,32 @@ test('bash: a log past the limit moves to .1 once its size is checked, and an un
   assert.ok(!readFileSync(join(dir, 'big.log'), 'utf8').startsWith('x'))
   writeFileSync(join(dir, 'blocker'), '')
   assert.equal(shell(dir, 'ah_log error x lost; echo "status $?"', { AGENT_HUB_LOG_DIR: join(dir, 'blocker', 'logs') }), 'status 0\n')
+})
+
+test('the bash logger never writes through a link or waits on a FIFO in the log folder, which agents can write', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'loglink-'))
+  const target = join(dir, 'elsewhere')
+  writeFileSync(target, 'kept\n')
+  symlinkSync(target, join(dir, 'linked.log'))
+  execFileSync('mkfifo', [join(dir, 'piped.log')])
+  shell(dir, 'ah_log info linked "planted link"; ah_log info piped "planted fifo"; echo done')
+  assert.equal(readFileSync(target, 'utf8'), 'kept\n', 'Open the log with dd oflag=nofollow,nonblock in backend/bin/lib/log.sh: a link in the log folder must not redirect a line')
+})
+
+test('gl_log from workspace.sh and the plugin’s logger write only to their log file, never to stdout or stderr', () => {
+  const why = 'Logs from workspace.sh and the plugin go only to their log file. Their stdout and stderr belong to the terminal or to the hook’s decision.'
+  const dir = mkdtempSync(join(tmpdir(), 'logquiet-'))
+  writeFileSync(join(dir, 'blocker'), '')
+  const noise = text => text.split('\n').filter(l => l.trim() && !/ExperimentalWarning|--trace-warnings|MODULE_TYPELESS/.test(l))
+  const workspace = join(GHOSTTY, 'bin', 'lib', 'workspace.sh')
+  const script = `source ${JSON.stringify(workspace)}; gl_log info "tab opened" id t1; gl_log error "tab not closed" id t2 note $'a\\nb'; GL_LOGS=${JSON.stringify(join(dir, 'blocker', 'logs'))}; gl_log error "pane not opened" exit 1`
+  const sh = spawnSync('bash', ['-c', script, 'ghostty-quiet'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, GHOSTTY_LOG_DIR: dir } })
+  assert.equal(sh.status, 0, sh.stderr)
+  assert.deepEqual([sh.stdout, noise(sh.stderr)], ['', []], why)
+  assert.equal(read(dir, 'quiet').length, 2, why)
+  const plugin = `import(${JSON.stringify(PLUGIN_LOG)}).then(({ logger }) => { const log = logger('hook'); log.info('decided', { id: 'p1' }); log.error('guard failed', { err: new Error('boom') }); process.env.AGENT_HUB_LOG_DIR = ${JSON.stringify(join(dir, 'blocker', 'logs'))}; log.error('lost', {}) })`
+  const node = spawnSync(process.execPath, ['-e', plugin], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, AGENT_HUB_LOG_DIR: dir } })
+  assert.equal(node.status, 0, node.stderr)
+  assert.deepEqual([node.stdout, noise(node.stderr)], ['', []], why)
+  assert.equal(read(dir, 'hook').length, 2, why)
 })

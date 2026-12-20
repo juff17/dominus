@@ -11,16 +11,17 @@ const MOST_MS = 8000
 const START_MS = 5000
 const AGAIN_MS = 200
 
-async function tokenOf(pid: number): Promise<string> {
+export async function tokenOf(pid: number, ensure: (sock: string, waitMs: number) => Promise<boolean> = ensureApi): Promise<string> {
   const end = Date.now() + MOST_MS
   const sock = file('api')
   const headers = () => ({ ...authHeader(file('mcpToken')), 'dominus-caller': String(pid) })
   let why = ''
   do {
+    const left = Math.max(1, Math.min(START_MS, (end - Date.now()) / 2))
     try {
-      if (!(await ensureApi(sock, START_MS))) why = 'dominusd is not running and could not be started'
+      if (!(await ensure(sock, left))) why = 'dominusd is not running and could not be started'
       else {
-        const r = await call('POST', '/v1/mcp/sessions', {}, sock, { headers, timeoutMs: START_MS })
+        const r = await call('POST', '/v1/mcp/sessions', {}, sock, { headers, timeoutMs: left })
         if (r.status === 201 && isRecord(r.body) && typeof r.body.token === 'string') return r.body.token
         why = isRecord(r.body) && typeof r.body.title === 'string' ? r.body.title : `dominusd answered ${r.status}`
       }

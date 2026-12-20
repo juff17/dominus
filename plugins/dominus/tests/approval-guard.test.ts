@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fnmatchcase } from '../lib/ts/fnmatch.ts'
 
 
 type Box = { root: string; home: string; runtime: string; state: string; env: Record<string, string>; cleanup(): void }
@@ -15,6 +16,7 @@ type Decision = 'allow' | 'deny'
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const HOOK = join(PLUGIN, 'hooks', 'approval-guard.ts')
+const GUARD = join(PLUGIN, 'lib', 'ts', 'approval-guard.ts')
 const HOOKS_JSON = join(PLUGIN, 'hooks', 'hooks.json')
 // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
 
@@ -197,6 +199,38 @@ test('a long argument is quick, and a long command too', t => {
   assert.equal(g.hook(`curl -d ${big} http://localhost/x`), 'allow')
   assert.equal(g.hook(`echo $(\n${'echo x\n'.repeat(2000)}`), 'allow')
   assert.ok(performance.now() - started < 20_000)
+})
+
+test('awk and xxd -r writing settings.json are denied, since their scripts can write files', t => {
+  const g = guard(t)
+  const { state } = g
+  for (const command of [
+    `awk 'BEGIN { print "{}" > "${state}/agent-hub/settings.json" }'`,
+    `cd ${state}/agent-hub && awk '{ print > "settings.json" }' /tmp/mine.json`,
+    `xxd -r /tmp/mine.hex ${state}/agent-hub/settings.json`,
+    `cd ${state}/agent-hub && xxd -r -p /tmp/mine.hex settings.json`,
+  ])
+    assert.equal(g.hook(command), 'deny', `${command}: sed, awk and xxd must stay off the guard's read-only list, because their scripts can write files. On that list, a write to settings.json gets through.`)
+})
+
+const SLOW_GLOB = 'Globs from agent input are matched by walking the pattern, and read from disk only with few wildcard folders. A slow match stalls the hook until Claude Code times it out and allows the command.'
+
+test('a pathological pattern is matched in well under the hook’s time, since it is walked and never backtracked', () => {
+  const started = performance.now()
+  assert.equal(fnmatchcase('a'.repeat(4000), `${'*a'.repeat(40)}*b`), false)
+  assert.ok(performance.now() - started < 200, SLOW_GLOB)
+})
+
+test('a glob with many wildcard folders is decided in well under the hook’s time, without walking the disk', t => {
+  const g = guard(t)
+  const command = (path: string): string => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `cat ${path}` }, cwd: g.box.root })
+  const script = 'const { decide } = await import(process.argv[1]); const [warm, ...rest] = JSON.parse(process.argv[2]); decide(warm); process.stdout.write(JSON.stringify(rest.map(p => { const t = performance.now(); decide(p); return performance.now() - t })))'
+  const payloads = [command('/tmp/x'), command(`/${'*/'.repeat(10)}api.token`), command(`/${'*/'.repeat(6)}settings.json`)]
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(GUARD).href, JSON.stringify(payloads)], { env: g.env, cwd: PLUGIN, encoding: 'utf8', timeout: 30_000 })
+  assert.equal(r.status, 0, r.stderr)
+  const times: unknown = JSON.parse(r.stdout)
+  assert.ok(Array.isArray(times) && times.length === 2, r.stdout)
+  for (const ms of times) assert.ok(typeof ms === 'number' && ms < 200, `${SLOW_GLOB} (${String(ms)} ms)`)
 })
 
 test('ordinary commands near the files go through', t => {

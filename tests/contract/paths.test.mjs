@@ -110,6 +110,19 @@ test('the Ghostty workspace names nothing outside ghostty/, and the backend runs
     assert.doesNotMatch(read(join(CONF, f)), /ghostty-(surface|tabs)|bin\/lib\/workspace\.sh/, `backend/${f}`)
 })
 
+test('the desktop bundle sits where api.ts looks up from it for dominusd', () => {
+  const why = 'desktop/src/main/api.ts finds dominusd two folders above the bundle when DOMINUS_REPO is unset. Keep the bundle in desktop/dist, or move that path with it.'
+  const build = read(join(REPO, 'desktop', 'build.mjs'))
+  const out = build.match(/^const OUT = join\(HERE, '([\w./-]+)'\)$/m)?.[1]
+  assert.equal(out, 'dist', why)
+  assert.match(build, /entryPoints: \[join\(HERE, 'src\/main\/main\.ts'\)\], outfile: join\(OUT, 'main\.js'\)/, why)
+  const api = read(join(REPO, 'desktop', 'src', 'main', 'api.ts'))
+  const ups = api.match(/process\.env\.DOMINUS_REPO \?\? join\(import\.meta\.dirname((?:, '\.\.')+)\), 'backend', 'bin', 'dominusd'\)/)?.[1]
+  assert.ok(ups, why)
+  const levels = ups.split(',').filter(s => s.trim()).map(() => '..')
+  assert.ok(exists(join(REPO, 'desktop', out, ...levels, 'backend', 'bin', 'dominusd')), why)
+})
+
 test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', () => {
   const box = sandbox('contract-paths')
   try {

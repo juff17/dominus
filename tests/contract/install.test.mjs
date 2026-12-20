@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -17,7 +18,9 @@ const STUBS = {
   npm: 'echo "npm ran in $(pwd)" >> "$LOG"',
 }
 
-const { ELECTRON, needsProfile, packagesCurrent } = await import(join(REPO, 'install', 'walkthrough', 'probe.ts'))
+const { ELECTRON, electronGlob, needsProfile, packagesCurrent } = await import(join(REPO, 'install', 'walkthrough', 'probe.ts'))
+const { appCommand } = await import(join(REPO, 'backend', 'release', 'layout.ts'))
+const { nestedUsernsBlocked } = await import(join(REPO, 'backend', 'agents', 'sandbox-host.ts'))
 const ELECTRON_NPM = [
   ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
   ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
@@ -304,6 +307,51 @@ test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () 
   }
 })
 
+function runningDaemon(box, isDominusd) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', ...(isDominusd ? ['daemon/dominusd.ts'] : [])], { stdio: 'ignore' })
+  box.write(join(box.runtime, 'agent-hub', 'dominusd.pid'), `${child.pid}\n`)
+  return child
+}
+const isRunning = child => child.exitCode === null && child.signalCode === null
+const settled = () => new Promise(resolve => setTimeout(resolve, 300))
+const ended = child =>
+  new Promise(resolve => {
+    if (!isRunning(child)) return resolve(true)
+    child.once('exit', () => resolve(true))
+    setTimeout(() => resolve(false), 5000).unref()
+  })
+
+test('a dry run leaves the running dominusd alone, and only a real run stops it for the next client to start the new one', async () => {
+  const box = sandbox('install')
+  const daemon = runningDaemon(box, true)
+  try {
+    const dry = install(['--links'], { box, env: { DOMINUS_TARGET: join(box.root, 'target'), DOMINUS_ENV_FILE: undefined } })
+    assert.equal(dry.r.status, 0, dry.r.stderr)
+    await settled()
+    assert.ok(isRunning(daemon), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. A dry run must never touch the user’s running service.')
+    const real = install(['--links'], { box })
+    assert.equal(real.r.status, 0, real.r.stderr)
+    assert.equal(await ended(daemon), true, 'a real run stops the old dominusd, so the next client starts the new one')
+  } finally {
+    daemon.kill()
+    box.cleanup()
+  }
+})
+
+test('a real run leaves alone a process that now holds an old dominusd’s pid', async () => {
+  const box = sandbox('install')
+  const other = runningDaemon(box, false)
+  try {
+    const { r } = install(['--links'], { box })
+    assert.equal(r.status, 0, r.stderr)
+    await settled()
+    assert.ok(isRunning(other), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. Check /proc/<pid>/cmdline before the kill, since the pid may belong to another program now.')
+  } finally {
+    other.kill()
+    box.cleanup()
+  }
+})
+
 test('a .env whose last line has no newline gets the missing keys on lines of their own', () => {
   const box = sandbox('install')
   try {
@@ -314,6 +362,27 @@ test('a .env whose last line has no newline gets the missing keys on lines of th
     const r = spawnSync('bash', ['-c', 'source "$1"; copy_env_example "$2" "$3"', 'bash', lib, root, env], { env: box.env, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
     assert.equal(readFileSync(env, 'utf8'), 'JIRA_SITE=acme\nJIRA_TOKEN=\n')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a .env made from .env.example can be read by its owner alone, since it will hold the Jira token', () => {
+  const box = sandbox('install')
+  try {
+    const root = join(box.root, 'repo')
+    box.write(join(root, '.env.example'), 'JIRA_SITE=\nJIRA_TOKEN=\n')
+    chmodSync(join(root, '.env.example'), 0o644)
+    const env = join(box.config, 'dominus', '.env')
+    const lib = join(REPO, 'backend', 'bin', 'dominus-lib.sh')
+    const r = spawnSync('bash', ['-c', 'umask 022; source "$1"; copy_env_example "$2" "$3"', 'bash', lib, root, env], { env: box.env, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(readFileSync(env, 'utf8'), 'JIRA_SITE=\nJIRA_TOKEN=\n')
+    assert.equal(
+      statSync(env).mode & 0o777,
+      0o600,
+      'The .env made from .env.example was not 0600. Keep umask 077 and chmod 600 in copy_env_example, because this file will hold the Jira token and other keys.',
+    )
   } finally {
     box.cleanup()
   }
@@ -330,7 +399,11 @@ test('the PATH hint shows only without ~/.local/bin on PATH, with the fix for th
   assert.match(hint('bash'), /Add it to ~\/\.bashrc with:\n {6}echo 'export PATH="\$HOME\/\.local\/bin:\$PATH"' >> ~\/\.bashrc && source ~\/\.bashrc/)
   assert.match(hint('zsh'), />> ~\/\.zshrc && source ~\/\.zshrc/)
   writeFileSync(join(box.home, '.profile'), 'if [ -d "$HOME/.local/bin" ] ; then\n    PATH="$HOME/.local/bin:$PATH"\nfi\n')
-  assert.match(hint('bash'), /Your next login adds it\. For this terminal, run:\n {6}export PATH="\$HOME\/\.local\/bin:\$PATH"\n$/)
+  assert.match(
+    hint('bash'),
+    /Your next login adds it\. For this terminal, run:\n {6}export PATH="\$HOME\/\.local\/bin:\$PATH"\n$/,
+    'Ubuntu’s ~/.profile puts ~/.local/bin on PATH only when it is there at login, so on a new machine the terminal that ran the install can’t find dominus or claude until it exports PATH itself.',
+  )
   writeFileSync(join(box.home, '.bash_profile'), '')
   assert.match(hint('bash'), /Add it to ~\/\.bashrc/)
 })
@@ -523,10 +596,58 @@ test('a failed build fails with the build error and leaves the app menu alone', 
   const { box, run } = desktopCheckout()
   try {
     const r = run('build', { FAIL_BUILD: '1' })
-    assert.notEqual(r.status, 0)
+    assert.notEqual(r.status, 0, 'install_desktop went on after a failed build. build_desktop runs inside ||, where set -e is off, so each of its steps must end in || return 1.')
     assert.match(r.stderr, /build broke/)
     assert.ok(!existsSync(join(box.home, ...LAUNCHER)))
   } finally {
     box.cleanup()
   }
+})
+
+const electronProfile = (kind, home) =>
+  spawnSync('bash', ['-c', 'source "$1"; KIND=$2; electron_profile', 'bash', join(REPO, 'install.sh'), kind], { env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
+const literally = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const globRegExp = glob => new RegExp(`^${glob.split('*').map(literally).join('[^/]*')}$`)
+
+test('electron_profile names dominus-dev for a checkout’s Electron and dominus for every release’s, so an update needs no sudo', () => {
+  const box = sandbox('install')
+  try {
+    const dev = electronProfile('dev', box.home)
+    assert.equal(dev.status, 0, dev.stderr)
+    assert.equal(dev.stdout, `dominus-dev ${ELECTRON}\n`)
+    const release = electronProfile('release', box.home)
+    assert.equal(release.status, 0, release.stderr)
+    assert.equal(release.stdout, `dominus ${electronGlob('release').replace(homedir(), box.home)}\n`, 'a release’s profile is a glob over every versions/*, as probe.ts checks it, so an update needs no sudo')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('the Electron appCommand starts, in a checkout and in any release, is the one electron_profile gives an AppArmor profile', () => {
+  const box = sandbox('install')
+  try {
+    const why = 'The Electron that appCommand in backend/release/layout.ts starts has no AppArmor profile from install.sh’s electron_profile. Keep the two paths the same, because on Ubuntu only a profiled Electron can make its sandbox.'
+    const [, dev] = electronProfile('dev', box.home).stdout.trim().split(' ')
+    assert.equal(dev, appCommand(REPO).cmd, why)
+    const [, glob = ''] = electronProfile('release', box.home).stdout.trim().split(' ')
+    const version = join(box.home, '.local', 'share', 'dominus', 'versions', '1.4.2')
+    assert.match(appCommand(version).cmd, globRegExp(glob), why)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('install.sh’s bwrap self-test makes the same user namespace the sandbox host check does', () => {
+  const ran = []
+  const host = { read: () => '', executable: path => path.startsWith('/fake/bin/'), path: '/fake/bin', runs: (cmd, args) => ran.push([cmd, args]) > 0 }
+  nestedUsernsBlocked(host)
+  assert.equal(ran.length, 1)
+  const [[cmd, args]] = ran
+  assert.equal(cmd, '/fake/bin/bwrap')
+  const selfTest = readFileSync(join(REPO, 'install.sh'), 'utf8').match(/^ {2}if ! "\$BWRAP_COPY" (.+?) 2>\/dev\/null; then$/m)?.[1] ?? ''
+  assert.deepEqual(
+    selfTest.split(' '),
+    args.map(a => (a === '/fake/bin/unshare' ? 'unshare' : a)),
+    'install.sh’s bwrap self-test no longer makes the user namespace that nestedUserns in backend/agents/sandbox-host.ts checks. Keep them the same, so a profile AppArmor didn’t take is reported at install, not by every sandboxed command.',
+  )
 })

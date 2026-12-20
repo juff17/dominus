@@ -1,0 +1,10 @@
+id: no-native-dialog
+valid:
+  - "if (await ask('Discard this draft?', 'Discard', true)) drop()"
+  - "send.prompt(text)"
+  - "const prompt = draft.prompt"
+invalid:
+  - "if (confirm('Discard this draft?')) drop()"
+  - "window.confirm('Stop the agent?')"
+  - "alert('Saved')"
+  - "const name = prompt('Name')"

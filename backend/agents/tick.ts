@@ -35,21 +35,28 @@ export type AgentdState = { at: number; agents: Agent[]; tabServer?: string; isL
 const MAX_BUFFER = 8 * 1024 * 1024
 const TMUX_MS = 3000
 const runBig: Runner = (args, opts) => runProc(args, { maxBuffer: MAX_BUFFER, timeout: TMUX_MS, ...opts })
+const timed =
+  (run: Runner): Runner =>
+  (args, opts) =>
+    run(args, { timeout: TMUX_MS, ...opts })
 
 const CLAUDE = claudeBin()
 
-const runClaude = (args: string[], timeout: number) => runBig([CLAUDE, ...args], { timeout })
+const runClaude = (run: Runner, args: string[], timeout: number) => run([CLAUDE, ...args], { timeout })
 
 const LIST_JOBS = ['agents', '--json', '--all']
-async function listJobsDefault(): Promise<string | null> {
-  const r = await runClaude(LIST_JOBS, LIST_TIMEOUT_MS)
+async function listJobsWith(run: Runner): Promise<string | null> {
+  const r = await runClaude(run, LIST_JOBS, LIST_TIMEOUT_MS)
   if (!r.ok) warnOnce(log, 'command failed', new Error(r.err), { cmd: [CLAUDE, ...LIST_JOBS] })
   return r.ok ? r.out : null
 }
 
 export type Restart = (jobId: string) => Promise<{ ok: boolean; err: string }>
 
-const restartDefault: Restart = jobId => respawnOnce(jobId, () => runClaude(['respawn', jobId], RESPAWN_TIMEOUT_MS))
+const restartWith =
+  (run: Runner): Restart =>
+  jobId =>
+    respawnOnce(jobId, () => runClaude(run, ['respawn', jobId], RESPAWN_TIMEOUT_MS))
 
 export type AgentdOptions = {
   runner?: Runner
@@ -96,8 +103,8 @@ export function createAgentd({
   tabsSocket = TABS_SOCKET,
   scanProcs = scanAllProcs,
   dismiss,
-  listJobs = listJobsDefault,
-  restart = restartDefault,
+  listJobs = () => listJobsWith(timed(runner)),
+  restart = restartWith(timed(runner)),
   readOnly = false,
   review: checker,
   onState,
@@ -117,7 +124,7 @@ export function createAgentd({
   const facts = jobFacts(claudeDir)
   const roles: JobRoles = jobId => facts(jobId).role
   const resumedNames = new Map<string, Named | null>()
-  const servers = tmuxOf({ log, run: runner, socket: tabsSocket })
+  const servers = tmuxOf({ log, run: timed(runner), socket: tabsSocket })
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
     return r.ok ? r.out : null

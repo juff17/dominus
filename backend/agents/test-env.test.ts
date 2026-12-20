@@ -14,14 +14,16 @@ const QA = {
   ],
 }
 const root = (): string => join(mkdtempSync(join(tmpdir(), 'test-env-')), 'runs')
+const ON_COMMAND_LINE = 'A secret value reached the tester’s command line. Pass only the folder in DOMINUS_TEST_ENV and only secret names in the prompt, because other programs on the machine can read a process’s command line.'
+const PRIVATE = 'The folder that holds a tester’s values must be 0700 and its files 0600, because it is what keeps the secrets off the command line and away from other users.'
 
 test('a run keeps its values in private files and gives the session only where they are', () => {
   const at = root()
   const run = openTestRun(QA, at)
   const dir = run.env.DOMINUS_TEST_ENV
-  assert.ok(!JSON.stringify(run.env).includes(`it's #1`))
-  assert.equal(statSync(dir).mode & 0o777, 0o700)
-  for (const f of readdirSync(dir)) assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, f)
+  assert.ok(!JSON.stringify(run.env).includes(`it's #1`), ON_COMMAND_LINE)
+  assert.equal(statSync(dir).mode & 0o777, 0o700, `${dir}: ${PRIVATE}`)
+  for (const f of readdirSync(dir)) assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, `${f}: ${PRIVATE}`)
   assert.deepEqual(readTestEnv(dir), QA)
   assert.equal(readFileSync(run.env.PLAYWRIGHT_MCP_SECRETS_FILE, 'utf8'), 'PASSWORD=`it\'s #1`\n')
   run.drop()

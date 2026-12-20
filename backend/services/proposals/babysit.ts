@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
@@ -37,6 +37,10 @@ export function notesPath(env: Record<string, string | undefined>, f: Pick<Repo,
 export function loadNotes(path: string): Notes {
   let data: unknown
   try {
+    if (!lstatSync(path).isFile()) {
+      log.warn('babysit notes not a plain file', { path })
+      return {}
+    }
     data = JSON.parse(readPlain(path))
   } catch (err) {
     if (errCode(err) !== 'ENOENT') log.warn('babysit notes unreadable', { path, err })
@@ -83,7 +87,7 @@ export async function commitInfo(cx: Caller, cwd: string, sha: string): Promise<
 }
 
 export async function remoteHead(cx: Caller, cwd: string, remote: string, branch: string): Promise<string> {
-  const out = await git(cx, cwd, 'ls-remote', '--end-of-options', remote, `refs/heads/${branch}`)
+  const out = await git(cx, cwd, 'ls-remote', '--upload-pack=git-upload-pack', '--end-of-options', remote, `refs/heads/${branch}`)
   return out ? (words(out)[0] ?? '') : ''
 }
 
@@ -190,6 +194,7 @@ type PushPlan = Record<string, unknown>
 
 export const pushArgs = (p: PushPlan): string[] => [
   'push',
+  '--receive-pack=git-receive-pack',
   '--no-follow-tags',
   '--no-recurse-submodules',
   `--force-with-lease=${text(p.branch)}:${text(p.lease)}`,

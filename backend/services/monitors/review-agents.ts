@@ -8,6 +8,7 @@ import type { Logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
+import { SAFE_GIT } from '../proposals/forge.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { type Rule, appOf, live } from '../../settings/automations.ts'
@@ -134,7 +135,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
 
   async function prepare(clone: string, pr: Pr, role: PrRole): Promise<{ worktree: string; sha: string }> {
     const remote = await remoteOf(clone, pr)
-    await git(['-C', clone, 'fetch', '--quiet', remote, headRef(pr)])
+    await git([...SAFE_GIT, '-C', clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', remote, headRef(pr)])
     const sha = await git(['-C', clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'])
     const worktree = prWorktree(clone, pr, role)
     if (existsSync(worktree)) await git(['-C', worktree, 'checkout', '--quiet', '--detach', sha])

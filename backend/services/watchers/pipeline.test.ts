@@ -268,6 +268,14 @@ describe('a watch over several polls', () => {
     )
   })
 
+  test('a GitHub job still queued is not started, even with started_at set, because GitHub sets started_at on queued jobs', async () => {
+    const queued = ghRoutes('queued', null, [ghJob(1, 'unit', 'queued')])
+    const stamped = ghRoutes('queued', null, [ghJob(1, 'unit', 'queued', null, '2026-11-09T10:00:00Z')])
+    const [code, lines] = await watch(GH_URL, [queued, stamped, stamped])
+    assert.equal(code, 'killed')
+    assert.deepEqual(lines.filter(l => l.startsWith('[stage]')), [], 'A queued GitHub job with started_at set was counted as started. GitHub sets started_at on queued jobs, so go by the job’s status.')
+  })
+
   test('--until fails stops at the first blocking failure and stays stopped', async () => {
     const flaky = glJob(15, 'lint', 'test', 'failed', '2026-11-09T10:00:00Z', '2026-11-09T10:01:00Z', true)
     const unitRun = glJob(12, 'unit', 'test', 'running', '2026-11-09T10:00:00Z')
