@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -204,4 +204,35 @@ test('the sandbox may not write log-center, where the logs screen keeps what dri
   const { center } = homePaths()
   const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
   assert.ok(fs.denyWrite.includes(center), `${center}: log-center left the sandbox’s denyWrite. The logs screen’s chats, watchers and reports drive agents, so agents must not be able to write them.`)
+})
+
+test('dominusd, the approval guard and install all read a worktree’s .env from its main checkout', async () => {
+  const { envFileFor } = await import(join(CONF, 'settings', 'env.ts'))
+  const { envFile } = await import(join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'envfile.ts'))
+  const box = sandbox('env-file')
+  try {
+    const { DOMINUS_ENV_FILE: _, ...env } = box.env
+    const main = join(realpathSync(box.root), 'main')
+    const wt = join(realpathSync(box.root), 'wt')
+    mkdirSync(main)
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], { cwd: main, env, encoding: 'utf8' })
+      assert.equal(r.status, 0, r.stderr)
+    }
+    git('init', '-q')
+    git('commit', '-q', '--allow-empty', '-m', 'first')
+    git('worktree', 'add', '-q', wt)
+    const installed = join(box.home, '.local', 'share', 'dominus')
+    mkdirSync(installed, { recursive: true })
+    symlinkSync(wt, join(installed, 'current'))
+    const install = spawnSync('bash', ['-c', 'source "$1"; checkout_of "$2"', 'bash', join(REPO, 'install.sh'), wt], { env, encoding: 'utf8' })
+    const want = join(main, '.env')
+    assert.deepEqual(
+      { dominusd: envFileFor(wt, env), guard: envFile(env), install: join(install.stdout.trim(), '.env') },
+      { dominusd: want, guard: want, install: want },
+      'backend/settings/env.ts, plugins/dominus/lib/ts/envfile.ts and install.sh each work out where .env is. Change them together, or the guard protects one file while dominusd reads another.',
+    )
+  } finally {
+    box.cleanup()
+  }
 })

@@ -264,7 +264,8 @@ Where the token is kept:
 - With no keyring to reach, the token stays in `.env` as plain text, and Settings › Jira says so.
   Git ignores `.env`, and it's kept at 0600.
 - `.env` is `~/.config/dominus/.env` for a release, outside the versions, so an update keeps it. In
-  a checkout it's the checkout's `.env`.
+  a checkout it's the checkout's `.env`. A git worktree uses its main checkout's `.env`, so every
+  worktree an agent works in has the same Jira and Kibana settings with nothing to copy.
 - A hand-edited `.env` works too, and a `JIRA_…` key exported in the environment wins over it.
 - Only the board fetch, a drag's move, the assign and move when a worker starts, posting an
   approved comment and the check on save read the token. Settings › Jira shows the site and email and whether a token is set, never the token, and
