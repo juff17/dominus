@@ -549,7 +549,7 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 
 | Check | Fails when | Fix |
 |---|---|---|
-| `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment or an export nothing imports | split the file, fix what the rule flags, drop the comment or the `export`. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
+| `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment, an export nothing imports, or, in the desktop app, an inline style or a hand-typed color, text size or corner | split the file, fix what the rule flags, drop the comment or the `export`, use a shared class or a theme variable. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
 | `npm run knip` | a file nothing imports, or a dependency nothing uses or that isn't listed | delete it, or add the entry point to [`knip.json`](knip.json) |
 | `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
