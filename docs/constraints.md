@@ -38,6 +38,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## Hooks and guards
 
+- `plugins/dominus/lib/ts/guard-searches.ts`, `plugins/dominus/lib/ts/guard-words.ts`: a path counts wherever bash would read it: in the words, in text fed to `xargs`, through a variable set earlier in the same command or group, in a wildcard `find` folder, and with doubled or `./` slashes. It can't see into a file's contents (`xargs cat < list`), so the sandbox stays the guard's backstop. Test: `plugins/dominus/tests/approval-guard.test.ts`.
 - `plugins/dominus/hooks/approval-guard.ts`, `backend/bin/dominus-hook`: a hook that fails lets Claude Code run the command, so an error inside the guard prints a deny and a crash exits 2. stdout carries only the decision, and the rules load at run time so a copy missing lib/ still refuses. Test: `plugins/dominus/tests/approval-guard.test.ts`.
 - `plugins/dominus/lib/ts/bash.ts`: the lexer stops past 40 levels of nesting, and the guard follows at most 8 shells inside each other. Anything deeper must be refused, because what is left unread is only searched for the protected files' literal names.
 - `backend/bin/dominus-claude-start`: the SessionStart hook prints nothing, because Claude Code adds what it prints to the session's context. The saved claude path stays the unresolved link, because an update removes the versioned file it points at.

@@ -1,6 +1,6 @@
 import { type Command, LexError, Lexer } from './bash.ts'
 import { expandVars, pathOf } from './guard-paths.ts'
-import { type At, ASSIGNMENT, LOG, SHELLS, at, isOption, runsFrom, unwrap } from './guard-words.ts'
+import { type At, ASSIGNMENT, LOG, RESERVED, SHELLS, at, isOption, runsFrom, unwrap } from './guard-words.ts'
 import { expanduser, pyName } from './pypath.ts'
 
 const STDIN_NAMES = new Set(['-', '/dev/stdin', '/dev/fd/0', '/proc/self/fd/0'])
@@ -110,6 +110,7 @@ function chdirOf(words: string[], cwd: At): At {
 export function assignments(words: string[]): string[] {
   const out: string[] = []
   let k = 0
+  while (k < words.length && RESERVED.has(words[k])) k += 1
   while (k < words.length && ASSIGNMENT.test(words[k])) {
     out.push(words[k])
     k += 1

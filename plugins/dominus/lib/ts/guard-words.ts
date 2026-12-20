@@ -89,6 +89,19 @@ export function unwrap(words: string[]): string[] {
   return words.slice(i)
 }
 
+export const feedsXargs = (words: string[]): boolean => words.slice(0, words.length - unwrap(words).length).some(w => pyName(w) === 'xargs')
+
+export function fedWords(stdin: readonly string[]): string[] {
+  return stdin.flatMap(text => {
+    try {
+      return shlexSplit(text)
+    } catch (e) {
+      if (!(e instanceof ShlexError)) throw e
+      return text.split(/\s+/)
+    }
+  })
+}
+
 export const isOption = (arg: string): boolean => arg.length > 1 && (arg[0] === '-' || arg[0] === '+')
 
 export function runsFrom(words: string[]): number | null {
