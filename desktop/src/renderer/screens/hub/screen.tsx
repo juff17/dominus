@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/hub/layout.ts'
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { Banner } from '../../parts.tsx'
+import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { ICON, Icon } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
-import { type Chrome, Guard, type MenuChoice } from './frame.tsx'
+import { type Chrome, Guard, type MenuChoice, ShownKind, ShownState } from './frame.tsx'
 import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
 import type { Peek } from './peek.ts'
@@ -11,11 +14,9 @@ import { OPENS, VIEWS, useNeedsCount } from './widgets.tsx'
 
 type HubView = Layout & { isDefault: boolean; isUnreadable: boolean }
 type Failed = { message: string; retry: () => void }
-type Notice = { text: string; back: Layout }
 type Hold = { id: string; how: Drag }
 type Sent = { ok: boolean; message: string; saved?: Layout }
 
-const NOTICE_MS = 8000
 const EDIT_ROOM_ROWS = 6
 const EDGE_PX = 10
 
@@ -53,7 +54,6 @@ export function Hub() {
   const [hold, setHold] = useState<Hold | null>(null)
   const [adding, setAdding] = useState(false)
   const [failed, setFailed] = useState<Failed | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
   const [peek, setPeek] = useState<Peek | null>(null)
   const [measure, { width: inner, height: viewPx }] = useSize()
   const seen = useRef('')
@@ -64,6 +64,7 @@ export function Hub() {
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const latest = useRef(0)
   const isPressInPanel = useRef(false)
+  const putBack = useRef<(back: Layout) => void>(() => {})
 
   useEffect(
     () => () => {
@@ -80,12 +81,6 @@ export function Hub() {
     seen.current = text
     setLayout(got)
   }, [read.data])
-
-  useEffect(() => {
-    if (!notice) return
-    const id = setTimeout(() => setNotice(null), NOTICE_MS)
-    return () => clearTimeout(id)
-  }, [notice])
 
   const grid: Grid = gridOf(inner + EDGE_PX * 2)
   const cols = COLS[grid]
@@ -167,14 +162,7 @@ export function Hub() {
       <main class="hub" aria-label="Hub">
         <HubHead counts={counts} editing={false} canUndo={false} edit={() => {}} done={() => {}} undo={() => {}} reset={() => {}} adding={false} setAdding={() => {}} add={() => {}} layout={null} />
         <div class="hub-scroll" ref={measure}>
-          {read.error && !layout && (
-            <div class="hw-msg" data-shown="error">
-              <span class="sub">Couldn’t read the Hub layout: {read.error}. Nothing is shown or saved until it can be read.</span>
-              <button type="button" class="b b-line" onClick={read.reload}>
-                Try now
-              </button>
-            </div>
-          )}
+          {read.error && !layout && <ShownState shown={{ kind: ShownKind.Error, text: `${couldntRead('the Hub layout', read.error)} Nothing is shown or saved until it can be read.`, act: { name: 'Try again', run: read.reload } }} />}
         </div>
       </main>
     )
@@ -192,11 +180,12 @@ export function Hub() {
     setPast(past.slice(0, -1))
     save(prev)
   }
+  putBack.current = back => save(back, editing ? layout : undefined)
   const drop = (id: string) => {
     const w = layout.widgets.find(x => x.id === id)
     const k = w && kindOf(w.type)
     save(removeWidget(layout, id), editing ? layout : undefined)
-    setNotice({ text: `${k?.name ?? 'Widget'} removed`, back: layout })
+    say({ isOk: true, message: `${k?.name ?? 'Widget'} removed`, action: { name: 'Undo', run: () => putBack.current(layout) } })
     setPeek(null)
   }
   const add = (type: WidgetType) => {
@@ -262,7 +251,7 @@ export function Hub() {
       size: `${cell.w} × ${cell.h}${cell.w === s.minW && cell.h === s.minH ? ' min' : ''}`,
       isSmallest: cell.w === s.minW || cell.h === s.minH,
       open: () => void go({ screen: opens.screen, tab: opens.tab }),
-      openName: opens.name,
+      openName: cell.type === 'terminal' ? 'Go to session' : `Open ${opens.name}`,
       choices: choicesOf(cell.type),
       setOption: id => save(setOption(layout, cell.id, id === defaultOption(k) ? '' : id), editing ? layout : undefined),
       setSpan: id => save(setSpan(layout, cell.id, id === defaultSpan(k) ? '' : id), editing ? layout : undefined),
@@ -306,27 +295,27 @@ export function Hub() {
         layout={layout}
       />
       {failed && (
-        <div class="banner hub-failed" role="alert">
+        <Banner tone={Tone.Danger} role="alert">
           <span class="grow">Couldn’t save the layout: {failed.message}. What you see stays until you leave.</span>
           <button type="button" class="b b-line" onClick={failed.retry}>
             Try again
           </button>
-        </div>
+        </Banner>
       )}
       {read.data?.isUnreadable && (
-        <div class="banner hub-failed" role="alert">
-          <span class="grow">Your saved layout couldn’t be read, so this is the starting one. Your next change or Reset keeps the old file beside it, named hub.json.broken and the time.</span>
-        </div>
+        <Banner tone={Tone.Warn} role="alert">
+          Your saved layout couldn’t be read, so this is the starting one. Your next change or Reset keeps the old file beside it, named hub.json.broken and the time.
+        </Banner>
       )}
       <div class="hub-scroll" ref={measure}>
-        <div class={`hub-grid${editing ? ' editing' : ''}`} style={{ height: tall, ...(editing ? { backgroundImage: `repeating-linear-gradient(90deg, #1b1f1e 0 ${pitch - GAP_PX}px, transparent 0 ${pitch}px)` } : {}) }}>
+        <div class="hub-grid" style={{ height: tall, ...(editing ? { backgroundImage: `repeating-linear-gradient(90deg, var(--hover) 0 ${pitch - GAP_PX}px, transparent 0 ${pitch}px)` } : {}) }}>
           {cells.map(cell => {
             const chrome = chromeOf(cell)
             if (!chrome) return null
             const View = VIEWS[cell.type]
             const isHeld = hold?.id === cell.id
             return (
-              <div key={cell.id} class="hub-slot" style={{ left: cell.x * pitch, top: edge(cell.y), width: chrome.px, height: tallPx(cell), zIndex: isHeld ? 20 : 'auto', transition: editing && !isHeld ? 'left .14s, top .14s' : 'none' }}>
+              <div key={cell.id} class={`hub-slot${isHeld ? ' held' : ''}`} style={{ left: cell.x * pitch, top: edge(cell.y), width: chrome.px, height: tallPx(cell), transition: editing && !isHeld ? 'left .14s, top .14s' : 'none' }}>
                 <Guard chrome={chrome}>
                   <View chrome={chrome} peek={setPeek} peeked={peek} />
                 </Guard>
@@ -336,21 +325,6 @@ export function Hub() {
         </div>
       </div>
       {peek && !editing && <PeekPanel peek={peek} set={setPeek} />}
-      {notice && (
-        <div class="hub-notice" role="status">
-          <span>{notice.text}</span>
-          <button
-            type="button"
-            class="link"
-            onClick={() => {
-              save(notice.back, editing ? layout : undefined)
-              setNotice(null)
-            }}
-          >
-            Undo
-          </button>
-        </div>
-      )}
     </main>
   )
 }
@@ -358,29 +332,35 @@ export function Hub() {
 type Counts = ReturnType<typeof useNeedsCount>
 type HeadProps = { counts: Counts; editing: boolean; canUndo: boolean; edit: () => void; done: () => void; undo: () => void; reset: () => void; adding: boolean; setAdding: (v: boolean) => void; add: (type: WidgetType) => void; layout: Layout | null }
 
+const Tally = ({ look, n, words = `${n} ${look.name.toLowerCase()}` }: { look: Look; n?: number | string; words?: string }) => (
+  <span class="in-tone" data-tone={look.tone}>
+    {look.glyph} {words}
+  </span>
+)
+
 function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, setAdding, add, layout }: HeadProps) {
   return (
     <header class="hub-head">
       <div class="hub-counts">
-        <span style={{ color: 'var(--peach)' }}>▲ {counts.needs} need you</span>
-        <span style={{ color: 'var(--blue)' }}>✻ {counts.working} working</span>
-        <span style={{ color: 'var(--red)' }}>✗ {counts.broken} broken</span>
-        <span style={{ color: 'var(--rose)' }}>◉ {counts.watching} watching</span>
+        <Tally look={STATE.needs} words={typeof counts.needs === 'number' ? needsYou(counts.needs) : `${counts.needs} need you`} />
+        <Tally look={STATE.working} n={counts.working} />
+        <Tally look={STATE.failed} n={counts.failed} />
+        <Tally look={STATE.watching} n={counts.watching} />
       </div>
-      <span style={{ flex: 1 }} />
+      <span class="grow" />
       {editing ? (
         <>
           {canUndo && (
-            <button type="button" class="b hub-quiet" onClick={undo}>
+            <button type="button" class="b b-quiet" onClick={undo}>
               Undo
             </button>
           )}
-          <button type="button" class="b hub-quiet" onClick={reset}>
+          <button type="button" class="b b-quiet" onClick={reset}>
             Reset
           </button>
           <button type="button" class="b b-line" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-            <Icon d={ICON.plus} size={13} width={2.2} />
-            Add widget
+            <Icon d={ICON.plus} size={14} width={2} />
+            Add a widget
           </button>
           <button type="button" class="b b-fill" onClick={done}>
             Done
@@ -388,7 +368,7 @@ function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, se
         </>
       ) : (
         <button type="button" class="icon-btn" aria-label="Edit layout" title="Edit layout" onClick={edit} disabled={!layout}>
-          <Icon d={ICON.grid} size={16} width={1.7} />
+          <Icon d={ICON.grid} size={14} width={2} />
         </button>
       )}
       {!editing && <PopPageButton page="hub" />}
@@ -403,31 +383,26 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
   const ready = Object.values(WIDGETS).filter(k => !k.waitsFor)
   const isFull = layout.widgets.length >= MAX_WIDGETS
   return (
-    <section class="hub-add" aria-label="Add a widget">
+    <section class="menu hub-add" aria-label="Add a widget">
       {isFull && <p class="sub hub-full">The Hub holds {MAX_WIDGETS} widgets. Remove one to add another.</p>}
       {GROUPS.map(g => {
         const items = ready.filter(k => k.group === g)
         if (!items.length) return null
         return (
           <div key={g} class="hub-add-group">
-            <h3 class="sub">{g}</h3>
+            <h3 class="cap">{g}</h3>
             {items.map(k => {
               const n = layout.widgets.filter(w => w.type === k.type).length
               const isAdded = !!k.isOne && n > 0
               return (
                 <div key={k.type} class="hub-add-row">
                   <span class="grow">
-                    <span style={{ display: 'block', fontWeight: 600 }}>
-                      {k.name}
-                      <span class="hw-m sub" style={{ fontWeight: 400, marginLeft: 7 }}>
-                        {k.def.join(' × ')}
-                      </span>
+                    <span class="hub-add-name">
+                      <b>{k.name}</b> <span class="mono sub">{k.def.join(' × ')}</span>
                     </span>
-                    <span class="ellipsis sub" style={{ display: 'block', fontSize: 11.5 }}>
-                      {k.say}
-                    </span>
+                    <span class="hub-add-say ellipsis sub">{k.say}</span>
                   </span>
-                  <button type="button" class="hw-k" disabled={isFull || isAdded} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
+                  <button type="button" class="b b-accent b-small" disabled={isFull || isAdded} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
                     {isAdded ? 'Added' : n ? 'Add another' : 'Add'}
                   </button>
                 </div>

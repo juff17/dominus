@@ -1,13 +1,14 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Brings, type UntrustedRepo, act, ago, home } from '../api.ts'
-import { ICON, Icon, STATE } from '../ui.tsx'
+import { Tone } from '../states.ts'
+import { ICON, Icon } from '../ui.tsx'
 
 const ONLY_IF = 'Trust it only if you know the code.'
 
 function BringsList({ brings }: { brings: Brings[] }) {
   if (!brings.length) return null
   return (
-    <div class="trust-brings">
+    <div class="panel trust-brings">
       {brings.map(b => (
         <div key={`${b.file} ${b.what}`}>
           <span>{b.what}</span>
@@ -22,9 +23,9 @@ const whatRuns = (brings: Brings[]): string => (brings.length ? `${ONLY_IF} Agen
 
 export function TrustNotice({ folder, brings }: { folder: string; brings: Brings[] }) {
   return (
-    <div role="status" class="trust-notice" title={folder}>
+    <div role="status" class="card trust-notice" data-tone={Tone.Warn} title={folder}>
       <strong>
-        <Icon d={ICON.shield} size={16} color="var(--peach)" />
+        <Icon d={ICON.shield} size={16} color="var(--warn)" />
         Claude doesn’t trust this folder yet
       </strong>
       <p>{whatRuns(brings)}</p>
@@ -36,29 +37,29 @@ export function TrustNotice({ folder, brings }: { folder: string; brings: Brings
 export const TrustAct = { Trust: 'trust', Dismiss: 'dismiss' } as const
 export type TrustAct = (typeof TrustAct)[keyof typeof TrustAct]
 export function TrustCard({ r }: { r: UntrustedRepo }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<TrustAct | null>(null)
   const sending = useRef(false)
   const run = async (what: TrustAct) => {
     if (sending.current) return
     sending.current = true
-    setBusy(true)
+    setBusy(what)
     await act('POST', `/v1/untrusted/${r.id}/${what}`, {})
     sending.current = false
-    setBusy(false)
+    setBusy(null)
   }
   const n = r.starts.length
   const [first] = r.starts
   return (
-    <div class="card trust-card" data-untrusted={r.id}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-        <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
-          <Icon d={ICON.shield} size={14} color="var(--peach)" />
+    <div class="card trust-card" data-tone={Tone.Warn} data-untrusted={r.id}>
+      <div class="card-head">
+        <span class="glyph-box" data-tone={Tone.Warn}>
+          <Icon d={ICON.shield} size={14} />
         </span>
-        <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-          <span class="ellipsis" style={{ fontWeight: 600 }} title={r.starts.map(s => s.title).join('\n')}>
+        <span class="grow">
+          <b class="ellipsis" title={r.starts.map(s => s.title).join('\n')}>
             {n === 1 ? first.title : `${n} agents in ${r.folder.split('/').pop()}`}
-          </span>
-          <span class="sub" style={{ fontSize: 11.5 }}>
+          </b>
+          <span class="sub">
             not started · {r.starts.every(s => s.isAuto) ? 'automatic · ' : ''}
             {ago(first.at)}
           </span>
@@ -73,17 +74,17 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
           ))}
         </ul>
       )}
-      <div class="trust-why">
+      <div class="quote trust-why in-tone">
         Claude doesn’t trust <span class="mono">{home(r.folder)}</span> yet
       </div>
       <p>{whatRuns(r.brings)}</p>
       <BringsList brings={r.brings} />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" class="b b-fill" disabled={busy} onClick={() => void run(TrustAct.Trust)}>
-          {n === 1 ? 'Trust and start' : `Trust and start ${n}`}
-        </button>
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void run(TrustAct.Dismiss)}>
+      <div class="card-foot">
+        <button type="button" class="b b-line" disabled={busy !== null} onClick={() => void run(TrustAct.Dismiss)}>
           Dismiss
+        </button>
+        <button type="button" class="b b-fill" disabled={busy !== null} onClick={() => void run(TrustAct.Trust)}>
+          {busy === TrustAct.Trust ? 'Starting…' : n === 1 ? 'Trust and start' : `Trust and start ${n}`}
         </button>
       </div>
     </div>

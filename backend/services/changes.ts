@@ -79,7 +79,7 @@ async function whereOf(plain: Git, cwd: string): Promise<Where> {
   try {
     root = (await plain(cwd, ['rev-parse', '--show-toplevel'])).trim()
   } catch (err) {
-    if (isGitFailure(err) && /not a git repository \(or any/i.test(err.message)) throw new ChangesError(ChangesErrorType.NotARepo, `${cwd} isn't in a git repository`)
+    if (isGitFailure(err) && /not a git repository \(or any/i.test(err.message)) throw new ChangesError(ChangesErrorType.NotARepo, `${cwd} isn’t in a git repository`)
     throw err
   }
   const git = await guarded(plain, root)
@@ -112,7 +112,7 @@ async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string
     return { from: w.fork, to: '' }
   }
   const sha = await maybe(git, w.root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])
-  if (!sha) throw new ChangesError(ChangesErrorType.GitFailed, `There's no commit ${base}`)
+  if (!sha) throw new ChangesError(ChangesErrorType.GitFailed, `There’s no commit ${base}`)
   return { from: (await maybe(git, w.root, ['rev-parse', '--verify', '--quiet', `${sha}^`])) ?? EMPTY_TREE, to: sha }
 }
 

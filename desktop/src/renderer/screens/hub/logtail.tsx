@@ -10,7 +10,7 @@ import { type PaneTime, TimeMode, useStream } from '../logs/stream.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
-import { Pick } from '../../ui.tsx'
+import { Empty, Pick } from '../../ui.tsx'
 import { type Chrome, Frame, type MenuAct, ShownKind } from './frame.tsx'
 import { type WidgetProps, optionOf, spanOf } from './peek.ts'
 
@@ -65,7 +65,7 @@ function Picker({ start, choose, cancel }: { start: string[]; choose: (path: rea
           </button>
         ))}
         <b class="ellipsis grow">{isReadable(path) ? 'Choose a service' : next?.name}</b>
-        <button type="button" class="link sub" onClick={cancel}>
+        <button type="button" class="link quiet-link sub" onClick={cancel}>
           Cancel
         </button>
       </div>
@@ -112,12 +112,14 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
             {row => <TailRow row={row} hasPods={hasPods} path={path} />}
           </VirtualList>
         ) : (
-          <div class="hw-msg sub">No lines yet.</div>
+          <div class="hw-msg">
+            <Empty>No lines yet.</Empty>
+          </div>
         )}
       </div>
       <footer class="hw-strip">
         {s.problem ? (
-          <span class="ellipsis" style={{ color: 'var(--red)' }} title={s.problem}>
+          <span class="ellipsis danger-text" title={s.problem}>
             {s.problem}
           </span>
         ) : (
@@ -130,13 +132,13 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         )}
         <span class="hw-tally" role="status" title={tally.failed || tally.why || undefined}>
           {tally.failed ? (
-            <span style={{ color: 'var(--yellow)' }}>Couldn’t count</span>
+            <span class="danger-text">Couldn’t count</span>
           ) : tally.isCounting ? (
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <span style={{ color: tally.errors ? '#f8b3c0' : 'var(--subtext0)' }}>{sayCount(tally.errors, 'error')}</span>
-              <span style={{ color: tally.warnings ? 'var(--peach)' : 'var(--subtext0)' }}>{sayCount(tally.warnings, 'warning')}</span>
+              <span style={{ color: tally.errors ? 'var(--danger)' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
+              <span style={{ color: tally.warnings ? 'var(--warn)' : 'var(--sub)' }}>{sayCount(tally.warnings, 'warning')}</span>
             </>
           )}
         </span>
@@ -145,7 +147,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
           <Pick menu label="Count errors and warnings in the last" value={span} options={spans.map(x => x.id as LogSpan)} names={Object.fromEntries(spans.map(x => [x.id, x.name]))} onChange={chrome.setSpan} />
         </span>
         <span class="grow" />
-        <button type="button" class="link sub" onClick={resume}>
+        <button type="button" class="link quiet-link sub" onClick={resume}>
           {isFollowing ? 'Pause' : 'Resume'}
         </button>
       </footer>
@@ -168,7 +170,7 @@ function TailRow({ row, hasPods, path }: { row: LineRow | EventRow; hasPods: boo
           {l.short}
         </span>
       )}
-      <span class="dot7" style={{ background: isEvent ? 'var(--peach)' : DOT[l.level] }} />
+      <span class="dot7" style={{ background: isEvent ? 'var(--warn)' : DOT[l.level] }} />
       <span class="ellipsis">{isEvent ? l.text : <LineText line={l} query={PLAIN.query} />}</span>
       {row.kind === RowKind.Line && row.more > 0 && <span class="more">+{row.more}</span>}
     </button>

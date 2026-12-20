@@ -5,7 +5,10 @@ import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '..
 import { splitPath as split } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
-import { Chevron, Empty } from '../ui.tsx'
+import { Banner, Check } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
+import { Tone } from '../states.ts'
+import { Chevron, Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
 export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
@@ -39,7 +42,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     void call('PUT', `/v1/agents/${enc(a.id)}/changes/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on, ...(view.base ? { base: view.base } : {}) }).then(r => {
       const m = messageOf(r)
       if (!m.isOk) {
-        say({ isOk: false, message: paths.length === 1 ? `Couldn't mark ${split(paths[0])[1]} viewed: ${m.message}` : `Couldn't ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
+        say({ isOk: false, message: paths.length === 1 ? `Couldn’t mark ${split(paths[0])[1]} viewed: ${m.message}` : `Couldn’t ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
         setTicked(t => Object.fromEntries(Object.entries(t).filter(([p]) => !paths.includes(p))))
       }
       reload()
@@ -76,14 +79,14 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
       say({ isOk: true, message: `Sent to ${name}` })
       setNote(null)
     } catch (err) {
-      say({ isOk: false, message: `Couldn't type into ${name}'s terminal: ${err instanceof Error ? err.message : String(err)}` })
+      say({ isOk: false, message: `Couldn’t type into ${name}’s terminal: ${err instanceof Error ? err.message : String(err)}` })
     } finally {
       setSending(false)
     }
   }
 
   if (list.notApplicable) return isShown ? <Empty>{home(list.notApplicable)}</Empty> : null
-  if (!c) return isShown ? <Empty>{list.error ?? 'Reading the changes…'}</Empty> : null
+  if (!c) return !isShown ? null : list.error ? <ReadError what="the changes" why={list.error} /> : <Empty>Reading the changes…</Empty>
   const base = c.base
   const label = base === 'work' ? 'uncommitted changes' : base === 'branch' ? `${c.branch ?? 'HEAD'} against ${c.main}` : base
   const pick = (b: string) => {
@@ -94,7 +97,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const plus = (path: string, l: Line | null) =>
     l ? (
       <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => setNote({ path, line: l, text: note?.path === path && note.line.n === l.n ? note.text : '' })}>
-        +
+        <Icon d={ICON.plus} size={12} width={2.2} />
       </button>
     ) : null
   const noteForm = () =>
@@ -107,14 +110,14 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             void sendNote()
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label class="sub" for="change-note" style={{ fontSize: 11.5 }}>
-              Note to <b style={{ color: 'var(--text)' }}>{name}</b> · {note.path}:{note.line.n}
+          <div class="col near">
+            <label class="lbl" for="change-note">
+              Note to <b class="ink">{name}</b> · {note.path}:{note.line.n}
             </label>
             <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: '1 1 200px', fontSize: 11.5, color: noteBlock ? 'var(--peach)' : 'var(--overlay1)' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
+          <div class="note-foot">
+            <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
             <button type="button" class="b b-line" onClick={() => setNote(null)}>
               Cancel
             </button>
@@ -129,15 +132,15 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
-        <button ref={toggle} type="button" class="b" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%' }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--patina)', strokeWidth: 2, strokeLinecap: 'round' }}>
+        <button ref={toggle} type="button" class="b b-line base-pick" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
             <circle cx="6" cy="6" r="2.5" />
             <circle cx="6" cy="18" r="2.5" />
             <circle cx="18" cy="8" r="2.5" />
             <path d="M6 8.5v7M18 10.5c0 4-6 3-11 6" />
           </svg>
           <span class="sub">Compare</span>{' '}
-          <b class="ellipsis" style={{ fontWeight: 600 }}>
+          <b class="ellipsis">
             {label}
           </b>{' '}
           <Chevron />
@@ -151,13 +154,11 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
               ...(c.counts.branch !== null && c.main ? [{ key: 'branch', label: `${c.branch ?? 'HEAD'} against ${c.main}`, sub: `everything since it left ${c.main}, committed or not`, n: c.counts.branch }] : []),
             ].map(o => (
               <button type="button" key={o.key} class="menu-opt" role="menuitemradio" aria-checked={base === o.key} onClick={() => pick(o.key)}>
-                <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ fontWeight: 600 }}>{o.label}</span>
+                <span class="menu-two">
+                  <span class="ellipsis">{o.label}</span>
                   <span class="sub ellipsis">{o.sub}</span>
                 </span>
-                <span class="mono sub" style={{ fontSize: 11 }}>
-                  {files(o.n)}
-                </span>
+                <span class="sub">{files(o.n)}</span>
               </button>
             ))}
             {c.commits.length > 0 && (
@@ -166,28 +167,25 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 <span class="cap">{c.main ? 'One commit on this branch' : 'One commit'}</span>
                 {c.commits.map(x => (
                   <button type="button" key={x.sha} class="menu-opt" role="menuitemradio" aria-checked={base === x.sha} onClick={() => pick(x.sha)}>
-                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
-                      {x.sha}
-                    </span>
+                    <span class="cd-sha">{x.sha}</span>
                     <span class="ellipsis grow">{x.subject}</span>
-                    <span class="sub">{ago(x.at)}</span>
+                    <span class="age">{ago(x.at)}</span>
                   </button>
                 ))}
               </>
             )}
             <span class="rule" />
-            <label class="cd-check" style={{ minHeight: 32, gap: 9, padding: '0 10px', fontSize: 12.5, color: 'var(--text)' }}>
-              <input type="checkbox" checked={view.space} onChange={e => setView({ ...view, space: (e.target as HTMLInputElement).checked })} />
+            <Check on={view.space} onChange={space => setView({ ...view, space })}>
               Ignore whitespace
-            </label>
+            </Check>
           </div>
         )}
       </div>
 
       {list.error && (
-        <div class="banner" role="alert" style={{ margin: '0 18px 10px' }}>
-          {list.error}
-        </div>
+        <Banner tone={Tone.Danger} role="alert">
+          Couldn’t read the changes: {list.error}. What’s shown may be out of date.
+        </Banner>
       )}
       {!c.files.length ? (
         <Empty>No changes against {label}.</Empty>
@@ -200,7 +198,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 v={v}
                 line={{ plus, after: (path, r) => isNoteRow(path, r) && noteForm() }}
                 actions={(f, lineAt) => (
-                  <button type="button" class="b" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${f.path}`, lineAt()).then(opened)}>
+                  <button type="button" class="b b-line b-small" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${f.path}`, lineAt()).then(opened)}>
                     Open in editor
                   </button>
                 )}

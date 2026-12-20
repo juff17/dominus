@@ -53,7 +53,7 @@ test('the details panel shows a PR’s agents as one tree, and each one opens th
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await titled('login-bug')
   await member('s-mon').waitFor()
-  assert.match(await work().innerText(), /ENG-1[\s\S]*#77[\s\S]*ended[\s\S]*Author[\s\S]*Monitor/)
+  assert.match(await work().innerText(), /ENG-1[\s\S]*#77[\s\S]*Ended[\s\S]*Author[\s\S]*Monitor/)
   assert.equal(await member('s-done').getAttribute('aria-current'), 'page')
   assert.equal(await work().getByRole('button', { name: 'Stop monitor PR #77 pipeline' }).count(), 1)
   await shot('family-author')

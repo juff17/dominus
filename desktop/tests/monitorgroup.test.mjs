@@ -78,12 +78,12 @@ test('each agent group folds from its header, stays folded across screens, and o
     await head.waitFor()
     assert.equal(await head.getAttribute('aria-expanded'), 'false')
     assert.equal(await row.count(), 0)
-    const find = page.getByLabel('Find an agent')
+    const find = page.getByLabel('Filter agents')
     await until(`${group} to open while searching`, async () => {
       if ((await find.inputValue()) !== 'a') await find.fill('a')
       return (await head.count()) === 0 || (await head.getAttribute('aria-expanded')) === 'true'
     })
-    await page.getByLabel('Find an agent').fill('')
+    await page.getByLabel('Filter agents').fill('')
     await row.waitFor({ state: 'detached' })
     await head.click()
     await row.waitFor()
@@ -94,7 +94,7 @@ test('a session terminal that loads late leaves the cursor in the agent search',
   await nav('board')
   const release = await t.holdReplies('/terminal')
   await nav('session')
-  const search = page.getByLabel('Find an agent')
+  const search = page.getByLabel('Filter agents')
   await search.click()
   await page.keyboard.type('a')
   await release()

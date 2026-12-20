@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { EVEN, Fold, type Split, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
+import { Pill } from './parts.tsx'
 import { ICON, Icon } from './ui.tsx'
 
 const GAP = 14
 
-export type Pane = { name: string; sub?: ComponentChildren; last: string; dot?: string; body: ComponentChildren }
+export type Pane = { name: string; sub?: ComponentChildren; count?: number; last: string; dot?: string; body: ComponentChildren }
 
 function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () => void }) {
   const label = isAlone ? 'Show both' : `${p.name} only`
@@ -13,9 +14,10 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
     <header>
       {p.dot && <span class="dot7" style={{ background: p.dot }} />}
       <h2>{p.name}</h2>
+      {Boolean(p.count) && <Pill>{p.count}</Pill>}
       <span class="ellipsis grow sub">{p.sub}</span>
       <button type="button" class="icon-btn" aria-label={label} title={label} onClick={onAlone}>
-        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={13} width={2} />
+        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={14} width={2} />
       </button>
     </header>
   )
@@ -27,7 +29,7 @@ function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void
       {p.dot && <span class="dot7" style={{ background: p.dot }} />}
       <b>{p.name}</b>
       <span class="ellipsis grow sub">{p.last}</span>
-      <Icon d={icon} size={13} width={2.2} />
+      <Icon d={icon} size={14} width={2} />
     </button>
   )
 }

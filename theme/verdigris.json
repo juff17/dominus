@@ -34,14 +34,27 @@
     "sunken": "crust",
     "raised": "surface0",
     "border": "surface1",
+    "borderStrong": "surface2",
+    "faint": "overlay0",
     "muted": "overlay1",
+    "dim": "overlay2",
     "sub": "subtext0",
+    "soft": "subtext1",
     "fg": "text",
-    "link": "patina",
     "danger": "red",
-    "chip": "surface0",
-    "chipText": "subtext0"
+    "warn": "peach",
+    "caution": "yellow",
+    "ok": "green",
+    "info": "blue",
+    "watch": "rose",
+    "note": "sky",
+    "merged": "mauve"
   },
+  "shades": { "hairline": "#1d2120", "hover": "#1a1e1d", "selected": "#1f2625" },
+  "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "merged"],
+  "soft": { "danger": "50%", "warn": "62%", "info": "71%" },
+  "tints": { "wash": "8%", "fill": "14%", "line": "45%" },
+  "pods": ["#86afe2", "#bb9ee2", "#e6d27c", "#8fd3ea", "#eaa6d0", "#9fd68a", "#d9a679", "#8aa59d"],
   "states": {
     "needs": { "glyph": "▲", "color": "peach" },
     "working": { "glyph": "✻", "color": "blue" },
@@ -54,5 +67,12 @@
     "mono": "\"JetBrains Mono\", ui-monospace, monospace",
     "ui": "Inter, \"Noto Sans\", system-ui, sans-serif"
   },
-  "radius": { "sm": "4px", "md": "8px", "lg": "12px" }
+  "radius": { "xs": "4px", "sm": "6px", "md": "8px", "lg": "12px", "pill": "999px" },
+  "text": { "xs": "11px", "sm": "12px", "md": "13px", "lg": "15px", "xl": "17px", "2xl": "20px" },
+  "shadow": {
+    "menu": "0 14px 36px rgba(0, 0, 0, .5)",
+    "drawer": "-16px 0 40px rgba(0, 0, 0, .5)",
+    "dialog": "0 30px 80px rgba(0, 0, 0, .6)"
+  },
+  "layer": { "sticky": 2, "bar": 5, "menu": 10, "drawer": 20, "dialog": 40, "toast": 60 }
 }

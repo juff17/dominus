@@ -1,15 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Choice, type Choices, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { enc, useApi } from '../../api.ts'
-import { ICON, Icon, autoFocus } from '../../ui.tsx'
+import { Banner } from '../../parts.tsx'
+import { Tone as Look, colorOf } from '../../states.ts'
+import { Empty, ICON, Icon, autoFocus } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './model.ts'
 import { Pop } from './pop.tsx'
 
-export const TONE: Record<Tone, string> = { ok: 'var(--green)', warn: 'var(--peach)', bad: 'var(--red)', off: 'var(--overlay0)' }
+export const LOOK: Record<Tone, Look> = { ok: Look.Ok, warn: Look.Warn, bad: Look.Danger, off: Look.Quiet }
+export const TONE: Record<Tone, string> = { ok: colorOf(LOOK.ok), warn: colorOf(LOOK.warn), bad: colorOf(LOOK.bad), off: colorOf(LOOK.off) }
 
 type Level = { name: string; title: string; parent: readonly string[]; isSet: boolean }
 const LEVELS = { docker: ['Where', 'Project', 'Service', 'Container'], kube: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'] }
 const ANY: Record<string, string> = { Service: 'all services', Container: 'all containers', Pod: 'all pods' }
+
+const WHERE = 'Where'
+const manyOf = (title: string): string => (title === WHERE ? 'contexts' : `${title.toLowerCase()}s`)
 
 export function levelsOf(path: readonly string[], hasBelow: boolean): Level[] {
   const names = isLocal(path) ? LEVELS.docker : LEVELS.kube
@@ -79,10 +86,8 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
               >
                 {() =>
                   between.map((x, k) => (
-                    <button type="button" key={x.title} class="log-row" onClick={() => onOpen(k + 1)}>
-                      <span class="sub" style={{ width: 80, flexShrink: 0 }}>
-                        {x.title}
-                      </span>
+                    <button type="button" key={x.title} class="menu-opt" onClick={() => onOpen(k + 1)}>
+                      <span class="sub log-level">{x.title}</span>
                       <span class="ellipsis grow">{x.name}</span>
                     </button>
                   ))
@@ -91,12 +96,12 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
             )}
             <Pop
               label={`Choose a ${l.title.toLowerCase()}`}
-              width={340}
+              width={360}
               isOpen={open === i}
               onOpen={o => onOpen(o ? i : null)}
               button={({ isOpen, toggle }) => (
                 <button type="button" class={`log-seg${i === service ? ' service' : ''}${l.isSet ? '' : ' any'}`} aria-label={`${l.title}: ${l.name}`} aria-expanded={isOpen} onClick={toggle}>
-                  {i === 0 && <span class="dot7" style={{ background: !path.length ? 'var(--overlay0)' : isLocal(path) ? 'var(--green)' : 'var(--peach)' }} />}
+                  {i === 0 && <span class="dot7" style={{ background: path.length ? 'var(--sub)' : 'var(--faint)' }} />}
                   <span class="ellipsis">{l.name}</span>
                 </button>
               )}
@@ -124,6 +129,8 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
   const [isEntered, setEntered] = useState(false)
   const { data, isLoading, error } = useApi<Choices>(`/v1/logs/places${parent.length ? `?path=${enc(placeOf(parent))}` : ''}`)
   const q = find.trim().toLowerCase()
+  const many = manyOf(title)
+  const problem = data?.problem ?? error
   const list = (data?.choices ?? []).filter(c => !q || `${c.name} ${c.sub} ${c.id}`.toLowerCase().includes(q))
   const typed = find.trim().includes('/') ? pathOf(find.trim().replace(/\s*\/\s*/g, '/')) : /^[a-z0-9][\w.-]*$/.test(q) && parent.length === 1 && !isLocal(parent) && !list.length ? [...parent, q] : null
   const submit = () => {
@@ -140,40 +147,42 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
   }, [isEntered, data])
   return (
     <>
-      <label class="log-find">
+      <label class="field log-find">
         <Icon d={ICON.search} size={14} width={2} />
-        <input ref={autoFocus} aria-label={`Find a ${title.toLowerCase()}`} placeholder={parent.length ? `Find in ${nameOf(parent.at(-1) ?? '')}` : 'Find a context, or type a whole path'} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && submit()} />
+        <input ref={autoFocus} aria-label={`Filter ${many}`} placeholder={parent.length ? `Filter ${many}` : `Filter ${many}, or type a whole path`} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && submit()} />
       </label>
       <div class="log-list">
-        {any && !q && <Row name={any.name} meta="merged by time" tone={Tone.Ok} isOn={any.isOn} onClick={any.pick} />}
+        {any && !q && <Row name={any.name} meta="merged by time" tone={Tone.Ok} isOn={any.isOn} isMenu onClick={any.pick} />}
         {list.map(c => (
-          <Row key={c.id} name={c.name} sub={c.sub} meta={c.meta} tone={c.tone} isOn={c.id === current} isDeep={c.isOpenable && !c.isReadable} onClick={() => pick(pathOf(c.path), c.isOpenable)} />
+          <Row key={c.id} name={c.name} sub={c.sub} meta={c.meta} tone={c.tone} isOn={c.id === current} isMenu={current !== undefined || any !== undefined} isDeep={c.isOpenable && !c.isReadable} onClick={() => pick(pathOf(c.path), c.isOpenable)} />
         ))}
         {typed && <Row name={`Open ${typed.map(nameOf).join(' / ')}`} tone={Tone.Off} onClick={() => pick(typed, true)} />}
-        {!data && isLoading && <span class="log-hint">Looking…</span>}
-        {(data?.problem || error) && <span class="log-hint bad">{data?.problem ?? error}</span>}
-        {data && !data.problem && !list.length && !typed && <span class="log-hint">{q ? 'Nothing has that name.' : 'Nothing here.'}</span>}
+        {!data && isLoading && <Empty isSmall>Reading the {many}…</Empty>}
+        {problem && (
+          <Banner tone={Look.Danger} isSmall role="alert">
+            {couldntRead(`the ${many}`, problem)}
+          </Banner>
+        )}
+        {data && !data.problem && !list.length && !typed && <Empty isSmall>{q ? `No ${title === WHERE ? 'context' : title.toLowerCase()} matches “${find.trim()}”.` : `No ${many} here.`}</Empty>}
       </div>
       {data?.note && <div class="log-foot">{data.note}</div>}
     </>
   )
 }
 
-function Row({ name, sub = '', meta = '', tone, isOn = false, isDeep = false, onClick }: Partial<Pick<Choice, 'sub' | 'meta'>> & { name: string; tone: Tone; isOn?: boolean; isDeep?: boolean; onClick: () => void }) {
+function Row({ name, sub = '', meta = '', tone, isOn = false, isMenu = false, isDeep = false, onClick }: Partial<Pick<Choice, 'sub' | 'meta'>> & { name: string; tone: Tone; isOn?: boolean; isMenu?: boolean; isDeep?: boolean; onClick: () => void }) {
   return (
-    <button type="button" class="log-row" aria-current={isOn ? 'true' : undefined} title={[name, sub, meta].filter(Boolean).join(' · ')} onClick={onClick}>
+    <button type="button" class="menu-opt" {...(isMenu ? { role: 'menuitemradio', 'aria-checked': isOn } : {})} title={[name, sub, meta].filter(Boolean).join(' · ')} onClick={onClick}>
       <span class="dot7" style={{ background: TONE[tone] }} />
       <span class="ellipsis grow">
         {name} <span class="sub small">{sub}</span>
       </span>
       {meta && (
-        <span class="ellipsis small meta" style={{ color: tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined }}>
+        <span class="ellipsis small log-meta" style={{ color: tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined }}>
           {meta}
         </span>
       )}
-      <span aria-hidden="true" class="muted" style={{ width: 8 }}>
-        {isDeep ? '›' : ''}
-      </span>
+      {isDeep && <Icon d={ICON.right} size={12} width={2.2} color="var(--muted)" />}
     </button>
   )
 }

@@ -54,13 +54,13 @@ export const USAGE = `usage: dominus [command]
   use <release|dev|x.y.z>
                     run the newest installed release, the checkout, or one version
   install <file>    install a release tarball from disk, as an update would
-  version           print the version in use and dominusd's build`
+  version           print the version in use and dominusd’s build`
 
 export async function fetchLatest(url = latestUrl(), timeoutMs = CHECK_MS): Promise<Latest> {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } })
   if (!res.ok) throw new Error(`${url} answered ${res.status}`)
   const latest = parseLatest(await res.json())
-  if (!latest) throw new Error(`${url} isn't a release description`)
+  if (!latest) throw new Error(`${url} isn’t a release description`)
   return latest
 }
 
@@ -82,7 +82,7 @@ function unpack(tarball: string): string {
   const r = spawnSync('tar', ['-xzf', tarball, '-C', into, '--strip-components=1'], { encoding: 'utf8' })
   if (r.status !== 0) {
     rmSync(into, { recursive: true, force: true })
-    throw new Error(`tar couldn't unpack ${tarball}: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim()}`)
+    throw new Error(`tar couldn’t unpack ${tarball}: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim()}`)
   }
   const version = readVersion(into)
   if (!version) {
@@ -126,7 +126,7 @@ function refreshPlugins(): void {
     }
     const err = (r.stderr || r.error?.message || `exit ${r.status}`).trim()
     log.warn('plugin step failed', { cmd: [claude, ...args], exit: r.status, err, ms: Date.now() - t0 })
-    say(`  couldn't run claude ${args.join(' ')}: ${err}. Run it yourself, then /reload-plugins.`)
+    say(`  couldn’t run claude ${args.join(' ')}: ${err}. Run it yourself, then /reload-plugins.`)
   }
 }
 
@@ -190,7 +190,7 @@ function rebuildApp(dir: string): boolean {
 export function startApp(dir = currentDir(root)): string {
   if (!dir) return 'nothing is installed: run the installer first'
   const { cmd, args } = appCommand(dir)
-  if (!existsSync(cmd)) return `the desktop app isn't installed (${cmd} is missing)`
+  if (!existsSync(cmd)) return `the desktop app isn’t installed (${cmd} is missing)`
   const env = {
     ...process.env,
     DOMINUS_REPO: currentLink(root),
@@ -274,7 +274,7 @@ async function update({ quiet = false } = {}): Promise<number> {
     latest = await fetchLatest()
   } catch (err) {
     log.warn('update check failed', { err: errorMessage(err) })
-    return fail(`couldn't check for an update: ${errorMessage(err)}`)
+    return fail(`couldn’t check for an update: ${errorMessage(err)}`)
   }
   if (!isNewer(latest.version, now)) {
     if (!quiet) say(`Dominus ${now} is the newest release.`)
@@ -287,7 +287,7 @@ async function update({ quiet = false } = {}): Promise<number> {
   try {
     await download(latest.url, tarball)
     const sum = await sha256Of(tarball)
-    if (sum !== latest.sha256) throw new Error(`the download's sha256 is ${sum}, not ${latest.sha256}: nothing was changed`)
+    if (sum !== latest.sha256) throw new Error(`the download’s sha256 is ${sum}, not ${latest.sha256}: nothing was changed`)
     const version = unpack(tarball)
     log.info('update downloaded', { id: version, ms: Date.now() - t0 })
     return await switchTo(version)
@@ -308,7 +308,7 @@ async function use(want: string | undefined): Promise<number> {
   if (!want) return fail('use what? dominus use release, dominus use dev, or dominus use <version>')
   const releases = installedReleases(root)
   const name = resolveUse(want, releases)
-  if (!name) return fail(want === 'release' ? 'no release is installed: run dominus update' : `${want} isn't installed (installed: ${releases.join(', ') || 'none'})`)
+  if (!name) return fail(want === 'release' ? 'no release is installed: run dominus update' : `${want} isn’t installed (installed: ${releases.join(', ') || 'none'})`)
   if (name === DEV && !existsSync(versionDir(root, DEV))) return fail('no checkout is linked: run ./install.sh in your checkout')
   if (currentName(root) === name) {
     say(`Already on ${name}.`)

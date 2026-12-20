@@ -421,6 +421,7 @@ test('a watcher held for trust still ends at its end time, and takes its hold of
   await s.w.step()
   s.at.now += 30_000
   await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.mood, s.w.views()[0]?.say], ['needs', 'Waiting for you to trust its folder, on the Board'])
   s.at.now += 200_000
   await s.w.step()
   assert.deepEqual([s.w.views()[0]?.state, s.calls.filter(c => c[0] === 'dropHold').length], ['stopped', 1])

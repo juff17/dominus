@@ -135,7 +135,7 @@ export function loginHint(cli: string, host: string): string {
   const known = cli === 'gh' || cli === 'glab'
   const login = `${known ? loginCommand(cli, '') : `${cli} auth login`}${host ? ` --hostname ${host}` : ''}`
   const page = known ? ` or press Log in in Settings › ${cli === 'gh' ? 'GitHub' : 'GitLab'}` : ''
-  return `${cli} isn't logged in${where}, or its token lacks a permission this needs. Run \`${login}\` in a terminal${page} (the README's Tokens section lists the permissions), then try again`
+  return `${cli} isn’t logged in${where}, or its token lacks a permission this needs. Run \`${login}\` in a terminal${page} (the README’s Tokens section lists the permissions), then try again`
 }
 
 export const quote = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)

@@ -34,7 +34,7 @@ test('work across repos is one list by its newest approval, a branch joins the P
     ['mr', 'ticket', 'branch'],
   )
   assert.deepEqual(list.map(t => [t.repo, t.name, t.events.map(e => e.id)]), [
-    ['dominus', 'PR!79 Start in one click', ['push', 'rejected-open']],
+    ['dominus', '#79 Start in one click', ['push', 'rejected-open']],
     ['payments', 'ledger', ['other']],
   ])
   assert.deepEqual(list[0].counts, [{ outcome: 'done', n: 1 }, { outcome: 'rejected', n: 1 }])

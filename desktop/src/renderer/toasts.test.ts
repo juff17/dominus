@@ -70,6 +70,23 @@ test('a newer toast gets its own time, not what was left of the one before', () 
   assert.equal(t.current(), null)
 })
 
+test('a toast with an action stays 8 seconds, and closes at once when told to', () => {
+  const c = clock()
+  const t = toasts(() => {}, 5000, c.timers)
+  const action = { name: 'Undo', run: () => {} }
+  t.say({ isOk: true, message: 'Notes removed.', action })
+  c.pass(7999)
+  assert.equal(t.current()?.action, action)
+  c.pass(1)
+  assert.equal(t.current(), null)
+  t.say({ isOk: true, message: 'Todo removed.', action })
+  t.close()
+  assert.equal(t.current(), null)
+  t.say({ isOk: true, message: 'Opened' })
+  c.pass(4999)
+  assert.equal(t.current()?.message, 'Opened')
+})
+
 test('the timers are called bare, as the browser needs of setTimeout', () => {
   const t = toasts(() => {}, 5000, {
     set: function (this: unknown) {

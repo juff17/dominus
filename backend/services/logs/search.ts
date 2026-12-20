@@ -184,7 +184,7 @@ async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 
   const limit = budget.bytes < 0 ? 'at 20 MB' : `after ${Math.round(w.timing.search / 1000)} seconds`
   const why = [
     budget.isOut ? `It stopped ${limit}${last ? `, so lines after ${new Date(last.at).toISOString()} were not all read` : ''}` : '',
-    first ? `${errors.length === 1 ? 'One container' : `${errors.length} containers`} could not be read: ${first}` : '',
+    first ? `Couldn’t read ${errors.length === 1 ? 'one container' : `${errors.length} containers`}: ${first}` : '',
   ].filter(Boolean)
   return { lines, n, of: p.of, isCut: budget.isOut || errors.length > 0, isOut: budget.isOut, why: why.length ? why.join('. ') : null }
 }

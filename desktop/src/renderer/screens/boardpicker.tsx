@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, call, enc, messageOf } from '../api.ts'
-import { autoFocus, Scrim } from '../ui.tsx'
+import { Banner, Dialog } from '../parts.tsx'
+import { Tone } from '../states.ts'
+import { Empty, Search, autoFocus } from '../ui.tsx'
 
 type BoardChoice = { id: string; name: string; project?: string }
 type BoardList = { boards: BoardChoice[] } | { why: string }
@@ -23,6 +25,8 @@ export function loadBoards(): Promise<BoardList> {
 }
 
 const matches = (b: BoardChoice, words: string): boolean => `${b.name} ${b.project ?? ''}`.toLowerCase().includes(words)
+
+const focusFilter = (el: HTMLElement | null): void => autoFocus(el?.querySelector('input') ?? null)
 
 export function BoardPicker({ close }: { close: () => void }) {
   const [q, setQ] = useState('')
@@ -56,43 +60,31 @@ export function BoardPicker({ close }: { close: () => void }) {
       void act('POST', '/v1/tickets/refresh')
     }
   }
+  const isReading = (!all && !why) || (words && near && !near.length && !found && !why)
   return (
-    <>
-      <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label="Pick a board" class="dialog" style={{ top: 120, transform: 'translateX(-50%)', width: 'min(520px, 92vw)' }}>
-        <header>
-          <h2 class="grow" style={{ fontSize: 15 }}>
-            Pick a board
-          </h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            ×
-          </button>
-        </header>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
-          <form
-            onSubmit={e => {
-              e.preventDefault()
-              if (shown?.length === 1) void pick(shown[0])
-            }}
-          >
-            <input aria-label="Board name" class="field" ref={autoFocus} placeholder="Type part of the board's name" value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} style={{ width: '100%', outline: 'none' }} />
-          </form>
-          {why && <div class="banner">{why}</div>}
-          <div class="stack" role="listbox" aria-label="Boards" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
-            {!all && !why && <span class="sub">Reading your boards from Jira…</span>}
-            {shown?.map(b => (
-              <button type="button" key={b.id} role="option" class="link row" onClick={() => void pick(b)} style={{ display: 'flex', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
-                <span class="grow">{b.name}</span>
-                <span class="sub mono" style={{ fontSize: 11.5 }}>
-                  {b.project}
-                </span>
-              </button>
-            ))}
-            {words && near && !near.length && !found && <span class="sub">Looking in Jira…</span>}
-            {words && near && !near.length && found && !found.length && <span class="sub">No board's name has that in it.</span>}
-          </div>
+    <Dialog label="Choose a board" close={close} width="min(520px, 92vw)" isHigh>
+      <div class="ticket-picker">
+        <form
+          ref={focusFilter}
+          onSubmit={e => {
+            e.preventDefault()
+            if (shown?.length === 1) void pick(shown[0])
+          }}
+        >
+          <Search label="Filter boards" value={q} onInput={setQ} />
+        </form>
+        {why && <Banner tone={Tone.Danger}>Couldn’t read the boards: {why}</Banner>}
+        <div class="stack" role="listbox" aria-label="Boards">
+          {isReading && <Empty isSmall>Reading the boards…</Empty>}
+          {shown?.map(b => (
+            <button type="button" key={b.id} role="option" class="link side-row line" onClick={() => void pick(b)}>
+              <span class="ellipsis grow">{b.name}</span>
+              <span class="sub mono">{b.project}</span>
+            </button>
+          ))}
+          {words && near && !near.length && found && !found.length && <Empty isSmall>No board matches “{q.trim()}”.</Empty>}
         </div>
       </div>
-    </>
+    </Dialog>
   )
 }

@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
-import { ICON, Icon } from '../../ui.tsx'
+import { Banner, CloseButton } from '../../parts.tsx'
+import { Tone as Look } from '../../states.ts'
+import { Empty, ICON, Icon } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
-import { ChoiceList, Path, TONE } from './path.tsx'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, ended, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { ChoiceList, LOOK, Path, levelsOf } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
 import { type Looks, around, setLive, useLiveState } from './state.ts'
-import { type Stream, TimeMode, useStream } from './stream.ts'
+import { RECONNECTING, type Stream, TimeMode, useStream } from './stream.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
@@ -20,11 +23,11 @@ type Menu = (typeof Menu)[keyof typeof Menu]
 const MOST_PICKED = 2000
 const VIEW_RETRY_MS = 3000
 
-const sayMore = (looks: Looks): [keyof Looks, string][] => [
+const LOOKS: readonly [keyof Looks, string][] = [
   ['isWrapped', 'Wrap long lines'],
   ['hasMs', 'Show milliseconds'],
   ['hasColor', 'Color by pod'],
-  ...(looks ? ([['hasEvents', 'Show restarts in the log']] as [keyof Looks, string][]) : []),
+  ['hasEvents', 'Show restarts in the log'],
 ]
 
 function download(lines: readonly LogLine[], name: string): void {
@@ -216,7 +219,6 @@ export function Live() {
       const r = watchers?.reports.find(x => x.id === id)
       if (r) void go({ screen: Screen.Logs, tab: 'watchers', id: r.watcherId })
     },
-    isSeveral: first.length < 4,
   }
   const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} reply={replies[c.id] ?? null} setReply={text => setReplies(r => ({ ...r, [c.id]: text }))} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
   const note = (row: Row | PairRow) => {
@@ -247,6 +249,7 @@ export function Live() {
       }}
     />
   )
+  const beside = second.length ? second : first.slice(0, -1).slice(0, 2)
   const isEmpty = (rows: readonly unknown[], st: Stream) => !rows.length && !st.isLoading && !st.problem
   const listKey = `${s.looks.isWrapped}${s.looks.hasMs}`
   const hasToolbar = pickedLines.length > 0 && !isDraftShown
@@ -260,12 +263,12 @@ export function Live() {
         {filter}
         {time}
         {!s.isSplit && (
-          <button type="button" class="log-btn icon" aria-label="Open a second stream beside this one" title="Split" disabled={!isReadable(first)} onClick={() => setLive({ isSplit: true, paths: [first, []] })}>
-            <Icon d={ICON.split} size={15} />
+          <button type="button" class="icon-btn" aria-label="Open a second stream beside this one" title="Split" disabled={!isReadable(first)} onClick={() => setLive({ isSplit: true, paths: [first, []] })}>
+            <Icon d={ICON.split} size={14} width={2} />
           </button>
         )}
         <Pop
-          label="Start a watcher"
+          label="Add a watcher"
           width={480}
           align={Align.Right}
           isOpen={menu === Menu.Watch}
@@ -274,9 +277,9 @@ export function Live() {
             openIf(Menu.Watch)(o)
           }}
           button={({ isOpen, toggle }) => (
-            <button type="button" class="log-btn watch" aria-expanded={isOpen} onClick={toggle} aria-label="Watch">
-              <Icon d={ICON.eye} size={15} />
-              <span class="wide-only">Watch</span>
+            <button type="button" class="b b-quiet in-tone log-watch" data-tone={Look.Watch} aria-expanded={isOpen} onClick={toggle} aria-label="Add a watcher" title="Add a watcher">
+              <Icon d={ICON.eye} size={14} width={2} />
+              <span class="wide-only">Add a watcher</span>
             </button>
           )}
         >
@@ -302,31 +305,29 @@ export function Live() {
           isOpen={menu === Menu.More}
           onOpen={openIf(Menu.More)}
           button={({ isOpen, toggle }) => (
-            <button type="button" class="log-btn icon" aria-label="More" title="More" aria-expanded={isOpen} onClick={toggle}>
-              <Icon d={ICON.more} size={16} width={3} />
+            <button type="button" class="icon-btn" aria-label="More" title="More" aria-expanded={isOpen} onClick={toggle}>
+              <Icon d={ICON.more} size={14} width={4} />
             </button>
           )}
         >
           {() => (
             <>
-              {sayMore(s.looks).map(([key, name]) => (
-                <button type="button" key={key} class="log-row" role="menuitemcheckbox" aria-checked={s.looks[key]} onClick={() => setLive({ looks: { ...s.looks, [key]: !s.looks[key] } })}>
-                  <span style={{ width: 14, color: 'var(--patina)' }}>{s.looks[key] ? '✓' : ''}</span>
-                  <span class="grow">{name}</span>
+              {LOOKS.map(([key, name]) => (
+                <button type="button" key={key} class="menu-opt" role="menuitemcheckbox" aria-checked={s.looks[key]} onClick={() => setLive({ looks: { ...s.looks, [key]: !s.looks[key] } })}>
+                  {name}
                 </button>
               ))}
-              <span class="rule" />
+              <div class="rule" />
               <button
                 type="button"
-                class="log-row"
+                class="menu-opt"
                 disabled={!rowLines.length}
                 onClick={() => {
                   download(whole(new Set(rowLines.map(l => l.ref))), panes.map(p => p.replace(/\//g, '-')).join('-and-'))
                   setMenu('')
                 }}
               >
-                <span style={{ width: 14 }} />
-                <span class="grow">Download these lines</span>
+                Download these lines
               </button>
             </>
           )}
@@ -342,14 +343,12 @@ export function Live() {
                 <div key={i} class="log-cellhead" style={{ gridColumn: i ? 3 : 1 }}>
                   {path(i, st.status)}
                   {st.status && (
-                    <span class="ellipsis small" style={{ color: st.status.tone === Tone.Ok || st.status.tone === Tone.Off ? 'var(--subtext0)' : TONE[st.status.tone] }}>
+                    <span class="ellipsis small in-tone" data-tone={st.status.tone === Tone.Ok ? Look.Quiet : LOOK[st.status.tone]}>
                       {st.status.say}
                     </span>
                   )}
                   <span class="grow" />
-                  <button type="button" class="icon-btn" aria-label={`Close the ${i ? 'right' : 'left'} stream`} title="Close" onClick={() => unsplit(i ? 0 : 1)}>
-                    <Icon d={ICON.close} size={11} width={2.2} />
-                  </button>
+                  <CloseButton label={`Close the ${i ? 'right' : 'left'} stream`} onClick={() => unsplit(i ? 0 : 1)} />
                 </div>
               )
             })}
@@ -370,8 +369,8 @@ export function Live() {
                 </VirtualList>
               </div>
               <div class="log-second">
-                <h2>Choose the second stream</h2>
-                <ChoiceList key={placeOf(second)} parent={second.length ? second : first.slice(0, -1).slice(0, 2)} title="service" pick={p => setPath(1)(p)} />
+                <h2 class="pane-title">Choose the second stream</h2>
+                <ChoiceList key={placeOf(second)} parent={beside} title={nextOf(beside)} pick={p => setPath(1)(p)} />
                 <button type="button" class="quiet-link link small" onClick={() => setPath(1)(second.length > 1 ? second.slice(0, -1) : [])}>
                   Look somewhere else
                 </button>
@@ -408,7 +407,9 @@ export function Live() {
             </VirtualList>
           )}
           {isReadable(first) && (!s.isSplit || isReadable(second)) && (s.isSplit ? isEmpty(pairs, a) && !b.isLoading : isEmpty(aRows, a)) && (
-            <div class="log-none">{all.length ? 'No line matches this filter.' : s.time.mode === TimeMode.Live ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</div>
+            <div class="log-none">
+              <Empty>{all.length ? (s.query.trim() ? `No line matches “${s.query.trim()}”.` : 'No line has a level you picked.') : s.time.mode === TimeMode.Live ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</Empty>
+            </div>
           )}
           {older.length > 0 && !a.isLoading && (
             <div class="log-older">
@@ -419,8 +420,8 @@ export function Live() {
                 isOpen={menu === Menu.Older}
                 onOpen={openIf(Menu.Older)}
                 button={({ isOpen, toggle }) => (
-                  <button type="button" aria-expanded={isOpen} onClick={toggle}>
-                    <Icon d={ICON.note} size={13} width={2} />
+                  <button type="button" class="b b-line log-float" aria-expanded={isOpen} onClick={toggle}>
+                    <Icon d={ICON.note} size={14} width={2} />
                     {older.length} comment{older.length === 1 ? '' : 's'} on other lines
                   </button>
                 )}
@@ -429,10 +430,14 @@ export function Live() {
               </Pop>
             </div>
           )}
-          {(a.isLoading || b.isLoading) && !all.length && <div class="log-none">Reading the logs…</div>}
+          {(a.isLoading || b.isLoading) && !all.length && (
+            <div class="log-none">
+              <Empty>Reading the logs…</Empty>
+            </div>
+          )}
           {!isFollowing && s.time.mode === TimeMode.Live && isReadable(first) && !hasToolbar && (
-            <button type="button" class="log-follow" onClick={() => onFollow(true, true)}>
-              <Icon d={ICON.down} size={12} width={2.4} />
+            <button type="button" class="b b-line log-float log-follow" onClick={() => onFollow(true, true)}>
+              <Icon d={ICON.stepDown} size={14} width={2} />
               Follow new lines
             </button>
           )}
@@ -447,11 +452,13 @@ export function Live() {
   )
 }
 
+const nextOf = (path: readonly string[]): string => levelsOf(path, true).at(-1)?.title ?? 'Service'
+
 function Earlier({ stream }: { stream: Stream }) {
   if (stream.hasAll) return <span class="sub small">The logs start here</span>
   return (
-    <button type="button" class="log-btn small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
-      {stream.isEarlier ? 'Reading earlier lines…' : 'Load earlier lines'}
+    <button type="button" class="b b-quiet b-small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
+      {stream.isEarlier ? 'Reading older lines…' : 'Show older lines'}
     </button>
   )
 }
@@ -459,21 +466,21 @@ function Earlier({ stream }: { stream: Stream }) {
 function Cut({ stream, name }: { stream: Stream; name: string }) {
   if (!stream.isCut) return null
   return (
-    <div class="log-said">
+    <Banner tone={Look.Warn} isFlat>
       {name ? `${name}: ` : ''}
-      {stream.isCut}
-    </div>
+      {ended(stream.isCut)}
+    </Banner>
   )
 }
 
 function Problem({ stream, name }: { stream: Stream; name: string }) {
   if (!stream.problem) return null
+  const isLost = stream.problem === RECONNECTING
   return (
-    <div class="log-said bad" role="alert">
-      {name ? `${name}: ` : ''}
-      {stream.problem}
-      {stream.isRefused ? '' : stream.lines.length ? '. Trying again.' : ''}
-    </div>
+    <Banner tone={isLost ? Look.Warn : Look.Danger} isFlat role="alert">
+      {isLost ? stream.problem : couldntRead(name || 'the logs', stream.problem)}
+      {!isLost && !stream.isRefused && stream.lines.length > 0 && '. Trying again.'}
+    </Banner>
   )
 }
 
@@ -481,8 +488,8 @@ function Start({ onPick, path }: { onPick: (path: string[]) => void; path: strin
   return (
     <div class="log-start">
       <div class="log-second">
-        <h2>{path.length ? `In ${path.map(nameOf).join(' / ')}` : 'Where are the logs?'}</h2>
-        <ChoiceList key={placeOf(path)} parent={path} title={path.length ? 'service' : 'place'} pick={onPick} />
+        <h2 class="pane-title">{path.length ? `In ${path.map(nameOf).join(' / ')}` : 'Where are the logs?'}</h2>
+        <ChoiceList key={placeOf(path)} parent={path} title={nextOf(path)} pick={onPick} />
         {path.length > 0 && (
           <button type="button" class="quiet-link link small" onClick={() => onPick(path.slice(0, -1))}>
             Back

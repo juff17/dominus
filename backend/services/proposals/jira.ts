@@ -44,7 +44,7 @@ export function config(env: Env): JiraLogin {
       }
     },
   })
-  if (unread && !values.JIRA_API_TOKEN) throw new JiraError(`No Jira login: ${path} can't be read (${unread})`)
+  if (unread && !values.JIRA_API_TOKEN) throw new JiraError(`No Jira login: couldn’t read ${path}: ${unread}`)
   let site = trimSite(values.JIRA_SITE ?? '')
   if (site && !site.startsWith('https://')) site = `https://${site.replace(/^http:\/\//, '')}`
   const gone = (
@@ -68,7 +68,7 @@ async function call(cx: CallCx, c: JiraLogin, url: string, opts: CallOpts = {}):
   try {
     return await jiraCall(cx.fetch, c, url, { ...opts, timeoutMs: seconds * 1000 })
   } catch (e) {
-    if (e instanceof JiraFailed && e.why === Why.Auth) throw new JiraFailed(Why.Auth, `Jira refused the hub's token (${e.message}): it needs ${SCOPES}, as README.md's Jira part says`, e.status)
+    if (e instanceof JiraFailed && e.why === Why.Auth) throw new JiraFailed(Why.Auth, `Jira refused the hub’s token (${e.message}): it needs ${SCOPES}, as README.md’s Jira part says`, e.status)
     throw e
   }
 }
@@ -97,7 +97,7 @@ const isPicture = (data: Uint8Array): boolean =>
 
 export function picture(path: string, env: Env): Buffer {
   const real = realPath(path)
-  if (!pictureDirs(env).some(d => real === d || real.startsWith(d.endsWith(sep) ? d : `${d}${sep}`))) throw new JiraError(`Not in a test run's folder, so not uploaded: ${path}`)
+  if (!pictureDirs(env).some(d => real === d || real.startsWith(d.endsWith(sep) ? d : `${d}${sep}`))) throw new JiraError(`Not in a test run’s folder, so not uploaded: ${path}`)
   let data: Buffer
   try {
     const st = statSync(path)
@@ -269,7 +269,7 @@ export function ticketKey(url: string, c: Pick<JiraLogin, 'site'>): string {
   const m = /\/browse\/([A-Z][A-Z0-9_]*-\d+)$/.exec(u.pathname.replace(/\/+$/, ''))
   if (!m) throw new JiraError(`Not a Jira ticket link: ${url}`)
   const site = new URL(c.site)
-  if (u.protocol !== 'https:' || u.username || u.password || u.host.toLowerCase() !== site.host.toLowerCase()) throw new JiraError(`${url} isn't on the hub's Jira site (${c.site})`)
+  if (u.protocol !== 'https:' || u.username || u.password || u.host.toLowerCase() !== site.host.toLowerCase()) throw new JiraError(`${url} isn’t on the hub’s Jira site (${c.site})`)
   return m[1]
 }
 

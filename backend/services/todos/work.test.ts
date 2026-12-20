@@ -22,8 +22,8 @@ test('what a hand-off says once the agents start, or fail to', () => {
   const said = (r: { tone: string; message: string }) => [r.tone, r.message]
   assert.deepEqual(said(svc.handoffResult([a], [])), ['ok', 'Handed to an agent in the background: One'])
   assert.deepEqual(said(svc.handoffResult([a, b], [])), ['ok', 'Handed 2 todos to agents in the background'])
-  assert.deepEqual(said(svc.handoffResult([a], ['Two: dot is gone from disk'])), ['bad', "Started 1; couldn't start Two: dot is gone from disk"])
-  assert.deepEqual(said(svc.handoffResult([], ['One: x', 'Two: y'])), ['bad', "couldn't start One: x; Two: y"])
+  assert.deepEqual(said(svc.handoffResult([a], ['Two: dot is gone from disk'])), ['bad', 'Started 1; couldn’t start Two: dot is gone from disk'])
+  assert.deepEqual(said(svc.handoffResult([], ['One: x', 'Two: y'])), ['bad', 'couldn’t start One: x; Two: y'])
   assert.deepEqual(said(svc.handoffResult([], [])), ['ok', 'Handed 0 todos to agents in the background'])
   assert.deepEqual(said(svc.handoffResult([a], [], new Error('EROFS'))), ['bad', 'EROFS'])
 })
@@ -81,7 +81,7 @@ test('a sandboxed hand-off in the Dominus checkout starts in a worktree made for
 test("a sandboxed hand-off in the checkout says so when the worktree can't be made", async () => {
   const { w, spawned } = world(false)
   const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
-  assert.match(r.error ?? '', /Couldn't make a worktree .*not allowed/)
+  assert.match(r.error ?? '', /Couldn’t make a worktree .*not allowed/)
   assert.equal(spawned.length, 0)
 })
 

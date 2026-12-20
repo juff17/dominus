@@ -140,7 +140,7 @@ test('what it refuses to propose: bad fields, uncommitted work, the default bran
   await assert.rejects(b.propose({ title: 'two\nlines' }), refused(/title must be one line/))
   await assert.rejects(b.propose({ body: ' ' }), refused(/body must be text/))
   await assert.rejects(b.propose({ worktree: 'wt' }), refused(/absolute path/))
-  await assert.rejects(b.propose({ remote: '--upload-pack=x' }), refused(/isn't one of the worktree's remotes/))
+  await assert.rejects(b.propose({ remote: '--upload-pack=x' }), refused(/isn’t one of the worktree’s remotes/))
   writeFileSync(join(b.wt, 'pay.py'), 'dirty\n')
   await assert.rejects(b.propose({}), refused(/uncommitted changes/))
   git(b.wt, 'checkout', '-q', '--', 'pay.py')
@@ -150,7 +150,7 @@ test('what it refuses to propose: bad fields, uncommitted work, the default bran
   b.forge.serve({ 'repos/u/gad/pulls?state=open&head=u:ENG-412-empty': [] })
   await assert.rejects(b.propose({}), refused(/Nothing to open: ENG-412-empty has no commits past origin\/main/))
   const c = box(t, GH_ROUTES, 'git@git.acme.dev:u/gad.git')
-  await assert.rejects(c.propose({}), refused(/Can't tell whether git\.acme\.dev is GitHub or GitLab: pass forge/))
+  await assert.rejects(c.propose({}), refused(/Can’t tell whether git\.acme\.dev is GitHub or GitLab: pass forge/))
   assert.equal((await c.propose({ forge: 'github' })).pr.host, 'git.acme.dev')
 })
 
@@ -169,7 +169,7 @@ test('a remote branch it only moves forward is the lease; one with commits the w
   git(other, 'commit', '-q', '--allow-empty', '-m', 'theirs')
   git(other, 'push', '-q', 'origin', BRANCH)
   git(c.wt, 'fetch', '-q', 'origin')
-  await assert.rejects(c.propose({}), refused(/has commits .* doesn't: pull or rebase them in first/))
+  await assert.rejects(c.propose({}), refused(/has commits .* doesn’t: pull or rebase them in first/))
 })
 
 test('a push the remote rejects fails the proposal with its reason and opens nothing', async t => {
@@ -193,7 +193,7 @@ test('someone pushing to the branch after the proposal stops it before anything 
 test('when the push went out but opening failed, trying again only opens it', async t => {
   const b = box(t, { ...GH_ROUTES, 'POST repos/u/gad/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
   const p = await b.propose({})
-  await assert.rejects(b.approve(p), /Pushed .* but the PR wasn't opened \(.*502.*\)\. Try again opens it/)
+  await assert.rejects(b.approve(p), /Pushed .* but the PR wasn’t opened \(.*502.*\)\. Try again opens it/)
   assert.equal(git(b.remote, 'rev-parse', BRANCH), p.head)
   b.forge.serve({ 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/8' } })
   assert.match((await b.approve(p)).message, /opened https:\/\/github\.com\/u\/gad\/pull\/8$/)
@@ -203,7 +203,7 @@ test('when the push went out but opening failed, trying again only opens it', as
 test('a branch that moved since the proposal, or a command changed in the file, is refused', async t => {
   const b = box(t)
   const p = await b.propose({})
-  await assert.rejects(b.approve({ ...p, command: 'git push --mirror' }), /isn't the one shown/)
+  await assert.rejects(b.approve({ ...p, command: 'git push --mirror' }), /isn’t the one shown/)
   git(b.wt, 'commit', '-q', '--allow-empty', '-m', 'later')
   await assert.rejects(b.approve(p), /moved since the proposal/)
   assert.deepEqual(b.forge.posts(), [])

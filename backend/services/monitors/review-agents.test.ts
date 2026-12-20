@@ -187,7 +187,7 @@ test('a start that failed says why, and is tried again only after a while', asyn
   const b = box({ failStart: 'claude not found' })
   try {
     await b.agents.check([host([PR])], b.checkouts)
-    assert.deepEqual(b.agents.states().get(PR.url), { state: 'failed', note: "Review agent didn't start: claude not found" })
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'failed', note: 'Review agent didn’t start: claude not found' })
     await b.agents.check([host([PR])], b.checkouts)
     assert.equal(b.starts.length, 1, 'not every refresh')
     b.later(RETRY_MS)

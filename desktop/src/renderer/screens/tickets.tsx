@@ -6,6 +6,9 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
+import { Banner, Pill } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
+import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
@@ -35,6 +38,7 @@ export type View = {
 }
 export const columnName = (v: View, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
 type Lead = readonly [Role, Agent | undefined]
+type CardDrag = ReturnType<ReturnType<typeof useTicketMoves>['cardProps']>
 export function leadOf(t: Ticket, agentOf: (id: string | null) => Agent | undefined): Lead | undefined {
   const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
   return agents.find(([, a]) => a?.state === State.Needs) ?? agents.find(([, a]) => a?.state === State.Working) ?? agents[0]
@@ -59,16 +63,15 @@ export function Tickets() {
   }, [pending, data])
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
-  if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
+  if (!data) return error ? <ReadError what="the board" why={error} /> : <Empty>Reading the board…</Empty>
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
   const matching = data.tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
-  const menu: MoreAction[] = [
-    { label: 'Refresh', short: 'Refresh', sub: data.fetchedAt ? `Read ${ago(data.fetchedAt)} ago` : undefined, icon: ICON.refresh, onClick: () => void act('POST', '/v1/tickets/refresh') },
-    { label: data.board ? 'Choose another board' : 'Choose a board', short: 'Board…', sub: data.board ? `Now on ${data.board.name}` : undefined, icon: ICON.board, onClick: () => setPicking(true) },
-  ]
+  const menu: MoreAction[] = [{ label: 'Choose a board', short: 'Choose a board', icon: ICON.board, onClick: () => setPicking(true) }]
+  const isReading = data.fetch.state === FetchState.Loading
+  const isSetup = !data.board && data.missing.length > 0
   return (
     <div class="page">
       <main class="main" aria-label="Tickets">
@@ -81,14 +84,17 @@ export function Tickets() {
             </span>
           )}
           <span class="grow" />
-          <span class="sub" style={{ fontSize: 12 }}>
-            {data.fetch.state === FetchState.Loading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
+          <span class="said ticket-read">
+            {isReading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
+            <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" disabled={isReading} onClick={() => void act('POST', '/v1/tickets/refresh')}>
+              <Icon d={ICON.refresh} size={14} width={2} />
+            </button>
           </span>
-          {data.board && !inDrafts && <Search label="Filter tickets" placeholder="Filter by key, title, assignee, status" value={q} onInput={setQ} width={260} />}
-          <MoreActions links={menu} />
+          {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={210} />}
+          <MoreActions isFolded links={isSetup ? [] : menu} />
           {data.board && (
             <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
-              <Icon d={ICON.plus} size={12} width={2.4} />
+              <Icon d={ICON.plus} size={14} width={2} />
               Create ticket
             </button>
           )}
@@ -100,90 +106,38 @@ export function Tickets() {
               Board
             </button>
             <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: Screen.Tickets, tab: 'drafts' })}>
-              Drafts {openDrafts > 0 && <span class="pill">{openDrafts}</span>}
+              Drafts {openDrafts > 0 && <Pill>{openDrafts}</Pill>}
             </button>
           </div>
         )}
-        {data.fetch.state === FetchState.Failed && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
+        {data.fetch.state === FetchState.Failed && !data.missing.length && <Banner tone={Tone.Danger}>Couldn’t read the board: {data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</Banner>}
         {data.board && inDrafts ? (
           <Drafts history={tab === 'history'} chosen={route.id} />
         ) : data.board && q.trim() && !matching.length ? (
           <Empty>No ticket matches “{q.trim()}”.</Empty>
         ) : data.board ? (
-          <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
+          <div class="stack ticket-board">
             {(['unassigned', 'mine'] as const).map(lane => {
               const rows = matching.filter(t => t.lane === lane)
               const cols = data.board?.columns ?? []
               return (
-                <section key={lane} aria-label={lane === Lane.Mine ? 'Mine' : 'Unassigned'} style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: lane === Lane.Mine ? '1.2 1 0' : '1 1 0' }}>
-                  <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                    {lane === Lane.Mine ? 'MINE' : 'UNASSIGNED'} · {rows.length}
+                <section key={lane} aria-label={lane === Lane.Mine ? 'Mine' : 'Unassigned'}>
+                  <h2 class="side-label">
+                    {lane === Lane.Mine ? 'Mine' : 'Unassigned'} <Pill>{rows.length}</Pill>
                   </h2>
-                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length || 1}, minmax(180px, 1fr))`, gap: 10 }}>
+                  <div class="ticket-lanes" style={{ gridTemplateColumns: `repeat(${cols.length || 1}, minmax(188px, 1fr))` }}>
                     {cols.map(c => {
                       const cards = rows.filter(t => inColumn(columnOf(t), c))
                       return (
                         // biome-ignore lint/a11y/useSemanticElements: a board column that takes dropped cards, not a form's fieldset
-                        <div
-                          key={c.id}
-                          role="group"
-                          aria-label={c.name}
-                          data-column={c.id}
-                          {...columnProps(lane, c.id)}
-                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--patina)' : undefined, outlineOffset: -1 }}
-                        >
-                          <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
-                            <span>{c.name}</span>
-                            <span class="pill">{cards.length}</span>
-                          </span>
-                          {(c.phase !== Phase.Done || data.showDone) &&
-                            cards.map(t => {
-                              const lead = leadOf(t, agentOf)
-                              const line = statusLine(t, lead)
-                              const on = t.key === chosen?.key
-                              const moving = isMoving(t)
-                              return (
-                                <button
-                                  type="button"
-                                  key={t.key}
-                                  class="link card"
-                                  data-ticket={t.key}
-                                  data-moving={moving || undefined}
-                                  {...cardProps(t)}
-                                  onClick={() => go({ screen: Screen.Tickets, id: t.key })}
-                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
-                                >
-                                  <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
-                                    <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
-                                      {t.key}
-                                    </span>
-                                    <span class="sub">{t.type}</span>
-                                    <span class="grow" />
-                                    {t.points !== undefined && <span class="sub">{t.points} pts</span>}
-                                  </span>
-                                  <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
-                                    {moving ? 'moving in Jira…' : line.text}
-                                    {!moving && line.role && (
-                                      <>
-                                        {' '}
-                                        <RoleTag role={TICKET_ROLE[line.role]} />
-                                      </>
-                                    )}
-                                  </span>
-                                  {t.startFailed && !t.agents[t.startFailed.role] && (
-                                    <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--red)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                                      ✗ {ROLE_NAME[t.startFailed.role]} didn't start: {failedWhy(t)}
-                                    </span>
-                                  )}
-                                </button>
-                              )
-                            })}
-                          {c.phase === Phase.Done && !data.showDone && cards.length > 0 && (
-                            <span class="sub" style={{ fontSize: 12 }}>
-                              {cards.length} done
+                        <div key={c.id} role="group" aria-label={c.name} data-column={c.id} {...columnProps(lane, c.id)} class="lane" data-over={isOver(lane, c.id) || undefined}>
+                          <h3 class="sect">
+                            <span class="ellipsis" title={c.name}>
+                              {c.name}
                             </span>
-                          )}
+                            <Pill>{cards.length}</Pill>
+                          </h3>
+                          {c.phase !== Phase.Done || data.showDone ? cards.map(t => <TicketCard key={t.key} t={t} lead={leadOf(t, agentOf)} isOn={t.key === chosen?.key} isMoving={isMoving(t)} drag={cardProps(t)} />) : cards.length > 0 && <span class="said">{cards.length} done</span>}
                         </div>
                       )
                     })}
@@ -193,11 +147,11 @@ export function Tickets() {
             })}
           </div>
         ) : (
-          data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== FetchState.Failed && <Empty>Reading the board…</Empty>
+          isSetup ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== FetchState.Failed && <Empty>Reading the board…</Empty>
         )}
       </main>
       {chosen && (
-        <div class="ticket-over">
+        <div class="over ticket-over">
           <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} close={() => void go({ screen: Screen.Tickets })} />
         </div>
       )}
@@ -207,57 +161,94 @@ export function Tickets() {
   )
 }
 
+function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
+  const line = statusLine(t, lead)
+  return (
+    <button type="button" class={`card ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} {...drag} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
+      <span class="ticket-row">
+        <span class="mono ticket-key">{t.key}</span>
+        <span class="sub">{t.type}</span>
+        <span class="grow" />
+        {t.points !== undefined && <span class="sub">{t.points} pts</span>}
+      </span>
+      <span class="ticket-title">{t.title}</span>
+      <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+        {isMoving ? 'moving in Jira…' : line.text}
+        {!isMoving && line.role && (
+          <>
+            {' '}
+            <RoleTag role={TICKET_ROLE[line.role]} />
+          </>
+        )}
+      </span>
+      {t.startFailed && !t.agents[t.startFailed.role] && (
+        <span data-start-failed={t.startFailed.role} title={t.startFailed.message} class="clamp2 ticket-failed">
+          {STATE.failed.glyph} {ROLE_NAME[t.startFailed.role]} didn’t start: {failedWhy(t)}
+        </span>
+      )}
+    </button>
+  )
+}
+
 const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
 const JIRA_NAME: Record<(typeof JIRA_KEYS)[number], string> = { JIRA_SITE: 'Jira site', JIRA_EMAIL: 'Jira email', JIRA_API_TOKEN: 'Jira API token' }
 
-const MARK = {
-  ok: { glyph: '✓', color: 'var(--green)' },
-  warn: { glyph: '!', color: 'var(--yellow)' },
-  no: { glyph: '✗', color: 'var(--red)' },
-  wait: { glyph: '…', color: 'var(--subtext0)' },
+const Mark = { Ok: 'ok', Warn: 'warn', No: 'no', Wait: 'wait' } as const
+type Mark = (typeof Mark)[keyof typeof Mark]
+const MARK: Record<Mark, Look> = {
+  ok: lookOf('✓', Tone.Ok, 'Set'),
+  warn: lookOf('!', Tone.Warn, 'Warning'),
+  no: lookOf('✗', Tone.Danger, 'Missing'),
+  wait: lookOf('…', Tone.Quiet, 'Waiting'),
 }
 
 function Setup({ v, pick }: { v: View; pick: () => void }) {
   const u = v.setup
   const keysMissing = JIRA_KEYS.filter(k => !u.env[k])
   const c = u.check
-  const check: [keyof typeof MARK, string] =
+  const check: [Mark, string] =
     c.state === CheckState.Ok
       ? ['ok', `Jira says you are ${c.name ?? ''}`]
       : c.state === CheckState.Failed
-        ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
+        ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn’t reach Jira: ${c.err ?? ''}`]
         : ['wait', c.state === CheckState.Running ? 'Asking Jira who you are…' : 'Not run yet']
-  const rows: [string, keyof typeof MARK, string][] = [
-    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Jira'] as [string, keyof typeof MARK, string]),
+  const rows: [string, Mark, string][] = [
+    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Jira'] as [string, Mark, string]),
     ['Team board', u.board ? 'ok' : 'no', u.board ? u.boardName || `board ${u.board}` : 'not chosen'],
-    ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets"],
-    ...(keysMissing.length ? [] : [['Test call', ...check] as [string, keyof typeof MARK, string]]),
+    ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can’t assign or move tickets"],
+    ...(keysMissing.length ? [] : [['Test call', ...check] as [string, Mark, string]]),
   ]
+  const isReady = !keysMissing.length
+  const choose = (
+    <button type="button" key="board" class={`b ${isReady ? 'b-fill' : 'b-line'}`} disabled={!isReady} onClick={pick} title={isReady ? undefined : 'Set the Jira login in Settings › Jira first'}>
+      Choose a board
+    </button>
+  )
+  const jira = (
+    <button type="button" key="jira" class={`b ${isReady ? 'b-line' : 'b-fill'}`} onClick={() => go({ screen: Screen.Settings, id: 'jira' })}>
+      Set up Jira in Settings…
+    </button>
+  )
   return (
-    <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
-      <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
+    <section aria-label="Set up Tickets" class="stack ticket-setup">
+      <h2 class="pane-title">{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
       <p class="sub">
         Set the Jira site, email and API token in Settings › Jira. The site and email are kept in <span class="mono">{u.envFile}</span>, the token in your system keyring when there is one, and it is never shown.
       </p>
-      <div class="card" style={{ display: 'grid', gridTemplateColumns: '20px minmax(120px, max-content) minmax(0, 1fr)', gap: '10px 12px', alignItems: 'baseline' }}>
+      <div class="card">
         {rows.map(([name, m, text]) => (
-          <div key={name} data-setup={name} style={{ display: 'contents' }}>
-            <span style={{ color: MARK[m].color, fontWeight: 700 }}>{MARK[m].glyph}</span>
+          <div key={name} data-setup={name}>
+            <b style={{ color: MARK[m].color }}>{MARK[m].glyph}</b>
             <span>{name}</span>
-            <span style={{ color: m === 'no' && name === 'Test call' ? 'var(--red)' : 'var(--subtext0)', minWidth: 0 }}>{text}</span>
+            <span class="sub" style={{ color: m === Mark.No && name === 'Test call' ? MARK.no.color : undefined }}>{text}</span>
           </div>
         ))}
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Jira first' : undefined}>
-          Pick a board…
-        </button>
-        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: Screen.Settings, id: 'jira' })}>
-          Set up Jira in Settings…
-        </button>
+      <div class="ticket-chips">
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
           Check again
         </button>
+        {isReady ? [jira, choose] : [choose, jira]}
       </div>
     </section>
   )

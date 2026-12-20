@@ -94,7 +94,7 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   const v = current(d)
   if (!v) return 'the draft has no version yet'
   const type = typeOf(d, fields)
-  if (!type) return d.fields.type ? `the board's project has no issue type ${d.fields.type}` : 'pick a type'
+  if (!type) return d.fields.type ? `the board’s project has no issue type ${d.fields.type}` : 'pick a type'
   const sprint = d.fields.sprint === 'backlog' ? undefined : d.fields.sprint || fields.sprints.find(s => s.state === SprintState.Active)?.id
   const custom: Record<string, unknown> = {}
   const people: NonNullable<NewTicket['people']> = []
@@ -237,11 +237,11 @@ export function draftsService(w: DraftWorld) {
     const ask = c.ask.trim()
     if (!ask) return { ok: false, why: Why.Failed, err: 'describe the ticket first' }
     const b = w.board()
-    if (!b) return { ok: false, why: Why.Missing, err: 'pick a board in Tickets first' }
+    if (!b) return { ok: false, why: Why.Missing, err: 'choose a board in Tickets first' }
     const skill = c.skill || writerSkill(w.settings())
-    if (skill !== defaultWriterSkill() && !w.installed(skill)) return { ok: false, why: Why.Failed, err: `the skill ${skill} isn't installed` }
+    if (skill !== defaultWriterSkill() && !w.installed(skill)) return { ok: false, why: Why.Failed, err: `the skill ${skill} isn’t installed` }
     const repo = c.repo ?? ''
-    if (repo && !isDir(repo)) return { ok: false, why: Why.Failed, err: `${tilde(repo)} isn't a folder` }
+    if (repo && !isDir(repo)) return { ok: false, why: Why.Failed, err: `${tilde(repo)} isn’t a folder` }
     const d = newDraft({ provider: w.provider, board: { id: b.id, name: b.name, project: '' }, ask, repo, skill, images: c.images ?? [], ...(c.sprint ? { sprint: c.sprint } : {}) }, w.now())
     w.store.put(d)
     log.info('draft made', { id: d.id, skill, repo, images: d.images.length })
@@ -292,7 +292,7 @@ export function draftsService(w: DraftWorld) {
   }
 
   async function file(id: string, version: number): Promise<Result<Draft>> {
-    if (filing.has(id)) return { ok: false, why: Why.Failed, err: `${id} is already being filed` }
+    if (filing.has(id)) return { ok: false, why: Why.Failed, err: 'This draft is already being submitted' }
     const writer = w.writer()
     if (!writer) return { ok: false, why: Why.Missing, err: 'set up the Jira login and board in Tickets first' }
     const d = startFiling(need(id), version, w.now())
@@ -342,8 +342,8 @@ export function draftsService(w: DraftWorld) {
 
   function discard(id: string): Draft {
     const d = need(id)
-    if (d.state === DraftState.Filed) throw new DraftRefused('filed', `${id} is filed: it stays in History`)
-    if (filing.has(id)) throw new DraftRefused('filing', `${id} is being filed`)
+    if (d.state === DraftState.Filed) throw new DraftRefused('filed', 'This draft was submitted: it stays in History')
+    if (filing.has(id)) throw new DraftRefused('filing', 'This draft is being submitted')
     w.store.remove(id)
     log.info('draft discarded', { id })
     return d

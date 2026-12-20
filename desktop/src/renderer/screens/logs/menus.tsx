@@ -2,14 +2,20 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { ICON, Icon, Search } from '../../ui.tsx'
+import { Banner, CloseButton } from '../../parts.tsx'
+import { Tone as Look } from '../../states.ts'
+import { Chevron, Empty, ICON, Icon, Search } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
+import { DOT } from './lines.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
-import { TONE } from './path.tsx'
+import { LOOK, TONE } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { type PaneTime, TimeMode } from './stream.ts'
 
 const EVERY_MS = 10_000
 type Details = { details: { status: Status; groups: UnitGroup[] } | null; reach: number | null }
+
+const isBad = (status: Status): boolean => status.tone === Tone.Warn || status.tone === Tone.Bad
 
 export function Pods({ path, status, isOpen, onOpen, onPick }: { path: readonly string[]; status: Status | null; isOpen: boolean; onOpen: (o: boolean) => void; onPick: (path: string[]) => void }) {
   if (!status) return null
@@ -20,14 +26,14 @@ export function Pods({ path, status, isOpen, onOpen, onPick }: { path: readonly 
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class="log-btn pods" aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle} style={{ color: status.tone === Tone.Warn || status.tone === Tone.Bad ? TONE[status.tone] : undefined }}>
+        <button type="button" class={`b b-quiet pods${isBad(status) ? ' in-tone' : ''}`} data-tone={isBad(status) ? LOOK[status.tone] : undefined} aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle}>
           <span class="ellipsis">{status.say}</span>
           {status.following && (
             <span class="sub small wide-only">
               following {status.following.n} of {status.following.of.toLocaleString('en-US')}
             </span>
           )}
-          <Icon d={ICON.down} size={11} width={2.4} />
+          <Chevron size={12} />
         </button>
       )}
     >
@@ -83,50 +89,45 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
           </span>
         )}
       </div>
-      <div style={{ padding: '0 4px 6px' }}>
-        <Search label="Find a pod" value={find} onInput={setFind} />
-      </div>
+      <Search label={isLocal(path) ? 'Filter containers' : 'Filter pods'} value={find} onInput={setFind} />
       <div class="log-list">
         {groups && groups.length > 0 && (
-          <button type="button" class="log-row" aria-current={path.length <= 3} onClick={() => onPick(service)}>
-            <span class="grow" style={{ fontWeight: 500 }}>
-              {isLocal(path) ? 'All containers' : 'All pods'}
-            </span>
-            {path.length <= 3 && <Icon d={ICON.check} size={12} width={2.4} />}
+          <button type="button" class="menu-opt" role="menuitemradio" aria-checked={path.length <= 3} onClick={() => onPick(service)}>
+            {isLocal(path) ? 'All containers' : 'All pods'}
           </button>
         )}
         {groups?.map(g => {
           const isOn = find ? true : shownOpen === g.id
           return (
-            <div key={g.id}>
-              <button type="button" class="log-row" aria-expanded={isOn} onClick={() => setOpen(isOn ? '' : g.id)}>
-                <Icon d={isOn ? ICON.down : 'M9 6l6 6-6 6'} size={10} width={2.6} />
+            <div key={g.id} class="log-list">
+              <button type="button" class="menu-opt" aria-expanded={isOn} onClick={() => setOpen(isOn ? '' : g.id)}>
+                <Chevron isShut={!isOn} size={12} />
                 <span class="dot7" style={{ background: TONE[g.tone] }} />
-                <span class="grow" style={{ fontWeight: 500 }}>
-                  {g.name}
-                </span>
+                <span class="grow">{g.name}</span>
                 <span class="sub">{g.count.toLocaleString('en-US')}</span>
               </button>
               {isOn && (
-                <div style={{ paddingLeft: 25 }}>
+                <div class="log-list log-podlist">
                   {g.pods.map(p => (
-                    <button type="button" key={p.pod} class="log-row thin" title={p.pod} aria-current={path[3] === p.pod} onClick={() => onPick(isLocal(path) ? pathForContainer(path, p) : [...service, p.pod])}>
-                      <span class="mono ellipsis" style={{ fontSize: 12, maxWidth: 130 }}>
-                        {p.short}
-                      </span>
+                    <button type="button" key={p.pod} class="menu-opt thin" role="menuitemradio" title={p.pod} aria-checked={path[3] === p.pod} onClick={() => onPick(isLocal(path) ? pathForContainer(path, p) : [...service, p.pod])}>
+                      <span class="mono small ellipsis log-podname">{p.short}</span>
                       <span class="ellipsis grow sub">{p.say}</span>
-                      <span class="sub small">{p.age}</span>
+                      <span class="age">{p.age}</span>
                     </button>
                   ))}
-                  {g.count > g.pods.length && <span class="log-hint">and {(g.count - g.pods.length).toLocaleString('en-US')} more: find one by name</span>}
+                  {g.count > g.pods.length && <Empty isSmall>And {(g.count - g.pods.length).toLocaleString('en-US')} more: filter by name to find one.</Empty>}
                 </div>
               )}
             </div>
           )
         })}
-        {groups?.length === 0 && <span class="log-hint">{find ? 'No pod has that in its name.' : 'No pods right now.'}</span>}
-        {!groups && !why && <span class="log-hint">Looking…</span>}
-        {why && <span class="log-hint bad">{why}</span>}
+        {groups?.length === 0 && <Empty isSmall>{find ? `No ${isLocal(path) ? 'container' : 'pod'} matches “${find}”.` : `No ${isLocal(path) ? 'containers' : 'pods'} right now.`}</Empty>}
+        {!groups && !why && <Empty isSmall>Reading the {isLocal(path) ? 'containers' : 'pods'}…</Empty>}
+        {why && (
+          <Banner tone={Look.Danger} isSmall role="alert">
+            {couldntRead(isLocal(path) ? 'the containers' : 'the pods', why)}
+          </Banner>
+        )}
       </div>
     </div>
   )
@@ -134,11 +135,11 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
 
 const pathForContainer = (path: readonly string[], p: { pod: string; short: string }): string[] => (path.length >= 3 ? [...path.slice(0, 3), p.pod] : [...path.slice(0, 2), p.short.replace(/-\d+$/, '')])
 
-const NAMES: readonly [Level, string, string][] = [
-  ['error', 'Error', 'var(--red)'],
-  ['warn', 'Warn', 'var(--peach)'],
-  ['info', 'Info', 'var(--blue)'],
-  ['debug', 'Debug', 'var(--overlay2)'],
+const NAMES: readonly [Level, string][] = [
+  ['error', 'Error'],
+  ['warn', 'Warn'],
+  ['info', 'Info'],
+  ['debug', 'Debug'],
 ]
 
 export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen }: { text: string; error: string; onText: (t: string) => void; off: ReadonlySet<Level>; onOff: (l: Level) => void; lines: () => readonly LogLine[]; isOpen: boolean; onOpen: (o: boolean) => void }) {
@@ -151,17 +152,13 @@ export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen 
         isOpen={isOpen}
         onOpen={onOpen}
         button={({ toggle }) => (
-          <div class={`log-input${error ? ' bad' : ''}`} title={error || undefined}>
+          <div class={`field log-input${error ? ' bad' : ''}`} title={error || undefined}>
             <Icon d={ICON.search} size={14} width={2} />
-            <input class="mono" aria-label="Filter these logs" aria-invalid={error ? true : undefined} placeholder="Filter: text, /regex/ or job.scale:4" value={text} onInput={e => onText((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Escape' && text && (e.stopPropagation(), onText(''))} />
-            {error && <span class="small bad-text ellipsis">{error}</span>}
-            {text && (
-              <button type="button" class="log-mini" aria-label="Clear the filter" onClick={() => onText('')}>
-                <Icon d={ICON.close} size={11} width={2.2} />
-              </button>
-            )}
-            <button type="button" class="log-mini" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle} style={{ color: off.size ? 'var(--patina)' : undefined }}>
-              <Icon d={ICON.down} size={11} width={2.4} />
+            <input aria-label="Filter these logs" aria-invalid={error ? true : undefined} placeholder="Filter: text, /regex/ or job.scale:4" value={text} onInput={e => onText((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Escape' && text && (e.stopPropagation(), onText(''))} />
+            {error && <span class="small log-badquery ellipsis">{error}</span>}
+            {text && <CloseButton isSmall label="Clear the filter" onClick={() => onText('')} />}
+            <button type="button" class={`icon-btn small${off.size ? ' in-tone' : ''}`} data-tone={Look.Accent} title="Levels and fields" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle}>
+              <Chevron size={12} />
             </button>
           </div>
         )}
@@ -179,20 +176,16 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
   const node = (n: FieldNode, depth: number) => {
     const isOn = open.has(n.path)
     return (
-      <div key={n.path}>
-        <button type="button" class="log-row thin mono field" aria-expanded={isOn} title={n.path} onClick={() => toggle(n.path)} style={{ paddingLeft: 6 + depth * 14 }}>
-          <Icon d={isOn ? ICON.down : 'M9 6l6 6-6 6'} size={9} width={2.8} />
-          <span style={{ flexShrink: 0, maxWidth: '50%' }} class="ellipsis">
-            {n.name}
-          </span>
-          <span class="ellipsis grow sub" style={{ textAlign: 'right', fontSize: 11.5 }}>
-            {sayField(n)}
-          </span>
+      <div key={n.path} class="log-list">
+        <button type="button" class="menu-opt thin" aria-expanded={isOn} title={n.path} onClick={() => toggle(n.path)} style={{ paddingLeft: 6 + depth * 14 }}>
+          <Chevron isShut={!isOn} size={12} />
+          <span class="ellipsis log-fieldname">{n.name}</span>
+          <span class="ellipsis grow sub log-fieldsays">{sayField(n)}</span>
         </button>
         {isOn && n.children.map(c => node(c, depth + 1))}
         {isOn &&
           n.values.map(v => (
-            <button type="button" key={v.value} class="log-row thin mono value" title={`Show only ${n.path} ${v.value}`} onClick={() => onPick(n.path, v.value)} style={{ paddingLeft: 24 + depth * 14 }}>
+            <button type="button" key={v.value} class="menu-opt thin log-value" title={`Show only ${n.path} ${v.value}`} onClick={() => onPick(n.path, v.value)} style={{ paddingLeft: 24 + depth * 14 }}>
               <span class="ellipsis grow">{v.value || '(empty)'}</span>
               <span class="sub">{v.count}</span>
             </button>
@@ -203,17 +196,17 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
   return (
     <div class="log-fields">
       <fieldset aria-label="Levels" class="log-levels">
-        {NAMES.map(([id, name, color]) => (
-          <button type="button" key={id} aria-pressed={!off.has(id)} onClick={() => onOff(id)}>
-            <span class="dot7" style={{ background: color }} />
+        {NAMES.map(([id, name]) => (
+          <button type="button" key={id} class="toggle-pill" aria-pressed={!off.has(id)} onClick={() => onOff(id)}>
+            <span class="dot7" style={{ background: DOT[id] }} />
             {name}
           </button>
         ))}
       </fieldset>
-      <span class="log-cap">Fields in these logs</span>
+      <span class="cap">Fields in these logs</span>
       <div class="log-list">
         {tree.map(n => node(n, 0))}
-        {!tree.length && <span class="log-hint">These lines have no fields: no JSON, and nothing like key=value.</span>}
+        {!tree.length && <Empty isSmall>These lines have no fields: no JSON, and nothing like key=value.</Empty>}
       </div>
     </div>
   )
@@ -234,10 +227,10 @@ export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { t
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class="log-btn" aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle} style={{ color: isLive ? 'var(--patina)' : 'var(--yellow)', fontWeight: 600 }}>
-          {isLive && <span class="dot7" style={{ background: 'var(--patina)' }} />}
+        <button type="button" class="b b-quiet in-tone" data-tone={isLive ? Look.Ok : Look.Warn} aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle}>
+          {isLive && <span class="dot7 live" />}
           <span class="ellipsis">{sayTime(time)}</span>
-          <Icon d={ICON.down} size={11} width={2.4} />
+          <Chevron size={12} />
         </button>
       )}
     >
@@ -291,13 +284,13 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
   return (
     <>
       {rows.map(r => (
-        <button type="button" key={r.name} class="log-row" aria-current={r.isOn ? 'true' : undefined} onClick={r.run}>
+        <button type="button" key={r.name} class="menu-opt" role="menuitemradio" aria-checked={r.isOn ?? false} onClick={r.run}>
           <span class="ellipsis grow">{r.name}</span>
-          <span class="sub small">{r.sub}</span>
+          <span class="sub">{r.sub}</span>
         </button>
       ))}
-      <button type="button" class="log-row" aria-expanded={isCustom} onClick={() => setCustom(c => !c)}>
-        <span class="grow">Pick a time…</span>
+      <button type="button" class="menu-opt" aria-expanded={isCustom} onClick={() => setCustom(c => !c)}>
+        Pick a time…
       </button>
       {isCustom && (
         <form
@@ -307,11 +300,11 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
             if (!isBad) pick({ mode: 'range', from: a, to: b })
           }}
         >
-          <label>
+          <label class="lbl">
             From
             <input class="field" type="datetime-local" value={from} onInput={e => setFrom((e.target as HTMLInputElement).value)} />
           </label>
-          <label>
+          <label class="lbl">
             To
             <input class="field" type="datetime-local" value={to} onInput={e => setTo((e.target as HTMLInputElement).value)} />
           </label>
@@ -320,7 +313,7 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
           </button>
         </form>
       )}
-      <div class="log-foot">{reach === undefined ? 'Looking how far back they go…' : reach ? `These logs go back to ${moment(reach)}. Older lines need a log store.` : 'How far back these logs go isn’t known.'}</div>
+      <div class="log-foot">{reach === undefined ? 'Reading how far back they go…' : reach ? `These logs go back to ${moment(reach)}. Older lines need a log store.` : 'How far back these logs go isn’t known.'}</div>
     </>
   )
 }
@@ -360,14 +353,14 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
   return (
     <form
       class={`log-watchform${isBig ? ' big' : ''}`}
-      aria-label="Start a watcher"
+      aria-label="Add a watcher"
       onSubmit={e => {
         e.preventDefault()
         if (text.trim() && !busy) void start()
       }}
     >
       <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()}>
-        {label && <span class="mono small log-ask">[{label}]</span>}
+        {label && <span class="mono small sub log-ask">[{label}]</span>}
       </PromptBox>
       <div class="log-watchfoot">
         <span class="sub grow">{from}</span>
@@ -378,8 +371,8 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
             </option>
           ))}
         </select>
-        <button type="submit" class="b b-fill b-big" disabled={busy || !text.trim()}>
-          {busy ? 'Starting…' : 'Start'}
+        <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
+          {busy ? 'Adding…' : 'Add watcher'}
         </button>
       </div>
     </form>

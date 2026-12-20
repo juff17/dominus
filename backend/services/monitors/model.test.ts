@@ -205,7 +205,7 @@ test('starting PRs runs claude --bg in each one’s clone with the options in it
     assert.deepEqual(Object.keys(record), ['https://github.com/jl/gad/pull/77'])
     assert.equal(record['https://github.com/jl/gad/pull/77'].watch.ping, true)
     assert.deepEqual([r.isOk, r.tone], [true, 'bad'], 'one started, one not')
-    assert.match(r.message, /Started a monitor on #77.*Couldn't start jl\/elsewhere #5: no clone of jl\/elsewhere/)
+    assert.match(r.message, /Started a monitor on #77.*Couldn’t start jl\/elsewhere #5: no clone of jl\/elsewhere/)
   } finally {
     done()
   }
@@ -249,7 +249,7 @@ test('a claude that fails to start says why, and nothing is recorded', async () 
     m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
     const r = await m.startPrs([PR], OPTIONS)
     assert.equal(r.isOk, false)
-    assert.match(r.message, /Couldn't start jl\/gad #77: Error: not logged in/)
+    assert.match(r.message, /Couldn’t start jl\/gad #77: Error: not logged in/)
     assert.deepEqual(m.data.attached, {})
   } finally {
     done()
@@ -262,8 +262,8 @@ test('without the dominus plugin no monitor is started, and it says to install i
     const { w, calls } = world(dir, { plugin: () => false })
     const m = monitors(w, () => [], () => [])
     m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
-    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn't start jl\/gad #77: the dominus Claude Code plugin isn't installed: run ~\/\.local\/share\/dominus\/current\/install\.sh/)
-    assert.match((await m.watchPipe(PIPE.url)).message, /plugin isn't installed/)
+    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn’t start jl\/gad #77: the dominus Claude Code plugin isn’t installed: run ~\/\.local\/share\/dominus\/current\/install\.sh/)
+    assert.match((await m.watchPipe(PIPE.url)).message, /plugin isn’t installed/)
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
   } finally {
     done()
@@ -340,7 +340,7 @@ test('a gate runs through the client, says so, and the pipelines are fetched aga
     const refused = world(dir, { pipelines: { fetch: w.pipelines.fetch, run: async () => ({ ok: false, why: 'changed', err: 'running' }) } })
     const r = await monitors(refused.w, () => [], () => []).runGate(PIPE, PIPE.gates[0])
     assert.equal(r.tone, 'warn')
-    assert.match(r.message, /deploy:prod-eu changed since it was shown \(running\), so it didn't run/)
+    assert.match(r.message, /deploy:prod-eu changed since it was shown \(running\), so it didn’t run/)
   } finally {
     done()
   }
@@ -375,7 +375,7 @@ test('canceling a job or the pipeline says what it did, or why it could not, and
     assert.equal((await m.retryAll(PIPE)).message, 'Retried the failed jobs on v2.14.0')
     assert.deepEqual(calls.map(c => c[0]), ['cancel', 'jobs', 'cancel', 'jobs', 'retryAll', 'jobs'])
     const down = world(dir, { jobs: { ...w.jobs, cancel: () => Promise.reject(new Error('HTTP 403')) } })
-    assert.deepEqual(await monitors(down.w, () => [], () => []).cancelJob(PIPE, JOB), { isOk: false, tone: 'bad', message: "Couldn't cancel scan: HTTP 403" })
+    assert.deepEqual(await monitors(down.w, () => [], () => []).cancelJob(PIPE, JOB), { isOk: false, tone: 'bad', message: 'Couldn’t cancel scan: HTTP 403' })
   } finally {
     done()
   }
@@ -387,7 +387,7 @@ test('a pipeline’s babysit starts in the background in its clone, with Setting
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
     m.data.checkouts = new Map([['gitlab.example.com/platform/api', '/p/platform-api']])
-    assert.deepEqual(await m.watchPipe(PIPE.url), { isOk: true, tone: 'ok', message: "Started a pipeline monitor on platform/api #4512; it shows here once it's watching" })
+    assert.deepEqual(await m.watchPipe(PIPE.url), { isOk: true, tone: 'ok', message: 'Started a pipeline monitor on platform/api #4512; it shows here once it’s watching' })
     assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
       'spawn',
       '/bin/claude',

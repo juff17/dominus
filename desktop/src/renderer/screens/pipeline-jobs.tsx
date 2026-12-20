@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
+import { ReadError } from '../readerror.tsx'
 import { stageOf } from '../stage-look.ts'
+import { ICON, Icon } from '../ui.tsx'
 import type { Pipeline } from './monitors.tsx'
 import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import { AskProduction } from './pipe-status.tsx'
 
 const LIVE_MS = 5000
 const STILL_MS = 30_000
@@ -91,42 +94,31 @@ function LogPane({ p, job }: { p: Pipeline; job: Job }) {
             </div>
           )
         })}
-      {!count && <p class="sub">{error ? `Couldn’t read the log: ${error}` : log ? noLogText(job, p.forge) : 'Reading the log…'}</p>}
+      {!count && error && <ReadError isBare what="the log" read="the pipelines" why={error} />}
+      {!count && !error && <p class="sub">{log ? noLogText(job, p.forge) : 'Reading the log…'}</p>}
     </div>
   )
 }
 
 type Acting = { busy: boolean; asking: string; start: (j: Job) => void; sure: (j: Job) => void; stop: () => void }
 
-const Sure = ({ job, acting }: { job: Job; acting: Acting }) => (
-  <>
-    <span class="ellipsis">Run on production?</span>
-    <button type="button" class="b b-line" onClick={acting.stop}>
-      No
-    </button>
-    <button type="button" class="b b-peach" disabled={acting.busy} onClick={() => acting.sure(job)}>
-      Run it
-    </button>
-  </>
-)
-
 function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pick: () => void; acting: Acting; now: number }) {
   const [g, color] = stageOf(job.scheduled ? 'scheduled' : job.state)
   const action = job.can ? ACTIONS[job.can] : null
   const hasButton = isInList(job)
   return (
-    <div class={`pj-job${isOn ? ' on' : ''}`} data-job={job.name}>
+    <div class={`side-row line pj-job${isOn ? ' sel' : ''}`} data-job={job.name}>
       <button type="button" class="link pj-hit" aria-pressed={isOn} aria-label={`${job.name}, ${wordOf(job)}`} onClick={pick}>
         <span aria-hidden="true" class="pj-glyph" style={{ color }}>
           {g}
         </span>
-        <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--subtext0)' } : undefined}>
+        <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--sub)' } : undefined}>
           {job.name}
         </span>
         {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}
       </button>
       {hasButton && (
-        <button type="button" class={`b pj-small ${action?.isHot ? 'b-peach' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Don’t retry ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
+        <button type="button" class={`b b-small ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Undo the retry of ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
           {job.scheduled ? 'Undo' : action?.short}
         </button>
       )}
@@ -149,7 +141,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
         <span aria-hidden="true" class="pj-glyph" style={{ color }}>
           {g}
         </span>
-        <h3 class="ellipsis" title={job.name}>
+        <h3 class="sect ellipsis" title={job.name}>
           {job.name}
         </h3>
         <span class="pj-word" style={{ color }}>
@@ -157,19 +149,20 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
         </span>
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />
-        {acting.asking === job.id ? (
-          <Sure job={job} acting={acting} />
-        ) : (
-          (action || job.scheduled) && (
-            <button type="button" class={`b ${action?.isHot ? 'b-peach' : 'b-line'}`} disabled={acting.busy} onClick={() => acting.start(job)}>
-              {job.scheduled ? 'Don’t retry' : action?.isHot ? `${action.full} ${job.name}` : action?.full}
-            </button>
-          )
-        )}
         {job.url && (
           <button type="button" class="b b-line" onClick={() => openUrl(job.url)}>
-            Job ↗
+            Job
+            <Icon d={ICON.external} size={12} width={2.2} />
           </button>
+        )}
+        {acting.asking === job.id ? (
+          <AskProduction busy={acting.busy} no={acting.stop} yes={() => acting.sure(job)} />
+        ) : (
+          (action || job.scheduled) && (
+            <button type="button" class={`b ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} onClick={() => acting.start(job)}>
+              {job.scheduled ? 'Undo' : action?.isHot ? `${action.full} ${job.name}` : action?.full}
+            </button>
+          )
         )}
       </header>
       {facts.length > 0 && (
@@ -250,7 +243,7 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
             {groups.map(g => (
               <section key={g.name} aria-label={g.name}>
                 {(groups.length > 1 || g.jobs[0].stage) && (
-                  <h3>
+                  <h3 class="side-label">
                     <span class="ellipsis">{g.name}</span>
                     <span>
                       {g.passed}/{g.jobs.length}
@@ -275,8 +268,10 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
           </div>
           <JobPane p={p} job={job} acting={acting} now={now} />
         </div>
+      ) : error ? (
+        <ReadError what="the jobs" read="the pipelines" why={error} />
       ) : (
-        <p class="pj-none sub">{error ? `Couldn’t read the jobs: ${error}` : data ? 'This pipeline has no jobs.' : 'Reading the jobs…'}</p>
+        <p class="pj-none sub">{data ? 'This pipeline has no jobs.' : 'Reading the jobs…'}</p>
       )}
     </section>
   )

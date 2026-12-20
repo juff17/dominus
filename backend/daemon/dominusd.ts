@@ -80,7 +80,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
       const asked = strings(o, 'scopes') ?? []
       if (!asked.length) throw invalid('scopes', 'name at least one scope')
       for (const s of asked) {
-        if (!isScope(s) || !MINTABLE.includes(s)) throw invalid('scopes', `a token can't be given ${s}`)
+        if (!isScope(s) || !MINTABLE.includes(s)) throw invalid('scopes', `a token can’t be given ${s}`)
         if (!req.scopes.has(s)) throw forbidden(s)
       }
       const token = tok.mint(asked as Scope[], name)
@@ -121,8 +121,8 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   ]
 }
 
-const forbidden = (scope: string): Problem => new Problem(403, 'forbidden', `This token can't ${scope}`)
-const notBound = (): Problem => new Problem(403, 'forbidden', "The MCP server's token can't call this route")
+const forbidden = (scope: string): Problem => new Problem(403, 'forbidden', `This token can’t ${scope}`)
+const notBound = (): Problem => new Problem(403, 'forbidden', 'The MCP server’s token can’t call this route')
 
 function unauthorized(): Reply {
   const r = problemReply(new Problem(401, 'unauthorized', 'A token is needed', 'Send Authorization: Bearer and the token in api.token'))
@@ -153,7 +153,7 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
     try {
       url = new URL(req.url ?? '/', 'http://dominusd')
     } catch {
-      send(res, problemReply(new Problem(400, 'bad-path', 'That path cannot be read')))
+      send(res, problemReply(new Problem(400, 'bad-path', 'Couldn’t read that path')))
       return
     }
     const method = req.method ?? 'GET'

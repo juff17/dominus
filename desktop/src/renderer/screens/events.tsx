@@ -1,28 +1,43 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
+import { STATE, type Tone, colorOf } from '../states.ts'
+import { Chevron, Empty } from '../ui.tsx'
 import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark, pageOf, tagColor, tagLabel } from './event-history.ts'
 
 const FIRST = 8
 const STEP = 10
 
-const MARK_COLOR: Record<Mark, string> = { '✓': 'var(--patina)', '✗': 'var(--red)', '⊘': 'var(--subtext0)', '⏳': 'var(--yellow)', '⏸': 'var(--mauve)', '': 'var(--subtext0)' }
+const MARK: Record<Mark, { glyph: string; tone: Tone }> = {
+  '✓': STATE.done,
+  '✗': STATE.failed,
+  '⊘': { glyph: '⊘', tone: 'quiet' },
+  '⏳': STATE.working,
+  '⏸': { glyph: '⏸', tone: 'warn' },
+  '': { glyph: '', tone: 'quiet' },
+}
 
-const ROW = { display: 'grid', gridTemplateColumns: '56px 84px minmax(0,1fr)', gap: 10, alignItems: 'baseline', padding: '3px 0', fontSize: 12.5 }
+const MarkOf = ({ mark }: { mark: Mark }) => <span style={{ color: colorOf(MARK[mark].tone) }}>{MARK[mark].glyph}</span>
+
+const EventTag = ({ tag, text }: { tag: string; text?: string }) => (
+  <span class="mono ellipsis event-tag" style={{ color: tagColor(tag, text) }}>
+    {tagLabel(tag)}
+  </span>
+)
 
 function Marks({ checks }: { checks: readonly Check[] }) {
   const passed = checks.filter(c => c.mark === '✓').length
   const waiting = checks.filter(c => c.mark === '').length
   const rest = checks.filter(c => c.mark !== '✓' && c.mark !== '')
   return (
-    <span class="mono sub" style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 10px', fontSize: 11, lineHeight: '16px' }}>
+    <span class="mono sub event-marks">
       {passed > 0 && (
         <span>
-          <span style={{ color: MARK_COLOR['✓'] }}>✓</span> {passed} passed
+          <MarkOf mark="✓" /> {passed} passed
         </span>
       )}
       {rest.map(c => (
         <span key={c.name}>
-          <span style={{ color: MARK_COLOR[c.mark] }}>{c.mark}</span> {c.name}
+          <MarkOf mark={c.mark} /> {c.name}
         </span>
       ))}
       {waiting > 0 && <span>{waiting} not started</span>}
@@ -32,32 +47,30 @@ function Marks({ checks }: { checks: readonly Check[] }) {
 
 function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onToggle: () => void }) {
   return (
-    <li data-row style={{ display: 'flex', flexDirection: 'column' }}>
-      <button type="button" class="link" aria-expanded={isOpen} onClick={onToggle} style={{ ...ROW, width: '100%', cursor: 'pointer' }}>
-        <span class="sub">{ago(g.at)}</span>
-        <span class="mono ellipsis" style={{ fontSize: 11, fontWeight: 600, color: tagColor('stage') }}>
-          {tagLabel('stage')}
-        </span>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-          <span style={{ overflowWrap: 'anywhere' }}>
-            <span class="sub" aria-hidden="true">
-              {isOpen ? '▾' : '▸'}
-            </span>{' '}
-            {checksHead(g.checks)}
-            <span class="sub">
-              {' '}
-              · {g.events.length} updates{g.sha && ` for ${g.sha}`}
+    <li data-row>
+      <button type="button" class="link event" aria-expanded={isOpen} onClick={onToggle}>
+        <span class="age">{ago(g.at)}</span>
+        <EventTag tag="stage" />
+        <span class="event-checks">
+          <span class="event-head">
+            <Chevron isShut={!isOpen} size={12} />
+            <span>
+              {checksHead(g.checks)}
+              <span class="sub">
+                {' '}
+                · {g.events.length} updates{g.sha && ` for ${g.sha}`}
+              </span>
             </span>
           </span>
           {g.checks.length > 0 && <Marks checks={g.checks} />}
         </span>
       </button>
       {isOpen && (
-        <ul style={{ listStyle: 'none', margin: '0 0 4px 66px', padding: '0 0 0 10px', borderLeft: '1px solid var(--surface0)' }}>
+        <ul class="event-updates">
           {g.events.map(e => (
-            <li key={e.key} style={{ display: 'grid', gridTemplateColumns: '46px minmax(0,1fr)', gap: 10, fontSize: 12, padding: '1px 0' }}>
-              <span class="sub">{ago(e.at)}</span>
-              <span style={{ overflowWrap: 'anywhere' }}>{checkText(e.text)}</span>
+            <li key={e.key}>
+              <span class="age">{ago(e.at)}</span>
+              <span>{checkText(e.text)}</span>
             </li>
           ))}
         </ul>
@@ -69,7 +82,6 @@ function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onTog
 export function Events({ rows }: { rows: EventRow[] }) {
   const [shown, setShown] = useState(FIRST)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const n = eventCount(rows)
   const { visible, left, total } = pageOf(foldChecks(rows), shown)
   const toggle = (key: string) =>
     setOpen(was => {
@@ -77,54 +89,49 @@ export function Events({ rows }: { rows: EventRow[] }) {
       if (!next.delete(key)) next.add(key)
       return next
     })
+  if (!eventCount(rows))
+    return (
+      <div class="events">
+        <Empty isSmall>Nothing yet.</Empty>
+      </div>
+    )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 14px' }}>
-      {n === 0 ? (
-        <span class="sub">Nothing yet.</span>
-      ) : (
-        <ul style={{ display: 'flex', flexDirection: 'column', listStyle: 'none', margin: 0, padding: 0 }}>
-          {visible.map(r =>
-            r.kind === 'checks' ? (
-              <Checks key={r.key} g={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />
-            ) : r.kind === 'run' ? (
-              <li key={r.key} data-row class="sub" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 4px', fontSize: 11.5 }}>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
-                <span>
-                  Run {r.run} · {r.reason} {ago(r.at)} ago
-                </span>
-                <span class="grow" style={{ height: 1, background: 'var(--surface0)' }} />
-              </li>
-            ) : (
-              <li key={r.key} data-row style={ROW}>
-                <span class="sub">{ago(r.at)}</span>
-                <span class="mono ellipsis" style={{ fontSize: 11, fontWeight: 600, color: tagColor(r.tag) }}>
-                  {tagLabel(r.tag)}
-                </span>
-                <span style={{ overflowWrap: 'anywhere' }}>{r.text}</span>
-              </li>
-            ),
-          )}
-        </ul>
-      )}
+    <div class="events">
+      <ul>
+        {visible.map(r =>
+          r.kind === 'checks' ? (
+            <Checks key={r.key} g={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />
+          ) : r.kind === 'run' ? (
+            <li key={r.key} data-row class="sub event-run">
+              Run {r.run} · {r.reason} {ago(r.at)} ago
+            </li>
+          ) : (
+            <li key={r.key} data-row class="event">
+              <span class="age">{ago(r.at)}</span>
+              <EventTag tag={r.tag} text={r.text} />
+              <span>{r.text.replaceAll('⏳', STATE.working.glyph)}</span>
+            </li>
+          ),
+        )}
+      </ul>
       {left > 0 ? (
-        <div data-row style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 6 }}>
-          <button type="button" class="b b-line" style={{ color: 'var(--patina)', fontWeight: 600 }} onClick={() => setShown(s => s + STEP)}>
+        <div data-row class="events-more">
+          <button type="button" class="link more-btn" onClick={() => setShown(s => s + STEP)}>
             Show {Math.min(STEP, left)} more
           </button>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {left} older
-          </span>
           {left > STEP && (
-            <button type="button" class="link sub" style={{ fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setShown(total)}>
-              Show all
+            <button type="button" class="link more-btn" onClick={() => setShown(total)}>
+              Show all {total}
             </button>
           )}
         </div>
       ) : (
         total > FIRST && (
-          <button type="button" class="link sub" style={{ alignSelf: 'flex-start', fontSize: 12, padding: '4px 0', cursor: 'pointer' }} onClick={() => setShown(FIRST)}>
-            Show fewer
-          </button>
+          <div class="events-more">
+            <button type="button" class="link more-btn" onClick={() => setShown(FIRST)}>
+              Show fewer
+            </button>
+          </div>
         )
       )}
     </div>

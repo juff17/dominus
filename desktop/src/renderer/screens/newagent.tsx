@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Brings, Dialog, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { FolderField } from './folderfield.tsx'
-import { ICON, Icon, ImageFor, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
+import { Check, Dialog as Frame } from '../parts.tsx'
+import { ImageFor, Pick, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { TrustNotice } from './trust.tsx'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
@@ -106,111 +107,19 @@ type Branch = (typeof Branch)[keyof typeof Branch]
     if (jump) openWhenListed(before, res.body)
   }
   return (
-    <>
-      <Scrim close={close} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="na-title"
-        class="dialog"
-        style={{ top: '50%', transform: 'translate(-50%, -50%)', width: 'min(720px, 92vw)', maxHeight: '92vh' }}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void start()
-        }}
-      >
-        <header>
-          <h2 id="na-title" style={{ fontSize: 16, flex: 1 }}>
-            New agent
-          </h2>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {jump ? 'Runs in the background and opens beside the list' : 'Runs in the background'}
-          </span>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            <Icon d={ICON.close} size={14} width={2.2} />
-          </button>
-        </header>
-        <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 20px', overflow: 'auto' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label class="lbl" for="na-task">
-              Task
-            </label>
-            <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
-              <div class="prompt-foot">
-                <Thumbs images={images} remove={remove} />
-                <span class="grow" />
-                <span class="sub" style={{ fontSize: 11.5 }}>
-                  Paste images
-                </span>
-              </div>
-            </PromptBox>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center' }}>
-            <span class="lbl">Runs in</span>
-            <div>
-              <Pick label="Runs in" value={runsIn} options={[RunsIn.Select, RunsIn.Default] as const} names={{ select: 'Select folder', default: 'Default folder' }} onChange={setRunsIn} />
-            </div>
-            <span class="lbl" style={{ alignSelf: 'start', paddingTop: 8 }}>
-              Folder
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-              <FolderField label="Folder" disabled={runsIn === RunsIn.Default} value={where} onChange={setFolder} />
-              {isMissing && (
-                <span role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>
-                  This folder doesn’t exist.
-                </span>
-              )}
-              {runsIn === RunsIn.Select && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <span class="sub" style={{ fontSize: 11.5, alignSelf: 'center' }}>
-                    Recent
-                  </span>
-                  {folders.data?.folders.map(f => {
-                    const on = home(f.path) === folder
-                    return (
-                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
-                        {f.path.split('/').pop()}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-              {untrusted && <TrustNotice folder={home(untrusted.folder)} brings={untrusted.brings} />}
-            </div>
-            <span class="lbl">Branch</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <Pick label="Branch" value={branch} options={[Branch.Worktree, Branch.Current] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={setBranch} />
-            </div>
-            <span class="lbl">Model</span>
-            <div>
-              <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => ((picked.current.model = m), setModel(m), setEffort(e => fitEffort(m, e)))} />
-            </div>
-            <span class="lbl">Mode</span>
-            <div>
-              <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={m => ((picked.current.mode = m), setMode(m))} />
-            </div>
-            <span class="lbl">Effort</span>
-            <div>
-              <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
-            </div>
-            <span class="lbl">Options</span>
-            <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
-              <Switch
-                label="Run in the sandbox"
-                on={inSandbox}
-                onChange={on => ((picked.current.sandbox = on), setSandbox(on))}
-                disabled={sandboxSetBy !== SandboxMode.Each || notRepo}
-                title={sandboxSetBy !== SandboxMode.Each ? `Settings › General › Sandbox runs ${sandboxSetBy === SandboxMode.All ? 'every agent in the sandbox' : 'no agent in the sandbox'}` : notRepo ? 'The folder isn’t a git repo, so the agent runs outside the sandbox' : undefined}
-              >
-                Run in the sandbox
-              </Switch>
-            </div>
-          </div>
-        </div>
-        <footer>
-          <label class="sub" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
-            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
+    <Frame
+      label="New agent"
+      close={close}
+      width="min(720px, 92vw)"
+      onKeyDown={e => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void start()
+      }}
+      aside={<span class="said">{jump ? 'Runs in the background and opens beside the list' : 'Runs in the background'}</span>}
+      footer={
+        <>
+          <Check on={jump} onChange={setJump}>
             Jump to session
-          </label>
+          </Check>
           <span class="grow" />
           <button type="button" class="b b-line b-big" onClick={close}>
             Cancel
@@ -218,8 +127,86 @@ type Branch = (typeof Branch)[keyof typeof Branch]
           <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !where || !settings.data} onClick={() => void start()}>
             {busy ? 'Starting…' : untrusted ? 'Trust and start' : 'Start agent'}
           </button>
-        </footer>
+        </>
+      }
+    >
+      <div class="stack agent-form">
+        <div class="col near">
+          <label class="lbl" for="na-task">
+            Task
+          </label>
+          <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
+            <div class="prompt-foot">
+              <Thumbs images={images} remove={remove} />
+              <span class="grow" />
+              <span class="said">
+                Paste images to attach them
+              </span>
+            </div>
+          </PromptBox>
+        </div>
+        <div class="agent-fields">
+          <span class="lbl">Runs in</span>
+          <div>
+            <Pick label="Runs in" value={runsIn} options={[RunsIn.Select, RunsIn.Default] as const} names={{ select: 'Select folder', default: 'Default folder' }} onChange={setRunsIn} />
+          </div>
+          <span class="lbl agent-top-lbl">
+            Folder
+          </span>
+          <div class="agent-folder">
+            <FolderField label="Folder" disabled={runsIn === RunsIn.Default} value={where} onChange={setFolder} />
+            {isMissing && (
+              <span role="alert" class="field-err">
+                This folder doesn’t exist.
+              </span>
+            )}
+            {runsIn === RunsIn.Select && (
+              <div class="agent-recent">
+                <span class="said">
+                  Recent
+                </span>
+                {folders.data?.folders.map(f => {
+                  const on = home(f.path) === folder
+                  return (
+                    <button type="button" key={f.path} class="toggle-pill" aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))}>
+                      {f.path.split('/').pop()}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {untrusted && <TrustNotice folder={home(untrusted.folder)} brings={untrusted.brings} />}
+          </div>
+          <span class="lbl">Branch</span>
+          <div class="agent-line">
+            <Pick label="Branch" value={branch} options={[Branch.Worktree, Branch.Current] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={setBranch} />
+          </div>
+          <span class="lbl">Model</span>
+          <div>
+            <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => ((picked.current.model = m), setModel(m), setEffort(e => fitEffort(m, e)))} />
+          </div>
+          <span class="lbl">Mode</span>
+          <div>
+            <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={m => ((picked.current.mode = m), setMode(m))} />
+          </div>
+          <span class="lbl">Effort</span>
+          <div>
+            <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
+          </div>
+          <span class="lbl">Options</span>
+          <div class="agent-switches">
+            <Switch
+              label="Run in the sandbox"
+              on={inSandbox}
+              onChange={on => ((picked.current.sandbox = on), setSandbox(on))}
+              disabled={sandboxSetBy !== SandboxMode.Each || notRepo}
+              title={sandboxSetBy !== SandboxMode.Each ? `Settings › General › Sandbox runs ${sandboxSetBy === SandboxMode.All ? 'every agent in the sandbox' : 'no agent in the sandbox'}` : notRepo ? 'The folder isn’t a git repo, so the agent runs outside the sandbox' : undefined}
+            >
+              Run in the sandbox
+            </Switch>
+          </div>
+        </div>
       </div>
-    </>
+    </Frame>
   )
 }

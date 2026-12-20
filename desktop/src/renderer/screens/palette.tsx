@@ -1,11 +1,14 @@
+import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
-import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { autoFocus, Hit, ICON, Icon, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
 import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
-type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
+type Row = { id: string; glyph: ComponentChildren; color: string; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: Searched[]; board: { columns: { id: string; name: string }[] } | null }
@@ -19,7 +22,7 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 }
 
 const CAP = 6
-const TICKETS = 'TICKETS'
+const TICKETS = 'Tickets'
 const keyOf = (name: string, r: Pick<Row, 'id'>) => `${name}\0${r.id}`
 
 export function Palette() {
@@ -45,9 +48,9 @@ export function Palette() {
       ? [
           {
             id: 'show-all',
-            glyph: '⌄',
-            color: 'var(--subtext0)',
-            text: `Show all ${found.length} tickets`,
+            glyph: <Icon d={ICON.down} size={14} width={2} />,
+            color: 'var(--sub)',
+            text: `Show ${found.length - CAP} more tickets`,
             sub: '',
             isStaying: true,
             run: () => {
@@ -60,7 +63,7 @@ export function Palette() {
       : []
   const groups: [string, Row[]][] = [
     [
-      'AGENTS',
+      'Agents',
       (snapshot?.agents ?? [])
         .filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt))
         .map(a => {
@@ -69,37 +72,37 @@ export function Palette() {
         }),
     ],
     [
-      'MONITORS AND PRS',
+      'Monitors and PRs',
       [
         ...(snapshot?.agents ?? []).flatMap(a =>
-          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: '◉', color: 'var(--rose)', text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
+          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: STATE.watching.glyph, color: STATE.watching.color, text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
         ),
-        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--mauve)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
+        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, prRef(p.forge, p.number))).map(p => ({ id: p.url, glyph: <Icon d={ICON.pr} size={14} width={2} />, color: 'var(--sub)', text: `${p.repo} ${prRef(p.forge, p.number)} · ${p.title}`, sub: isGitLab(p.forge) ? 'GitLab' : 'GitHub', run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
       ],
     ],
     [
       TICKETS,
       [
-        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
+        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: <Icon d={ICON.tickets} size={14} width={2} />, color: 'var(--sub)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
         ...showAll,
       ],
     ],
-    ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--yellow)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
+    ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: <Icon d={ICON.todo} size={14} width={2} />, color: 'var(--sub)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
     [
-      'ACTIONS',
+      'Actions',
       [
-        { id: 'new-agent', glyph: '+', color: 'var(--patina)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
-        { id: 'logs', glyph: '≡', color: 'var(--rose)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
-        { id: 'watchers', glyph: '◉', color: 'var(--rose)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
-        { id: 'pipelines', glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
-        { id: 'approvals', glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
-        { id: 'automations', glyph: '↯', color: 'var(--patina)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
-        { id: 'restart', glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
+        { id: 'new-agent', glyph: <Icon d={ICON.plus} size={14} width={2} />, color: 'var(--accent)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
+        { id: 'logs', glyph: <Icon d={ICON.logs} size={14} width={2} />, color: 'var(--sub)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
+        { id: 'watchers', glyph: <Icon d={ICON.eye} size={14} width={2} />, color: 'var(--sub)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
+        { id: 'pipelines', glyph: <Icon d={ICON.monitors} size={14} width={2} />, color: 'var(--sub)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
+        { id: 'approvals', glyph: <Icon d={ICON.approvals} size={14} width={2} />, color: 'var(--sub)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
+        { id: 'automations', glyph: <Icon d={ICON.automations} size={14} width={2} />, color: 'var(--sub)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
+        { id: 'restart', glyph: <Icon d={ICON.refresh} size={14} width={2} />, color: 'var(--sub)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],
     [
-      'SETTINGS',
-      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--overlay2)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
+      'Settings',
+      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, color: 'var(--sub)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
   ]
   const shown = groups.map(([name, rows]) => [name, name === TICKETS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
@@ -120,12 +123,13 @@ export function Palette() {
   let i = -1
   return (
     <>
-      <Scrim close={close} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} />
-      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(960px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
-          <Icon d={ICON.search} color="var(--patina)" width={2} />
+      <Scrim close={close} />
+      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog high pal">
+        <label class="pal-box">
+          <Icon d={ICON.search} color="var(--accent)" width={2} />
           <input
             aria-label="Search or run"
+            placeholder="Search or run…"
             ref={input}
             value={q}
             onInput={e => {
@@ -143,22 +147,21 @@ export function Palette() {
                 move(Math.max(at - 1, 0))
               } else if (e.key === 'Enter') run(flat[at], e.ctrlKey || e.metaKey)
             }}
-            style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
           />
         </label>
-        <div ref={list} class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, flex: '0 1 auto', minHeight: 0, maxHeight: 560, overflow: 'auto' }}>
+        <div ref={list} class="stack pal-list" role="listbox" aria-label="Results">
           {shown.map(([name, rows]) => (
-            <div key={name} style={{ display: 'flex', flexDirection: 'column' }}>
-              <span class="sub" style={{ padding: '10px 10px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                {name}
-              </span>
+            <div key={name} class="pal-group">
+              <span class="side-label">{name}</span>
               {rows.map(r => {
                 i++
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
-                    <span style={{ width: 22, textAlign: 'center', color: r.color, fontWeight: 700 }}>{r.glyph}</span>
+                  <button type="button" class="link pal-row" key={keys[idx]} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)}>
+                    <span class="pal-mark" style={{ color: r.color }}>
+                      {r.glyph}
+                    </span>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
                     </span>
@@ -168,9 +171,10 @@ export function Palette() {
             </div>
           ))}
         </div>
-        <footer style={{ color: 'var(--subtext0)', fontSize: 12, padding: '10px 16px' }}>
-          <span>Ctrl+Enter opens an agent in its own window</span>
-          <span class="grow" />
+        <footer class="pal-foot">
+          <span class="grow">
+            <kbd>Ctrl+Enter</kbd> opens an agent in its own window
+          </span>
           <span>Agents, PRs, tickets, todos, settings and actions</span>
         </footer>
       </div>

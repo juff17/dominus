@@ -74,7 +74,7 @@ test('an environment starts nothing when it is gone, unreadable, not for a teste
   assert.equal((await fx.start(ticket, 'test', false, '', 'ffffffffffff')).code, 'not-found')
   assert.equal((await fx.start(ticket, 'review', false, '', QA.id)).code, 'invalid')
   w.environment = () => ({ missing: 'PASSWORD', name: 'QA' })
-  assert.match((await fx.start(ticket, 'test', false, '', QA.id)).message, /couldn't read PASSWORD of QA/)
+  assert.match((await fx.start(ticket, 'test', false, '', QA.id)).message, /couldn’t read PASSWORD of QA/)
   w.environment = () => QA
   w.settings = () => ({ ...SETTINGS, 'sandbox.agents': 'all' }) as Settings
   assert.equal((await fx.start(ticket, 'test', false, '', QA.id)).code, 'sandboxed')

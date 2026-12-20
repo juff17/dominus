@@ -1,7 +1,10 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
-import { ICON, Icon, NOTE } from '../ui.tsx'
+import { Stepper } from '../parts.tsx'
+import { Tone } from '../states.ts'
+import { ICON, Icon } from '../ui.tsx'
+import { DetailHead, IconBox } from './approval-parts.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
 
@@ -41,8 +44,8 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
   }
   const step = (to: Note | undefined) => (onStep ? onStep(to) : go({ screen: Screen.Approvals, id: to ? `${NOTE_ID}${to.file}` : undefined }))
   const link = note.url ? (
-    <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
-      {note.url}
+    <button type="button" class="text-link" onClick={() => openLink(note.url as string)}>
+      {note.url} <Icon d={ICON.external} size={12} width={2.2} />
     </button>
   ) : null
   const links: MoreAction[] = [
@@ -51,59 +54,47 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
     ...ticketLinks(tickets.filter(x => x.url !== note.url)),
   ]
   const rows: { label: string; value: ComponentChildren; isMono?: boolean }[] = [
-    { label: 'From', value: agent?.title ?? 'Its session has ended' },
+    { label: 'From', value: agent?.title ?? 'This agent has ended' },
     { label: 'About', value: note.title },
     { label: 'Session', value: note.session, isMono: true },
     { label: 'Detail', value: note.detail, isMono: true },
     { label: 'Link', value: link },
   ].filter(r => r.value)
   return (
-    <section aria-label="Note" data-testid="note-detail" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
-        <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 8, background: NOTE.wash, color: NOTE.color }}>
-          <Icon d={ICON.note} size={16} width={2.2} />
-        </span>
-        <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <h2 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }}>
-            {note.message}
-          </h2>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {[note.title, agent?.title, `noted ${ago(note.at)} ago`, notes.length > 1 ? `${i + 1} of ${notes.length}` : ''].filter(Boolean).join(' · ')}
-          </span>
-        </span>
-        <button type="button" class="b b-line" aria-label="Previous note" disabled={i <= 0} onClick={() => step(notes[i - 1])}>
-          ←
-        </button>
-        <button type="button" class="b b-line" aria-label="Next note" disabled={i >= notes.length - 1} onClick={() => step(notes[i + 1])}>
-          →
-        </button>
-      </header>
+    <section aria-label="Note" data-testid="note-detail" class="ap-detail">
+      <DetailHead box={<IconBox icon={ICON.note} tone={Tone.Note} isBig />} title={note.message} isClamped sub={[note.title, agent?.title, `noted ${ago(note.at)} ago`]}>
+        <Stepper
+          prev={{ label: 'Previous note', disabled: i <= 0, onClick: () => void step(notes[i - 1]) }}
+          next={{ label: 'Next note', disabled: i >= notes.length - 1, onClick: () => void step(notes[i + 1]) }}
+          {...(notes.length > 1 ? { at: i + 1, of: notes.length } : {})}
+        />
+      </DetailHead>
       <div role="toolbar" aria-label="Actions" class="ap-bar">
         <span class="sub grow">
-          {agent ? 'Going to the session dismisses the note.' : 'Its session has ended.'}
+          {agent ? 'Going to the session dismisses the note.' : 'This agent has ended.'}
         </span>
         <MoreActions links={links} />
         <button type="button" class="b b-fill" disabled={busy} onClick={() => void dismiss()}>
-          Dismiss
+          {busy ? 'Dismissing…' : 'Dismiss'}
         </button>
       </div>
-      <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div class="stack ap-body">
+        <div class="ap-part">
           <span class="lbl">Message</span>
-          <div data-testid="note-message" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)', fontSize: 14, lineHeight: '21px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          <div data-testid="note-message" class="panel ap-prose">
             {note.message}
           </div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div class="ap-part">
           <span class="lbl">Details</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '8px 12px', fontSize: 12.5 }}>
+          <dl class="facts">
             {rows.map(r => (
               <Fragment key={r.label}>
-                <span class="sub">{r.label}</span>
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere', ...(r.isMono ? { fontFamily: 'var(--font-mono)', fontSize: 11.5 } : {}) }}>{r.value}</span>
+                <dt class="sub">{r.label}</dt>
+                <dd class={r.isMono ? 'mono' : undefined}>{r.value}</dd>
               </Fragment>
             ))}
-          </div>
+          </dl>
         </div>
       </div>
     </section>

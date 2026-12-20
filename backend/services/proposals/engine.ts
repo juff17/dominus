@@ -391,7 +391,7 @@ export function engine(w: World): Engine {
       return found
     })
     if (!p) return { ok: false, message: 'That approval is gone', id }
-    if (isRunning(p)) return { ok: false, message: "It's being approved right now", id }
+    if (isRunning(p)) return { ok: false, message: 'It’s being approved right now', id }
     dropCopies(p)
     log.info('proposal dismissed', { id, kind: p.kind })
     return { ok: true, message: 'Dismissed', id }

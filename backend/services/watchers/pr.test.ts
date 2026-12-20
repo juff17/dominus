@@ -687,7 +687,7 @@ describe('the command against a fake gh and glab', () => {
     assert.deepEqual(await cli(GH_URL, '--once'), [
       2,
       [
-        "[auth] gh isn't logged in to github.com, or its token lacks a permission this needs. Run `gh auth login --hostname github.com` in a terminal or press Log in in Settings › GitHub (the README's Tokens section lists the permissions), then try again (HTTP 401: Bad credentials (https://api.github.com/user))",
+        "[auth] gh isn’t logged in to github.com, or its token lacks a permission this needs. Run `gh auth login --hostname github.com` in a terminal or press Log in in Settings › GitHub (the README’s Tokens section lists the permissions), then try again (HTTP 401: Bad credentials (https://api.github.com/user))",
       ],
     ])
     b.routes({ user: { _exit: 1, _stderr: 'error connecting to api.github.com\ncheck your internet connection' } })

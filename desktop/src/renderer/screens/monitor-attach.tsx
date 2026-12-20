@@ -3,8 +3,14 @@ import { prRef } from '../../../../backend/core/pr-label.ts'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { Until, act, useIdempotencyKey, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
+import { Check, CloseButton, Tag } from '../parts.tsx'
+import { counted } from '../states.ts'
 import { Pick } from '../ui.tsx'
+import { forgeName } from './logins.tsx'
 import type { Attach, Pr } from './monitors.tsx'
+import { useChoiceNames } from './settingchoices.ts'
+
+const WATCH = ['pipeline', 'comments', 'rebase', 'ping'] as const
 
 export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr[]; attach?: Attach; close: () => void; onStarted: () => void }) {
   const [busy, once] = useOnce()
@@ -15,6 +21,8 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
   const seeded = useRef(false)
+  const watchNames = useChoiceNames('monitors.watch')
+  const untilNames = useChoiceNames('monitors.until')
   useEffect(() => {
     if (!attach || seeded.current) return
     seeded.current = true
@@ -33,63 +41,57 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   }
   if (!prs.length) return null
   return (
-    <aside aria-label="Attach a monitor" class="drawer" style={{ width: 340, borderRadius: 12, border: '1px solid var(--surface0)' }}>
-      <header style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
-        <h2 class="grow" style={{ fontSize: 15 }}>
-          Attach to {prs.length} PR{prs.length > 1 ? 's' : ''}
+    <aside aria-label="Add a monitor" class="drawer attach">
+      <header class="over-head">
+        <h2 class="grow">
+          Add a monitor{' '}
+          <span class="sub">
+            to {prs.length} PR{prs.length > 1 ? 's' : ''}
+          </span>
         </h2>
-        <button type="button" class="icon-btn" aria-label="Close" onClick={close}>×</button>
+        <CloseButton onClick={close} />
       </header>
-      <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 16, overflow: 'auto' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div class="stack attach-body">
+        <div class="attach-prs">
           {prs.map(p => (
-            <div key={p.url} style={{ display: 'flex', flexDirection: 'column', padding: '6px 8px', borderRadius: 8, background: 'var(--base)' }}>
-              <span class="mono" style={{ fontSize: 12 }}>
-                {p.forge} {p.repo} {prRef(p.forge, p.number)}
+            <div key={p.url} class="panel">
+              <span>
+                <Tag>{forgeName(p.forge)}</Tag>
+                <span class="mono">
+                  {p.repo} {prRef(p.forge, p.number)}
+                </span>
               </span>
-              <span class="sub ellipsis" style={{ fontSize: 11.5 }}>
-                {p.title}
-              </span>
+              <span class="sub ellipsis">{p.title}</span>
             </div>
           ))}
         </div>
-        <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <legend class="lbl" style={{ marginBottom: 6 }}>
-            Watch
-          </legend>
-          {(
-            [
-              ['pipeline', 'Pipeline'],
-              ['comments', 'Comments'],
-              ['rebase', 'Rebase when behind'],
-              ['ping', 'Ping on every comment'],
-            ] as const
-          ).map(([k, label]) => (
-            <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="checkbox" checked={watch[k]} onChange={e => setWatch(w => ({ ...w, [k]: (e.target as HTMLInputElement).checked }))} style={{ accentColor: 'var(--patina)' }} />
-              {label}
-            </label>
+        <fieldset>
+          <legend class="lbl">Watch</legend>
+          {WATCH.map(k => (
+            <Check key={k} on={watch[k]} onChange={on => setWatch(w => ({ ...w, [k]: on }))}>
+              {watchNames[k] ?? k}
+            </Check>
           ))}
         </fieldset>
-        <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr', gap: '10px 12px', alignItems: 'center' }}>
+        <div class="attach-fields">
           <span class="lbl">Until</span>
-          <Pick label="Until" value={until} options={[Until.Merged, Until.Pipeline, Until.Hours8, Until.Hours24] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
+          <Pick label="Until" value={until} options={[Until.Merged, Until.Pipeline, Until.Hours8, Until.Hours24] as const} names={untilNames} onChange={setUntil} />
           <span class="lbl">Model</span>
           <Pick menu label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
           <span class="lbl">Effort</span>
           <Pick menu label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div class="attach-brief">
           <label class="lbl" for="babysit-brief">Brief (optional)</label>
-          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the babysitter should know." value={brief} onChange={setBrief} />
+          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the monitor should know." value={brief} onChange={setBrief} />
         </div>
       </div>
-      <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid var(--surface0)', marginTop: 'auto' }}>
-        <span class="sub grow" style={{ fontSize: 12 }}>
-          Starts {prs.length} background pr-babysit{prs.length > 1 ? 's' : ''}
+      <footer>
+        <span class="sub grow">
+          Starts {counted(prs.length, 'monitor')} in the background
         </span>
         <button type="button" class="b b-fill" disabled={busy} onClick={() => void start()}>
-          Start
+          {busy ? 'Adding…' : 'Add monitor'}
         </button>
       </footer>
     </aside>
@@ -109,11 +111,11 @@ export function PipeWatch({ onStarted }: { onStarted?: () => void }) {
     }
   }
   return (
-    <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)' }}>
-      <span style={{ color: 'var(--patina)', fontWeight: 600 }}>+ Watch</span>
-      <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} style={{ height: 30, border: '1px solid var(--surface0)', outline: 'none' }} />
+    <footer class="pipe-watch">
+      <span class="lbl">Watch a pipeline</span>
+      <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} />
       <button type="button" class="b b-accent" disabled={busy || !link.trim()} onClick={() => void watchStart()}>
-        Start watching
+        {busy ? 'Adding…' : 'Add monitor'}
       </button>
     </footer>
   )

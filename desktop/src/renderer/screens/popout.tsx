@@ -3,7 +3,8 @@ import { PAGES } from '../../../../backend/settings/pages.ts'
 import { type PopAddress, PopKind, PopTab, popHash } from '../../main/popaddress.ts'
 import type { OpenWindow } from '../../main/windows.ts'
 import { type Agent, D, Screen, State, popped, useLive, useNav } from '../api.ts'
-import { Empty, ICON, Icon, STATE, useEscape } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Empty, ICON, Icon, useEscape } from '../ui.tsx'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
 import { Agentview } from './session.tsx'
 import { WinButtons } from './winbuttons.tsx'
@@ -15,8 +16,8 @@ const lookOf = (a: Agent) => (a.isStopped ? STATE.stopped : STATE[a.state])
 
 export function PopButton({ onClick, name }: { onClick: () => void; name: string }) {
   return (
-    <button type="button" class="icon-btn pop-btn" aria-label={`Open ${name} in its own window`} title="Open in its own window" onClick={onClick}>
-      <Icon d={ICON.popOut} size={15} />
+    <button type="button" class="icon-btn" aria-label={`Open ${name} in its own window`} title="Open in its own window" onClick={onClick}>
+      <Icon d={ICON.popOut} size={14} width={2} />
     </button>
   )
 }
@@ -77,7 +78,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
     <>
       <PopBar
         glyph={
-          <span aria-hidden="true" style={{ color: look?.color, fontSize: 11 }}>
+          <span aria-hidden="true" style={{ color: look?.color, fontSize: 'var(--text-xs)' }}>
             {look?.glyph}
           </span>
         }
@@ -89,8 +90,8 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
           <Agentview a={shown} tab={tab} ended={!live} onTab={onTab} />
         ) : snapshot ? (
           <Empty>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-              This session has ended.
+            <span class="pop-msg">
+              This agent has ended.
               <button type="button" class="b b-line" onClick={() => D().win.close()}>
                 Close window
               </button>
@@ -109,7 +110,7 @@ export function PopPage({ page, children }: { page: PopPage; children: preact.Co
   useTitle(pageName(page))
   return (
     <>
-      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--overlay2)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })} />
+      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--dim)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })} />
       <PopBody>{children}</PopBody>
     </>
   )
@@ -127,13 +128,13 @@ export function Elsewhere({ agentId, at, isShown }: { agentId: string; at: OpenW
   return (
     <div class="term elsewhere" hidden={!isShown} data-testid="elsewhere">
       <span>This terminal is open {where}.</span>
-      <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+      <span class="pop-acts">
         <button type="button" class="b b-line" onClick={() => D().win.show(at.id)}>
-          <Icon d={ICON.popOut} size={14} />
+          <Icon d={ICON.popOut} size={14} width={2} />
           Show window
         </button>
         <button type="button" class="b b-line" onClick={() => (isOwn ? D().win.closePopout(at.id) : takeTerminal(agentId))}>
-          <Icon d={ICON.back} size={14} />
+          <Icon d={ICON.back} size={14} width={2} />
           {isOwn ? 'Bring it back' : 'Show it here'}
         </button>
       </span>
@@ -165,15 +166,15 @@ export function WindowsMenu() {
   const rowOf = ({ id, address }: OpenWindow) => {
     if (!address) return null
     const a = address.kind === PopKind.Agent ? snapshot?.agents.find(x => x.id === address.id) : undefined
-    const look = a && lookOf(a)
+    const look = a ? lookOf(a) : STATE.ended
     const needs = a?.state === State.Needs && !a.isStopped ? ' · needs you' : ''
     const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Terminal]}${needs}` : 'Ended'
     return (
       <button type="button" key={id} class="menu-opt" role="menuitem" onClick={pick(() => D().win.show(id))}>
-        <span aria-hidden="true" style={{ width: 14, textAlign: 'center', color: look?.color ?? 'var(--overlay2)' }}>
-          {address.kind === PopKind.Page ? <Icon d={ICON[address.page]} size={14} /> : (look?.glyph ?? '○')}
+        <span aria-hidden="true" class="windows-mark" style={{ color: address.kind === PopKind.Page ? 'var(--dim)' : look.color }}>
+          {address.kind === PopKind.Page ? <Icon d={ICON[address.page]} size={14} width={2} /> : look.glyph}
         </span>
-        <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+        <span class="menu-two">
           <span class="ellipsis">{address.kind === PopKind.Page ? pageName(address.page) : (a?.title ?? 'Session')}</span>
           <span class="sub ellipsis">{sub}</span>
         </span>

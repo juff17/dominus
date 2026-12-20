@@ -54,7 +54,7 @@ test('install, use, rollback: current moves, the plugins are refreshed, older ve
   assert.equal(r.status, 0, r.stderr + r.stdout)
   assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.1.0'))
   assert.match(r.stdout, /installed 2\.1\.0/)
-  assert.match(r.stdout, /desktop app: the desktop app isn't installed/)
+  assert.match(r.stdout, /desktop app: the desktop app isn’t installed/)
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
     `plugin marketplace add ${join(root, 'current')}`,
     'plugin update dominus@dominus --scope user',
@@ -80,7 +80,7 @@ test('install, use, rollback: current moves, the plugins are refreshed, older ve
 
   r = dominus(env, 'use', '9.9.9')
   assert.equal(r.status, 1)
-  assert.match(r.stderr, /9\.9\.9 isn't installed \(installed: 2\.3\.0, 2\.2\.0\)/)
+  assert.match(r.stderr, /9\.9\.9 isn’t installed \(installed: 2\.3\.0, 2\.2\.0\)/)
 })
 
 test('dominus on its own opens the version in use and never looks for an update', async t => {
@@ -100,7 +100,7 @@ test('dominus on its own opens the version in use and never looks for an update'
   child.stdout.on('data', d => (out += d))
   child.stderr.on('data', d => (out += d))
   await new Promise(r => child.once('close', r))
-  assert.match(out, /the desktop app isn't installed/)
+  assert.match(out, /the desktop app isn’t installed/)
   assert.deepEqual(asked, [])
   assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.1.0'))
   assert.ok(!existsSync(log), 'the plugins are left alone')
@@ -122,7 +122,7 @@ test('update refuses in dev mode, and says why when it cannot reach GitHub', () 
   assert.equal(r.status, 0, r.stderr)
   r = dominus(env, 'update')
   assert.equal(r.status, 1)
-  assert.match(r.stderr, /couldn't check for an update/)
+  assert.match(r.stderr, /couldn’t check for an update/)
 })
 
 test('a tarball without VERSION is refused and leaves nothing behind', () => {

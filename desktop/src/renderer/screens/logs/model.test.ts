@@ -78,7 +78,7 @@ test('a moment names its day only when it is not today', () => {
   const now = new Date(2026, 11, 16, 15).getTime()
   assert.equal(moment(new Date(2026, 11, 16, 9, 5).getTime(), now), '09:05')
   assert.equal(moment(new Date(2026, 11, 14, 9, 5).getTime(), now), 'Mon 09:05')
-  assert.equal(moment(new Date(2026, 10, 2, 9, 5).getTime(), now), '2 Nov 09:05')
+  assert.equal(moment(new Date(2026, 10, 2, 9, 5).getTime(), now), 'Nov 2 09:05')
 })
 
 test('a value picked from the fields finds the line it came from, whatever is in it', () => {

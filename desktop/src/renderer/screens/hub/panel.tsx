@@ -2,7 +2,10 @@ import { Component, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
-import { ICON, Icon, useEscape } from '../../ui.tsx'
+import { CloseButton, Pill } from '../../parts.tsx'
+import { Tone } from '../../states.ts'
+import { useEscape } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
 import { useWatchers } from '../logs/reports.ts'
@@ -20,7 +23,7 @@ export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => 
   const close = () => set(null)
   useEscape(() => peek.kind !== PeekKind.Ticket && close())
   return (
-    <div class="hub-peek" data-peek={peek.kind}>
+    <div class="over hub-peek" data-peek={peek.kind}>
       <PanelGuard key={`${peek.kind}:${peek.id}`} peek={peek} close={close}>
         <PeekBody peek={peek} set={set} close={close} />
       </PanelGuard>
@@ -36,44 +39,44 @@ class PanelGuard extends Component<{ peek: Peek; close: () => void; children: Co
     D().hub.widgetFailed(`peek-${this.props.peek.kind}`, this.props.peek.id, e.message, e.stack ?? '')
   }
   override render() {
-    return this.state.why ? <Gone close={this.props.close} text={`This panel stopped: ${this.state.why}`} /> : this.props.children
+    return this.state.why ? <Gone close={this.props.close} isBad text={`This panel stopped: ${this.state.why}`} /> : this.props.children
   }
+}
+
+function PeekHead({ close, act, children }: { close: () => void; act?: { name: string; run: () => void }; children: ComponentChildren }) {
+  return (
+    <header class="over-head">
+      {children}
+      {act && (
+        <button type="button" class="b b-line" onClick={act.run}>
+          {act.name}
+        </button>
+      )}
+      <CloseButton onClick={close} />
+    </header>
+  )
 }
 
 function Shell({ title, close, open, openName, children }: { title: string; close: () => void; open: () => void; openName: string; children: ComponentChildren }) {
   return (
     <section aria-label={title} class="hub-peek-box">
-      <header class="hub-peek-head">
-        <h2 class="ellipsis">{title}</h2>
-        <span style={{ flex: 1 }} />
-        <button type="button" class="b b-line" onClick={open}>
-          {openName}
-        </button>
-        <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-          <Icon d={ICON.close} size={13} width={2} />
-        </button>
-      </header>
+      <PeekHead close={close} act={{ name: openName, run: open }}>
+        <h2 class="ellipsis grow">{title}</h2>
+      </PeekHead>
       <div class="hub-peek-body">{children}</div>
     </section>
   )
 }
 
-function Gone({ close, text, retry }: { close: () => void; text: string; retry?: () => void }) {
+function Gone({ close, text, isBad, retry }: { close: () => void; text: string; isBad?: boolean; retry?: () => void }) {
   useEscape(close)
   return (
     <section class="hub-peek-box">
-      <header class="hub-peek-head">
-        <span class="sub">{text}</span>
-        <span style={{ flex: 1 }} />
-        {retry && (
-          <button type="button" class="b b-line" onClick={retry}>
-            Try now
-          </button>
-        )}
-        <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-          <Icon d={ICON.close} size={13} width={2} />
-        </button>
-      </header>
+      <PeekHead close={close} act={retry && { name: 'Try again', run: retry }}>
+        <span class="grow in-tone" data-tone={isBad ? Tone.Danger : Tone.Quiet}>
+          {text}
+        </span>
+      </PeekHead>
     </section>
   )
 }
@@ -88,14 +91,14 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
   const isChanges = tab === PopTab.Changes
   const { changes, pane, onTyper } = useChangesPane(a, isChanges)
   return (
-    <Shell title={a.title} close={close} open={() => void openAgent(a, tab)} openName="Open session">
+    <Shell title={a.title} close={close} open={() => void openAgent(a, tab)} openName="Go to session">
       <div class="hub-peek-term">
         <div role="tablist" aria-label="Session views" class="tabs">
           <button type="button" role="tab" class="tab" aria-selected={!isChanges} onClick={() => setTab(PopTab.Terminal)}>
-            Session
+            Terminal
           </button>
           <button type="button" role="tab" class="tab" aria-selected={isChanges} onClick={() => setTab(PopTab.Changes)}>
-            Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
+            Changes {changes.data && <Pill>{changes.data.files.length}</Pill>}
           </button>
         </div>
         <AgentTerminal a={a} isShown={!isChanges} onTyper={onTyper} />
@@ -110,7 +113,7 @@ function MonitorPeek({ id, close }: { id: string; close: () => void }) {
   const m = data?.monitors.find(x => x.key === id)
   if (!m) {
     if (data) return <Gone close={close} text="This monitor is gone." />
-    return error ? <Gone close={close} text={`Couldn’t read the monitors: ${error}`} retry={reload} /> : <Gone close={close} text="Reading the monitor…" />
+    return error ? <Gone close={close} text={couldntRead('the monitors', error)} isBad retry={reload} /> : <Gone close={close} text="Reading the monitor…" />
   }
   return (
     <Shell title="Monitor" close={close} open={() => void go({ screen: Screen.Monitors, tab: 'running', id })} openName="Open in Monitors">
@@ -126,7 +129,7 @@ function WatcherPeek({ id, agents, close }: { id: string; agents: readonly Agent
   const w = data?.watchers.find(x => x.id === id)
   if (!data || !w) {
     if (data) return <Gone close={close} text="This watcher is gone." />
-    return error ? <Gone close={close} text={`Couldn’t read the watchers: ${error}`} retry={reload} /> : <Gone close={close} text="Reading the watcher…" />
+    return error ? <Gone close={close} text={couldntRead('the watchers', error)} isBad retry={reload} /> : <Gone close={close} text="Reading the watcher…" />
   }
   return (
     <Shell title="Log watcher" close={close} open={() => void go({ screen: Screen.Logs, tab: LogsTab.Watchers, id })} openName="Open in Logs">
@@ -162,7 +165,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   }
   if (peek.kind === PeekKind.Agent) {
     const a = snapshot.agents.find(x => x.id === peek.id)
-    if (!a) return <Gone close={close} text="This session has closed." />
+    if (!a) return <Gone close={close} text="This agent has ended." />
     return <AgentPeek a={a} close={close} />
   }
   if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />
@@ -180,7 +183,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   if (peek.kind === PeekKind.NewTicket)
     return (
-      <Shell title="Create a ticket" close={close} open={() => void go({ screen: Screen.Tickets, tab: 'drafts' })} openName="Open in Tickets">
+      <Shell title="Create ticket" close={close} open={() => void go({ screen: Screen.Tickets, tab: 'drafts' })} openName="Open in Tickets">
         <NewTicket onWritten={close} close={close} />
       </Shell>
     )
@@ -188,11 +191,11 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   const t = tickets.data?.tickets.find(x => x.key === peek.id)
   if (!t || !tickets.data) {
     if (tickets.data) return <Gone close={close} text="This ticket isn’t on the board any more." />
-    return tickets.error ? <Gone close={close} text={`Couldn’t read the board: ${tickets.error}`} retry={tickets.reload} /> : <Gone close={close} text="Reading the board…" />
+    return tickets.error ? <Gone close={close} text={couldntRead('the board', tickets.error)} isBad retry={tickets.reload} /> : <Gone close={close} text="Reading the board…" />
   }
   const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
   return (
-    <div class="hub-peek-box hub-peek-drawer">
+    <div class="hub-peek-box">
       <TicketSheet t={t} column={columnName(tickets.data, t)} agentOf={agentOf} close={close} />
     </div>
   )

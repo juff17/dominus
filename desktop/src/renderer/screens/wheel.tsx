@@ -1,6 +1,6 @@
 import type { Tally } from '../../../../backend/services/monitors/tally.ts'
 import { ICON, Icon } from '../ui.tsx'
-import { wheelOf } from './wheel-model.ts'
+import { WHEEL, wheelOf } from './wheel-model.ts'
 import { openLink } from './worklinks.ts'
 
 export function Wheel({ tally }: { tally: Tally | null }) {
@@ -8,10 +8,11 @@ export function Wheel({ tally }: { tally: Tally | null }) {
   if (!look) return null
   return (
     <span class="wheel" title={look.tip}>
-      <span class="wheel-ring" role="img" aria-label={look.tip}>
-        <span style={{ background: look.still }} />
-        {look.live && <span class="live" style={{ background: look.live }} />}
-      </span>
+      <svg class="wheel-ring" width={WHEEL.size} height={WHEEL.size} viewBox={`0 0 ${WHEEL.size} ${WHEEL.size}`} role="img" aria-label={look.tip} stroke-width={WHEEL.stroke}>
+        {look.arcs.map(a => (
+          <path key={a.path} class={a.isLive ? 'live' : undefined} d={a.path} style={{ stroke: a.color }} />
+        ))}
+      </svg>
       <span class="mono" aria-hidden="true" style={{ color: look.color }}>
         {look.text}
       </span>
@@ -20,7 +21,7 @@ export function Wheel({ tally }: { tally: Tally | null }) {
 }
 
 export const OpenIcon = ({ url, label }: { url: string; label: string }) => (
-  <button type="button" class="open-icon" aria-label={label} title={label} onClick={() => openLink(url)}>
-    <Icon d={ICON.popOut} size={13} width={2} />
+  <button type="button" class="icon-btn small" aria-label={label} title={label} onClick={() => openLink(url)}>
+    <Icon d={ICON.external} size={12} width={2.2} />
   </button>
 )

@@ -13,7 +13,7 @@ export function moodOf(x: Watcher, s: Seen): Mood {
   if (x.state === WatcherState.Failed) return Mood.Failed
   if (x.state === WatcherState.Stopped) return Mood.Off
   if (s.open.some(r => r.kind === ReportKind.NeedsYou)) return Mood.Needs
-  if (s.agent?.state === AgentState.Needs || s.problems.length) return Mood.Needs
+  if (s.isHeld || s.agent?.state === AgentState.Needs || s.problems.length) return Mood.Needs
   if (x.doing || s.agent?.state === AgentState.Working || !x.jobId || !s.isWaited || !x.reads.length) return Mood.Busy
   if (s.open.some(r => r.kind === ReportKind.WorthKnowing && !r.isSeen)) return Mood.Know
   return Mood.Calm
@@ -22,11 +22,11 @@ export function moodOf(x: Watcher, s: Seen): Mood {
 export function sayOf(x: Watcher, s: Seen, mood: Mood): string {
   if (x.state !== WatcherState.Running) return x.why || SAY[mood]
   const [problem] = s.problems
+  if (s.isHeld) return 'Waiting for you to trust its folder, on the Board'
   if (mood === Mood.Needs && !s.open.some(r => r.kind === ReportKind.NeedsYou)) return s.agent?.state === AgentState.Needs ? 'Its session is waiting for you' : problem ? `Can’t read ${sayPath(parsePlace(problem.place).path)}` : SAY.needs
   if (mood !== Mood.Busy) return SAY[mood]
   if (x.doing) return x.doing
   if (s.isStarting) return 'Starting'
-  if (s.isHeld) return 'Waiting for you to trust its folder, on the Board'
   if (!x.reads.length && s.agent?.state !== AgentState.Working) return 'Nothing to read yet'
   return s.agent?.state === AgentState.Working ? SAY.busy : 'Not watching yet'
 }

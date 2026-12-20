@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks'
 import { Screen, go, pin, useApi, useNav } from '../api.ts'
+import { Pill } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Empty } from '../ui.tsx'
 import { Mark } from './automation-art.tsx'
 import { App, type AppView, type Topic, type View, isForge, newer, onCount, rowsOf, summaryOf } from './automation-model.ts'
@@ -11,7 +13,7 @@ export function Automations() {
   const { route } = useNav()
   const { data: read, error, reload } = useApi<View>('/v1/automations')
   const [put, setPut] = useState<View | null>(null)
-  if (!read) return <Empty>{error ?? 'Reading the rules…'}</Empty>
+  if (!read) return error ? <ReadError what="the rules" why={error} /> : <Empty>Reading the rules…</Empty>
   const data = newer(read, put)
   const saved = (v: View | null) => {
     if (v) setPut(was => (was ? newer(v, was) : v))
@@ -41,7 +43,7 @@ export function Automations() {
           <div role="tablist" aria-label="Apps" class="tabs">
             {data.apps.map(a => (
               <button type="button" key={a.id} role="tab" class="tab" aria-selected={a.id === app.id} data-app={a.id} onClick={() => go({ screen: Screen.Automations, tab: a.id })}>
-                {a.name} <span class="pill">{onCount(data, a)}</span>
+                {a.name} <Pill>{onCount(data, a)}</Pill>
               </button>
             ))}
           </div>
@@ -51,7 +53,7 @@ export function Automations() {
           <nav class="auto-list" aria-label={`${app.name} rules`} onKeyDown={step}>
             {app.groups.map(g => (
               <div key={g.name}>
-                <h2>{g.name}</h2>
+                <h2 class="side-label">{g.name}</h2>
                 {g.topics.map(o => (
                   <Line key={o.id} v={data} app={app} o={o} isOpen={o.id === topic.id} open={() => open(o)} />
                 ))}
@@ -68,7 +70,7 @@ export function Automations() {
 function Line({ v, app, o, isOpen, open }: { v: View; app: AppView; o: Topic; isOpen: boolean; open: () => void }) {
   const { answer, label, more } = summaryOf(o, rowsOf(v, app.id, o))
   return (
-    <button type="button" class="auto-line" aria-current={isOpen ? 'true' : undefined} data-open={o.id} data-answer={answer} title={`${o.name}: ${label}`} onClick={open}>
+    <button type="button" class="link side-row line auto-line" aria-current={isOpen ? 'true' : undefined} data-open={o.id} data-answer={answer} title={`${o.name}: ${label}`} onClick={open}>
       <Mark answer={answer} />
       <span class="grow ellipsis">{o.name}</span>
       <span class="auto-word">
@@ -86,7 +88,7 @@ function Where({ app, board }: { app: AppView; board: View['board'] }) {
   return (
     <p class="sub auto-where" data-testid="automations-where">
       {what}{' '}
-      <button type="button" class="link" onClick={() => void go({ screen: Screen.Settings, id: app.id })}>
+      <button type="button" class="text-link" onClick={() => void go({ screen: Screen.Settings, id: app.id })}>
         {isOff ? `Set up ${app.name} in Settings` : 'Change in Settings'}
       </button>
     </p>

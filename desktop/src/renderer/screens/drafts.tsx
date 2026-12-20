@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, ImageFor, Scrim, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { Dialog, Pill, Tag } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
+import type { Tone } from '../states.ts'
+import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-model.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
@@ -28,112 +31,77 @@ function useLayout(): [DraftsLayout, (v: DraftsLayout) => void] {
 
 const tagsOf = (d: Draft): string[] => [d.repo.split('/').pop() ?? '', d.images.length ? `${d.images.length} image${d.images.length === 1 ? '' : 's'}` : '', d.notes.length ? `${d.notes.length} note${d.notes.length === 1 ? '' : 's'}` : ''].filter(Boolean)
 
-const whenOf = (d: Draft): string => `${d.version ? `v${d.label} · ` : ''}${ago(d.updatedAt)} ago`
-
 export function Drafts({ history, chosen }: { history: boolean; chosen?: string }) {
   const { data, error } = useDrafts()
   const [layout, setLayout] = useLayout()
-  if (!data) return <Empty>{error ?? 'Reading the drafts…'}</Empty>
+  if (!data) return error ? <ReadError what="the drafts" why={error} /> : <Empty>Reading the drafts…</Empty>
   const open = data.drafts.filter(d => d.state !== DraftState.Filed)
   const filed = data.drafts.filter(d => d.state === DraftState.Filed)
   const shown = history ? filed : open
   const pick = (d: Draft) => go({ screen: Screen.Tickets, tab: history ? 'history' : 'drafts', id: d.id })
   const card = data.drafts.find(d => d.id === chosen)
   return (
-    <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+    <div class="stack drafts">
+      <div class="draft-head">
         <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${open.length}`, history: `History ${filed.length}` }} onChange={v => go({ screen: Screen.Tickets, tab: v })} />
-        <span class="sub" style={{ fontSize: 12 }}>
-          {history ? 'Filed from here, newest first. Read-only: the ticket lives in Jira now.' : 'Only you see these. Each one waits here until you submit it to Jira.'}
-        </span>
+        <span class="said">{history ? 'Submitted from here, newest first. Read-only: the ticket lives in Jira now.' : 'Only you see these. Each one waits here until you submit it to Jira.'}</span>
         <span class="grow" />
         {!history && <Seg label="Layout" value={layout} options={[DraftsLayout.Cards, DraftsLayout.List] as const} names={{ cards: 'Cards', list: 'List' }} onChange={setLayout} />}
       </div>
       {!shown.length ? (
-        <Empty>{history ? 'Nothing filed from here yet.' : 'No drafts. Create ticket writes one for you to review.'}</Empty>
+        <Empty>{history ? 'Nothing submitted from here yet.' : 'No drafts. Create ticket writes one for you to review.'}</Empty>
       ) : history ? (
-        <section aria-label="Filed tickets" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <section aria-label="Submitted tickets" class="draft-list">
           {filed.map(d => (
-            <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr) 170px 110px', gap: 14, alignItems: 'center', padding: '10px 14px' }}>
-              <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
-                {d.filed?.key}
-              </span>
-              <span class="ellipsis" style={{ fontWeight: 500 }}>
-                {titleOf(d)}
-              </span>
-              <span class="sub ellipsis" style={{ fontSize: 12 }}>
-                {d.skill}
-              </span>
-              <span class="sub" style={{ fontSize: 12, textAlign: 'right' }}>
-                {ago(d.filed?.at)} ago
-              </span>
+            <button type="button" key={d.id} class="card draft-row filed" data-draft={d.id} onClick={() => pick(d)}>
+              <span class="mono ticket-key">{d.filed?.key}</span>
+              <span class="ellipsis ticket-title">{titleOf(d)}</span>
+              <span class="said ellipsis">{d.skill}</span>
+              <span class="age">{ago(d.filed?.at)}</span>
             </button>
           ))}
         </section>
       ) : layout === DraftsLayout.List ? (
-        <section aria-label="Drafts" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div aria-hidden="true" class="sub" style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, padding: '0 14px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em' }}>
-            {['STATE', 'TITLE', 'REPO', 'ATTACHED', 'VERSION', 'UPDATED'].map(h => (
-              <span key={h} style={h === 'UPDATED' ? { textAlign: 'right' } : undefined}>
-                {h}
-              </span>
+        <section aria-label="Drafts" class="draft-list">
+          <div aria-hidden="true" class="side-label draft-row">
+            {['State', 'Title', 'Repo', 'Attached', 'Version', 'Updated'].map(h => (
+              <span key={h}>{h}</span>
             ))}
           </div>
           {open.map(d => (
-            <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, alignItems: 'center', padding: '9px 14px', ...cardTone(d) }}>
-              <span style={{ color: STATE[d.state].color, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                {STATE[d.state].glyph} {STATE[d.state].name}
+            <button type="button" key={d.id} class="card draft-row" data-draft={d.id} data-tone={toneOf(d)} onClick={() => pick(d)}>
+              <StateOf d={d} />
+              <span class="draft-name">
+                <span class={`ellipsis ticket-title${d.title ? '' : ' untitled'}`}>{titleOf(d)}</span>
+                {d.refused && <span class="ellipsis ticket-failed">{d.refused.err}</span>}
               </span>
-              <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                <span class="ellipsis" style={{ fontWeight: 500, fontStyle: d.title ? undefined : 'italic' }}>
-                  {titleOf(d)}
-                </span>
-                {d.refused && (
-                  <span class="ellipsis" style={{ fontSize: 11.5, color: 'var(--red)' }}>
-                    {d.refused.err}
-                  </span>
-                )}
-              </span>
-              <span class="mono ellipsis" style={{ fontSize: 11.5 }}>
-                {d.repo.split('/').pop() || '—'}
-              </span>
-              <span class="sub ellipsis" style={{ fontSize: 12 }}>
-                {tagsOf(d).slice(1).join(' · ') || '—'}
-              </span>
-              <span class="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                {d.version ? `v${d.version}` : '—'}
-              </span>
-              <span class="sub" style={{ fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                {ago(d.updatedAt)} ago
-              </span>
+              <span class="mono ellipsis draft-repo">{d.repo.split('/').pop() || '—'}</span>
+              <span class="said ellipsis">{tagsOf(d).slice(1).join(' · ') || '—'}</span>
+              <span class="said">{d.version ? `v${d.label}` : '—'}</span>
+              <span class="age">{ago(d.updatedAt)}</span>
             </button>
           ))}
         </section>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12, alignContent: 'start' }}>
+        <div class="draft-cards">
           {open.map(d => (
-            <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ padding: '12px 14px', gap: 8, ...cardTone(d) }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
-                <span style={{ color: STATE[d.state].color, fontWeight: 600 }}>
-                  {STATE[d.state].glyph} {STATE[d.state].name}
-                </span>
-                {d.isUnseen && <span class="pill">new</span>}
+            <button type="button" key={d.id} class="card" data-draft={d.id} data-tone={toneOf(d)} onClick={() => pick(d)}>
+              <span class="ticket-row">
+                <StateOf d={d} />
                 <span class="grow" />
-                <span class="sub">{whenOf(d)}</span>
+                <span class="age">{[d.version ? `v${d.label}` : '', ago(d.updatedAt)].filter(Boolean).join(' · ')}</span>
               </span>
-              <span class="clamp4" title={titleOf(d)} style={{ flexShrink: 0, fontWeight: 600, fontStyle: d.title ? undefined : 'italic' }}>
+              <span class={`clamp4 draft-card-title${d.title ? '' : ' untitled'}`} title={titleOf(d)}>
                 {titleOf(d)}
               </span>
               {d.refused && (
-                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 12, color: 'var(--red)' }}>
+                <span class="clamp2 ticket-failed" title={d.refused.err}>
                   {d.refused.err}
                 </span>
               )}
-              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+              <span class="ticket-chips">
                 {[d.skill, ...tagsOf(d)].map(t => (
-                  <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 6, background: 'var(--surface0)' }}>
-                    {t}
-                  </span>
+                  <Tag key={t}>{t}</Tag>
                 ))}
               </span>
             </button>
@@ -145,10 +113,16 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
   )
 }
 
-const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 70px 100px'
+const StateOf = ({ d }: { d: Draft }) => (
+  <span class="draft-state">
+    <span style={{ color: STATE[d.state].color }}>
+      {STATE[d.state].glyph} {STATE[d.state].name}
+    </span>
+    {d.isUnseen && <Pill>New</Pill>}
+  </span>
+)
 
-const cardTone = (d: Draft): Record<string, string> =>
-  d.state === DraftState.Refused ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--patina)', background: '#1f2625' } : {}
+const toneOf = (d: Draft): Tone | undefined => (d.state === DraftState.Refused ? STATE.refused.tone : undefined)
 
 type Choice = { value: string; label: string }
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }
@@ -176,17 +150,17 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
     })
   return (
     <>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label for="ticket-ask" style={{ fontWeight: 600 }}>
+      <div class="draft-form">
+        <div class="draft-ask">
+          <label class="lbl" for="ticket-ask">
             What should the ticket do?
           </label>
           <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
         </div>
-        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 12 }}>Paste images into the box to attach them.</span>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <b style={{ fontWeight: 600 }}>Written with</b>
+        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="said">Paste images to attach them</span>}
+        <div class="draft-picks">
+          <label class="draft-ask">
+            <span class="lbl">Written with</span>
             <select class="field" aria-label="Skill" value={chosen} onChange={e => setSkill((e.target as HTMLSelectElement).value)}>
               {(row?.choices ?? [{ value: chosen, label: chosen }]).map(c => (
                 <option key={c.value} value={c.value}>
@@ -194,12 +168,10 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
                 </option>
               ))}
             </select>
-            <span class="sub" style={{ fontSize: 11.5 }}>
-              Your installed skills. The default is set in Settings › Tickets.
-            </span>
+            <span class="said">Your installed skills. The default is set in Settings › Tickets.</span>
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <b style={{ fontWeight: 600 }}>Repo it reads</b>
+          <label class="draft-ask">
+            <span class="lbl">Repo it reads</span>
             <select class="field" aria-label="Repo" value={repo} onChange={e => setRepo((e.target as HTMLSelectElement).value)}>
               <option value="">Let the agent find it</option>
               {repos.map(r => (
@@ -208,21 +180,17 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
                 </option>
               ))}
             </select>
-            <span class="sub" style={{ fontSize: 11.5 }}>
-              The agent reads this code so the ticket has real context.
-            </span>
+            <span class="said">The agent reads this code so the ticket has real context.</span>
           </label>
         </div>
       </div>
       <footer>
-        <span class="sub grow" style={{ fontSize: 12 }}>
-          It waits in Drafts. Nothing goes to Jira until you submit it.
-        </span>
-        <button type="button" class="b b-line" onClick={close}>
+        <span class="said grow">It waits in Drafts. Nothing goes to Jira until you submit it.</span>
+        <button type="button" class="b b-line b-big" onClick={close}>
           Cancel
         </button>
-        <button type="button" class="b b-fill" disabled={busy || !ask.trim()} onClick={submit}>
-          Write draft
+        <button type="button" class="b b-fill b-big" disabled={busy || !ask.trim()} onClick={submit}>
+          {busy ? 'Writing…' : 'Write draft'}
         </button>
       </footer>
     </>
@@ -231,23 +199,14 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
 
 export function CreateTicket({ close }: { close: () => void }) {
   return (
-    <>
-      <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label="Create a ticket" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(640px, 92vw)' }}>
-        <header>
-          <h2 style={{ fontSize: 15, flex: 1 }}>Create a ticket</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            <Icon d={ICON.close} size={14} width={2.2} />
-          </button>
-        </header>
-        <TicketForm
-          close={close}
-          onWritten={() => {
-            go({ screen: Screen.Tickets, tab: 'drafts' })
-            close()
-          }}
-        />
-      </div>
-    </>
+    <Dialog label="Create ticket" close={close} width="min(640px, 92vw)">
+      <TicketForm
+        close={close}
+        onWritten={() => {
+          go({ screen: Screen.Tickets, tab: 'drafts' })
+          close()
+        }}
+      />
+    </Dialog>
   )
 }

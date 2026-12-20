@@ -63,7 +63,7 @@ test('earlier lines that arrive after a change of service stay out of the new on
   await line('filler 1099').waitFor()
   await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
   box.cluster(c => void (c.slowReads = 1500))
-  await button('Load earlier lines').click()
+  await button('Show older lines').click()
   await moveTo('prod-eu', 'photocraft', 'photocraft-api')
   await line('GET /v1/renders').first().waitFor()
   box.cluster(c => void (c.slowReads = 0))
@@ -95,7 +95,7 @@ test('a comment being written keeps its words and its place while lines stream p
 
 test('a comment that its filter hides does not take the toolbar away', async () => {
   await open(WORKER)
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).waitFor()
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('heartbeat')
@@ -122,7 +122,7 @@ test('downloaded lines hold their stack traces', async () => {
 
 test('picked lines go to the chat of the environment they are from, wherever the user is by then', async () => {
   await open(WORKER)
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Ask' }).click()
   await moveTo('stage-eu', 'photocraft', 'upscale-worker')
   await line('passing').first().waitFor()
@@ -171,7 +171,7 @@ test('starting a watcher does not pull the user back from another screen', async
   await t.nav('logs')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
   await page.getByPlaceholder('What should I watch?').fill('Tell me if payments break')
-  await button('Start').click()
+  await button('Add watcher').click()
   await t.nav('board')
   const found = await until('the watcher', async () => (await d.get('/v1/watchers')).body.watchers[0]?.jobId && (await d.get('/v1/watchers')).body.watchers[0], 20000)
   await page.waitForTimeout(2500)
@@ -204,7 +204,7 @@ test('in a narrow window, a level hidden behind “…” opens its own menu', a
   await open(long)
   await page.getByRole('button', { name: /^Levels in between/ }).click()
   await pops().getByRole('button', { name: /Namespace/ }).click()
-  await page.getByRole('dialog', { name: 'Choose a namespace' }).or(pops().getByRole('textbox', { name: /Find a namespace/ })).first().waitFor()
+  await page.getByRole('dialog', { name: 'Choose a namespace' }).or(pops().getByRole('textbox', { name: /Filter namespaces/ })).first().waitFor()
   await page.keyboard.press('Escape')
   await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
 })
@@ -227,7 +227,7 @@ test('+ on the Overview keeps what was typed in the watch box', async () => {
   if (await button(/^Overview/).count()) await button(/^Overview/).click()
   const box_ = page.getByPlaceholder('What should I watch?')
   await box_.fill('half typed')
-  await button('New watcher').click()
+  await button('Add a watcher').click()
   assert.equal(await box_.inputValue(), 'half typed')
   await until('the box to have focus', () => box_.evaluate(el => el === document.activeElement))
   await box_.fill('')

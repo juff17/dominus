@@ -116,7 +116,35 @@ export const unusedExports: Ratchet = {
   fix: 'An export nothing imports appeared. Drop the export keyword, or delete the code if nothing uses it.',
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports]
+const STYLED = /^desktop\/src\/renderer\/.*\.(css|tsx?)$/
+const isStyled = (path: string): boolean => STYLED.test(path) && !isTest(path) && !path.endsWith('/theme.css')
+
+function countIn(files: Map<string, string>, pattern: RegExp): Counts {
+  const out: Counts = new Map()
+  for (const [path, text] of files) {
+    const n = isStyled(path) ? (text.match(pattern)?.length ?? 0) : 0
+    if (n > 0) out.set(path, n)
+  }
+  return out
+}
+
+export const inlineStyles: Ratchet = {
+  name: 'inline-styles',
+  baseline: 'scripts/ratchets/inline-styles.txt',
+  collect: ctx => countIn(ctx.files, /style=\{\{/g),
+  fix: 'A new inline style appeared in the desktop app. Use a class from app.css or a part from parts.tsx, so the same thing looks the same on every page.',
+}
+
+const RAW_LOOK = /#[0-9a-f]{6}\b|\brgba?\(|(?:font-size|border-radius): *\d+(?:\.\d+)?px|(?:fontSize|borderRadius): *[1-9]/gi
+
+export const rawLooks: Ratchet = {
+  name: 'raw-looks',
+  baseline: 'scripts/ratchets/raw-looks.txt',
+  collect: ctx => countIn(ctx.files, RAW_LOOK),
+  fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/verdigris.json, such as var(--accent), var(--text-sm) or var(--radius-md).',
+}
+
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

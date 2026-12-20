@@ -102,7 +102,7 @@ const asProblem = (err: unknown): unknown => (err instanceof ProposeError ? new 
 const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmux: '' })
 
 const needCaller = (req: { caller: Agent | null }): Agent => {
-  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', "Only the MCP server's token names an agent")
+  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', 'Only the MCP server’s token names an agent')
   return req.caller
 }
 

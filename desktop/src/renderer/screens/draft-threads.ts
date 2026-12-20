@@ -1,8 +1,8 @@
 import { type Draft, DraftBy } from './draft-model.ts'
 
 type Version = Draft['versions'][number]
-export const Who = { You: 'You', Agent: 'Agent' } as const
-export type Who = (typeof Who)[keyof typeof Who]
+const Who = { You: 'You', Agent: 'Agent' } as const
+type Who = (typeof Who)[keyof typeof Who]
 export type Said = { key: string; at: number; who: Who; text: string; quote: string; tail: string; made: { n: number; label: string } | null }
 export type Thread = { id: string; says: Said[]; canReply: boolean }
 

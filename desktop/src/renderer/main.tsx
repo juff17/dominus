@@ -3,7 +3,7 @@ import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
 import { PopKind, type PopAddress, PopTab, routeOfHash } from '../main/popaddress.ts'
-import { D, Dialog, Screen, currentNav, go, holdToast, openDialog, opened, pin, popped, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, opened, pin, popped, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -25,6 +25,10 @@ import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
+import { Banner } from './parts.tsx'
+import { readName } from './read-names.ts'
+import { useTold } from './readerror.tsx'
+import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
@@ -44,25 +48,30 @@ function useNotices(): Notices {
 
 function Banners() {
   const { isUp, isDown, snapshot } = useLive()
-  const failed = useFailures()
+  const isTold = useTold()
+  const failed = useFailures().filter(f => !isTold(readName(f.path), f.message))
   return (
     <>
       {!isUp && snapshot && (
-        <div class="banner" role="alert" style={{ borderRadius: 0 }}>
-          Lost dominusd; reconnecting. What you see may be out of date.
-        </div>
+        <Banner tone={Tone.Warn} isFlat role="alert">
+          Reconnecting to dominusd… What you see may be out of date.
+        </Banner>
       )}
       {isDown && !snapshot && (
-        <div class="banner" role="alert" style={{ borderRadius: 0 }}>
-          Can’t reach dominusd; still trying. Nothing here is live yet, and empty lists may not be empty.
-        </div>
+        <Banner tone={Tone.Warn} isFlat role="alert">
+          Connecting to dominusd… Nothing here is live yet, and empty lists may not be empty.
+        </Banner>
       )}
       {isUp && failed.length > 0 && (
-        <div class="banner" role="alert" data-testid="read-failed" style={{ borderRadius: 0 }}>
-          Couldn’t read {failed.map(f => `${f.path} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
-        </div>
+        <Banner tone={Tone.Danger} isFlat role="alert" testId="read-failed">
+          Couldn’t read {failed.map(f => `${readName(f.path)} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
+        </Banner>
       )}
-      {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
+      {snapshot?.stale && (
+        <Banner tone={Tone.Warn} isFlat>
+          {snapshot.stale}
+        </Banner>
+      )}
     </>
   )
 }
@@ -70,24 +79,39 @@ function Banners() {
 function ToastNote() {
   const toast = useToast()
   if (!toast) return null
+  const { action } = toast
   return (
     <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>
-      {links(toast.message).map((x, i) =>
-        x.url ? (
-          <a
-            key={i}
-            href={x.url}
-            title={x.url}
-            onClick={e => {
-              e.preventDefault()
-              void D().open.url(x.url as string).then(opened)
-            }}
-          >
-            {x.text}
-          </a>
-        ) : (
-          x.text
-        ),
+      <span>
+        {links(toast.message).map((x, i) =>
+          x.url ? (
+            <a
+              key={i}
+              href={x.url}
+              title={x.url}
+              onClick={e => {
+                e.preventDefault()
+                void D().open.url(x.url as string).then(opened)
+              }}
+            >
+              {x.text}
+            </a>
+          ) : (
+            x.text
+          ),
+        )}
+      </span>
+      {action && (
+        <button
+          type="button"
+          class="text-link"
+          onClick={() => {
+            closeToast()
+            action.run()
+          }}
+        >
+          {action.name}
+        </button>
       )}
     </div>
   )
@@ -146,25 +170,27 @@ function App() {
       <TitleBar />
       <div class="shell">
         <Nav />
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div class="grow col">
           <Banners />
           {warning?.kind === 'plugin' && (
-            <div class="banner" data-testid="plugin-skew" style={{ borderRadius: 0 }}>
+            <Banner tone={Tone.Warn} isFlat testId="plugin-skew">
               Claude Code runs the Dominus plugin {warning.plugin}, not {warning.app}: run claude plugin marketplace add
               ~/.local/share/dominus/current && claude plugin update dominus@dominus --scope user, then /reload-plugins in open sessions.
-            </div>
+            </Banner>
           )}
           {warning?.kind === 'skew' && (
-            <div class="banner" role="alert" data-testid="skew" style={{ borderRadius: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ flex: 1 }}>
-                This window runs Dominus {warning.app}, but dominusd runs {warning.daemon}. Restart Dominus so both run the same version.
+            <Banner tone={Tone.Warn} isFlat role="alert" testId="skew">
+              <span class="banner-row">
+                <span class="grow">
+                  This window runs Dominus {warning.app}, but dominusd runs {warning.daemon}. Restart Dominus so both run the same version.
+                </span>
+                <button type="button" class="b b-line" onClick={() => void D().app.restart()}>
+                  Restart Dominus
+                </button>
               </span>
-              <button type="button" class="b" onClick={() => void D().app.restart()}>
-                Restart Dominus
-              </button>
-            </div>
+            </Banner>
           )}
-          <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <div class="screen app-page">
             <Screen />
           </div>
         </div>

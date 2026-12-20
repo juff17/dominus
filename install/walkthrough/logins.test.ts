@@ -38,7 +38,7 @@ test('glab installed but not logged in: the keyring login, the GitLab scopes, an
   const t = text(loginLines(found, {}))
   assert.match(t, /not logged in: glab auth login --use-keyring --hostname gitlab\.acme\.test/)
   for (const s of GITLAB_SCOPES) assert.ok(t.includes(s.scope))
-  assert.match(t, /write_repository isn't needed/)
+  assert.match(t, /write_repository isn’t needed/)
   assert.match(t, /don't stop the install/)
 })
 

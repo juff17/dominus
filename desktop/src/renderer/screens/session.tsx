@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Search, useEscape } from '../ui.tsx'
-import { AgentName, AgentWhere, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { modelName } from '../../../../backend/settings/models.ts'
+import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, useOnce, usePinned, useSetting } from '../api.ts'
+import { Pill } from '../parts.tsx'
+import { STATE } from '../states.ts'
+import { Empty, HIGH_CONTEXT, ICON, Icon, Search, useEscape } from '../ui.tsx'
+import { AgentName, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
 import { PopTab } from '../../main/popaddress.ts'
@@ -15,15 +18,9 @@ import { groupMax } from '../fold.ts'
 import { inListOrder, nextAfter, settled } from '../lastsession.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { OpenIn, WorkTree } from './family.tsx'
+import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 
-const GROUPS: [State, string][] = [
-  [Lane.Needs, 'NEEDS YOU'],
-  [Lane.Working, 'WORKING'],
-  [Lane.Done, 'DONE'],
-  [Lane.Idle, 'IDLE'],
-]
-
-const ORDER = GROUPS.map(([state]) => state)
+const ORDER: State[] = [Lane.Needs, Lane.Working, Lane.Done, Lane.Idle]
 
 const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
 
@@ -38,8 +35,8 @@ export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
     const working = a.state === Lane.Working
     const mid = working ? ' mid-task' : ''
     if (how !== 'job' || askFirst || working) {
-      const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
-      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
+      const text = a.jobId ? `${stopWord(a).replace(' agent', ' background agent')} ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
+      if (!(await ask(text, stopWord(a), true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
     }
     return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
   } finally {
@@ -90,12 +87,12 @@ export function Session() {
   if (pastShown) lastPast.current = pastShown.id
   return (
     <div class="page">
-      <aside class="side" aria-label="Agents" style={{ width: 250, padding: '14px 10px' }}>
-        <Search label="Find an agent" value={q} onInput={setQ} />
-        {GROUPS.map(([state, name]) => {
+      <aside class="side agents-side" aria-label="Agents">
+        <Search label="Filter agents" value={q} onInput={setQ} />
+        {ORDER.map(state => {
           const rows = matching.filter(x => (x.lane ?? x.state) === state)
           if (!rows.length) return null
-          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} stop={stop} max={max} />
+          return <AgentGroup key={state} state={state} rows={rows} selected={a?.id} isSearching={Boolean(ql)} stop={stop} max={max} />
         })}
         <MonitorGroup ql={ql} max={max} />
         <PastGroup past={past} live={live} selected={route.agentId} />
@@ -105,35 +102,31 @@ export function Session() {
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
-        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
+        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Reading the agent…' : 'This agent has ended. Pick another on the left.'}</Empty>
       )}
     </div>
   )
 }
 
-function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; stop: (a: Agent) => Promise<void>; max: number }) {
+function AgentGroup({ state, rows, selected, isSearching, stop, max }: { state: State; rows: Agent[]; selected?: string; isSearching: boolean; stop: (a: Agent) => Promise<void>; max: number }) {
   const s = STATE[state]
   return (
-    <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching} first={max}>
+    <SideGroup id={state} name={s.name} tone={s.tone} rows={rows} selected={selected} isSearching={isSearching} first={max}>
       {r => (
         <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
-          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
-            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
-              <span class="ellipsis grow" style={{ fontWeight: 600 }}>
+          <button type="button" class={`link side-row agent-row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))}>
+            <span class="agent-top">
+              <span style={{ color: s.color }}>{(r.isStopped ? STATE.stopped : s).glyph}</span>
+              <b class="ellipsis grow">
                 <AgentName a={r} />
-              </span>
-              <span class="sub age" style={{ fontSize: 11 }}>
-                {ago(ageOf(r))}
-              </span>
+              </b>
+              <span class="age">{ago(ageOf(r))}</span>
             </span>
-            <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
-              {r.cmd || r.prompt.split('\n')[0]}
-            </span>
+            <span class="mono ellipsis sub agent-doing">{r.cmd || r.prompt.split('\n')[0]}</span>
           </button>
           {canStop(r) && (
-            <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stop(r)}>
-              <Icon d={ICON.close} size={13} width={2} />
+            <button type="button" class="icon-btn small stops row-x" aria-label={`${stopWord(r).split(' ')[0]} ${nameOf(r)}`} title={stopWord(r)} onClick={() => void stop(r)}>
+              <Icon d={stopIcon(r)} size={12} width={2.2} />
             </button>
           )}
         </div>
@@ -146,7 +139,7 @@ const CHANGES_EVERY_MS = 8000
 
 function noteBlockOf(a: Agent): string {
   if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
-  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} is waiting on you: answer it in its terminal first`
+  if (a.need === Need.Permission || a.need === Need.Question || a.need === Need.Input) return `${nameOf(a)} needs you: answer it in its terminal first`
   return ''
 }
 
@@ -169,6 +162,25 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
   const pane = changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={isShown} type={typeNote} noteBlock={noteBlockOf(a)} />
   return { changes, pane, onTyper }
 }
+
+const Restart = ({ a, then }: { a: Agent; then?: () => void }) => {
+  const [busy, once] = useOnce()
+  return (
+    <button type="button" class="b b-fill" disabled={busy} onClick={() => void once(() => act('POST', `/v1/agents/${enc(a.id)}/restart`)).then(then)}>
+      {busy ? 'Restarting…' : 'Restart'}
+    </button>
+  )
+}
+
+const stopWord = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (!a.jobId ? 'Close tab' : a.failed && !a.pane ? 'Remove agent' : 'Stop agent')
+const stopIcon = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (stopWord(a) === 'Stop agent' ? ICON.stop : ICON.close)
+
+const StopButton = ({ a, stop }: { a: Agent; stop: (a: Agent) => Promise<void> }) => (
+  <button type="button" class="b b-danger" onClick={() => void stop(a)}>
+    <Icon d={stopIcon(a)} size={14} width={2} />
+    {stopWord(a)}
+  </button>
+)
 
 const tabOf = (tab: string | undefined): PopTab => Object.values(PopTab).find(t => t === tab) ?? PopTab.Terminal
 
@@ -195,53 +207,31 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const { changes, pane, onTyper } = useChangesPane(a, tab === 'changes', ended)
   return (
     <>
-      <section aria-label="Session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {stop && <header class="head" style={{ gap: 10, padding: '14px 18px 10px' }}>
-          <span class="glyph-box" style={{ width: 26, height: 26, background: s.wash, color: s.color }}>
-            {s.glyph}
-          </span>
-          <span style={{ display: 'flex', flexDirection: 'column' }}>
-            <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
-              {a.title}
-            </h1>
-            <span style={{ fontSize: 15 }} data-testid="session-where">
-              <AgentWhere a={a} refsClass={isDocked ? 'only-narrow' : ''} />
-            </span>
-            <span class="sub" style={{ fontSize: 12 }}>
-              {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
-            </span>
-          </span>
-          <span class="grow" />
-          {ended ? null : a.isStopped ? (
-            <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/restart`)}>
-              Restart
-            </button>
-          ) : (
-            canStop(a) && (
-              <button type="button" class="b b-danger" onClick={() => void stop(a)}>
-                <Icon d={a.jobId ? ICON.stop : ICON.close} size={16} width={2.4} />
-                {a.jobId ? 'Stop agent' : 'Close tab'}
-              </button>
-            )
-          )}
-          <button type="button" class={`b b-line ${isDocked ? 'only-narrow' : ''}`} aria-expanded={details} onClick={() => setDetails(d => !d)}>
-            <Icon d={ICON.panel} size={14} width={2} />
-            Details
-          </button>
-          <PopButton name={a.title} onClick={() => popAgent(a, tab)} />
-        </header>}
-        <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
+      <section aria-label="Session" class="session">
+        {stop && (
+          <SessionHead
+            look={s}
+            a={a}
+            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), s.name, ago(ageOf(a))].filter(Boolean).join(' · ')}
+            isDocked={isDocked}
+            isOpen={details}
+            onDetails={() => setDetails(d => !d)}
+            main={ended ? null : a.isStopped ? <Restart a={a} /> : canStop(a) && <StopButton a={a} stop={stop} />}
+            pop={<PopButton name={a.title} onClick={() => popAgent(a, tab)} />}
+          />
+        )}
+        <div role="tablist" aria-label="Session views" class="tabs">
           <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
             Terminal
           </button>
           <button type="button" role="tab" class="tab" aria-selected={tab === 'shell'} onClick={() => setTab('shell')}>
             Shell
           </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'It has ended: its changes are in its folder' : undefined} onClick={() => setTab('changes')}>
-            Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'This agent has ended. Its changes are in its folder.' : undefined} onClick={() => setTab('changes')}>
+            Changes {changes.data && <Pill>{changes.data.files.length}</Pill>}
           </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
-            Diagrams <span class="pill">{ndiagrams}</span>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn’t drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
+            Diagrams {diagrams.data && <Pill>{ndiagrams}</Pill>}
           </button>
         </div>
         {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
@@ -249,7 +239,11 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      {stop && <Inspector a={a} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />}
+      {stop && (
+        <Inspector isDocked={isDocked} isOpen={details} close={() => setDetails(false)}>
+          <Details a={a} ended={ended} />
+        </Inspector>
+      )}
     </>
   )
 }
@@ -309,13 +303,9 @@ function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps)
   }, [isUp])
   if (why)
     return (
-      <div class="term" hidden={!isShown} style={{ display: isShown ? 'flex' : 'none', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10 }}>
+      <div class="term term-says" hidden={!isShown}>
         <span class="sub">{why}</span>
-        {a.isStopped && (
-          <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/restart`).then(() => setN(x => x + 1))}>
-            Restart
-          </button>
-        )}
+        {a.isStopped && <Restart a={a} then={() => setN(x => x + 1)} />}
       </div>
     )
   if (!argv) return <div class="term" hidden={!isShown} />
@@ -355,7 +345,7 @@ function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
   }, [a.id])
   if (why)
     return (
-      <div class="term" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div class="term term-says">
         <span class="sub">{why}</span>
       </div>
     )
@@ -372,15 +362,12 @@ function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
-function Inspector({ a, ended, isDocked, open, close }: { a: Agent; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
+function Details({ a, ended }: { a: Agent; ended: boolean }) {
   const ctx = Math.round(ctxPct(a))
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
   const tree = a.worktree?.split('/').at(-1)
   return (
-    <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
-      <button type="button" class={`icon-btn ${isDocked ? 'only-narrow' : ''}`} aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
-        <Icon d={ICON.close} size={14} width={2} />
-      </button>
+    <>
       <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} />
       <OpenIn
         folder={a.cwd}
@@ -390,38 +377,35 @@ function Inspector({ a, ended, isDocked, open, close }: { a: Agent; ended: boole
             : undefined
         }
       />
-      <section aria-label="This session" style={{ padding: '0 8px' }}>
-        <h2 class="sub side-label">THIS SESSION</h2>
-        <dl class="facts">
-          <dt class="sub">Context</dt>
-          <dd style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span class="ctx-bar" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, ctx)}%` }} />
-            </span>
-            <span>{ctx}% used</span>
-          </dd>
-          <dt class="sub">Model</dt>
-          <dd>{a.model || 'default'}</dd>
-          <dt class="sub">Runs</dt>
-          <dd>{a.where || a.kind}</dd>
-          <dt class="sub">Folder</dt>
-          <dd class="mono" title={home(a.cwd)}>
-            {home(a.worktree ? a.cwd.split('/.claude/worktrees/')[0] : a.cwd)}
-          </dd>
-          {a.branch && (
-            <>
-              <dt class="sub">Branch</dt>
-              <dd class="mono">{a.branch}</dd>
-            </>
-          )}
-          {tree && tree !== a.branch && (
-            <>
-              <dt class="sub">Worktree</dt>
-              <dd class="mono">{tree}</dd>
-            </>
-          )}
-        </dl>
-      </section>
-    </aside>
+      <SessionFacts>
+        <dt class="sub">Context</dt>
+        <dd class="ctx">
+          <span class={`ctx-bar ${ctx >= HIGH_CONTEXT ? 'high' : ''}`} aria-hidden="true">
+            <span style={{ width: `${Math.min(100, ctx)}%` }} />
+          </span>
+          <span>{ctx}% used</span>
+        </dd>
+        <dt class="sub">Model</dt>
+        <dd>{a.model ? modelName(a.model) : 'Default'}</dd>
+        <dt class="sub">Runs</dt>
+        <dd>{a.where || a.kind}</dd>
+        <dt class="sub">Folder</dt>
+        <dd class="mono" title={home(a.cwd)}>
+          {home(a.worktree ? a.cwd.split('/.claude/worktrees/')[0] : a.cwd)}
+        </dd>
+        {a.branch && (
+          <>
+            <dt class="sub">Branch</dt>
+            <dd class="mono">{a.branch}</dd>
+          </>
+        )}
+        {tree && tree !== a.branch && (
+          <>
+            <dt class="sub">Worktree</dt>
+            <dd class="mono">{tree}</dd>
+          </>
+        )}
+      </SessionFacts>
+    </>
   )
 }

@@ -11,7 +11,7 @@ export const JIRA_SCOPES: readonly Scope[] = [
   { scope: 'read:jira-user' },
   { scope: 'read:project:jira' },
   { scope: 'read:board-scope:jira-software' },
-  { scope: 'read:board-scope.admin:jira-software', why: "the board's column config" },
+  { scope: 'read:board-scope.admin:jira-software', why: 'the board’s column config' },
   { scope: 'read:sprint:jira-software' },
   { scope: 'read:issue-details:jira' },
   { scope: 'read:jql:jira' },
@@ -26,10 +26,10 @@ export type Grant = { feature: string; fineGrained: string; classic: string }
 
 export const GITHUB_GRANTS: readonly Grant[] = [
   { feature: 'Monitors: your PRs, reviews and pipelines', fineGrained: 'Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read', classic: '`repo`, `read:org`' },
-  { feature: "pr-babysit's watching, of PRs and pipelines", fineGrained: 'the same, Read', classic: '`repo`' },
+  { feature: 'pr-babysit’s watching, of PRs and pipelines', fineGrained: 'the same, Read', classic: '`repo`' },
   { feature: 'pr-babysit approvals: replies to review comments', fineGrained: 'Pull requests: Read and write', classic: '`repo`' },
   { feature: 'Retrying a job, approving a workflow run, cancelling a stuck run', fineGrained: 'Actions: Read and write', classic: '`repo`' },
-  { feature: 'Approving a deployment (pr-babysit, Monitors)', fineGrained: "Deployments: Read and write, and you must be one of the environment's reviewers", classic: '`repo`' },
+  { feature: 'Approving a deployment (pr-babysit, Monitors)', fineGrained: 'Deployments: Read and write, and you must be one of the environment’s reviewers', classic: '`repo`' },
 ]
 
 export const GITHUB_ONE_OWNER = "A fine-grained token covers one owner (you or one organization): across several owners, use a classic token (repo, read:org) or the browser login."
@@ -39,7 +39,7 @@ export const GITLAB_SCOPES: readonly Scope[] = [
   { scope: 'read_api', why: 'enough to watch only, with no retries or approvals' },
 ]
 
-export const GITLAB_NO_WRITE_REPO = "write_repository isn't needed: pushes use your own git credentials."
+export const GITLAB_NO_WRITE_REPO = 'write_repository isn’t needed: pushes use your own git credentials.'
 
 
 export const CLI_INSTALL: Record<Cli, string> = {

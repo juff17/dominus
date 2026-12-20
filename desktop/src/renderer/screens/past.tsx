@@ -3,16 +3,20 @@ import { type AgentPr, type PastAgent, Screen, act, ago, ask, call, currentNav, 
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
-import { ICON, Icon } from '../ui.tsx'
+import { timeOf } from '../clock.ts'
+import { Banner } from '../parts.tsx'
+import { type Look, STATE, Tone } from '../states.ts'
+import { Empty, ICON, Icon } from '../ui.tsx'
+import { AgentName } from './board.tsx'
 import { OpenIn, WorkTree } from './family.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { RoleTag } from './roles.tsx'
+import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 import type { TicketOf } from './worklinks.ts'
 
-export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
-  finished: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'finished' },
-  closed: { glyph: '■', color: 'var(--subtext0)', wash: 'var(--surface0)', name: 'closed' },
-  failed: { glyph: '✕', color: 'var(--red)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
+const HOW: Record<PastAgent['how'], Look> = {
+  finished: { ...STATE.done, name: 'Finished' },
+  closed: { ...STATE.ended, name: 'Closed' },
+  failed: STATE.failed,
 }
 
 const NEWEST = 5
@@ -20,7 +24,7 @@ const NEWEST = 5
 type PastPage = { agents: PastAgent[]; total: number; helpers: number }
 
 const HELPERS = 'dominus.sessions.past.helpers'
-const KIND: Record<PastAgent['kind'], string> = { agent: '', monitor: 'monitor', drafter: 'drafter' }
+const KIND: Record<PastAgent['kind'], string> = { agent: '', monitor: 'Monitor', drafter: 'Drafter' }
 
 const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
 
@@ -31,7 +35,7 @@ export function usePast(q: string) {
     localStorage.setItem(HELPERS, on ? 'on' : 'off')
     setHelpers(on)
   }
-  return { ql, isHelpers, showHelpers, ...usePaged<PastPage>(isHelpers ? '/v1/history?helpers=1' : '/v1/history', useDebounced(ql), p => p.agents) }
+  return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<PastPage>(isHelpers ? '/v1/history?helpers=1' : '/v1/history', useDebounced(ql), p => p.agents) }
 }
 
 export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
@@ -40,7 +44,7 @@ export function usePastAgent(id: string | undefined, listed: readonly PastAgent[
   return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
 }
 
-export function PastGroup({ past: { ql, page, q, older, isHelpers, showHelpers }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
+export function PastGroup({ past: { ql, typed, page, q, older, isHelpers, showHelpers }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
   if (!page || (!ql && !q && !page.total && !page.helpers)) return null
   const rows = page.agents.filter(p => !live.has(p.id) && pastMatches(p, ql))
   const isFound = q === ql
@@ -51,7 +55,7 @@ export function PastGroup({ past: { ql, page, q, older, isHelpers, showHelpers }
     </button>
   )
   return (
-    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Searching…' : ql ? 'No past agent matches.' : 'No past agents.'}>
+    <SideGroup id="past" name="Past" tone={Tone.Quiet} rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -59,29 +63,24 @@ export function PastGroup({ past: { ql, page, q, older, isHelpers, showHelpers }
 
 function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
-  const where = [KIND[p.kind], p.ticket, p.worktree ? `${p.repo} ⑂ ${p.worktree}` : p.repo].filter(Boolean).join(' · ')
+  const where = [p.role ? '' : KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
   return (
-    <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
-      <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span title={h.name} style={{ color: h.color, fontSize: 11 }}>
+    <button type="button" class={`link side-row agent-row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
+      <span class="agent-top">
+        <span title={h.name} style={{ color: h.color }}>
           {h.glyph}
         </span>
-        <RoleTag role={p.role} />
-        <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-          {p.title}
-        </span>
-        <span class="sub" style={{ fontSize: 11 }}>
-          {ago(p.endedAt)}
-        </span>
+        <b class="ellipsis grow">
+          <AgentName a={{ title: p.title, role: p.role }} />
+        </b>
+        <span class="age">{ago(p.endedAt)}</span>
       </span>
-      <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
-        {where}
-      </span>
+      <span class="mono ellipsis sub agent-doing">{where}</span>
     </button>
   )
 }
 
-const when = (ms: number): string => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { weekday: 'short' })} ${timeOf(ms)}`
 
 function ran(p: PastAgent): string {
   const m = Math.max(0, Math.round((p.endedAt - p.startedAt) / 60_000))
@@ -89,7 +88,7 @@ function ran(p: PastAgent): string {
 }
 
 async function remove(p: PastAgent): Promise<void> {
-  if (!(await ask(`Remove ${p.title} from History? Its transcript stays on disk.`, 'Remove'))) return
+  if (!(await ask(`Remove ${p.title} from Past? Its transcript stays on disk.`, 'Remove', true))) return
   const r = await act('DELETE', `/v1/history/${enc(p.id)}`)
   if (r.isOk && currentNav().route.agentId === p.id) pin({ agentId: undefined })
 }
@@ -113,72 +112,54 @@ export function PastView({ p }: { p: PastAgent }) {
   const more: MoreAction[] = p.worktree && p.hasFolder ? [{ label: 'Reopen in new worktree', short: 'Reopen in new worktree', sub: 'A fresh one on its branch', icon: ICON.plus, disabled: busy, onClick: () => void reopen(Where.New) }] : []
   return (
     <>
-      <section aria-label="Past session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <header class="head" style={{ gap: 10, padding: '14px 18px 10px' }}>
-          <span class="glyph-box" style={{ width: 26, height: 26, background: h.wash, color: h.color }}>
-            {h.glyph}
-          </span>
-          <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-            <span class="agent-title" style={{ gap: 8 }}>
-              <RoleTag role={p.role} />
-              <h1 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
-                {p.title}
-              </h1>
-            </span>
-            <span class="sub" style={{ fontSize: 12 }}>
-              {h.name} · {when(p.startedAt)} → {when(p.endedAt)} · {ran(p)}
-            </span>
-          </span>
-          <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
-            <Icon d={ICON.panel} size={14} width={2} />
-            Details
-          </button>
-          <MoreActions links={more} last={{ label: 'Remove from History', short: 'Remove from History', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />
-          <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
-            {isNewOnly ? 'Reopen in new worktree' : 'Reopen'}
-          </button>
-        </header>
+      <section aria-label="Past session" class="session">
+        <SessionHead
+          look={h}
+          a={{ title: p.title, role: p.role }}
+          sub={`${h.name} · ${when(p.startedAt)} → ${when(p.endedAt)} · ${ran(p)}`}
+          isDocked
+          isOpen={details}
+          onDetails={() => setDetails(d => !d)}
+          more={<MoreActions links={more} last={{ label: 'Remove from Past', short: 'Remove from Past', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />}
+          main={
+            <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
+              {busy ? 'Reopening…' : isNewOnly ? 'Reopen in new worktree' : 'Reopen'}
+            </button>
+          }
+        />
         {!p.hasFolder && (
-          <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'rgba(242, 100, 126, .1)', borderColor: 'rgba(242, 100, 126, .45)', color: 'var(--text)' }}>
-            <b style={{ color: 'var(--red)' }}>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
-            <span class="sub">
-              {home(p.cwd)} no longer exists.
-              {p.worktree && ` Reopen in new worktree checks out ${p.branch || 'its branch'} in a fresh worktree there and carries on the same conversation.`}
-            </span>
+          <div class="session-says">
+            <Banner tone={Tone.Danger} role="alert">
+              <b>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
+              <span class="sub">
+                {home(p.cwd)} no longer exists.
+                {p.worktree && ` Reopen in new worktree checks out ${p.branch || 'its branch'} in a fresh worktree there and carries on the same conversation.`}
+              </span>
+            </Banner>
           </div>
         )}
         <Transcript id={p.id} />
       </section>
-      <aside class={`stack inspector ${details ? 'open drawer' : ''}`} aria-label="Inspector">
-        <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={() => setDetails(false)} style={{ position: 'absolute', top: 10, right: 10 }}>
-          <Icon d={ICON.close} size={14} width={2} />
-        </button>
+      <Inspector isDocked isOpen={details} close={() => setDetails(false)}>
         <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
-        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
+        <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.">
           <dt class="sub">Ended</dt>
-          <dd style={{ margin: 0, color: h.color }}>{h.name}</dd>
+          <dd style={{ color: h.color }}>{h.name}</dd>
           <dt class="sub">Started</dt>
-          <dd style={{ margin: 0 }}>{when(p.startedAt)}</dd>
+          <dd>{when(p.startedAt)}</dd>
           <dt class="sub">Ran</dt>
-          <dd style={{ margin: 0 }}>{ran(p)}</dd>
+          <dd>{ran(p)}</dd>
           <dt class="sub">Folder</dt>
-          <dd class="mono" style={{ margin: 0, fontSize: 11.5, wordBreak: 'break-all' }}>
-            {home(p.cwd)}
-          </dd>
+          <dd class="mono">{home(p.cwd)}</dd>
           {p.branch && (
             <>
               <dt class="sub">Branch</dt>
-              <dd class="mono" style={{ margin: 0, fontSize: 11.5 }}>
-                {p.branch}
-              </dd>
+              <dd class="mono">{p.branch}</dd>
             </>
           )}
-        </dl>
-        <span class="sub" style={{ fontSize: 12 }}>
-          Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.
-        </span>
-      </aside>
+        </SessionFacts>
+      </Inspector>
     </>
   )
 }
@@ -194,8 +175,10 @@ export function Transcript({ id }: { id: string }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
+  const [isRead, setRead] = useState(false)
   const load = (from: string | null, kept: Turn[]) => {
     void call<Page>('GET', `/v1/history/${enc(id)}/transcript?limit=${PAGE}${from ? `&cursor=${enc(from)}` : ''}`).then(r => {
+      setRead(true)
       if (r.status !== 200) return setWhy(messageOf(r).message)
       setTurns([...[...r.body.turns].reverse(), ...kept])
       setCursor(r.body.nextCursor)
@@ -204,21 +187,28 @@ export function Transcript({ id }: { id: string }) {
   useEffect(() => {
     setTurns([])
     setWhy('')
+    setRead(false)
     load(null, [])
   }, [id])
   return (
     <div class="transcript" role="log" aria-label="Transcript, read-only">
       <div class="transcript-bar">
-        <Icon d={ICON.lock} size={13} width={2} />
+        <Icon d={ICON.lock} size={14} width={2} />
         <span class="grow">Transcript · read-only</span>
       </div>
       <div class="transcript-body">
         {cursor && (
-          <button type="button" class="b b-line" style={{ alignSelf: 'center' }} onClick={() => load(cursor, turns)}>
-            Load earlier
+          <button type="button" class="link more-btn" onClick={() => load(cursor, turns)}>
+            Show older
           </button>
         )}
-        {why && <span class="sub">{why}</span>}
+        {why && (
+          <Banner tone={Tone.Danger} role="alert">
+            Couldn’t read the transcript: {why}
+          </Banner>
+        )}
+        {!isRead && <Empty>Reading the transcript…</Empty>}
+        {isRead && !why && !turns.length && <Empty>This transcript is empty.</Empty>}
         {turns.map((t, i) => (
           <div key={`${t.at}-${i}`} class={`turn turn-${t.role}`}>
             <span aria-hidden="true">{t.role === TurnRole.User ? '>' : '●'}</span>

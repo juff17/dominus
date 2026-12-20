@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
-import { Chevron, Empty, Pick, Search, Switch } from '../ui.tsx'
+import { Banner, Check, RemoveButton } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
+import { Chevron, Empty, ICON, Icon, Pick, Search, Switch, autoFocus } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
 import { FolderField } from './folderfield.tsx'
@@ -8,6 +10,7 @@ import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { ReplacementList } from './replacements.tsx'
+import { SettingHead, SettingRow, useFlash } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 
@@ -49,10 +52,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function Settings() {
   const { route } = useNav()
-  const { data, reload } = useApi<View>('/v1/settings')
+  const { data, error, reload } = useApi<View>('/v1/settings')
   const [q, setQ] = useState('')
   const [closed, setClosed] = useState<Record<string, boolean>>({})
-  if (!data) return <Empty>Reading settings…</Empty>
+  if (!data) return error ? <ReadError what="the settings" why={error} /> : <Empty>Reading the settings…</Empty>
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
@@ -72,32 +75,23 @@ export function Settings() {
   }
   return (
     <div class="page">
-      <aside class="side" aria-label="Sections" style={{ width: 250, padding: '18px 12px', gap: 4 }}>
-        <h1 style={{ margin: '0 6px 8px' }}>Settings</h1>
-        <Search label="Search settings" placeholder="Search every setting" value={q} onInput={setQ} />
-        <div style={{ height: 6 }} />
+      <aside class="side setting-nav" aria-label="Sections">
+        <h1>Settings</h1>
+        <Search label="Filter settings" value={q} onInput={setQ} />
         {data.sections.map((s, i) => {
-          const on = !ql && s.id === sec.id
           const g = s.group ?? ''
           const showGroup = g && g !== data.sections[i - 1]?.group
           const isClosed = g ? !!closed[g] : false
           return (
             <>
               {showGroup && (
-                <button
-                  type="button"
-                  key={`g:${g}`}
-                  class="link"
-                  aria-expanded={!isClosed}
-                  onClick={() => setClosed(c => ({ ...c, [g]: !c[g] }))}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid #1d2120' : undefined, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--patina)' }}
-                >
-                  <span style={{ fontSize: 10, width: 10 }}>{isClosed ? '▸' : '▾'}</span>
+                <button type="button" key={`g:${g}`} class="link side-label setting-group" aria-expanded={!isClosed} onClick={() => setClosed(c => ({ ...c, [g]: !c[g] }))}>
+                  <Chevron isShut={isClosed} size={12} />
                   {g}
                 </button>
               )}
               {!isClosed && (
-                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+                <button type="button" key={s.id} class="link side-row line plain" aria-current={!ql && s.id === sec.id ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))}>
                   {s.name}
                 </button>
               )}
@@ -105,33 +99,24 @@ export function Settings() {
           )
         })}
       </aside>
-      <main class="main stack" aria-label={ql ? 'Search results' : sec.name} style={{ overflow: 'auto', gap: 4 }}>
+      <main class="main stack setting-main" aria-label={ql ? 'Search results' : sec.name}>
         {ql ? (
           <>
-            <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
+            <h2 class="pane-title">Settings with “{q}”</h2>
             {hits.map(({ s, r }) => (
-              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
+              <ValueRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
             ))}
-            {!hits.length && <Empty>No setting has that in it.</Empty>}
+            {!hits.length && <Empty>No setting matches “{q}”.</Empty>}
           </>
         ) : (
           <>
-            <h2 style={{ fontSize: 18 }}>{sec.name}</h2>
-            <span class="sub" style={{ marginBottom: 10 }}>
-              {sec.where || 'Every part of Dominus reads the same file, so a change here shows everywhere at once.'}
-            </span>
+            <h2 class="pane-title">{sec.name}</h2>
+            <span class="sub setting-about">{sec.where || 'Every part of Dominus reads the same file, so a change here shows everywhere at once.'}</span>
             {sec.rows.filter(shown).map((r, i) =>
               r.head ? (
-                <div key={`h${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>{r.head}</h3>
-                  {r.sub && (
-                    <span class="sub" style={{ fontSize: 12 }}>
-                      <Rich text={r.sub} />
-                    </span>
-                  )}
-                </div>
+                <SettingHead key={`h${i}`} name={r.head} sub={r.sub} />
               ) : r.key ? (
-                <SettingRow key={r.key} r={r} change={change} />
+                <ValueRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
               ) : r.login === 'gh' || r.login === 'glab' ? (
@@ -148,18 +133,12 @@ export function Settings() {
             )}
             {sec.id === 'general' && (
               <>
-                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>Reset</h3>
-                <div data-setting-fact="reset" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
-                  <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <b style={{ fontWeight: 600 }}>Reset to defaults</b>
-                    <span class="sub" style={{ fontSize: 12 }}>
-                      Every setting in every section back to its default. Your instructions and your rules in Automations are kept.
-                    </span>
-                  </div>
+                <SettingHead name="Reset" />
+                <SettingRow data={{ 'data-setting-fact': 'reset' }} label="Reset to defaults" sub="Every setting in every section back to its default. Your instructions and your rules in Automations are kept.">
                   <button type="button" class="b b-danger" onClick={() => void resetAll()}>
                     Reset all settings
                   </button>
-                </div>
+                </SettingRow>
               </>
             )}
           </>
@@ -169,30 +148,21 @@ export function Settings() {
   )
 }
 
-function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
+function ValueRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
   const key = r.key as string
+  const [lit, flash] = useFlash()
+  const save = async (v: unknown): Promise<boolean> => {
+    const took = await change(key, v)
+    if (took) flash(key)
+    return took
+  }
+  const note = r.note && <Banner>{r.note}</Banner>
   return (
-    <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
-      <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
-          <b style={{ fontWeight: 600 }}>{r.label}</b>
-          {where && <span class="sub" style={{ fontSize: 11.5 }}>{where}</span>}
-        </span>
-        {r.sub && (
-          <span class="sub" style={{ fontSize: 12 }}>
-            <Rich text={r.sub} />
-          </span>
-        )}
-        {r.note && (
-          <span class="note">
-            <Rich text={r.note} />
-          </span>
-        )}
+    <SettingRow data={{ 'data-setting': key }} label={r.label ?? key} sub={r.sub} where={where} more={note} isSaved={lit === key}>
+      <div class="setting-control">
+        <Control r={r} change={save} />
       </div>
-      <div style={{ flexShrink: 0, maxWidth: '55%' }}>
-        <Control r={r} change={v => change(key, v)} />
-      </div>
-    </div>
+    </SettingRow>
   )
 }
 
@@ -215,11 +185,11 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   if (r.type === 'flags' && r.choices) {
     const on = new Set(Array.isArray(r.value) ? (r.value as string[]) : [])
     return (
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+      <div class="setting-checks">
         {r.choices.map(c => (
-          <Switch key={c.value} label={c.label} on={on.has(c.value)} onChange={v => void change(r.choices?.map(x => x.value).filter(x => (x === c.value ? v : on.has(x))))}>
+          <Check key={c.value} on={on.has(c.value)} onChange={v => void change(r.choices?.map(x => x.value).filter(x => (x === c.value ? v : on.has(x))))}>
             {c.label}
-          </Switch>
+          </Check>
         ))}
       </div>
     )
@@ -235,7 +205,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   }
   if (r.type === 'file')
     return (
-      <div style={{ width: 300, maxWidth: '100%' }}>
+      <div class="setting-file">
         <FolderField label={label} placeholder={r.empty} value={text} onChange={setText} onDone={put} files={r.dir ? undefined : r.exec ? 'exec' : 'any'} />
       </div>
     )
@@ -250,18 +220,14 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   }
   return (
     <form
-      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+      class="setting-typed"
       onSubmit={e => {
         e.preventDefault()
         save()
       }}
     >
-      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: r.type === 'number' ? 100 : 280, outline: 'none', fontSize: 12 }} />
-      {r.unit && (
-        <span class="sub" style={{ fontSize: 12 }}>
-          {r.unit}
-        </span>
-      )}
+      <input aria-label={label} class={`field mono${r.type === 'number' ? ' short' : ''}`} placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} />
+      {r.unit && <span class="sub">{r.unit}</span>}
     </form>
   )
 }
@@ -275,6 +241,8 @@ async function pickSkill(r: Row, v: string, change: (v: unknown) => Promise<bool
 function SettingPick({ label, look, value, choices, onChange }: { label: string; look?: Look; value: string; choices: Choice[]; onChange: (v: string) => void }) {
   return <Pick label={label} value={value} options={choices.map(c => c.value)} names={Object.fromEntries(choices.map(c => [c.value, c.label]))} onChange={onChange} menu={look === Look.Menu} end />
 }
+
+const ADD: Record<string, string> = { 'monitors.githubHosts': 'Add a host', 'monitors.gitlabHosts': 'Add a host', 'monitors.pipelines.projects': 'Add a project', 'monitors.pipelines.refs': 'Add a branch or tag', 'logs.contexts': 'Add a context' }
 
 function ListControl({ r, label, change }: { r: Row; label: string; change: (v: unknown) => Promise<boolean> }) {
   const items = Array.isArray(r.value) ? (r.value as string[]) : []
@@ -290,55 +258,29 @@ function ListControl({ r, label, change }: { r: Row; label: string; change: (v: 
   return (
     <ul class="chips" aria-label={label}>
       {items.map(x => (
-        <li key={x} class="chip mono">
+        <li key={x} class="chip-edit mono">
           {x}
-          {!keep.has(x) && (
-            <button type="button" class="chip-x" aria-label={`Remove ${x}`} onClick={() => void change(items.filter(y => y !== x))}>
-              ×
-            </button>
-          )}
+          {!keep.has(x) && <RemoveButton isSmall label={`Remove ${x}`} onClick={() => void change(items.filter(y => y !== x))} />}
         </li>
       ))}
       <li>
         {adding ? (
           <form
-          onSubmit={e => {
-            e.preventDefault()
-            void add()
-          }}
-        >
-          <input
-            aria-label={`New ${label}`}
-            class="field mono"
-            ref={el => el?.focus()}
-            placeholder="Type one, then Enter"
-            value={text}
-            onInput={e => setText((e.target as HTMLInputElement).value)}
-            onBlur={() => void add()}
-            onKeyDown={e => e.key === 'Escape' && stop()}
-            style={{ width: 'calc(20ch + 26px)', height: 26, outline: 'none', fontSize: 12 }}
-          />
-        </form>
-      ) : (
-        <button type="button" class="b b-line" onClick={() => setAdding(true)}>
-          + Add
-        </button>
-      )}
+            onSubmit={e => {
+              e.preventDefault()
+              void add()
+            }}
+          >
+            <input aria-label={`New ${label}`} class="field mono" ref={autoFocus} placeholder="Type one, then Enter" value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => void add()} onKeyDown={e => e.key === 'Escape' && stop()} />
+          </form>
+        ) : (
+          <button type="button" class="b b-line" onClick={() => setAdding(true)}>
+            <Icon d={ICON.plus} size={14} width={2} />
+            {ADD[r.key ?? ''] ?? 'Add'}
+          </button>
+        )}
       </li>
     </ul>
-  )
-}
-
-// Descriptions put each line on its own line, and **text** in bold.
-function Rich({ text }: { text: string }) {
-  return (
-    <>
-      {text.split('\n').map((line, i) => (
-        <span key={i} style={{ display: 'block' }}>
-          {line.split(/\*\*(.+?)\*\*/).map((part, j) => (j % 2 ? <b key={j} style={{ fontWeight: 600, color: 'var(--subtext1)' }}>{part}</b> : part))}
-        </span>
-      ))}
-    </>
   )
 }
 
@@ -346,28 +288,19 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
   const [picking, setPicking] = useState(false)
   useEffect(() => void loadBoards(), [])
   return (
-    <div data-setting-fact="board" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
-      <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <b style={{ fontWeight: 600 }}>{label}</b>
-        {sub && (
-          <span class="sub" style={{ fontSize: 12 }}>
-            <Rich text={sub} />
-          </span>
-        )}
-      </div>
-      <span class={name ? undefined : 'sub'} style={{ fontSize: 12.5 }}>
-        {name || (id ? `Board ${id}` : 'Not chosen')}
-      </span>
+    <SettingRow data={{ 'data-setting-fact': 'board' }} label={label} sub={sub}>
+      <span class={name ? undefined : 'sub'}>{name || (id ? `Board ${id}` : 'Not chosen')}</span>
       <button type="button" class="b b-line" onClick={() => setPicking(true)}>
-        Pick a board…
+        Choose a board
       </button>
       {picking && <BoardPicker close={() => (setPicking(false), reload())} />}
-    </div>
+    </SettingRow>
   )
 }
 
 function PromptRow({ id, label }: { id: string; label: string }) {
-  const { data, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
+  const { data, error, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
+  const [lit, flash] = useFlash()
   const p = data?.prompts.find(x => x.id === id)
   const [body, setBody] = useState('')
   useEffect(() => setBody(p?.body ?? ''), [p?.body])
@@ -377,7 +310,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
     if (!res.isOk) {
       say(res)
       setBody(p.body)
-    }
+    } else flash(id)
     reload()
   }
   const reset = async () => {
@@ -385,23 +318,28 @@ function PromptRow({ id, label }: { id: string; label: string }) {
     if (!res.isOk) say(res)
     reload()
   }
+  const where = p ? p.custom ? <span class="mono">{p.path}</span> : 'Using the default.' : error ? '' : 'Reading your instructions…'
+  const resetButton = p?.custom && (
+    <button type="button" class="b b-line" onClick={() => void reset()}>
+      Reset to default
+    </button>
+  )
   return (
-    <div data-prompt={id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-        <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <b style={{ fontWeight: 600 }}>{label}</b>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
-          </span>
-        </div>
-        {p?.custom && (
-          <button type="button" class="b b-line" onClick={() => void reset()}>
-            Reset to default
-          </button>
-        )}
-      </div>
-      <textarea class="textarea mono" aria-label={`${label} text`} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} style={{ fontSize: 12 }} />
-    </div>
+    <SettingRow
+      isStacked
+      data={{ 'data-prompt': id }}
+      label={label}
+      sub={
+        <>
+          {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {where}
+        </>
+      }
+      more={!p && error && <ReadError isBare what="your instructions" why={error} />}
+      aside={resetButton}
+      isSaved={lit === id}
+    >
+      <textarea class="textarea mono" aria-label={`${label} text`} disabled={!p} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} />
+    </SettingRow>
   )
 }
 
@@ -410,15 +348,11 @@ function OrderControl({ label, choices, value, change }: { label: string; choice
   const list = saved.length === choices.length ? saved : choices.map(c => c.value)
   const nameOf = (v: string) => choices.find(c => c.value === v)?.label ?? v
   return (
-    <ol aria-label={label} style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220 }}>
+    <ol aria-label={label} class="setting-order">
       {list.map((v, i) => (
-        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 8, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
-          <span class="mono" style={{ width: 14, fontSize: 11.5, fontWeight: 700, color: 'var(--patina)' }}>
-            {i + 1}
-          </span>
-          <span class="grow" style={{ fontWeight: 600 }}>
-            {nameOf(v)}
-          </span>
+        <li key={v} data-order={v}>
+          <span class="mono sub">{i + 1}</span>
+          <b class="grow">{nameOf(v)}</b>
           <button type="button" class="icon-btn" aria-label={`Move ${nameOf(v)} up`} disabled={i === 0} onClick={() => void change(moveRule(list, i, -1))}>
             <Chevron up />
           </button>

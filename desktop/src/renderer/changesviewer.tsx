@@ -5,6 +5,9 @@ import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, not
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
+import { Banner, Check, LineCount, Stepper, Tag } from './parts.tsx'
+import { Tone } from './states.ts'
+import { Chevron, Empty, ICON, Icon } from './ui.tsx'
 
 export type ViewerFile = TreeFile & { review?: FileReview }
 export type DiffSource = { key: string; url: (path: string, full: boolean) => string; deps: readonly unknown[] }
@@ -212,12 +215,12 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
 
 export type Viewer<F extends ViewerFile> = ReturnType<typeof useChangesViewer<F>>
 
-function TreeIcon() {
+const TreeButton = ({ isShown, set }: { isShown: boolean; set: (on: boolean) => void }) => {
+  const label = isShown ? 'Hide file tree' : 'Show file tree'
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round' }}>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
-    </svg>
+    <button type="button" class="icon-btn" aria-label={label} aria-expanded={isShown} title={label} onClick={() => set(!isShown)}>
+      <Icon d={ICON.tree} size={14} width={2} />
+    </button>
   )
 }
 
@@ -225,9 +228,7 @@ export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
   if (!v.isTreeShown)
     return (
       <div class="cd-rail">
-        <button type="button" class="cd-tree-btn" aria-label="Show file tree" aria-expanded={false} title="Show file tree" onClick={() => v.setTreeShown(true)}>
-          <TreeIcon />
-        </button>
+        <TreeButton isShown={false} set={v.setTreeShown} />
       </div>
     )
   let dir = ''
@@ -236,9 +237,7 @@ export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
     <nav class="cd-files" aria-label="Changed files">
       <div class="cd-tree-head">
         <span class="grow">Files</span>
-        <button type="button" class="cd-tree-btn" aria-label="Hide file tree" aria-expanded={true} title="Hide file tree" onClick={() => v.setTreeShown(false)}>
-          <TreeIcon />
-        </button>
+        <TreeButton isShown set={v.setTreeShown} />
       </div>
       {v.tree.map(r => {
         if ('dir' in r) {
@@ -247,7 +246,21 @@ export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
         }
         return r.inDir && v.dirsShut.has(dir) ? null : row(r.file, r.inDir)
       })}
-      {v.o.isActive && <span class="cd-keys">n p next change · {v.stops.length ? 'f F next flag · ' : ''}j k next file</span>}
+      {v.o.isActive && (
+        <div class="key-hints">
+          <span>
+            <kbd>n</kbd> <kbd>p</kbd> next change
+          </span>
+          {v.stops.length > 0 && (
+            <span>
+              <kbd>f</kbd> <kbd>F</kbd> next flag
+            </span>
+          )}
+          <span>
+            <kbd>j</kbd> <kbd>k</kbd> next file
+          </span>
+        </div>
+      )}
     </nav>
   )
 }
@@ -258,8 +271,8 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
   return (
     <>
       {children}
-      <span class="sub" style={{ fontSize: 12 }}>
-        {n} {n === 1 ? 'file' : 'files'} · <b class="mono" style={{ color: 'var(--green)' }}>+{files.reduce((s, f) => s + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{files.reduce((s, f) => s + (f.del ?? 0), 0)}</b>
+      <span class="said">
+        {n} {n === 1 ? 'file' : 'files'} · <LineCount add={files.reduce((s, f) => s + (f.add ?? 0), 0)} del={files.reduce((s, f) => s + (f.del ?? 0), 0)} />
       </span>
       {v.o.review !== undefined && <ReviewBar review={v.o.review ?? null} files={files} stops={v.stops} at={v.flagAt} step={v.stepFlag} />}
       <span class="grow" />
@@ -270,12 +283,7 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
         </button>
       )}
       <LayoutSeg layout={v.savedLayout} narrow={v.isNarrow} setLayout={v.setLayout} />
-      <button type="button" class="b b-line" aria-label="Previous change" title="Previous change (p)" onClick={() => v.step(-1)}>
-        ↑
-      </button>
-      <button type="button" class="b b-line" aria-label="Next change" title="Next change (n)" onClick={() => v.step(1)}>
-        ↓
-      </button>
+      <Stepper isVertical prev={{ label: 'Previous change', title: 'Previous change (p)', onClick: () => v.step(-1) }} next={{ label: 'Next change', title: 'Next change (n)', onClick: () => v.step(1) }} />
     </>
   )
 }
@@ -351,38 +359,35 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     <section ref={box} class="ap-file" data-diff-file={f.path} aria-label={f.path}>
       <div class="cd-head ap-fhead">
         <button type="button" class="ap-fold" aria-expanded={!isShut} onClick={() => v.toggleShut(f.path)} title={f.old ? `${f.old} → ${f.path}` : f.path}>
-          <span class="sub" style={{ width: 12 }}>
-            {isShut ? '▸' : '▾'}
-          </span>
-          <span class="mono ellipsis" style={{ fontSize: 12.5 }}>
+          <Chevron isShut={isShut} />
+          <span class="mono ellipsis">
             <span class="muted">{dir}</span>
             <b>{name}</b>
           </span>
         </button>
-        <span class="chip" style={{ color, fontFamily: 'var(--font-ui)' }}>
-          {statusName}
-        </span>
-        <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
-        </span>
+        <Tag>
+          <span style={{ color }}>{statusName}</span>
+        </Tag>
+        <LineCount add={f.add ?? 0} del={f.del ?? 0} />
         <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />
         <span class="grow" />
-        <label class="cd-check">
-          <input type="checkbox" checked={v.o.isViewed(f)} onChange={e => v.markViewed(f.path, (e.target as HTMLInputElement).checked)} />
+        <Check on={v.o.isViewed(f)} onChange={on => v.markViewed(f.path, on)}>
           Viewed
-        </label>
+        </Check>
         {actions?.(f, lineAt)}
       </div>
       {!isShut && (
         <div class="cd-scroll" data-testid="diff" style={isRead ? undefined : { minHeight: Math.min(1600, lines * 20 + 40) }}>
           {d.error && !shown ? (
-            <div class="empty">{d.error}</div>
+            <div class="pane-said">
+              <Banner tone={Tone.Danger}>Couldn’t read the diff: {d.error}</Banner>
+            </div>
           ) : !shown ? (
-            <div class="empty">Reading the diff…</div>
+            <Empty>Reading the diff…</Empty>
           ) : parsed.isBinary || f.binary ? (
-            <div class="empty">A binary file: it changed, and there's no text to show.</div>
+            <Empty>A binary file: it changed, and there’s no text to show.</Empty>
           ) : !parsed.hunks.length ? (
-            <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
+            <Empty>{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</Empty>
           ) : (
             <DiffRows
               rows={rows}
@@ -397,7 +402,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
               }}
             />
           )}
-          {shown?.data.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
+          {shown?.data.isCut && <Empty>This file’s diff was cut at 1 MB.</Empty>}
         </div>
       )}
     </section>

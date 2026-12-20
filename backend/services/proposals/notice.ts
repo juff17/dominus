@@ -34,7 +34,7 @@ export const notice: Kind = {
     const name = str(job.name).trim()
     if (!name) throw invalid('A notice needs job.name', 'job')
     const url = str(job.url).trim()
-    if (url && !/^https?:\/\//i.test(url)) throw invalid('job.url must be the job\'s http(s) link', 'job')
+    if (url && !/^https?:\/\//i.test(url)) throw invalid('job.url must be the job’s http(s) link', 'job')
     const id = typeof job.id === 'number' ? String(job.id) : str(job.id)
     const cat = category as NoticeCategory
     return {

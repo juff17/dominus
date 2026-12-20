@@ -300,7 +300,7 @@ function placeProblems(v: unknown, field: string, k: WidgetKind | undefined, col
   if (![x, y, w, h].every(isInt)) return [{ field, message: `${field} needs whole numbers x, y, w and h` }]
   const p = { x, y, w, h } as Place
   const out: Problem[] = []
-  if (p.x < 0 || p.y < 0) out.push({ field, message: `${field} can't start below 0` })
+  if (p.x < 0 || p.y < 0) out.push({ field, message: `${field} can’t start below 0` })
   if (p.w < 1 || p.h < 1) out.push({ field, message: `${field} must be at least 1 × 1` })
   if (p.x + p.w > cols) out.push({ field, message: `${field} runs past column ${cols}` })
   if (k) {

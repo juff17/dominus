@@ -44,7 +44,7 @@ export function Pop({ button, children, width, isOpen, onOpen, label, align = Al
     <div ref={box} class="pop-box">
       {button({ isOpen, toggle: () => onOpen(!isOpen) })}
       {isOpen && (
-        <div ref={panel} role="dialog" aria-label={label} class="log-pop" style={{ [align]: 0, width: `min(${width}px, calc(100vw - 96px))`, transform: shift ? `translateX(${shift}px)` : undefined }}>
+        <div ref={panel} role="dialog" aria-label={label} class="menu log-pop" style={{ [align]: 0, width: `min(${width}px, calc(100vw - 96px))`, transform: shift ? `translateX(${shift}px)` : undefined }}>
           {children()}
         </div>
       )}

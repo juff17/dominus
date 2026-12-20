@@ -5,6 +5,7 @@ import type { Agent, AgentPr, Monitor } from '../api.ts'
 import type { Pr } from './monitors.tsx'
 import { ROLE_LABEL } from './role-model.ts'
 import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
+import { STATE } from '../states.ts'
 
 export type Member = Omit<PrFamily['agents'][number], 'part'> & { part: PrFamily['agents'][number]['part'] | null }
 export type PrNode = { family: PrFamily; agents: Member[] }
@@ -49,7 +50,7 @@ export function memberLabel({ role, part }: { role: AgentRole | null; part: Memb
   return part ? PART_LABEL[part] : role ? ROLE_LABEL[role] : 'Session'
 }
 
-export type Look = 'needs' | 'working' | 'done' | 'idle' | 'stopped' | 'watching' | 'stale' | 'ended'
+type Look = 'needs' | 'working' | 'done' | 'idle' | 'stopped' | 'watching' | 'stale' | 'ended'
 type Seen = Pick<Agent, 'state' | 'isStopped' | 'since' | 'stateSince' | 'monitors'>
 
 export const liveMonitors = (a: Pick<Agent, 'monitors'>): Monitor[] => a.monitors.filter(m => m.state !== 'ended')
@@ -60,16 +61,16 @@ export function watchOf(a: Pick<Agent, 'monitors'>): Monitor | undefined {
 }
 
 export function memberState(m: Pick<Member, 'part'>, a: Seen | undefined, waits: number, ago: (at: number) => string): { look: Look; text: string } {
-  if (!a) return { look: 'ended', text: 'ended' }
+  if (!a) return { look: 'ended', text: STATE.ended.name }
   if (waits) return { look: 'needs', text: `${waits} to approve` }
-  if (a.isStopped) return { look: 'stopped', text: 'stopped' }
-  if (a.state === 'needs') return { look: 'needs', text: 'needs you' }
+  if (a.isStopped) return { look: 'stopped', text: STATE.stopped.name }
+  if (a.state === 'needs') return { look: 'needs', text: STATE.needs.name }
   const watch = m.part === 'watcher' ? watchOf(a) : undefined
-  if (watch?.state === 'action') return { look: 'needs', text: 'needs you' }
-  if (watch?.state === 'stale') return { look: 'stale', text: 'stale' }
-  if (watch) return { look: 'watching', text: 'watching' }
-  if (a.state === 'working') return { look: 'working', text: 'working' }
-  return { look: a.state, text: `${a.state} ${ago(a.since)}`.trim() }
+  if (watch?.state === 'action') return { look: 'needs', text: STATE.needs.name }
+  if (watch?.state === 'stale') return { look: 'stale', text: STATE.stale.name }
+  if (watch) return { look: 'watching', text: STATE.watching.name }
+  if (a.state === 'working') return { look: 'working', text: STATE.working.name }
+  return { look: a.state, text: `${STATE[a.state].name} ${ago(a.since)}`.trim() }
 }
 
 const reviewsOf = (p: Pick<Pr, 'reviews'>) => ({ approvedBy: p.reviews.approvedBy ?? [], required: p.reviews.required ?? 0, changes: p.reviews.changes ?? false })
@@ -79,17 +80,17 @@ export type Facts = { checks: Line; reviews: Line; branch: Line | null }
 export function factsOf(p: Pick<Pr, 'pipeline' | 'reviews' | 'branch'>): Facts {
   const pipeline = { job: '', done: 0, total: 0, ...p.pipeline } as NonNullable<TicketPr['pipeline']>
   const reviews = reviewsOf(p)
-  const sub = 'var(--subtext0)'
+  const sub = 'var(--sub)'
   const isKnown = p.branch.state === 'ok' || p.branch.state === 'behind' || p.branch.state === 'conflict'
   const where = { hasConflict: p.branch.state === 'conflict', behind: p.branch.state === 'behind' ? (p.branch.behind ?? 0) : null } as TicketPr
   return {
     checks: p.pipeline.state === 'none' ? { text: 'no checks', color: sub } : checksText(pipeline),
-    reviews: reviews.changes ? { text: 'changes asked', color: 'var(--peach)' } : { text: approvals(reviews), color: sub },
+    reviews: reviews.changes ? { text: 'changes asked', color: 'var(--warn)' } : { text: approvals(reviews), color: sub },
     branch: isKnown ? branchText(where) : null,
   }
 }
 
 export function troubleOf(f: Facts | null): Line | null {
-  if (f?.branch?.color === 'var(--red)') return f.branch
-  return f?.reviews.color === 'var(--peach)' ? f.reviews : null
+  if (f?.branch?.color === 'var(--danger)') return f.branch
+  return f?.reviews.color === 'var(--warn)' ? f.reviews : null
 }

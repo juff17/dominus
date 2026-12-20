@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
-import { ICON, Icon, autoFocus } from '../ui.tsx'
+import { Tone } from '../states.ts'
+import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type ForgeApp, Picks, type Row, type Topic, type View, isListed, matches } from './automation-model.ts'
 
 const ReplyStatus = { Found: 'found', Missing: 'missing', Unchecked: 'unchecked', Off: 'off', Invalid: 'invalid' } as const
@@ -32,7 +33,7 @@ export function AddRow(p: Props) {
   return (
     <span ref={box} class="auto-add">
       <button ref={toggle} type="button" class="b b-line" aria-haspopup="dialog" aria-expanded={isOpen} disabled={p.busy} onClick={() => setOpen(x => !x)}>
-        <Icon d={ICON.plus} size={11} width={2.4} />
+        <Icon d={ICON.plus} size={14} width={2} />
         {p.o.pick === Picks.People ? 'Add a person' : 'Add a repo'}
       </button>
       {isOpen && (
@@ -50,9 +51,11 @@ export function AddRow(p: Props) {
 
 function AddMenu({ v, app, o, rows, add }: Props) {
   const [typed, setTyped] = useState('')
-  const [said, setSaid] = useState<Pick<Reply, 'message' | 'bot'> | null>(null)
+  const [said, setSaid] = useState<(Pick<Reply, 'message' | 'bot'> & { isBad?: boolean }) | null>(null)
   const [isAsking, setAsking] = useState(false)
   const alive = useRef(true)
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => form.current?.querySelector('input')?.focus(), [])
   useEffect(
     () => () => {
       alive.current = false
@@ -75,27 +78,26 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     const reply = await call<Reply>('POST', '/v1/automations/people', { app, name })
     if (!alive.current) return
     setAsking(false)
-    if (reply.status !== 200) setSaid({ message: messageOf(reply).message })
+    if (reply.status !== 200) setSaid({ message: messageOf(reply).message, isBad: true })
     else if (reply.body.status === ReplyStatus.Found && reply.body.name) take(`@${reply.body.name}`)
     else setSaid(reply.body)
   }
   return (
     <div class="menu auto-menu" role="dialog" aria-label={isPeople ? 'Add a person' : 'Add a repo'}>
       <form
+        ref={form}
+        spellcheck={false}
         onSubmit={e => {
           e.preventDefault()
           void check(typed)
         }}
       >
-        <input
-          ref={autoFocus}
-          class="menu-find"
-          aria-label={isPeople ? 'Search people' : 'Search repos'}
-          placeholder={isPeople ? 'Search, or type a username' : 'Search your repos'}
+        <Search
+          label={isPeople ? 'Filter people' : 'Filter repos'}
+          placeholder={isPeople ? 'Filter, or type a username' : undefined}
           value={typed}
-          spellcheck={false}
-          onInput={e => {
-            setTyped((e.target as HTMLInputElement).value)
+          onInput={text => {
+            setTyped(text)
             setSaid(null)
           }}
         />
@@ -106,9 +108,9 @@ function AddMenu({ v, app, o, rows, add }: Props) {
           {x.note && <span class="sub">{x.note}</span>}
         </button>
       ))}
-      {!said && (isAsking || !found.length) && <span class="sub auto-said">{isAsking ? 'Checking…' : !isPeople ? 'No repo by that name' : typed.trim() ? 'Not on your PRs yet. Press Enter to check the name.' : 'Type a username and press Enter'}</span>}
+      {!said && (isAsking || !found.length) && <Empty isSmall>{isAsking ? 'Checking…' : !isPeople ? (typed.trim() ? `No repo matches “${typed.trim()}”.` : 'No repos to add.') : typed.trim() ? 'Not on your PRs yet. Press Enter to check the name.' : 'Type a username and press Enter.'}</Empty>}
       {said && (
-        <span role="status" class="auto-said warn">
+        <span role="status" class="auto-said" data-tone={said.isBad ? Tone.Danger : undefined}>
           {said.message}
           {said.bot && (
             <button type="button" class="b b-line" onClick={() => void check(said.bot ?? '')}>

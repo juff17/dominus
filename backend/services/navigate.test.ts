@@ -59,21 +59,21 @@ test('go: arguments with spaces and shell characters stay single arguments', asy
 
 test('go: a terminal that is missing starts nothing and says why', async () => {
   const f = fakeSpawn()
-  const gone: Terminal = { ...konsole, problem: "/usr/bin/konsole doesn't exist" }
+  const gone: Terminal = { ...konsole, problem: '/usr/bin/konsole doesn’t exist' }
   const r = await go({ id: 'a', title: 'A', pane: null, jobId: 'j' }, { argv: ['x'], cwd: '/', terminal: gone, spawn: f.spawn })
-  assert.deepEqual(r, { ok: false, message: "Couldn't open Konsole for A: /usr/bin/konsole doesn't exist" })
+  assert.deepEqual(r, { ok: false, message: 'Couldn’t open Konsole for A: /usr/bin/konsole doesn’t exist' })
   assert.equal(f.started.length, 0)
 })
 
 test('go: a terminal that fails to start says why', async () => {
   const f = fakeSpawn('spawn EACCES')
   const r = await go({ id: 'a', title: 'A', pane: null, jobId: 'j' }, { argv: ['x'], cwd: '/', terminal: konsole, spawn: f.spawn })
-  assert.deepEqual(r, { ok: false, message: "Couldn't open Konsole for A: spawn EACCES" })
+  assert.deepEqual(r, { ok: false, message: 'Couldn’t open Konsole for A: spawn EACCES' })
 })
 
 test('go: one with no tab and no job has nowhere to go', async () => {
   const f = fakeSpawn()
-  assert.deepEqual(await go({ id: 'x', title: 'X', pane: null, jobId: null }, { argv: null, cwd: '/', terminal: konsole, spawn: f.spawn }), { ok: false, message: "X runs outside the layout, so there's nowhere to take you" })
+  assert.deepEqual(await go({ id: 'x', title: 'X', pane: null, jobId: null }, { argv: null, cwd: '/', terminal: konsole, spawn: f.spawn }), { ok: false, message: 'X runs outside the layout, so there’s nowhere to take you' })
   assert.equal(f.started.length, 0)
 })
 

@@ -1,7 +1,10 @@
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { HostBanner, type ReadHost } from './logins.tsx'
-import { Empty, Search, Seg, useEscape } from '../ui.tsx'
+import { Check, Pill, Tag } from '../parts.tsx'
+import { STATE, Tone } from '../states.ts'
+import { Empty, ICON, Icon, Search, Seg, useEscape } from '../ui.tsx'
+import { HostBanner, type ReadHost, forgeName } from './logins.tsx'
 import { prRef } from '../../../../backend/core/pr-label.ts'
 import type { Tally } from '../../../../backend/services/monitors/tally.ts'
 import { AttachForm } from './monitor-attach.tsx'
@@ -27,6 +30,12 @@ const TABS = [
   ['pipelines', 'Pipelines'],
 ] as const
 
+const HeadCount = ({ children }: { children: ComponentChildren }) => (
+  <span class="in-tone" data-tone={Tone.Warn}>
+    {children}
+  </span>
+)
+
 export function Monitors() {
   const { route } = useNav()
   const tab = (route.tab as (typeof TABS)[number][0]) ?? 'running'
@@ -48,20 +57,20 @@ export function Monitors() {
     <main class="main" aria-label="Monitors">
       <header class="head">
         <h1>Monitors</h1>
-        {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--peach)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--peach)' }}>▲ {toApprove} to approve</span>}
+        {tab === 'pipelines' ? gates > 0 && <HeadCount>⏸ {gates} {gates === 1 ? 'job waits' : 'jobs wait'} for you</HeadCount> : toApprove > 0 && <HeadCount>▲ {toApprove} to approve</HeadCount>}
         <span class="grow" />
-        <span class="sub" style={{ fontSize: 12 }}>
-          {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
+        <span class="sub read-at">
+          {isRefreshing ? 'reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
+          <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" disabled={Boolean(isRefreshing)} onClick={() => void refresh()}>
+            <Icon d={ICON.refresh} size={14} width={2} />
+          </button>
         </span>
-        <button type="button" class="b b-line" onClick={() => void refresh()}>
-          Refresh
-        </button>
         <PopPageButton page="monitors" />
       </header>
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
           <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
-            {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'rgba(255, 160, 77, 0.16)', color: 'var(--peach)' } : undefined}>{count(id)}</span>}
+            {name} {count(id) && <Pill tone={id === 'pipelines' && gates ? Tone.Warn : undefined}>{count(id)}</Pill>}
           </button>
         ))}
       </nav>
@@ -94,6 +103,15 @@ function PrPipeline({ p, pipes }: { p: Pr; pipes: readonly Pipeline[] }) {
   )
 }
 
+function MonitorLink({ state, open }: { state: MonitorState; open: () => void }) {
+  const look = state === MonitorState.Action ? STATE.needs : state === MonitorState.Stale ? STATE.stale : STATE.watching
+  return (
+    <button type="button" class="link in-tone" data-tone={look.tone} onClick={open}>
+      {look.glyph} {look.name}
+    </button>
+  )
+}
+
 function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipeline[] }) {
   const { snapshot } = useLive()
   const [whose, setWhose] = useState<Whose>('mine')
@@ -106,22 +124,22 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-      <section aria-label="Your PRs" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+    <div class="prs">
+      <section aria-label="Your PRs">
+        <div class="prs-bar">
           <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
-          <Search label="Filter PRs" placeholder="Filter" value={q} onInput={setQ} width={220} />
+          <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           <span class="grow" />
           {data.hosts.filter(h => !h.isOk).map(h => (
             <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
           ))}
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
+        <div class="prs-table">
           <table class="grid" aria-label="PRs">
             <thead>
               <tr>
-                <th style={{ width: 30 }}>
-                  <input type="checkbox" aria-label="Mark all" checked={prs.length > 0 && prs.every(p => p.monitorKey || marked.has(p.url))} onChange={e => setMarked((e.target as HTMLInputElement).checked ? new Set(prs.filter(p => !p.monitorKey).map(p => p.url)) : new Set())} />
+                <th>
+                  <Check label="Mark all" on={prs.length > 0 && prs.every(p => p.monitorKey || marked.has(p.url))} onChange={on => setMarked(on ? new Set(prs.filter(p => !p.monitorKey).map(p => p.url)) : new Set())} />
                 </th>
                 <th>PR</th>
                 <th>Pipeline</th>
@@ -135,21 +153,19 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                 const ref = `${p.repo} ${prRef(p.forge, p.number)}`
                 const mon = p.monitorKey ? snapshot?.agents.flatMap(a => a.monitors).find(m => m.key === p.monitorKey) : null
                 return (
-                  <tr key={p.url} data-pr={p.url} style={{ background: marked.has(p.url) ? 'rgba(95, 204, 169, 0.07)' : undefined, opacity: p.draft ? 0.55 : 1 }}>
+                  <tr key={p.url} data-pr={p.url} class={[marked.has(p.url) && 'marked', p.draft && 'draft'].filter(Boolean).join(' ') || undefined}>
                     <td>
-                      <input type="checkbox" aria-label={`Mark ${ref}`} disabled={!!p.monitorKey} checked={marked.has(p.url)} onChange={e => mark(p.url, (e.target as HTMLInputElement).checked)} />
+                      <Check label={`Mark ${ref}`} disabled={!!p.monitorKey} on={marked.has(p.url)} onChange={on => mark(p.url, on)} />
                     </td>
-                    <td style={{ whiteSpace: 'normal', minWidth: 170 }}>
-                      <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <span class="kind">{p.forge}</span>
-                        <span class="mono" style={{ fontSize: 12 }}>
-                          {ref}
-                        </span>
+                    <td class="pr-cell">
+                      <span class="pr-ref">
+                        <Tag>{forgeName(p.forge)}</Tag>
+                        <span class="mono">{ref}</span>
                         <OpenIcon url={p.url} label={`Open ${ref}`} />
                       </span>
-                      <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
+                      <span>{p.title}</span>
                       {p.reviewAgent && (
-                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--patina)' : 'var(--yellow)' }}>
+                        <span class="pr-note" style={{ color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--sub)' : 'var(--warn)' }}>
                           {p.reviewAgent.note}
                         </span>
                       )}
@@ -157,18 +173,21 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                     <td>
                       <PrPipeline p={p} pipes={pipes} />
                     </td>
-                    <td class="sub ellipsis" style={{ maxWidth: 140 }} title={reviewText(p.reviews)}>
+                    <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
-                    <td style={{ color: p.branch.state === 'conflict' ? 'var(--red)' : p.branch.state === 'behind' ? 'var(--yellow)' : 'var(--subtext0)' }}>{branchText(p.branch)}</td>
-                    <td style={{ color: mon ? (mon.state === MonitorState.Action ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
+                    <td style={{ color: p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)' }}>{branchText(p.branch)}</td>
+                    <td>
                       {mon ? (
-                        <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })}>{mon.state === MonitorState.Action ? '▲ needs you' : mon.state === MonitorState.Stale ? '◌ stale' : '◉ watching'}</button>
+                        <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />
                       ) : (
                         <>
-                          <button type="button" class="link" onClick={() => mark(p.url, true)}>+ attach</button>
+                          <button type="button" class="b b-line b-small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
+                            <Icon d={ICON.plus} size={12} width={2.2} />
+                            <span class="pr-add-text">Add a monitor</span>
+                          </button>
                           {p.autoStartWaits && (
-                            <span class="sub ellipsis" style={{ display: 'block', fontSize: 11.5, maxWidth: 160 }} title={`Not started on its own: ${p.autoStartWaits}`}>
+                            <span class="sub ellipsis pr-waits" title={`Not started on its own: ${p.autoStartWaits}`}>
                               not auto-started: {p.autoStartWaits}
                             </span>
                           )}
@@ -180,7 +199,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
               })}
             </tbody>
           </table>
-          {!prs.length && <Empty>No PRs here.</Empty>}
+          {!prs.length && <Empty>{q ? `No PR matches “${q}”.` : 'No PRs here.'}</Empty>}
         </div>
       </section>
       <AttachForm prs={chosen} attach={data.attach} close={() => setMarked(new Set())} onStarted={() => setMarked(new Set())} />

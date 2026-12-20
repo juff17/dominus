@@ -156,9 +156,9 @@ export function VirtualList<T extends { key: string }>({ rows, estimate, childre
 
   return (
     <div ref={box} class="vlist" role="log" aria-live="off" aria-label={label} onScroll={onScroll}>
-      <div style={{ position: 'relative', height: total }}>
-        {head && <div style={{ height: HEAD, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{head}</div>}
-        <div ref={inner} style={{ position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${offsets[first] ?? 0}px)` }}>
+      <div class="virtual" style={{ height: total }}>
+        {head && <div class="virtual-head" style={{ height: HEAD }}>{head}</div>}
+        <div ref={inner} class="virtual-rows" style={{ transform: `translateY(${offsets[first] ?? 0}px)` }}>
           {rows.slice(first, last).map(r => (
             <div key={r.key} data-key={r.key}>
               {children(r)}

@@ -13,7 +13,7 @@ import { RouteScope } from './auth.ts'
 export const isFlagsOn = (): boolean => settings()['approvals.flags'] === true
 
 const needCaller = (req: { caller: Agent | null }): Agent => {
-  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent flags its diff', "Only the MCP server's token names an agent")
+  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent flags its diff', 'Only the MCP server’s token names an agent')
   return req.caller
 }
 

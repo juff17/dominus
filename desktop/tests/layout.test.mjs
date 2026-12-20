@@ -110,7 +110,7 @@ const STATES = [
       const row = page.locator('tr[data-pr="https://github.com/jl/dotfiles/pull/44"]')
       await row.waitFor()
       if (!(await row.locator('input[type=checkbox]').isChecked())) await row.locator('input[type=checkbox]').check()
-      await page.locator('aside[aria-label="Attach a monitor"]').waitFor()
+      await page.locator('aside[aria-label="Add a monitor"]').waitFor()
     },
   ],
   [
@@ -156,8 +156,9 @@ const STATES = [
     'tickets, board picker',
     async () => {
       await page.locator('aside[aria-label=ENG-1]').getByRole('button', { name: 'Close' }).click()
-      await t.more('Choose another board')
-      await page.getByRole('dialog', { name: 'Pick a board' }).waitFor()
+      await page.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Choose a board' }).click()
+      await page.getByRole('dialog', { name: 'Choose a board' }).waitFor()
     },
   ],
   [
@@ -165,7 +166,7 @@ const STATES = [
     async () => {
       await t.escape()
       await t.nav('todo')
-      await page.locator('[data-todo=a1]').getByRole('button', { name: 'Hand off' }).click()
+      await page.locator('[data-todo=a1]').getByRole('checkbox').check()
       await page.locator('[aria-label="Hand off"]').waitFor()
     },
   ],

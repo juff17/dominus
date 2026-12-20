@@ -1,8 +1,13 @@
 import { useState } from 'preact/hooks'
-import { type Agent, act, ago, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
-import { type Editable, TodoForm } from './todoform.tsx'
+import { type Agent, act, ago, ask, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { timeOf } from '../clock.ts'
+import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
+import { Check, Pill, Tag } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
+import { STATE, Tone } from '../states.ts'
+import { Chevron, Empty, ICON, Icon, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { PopPageButton } from './popout.tsx'
+import { type Editable, TodoForm, typeName } from './todoform.tsx'
 
 const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
 type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
@@ -12,7 +17,6 @@ const ItemBy = { You: 'you', Claude: 'claude' } as const
 type ItemBy = (typeof ItemBy)[keyof typeof ItemBy]
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: ItemBy; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: Filing | null; filingError?: string | null; handoff: { name: string; where: HandoffWhere; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
-const CAT_COLOR: Record<string, string> = { bug: 'var(--red)', feature: 'var(--patina)', 'follow-up': 'var(--yellow)', docs: 'var(--blue)', question: 'var(--mauve)', other: 'var(--subtext0)' }
 const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
   const id = t.handoff?.agentId
   return id ? agents.find(a => a.id === id) : undefined
@@ -26,19 +30,19 @@ export type GroupBy = (typeof GroupBy)[keyof typeof GroupBy]
 export function TodoScreen() {
   const { snapshot } = useLive()
   const { route, lastAgent } = useNav()
-  const { data, reload } = useApi<List>('/v1/todos')
+  const { data, error, reload } = useApi<List>('/v1/todos')
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
   const [text, setText] = useState('')
   const { images, paste, remove, clear } = usePasted(ImageFor.Todo)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [where, setWhere] = useState<TodoPlace | null>(null)
-  const [, addOnce] = useOnce()
+  const [filing, addOnce] = useOnce()
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
   const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<'add' | Editable | null>(null)
-  if (!data) return <Empty>Reading the list…</Empty>
+  if (!data) return error ? <ReadError what="the list" why={error} /> : <Empty>Reading the list…</Empty>
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
   const hereRoot = data.todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
@@ -71,57 +75,52 @@ export function TodoScreen() {
       setSel(s => new Set([...s].filter(id => !went(id))))
     })
   }
+  const drop = async (t: Todo) => {
+    if (await ask(`Discard “${t.title}”? It isn’t filed yet, so this deletes it.`, 'Discard', true)) await onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))
+  }
   const toggle = (id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id))))
   const item = (t: Todo) => {
     const on = sel.has(t.id)
     const agent = handedTo(t, snapshot?.agents ?? [])
-    const meta = t.filing === Filing.Filing ? `Claude is filing this, since ${new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t.filing === Filing.Failed ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `→ handed to ${t.handoff.name} ${t.handoff.where === HandoffWhere.Bg ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === ItemBy.You ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
+    const meta = t.filing === Filing.Filing ? `Claude is filing this, since ${timeOf(t.createdAt)}` : t.filing === Filing.Failed ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `handed to ${t.handoff.name} ${t.handoff.where === HandoffWhere.Bg ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === ItemBy.You ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
     return (
-      <div key={t.id} class="item" data-todo={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, background: on ? 'rgba(95, 204, 169, 0.07)' : 'var(--mantle)', border: `1px solid ${on ? 'var(--patina)' : t.id === route.id ? 'var(--surface1)' : '#1d2120'}` }}>
-        <input type="checkbox" aria-label={`Select ${t.title}`} disabled={!!t.filing} checked={on} onChange={e => toggle(t.id, (e.target as HTMLInputElement).checked)} style={{ marginTop: 3, accentColor: 'var(--patina)' }} />
-        <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 600 }}>{t.title}</span>
-            {t.type && <span class="chip">{t.type}</span>}
-            <span class="chip">{t.repo}</span>
-            {t.images?.length ? <span class="chip">{t.images.length} image{t.images.length > 1 ? 's' : ''}</span> : null}
+      <div key={t.id} class={`card item todo-item${on ? ' sel' : ''}`} data-todo={t.id} aria-current={t.id === route.id ? 'true' : undefined}>
+        <Check label={`Select ${t.title}`} disabled={!!t.filing} on={on} onChange={x => toggle(t.id, x)} />
+        <div class="todo-text">
+          <span class="todo-top">
+            <b>{t.title}</b>
+            {t.type && <Tag>{typeName(t.type)}</Tag>}
+            <Tag>{t.repo}</Tag>
+            {t.images?.length ? <Tag>{t.images.length === 1 ? '1 image' : `${t.images.length} images`}</Tag> : null}
           </span>
           {t.note && <span class="sub">{t.note}</span>}
-          <span style={{ fontSize: 11.5, color: t.filing === Filing.Failed ? 'var(--red)' : t.filing || t.handoff ? 'var(--blue)' : 'var(--subtext0)' }}>{meta}</span>
+          <span class="todo-meta in-tone" data-tone={t.filing === Filing.Failed ? Tone.Danger : t.filing || t.handoff ? Tone.Info : Tone.Quiet}>
+            {meta}
+          </span>
         </div>
-        <span style={{ display: 'flex', gap: 6 }}>
-          {t.filing === Filing.Filing && (
-            <button type="button" class="b b-line" onClick={() => void onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))}>
-              Drop
+        <span class="todo-acts">
+          {t.filing === Filing.Failed && (
+            <button type="button" class="b b-line b-small" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
+              Try again
             </button>
           )}
-          {t.filing === Filing.Failed && (
-            <>
-              <button type="button" class="b b-line" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
-                Retry
-              </button>
-              <button type="button" class="b b-line" onClick={() => void onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))}>
-                Drop
-              </button>
-            </>
+          {t.filing && (
+            <button type="button" class="b b-line b-small" onClick={() => void drop(t)}>
+              Discard
+            </button>
           )}
           {!t.filing && agent && (
-            <button type="button" class="b b-line" onClick={() => openAgent(agent)}>
-              Go to agent
-            </button>
-          )}
-          {!t.filing && !t.handoff && (
-            <button type="button" class="b b-line" onClick={() => toggle(t.id, true)}>
-              Hand off
+            <button type="button" class="b b-line b-small" onClick={() => openAgent(agent)}>
+              Go to session
             </button>
           )}
           {!t.filing && (
-            <button type="button" class="b b-line" onClick={() => setForm(t)}>
+            <button type="button" class="b b-line b-small" onClick={() => setForm(t)}>
               Edit
             </button>
           )}
           {!t.filing && (
-            <button type="button" class="b b-line" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
+            <button type="button" class="b b-line b-small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
               Done
             </button>
           )}
@@ -143,54 +142,55 @@ export function TodoScreen() {
           e.preventDefault()
           if (text.trim()) void fileIt()
         }}
-        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface1)' }}
+        class="todo-add"
       >
-        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--patina)' }}>CLAUDE</span>
-        <input
-          aria-label="Describe a todo"
-          class="grow"
+        <PromptBox
+          label="Describe a todo"
           placeholder="Describe the item and let Claude file it"
           value={text}
-          onInput={e => setText((e.target as HTMLInputElement).value)}
+          onChange={setText}
+          submitOn={SubmitOn.Enter}
+          onSubmit={() => {
+            if (text.trim()) void fileIt()
+          }}
           onPaste={e => void paste(e)}
-          style={{ border: 0, background: 'transparent', outline: 'none' }}
-        />
-        {!images.length && (
-          <span class="sub" style={{ fontSize: 11.5 }}>
-            images paste in
+        >
+          <span class="side-label" data-tone={Tone.Accent}>
+            Claude
           </span>
-        )}
-        <button type="button" class="b b-line" onClick={() => setForm('add')}>
-          Add by hand
-        </button>
-        <button type="submit" class="b b-fill" disabled={!text.trim()}>
-          File it
-        </button>
+          {!images.length && <span class="sub todo-hint">Paste images to attach them</span>}
+          <button type="button" class="b b-line" onClick={() => setForm('add')}>
+            <Icon d={ICON.plus} size={14} width={2} /> Add by hand
+          </button>
+          <button type="submit" class="b b-fill" disabled={filing || !text.trim()}>
+            {filing ? 'Filing…' : 'File it'}
+          </button>
+        </PromptBox>
       </form>
       <Thumbs images={images} remove={remove} />
-      <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div class="stack todo-list">
         {order.map(g => (
-          <section key={g} aria-label={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: g === 'filing' ? 'var(--blue)' : by === GroupBy.Category ? (CAT_COLOR[g] ?? 'var(--subtext0)') : 'var(--subtext0)' }}>
-              {g.toUpperCase()} <span class="pill">{groups.get(g)?.length}</span>
+          <section key={g} aria-label={g} class="todo-group">
+            <h2 class="side-label" data-tone={g === 'filing' ? Tone.Info : undefined}>
+              {g} <Pill>{groups.get(g)?.length}</Pill>
             </h2>
             {groups.get(g)?.map(item)}
           </section>
         ))}
         {!open.length && <Empty>Nothing on the list.</Empty>}
         {doneToday.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <button type="button" class="link sub" onClick={() => setShowDone(x => !x)}>
-              {showDone ? '▾' : '▸'} done today {doneToday.length}
+          <div class="todo-group">
+            <button type="button" class="link side-group-head" aria-expanded={showDone} onClick={() => setShowDone(x => !x)}>
+              <Chevron isShut={!showDone} /> <span class="side-label">Done today</span> <Pill>{doneToday.length}</Pill>
             </button>
             {showDone &&
               doneToday.map(t => (
-                <div key={t.id} data-todo={t.id} class="row sub" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 8px', borderRadius: 6 }}>
-                  <span style={{ color: 'var(--green)' }}>✓</span>
-                  <span class="grow" style={{ textDecoration: 'line-through' }}>
-                    {t.title}
+                <div key={t.id} data-todo={t.id} class="side-row line sub">
+                  <span class="in-tone" data-tone={STATE.done.tone}>
+                    {STATE.done.glyph}
                   </span>
-                  <button type="button" class="b b-line" style={{ height: 22 }} onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
+                  <s class="grow ellipsis">{t.title}</s>
+                  <button type="button" class="b b-line b-small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
                     Undo
                   </button>
                 </div>
@@ -223,20 +223,16 @@ export function TodoScreen() {
         />
       )}
       {chosen.length > 0 && (
-        <section aria-label="Hand off" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--patina)' }}>
-          <b>
-            {chosen.length} todo{chosen.length > 1 ? 's' : ''} →
-          </b>
-          <Pick label="Where" value={where ?? handoffWhere} options={[TodoPlace.Worktree, TodoPlace.Branch] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
-          <span class="sub" style={{ fontSize: 12 }}>
-            one agent each, in their repos
-          </span>
+        <section aria-label="Hand off" class="todo-bar">
+          <b>{chosen.length === 1 ? '1 todo' : `${chosen.length} todos`}</b>
+          <Pick label="Where" value={where ?? handoffWhere} options={[TodoPlace.Worktree, TodoPlace.Branch] as const} names={{ worktree: 'Own worktree', branch: 'Current branch' }} onChange={setWhere} />
+          <span class="sub todo-hint">one agent each, in their repos</span>
           <span class="grow" />
           <button type="button" class="b b-line" onClick={() => setSel(new Set())}>
             Clear
           </button>
           <button type="button" class="b b-fill" disabled={busy} onClick={() => void handOff()}>
-            Hand off
+            {busy ? 'Handing off…' : 'Hand off'}
           </button>
         </section>
       )}

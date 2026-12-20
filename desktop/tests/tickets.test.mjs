@@ -49,7 +49,7 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   await page.keyboard.press('Escape')
   await sheet.waitFor({ state: 'detached' })
   await page.locator('[data-ticket=ENG-2]').click()
-  await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn't read the ticket's text/).waitFor()
+  await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
 })
 
 const isOnTop = locator =>
@@ -160,7 +160,7 @@ test('Automations: everyone’s answer changes, a name GitHub can’t have is re
   await panel.locator('[data-which=rest] select.auto-answer').selectOption('auto')
   await until('the answer saved', async () => (await gates()).includes('rest auto'))
   await panel.getByRole('button', { name: 'Add a person' }).click()
-  const search = panel.getByLabel('Search people')
+  const search = panel.getByLabel('Filter people')
   await search.fill('not a name')
   await search.press('Enter')
   await panel.getByRole('status').waitFor()
@@ -209,8 +209,8 @@ test('the palette shows 6 tickets, then all of them, by keyboard, and stays on s
     await dialog.waitFor()
     assert.ok((await dialog.boundingBox()).width > 660)
     await page.keyboard.type('extra ticket')
-    const rows = dialog.getByRole('option', { name: /^◇/ })
-    const more = dialog.getByRole('option', { name: 'Show all 20 tickets' })
+    const rows = dialog.getByRole('option', { name: /^ENG-\d+ · Extra ticket/ })
+    const more = dialog.getByRole('option', { name: 'Show 14 more tickets' })
     await more.waitFor()
     assert.equal(await rows.count(), 6)
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown')
@@ -241,6 +241,35 @@ test('the palette shows 6 tickets, then all of them, by keyboard, and stays on s
   }
 })
 
+test('a palette row keeps the focus when tickets load in above it', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    const held = new Promise(r => (globalThis.releaseTickets = r))
+    globalThis.restoreCalls = () => handlers.set('api:call', real)
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      if (method === 'GET' && path === '/v1/tickets') await held
+      return real(e, method, path, ...rest)
+    })
+  })
+  try {
+    await nav('board')
+    await page.keyboard.press('Control+k')
+    const dialog = page.getByRole('dialog', { name: 'Search or run' })
+    const row = dialog.getByRole('option', { name: 'Automations What happens on its own' })
+    await row.focus()
+    assert.equal(await dialog.getByRole('option', { name: /^ENG-1 · / }).count(), 0)
+    await t.app.evaluate(() => globalThis.releaseTickets())
+    await dialog.getByRole('option', { name: /^ENG-1 · / }).waitFor()
+    assert.equal(await row.evaluate(el => el === document.activeElement), true, 'the row lost the focus')
+  } finally {
+    await t.app.evaluate(() => {
+      globalThis.releaseTickets()
+      globalThis.restoreCalls()
+    })
+  }
+})
+
 test('the Hub’s Ticket board shows the board’s columns, opens a ticket and moves one with a drag', async () => {
   await nav('tickets')
   const main = page.locator('main[aria-label=Tickets]')
@@ -248,7 +277,7 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   const columns = await main.getByRole('region', { name: 'Mine' }).locator('[data-column]').evaluateAll(all => all.map(x => x.getAttribute('aria-label')))
   await nav('hub')
   await page.getByRole('button', { name: 'Edit layout' }).click()
-  await page.getByRole('button', { name: 'Add widget' }).click()
+  await page.getByRole('button', { name: 'Add a widget' }).click()
   await page.getByRole('button', { name: 'Add Ticket board' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
   const board = page.locator('[data-widget=ticket-board]')
@@ -269,7 +298,7 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   await page.mouse.down()
   const target = await board.locator(`[data-column="${to}"][aria-label^="${lane}"]`).boundingBox()
   await page.mouse.move(target.x + 40, target.y + 12, { steps: 12 })
-  await board.locator('.hw-ticket-col.over').waitFor()
+  await board.locator('.lane[data-over]').waitFor()
   await page.mouse.up()
   await board.locator(`[data-column="${to}"] [data-ticket=ENG-1][data-moving]`).waitFor()
   await release()

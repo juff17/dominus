@@ -59,7 +59,7 @@ test('a start of any kind in an untrusted repo is held, then starts once the rep
       const r = await startInBackground({ spawn, claude: '/bin/claude', log, holds }, plan({}), '/no/repo', { id: kind, kind, title: `the ${kind}`, isAuto: true, again: go })
       return { isOk: !r.err, message: r.refused ?? r.jobId }
     }
-    assert.deepEqual(await go(), { isOk: false, message: `Claude doesn't trust /no/repo yet. Trust it on the Board to start the ${kind}` })
+    assert.deepEqual(await go(), { isOk: false, message: `Claude doesn’t trust /no/repo yet. Trust it on the Board to start the ${kind}` })
     assert.equal((await go()).isOk, false)
     assert.equal(spawned, 1, 'an automatic start that waits runs no claude')
     assert.deepEqual(await holds.trust(holds.list()[0].id), { isOk: true, message: 'job1' })

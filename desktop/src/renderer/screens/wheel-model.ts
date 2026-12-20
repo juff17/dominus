@@ -2,11 +2,12 @@ import { TALLIED, type Tallied, type Tally, noTally, topOf } from '../../../../b
 import type { Check } from './event-history.ts'
 
 const SHOWN: readonly Tallied[] = ['passed', 'running', 'failed', 'manual', 'canceled', 'waiting']
-const FILL: Record<Tallied, string> = { passed: 'var(--green)', failed: 'var(--red)', running: 'var(--blue)', manual: 'var(--peach)', waiting: 'var(--surface2)', canceled: 'var(--overlay0)' }
-const INK: Record<Tallied, string> = { ...FILL, waiting: 'var(--subtext0)', canceled: 'var(--subtext0)' }
-const WORD: Record<Tallied, string> = { passed: 'passed', failed: 'failed', running: 'running', manual: 'waiting for you', waiting: 'not started', canceled: 'canceled' }
-const LEAST = 46
-const GAP = 14
+const FILL: Record<Tallied, string> = { passed: 'var(--ok)', failed: 'var(--danger)', running: 'var(--info)', manual: 'var(--warn)', waiting: 'var(--border-strong)', canceled: 'var(--faint)' }
+const INK: Record<Tallied, string> = { ...FILL, waiting: 'var(--sub)', canceled: 'var(--sub)' }
+const WORD: Record<Tallied, string> = { passed: 'passed', failed: 'failed', running: 'running', manual: 'waits for you', waiting: 'not started', canceled: 'canceled' }
+const wordOf = (s: Tallied, n: number): string => (s === 'manual' && n > 1 ? 'wait for you' : WORD[s])
+const LEAST = 52
+const GAP = 31
 
 const totalOf = (t: Tally): number => TALLIED.reduce((n, s) => n + t[s], 0)
 export type Arc = { state: Tallied; from: number; to: number }
@@ -25,21 +26,27 @@ export function arcsOf(t: Tally): Arc[] {
   })
 }
 
-function paint(arcs: readonly Arc[], isOn: (s: Tallied) => boolean): string {
-  const stops = arcs.flatMap((a, i) => [`${isOn(a.state) ? FILL[a.state] : 'transparent'} ${a.from}deg ${a.to}deg`, `transparent ${a.to}deg ${arcs[i + 1]?.from ?? 360}deg`])
-  return `conic-gradient(${stops.join(', ')})`
+export const WHEEL = { size: 20, radius: 8.5, stroke: 2.5 }
+const spot = (deg: number): string => {
+  const turn = ((deg - 90) * Math.PI) / 180
+  const middle = WHEEL.size / 2
+  return `${(middle + WHEEL.radius * Math.cos(turn)).toFixed(3)} ${(middle + WHEEL.radius * Math.sin(turn)).toFixed(3)}`
+}
+function pathOf({ from, to }: Arc): string {
+  const half = (from + to) / 2
+  const r = `${WHEEL.radius} ${WHEEL.radius} 0 0 1`
+  return `M${spot(from)}A${r} ${spot(half)}A${r} ${spot(to)}`
 }
 
-export type WheelLook = { still: string; live: string | null; text: string; tip: string; color: string }
+export type WheelLook = { arcs: { path: string; color: string; isLive: boolean }[]; text: string; tip: string; color: string }
 export function wheelOf(t: Tally): WheelLook | null {
   const top = topOf(t)
   if (!top) return null
   const arcs = arcsOf(t)
   return {
-    still: paint(arcs, s => s !== 'running'),
-    live: t.running ? paint(arcs, s => s === 'running') : null,
+    arcs: arcs.map(a => ({ path: pathOf(a), color: FILL[a.state], isLive: a.state === 'running' })),
     text: `${t.passed}/${totalOf(t)}`,
-    tip: arcs.map(a => `${t[a.state]} ${WORD[a.state]}`).join(', '),
+    tip: arcs.map(a => `${t[a.state]} ${wordOf(a.state, t[a.state])}`).join(', '),
     color: INK[top],
   }
 }
@@ -55,7 +62,7 @@ export function statusOf(t: Tally, gate = ''): Said {
     manual: `${who} ${n > 1 ? 'wait' : 'waits'} for you`,
     running: n > 1 ? `${n} jobs running` : `${name} running`,
     canceled: 'canceled',
-    waiting: n ? 'queued' : 'waiting for it to start',
+    waiting: 'queued',
     passed: 'All passed',
   }
   return { state, text: text[state], color: INK[state] }

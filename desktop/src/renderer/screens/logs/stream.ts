@@ -14,6 +14,7 @@ export type TimeMode = (typeof TimeMode)[keyof typeof TimeMode]
 export type PaneTime = { mode: typeof TimeMode.Live } | { mode: typeof TimeMode.Range; from: number; to: number | null } | { mode: typeof TimeMode.Previous }
 type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; isRefused: boolean; version: number }
 type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null; reach: number | null }
+export const RECONNECTING = 'Reconnecting to dominusd…'
 const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, isRefused: false, version: 0 }
 
 export type Stream = Loaded & { loadEarlier: () => Promise<void>; isEarlier: boolean }
@@ -63,7 +64,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
       else if (e.type === 'connection' && !d.isUp) {
         const code = Number((e.data as { status?: number }).status ?? 0)
         const isRefused = code >= 400 && code < 500
-        set({ problem: isRefused ? (d.err ?? 'Dominus refused this place') : 'Lost the connection to Dominus', isLoading: false, isRefused })
+        set({ problem: isRefused ? (d.err ?? 'Dominus refused this place') : RECONNECTING, isLoading: false, isRefused })
         if (isRefused) D().logs.close(id)
       }
     })

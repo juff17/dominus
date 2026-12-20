@@ -44,7 +44,7 @@ export const worktree: Kind = {
     const path = text(req, 'path')
     const repo = text(req, 'repo')
     const branch = text(req, 'branch')
-    if (!isSessionTree(repo, path)) throw invalid('path must be a worktree under the repo\'s .claude/worktrees', 'path')
+    if (!isSessionTree(repo, path)) throw invalid('path must be a worktree under the repo’s .claude/worktrees', 'path')
     if (!BRANCH.test(branch)) throw invalid('branch is not a branch name', 'branch')
     const lost = Array.isArray(req.lost) ? req.lost.filter((x): x is string => typeof x === 'string').slice(0, 5) : []
     const name = basename(path)
@@ -59,7 +59,7 @@ export const worktree: Kind = {
   },
   run: async (p, cx) => {
     const tree = treeOf(p)
-    if (!isSessionTree(tree.repo, tree.path)) throw new Error('That worktree is not under the repo\'s .claude/worktrees')
+    if (!isSessionTree(tree.repo, tree.path)) throw new Error('That worktree is not under the repo’s .claude/worktrees')
     const at = branchAt(await git(cx.exec, ['-C', tree.repo, 'worktree', 'list', '--porcelain']), tree.path)
     if (at === null) throw new Error(t('approvals.worktree.gone', { path: tree.path }))
     if (at !== tree.branch) throw new Error(t('approvals.worktree.moved', { path: tree.path, branch: at }))

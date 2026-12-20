@@ -21,13 +21,13 @@ async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind):
       const r = rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${jid.slice(4)}`))
       facts.sha = r.head_sha ?? ''
       facts.run_id = jid.slice(4)
-      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`${jid} isn't run ${pipeline}`, 'job')
+      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`${jid} isn’t run ${pipeline}`, 'job')
     } else {
       const j = rec(await api(call(cx), f, `repos/${f.project}/actions/jobs/${jid}`))
       if (j.name) facts.name = j.name
       facts.sha = j.head_sha ?? ''
       facts.run_id = j.run_id ?? ''
-      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`Job ${jid} isn't one of run ${pipeline}'s`, 'job')
+      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`Job ${jid} isn’t one of run ${pipeline}’s`, 'job')
       if (pipeline && kind === JobKind.Retry) {
         const run = rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${pipeline}`))
         const opened = Array.isArray(run.pull_requests) ? rec(run.pull_requests[0]).number : undefined
@@ -51,7 +51,7 @@ async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind):
     const j = rec(await api(call(cx), f, `${proj(f)}/jobs/${jid}`))
     if (j.name) facts.name = j.name
     if (j.stage) facts.stage = j.stage
-    if (pipeline && Number(rec(j.pipeline).id) !== pipeline) throw invalid(`Job ${jid} isn't one of pipeline ${pipeline}'s`, 'job')
+    if (pipeline && Number(rec(j.pipeline).id) !== pipeline) throw invalid(`Job ${jid} isn’t one of pipeline ${pipeline}’s`, 'job')
     facts.sha = rec(j.commit).id || rec(j.pipeline).sha || ''
     const ref = rec(j.pipeline).ref || j.ref || ''
     if (!pipeline && facts.sha && typeof ref === 'string' && MERGE_REF.test(ref)) {
@@ -86,7 +86,7 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, pr, id, kind)) }
   if (kind === JobKind.Retry && pr.isPipeline) {
     const stale = await staleHead(cx, pr, stored)
-    if (stale) throw invalid(`${stale}. Retry the newest head's run instead`, 'job')
+    if (stale) throw invalid(`${stale}. Retry the newest head’s run instead`, 'job')
   }
   const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
@@ -132,7 +132,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     } catch (e) {
       if (e instanceof ApiError && NO_ACCESS.test(e.message))
         throw new Error(
-          `${f.cli}'s token may not approve deployments (${e.message}). Give it Deployments: Read and write (a fine-grained token) or repo (a classic one), or approve it on GitHub. Don't propose it again`,
+          `${f.cli}’s token may not approve deployments (${e.message}). Give it Deployments: Read and write (a fine-grained token) or repo (a classic one), or approve it on GitHub. Don’t propose it again`,
         )
       throw e
     }

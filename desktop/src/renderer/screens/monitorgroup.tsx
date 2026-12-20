@@ -1,8 +1,10 @@
 import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, useLive } from '../api.ts'
+import { Tag } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
+import { Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
-import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from './running-model.ts'
+import { KIND, RUN_LOOK, type Running } from './running-model.ts'
 
 const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 
@@ -21,7 +23,7 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
   if (!rows.length) return null
   const live = rows.filter(r => r.m.group !== RunGroup.Ended).length
   return (
-    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
+    <SideGroup id="monitors" name="Monitors" tone={Tone.Watch} rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
     </SideGroup>
   )
@@ -34,30 +36,30 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
   const show = () => (owner ? void openAgent(owner) : showMonitor())
   return (
     <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>
-      <button type="button" class="link row" data-monitor={m.key} title={owner ? `Open ${nameOf(owner)}` : 'Open in Monitors'} onClick={show} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span style={{ color: STATE_COLOR[m.state], fontSize: 11 }}>{STATE_GLYPH[m.state]}</span>
-          <span class="kind">{KIND[m.kind]}</span>
-          <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-            {m.target || m.title}
-          </span>
-          <span class="sub age" style={{ fontSize: 11 }}>
-            {ago(m.lastEvent?.at ?? m.startedAt)}
-          </span>
+      <button type="button" class="link side-row agent-row" data-monitor={m.key} title={owner ? `Go to ${nameOf(owner)}` : 'Open in Monitors'} onClick={show}>
+        <span class="agent-top">
+          <span style={{ color: RUN_LOOK[m.state].color }}>{RUN_LOOK[m.state].glyph}</span>
+          <Tag>{KIND[m.kind]}</Tag>
+          <b class="ellipsis grow">{m.target || m.title}</b>
+          <span class="age">{ago(m.lastEvent?.at ?? m.startedAt)}</span>
         </span>
-        <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+        <span class="mono ellipsis sub agent-doing">
           {m.ended ? m.ended.reason : (m.lastEvent?.line ?? (owner ? nameOf(owner) : ''))}
         </span>
-        {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 11, color: 'var(--peach)' }}>▲ {m.waits.length} to approve</span>}
+        {m.waits.length > 0 && (
+          <span class="agent-doing in-tone" data-tone={Tone.Warn}>
+            ▲ {m.waits.length} to approve
+          </span>
+        )}
       </button>
       {owner && (
-        <button type="button" class="icon-btn row-x go" aria-label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor}>
-          <Icon d={ICON.monitors} size={13} width={2} />
+        <button type="button" class="icon-btn small row-x go" aria-label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor}>
+          <Icon d={ICON.monitors} size={12} width={2.2} />
         </button>
       )}
       {canStop && (
-        <button type="button" class="icon-btn row-x" aria-label={`Stop monitor ${description}`} title="Stop monitor" onClick={() => void stopMonitor({ key: m.key, description }, owner ? nameOf(owner) : description)}>
-          <Icon d={ICON.close} size={13} width={2} />
+        <button type="button" class="icon-btn small stops row-x" aria-label={`Stop monitor ${description}`} title="Stop monitor" onClick={() => void stopMonitor({ key: m.key, description }, owner ? nameOf(owner) : description)}>
+          <Icon d={ICON.stop} size={12} width={2.2} />
         </button>
       )}
     </div>

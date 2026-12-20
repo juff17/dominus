@@ -88,9 +88,9 @@ test('changing one event saves it and leaves the others', async () => {
 
 test('a person nobody checked is refused; once checked, they can be used', async () => {
   const kim = aRule('github', 'comment', '@kim', 'ignore')
-  await assert.rejects(put('github', 'comment', [kim, rest()]), refused(422, /kim hasn't been checked on GitHub/))
+  await assert.rejects(put('github', 'comment', [kim, rest()]), refused(422, /kim hasn’t been checked on GitHub/))
   const { json } = await call('POST', '/v1/automations/people', { app: 'github', name: 'kim' })
-  assert.deepEqual(json, { status: 'found', name: 'kim', isBot: false, message: 'kim is on GitHub.' })
+  assert.deepEqual(json, { status: 'found', name: 'kim', isBot: false, message: 'kim is on GitHub' })
   await put('github', 'comment', [kim, rest()])
   await put('github', 'answer', [aRule('github', 'answer', '@kim', 'leave'), load().automations.find(r => r.id === 'github-answer-rest-reply')])
   await call('POST', '/v1/automations/people', { app: 'github', name: 'kim' })
@@ -107,7 +107,7 @@ test('a person in a rule stays usable there even when the checked list is gone',
 })
 
 test('a made-up name says so, and a forge that’s off isn’t asked', async () => {
-  assert.equal((await call('POST', '/v1/automations/people', { app: 'github', name: 'nope' })).json.message, 'No GitHub user named nope.')
+  assert.equal((await call('POST', '/v1/automations/people', { app: 'github', name: 'nope' })).json.message, 'No GitHub user named nope')
   assert.equal((await call('POST', '/v1/automations/people', { app: 'gitlab', name: 'kim' })).json.status, 'off')
   await assert.rejects(call('POST', '/v1/automations/people', { app: 'jira', name: 'kim' }), refused(422, /app/))
   await assert.rejects(call('POST', '/v1/automations/people', { app: 'github' }), refused(422, /name/))
@@ -132,8 +132,8 @@ test('the last row can’t be dropped, nor a deployment loosened', async () => {
 test('Jira: only columns on the picked board, and a rule whose column left the board can stay or go', async () => {
   const review = aRule('jira', 'column', '2', 'review', { board: '42' })
   await put('jira', 'column', [review])
-  await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '9', 'work', { board: '42' })]), refused(422, /isn't on the board/))
-  await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '2', 'work', { board: '7' })]), refused(422, /isn't on the board/))
+  await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '9', 'work', { board: '42' })]), refused(422, /isn’t on the board/))
+  await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '2', 'work', { board: '7' })]), refused(422, /isn’t on the board/))
   board = { ...BOARD, columns: [{ id: '3', name: 'Testing', phase: 'doing' }] } as unknown as Board
   await put('jira', 'column', [{ ...review, isOn: false }])
   assert.equal(load().automations.find(r => r.id === review.id)?.isOn, false)

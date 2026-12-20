@@ -1,4 +1,5 @@
 import type { MonitorEvent, MonitorRun } from '../api.ts'
+import { Tone, colorOf } from '../states.ts'
 
 export type EventRow = { kind: 'event'; key: string; at: number; tag: string; text: string } | { kind: 'run'; key: string; run: number; reason: string; at: number }
 
@@ -87,31 +88,32 @@ export function pageOf(items: readonly EventItem[], shown: number): { visible: E
 export function checksHead(checks: readonly Check[]): string {
   const failed = checks.filter(c => c.mark === '✗').map(c => c.name)
   if (failed.length) return `${failed.join(', ')} failed`
-  if (checks.some(c => c.mark === '⏸')) return 'waiting for approval'
+  if (checks.some(c => c.mark === '⏸')) return 'a job waits for you'
   if (checks.some(c => c.mark === '⏳' || c.mark === '')) return 'checks running'
   if (checks.some(c => c.mark === '⊘')) return 'checks canceled'
   return 'checks passed'
 }
 
 const TAG_COLOR: Record<string, string> = {
-  push: 'var(--blue)',
-  pipeline: 'var(--green)',
-  merged: 'var(--green)',
-  done: 'var(--green)',
-  after: 'var(--blue)',
-  failed: 'var(--red)',
-  crash: 'var(--red)',
-  error: 'var(--red)',
-  comment: 'var(--peach)',
-  review: 'var(--peach)',
-  approval: 'var(--peach)',
-  behind: 'var(--yellow)',
-  conflict: 'var(--yellow)',
-  stuck: 'var(--yellow)',
-  manual: 'var(--mauve)',
+  push: colorOf(Tone.Info),
+  merged: colorOf(Tone.Merged),
+  done: colorOf(Tone.Ok),
+  after: colorOf(Tone.Info),
+  failed: colorOf(Tone.Danger),
+  crash: colorOf(Tone.Danger),
+  error: colorOf(Tone.Danger),
+  comment: colorOf(Tone.Warn),
+  review: colorOf(Tone.Warn),
+  approval: colorOf(Tone.Warn),
+  behind: 'var(--caution)',
+  conflict: colorOf(Tone.Danger),
+  stuck: colorOf(Tone.Warn),
+  manual: colorOf(Tone.Warn),
 }
 
-export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? 'var(--subtext0)'
+const resultTone = (text: string): Tone => (text.startsWith('failed ') ? Tone.Danger : text.startsWith('passed ') ? Tone.Ok : Tone.Quiet)
+
+export const tagColor = (tag: string, text = ''): string => (tag === 'pipeline' ? colorOf(resultTone(text)) : (TAG_COLOR[tag] ?? colorOf(Tone.Quiet)))
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 

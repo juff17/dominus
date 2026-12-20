@@ -79,10 +79,10 @@ test('from nothing to a live log: a context, a namespace, a service, and new lin
 test('the path opens any level, and picking a pod shows only that pod', async () => {
   await open(WORKER)
   await button(/^Pod: all pods/).click()
-  await pops().getByRole('button', { name: /^tq7zz/ }).click()
+  await pops().getByRole('menuitemradio', { name: /^tq7zz/ }).click()
   await until('only tq7zz', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size === 1)
   await button(/^Pod: /).click()
-  await pops().getByRole('button', { name: /^all pods/ }).click()
+  await pops().getByRole('menuitemradio', { name: /^all pods/ }).click()
   await line('heartbeat ok').first().waitFor()
   await button(/^Workload/).click()
   await pops().getByRole('textbox').fill('api')
@@ -93,27 +93,27 @@ test('the path opens any level, and picking a pod shows only that pod', async ()
 test('the Pods menu picks one pod, then all pods again', async () => {
   await open(WORKER)
   await button(/^Pods/).click()
-  await pops().getByRole('button', { name: /^tq7zz/ }).click()
+  await pops().getByRole('menuitemradio', { name: /^tq7zz/ }).click()
   await until('only tq7zz', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size === 1)
   await button(/^Pods/).click()
-  await pops().getByRole('button', { name: /^All pods/ }).click()
+  await pops().getByRole('menuitemradio', { name: /^All pods/ }).click()
   await until('every pod', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size > 1)
 })
 
 test('pods by problem: groups fold, a search finds one, and 5,000 look like five', async () => {
   await show('prod-eu/payments/render-farm')
   await button(/^Pods/).click()
-  const groups = pops().locator('.log-row[aria-expanded]')
+  const groups = pops().locator('.menu-opt[aria-expanded]')
   await until('the groups', async () => (await groups.count()) === 3)
   assert.deepEqual((await groups.allInnerTexts()).map(s => s.replace(/\s+/g, ' ').trim()), ['Crashing 31', 'Starting 49', 'Ready 4,920'])
   assert.deepEqual(await groups.evaluateAll(els => els.map(e => e.getAttribute('aria-expanded'))), ['true', 'false', 'false'])
-  assert.equal(await pops().locator('.log-row.thin').count(), 20)
+  assert.equal(await pops().locator('.menu-opt.thin').count(), 20)
   await groups.first().click()
-  assert.equal(await pops().locator('.log-row.thin').count(), 0, 'a group collapses')
+  assert.equal(await pops().locator('.menu-opt.thin').count(), 0, 'a group collapses')
   await groups.nth(2).click()
   assert.equal(await groups.nth(2).getAttribute('aria-expanded'), 'true')
   await pops().getByRole('textbox').fill('00a1')
-  await until('the search', async () => (await pops().locator('.log-row.thin').count()) > 0 && (await pops().locator('.log-row.thin').count()) < 20)
+  await until('the search', async () => (await pops().locator('.menu-opt.thin').count()) > 0 && (await pops().locator('.menu-opt.thin').count()) < 20)
   await page.keyboard.press('Escape')
   assert.equal(await pops().count(), 0)
 })
@@ -166,14 +166,14 @@ test('time: the last hour stands still, a picked time, and back to live', async 
   await open(WORKER)
   await button(/^Time/).click()
   await pops().getByText(/These logs go back to/).waitFor()
-  await button(/^Last hour/, pops()).click()
+  await pops().getByRole('menuitemradio', { name: /^Last hour/ }).click()
   await button(/^Time: /).waitFor()
   await line('heartbeat ok').first().waitFor()
   box.podLog(PHOTO, PODS.k2x, 'worker', Date.now(), 'not in the past')
   await page.waitForTimeout(600)
   assert.equal(await line('not in the past').count(), 0)
   await button(/^Time/).click()
-  await button('Live follows new lines', pops()).click()
+  await pops().getByRole('menuitemradio', { name: 'Live follows new lines' }).click()
   await line('not in the past').waitFor()
 })
 
@@ -328,11 +328,11 @@ test('Watch from picked lines starts a watcher with them, and opens it', async (
   await button('Clear the filter').click()
   await until('Watch on again', () => watch.isEnabled())
   await watch.click()
-  const form = page.getByRole('form', { name: 'Start a watcher' })
+  const form = page.getByRole('form', { name: 'Add a watcher' })
   await form.getByText(/^\[1 line · tq7zz/).waitFor()
   assert.equal(await form.getByRole('textbox').inputValue(), 'Tell me if this happens again.')
   await form.getByRole('textbox').fill('Tell me if this rollout goes bad, and whether any customers notice.')
-  await form.getByRole('button', { name: 'Start' }).click()
+  await form.getByRole('button', { name: 'Add watcher' }).click()
   await page.locator('.log-one').waitFor({ timeout: 20000 })
   const w = (await d.get('/v1/watchers')).body.watchers[0]
   assert.equal(w.place, WORKER)
@@ -364,7 +364,7 @@ test('the Overview: what needs you, two findings on one card, the rest folded un
   const updates = card.getByRole('list', { name: 'Updates' })
   await updates.getByText('p8mbb restarted twice.').waitFor()
   assert.equal(await updates.getByText('k2xaa runs out of memory too.').count(), 0)
-  await updates.getByRole('button', { name: 'Show 1 earlier' }).click()
+  await updates.getByRole('button', { name: 'Show 1 more' }).click()
   await updates.getByText('k2xaa runs out of memory too.').waitFor()
   assert.equal(await page.locator('.log-card').count(), 1, 'updates stay on the same card')
   const folded = page.getByRole('article', { name: WORST.title })
@@ -440,7 +440,7 @@ const STATES = [
   ['pods menu', menu(/^Pods/)],
   ['fields menu', menu(/^Levels and fields/)],
   ['time menu', async () => (await menu(/^Time/)(), pops().getByText('Pick a time…').click())],
-  ['watch box', menu('Watch')],
+  ['watch box', menu('Add a watcher')],
   ['more menu', menu('More')],
   ['picked lines', async () => (await page.keyboard.press('Escape'), line('worker killed').first().locator('.log-text').click())],
   ['writing a comment', async () => (await toolbar().getByRole('button', { name: 'Comment' }).click(), page.getByRole('textbox', { name: 'Comment on these lines' }).fill('A comment long enough to need more than one line at any of these widths, so it has to wrap. '.repeat(4)))],

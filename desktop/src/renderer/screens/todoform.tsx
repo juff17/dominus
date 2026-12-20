@@ -1,9 +1,14 @@
 import { useState } from 'preact/hooks'
 import { call, enc, home, messageOf, useApi } from '../api.ts'
-import { ICON, Icon, type Pasted, Pick, Scrim, Thumbs, autoFocus } from '../ui.tsx'
+import { Banner, Dialog } from '../parts.tsx'
+import { Tone } from '../states.ts'
+import { type Pasted, Pick, Thumbs, autoFocus } from '../ui.tsx'
 
 export type Editable = { id: string; title: string; category: string; type: string | null; note: string; root: string; repo: string }
 type Repo = { repo: string; root: string }
+
+export const typeName = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const namesOf = (all: readonly string[]): Record<string, string> => Object.fromEntries(all.map(x => [x, typeName(x)]))
 
 export type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
 
@@ -38,90 +43,73 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
     close()
   }
   const label = todo ? 'Edit todo' : 'Add a todo'
+  const kinds = ['none', ...types]
   return (
-    <>
-      <Scrim close={close} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        class="dialog"
-        style={{ top: '50%', transform: 'translate(-50%, -50%)', width: 'min(640px, 92vw)', maxHeight: '92vh' }}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) {
-            e.preventDefault()
-            void save()
-          }
-        }}
-      >
-        <header>
-          <h2 style={{ fontSize: 16, flex: 1 }}>{label}</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            <Icon d={ICON.close} size={14} width={2.2} />
-          </button>
-        </header>
-        <div style={{ display: 'grid', gridTemplateColumns: '90px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center', padding: '18px 20px', overflow: 'auto' }}>
-          <span class="lbl">Title</span>
-          <div class="field" style={{ height: 34 }}>
-            <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.paste(e)} style={{ fontSize: 13 }} />
-          </div>
-          <span class="lbl">Category</span>
-          <div>
-            <Pick label="Category" value={cat} options={categories} onChange={setCat} />
-          </div>
-          <span class="lbl">Type</span>
-          <div>
-            <Pick label="Type" value={type} options={['none', ...types]} onChange={setType} />
-          </div>
-          <span class="lbl" style={{ alignSelf: 'start', paddingTop: 10 }}>
-            Note
-          </span>
-          <textarea aria-label="Note" class="textarea" rows={4} value={note} onInput={e => setNote((e.target as HTMLTextAreaElement).value)} onPaste={e => add && void add.paste(e)} />
-          <span class="lbl" style={{ alignSelf: 'start', paddingTop: 4 }}>
-            Repo
-          </span>
-          <fieldset aria-label="Repo" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: 0, padding: 0, border: 0, minWidth: 0 }}>
-            {repos.map(r => {
-              const on = r.root === target.root
-              return (
-                <button type="button" key={r.root} aria-pressed={on} title={r.root ? home(r.root) : "Settings' Default folder"} onClick={() => setRoot(r.root)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
-                  {r.repo}
-                </button>
-              )
-            })}
-          </fieldset>
-          {add && add.images.length > 0 && (
-            <>
-              <span class="lbl">Images</span>
-              <Thumbs images={add.images} remove={add.remove} />
-            </>
-          )}
-        </div>
-        {moves && (
-          <p class="banner" role="note" style={{ margin: '0 20px 14px' }}>
-            Moving it to {target.repo} puts it on that repo's main checkout and drops its branch, worktree and Claude session.
-          </p>
-        )}
-        {error && (
-          <p role="alert" style={{ margin: '0 20px 14px', color: 'var(--red)' }}>
-            {error}
-          </p>
-        )}
-        <footer>
-          {add && (
-            <span class="sub" style={{ fontSize: 11.5 }}>
-              images paste in
-            </span>
-          )}
+    <Dialog
+      label={label}
+      close={close}
+      width="min(640px, 92vw)"
+      onKeyDown={e => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) {
+          e.preventDefault()
+          void save()
+        }
+      }}
+      footer={
+        <>
+          {add && !add.images.length && <span class="sub todo-hint">Paste images to attach them</span>}
           <span class="grow" />
           <button type="button" class="b b-line b-big" onClick={close}>
             Cancel
           </button>
           <button type="button" class="b b-fill b-big" onClick={() => void save()} disabled={busy || !title.trim()}>
-            {busy ? 'Saving…' : todo ? 'Save' : 'Add todo'}
+            {busy ? (todo ? 'Saving…' : 'Adding…') : todo ? 'Save' : 'Add todo'}
           </button>
-        </footer>
+        </>
+      }
+    >
+      <div class="todo-form">
+        <span class="lbl">Title</span>
+        <div class="field">
+          <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.paste(e)} />
+        </div>
+        <span class="lbl">Category</span>
+        <div>
+          <Pick label="Category" value={cat} options={categories} names={namesOf(categories)} onChange={setCat} />
+        </div>
+        <span class="lbl">Type</span>
+        <div>
+          <Pick label="Type" value={type} options={kinds} names={namesOf(kinds)} onChange={setType} />
+        </div>
+        <span class="lbl top">Note</span>
+        <textarea aria-label="Note" class="textarea" rows={4} value={note} onInput={e => setNote((e.target as HTMLTextAreaElement).value)} onPaste={e => add && void add.paste(e)} />
+        <span class="lbl">Repo</span>
+        <div>
+          <select class="field" aria-label="Repo" title={target.root ? home(target.root) : 'The Default folder in Settings'} value={target.root} onChange={e => setRoot((e.target as HTMLSelectElement).value)}>
+            {repos.map(r => (
+              <option key={r.root} value={r.root}>
+                {r.repo}
+              </option>
+            ))}
+          </select>
+        </div>
+        {add && add.images.length > 0 && (
+          <>
+            <span class="lbl">Images</span>
+            <Thumbs images={add.images} remove={add.remove} />
+          </>
+        )}
       </div>
-    </>
+      {moves && (
+        <Banner tone={Tone.Warn} role="status">
+          Moving it to {target.repo} puts it on that repo’s main checkout and drops its branch, worktree and Claude session.
+        </Banner>
+      )}
+      {error && (
+        <Banner tone={Tone.Danger} role="alert">
+          {error}
+        </Banner>
+      )}
+    </Dialog>
   )
 }

@@ -43,7 +43,7 @@ test('an agent refused in an untrusted repo waits in the snapshot, and Trust sta
   needsTrust(dir)
   const r = await ask(dir, 'look around')
   assert.equal(r.body.isOk, false)
-  assert.match(r.body.message, /^Claude doesn't trust .*fresh yet\. Trust it on the Board to start /)
+  assert.match(r.body.message, /^Claude doesn’t trust .*fresh yet\. Trust it on the Board to start /)
   const [held] = await untrusted()
   assert.equal(held.folder, dir)
   assert.equal(held.starts.length, 1)

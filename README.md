@@ -122,7 +122,7 @@ icon to bring it to the desktop you're on, and right-click it to quit.
 
 - **`dominus`** opens the app on the version you have. It never updates by itself.
 - **The open app** checks for a newer release when it starts and once a day, and shows a
-  **Dominus x.y.z is out** notice in the bottom right corner with an **Update** button. **Details**
+  **Dominus x.y.z is out** notice in the bottom right corner with an **Update** button. **What’s new**
   shows the release notes of every release since yours. Dismissed, the notice stays hidden until
   you next open the app, or until a newer release is out.
 - **`dominus update`** does what the button does, by hand: download, check, switch, update the
@@ -211,10 +211,10 @@ only, for Jira, to fetch your board.
 | Feature | Fine-grained token | Classic token |
 |---|---|---|
 | Monitors: your PRs, reviews and pipelines | Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read | `repo`, `read:org` |
-| pr-babysit's watching, of PRs and pipelines | the same, Read | `repo` |
+| pr-babysit’s watching, of PRs and pipelines | the same, Read | `repo` |
 | pr-babysit approvals: replies to review comments | Pull requests: Read and write | `repo` |
 | Retrying a job, approving a workflow run, cancelling a stuck run | Actions: Read and write | `repo` |
-| Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
+| Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment’s reviewers | `repo` |
 
 ### GitLab permissions
 
@@ -549,7 +549,7 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 
 | Check | Fails when | Fix |
 |---|---|---|
-| `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment or an export nothing imports | split the file, fix what the rule flags, drop the comment or the `export`. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
+| `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment, an export nothing imports, or, in the desktop app, an inline style or a hand-typed color, text size or corner | split the file, fix what the rule flags, drop the comment or the `export`, use a shared class or a theme variable. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
 | `npm run knip` | a file nothing imports, or a dependency nothing uses or that isn't listed | delete it, or add the entry point to [`knip.json`](knip.json) |
 | `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |

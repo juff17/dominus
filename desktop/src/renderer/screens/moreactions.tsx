@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 
-export type MoreAction = { label: string; short: string; icon: string; sub?: string; end?: string; disabled?: boolean; isDanger?: boolean; onClick: () => void }
+export type MoreAction = { label: string; short: string; icon: string; sub?: string; isExternal?: boolean; disabled?: boolean; isDanger?: boolean; onClick: () => void }
 
-export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreAction }) {
+export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; last?: MoreAction; isFolded?: boolean }) {
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -24,11 +25,12 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
   }, [isOpen])
   const all = last ? [...links, last] : links
   if (!all.length) return null
-  if (all.length === 1) {
+  if (all.length === 1 && !isFolded) {
     const [only] = all
     return (
       <button type="button" class={`b ${only.isDanger ? 'b-danger' : 'b-line'}`} disabled={only.disabled} onClick={only.onClick}>
         {only.short}
+        {only.isExternal && <Icon d={ICON.external} size={12} width={2.2} />}
       </button>
     )
   }
@@ -36,26 +38,26 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
     <button
       type="button"
       key={a.label}
-      class="menu-opt"
+      class={`menu-opt${a.isDanger ? ' in-tone' : ''}`}
       role="menuitem"
       disabled={a.disabled}
       onClick={() => {
         setOpen(false)
         a.onClick()
       }}
-      style={{ color: a.isDanger ? 'var(--red)' : undefined }}
+      data-tone={a.isDanger ? Tone.Danger : undefined}
     >
-      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? 'var(--red)' : 'var(--subtext0)'} />
-      <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? undefined : 'var(--sub)'} />
+      <span class="menu-two">
         <span class="ellipsis">{a.label}</span>
         {a.sub && <span class="sub ellipsis">{a.sub}</span>}
       </span>
-      {a.end && <span class="sub">{a.end}</span>}
+      {a.isExternal && <Icon d={ICON.external} size={12} width={2.2} color="var(--sub)" />}
     </button>
   )
   return (
     <span ref={box} class="more-actions">
-      <button ref={toggle} type="button" class="b b-line" aria-haspopup="menu" aria-expanded={isOpen} aria-label="More actions" title="More actions" onClick={() => setOpen(o => !o)}>
+      <button ref={toggle} type="button" class="icon-btn" aria-haspopup="menu" aria-expanded={isOpen} aria-label="More actions" title="More actions" onClick={() => setOpen(o => !o)}>
         <Icon d={ICON.more} size={14} width={4} />
       </button>
       {isOpen && (

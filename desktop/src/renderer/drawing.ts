@@ -1,3 +1,5 @@
+import { P } from '../../../backend/core/palette.ts'
+
 export const Kind = { Mermaid: 'mermaid', Svg: 'svg' } as const
 export type Kind = (typeof Kind)[keyof typeof Kind]
 
@@ -15,26 +17,26 @@ export const MERMAID_CONFIG = {
   fontFamily: FONT,
   themeVariables: {
     darkMode: true,
-    background: '#0a0b0b',
+    background: P.crust,
     fontFamily: FONT,
-    textColor: '#d9e9e3',
-    primaryColor: '#262b2a',
-    primaryTextColor: '#d9e9e3',
-    primaryBorderColor: '#86afe2',
-    secondaryColor: '#373d3c',
-    tertiaryColor: '#161818',
-    lineColor: '#8aa59d',
-    edgeLabelBackground: '#0a0b0b',
-    clusterBkg: '#101212',
-    clusterBorder: '#bb9ee2',
-    noteBkgColor: '#373d3c',
-    noteTextColor: '#d9e9e3',
-    noteBorderColor: '#e6d27c',
-    actorBkg: '#262b2a',
-    actorBorder: '#86afe2',
-    actorTextColor: '#d9e9e3',
-    signalColor: '#8aa59d',
-    signalTextColor: '#d9e9e3',
+    textColor: P.text,
+    primaryColor: P.surface0,
+    primaryTextColor: P.text,
+    primaryBorderColor: P.blue,
+    secondaryColor: P.surface1,
+    tertiaryColor: P.base,
+    lineColor: P.overlay2,
+    edgeLabelBackground: P.crust,
+    clusterBkg: P.mantle,
+    clusterBorder: P.mauve,
+    noteBkgColor: P.surface1,
+    noteTextColor: P.text,
+    noteBorderColor: P.yellow,
+    actorBkg: P.surface0,
+    actorBorder: P.blue,
+    actorTextColor: P.text,
+    signalColor: P.overlay2,
+    signalTextColor: P.text,
     dropShadow: 'none',
   },
 }
@@ -87,7 +89,7 @@ export function sized(svg: string): Picture {
   return { svg: svg.replace(root, tag), width, height }
 }
 
-const BACKDROP = '#0a0b0b'
+const BACKDROP = P.crust
 const MARGIN = 24
 const MAX_SIDE = 4096
 const SHARP = 2

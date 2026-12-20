@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
 import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
+import { LineCount } from './parts.tsx'
+import { Chevron, ICON, Icon, Seg } from './ui.tsx'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
 
@@ -19,13 +21,13 @@ export function useBarHeight() {
 }
 
 const STATUS: Record<string, [string, string]> = {
-  M: ['var(--yellow)', 'Modified'],
-  A: ['var(--green)', 'Added'],
-  D: ['var(--red)', 'Deleted'],
-  R: ['var(--blue)', 'Renamed'],
-  C: ['var(--blue)', 'Copied'],
-  U: ['var(--peach)', 'Conflicted'],
-  T: ['var(--yellow)', 'Type changed'],
+  M: ['var(--caution)', 'Modified'],
+  A: ['var(--ok)', 'Added'],
+  D: ['var(--danger)', 'Deleted'],
+  R: ['var(--info)', 'Renamed'],
+  C: ['var(--info)', 'Copied'],
+  U: ['var(--danger)', 'Conflicted'],
+  T: ['var(--caution)', 'Type changed'],
 }
 export const statusOf = (f: TreeFile): [string, string, string] => {
   const letter = STATUS[f.status] ? f.status : 'M'
@@ -59,12 +61,8 @@ export function treeOf<F extends TreeFile>(files: readonly F[]): TreeRow<F>[] {
 export function DirRow({ dir, isShut, toggle }: { dir: string; isShut: boolean; toggle: () => void }) {
   return (
     <button type="button" class="cd-dir" aria-expanded={!isShut} title={dir} onClick={toggle}>
-      <span class="sub" style={{ width: 10 }}>
-        {isShut ? '▸' : '▾'}
-      </span>
-      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: 'var(--overlay1)', strokeWidth: 2, strokeLinejoin: 'round' }}>
-        <path d="M3 6.5h6l2 2h10v10H3z" />
-      </svg>
+      <Chevron isShut={isShut} size={12} />
+      <Icon d={ICON.folder} size={14} width={2} color="var(--muted)" />
       <span class="ellipsis">{dir}</span>
     </button>
   )
@@ -74,8 +72,8 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
   const [letter, color, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)
   return (
-    <button type="button" class={`cd-file ${isDone ? 'viewed' : ''}`} aria-current={on} data-file={f.path} onClick={pick} style={{ paddingLeft: inDir ? 26 : 8 }} title={f.old ? `${f.old} → ${f.path}` : f.path}>
-      <span class="ellipsis grow" style={{ textDecoration: letter === 'D' ? 'line-through' : 'none' }}>
+    <button type="button" class={`cd-file${isDone ? ' viewed' : ''}${inDir ? ' in-dir' : ''}${letter === 'D' ? ' gone' : ''}`} aria-current={on} data-file={f.path} onClick={pick} title={f.old ? `${f.old} → ${f.path}` : f.path}>
+      <span class="ellipsis grow">
         {isDone ? '✓ ' : ''}
         {name}
       </span>
@@ -83,10 +81,7 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
       {f.binary ? (
         <span class="sub">bin</span>
       ) : (
-        <>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span>
-          <span style={{ color: f.del ? 'var(--red)' : 'var(--surface2)' }}>−{f.del ?? 0}</span>
-        </>
+        <LineCount add={f.add ?? 0} del={f.del ?? 0} />
       )}
       <span class="st" style={{ color }} title={statusName}>
         {letter}
@@ -103,7 +98,7 @@ export function AllViewed({ done, total, set }: { done: number; total: number; s
     if (box.current) box.current.indeterminate = isSome
   }, [isSome])
   return (
-    <label class="cd-check" title={isAll ? 'Untick every file' : 'Tick every file Viewed'}>
+    <label class="check" title={isAll ? 'Untick every file' : 'Tick every file Viewed'}>
       <input ref={box} type="checkbox" checked={isAll} disabled={!total} onChange={e => set((e.target as HTMLInputElement).checked)} />
       All viewed
     </label>
@@ -173,7 +168,7 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
             <div class={`cd-line ${r.line.kind === LineKind.Del ? 'cd-del' : r.line.kind === LineKind.Add ? 'cd-add' : ''} ${curCls}`} data-row={i}>
               <span class="cd-n">{r.line.o ?? ''}</span>
               <span class="cd-n">{r.line.n ?? ''}</span>
-              <span class="cd-sign" style={{ width: 16 }}>
+              <span class="cd-sign">
                 {r.line.kind === LineKind.Del ? '−' : r.line.kind === LineKind.Add ? '+' : ''}
               </span>
               <span class="cd-t">{code(r.line.text, r.line.kind === LineKind.Del ? tokensFor(colors?.old, r.line.o, r.line.text) : tokensFor(colors?.new, r.line.n, r.line.text))}</span>
@@ -194,14 +189,14 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
 
 export function LayoutSeg({ layout, narrow, setLayout }: { layout: Layout; narrow: boolean; setLayout: (l: Layout) => void }) {
   return (
-    <div class="box" role="radiogroup" aria-label="Diff layout">
-      {(['split', 'inline'] as const).map(l => (
-        // biome-ignore lint/a11y/useSemanticElements: a segmented control, as Seg in ui.tsx
-        <button type="button" key={l} class="seg" role="radio" aria-checked={layout === l} disabled={narrow && l === Layout.Split} title={narrow && l === Layout.Split ? 'Too narrow here: shown inline until the window is wider' : undefined} onClick={() => setLayout(l)}>
-          {l === Layout.Split ? 'Side by side' : 'Inline'}
-        </button>
-      ))}
-    </div>
+    <Seg
+      label="Diff layout"
+      value={layout}
+      options={[Layout.Split, Layout.Inline]}
+      names={{ split: 'Side by side', inline: 'Inline' }}
+      blocked={narrow ? { split: 'Too narrow here: shown inline until the window is wider' } : undefined}
+      onChange={setLayout}
+    />
   )
 }
 
@@ -225,7 +220,7 @@ export function useColors(path: string | null, wholeText: string | undefined, re
       (err: Error) => {
         if (gone) return
         setColors({ read })
-        if (!saidColorFail) say({ isOk: false, message: `Couldn't color the code, so it shows plain: ${err.message}` })
+        if (!saidColorFail) say({ isOk: false, message: `Couldn’t color the code, so it shows plain: ${err.message}` })
         saidColorFail = true
       },
     )

@@ -18,7 +18,7 @@ test('a draft’s dropdown shows names, and says when the value comes from Setti
 })
 
 test('Settings keeps the saved value in the list while Jira is read, and if Jira no longer has it', () => {
-  assert.deepEqual(settingOptions(null, true, 'Every team', 'a'), [{ value: 'a', label: 'Reading from Jira…' }])
+  assert.deepEqual(settingOptions(null, true, 'Every team', 'a'), [{ value: 'a', label: 'Reading the list…' }])
   assert.deepEqual(settingOptions(FIELDS.teams, false, 'Every team', 'a'), [{ value: '', label: 'Every team' }, { value: 'a', label: 'Alpha' }])
   assert.deepEqual(labels(settingOptions([], false, 'Every team', 'gone')), ['Every team', 'Unknown value (gone)'])
 })
@@ -28,7 +28,7 @@ test('an empty list says why', () => {
   assert.equal(teamsNote(FIELDS, ''), '')
   assert.match(teamsNote({ ...FIELDS, teams: [] }, ''), /No ticket in this project has a team yet/)
   assert.match(teamsNote(bare, ''), /no Team field/)
-  assert.equal(teamsNote({ ...FIELDS, teamsErr: 'HTTP 400' }, ''), "Can't list the teams: HTTP 400")
+  assert.equal(teamsNote({ ...FIELDS, teamsErr: 'HTTP 400' }, ''), "Couldn’t list the teams: HTTP 400")
 })
 
 test('a default saved from Story shows as the Bug option of the same name', () => {

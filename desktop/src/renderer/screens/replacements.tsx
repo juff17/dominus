@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { ICON, Icon } from '../ui.tsx'
+import { RemoveButton } from '../parts.tsx'
+import { Tone } from '../states.ts'
 
 const split = (rule: string): [string, string] => {
   const at = rule.indexOf('=')
@@ -44,9 +45,7 @@ export function ReplacementList({ label, value, change }: { label: string; value
                 <td>{from}</td>
                 <td>{to}</td>
                 <td>
-                  <button type="button" class="icon-btn" aria-label={`Remove ${from}`} onClick={() => void change(value.filter(r => r !== rule))}>
-                    <Icon d={ICON.close} size={12} width={2.2} />
-                  </button>
+                  <RemoveButton isSmall label={`Remove ${from}`} onClick={() => void change(value.filter(r => r !== rule))} />
                 </td>
               </tr>
             )
@@ -56,12 +55,12 @@ export function ReplacementList({ label, value, change }: { label: string; value
       <div class="replacements-add">
         <input class="field" aria-label="When it hears" placeholder="When it hears" maxLength={60} value={heard} onInput={e => setHeard((e.target as HTMLInputElement).value)} />
         <input class="field" aria-label="Write" placeholder="Write" maxLength={60} value={meant} onInput={e => setMeant((e.target as HTMLInputElement).value)} />
-        <button type="submit" class="b b-line" disabled={!isReady}>
+        <button type="submit" class="b b-fill" disabled={!isReady}>
           Add
         </button>
       </div>
       {isBad && (
-        <span role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>
+        <span role="alert" class="in-tone" data-tone={Tone.Danger}>
           Words can’t have = or a comma in them.
         </span>
       )}

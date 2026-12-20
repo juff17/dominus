@@ -12,8 +12,10 @@ import {
   failed,
   fileSize,
   formatBaseline,
+  inlineStyles,
   parseBaseline,
   prune,
+  rawLooks,
   report,
   suppressions,
 } from './ratchets.ts'
@@ -152,4 +154,17 @@ test('countUnusedExports adds unused exports and types per file', () => {
     ],
   })
   assert.deepEqual(countUnusedExports(json), new Map([['a.ts', 3]]))
+})
+
+test('the desktop app’s inline styles and hand-typed looks are counted, but not the theme, tests or other code', () => {
+  const at = (path: string) => `desktop/src/renderer/${path}`
+  const files = new Map([
+    [at('screens/board.tsx'), "<a style={{ color: 'var(--fg)' }} /><b style={{ fontSize: 12.5, borderRadius: 0 }} />"],
+    [at('app.css'), '.a { color: #5FCCA9; border-radius: 8px; font-size: var(--text-sm); box-shadow: 0 0 4px rgba(0, 0, 0, .5); }'],
+    [at('theme.css'), '--patina: #5fcca9;'],
+    [at('screens/board.test.ts'), "'#5fcca9'"],
+    ['backend/core/palette.ts', "'#5fcca9'"],
+  ])
+  assert.deepEqual([...inlineStyles.collect(ctx(files))], [[at('screens/board.tsx'), 2]])
+  assert.deepEqual([...rawLooks.collect(ctx(files))], [[at('screens/board.tsx'), 1], [at('app.css'), 3]])
 })
