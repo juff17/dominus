@@ -5,7 +5,7 @@ import { isFinal, runningNow, withProposalLock } from '../../agents/proposals.ts
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { LockHeld, withLockSync } from '../../core/lock.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import type { Forge } from './forge.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
 import { cacheBase, errFields, isSystemError, stampSession } from './shared.ts'
@@ -24,7 +24,8 @@ export function loadNotes(path: string): Notes {
   let data: unknown
   try {
     data = JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
+  } catch (err) {
+    warnOnce(LOG, 'monitor notes unreadable, so it starts without them', err, { path })
     return {}
   }
   if (!isDict(data)) throw new ShapeError(`${path} doesn't hold an object`)
@@ -88,7 +89,8 @@ export function every(): unknown[] {
   let names: string[]
   try {
     names = readdirSync(dir).filter(f => f.endsWith('.json'))
-  } catch {
+  } catch (err) {
+    warnOnce(LOG, 'approvals folder unreadable', err, { path: dir })
     return []
   }
   const out: unknown[] = []
@@ -96,7 +98,8 @@ export function every(): unknown[] {
     try {
       const p: unknown = JSON.parse(readFileSync(join(dir, f), 'utf8'))
       if (isDict(p) && `${p.id}.json` === f) out.push(p)
-    } catch {
+    } catch (err) {
+      warnOnce(LOG, 'approval unreadable', err, { path: join(dir, f) })
     }
   }
   return out

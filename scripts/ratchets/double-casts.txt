@@ -1,0 +1,14 @@
+backend/daemon/settings.ts 1
+backend/daemon/tickets.ts 1
+backend/mcp/logs.ts 1
+backend/services/approval-history.ts 1
+backend/services/logs/follow-docker.ts 1
+backend/services/logs/follow-kube.ts 1
+backend/services/proposals/engine.ts 1
+backend/services/tickets/ticket-world.ts 2
+backend/services/todos/work.ts 1
+backend/services/watchers/logs.ts 1
+backend/settings/keyring.ts 1
+desktop/src/main/pty.ts 2
+install/walkthrough/main.ts 1
+plugins/diagram-pane/hooks/register.tsx 2

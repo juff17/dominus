@@ -5,7 +5,7 @@ import { runGroup, runningNow, withProposalLock } from '../../agents/proposals.t
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
@@ -48,7 +48,8 @@ export function fileStore(dir = file('approvals')): Store {
     try {
       const v: unknown = JSON.parse(readFileSync(path, 'utf8'))
       return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Stored) : null
-    } catch {
+    } catch (err) {
+      warnOnce(log, 'approval unreadable', err, { path })
       return null
     }
   }

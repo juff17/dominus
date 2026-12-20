@@ -1,5 +1,5 @@
 import { errorMessage } from '../../core/log.ts'
-import type { Streaming } from '../watchers/logs.ts'
+import type { Streaming } from '../watchers/logs-stream.ts'
 import { type Found, type LogsAsk, allowed, chooseFollowed, isChosen, kubeLogsAll, kubeLogsPod, kubeStatus, lastEnd, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
 import { type Place, nameOf, placeText } from './place.ts'
 import { readStamp, splitStamp } from './stamp.ts'

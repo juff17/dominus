@@ -201,3 +201,17 @@ test('a git worktree reads its main checkout’s .env, because agents work and t
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('a .env that cannot be read is left as it is, and says so', { skip: process.getuid?.() === 0 && 'root reads every file' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-unread-'))
+  const file = join(dir, '.env')
+  try {
+    writeFileSync(file, 'OTHER_LOGIN=keep\n')
+    chmodSync(file, 0o200)
+    assert.throws(() => writeEnv({ JIRA_SITE: 'https://acme.atlassian.net' }, file, join(dir, 'none'), null), /Couldn’t read .*nothing was saved/)
+    chmodSync(file, 0o600)
+    assert.equal(readFileSync(file, 'utf8'), 'OTHER_LOGIN=keep\n')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

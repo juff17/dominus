@@ -2,7 +2,7 @@ import type { Socket } from 'node:net'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
-import type { Streaming } from '../watchers/logs.ts'
+import type { Streaming } from '../watchers/logs-stream.ts'
 
 type StartStream = (cmd: readonly string[], onLine: (line: string) => void, breaks: 'newline') => Streaming
 

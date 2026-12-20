@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import { readTextFile, writeAtomic } from '../core/json.ts'
-import { logger } from '../core/log.ts'
+import { errCode, errorMessage, logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
 import { type Keyring, systemKeyring } from './keyring.ts'
 
@@ -168,8 +168,9 @@ export function writeEnv(changes: JiraValues, file = envFile(), example = exampl
   const read = (f: string): string => {
     try {
       return readFileSync(f, 'utf8')
-    } catch {
-      return ''
+    } catch (err) {
+      if (errCode(err) === 'ENOENT') return ''
+      throw new Error(`Couldn’t read ${f}, so nothing was saved: ${errorMessage(err)}`)
     }
   }
   const before = existsSync(file) ? read(file) : read(example)

@@ -78,11 +78,11 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 ## Forges and other tools
 
 - `backend/core/forge.ts`, `backend/services/monitors/forge.ts`: a failed call keeps its stdout, because `gh api graphql` exits 1 when its answer holds errors beside data. A host keeps its port, because `--hostname` needs it. Test: `backend/services/monitors/forge.test.ts`.
-- `backend/services/watchers/pr.ts`, `backend/services/watchers/pr-lock.ts`: GitHub's combined status lists only 30, so a commit with more is paged, and GraphQL logins lack REST's `[bot]` suffix. The lock files `<base>.lock` and `<base>.lock-holder` must not end in `.json`, or `stateFiles` counts them as a session's state. Test: `backend/services/watchers/pr.test.ts`.
+- `backend/services/watchers/pr-forge.ts`, `backend/services/watchers/pr-lock.ts`: GitHub's combined status lists only 30, so a commit with more is paged, and GraphQL logins lack REST's `[bot]` suffix. The lock files `<base>.lock` and `<base>.lock-holder` must not end in `.json`, or `stateFiles` counts them as a session's state. Test: `backend/services/watchers/pr.test.ts`.
 - `backend/services/proposals/babysit.ts`: a reply to any comment in a GitHub thread goes to the thread's first comment, because GitHub takes a reply only there. Test: `backend/services/proposals/babysit.test.ts`.
 - `backend/services/proposals/review.ts`: a GitLab diff comment on a kept line names both the old and the new line, because GitLab needs both for it. Test: `backend/services/proposals/review.test.ts`.
 - `backend/services/monitors/forge.ts`: GitLab approvals are read again after 5 minutes even on an unchanged PR, because an approval may not touch `updated_at`. Test: `backend/services/monitors/forge.test.ts`.
-- `backend/services/watchers/logs.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes. `--tail=-1` stays, because with a selector kubectl shows only the last 10 lines.
+- `backend/services/watchers/logs-k8s.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes. `--tail=-1` stays, because with a selector kubectl shows only the last 10 lines.
 
 ## Desktop app
 

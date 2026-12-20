@@ -9,6 +9,7 @@ import {
   countMatches,
   countUnusedExports,
   countSuppressions,
+  doubleCasts,
   failed,
   fileSize,
   formatBaseline,
@@ -143,6 +144,15 @@ test('countMatches counts ast-grep matches per tracked file', () => {
   ])
   assert.deepEqual(countMatches(json, tracked), new Map([['a.ts', 2], ['b.tsx', 1]]))
   assert.deepEqual(countMatches('', tracked), new Map())
+})
+
+test('double casts are counted in code, not in tests', () => {
+  const files = new Map([
+    ['backend/a.ts', 'const x = y as unknown as Z\nconst w = y as unknown\n'],
+    ['backend/a.test.ts', 'const x = y as unknown as Z\n'],
+    ['README.md', 'as unknown as'],
+  ])
+  assert.deepEqual(doubleCasts.collect({ files, tool: () => '' }), new Map([['backend/a.ts', 1]]))
 })
 
 test('countUnusedExports adds unused exports and types per file', () => {
