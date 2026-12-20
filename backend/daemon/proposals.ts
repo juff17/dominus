@@ -94,7 +94,11 @@ const markerOf = (p: Proposal, ctx: Context): string => sessionOf(p, ctx.agents(
 
 async function wholeDiff(p: Proposal, path = '', full = false) {
   let from = (p.kind === 'open' ? p.from : p.lease) ?? ''
-  if (isLive(p)) from = await openFrom(git, p).catch(() => from)
+  if (isLive(p))
+    from = await openFrom(git, p).catch((err: unknown) => {
+      log.warn('base not read again, so the diff is against the one it was proposed on', { id: p.id, err: errorMessage(err) })
+      return from
+    })
   return pushDiff(p, from, p.head ?? '', path, full)
 }
 

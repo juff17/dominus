@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import type { Settings } from '../../settings/catalog.ts'
 import type { Prefs } from './board.ts'
-import type { JiraTracker, World } from './service.ts'
+import type { JiraTracker, World } from './ticket-world.ts'
 import type { Board, Ticket } from './tracker.ts'
 
 const run = { model: 'opus', effort: 'medium' }

@@ -1,5 +1,5 @@
 import { errorMessage } from '../../core/log.ts'
-import type { Streaming } from '../watchers/logs.ts'
+import type { Streaming } from '../watchers/logs-stream.ts'
 import { type Container, type Inspected, containers, dockerLogs, dockerStatus, found, inPlace, inspect, originOf } from './docker.ts'
 import type { Place } from './place.ts'
 import { splitStamp } from './stamp.ts'

@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { file } from '../../core/contract.ts'
 import { readPlain, writeAtomic } from '../../core/json.ts'
-import { type Logger, errCode, errorMessage } from '../../core/log.ts'
+import { type Logger, errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { alivePid, procStart, readStat } from '../../core/procfs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
@@ -173,6 +173,8 @@ export function sessionState(base: string, session: string, keep: readonly strin
   return mine
 }
 
+const log = logger('watch_state')
+
 export function loadState(path: string, sets: readonly string[] = ['events']): State | null {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -182,7 +184,8 @@ export function loadState(path: string, sets: readonly string[] = ['events']): S
       data[key] = new Set(data[key])
     }
     return data as State
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'watch state unreadable, so it starts afresh', err, { path })
     return null
   }
 }

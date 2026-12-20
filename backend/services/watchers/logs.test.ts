@@ -6,36 +6,12 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import { Usage } from './args.ts'
 import { FIXTURES } from './fixtures/box.ts'
-import {
-  type DockerDeps,
-  type DockerState,
-  DockerError,
-  FLOOD_WINDOW,
-  Filter,
-  type FilterArgs,
-  type Limits,
-  type Pod,
-  Replays,
-  TIMING,
-  dockerState,
-  feedPrefixed,
-  kubectl,
-  lineOut,
-  parseLogs,
-  parseSince,
-  podKey,
-  podStates,
-  renewedContainers,
-  reportPodChanges,
-  resolveSelector,
-  run,
-  runK8s,
-  stamp,
-  stampMs,
-  startStream,
-  watchContainer,
-  watchContainerOrSay,
-} from './logs.ts'
+import { type DockerDeps, type DockerState, DockerError, dockerState, watchContainer, watchContainerOrSay } from './logs-docker.ts'
+import { FLOOD_WINDOW, Filter, type FilterArgs, type Limits, TIMING, lineOut, parseSince, stamp, stampMs } from './logs-filter.ts'
+import { Replays, feedPrefixed, runK8s } from './logs-k8s.ts'
+import { type Pod, kubectl, podKey, podStates, renewedContainers, reportPodChanges, resolveSelector } from './logs-pods.ts'
+import { run, startStream } from './logs-stream.ts'
+import { parseLogs } from './logs.ts'
 import { normalize } from '../../core/logline.ts'
 import { ShapeError } from './reply.ts'
 import { Exit } from './shared.ts'

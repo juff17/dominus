@@ -1,0 +1,29 @@
+id: dropped-error
+language: TypeScript
+files: ["backend/**", "desktop/src/**", "plugins/**", "install/**", "scripts/**", "theme/**"]
+ignores: ["**/*.test.ts"]
+rule:
+  any:
+    - kind: catch_clause
+      all:
+        - not: { has: { field: parameter, regex: . } }
+        - not: { has: { kind: throw_statement, stopBy: { kind: arrow_function } } }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has: { field: arguments, regex: ^\(\(\) => }
+---
+id: dropped-error
+language: Tsx
+files: ["backend/**", "desktop/src/**", "plugins/**"]
+ignores: ["**/*.test.tsx"]
+rule:
+  any:
+    - kind: catch_clause
+      all:
+        - not: { has: { field: parameter, regex: . } }
+        - not: { has: { kind: throw_statement, stopBy: { kind: arrow_function } } }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has: { field: arguments, regex: ^\(\(\) => }

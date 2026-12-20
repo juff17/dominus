@@ -9,7 +9,7 @@ import { forgetContexts } from '../../backend/services/logs/kube.ts'
 import { parsePlace } from '../../backend/services/logs/place.ts'
 import { SlowRegex } from '../../backend/services/logs/search.ts'
 import { TIMING } from '../../backend/services/logs/world.ts'
-import { startStream } from '../../backend/services/watchers/logs.ts'
+import { startStream } from '../../backend/services/watchers/logs-stream.ts'
 import { MIN, composeStack, fakeLogs, photocraft } from '../fixtures/logs/box.mjs'
 
 let box
