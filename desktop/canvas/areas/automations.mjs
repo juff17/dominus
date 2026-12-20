@@ -9,7 +9,7 @@ const field = (t, name) => t.page.locator(`select.field[aria-label="${name}"]`)
 const answer = (t, name) => t.page.locator(`select.auto-answer[aria-label="${name}"]`)
 const adds = async (t, typed, isSent) => {
   await t.button(/^Add a (person|repo)$/).click()
-  if (typed) await t.page.locator('.menu-find').fill(typed)
+  if (typed) await t.page.locator('.auto-menu input').fill(typed)
   if (isSent) await t.page.keyboard.press('Enter')
   await t.settle(200)
 }
@@ -34,7 +34,7 @@ export default {
         event('Jira-NoneOn', 'jira', 'column-work', 'No column on', 'Every column is off, so a line says that nothing starts.', { ...top(440), world: w => change(w, 'jira', 'column', []) }),
         { id: 'Jira-NoBoard', title: 'No Jira board picked', when: 'Jira is not set up yet. The line at the top leads to Settings.', hash: at('jira', 'column-review'), world: w => { w.auto.board = null; w.auto.where.jira = []; change(w, 'jira', 'column', []) } },
         { id: 'Jira-Unread', title: 'The board has not been read yet', when: 'A board is picked in Settings, but the app has not read its columns yet.', hash: at('jira', 'column-work'), crop: 'main[aria-label=Automations]', size: [1280, 560], world: w => { w.auto.board = null } },
-        { id: 'Jira-NoBoardNow', title: 'Board gone while you save: toast', when: 'You turn on a column just after the board was removed in Settings.', hash: at('jira', 'column-work'), replies: { 'PUT /v1/automations/*/*': fail(409, 'Pick a Jira board first.') }, ...toastOnly(async t => { await t.page.getByRole('switch', { name: 'Start the worker, To Do' }).click() }) },
+        { id: 'Jira-NoBoardNow', title: 'Board gone while you save: toast', when: 'You turn on a column just after the board was removed in Settings.', hash: at('jira', 'column-work'), replies: { 'PUT /v1/automations/*/*': fail(409, 'Pick a Jira board first') }, ...toastOnly(async t => { await t.page.getByRole('switch', { name: 'Start the worker, To Do' }).click() }) },
       ],
     },
     {
@@ -57,7 +57,8 @@ export default {
         event('Github-Folded', 'github', 'comment', 'Cards folded', 'You press Collapse all. Each card that is on shows its choice as a tag.', { ...top(370), act: async t => { await t.button('Collapse all').click() } }),
         event('Github-OneFolded', 'github', 'comment', 'One card folded', 'You press the name on one card to fold it. The others stay open.', { ...top(530), act: async t => { await t.page.locator('button.auto-name').nth(1).click() } }),
         event('Github-Answer', 'github', 'answer', 'Reply to comments', 'Cards without a field have nothing to fold.', top(260)),
-        event('Github-Removed', 'github', 'answer', 'The last person removed', 'You removed the only person, so the card that is left says Everyone.', { ...top(205), act: async t => { await t.button('Remove amy').click(); await t.settle(300) } }),
+        event('Github-RemoveAsk', 'github', 'answer', 'Remove question', 'You press the cross on a person’s card.', { crop: undefined, clip: undefined, act: async t => { await t.button('Remove amy').click() } }),
+        event('Github-Removed', 'github', 'answer', 'The last person removed', 'You removed the only person, so the card that is left says Everyone.', { ...top(205), act: async t => { await t.button('Remove amy').click(); await t.page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click(); await t.settle(300) } }),
       ],
     },
     {
@@ -141,10 +142,10 @@ export default {
         { id: 'Add-Checking', title: 'Checking the name', when: 'You pressed Enter and GitHub has not answered yet.', ...MENU, replies: { [PEOPLE]: PENDING }, act: async t => { await adds(t, 'robin', true) } },
         { id: 'Add-NotFound', title: 'No such user', when: 'GitHub has nobody with that username.', ...MENU, replies: said('missing', 'No GitHub user named robbin.'), act: async t => { await adds(t, 'robbin', true) } },
         { id: 'Add-Bot', title: 'It is a bot', when: 'There is no such user, but there is a bot with that name. The button adds the bot.', ...MENU, replies: said('missing', 'No GitHub user named dependabot. Did you mean the bot?', { bot: 'dependabot[bot]' }), act: async t => { await adds(t, 'dependabot', true) } },
-        { id: 'Add-Unchecked', title: 'GitHub could not be reached', when: 'The name could not be checked, so nobody was added.', ...MENU, replies: said('unchecked', "Couldn't reach GitHub, so robin wasn't checked. Nothing was added."), act: async t => { await adds(t, 'robin', true) } },
-        { id: 'Add-Listed', title: 'Already in the list', when: 'GitHub knows the person, who already has a card.', ...MENU, world: w => { change(w, 'github', 'comment', [rule('github', 'comment', '@amy', 'fix', { gate: 'agent' }), rule('github', 'comment', '@sam', 'askFirst', { gate: 'ask' }), rule('github', 'comment', '@renovate[bot]', 'ignore'), rule('github', 'comment', 'rest', 'fix', { gate: 'ask' })]) }, replies: { [PEOPLE]: ok({ status: 'found', name: 'amy', isBot: false, message: 'amy is on GitHub.' }) }, act: async t => { await adds(t, '@Amy', true) } },
+        { id: 'Add-Unchecked', title: 'GitHub could not be reached', when: 'The name could not be checked, so nobody was added.', ...MENU, replies: said('unchecked', "Couldn’t reach GitHub, so robin wasn’t checked. Nothing was added."), act: async t => { await adds(t, 'robin', true) } },
+        { id: 'Add-Listed', title: 'Already in the list', when: 'GitHub knows the person, who already has a card.', ...MENU, world: w => { change(w, 'github', 'comment', [rule('github', 'comment', '@amy', 'fix', { gate: 'agent' }), rule('github', 'comment', '@sam', 'askFirst', { gate: 'ask' }), rule('github', 'comment', '@renovate[bot]', 'ignore'), rule('github', 'comment', 'rest', 'fix', { gate: 'ask' })]) }, replies: { [PEOPLE]: ok({ status: 'found', name: 'amy', isBot: false, message: 'amy is on GitHub' }) }, act: async t => { await adds(t, '@Amy', true) } },
         { id: 'Add-BadName', title: 'Not a username', when: 'GitHub has no usernames with spaces, so nothing was looked up.', ...MENU, replies: said('invalid', 'GitHub has no usernames like robin hale.'), act: async t => { await adds(t, 'robin hale', true) } },
-        { id: 'Add-HostOff', title: 'The app is off', when: 'No GitLab host is on in Settings, so the name cannot be checked.', size: [1280, 900], hash: at('gitlab', 'answer'), crop: [602, 256, 340, 250], world: w => { w.auto.where.gitlab = []; w.auto.people.gitlab = []; w.auto.repos.gitlab = [] }, replies: said('off', "GitLab is off in Settings, so robin wasn't checked. Nothing was added."), act: async t => { await adds(t, 'robin', true) } },
+        { id: 'Add-HostOff', title: 'The app is off', when: 'No GitLab host is on in Settings, so the name cannot be checked.', size: [1280, 900], hash: at('gitlab', 'answer'), crop: [602, 256, 340, 250], world: w => { w.auto.where.gitlab = []; w.auto.people.gitlab = []; w.auto.repos.gitlab = [] }, replies: said('off', "GitLab is off in Settings, so robin wasn’t checked. Nothing was added."), act: async t => { await adds(t, 'robin', true) } },
         { id: 'Add-CheckFailed', title: 'The check itself failed', when: 'The daemon failed while it looked up the name.', ...MENU, replies: { [PEOPLE]: fail(500, 'Something went wrong') }, act: async t => { await adds(t, 'robin', true) } },
         { id: 'Add-Repo', title: 'Add a repo', when: 'You press Add a repo. The list has repos from your PRs and your clones that have no card yet.', hash: at('github', 'open'), ...top(450), act: async t => { await adds(t) } },
         { id: 'Add-RepoTyping', title: 'Nothing matches while you type', when: 'None of your repos has what you typed in its name.', hash: at('github', 'open'), ...top(350), act: async t => { await adds(t, 'mobile') } },
@@ -158,8 +159,8 @@ export default {
       boards: [
         { id: 'Saved', title: 'Saved', when: 'You just added Kim. The new card has a green edge for a moment and starts with the answer of Everyone else.', hash: at('github', 'comment'), act: async t => { await adds(t, 'kim', true) } },
         event('Saving', 'github', 'comment', 'Saving', 'You changed an answer and it is not saved yet. Every control is off until then.', { ...top(590), replies: { 'PUT /v1/automations/*/*': PENDING }, act: async t => { await answer(t, 'Fix review comments, sam').selectOption('auto') } }),
-        { id: 'Save-Refused', title: 'Not saved: toast', when: 'You turned on a column that someone removed from the Jira board a moment ago. The switch goes back.', hash: at('jira', 'column-work'), replies: { 'PUT /v1/automations/*/*': fail(422, "That column isn't on the board.", [{ field: 'rules', message: "That column isn't on the board." }]) }, act: async t => { await t.page.getByRole('switch', { name: 'Start the worker, To Do' }).click() } },
-        { id: 'Save-Unknown', title: 'Person not checked yet: toast', when: 'You add a person from the list, but the PR that named them closed a moment ago.', hash: at('github', 'comment'), replies: { 'PUT /v1/automations/*/*': fail(422, "kim hasn't been checked on GitHub yet. Add them by username first.", [{ field: 'rules', message: "kim hasn't been checked on GitHub yet. Add them by username first." }]) }, ...toastOnly(async t => { await adds(t, 'kim', true) }) },
+        { id: 'Save-Refused', title: 'Not saved: toast', when: 'You turned on a column that someone removed from the Jira board a moment ago. The switch goes back.', hash: at('jira', 'column-work'), replies: { 'PUT /v1/automations/*/*': fail(422, "That column isn’t on the board", [{ field: 'rules', message: "That column isn’t on the board" }]) }, act: async t => { await t.page.getByRole('switch', { name: 'Start the worker, To Do' }).click() } },
+        { id: 'Save-Unknown', title: 'Person not checked yet: toast', when: 'You add a person from the list, but the PR that named them closed a moment ago.', hash: at('github', 'comment'), replies: { 'PUT /v1/automations/*/*': fail(422, "kim hasn’t been checked on GitHub yet. Add them by username first.", [{ field: 'rules', message: "kim hasn’t been checked on GitHub yet. Add them by username first." }]) }, ...toastOnly(async t => { await adds(t, 'kim', true) }) },
       ],
     },
     {

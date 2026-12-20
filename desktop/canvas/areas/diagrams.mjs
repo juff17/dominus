@@ -64,7 +64,7 @@ const at = (agentId, id) => go({ screen: 'diagrams', agentId, id })
 const list = (w, all) => { w.replies['GET /v1/diagrams'] = ok({ sessions: all }) }
 const GONE = fail(404, 'That diagram is gone.')
 const zoomIn = async (t, n, name = 'Zoom in') => { for (let i = 0; i < n; i++) await t.button(name, { exact: true }).click() }
-const told = async t => { await t.page.waitForFunction(() => document.querySelector('section[aria-label]:has(> header.head) > div > .sub')?.textContent); await t.settle(150) }
+const told = async t => { await t.page.waitForFunction(() => document.querySelector('section[aria-label]:has(> header.head) > div > .banner')?.textContent); await t.settle(150) }
 const PLAIN = { size: [1440, 620], pad: 0 }
 const drawn = async t => { await readable(t); await t.page.locator('[data-testid=diagram-image]').waitFor(); await t.settle(300) }
 const VIEW = 'section[aria-label]:has(> header.head)'
@@ -101,8 +101,9 @@ export default {
         { id: 'CopyFailed', title: 'Not copied: toast', when: 'Both the source and the saved image were deleted after you opened the diagram.', act: async t => { await drawn(t); t.reply('GET /v1/agents/*/diagrams/d-checkout/source', GONE); await t.button('Copy image').click(); await t.page.locator('[data-testid=toast]').waitFor() } },
         { id: 'CopyRefused', title: 'Clipboard refused it: toast', when: 'The picture is too large for the clipboard.', world: w => { w.app.clipboardImage = 'not a picture' }, ...toastOnly(async t => { await drawn(t); await t.button('Copy image').click(); await t.page.locator('[data-testid=toast]').waitFor() }) },
         { id: 'FolderGone', title: 'Folder not opened: toast', when: 'You press the folder button, but the saved image was deleted from disk.', world: w => { w.open.reveal = 'That file is gone.' }, act: async t => { await drawn(t); await t.button('Open folder').click(); await t.settle(200) } },
-        { id: 'RowHover', title: 'Remove button on a row', when: 'You point at a row in the list. The cross removes that diagram for good, without asking first.', crop: 'aside[aria-label=Diagrams]', hover: true, act: async t => { await drawn(t); await t.page.locator('[data-diagram=d-export]').hover() } },
-        { id: 'RemoveRefused', title: 'Already removed: toast', when: 'You remove a diagram that another window removed a moment ago.', replies: { 'DELETE /v1/agents/*/diagrams/*': GONE }, act: async t => { await drawn(t); await t.button('Remove Retry a failed checkout').click() } },
+        { id: 'RowHover', title: 'Remove button on a row', when: 'You point at a row in the list. The cross removes that diagram for good, after it asks.', crop: 'aside[aria-label=Diagrams]', hover: true, act: async t => { await drawn(t); await t.page.locator('[data-diagram=d-export]').hover() } },
+        { id: 'RemoveAsk', title: 'Remove question', when: 'You press the cross on a row.', act: async t => { await drawn(t); await t.button('Remove Retry a failed checkout').click() } },
+        { id: 'RemoveRefused', title: 'Already removed: toast', when: 'You remove a diagram that another window removed a moment ago.', replies: { 'DELETE /v1/agents/*/diagrams/*': GONE }, act: async t => { await drawn(t); await t.button('Remove Retry a failed checkout').click(); await t.page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click() } },
       ],
     },
     {

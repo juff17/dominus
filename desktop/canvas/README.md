@@ -37,7 +37,7 @@ Ask Claude Code to update the canvas from `canvas/out/upload/project`:
 | `areas/*-data.mjs` | Fake data that several boards or pages share |
 | `areas/*-make.mjs` | Scripts that make data or pages the app can't show, such as the installer's screens |
 | `world.mjs` | The fake world every board starts from, with one reply for each endpoint |
-| `gallery/` | The Foundations and Components pages, drawn with the app's own components |
+| `gallery/` | The Foundations and Components pages, drawn with the app's own components and the values in `theme/verdigris.json`. `gallery.test.mjs` fails when a new color or shared part isn't on them |
 | `stage.mjs`, `bridge.js` | Open the app with fake replies in place of Electron |
 | `serialize.js` | Turns the page into static markup, and holds hover, focus, scroll and open dropdowns |
 | `css.mjs` | Makes the one stylesheet all boards share from the app's own |
@@ -71,6 +71,7 @@ Keep to these rules:
 
 - One state for each board. No tours, and no controls that work.
 - The state must be one the app can reach. Take messages from the backend, word for word.
+- When a label in the app changes, change the steps, the captions and the messages that name it. A caption nobody updated still passes the check.
 - Order a flow the way a person meets it: the normal state, the steps, then what goes wrong.
 - Cover everything: empty, loading, busy, every error, every toast, open menus and dialogs, hover, and narrow windows.
 - Use the made-up people and repos in `world.mjs`. Never use real names, paths or tokens.

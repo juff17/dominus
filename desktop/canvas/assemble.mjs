@@ -101,7 +101,7 @@ for (const [page, group] of PAGES) {
   listing.push({ id: page, name: def.name, group, count, sections: def.sections.map(s => s.title) })
 }
 
-const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim()
+const commit = execFileSync('git', ['log', '-1', '--format=%h', '--', 'desktop/src', 'backend', 'theme'], { cwd: REPO, encoding: 'utf8' }).trim()
 const version = readFileSync(join(REPO, 'VERSION'), 'utf8').trim()
 const start = startBoard({ url: URL_OF_CANVAS, from: `version ${version} (${commit})`, pages: listing })
 save('Main.dc.html', start.text)

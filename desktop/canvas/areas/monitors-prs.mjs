@@ -31,7 +31,7 @@ function world(w) {
     { ...w.prs[2], pipeline: of('manual', { passed: 9, manual: 1, job: 'e2e:browsers' }), reviews: R({ required: 2, waiting: true, threads: 1, reviewers: ['dev', 'sam'] }), reviewAgent: { state: 'started', note: 'Review agent started; its comments wait in Approvals' } },
     ask(ghPr('web', 320, 'Keep filters in the address bar'), { author: 'sam', pipeline: of('running', { passed: 4, running: 2, job: 'build' }), reviews: R({ waiting: true, reviewers: ['dev'] }), reviewAgent: { state: 'started', note: 'Review agent started; its comments wait in Approvals · Tester started; its report will be in its session' } }),
     ask(gl('ledger', 15, 'Close a month only once'), { pipeline: of('passed', { passed: 5 }), reviews: R({ required: 1, waiting: true, reviewers: ['dev'] }), reviewAgent: { state: 'no-clone', note: 'No review agent: no clone of platform/ledger on this machine' } }),
-    ask(ghPr('api', 226, 'Log the request id on every line'), { author: 'sam', pipeline: of('failed', { passed: 3, failed: 1, job: 'types' }), reviews: R({ changes: true, threads: 4, reviewers: ['dev', 'amy'] }), branch: { state: 'conflict', behind: null }, reviewAgent: { state: 'failed', note: "Review agent didn't start: fatal: couldn't find remote ref refs/pull/226/head" } }),
+    ask(ghPr('api', 226, 'Log the request id on every line'), { author: 'sam', pipeline: of('failed', { passed: 3, failed: 1, job: 'types' }), reviews: R({ changes: true, threads: 4, reviewers: ['dev', 'amy'] }), branch: { state: 'conflict', behind: null }, reviewAgent: { state: 'failed', note: "Review agent didn’t start: fatal: couldn't find remote ref refs/pull/226/head" } }),
   ]
   w.pipes.push(pipe('acme/api', 9120, { number: 790, ref: 'request-id', sha: '6bb0c2d17f', ...onPr(false, 'acme/api', 226), state: 'failed', tally: T({ passed: 3, failed: 1, job: 'types' }), broken: [{ id: '4390', name: 'types', stage: '', isProduction: false, scheduled: null }], at: hour(7), from: ['review'] }))
   const apply = w.pipes[6]
@@ -39,8 +39,8 @@ function world(w) {
 }
 const row = (t, part) => t.page.locator(`tr[data-pr$="${part}"]`)
 const mark = async (t, ...parts) => { for (const p of parts) await row(t, p).getByRole('checkbox').check() }
-const form = t => t.page.locator('aside[aria-label="Attach a monitor"]')
-const start = t => form(t).getByRole('button', { name: 'Start' }).click()
+const form = t => t.page.locator('aside[aria-label="Add a monitor"]')
+const start = t => form(t).getByRole('button', { name: 'Add monitor' }).click()
 const down = (forge, o) => w => { w.hosts = hosts().map(h => (h.forge === forge ? { forge: h.forge, host: h.host, at: h.at, ms: 900, isOk: false, ...o } : h)) }
 const TOAST = { clip: '.toast', pad: 16 }
 const said = (isOk, message) => ok({ isOk, message })
@@ -56,7 +56,7 @@ export default {
       code: ['screens/monitors.tsx', 'screens/pipe-status.tsx', 'screens/wheel.tsx', 'screens/wheel-model.ts'],
       boards: [
         { id: 'Mine', title: 'Pull requests you opened', when: 'You open the PRs tab. The ledger one has no clone on this machine, so no monitor started on its own.' },
-        { id: 'Reviewer', title: 'Pull requests you review', when: 'You press Reviewer, where each row says how its review agent did.', act: async t => { await t.page.getByRole('radio', { name: /^Reviewer/ }).click() } },
+        { id: 'Reviewer', title: 'Pull requests you review', when: 'You switch to Reviewer, where each row says how its review agent did.', act: async t => { await t.page.getByRole('radio', { name: /^Reviewer/ }).click() } },
         { id: 'Filter', title: 'Filtered', when: 'You type in the filter.', act: async t => { await t.page.getByLabel('Filter PRs').fill('export'); await t.page.getByLabel('Filter PRs').blur() } },
         { id: 'Filter-None', title: 'Nothing matches the filter', when: 'No pull request matches what you typed.', crop: [232, 130, 1208, 190], act: t => only(t, 'kafka') },
         { id: 'Mark-All', title: 'All marked at once', when: 'You tick the box in the table head, and the ones without a monitor are marked.', act: async t => { await t.page.getByLabel('Mark all').check() } },
@@ -81,22 +81,22 @@ export default {
       ],
     },
     {
-      id: 'attach', title: 'Attach a monitor', about: 'Tick pull requests or press + attach. The form starts one monitor for each.',
+      id: 'attach', title: 'Add a monitor', about: 'Tick pull requests or press the plus on a row. The form starts one monitor for each.',
       code: ['screens/monitor-attach.tsx', 'backend/services/monitors/model.ts'],
       boards: [
-        { id: 'Attach', title: 'Attach to one pull request', when: 'You press + attach on a row.', act: async t => { await row(t, '/229').getByRole('button', { name: '+ attach' }).click() } },
-        { id: 'Attach-Many', title: 'Several, with every option changed', when: 'You tick two pull requests, change the options and write a brief.', act: async t => { await mark(t, '/229', '/131'); const f = form(t); await f.getByLabel('Comments', { exact: true }).uncheck(); await f.getByLabel('Rebase when behind').uncheck(); await f.getByLabel('Ping on every comment').check(); await f.getByRole('radio', { name: '8h' }).check({ force: true }); await f.getByLabel('Model').selectOption('opus'); await f.getByLabel('Effort').selectOption('high'); await f.getByLabel('Brief').fill('The e2e job is flaky this week. Retry it once before you look into it.'); await f.getByLabel('Brief').blur() } },
+        { id: 'Attach', title: 'Add a monitor to one pull request', when: 'You press the plus on a row.', act: async t => { await row(t, '/229').getByRole('button', { name: 'Add a monitor' }).click() } },
+        { id: 'Attach-Many', title: 'Several, with every option changed', when: 'You tick two pull requests, change the options and write a brief.', act: async t => { await mark(t, '/229', '/131'); const f = form(t); await f.getByLabel('Comments', { exact: true }).uncheck(); await f.getByLabel('Rebase when behind', { exact: true }).uncheck(); await f.getByLabel('Ping on every comment').check(); await f.getByRole('radio', { name: '8h' }).check({ force: true }); await f.getByLabel('Model').selectOption('opus'); await f.getByLabel('Effort').selectOption('high'); await f.getByLabel('Brief').fill('The e2e job is flaky this week. Retry it once before you look into it.'); await f.getByLabel('Brief').blur() } },
         { id: 'Attach-Model', title: 'Choosing a model', when: 'You open the Model menu.', act: async t => { await mark(t, '/229'); await form(t).getByLabel('Model').click() } },
         { id: 'Attach-Effort', title: 'Choosing an effort', when: 'You open the Effort menu.', act: async t => { await mark(t, '/229'); await form(t).getByLabel('Effort').click() } },
-        { id: 'Starting', title: 'Starting', when: 'You press Start and the session is being launched.', crop: 'aside[aria-label="Attach a monitor"]', pad: 12, replies: { 'POST /v1/monitors/pr': PENDING }, act: async t => { await mark(t, '/229'); await start(t) } },
-        { id: 'Started', title: 'Started: toast', when: 'Both monitors started and the form closed.', replies: { 'POST /v1/monitors/pr': ok({ isOk: true, message: "Started 2 monitors on #229, !131; they show here once they're watching" }) }, act: async t => { await mark(t, '/229', '/131'); await start(t) } },
-        { id: 'No-Clone', title: 'Not started: toast', when: 'There is no clone of the repository on this machine.', replies: { 'POST /v1/monitors/pr': ok({ isOk: false, message: "Couldn't start platform/ledger !12: no clone of platform/ledger on this machine" }) }, act: async t => { await mark(t, '/12'); await start(t) } },
-        { id: 'Some-Started', title: 'One started, one not: toast', when: 'One of the two has no clone on this machine.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(true, "Started a monitor on #229; it shows here once it's watching · Couldn't start platform/ledger !12: no clone of platform/ledger on this machine") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
-        { id: 'Started-One', title: 'One started: toast', when: 'You attached a monitor to one pull request.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(true, "Started a monitor on #229; it shows here once it's watching") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
+        { id: 'Starting', title: 'Starting', when: 'You press Add monitor and the session is being launched.', crop: 'aside[aria-label="Add a monitor"]', pad: 12, replies: { 'POST /v1/monitors/pr': PENDING }, act: async t => { await mark(t, '/229'); await start(t) } },
+        { id: 'Started', title: 'Started: toast', when: 'Both monitors started and the form closed.', replies: { 'POST /v1/monitors/pr': ok({ isOk: true, message: "Started 2 monitors on #229, !131; they show here once they’re watching" }) }, act: async t => { await mark(t, '/229', '/131'); await start(t) } },
+        { id: 'No-Clone', title: 'Not started: toast', when: 'There is no clone of the repository on this machine.', replies: { 'POST /v1/monitors/pr': ok({ isOk: false, message: "Couldn’t start platform/ledger !12: no clone of platform/ledger on this machine" }) }, act: async t => { await mark(t, '/12'); await start(t) } },
+        { id: 'Some-Started', title: 'One started, one not: toast', when: 'One of the two has no clone on this machine.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(true, "Started a monitor on #229; it shows here once it’s watching · Couldn’t start platform/ledger !12: no clone of platform/ledger on this machine") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
+        { id: 'Started-One', title: 'One started: toast', when: 'You added a monitor to one pull request.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(true, "Started a monitor on #229; it shows here once it’s watching") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
         { id: 'Starting-Already', title: 'Already starting: toast', when: 'Another window started the same monitors a moment ago.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(true, 'Starting 2 monitors…') }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
-        { id: 'Watched-Already', title: 'Already watched: toast', when: 'Another window started a monitor on it first.', ...TOAST, replies: { 'POST /v1/monitors/pr': fail(409, 'A babysitter already watches that PR: open it in Running') }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
+        { id: 'Watched-Already', title: 'Already watched: toast', when: 'Another window started a monitor on it first.', ...TOAST, replies: { 'POST /v1/monitors/pr': fail(409, 'A monitor already watches that PR: open it in Running') }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
         { id: 'PR-Gone', title: 'No longer in your list: toast', when: 'The pull request was closed while the form was open.', ...TOAST, replies: { 'POST /v1/monitors/pr': fail(404, 'Not in your PRs: https://github.com/acme/api/pull/229') }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
-        { id: 'No-Plugin', title: 'The plugin is missing: toast', when: 'Claude Code does not have the Dominus plugin.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(false, "Couldn't start acme/api #229: the dominus Claude Code plugin isn't installed: run ~/.local/share/dominus/current/install.sh") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
+        { id: 'No-Plugin', title: 'The plugin is missing: toast', when: 'Claude Code does not have the Dominus plugin.', ...TOAST, replies: { 'POST /v1/monitors/pr': said(false, "Couldn’t start acme/api #229: the dominus Claude Code plugin isn’t installed: run ~/.local/share/dominus/current/install.sh") }, act: async t => { await mark(t, '/229', '/12'); await start(t) } },
       ],
     },
     {

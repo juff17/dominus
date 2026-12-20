@@ -207,8 +207,8 @@ export async function running(t, name, button) {
   change(t.w, name, { isRunning: true })
   await t.snapshot()
 }
-export const tick = async (t, n) => { const boxes = t.page.locator('[data-diff-file] .cd-check input'); for (let i = 0; i < n; i++) { await boxes.nth(i).check(); await t.settle(60) } }
-export const tickAll = async t => { await t.page.locator('.ap-dbar .cd-check input').check(); await t.settle(120) }
+export const tick = async (t, n) => { const boxes = t.page.locator('[data-diff-file] .check input'); for (let i = 0; i < n; i++) { await boxes.nth(i).check(); await t.settle(60) } }
+export const tickAll = async t => { await t.page.locator('.ap-dbar .check input').check(); await t.settle(120) }
 export const toTop = t => t.page.locator('section[aria-label=Proposal] .stack').evaluate(e => e.scrollTo(0, 0))
 
 export const extraAgent = { tax: agent({ id: 'a-tax', title: 'Tax on credit notes', repo: 'billing', branch: 'ENG-405-credit-tax', role: 'worker', state: 'done', cmd: 'The tax on credit notes is fixed.', stateSince: min(6), since: hour(1), ctx: 48_000, tickets: ['ENG-405'], last: { who: 'agent', text: 'The tax on credit notes is fixed. I proposed the MR.' } }) }

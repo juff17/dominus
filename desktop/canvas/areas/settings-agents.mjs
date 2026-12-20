@@ -15,10 +15,10 @@ const form = '.envs-form'
 const refused = message => fail(422, message, [{ field: 'variables[1]', message }])
 const save = t => t.button('Save', { exact: true }).click()
 const newEnv = async (t, name, vars) => {
-  await t.button('+ New environment').click()
+  await t.button('Add an environment').click()
   await label(t, 'Nickname').fill(name)
   for (const [i, [k, v]] of vars.entries()) {
-    if (i) await t.button('+ Add variable').click()
+    if (i) await t.button('Add a variable').click()
     await label(t, 'Variable name').nth(i).fill(k)
     await label(t, `Value of ${k}`).fill(v)
   }
@@ -85,33 +85,33 @@ export default {
         whole('Env', 'environments', 900, { title: 'Environments', when: 'You open Settings and click Environments. The first one is open.' }),
         { id: 'Env-None', title: 'No environments yet', when: 'You have not added an environment.', replies: { 'GET /v1/environments': envs([]) } },
         { id: 'Env-Reading', title: 'Reading environments', when: 'The page is open and the first answer has not come yet.', clip: 'main.main', pad: 0, size: [1440, 260], replies: { 'GET /v1/environments': PENDING } },
-        { id: 'Env-First', title: 'First environment', when: 'You click New environment with no other there. There is no list to search yet.', clip: panel, replies: { 'GET /v1/environments': envs([]) }, act: async t => { await t.button('+ New environment').click() } },
-        { id: 'Env-New', title: 'New environment', when: 'You click New environment. Save waits for a nickname.', clip: panel, act: async t => { await t.button('+ New environment').click() } },
+        { id: 'Env-First', title: 'First environment', when: 'You click New environment with no other there. There is no list to search yet.', clip: panel, replies: { 'GET /v1/environments': envs([]) }, act: async t => { await t.button('Add an environment').click() } },
+        { id: 'Env-New', title: 'New environment', when: 'You click New environment. Save waits for a nickname.', clip: panel, act: async t => { await t.button('Add an environment').click() } },
         { id: 'Env-New-Filled', title: 'New environment filled in', when: 'You named a variable PASSWORD, so it became a secret by itself.', clip: panel, act: async t => { await newEnv(t, 'Demo', [['URL', 'https://demo.acme.dev'], ['PASSWORD', 'a-test-password']]) } },
         { id: 'Env-Replace', title: 'Replacing a secret', when: 'You click Replace on a saved secret. Keep saved goes back to the old one.', clip: form, act: async t => { await t.button('Replace PASSWORD').click() } },
         { id: 'Env-No-Variables', title: 'No variables', when: 'You removed every variable, so only the button to add one is left.', clip: form, act: async t => { for (const n of ['URL', 'USERNAME', 'PASSWORD']) await t.button(`Remove ${n}`).click() } },
         { id: 'Env-Not-Secret', title: 'Secret turned off', when: 'You turned Secret off on a saved one. Its old value stays hidden, so the box is empty.', clip: form, act: async t => { await t.page.getByRole('switch', { name: 'PASSWORD is a secret' }).click() } },
-        { id: 'Env-Find-None', title: 'No environment with that name', when: 'You typed a name in the find box that no environment has.', clip: panel, act: async t => { await label(t, 'Find an environment').fill('prod') } },
+        { id: 'Env-Find-None', title: 'No environment with that name', when: 'You typed a name in the find box that no environment has.', clip: panel, act: async t => { await label(t, 'Filter environments').fill('prod') } },
         { id: 'Env-Saving', title: 'Saving an environment', when: 'You clicked Save and the answer has not come yet.', clip: form, replies: { 'PUT /v1/environments/*': PENDING }, act: async t => { await label(t, 'Nickname').fill('QA europe'); await save(t) } },
         { id: 'Env-Saved', title: 'Environment saved', when: 'Its secrets are in your system keyring now.', act: async t => { const next = { ...QA, name: 'QA europe' }; t.reply('PUT /v1/environments/*', ok(next)); await label(t, 'Nickname').fill('QA europe'); t.reply('GET /v1/environments', envs([next, STAGING, LOCAL])); await save(t) } },
         { id: 'Env-Name-Taken', title: 'Name already taken', when: 'Another environment has that nickname. What you typed stays.', replies: { 'POST /v1/environments': refused('You already have an environment called Staging.') }, act: async t => { await newEnv(t, 'Staging', [['URL', 'https://staging.acme.dev']]); await save(t) } },
-        { id: 'Env-Bad-Variable', title: 'Variable name refused', when: 'A variable has a name that a shell cannot use.', replies: { 'POST /v1/environments': refused("BASE-URL can't be a variable's name. Use letters, digits and _, starting with a letter or _.") }, act: async t => { await newEnv(t, 'Demo', [['BASE-URL', 'https://demo.acme.dev']]); await save(t) } },
+        { id: 'Env-Bad-Variable', title: 'Variable name refused', when: 'A variable has a name that a shell cannot use.', replies: { 'POST /v1/environments': refused("BASE-URL can’t be a variable’s name. Use letters, digits and _, starting with a letter or _.") }, act: async t => { await newEnv(t, 'Demo', [['BASE-URL', 'https://demo.acme.dev']]); await save(t) } },
         envToast('Env-No-Name-Variable', 'Variable with no name', 'You typed a value and left its name empty.', 'name must not be empty', [URL_VAR]),
         envToast('Env-Reserved', 'Reserved name', 'The name belongs to the system or to Dominus.', 'PATH is used by the system or by Dominus. Pick another name.', [URL_VAR, ['PATH', '/opt/bin']]),
         envToast('Env-Twice', 'Same name twice', 'Two variables have the same name.', 'USERNAME is there twice.', [['USERNAME', 'amy']]),
         envToast('Env-Too-Many-Variables', 'Too many variables', 'You added more than 50 variables.', 'An environment has at most 50 variables.', [URL_VAR]),
         envToast('Env-Too-Many', 'Too many environments', 'You already have 100 environments.', 'You can have at most 100 environments.', [URL_VAR]),
-        envToast('Env-Short-Secret', 'Secret too short', 'A secret has fewer than four characters.', "PASSWORD needs at least 4 characters, or Dominus can't hide it.", [URL_VAR, ['PASSWORD', 'abc']]),
+        envToast('Env-Short-Secret', 'Secret too short', 'A secret has fewer than four characters.', "PASSWORD needs at least 4 characters, or Dominus can’t hide it.", [URL_VAR, ['PASSWORD', 'abc']]),
         envToast('Env-Secret-Space', 'Space around a secret', 'You pasted a secret with a space at its end.', 'PASSWORD starts or ends with a space. Remove it.', [URL_VAR, ['PASSWORD', 'a-test-password ']]),
-        envToast('Env-Secret-Quotes', 'Secret with every quote', 'A secret holds all three kinds of quote.', "PASSWORD can't hold all three kinds of quote.", [URL_VAR, ['PASSWORD', 'a\'b"c`d']]),
+        envToast('Env-Secret-Quotes', 'Secret with every quote', 'A secret holds all three kinds of quote.', "PASSWORD can’t hold all three kinds of quote.", [URL_VAR, ['PASSWORD', 'a\'b"c`d']]),
         envToast('Env-Long-Value', 'Value too long', 'You pasted a value of more than 8192 characters.', 'CERT is too long: at most 8192 characters.', [['CERT', 'x'.repeat(8200)]]),
         toastBoard('Env-No-Value', 'Secret with no new value', 'You turned Secret off on a saved one and typed no value for it.', { replies: { 'PUT /v1/environments/*': refused('Give PASSWORD a value.') }, act: async t => { await t.page.getByRole('switch', { name: 'PASSWORD is a secret' }).click(); await save(t) } }),
         toastBoard('Env-Gone', 'Environment gone', 'It was deleted in another window just before you saved it.', { replies: { 'PUT /v1/environments/*': fail(404, 'That environment is gone.') }, act: async t => { await label(t, 'Nickname').fill('QA europe'); await save(t) } }),
-        { id: 'Env-Delete', title: 'Delete question', when: 'You click Delete environment.', act: async t => { await t.button('Delete environment').click() } },
+        { id: 'Env-Delete', title: 'Delete question', when: 'You click Delete environment.', act: async t => { await t.button('Remove environment').click() } },
         { id: 'Env-Leave', title: 'Leaving without saving', when: 'You changed an environment and clicked another page.', act: async t => { await label(t, 'Nickname').fill('QA europe'); await t.nav('tickets') } },
         { id: 'Env-Open-Other', title: 'Opening another without saving', when: 'You changed an environment and clicked another one in the list.', clip: '[role=alertdialog]', act: async t => { await label(t, 'Nickname').fill('QA europe'); await t.button('Staging').click() } },
-        { id: 'Env-File', title: 'Secrets in a file', when: 'This computer has no system keyring, so the note says where secrets are kept.', clip: `${panel} > .note`, replies: { 'GET /v1/environments': envs(THREE, { store: 'file', hasKeyring: false }) } },
-        { id: 'Env-File-Move', title: 'Some secrets still in a file', when: 'The computer has a keyring now, but some secrets were saved before it did.', clip: `${panel} > .note`, replies: { 'GET /v1/environments': envs(THREE, { store: 'file' }) } },
+        { id: 'Env-File', title: 'Secrets in a file', when: 'This computer has no system keyring, so the note says where secrets are kept.', clip: `${panel} > .banner`, replies: { 'GET /v1/environments': envs(THREE, { store: 'file', hasKeyring: false }) } },
+        { id: 'Env-File-Move', title: 'Some secrets still in a file', when: 'The computer has a keyring now, but some secrets were saved before it did.', clip: `${panel} > .banner`, replies: { 'GET /v1/environments': envs(THREE, { store: 'file' }) } },
         { id: 'Env-Unread', title: 'Environments not read', when: 'The file with your environments holds broken JSON.', replies: { 'GET /v1/environments': fail(500, 'Something went wrong') } },
         { id: 'Env-Narrow', title: 'Environments in a small window', when: 'The window is 960 wide, so the list goes over the form.', size: [960, 900] },
       ],
@@ -125,7 +125,7 @@ export default {
         { id: 'PRs-Changed', title: 'Watching changed', when: 'New monitors also ping you on every comment and stop after a day.', clip: 'main.main', pad: 0, hash: at('prs'), world: w => { w.setting('monitors.watch', ['comments', 'ping']); w.setting('monitors.until', '24h'); w.setting('prBabysit.notifyStage', true) } },
         whole('Pipelines', 'pipelines', 900, { title: 'Pipelines', when: 'You open Settings and click Pipelines. Two projects are listed on top of the ones with an open PR.', world: w => { w.setting('monitors.pipelines.projects', ['github.com/acme/api', 'gitlab.acme.dev/platform/billing']); w.setting('monitors.pipelines.show', ['mine', 'review', 'started', 'branches']) } }),
         { id: 'Pipelines-Default', title: 'No projects listed', when: 'No project is listed, finished pipelines stay for good, and agents may run manual jobs.', clip: 'main.main', pad: 0, hash: at('pipelines'), world: w => { w.setting('monitors.pipelines.keepMins', 0); w.setting('monitors.pipelines.runManual', true) } },
-        toastBoard('Pipelines-Project', 'Project refused', 'A project needs its host first, so a short name is turned down.', { hash: at('pipelines'), replies: refuse('Not a value for monitors.pipelines.projects.'), act: async t => { await t.button('+ Add').first().click(); await label(t, 'New Projects').fill('acme/api'); await label(t, 'New Projects').press('Enter') } }),
+        toastBoard('Pipelines-Project', 'Project refused', 'A project needs its host first, so a short name is turned down.', { hash: at('pipelines'), replies: refuse('Not a value for monitors.pipelines.projects.'), act: async t => { await t.button('Add a project').click(); await label(t, 'New Projects').fill('acme/api'); await label(t, 'New Projects').press('Enter') } }),
       ],
     },
     {

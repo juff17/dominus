@@ -49,7 +49,7 @@ export function groupsOf(rows) {
 const alone = (html, n) => html.replace(/ name="([^"]*)"/g, (_, name) => ` name="${name}-${n}"`).replace(/xterm-dom-renderer-owner-(\d+)/g, (_, owner) => `xterm-dom-renderer-owner-${owner}-${n}`)
 
 const panel = ({ row, width }, { x, y, caption }, html) =>
-  `<section data-panel="${row.id}" style="position: absolute; left: ${x}px; top: ${y}px; width: ${width}px"><div style="height: ${caption}px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 16px"><h2 style="margin: 0; font-size: 20px; line-height: 30px; font-weight: 600">${row.n}. ${escaped(row.board.title)}</h2><p style="margin: 0; font-size: 15px; line-height: 22px; color: var(--subtext0)">${escaped(row.board.when ?? '')}</p></div>${alone(rootOf(html), row.n)}</section>`
+  `<section data-panel="${row.id}" style="position: absolute; left: ${x}px; top: ${y}px; width: ${width}px"><div style="height: ${caption}px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 16px"><h2 style="margin: 0; font-size: 20px; line-height: 30px; font-weight: 600">${row.n}. ${escaped(row.board.title)}</h2><p style="margin: 0; font-size: 15px; line-height: 22px; color: var(--sub)">${escaped(row.board.when ?? '')}</p></div>${alone(rootOf(html), row.n)}</section>`
 
 export function drawSheet(lines, title, htmlOf) {
   const spots = []
@@ -67,6 +67,6 @@ export function drawSheet(lines, title, htmlOf) {
     y += caption + most(line, i => i.row.h) + ROW_GAP
   }
   const height = y - ROW_GAP + PAD
-  const body = `<div data-code="dominus" style="position: relative; overflow: hidden; width: ${width}px; height: ${height}px; background: #262b2a; color: var(--text); font: 13px/18px var(--font-ui); color-scheme: dark">${inside}</div>`
+  const body = `<div data-code="dominus" style="position: relative; overflow: hidden; width: ${width}px; height: ${height}px; background: #262b2a; color: var(--fg); font: 13px/18px var(--font-ui); color-scheme: dark">${inside}</div>`
   return { width, height, spots, text: boardFile({ title, width, height, body }) }
 }

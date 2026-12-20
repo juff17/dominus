@@ -20,7 +20,7 @@ export const agent = o => {
   const repo = o.repo ?? 'api'
   return {
     pid: 4242, kind: 'bg', repo, worktree: o.branch ? o.branch.replace(/^worktree-/, '') : '', branch: '', need: null, via: '', cmd: '', since: min(40), stateSince: min(5), prompt: '', ctx: 62_000,
-    model: 'claude-opus-5-5', jobId: `job-${o.id}`, pane: null, monitor: false, watcher: false, draftWriter: false, role: 'new', monitors: [], isWatcher: false, isStopped: false, where: 'bg', prs: [], tickets: [],
+    model: 'claude-opus-5-5', jobId: `job-${o.id}`, pane: null, monitor: false, watcher: false, draftWriter: false, role: 'new', monitors: [], isWatcher: false, isStopped: false, where: 'Background', prs: [], tickets: [],
     cwd: o.branch ? `${HOME}/${repo}/.claude/worktrees/${o.branch.replace(/^worktree-/, '')}` : `${HOME}/${repo}`,
     lane: o.isWatcher || o.isStopped ? null : o.state,
     ...o,

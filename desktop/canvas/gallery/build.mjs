@@ -26,7 +26,7 @@ writeFileSync(
 <meta charset="utf-8">
 <title>Gallery</title>
 <link rel="stylesheet" href="gallery.css">
-<style>body{overflow:auto;background:var(--mantle);color:var(--text);font:13px/18px var(--font-ui)}</style>
+<style>:root{--ds-vw:1vw;--ds-vh:1vh}body{overflow:auto;background:var(--panel);color:var(--fg);font:13px/18px var(--font-ui)}</style>
 </head>
 <body>
 <div id="app" style="height: auto; align-items: flex-start"></div>

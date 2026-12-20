@@ -185,7 +185,7 @@ export default {
         { id: 'Split-Dragged', title: 'The grip, dragged up', when: 'You drag the grip between the events and the chat.', hover: true, act: async t => { const b = await t.page.locator('.split-grip').boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + 7); await t.page.mouse.down(); await t.page.mouse.move(b.x + b.width / 2, b.y - 73, { steps: 4 }); await t.page.mouse.up() } },
         { id: 'Chat-Stopped', title: 'A stopped session', when: 'The monitor’s session was stopped, so it can be restarted here.', clip: '.split-pane.bottom', world: w => { Object.assign(agentOf(w, 'a-mon-231'), { isStopped: true, state: 'idle', pid: 0 }); ask(w) } },
         { id: 'Chat-Elsewhere', title: 'Open in another window', when: 'The same chat is already on screen in a window of its own.', crop: '.split-pane.bottom', pad: 12, world: w => { w.win.holders = [{ agentId: 'a-mon-231', win: 2, isShown: true }]; w.win.list = [{ id: 1, address: null }, { id: 2, address: { kind: 'agent', id: 'a-mon-231' } }] } },
-        { id: 'Chat-Failed', title: 'The chat could not open', when: 'The session runs in a terminal that Dominus cannot attach to.', crop: '.split-pane.bottom', pad: 12, replies: { 'GET /v1/agents/*/terminal': fail(409, "Watch acme/api #231 runs outside the layout, so there's nowhere to take you") } },
+        { id: 'Chat-Failed', title: 'The chat could not open', when: 'The session runs in a terminal that Dominus cannot attach to.', crop: '.split-pane.bottom', pad: 12, replies: { 'GET /v1/agents/*/terminal': fail(409, "Watch acme/api #231 runs outside the layout, so there’s nowhere to take you") } },
       ],
     },
     {
@@ -226,10 +226,10 @@ export default {
         { id: 'Stop-Question', title: 'Stop this monitor?', when: 'You choose Stop monitor.', act: t => stop(t) },
         { id: 'More-Menu', title: 'The More actions menu', when: 'You press the three dots on a monitor whose session works on a ticket.', crop: '.more-menu', pad: 60, replies: { 'GET /v1/tickets': ok({ sessions: { 'a-mon-231': { key: 'ENG-412', url: 'https://acme.atlassian.net/browse/ENG-412' } }, opened: {} }) }, act: async t => { await t.page.locator(PANE).getByRole('button', { name: 'More actions' }).click() } },
         { id: 'Stopped', title: 'Stopped: toast', when: 'The monitor ended and its row left the list.', act: async t => { t.reply('POST /v1/monitors/*/stop', () => { t.w.rows = t.w.rows.filter(r => r.agentId !== 'a-mon-231'); Object.assign(agentOf(t.w, 'a-mon-231'), { monitors: [], monitor: false }); t.w.snapshot.proposals = t.w.snapshot.proposals.filter(p => p.agentId !== 'a-mon-231'); recount(t.w); return ok({ isOk: true, message: `Stopped ${NAME}; Watch acme/api #231 keeps running` }) }); await stop(t, true); await t.snapshot(); await t.settle(300) } },
-        { id: 'Stop-Failed', title: 'Stop refused: toast', when: 'The system did not let Dominus end the process.', replies: { 'POST /v1/monitors/*/stop': ok({ isOk: false, message: `Couldn't stop ${NAME}: EPERM` }) }, act: t => stop(t, true) },
-        { id: 'Stop-No-Process', title: 'No process to stop: toast', when: 'The process of the monitor had already gone.', ...TOAST, replies: { 'POST /v1/monitors/*/stop': said(false, `Couldn't find the process for ${NAME}; it may have just ended`) }, act: t => stop(t, true) },
+        { id: 'Stop-Failed', title: 'Stop refused: toast', when: 'The system did not let Dominus end the process.', replies: { 'POST /v1/monitors/*/stop': ok({ isOk: false, message: `Couldn’t stop ${NAME}: EPERM` }) }, act: t => stop(t, true) },
+        { id: 'Stop-No-Process', title: 'No process to stop: toast', when: 'The process of the monitor had already gone.', ...TOAST, replies: { 'POST /v1/monitors/*/stop': said(false, `Couldn’t find the process for ${NAME}; it may have just ended`) }, act: t => stop(t, true) },
         { id: 'Stop-Ended', title: 'Already ended: toast', when: 'The monitor ended while the question was open.', ...TOAST, replies: { 'POST /v1/monitors/*/stop': said(false, `${NAME} has already ended`) }, act: t => stop(t, true) },
-        { id: 'Stop-Gone', title: 'No longer there: toast', when: 'The session closed while the question was open.', ...TOAST, replies: { 'POST /v1/monitors/*/stop': fail(404, "That monitor isn't running any more.") }, act: t => stop(t, true) },
+        { id: 'Stop-Gone', title: 'No longer there: toast', when: 'The session closed while the question was open.', ...TOAST, replies: { 'POST /v1/monitors/*/stop': fail(404, "That monitor isn’t running any more.") }, act: t => stop(t, true) },
       ],
     },
     {
@@ -249,7 +249,7 @@ export default {
       code: ['screens/monitorgroup.tsx', 'sidegroup.tsx'], hash: go({ screen: 'session', agentId: 'a-mon-231' }),
       boards: [
         { id: 'Group', title: 'The Monitors group, open', when: 'You open the Monitors group under Idle.', act: async t => { await t.page.locator('[data-group=monitors] .side-group-head').click(); await t.page.locator('[data-group=monitors] [data-monitor]').last().scrollIntoViewIfNeeded() } },
-        { id: 'Group-Folded', title: 'The group, folded', when: 'You open Sessions. The group is folded again after every restart.', clip: '[data-group=monitors]' },
+        { id: 'Group-Folded', title: 'The group, folded', when: 'You open Sessions. The group is folded again after every restart.', clip: '[data-group=monitors]', act: async t => { await t.page.locator('[data-group=monitors]').scrollIntoViewIfNeeded() } },
         { id: 'Group-More', title: 'More monitors than the limit', when: 'Settings limits each group to three rows.', clip: '[data-group=monitors]', world: w => { w.setting('hub.limitGroups', true); w.setting('hub.groupMax', 3) }, act: async t => { await t.page.locator('[data-group=monitors] .side-group-head').click() } },
         { id: 'Group-Hover', title: 'A row under the pointer', when: 'You point at a monitor to open it in Monitors or stop it.', clip: '[data-group=monitors]', hover: true, act: async t => { await t.page.locator('[data-group=monitors] .side-group-head').click(); await t.page.locator('[data-group=monitors] [data-monitor="a-mon-128:b1"]').hover() } },
       ],

@@ -52,8 +52,8 @@ export default {
       id: 'tickets', title: 'All tickets', about: 'Every group stops at six rows. Tickets can show the rest without leaving the box.',
       code: ['screens/palette.tsx'],
       boards: [
-        { id: 'Tickets-More', title: 'Show all tickets', when: 'More than six tickets match and you moved down to Show all.', act: async t => { await finds('ENG')(t); await t.page.getByRole('option', { name: /Show all/ }).hover() } },
-        { id: 'Tickets-All', title: 'Every ticket', when: 'You picked Show all. The seventh ticket is picked and the box stays open.', act: async t => { await finds('ENG')(t); await t.page.getByRole('option', { name: /Show all/ }).click() } },
+        { id: 'Tickets-More', title: 'Show all tickets', when: 'More than six tickets match and you moved down to Show all.', act: async t => { await finds('ENG')(t); await t.page.getByRole('option', { name: /^Show \d+ more/ }).hover() } },
+        { id: 'Tickets-All', title: 'Every ticket', when: 'You picked Show all. The seventh ticket is picked and the box stays open.', act: async t => { await finds('ENG')(t); await t.page.getByRole('option', { name: /^Show \d+ more/ }).click() } },
         { id: 'Tickets-Six', title: 'Six tickets or fewer', when: 'Everything fits, so there is nothing more to show.', ...part, world: w => { w.replies['GET /v1/tickets'] = ticketList(tickets().slice(0, 6)) }, act: finds('ENG') },
       ],
     },

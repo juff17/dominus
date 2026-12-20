@@ -4,10 +4,10 @@ const WIDTH = 1440
 const CHARS_A_LINE = 72
 
 const card = (url, { id, name, count, sections }) =>
-  `<a href="${url}#page-${id}" style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--surface0); border-radius: 10px; background: var(--mantle)"><span style="display: flex; align-items: center; gap: 8px"><b style="font-size: 15px; line-height: 21px; font-weight: 600">${escaped(name)}</b><span class="pill">${count}</span></span><span class="sub" style="font-size: 12px; line-height: 18px">${escaped(sections.join(', '))}</span></a>`
+  `<a href="${url}#page-${id}" style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--raised); border-radius: var(--radius-lg); background: var(--panel)"><span style="display: flex; align-items: center; gap: 8px"><b style="font-size: var(--text-lg); line-height: 21px; font-weight: 600">${escaped(name)}</b><span class="pill">${count}</span></span><span class="sub" style="font-size: var(--text-sm); line-height: 18px">${escaped(sections.join(', '))}</span></a>`
 
 const group = (url, name, pages) =>
-  `<section style="display: flex; flex-direction: column; gap: 10px"><h2 style="font-size: 16px">${name}</h2><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start">${pages.map(p => card(url, p)).join('')}</div></section>`
+  `<section style="display: flex; flex-direction: column; gap: 10px"><h2>${name}</h2><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start">${pages.map(p => card(url, p)).join('')}</div></section>`
 
 const help = from => [
   ['One page per part of the app', 'Pick a page from the list of pages. Each page runs top to bottom through that part, one flow at a time.'],
@@ -26,8 +26,8 @@ export function startBoard({ url, from, pages }) {
   const groups = Object.entries(Object.groupBy(pages, p => p.group))
   const total = pages.reduce((sum, p) => sum + p.count, 0).toLocaleString('en-US')
   const height = heightOf(groups)
-  const lead = `<header style="display: flex; flex-direction: column; gap: 8px"><h1 style="font-size: 32px; line-height: 40px">Dominus, as it is today</h1><p style="margin: 0; max-width: 820px; font-size: 15px; line-height: 23px; color: var(--subtext1)">Every screen, state, message and component in the desktop app: ${total} panels on ${pages.length} pages.</p></header>`
-  const notes = `<section style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">${help(from).map(([title, text]) => `<div style="display: flex; flex-direction: column; gap: 4px"><b style="font-size: 14px; line-height: 20px; font-weight: 600">${title}</b><span style="font-size: 13px; line-height: 19px; color: var(--subtext1)">${escaped(text)}</span></div>`).join('')}</section>`
-  const body = `<div class="ds-root" data-code="dominus" style="width: ${WIDTH}px; height: ${height}px; background: var(--base)"><div style="padding: 48px 56px; display: flex; flex-direction: column; gap: 34px">${lead}${notes}${groups.map(([name, list]) => group(url, name, list)).join('')}</div></div>`
+  const lead = `<header style="display: flex; flex-direction: column; gap: 8px"><h1 style="font-size: 32px; line-height: 40px">Dominus, as it is today</h1><p style="margin: 0; max-width: 820px; font-size: var(--text-lg); line-height: 23px; color: var(--soft)">Every screen, state, message and component in the desktop app: ${total} panels on ${pages.length} pages.</p></header>`
+  const notes = `<section style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">${help(from).map(([title, text]) => `<div style="display: flex; flex-direction: column; gap: 4px"><b style="font-size: var(--text-md); line-height: 20px; font-weight: 600">${title}</b><span style="font-size: var(--text-md); line-height: 19px; color: var(--soft)">${escaped(text)}</span></div>`).join('')}</section>`
+  const body = `<div class="ds-root" data-code="dominus" style="width: ${WIDTH}px; height: ${height}px; background: var(--bg)"><div style="padding: 48px 56px; display: flex; flex-direction: column; gap: 34px">${lead}${notes}${groups.map(([name, list]) => group(url, name, list)).join('')}</div></div>`
   return { width: WIDTH, height, text: boardFile({ title: 'Start here', width: WIDTH, height, body }) }
 }

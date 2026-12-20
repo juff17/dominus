@@ -1,11 +1,12 @@
 import { gallery } from './_gallery.mjs'
 export default gallery('foundations', 'Foundations', 'Found', [
-  { id: 'color', title: 'Color', about: 'Every color comes from theme.css. Use the variable, never the hex value.', code: ['theme.css'], boards: [
+  { id: 'color', title: 'Color', about: 'Every color comes from theme/verdigris.json. Use the name of its job, never the hex value. Change it there and the whole app follows.', code: ['../../../theme/verdigris.json', 'states.ts'], boards: [
     { id: 'Surfaces', title: 'Surfaces and text', when: 'The backgrounds from back to front, and the text on them.', hash: 'surfaces' },
-    { id: 'Accents', title: 'Accent colors', when: 'One brand accent, and one color for each state.', hash: 'accents' },
-    { id: 'Roles', title: 'Named roles', when: 'The same colors under the name of their job.', hash: 'roles' },
-    { id: 'States', title: 'States', when: 'The glyph, color and wash of each state.', hash: 'states' } ] },
-  { id: 'type', title: 'Type and shape', about: 'Text sizes, corners, space and shadows, measured from the stylesheets.', code: ['theme.css', 'app.css'], boards: [
+    { id: 'Accents', title: 'Accent and tones', when: 'One main color, and one for each state.', hash: 'accents' },
+    { id: 'Tints', title: 'Tints', when: 'The wash, fill and line of each tone.', hash: 'tints' },
+    { id: 'Palette', title: 'Palette', when: 'The raw colors behind the names.', hash: 'palette' },
+    { id: 'States', title: 'States', when: 'The glyph, color and name of each state.', hash: 'states' } ] },
+  { id: 'type', title: 'Type and shape', about: 'Text sizes, corners, shadows and layers, read from the theme file.', code: ['../../../theme/verdigris.json', 'app.css'], boards: [
     { id: 'Type', title: 'Type', when: 'Every text size and where it goes.', hash: 'type' },
     { id: 'Shape', title: 'Corners, space and shadow', when: 'The sizes to pick from.', hash: 'shape' },
     { id: 'Code-Colors', title: 'Code colors', when: 'The eleven themes for code in diffs.', hash: 'codeThemes' } ] },

@@ -69,7 +69,7 @@ async function flow(name, o, steps) {
       let text = ''
       for (let i = 0; ; i++) {
         text = tmux('capture-pane', '-p', '-t', name)
-        if (text.replace(/\s+/g, ' ').includes(wait)) break
+        if (text.replace(/\s+/g, ' ').replaceAll('’', "'").includes(wait)) break
         if (i > 150) throw new Error(`${name}: never saw "${wait}" in\n${text}`)
         await sleep(60)
       }
@@ -234,3 +234,4 @@ said('Bad-Target', ['DOMINUS_TARGET only goes with --links: it moves where the l
 writeFileSync(join(DIST, "install-gallery.json"), JSON.stringify(screens, null, 1))
 for (const [k, v] of Object.entries(screens)) console.log(k, v.lines.length, Math.max(...v.lines.map(l => l.replace(/\x1b\[[\d;]*m/g, '').length)), v.cursor)
 for (const f of failed) console.log('FAILED', f)
+process.exit(failed.length ? 1 : 0)

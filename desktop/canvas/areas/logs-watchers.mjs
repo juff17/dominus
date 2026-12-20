@@ -20,7 +20,7 @@ const pty = w => { w.pty = SAID }
 const chatShut = w => { w.storage.local['dominus.logs.watcherChat'] = 'shut' }
 const checkoutReports = { reports: Object.values(R).map(r => (r.id === 'r31' ? { ...r, isSeen: true } : r.id === 'r33' ? { ...r, isSeen: false } : r)) }
 const prompt = t => t.page.getByRole('textbox', { name: 'What should I watch?' })
-const start = async t => { await prompt(t).fill('Tell me if refunds start to fail in prod.'); await t.button('Start', { exact: true }).click() }
+const start = async t => { await prompt(t).fill('Tell me if refunds start to fail in prod.'); await t.button('Add watcher', { exact: true }).click() }
 const TOAST = { clip: '[data-testid=toast]' }
 const stopIt = async t => { await t.button('Stop agent').click(); await t.page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click(); await t.page.getByTestId('toast').waitFor() }
 const sayNo = (message, key = 'POST /v1/watchers') => ({ [key]: ok({ isOk: false, message }) })
@@ -48,7 +48,7 @@ export default {
       id: 'reports', title: 'Reports on the overview', about: 'A report that needs you is a whole card. The others are rows that open.', code: [V, RP, 'backend/services/logs/reports.ts'],
       boards: [
         { id: 'Report-Row', title: 'A row opened', when: 'You clicked a report under Worth knowing.', act: async t => { await t.button(/^The order list is slower/).click(); await t.page.locator('.log-scroll').evaluate(el => el.scrollTo(0, 1e6)); await t.settle(200) } },
-        { id: 'Report-Card', title: 'A card with every update', when: 'You clicked “Show 2 earlier”. Another watcher found the same cause, so it is on the same card.', clip: '.log-card', act: t => t.button('Show 2 earlier').click() },
+        { id: 'Report-Card', title: 'A card with every update', when: 'You clicked “Show 2 more”. Another watcher found the same cause, so it is on the same card.', clip: '.log-card', act: t => t.button('Show 2 more').click() },
         { id: 'Report-Gone', title: 'The report is gone: toast', when: 'You clicked Done on a report that was already cleared away.', replies: { 'PATCH /v1/reports/*': fail(404, 'That report is gone') }, act: t => t.page.locator('.log-card').getByRole('button', { name: 'Done' }).click() },
       ],
     },
@@ -66,7 +66,7 @@ export default {
         { id: 'One-Blind', title: 'It cannot read a service', when: 'The cluster stopped answering. It tries again by itself.', hash: one('wstg08'), world: list([W.blind, W.invoices], [R.fine]) },
         { id: 'One-Session', title: 'Its session is stopped', when: 'The agent behind it was stopped a moment ago.', hash: one('winv04'), world: list([{ ...W.invoices, mood: 'busy', say: 'Not watching yet' }, W.orders], [R.fine, R.slow], { winv04: { isStopped: true, state: 'idle' } }) },
         { id: 'One-Restarted', title: 'Restarted: toast', when: 'You clicked Restart.', ...TOAST, hash: one('winv04'), world: list([W.invoices], [R.fine], { winv04: { isStopped: true, state: 'idle' } }), replies: { 'POST /v1/agents/*/restart': ok({ isOk: true, message: 'Restarted watch Invoice rounding' }) }, act: async t => { await t.button('Restart').click(); await t.page.getByTestId('toast').waitFor() } },
-        { id: 'One-NotRestarted', title: 'Not restarted: toast', when: 'You clicked Restart and its old session was gone.', ...TOAST, hash: one('winv04'), world: list([W.invoices], [R.fine], { winv04: { isStopped: true, state: 'idle' } }), replies: sayNo('Couldn\'t restart watch Invoice rounding: No job found with id job-winv04', 'POST /v1/agents/*/restart'), act: async t => { await t.button('Restart').click(); await t.page.getByTestId('toast').waitFor() } },
+        { id: 'One-NotRestarted', title: 'Not restarted: toast', when: 'You clicked Restart and its old session was gone.', ...TOAST, hash: one('winv04'), world: list([W.invoices], [R.fine], { winv04: { isStopped: true, state: 'idle' } }), replies: sayNo('Couldn’t restart watch Invoice rounding: No job found with id job-winv04', 'POST /v1/agents/*/restart'), act: async t => { await t.button('Restart').click(); await t.page.getByTestId('toast').waitFor() } },
         { id: 'One-Ended', title: 'A watcher that ended', when: 'It ran until the time you gave it. Its reports stay for 30 days.', hash: one('wold05'), act: t => t.button('Details').click() },
         { id: 'One-Failed', title: 'A watcher that failed', when: 'Its session ended again and again, so it was given up.', hash: one('wsrc07') },
       ],
@@ -75,11 +75,11 @@ export default {
       id: 'start', title: 'Start a watcher', about: 'Say what to look for at the bottom of the overview, and for how long.', code: ['screens/logs/menus.tsx', V, 'backend/daemon/watchers.ts'],
       boards: [
         { id: 'Start-Until', title: 'How long it runs', when: 'You wrote what to watch and opened the time list.', act: async t => { await prompt(t).fill('Tell me if refunds start to fail in prod.'); await t.page.getByRole('combobox', { name: 'How long' }).click() } },
-        { id: 'Start-Busy', title: 'Starting', when: 'You clicked Start and its agent is on the way up.', crop: [232, 680, 1208, 220], replies: { 'POST /v1/watchers': PENDING }, act: start },
+        { id: 'Start-Busy', title: 'Starting', when: 'You clicked Add watcher and its agent is on the way up.', crop: [232, 680, 1208, 220], replies: { 'POST /v1/watchers': PENDING }, act: start },
         { id: 'Started', title: 'Started: toast', when: 'Its agent is up. The app goes to the new watcher.', ...TOAST, replies: { 'POST /v1/watchers': ok({ isOk: true, message: 'Watching: Tell me if refunds start', jobId: 'job-wchk01', name: 'wchk01' }) }, act: async t => { await start(t); await t.page.getByTestId('toast').waitFor() } },
         { id: 'Start-Limit', title: 'As many as Settings allows: toast', when: 'Ten watchers already run, and you started one more.', world: list(full, Object.values(R)), replies: { 'POST /v1/watchers': ok({ isOk: false, tone: 'info', message: '10 watchers are running, the most Settings allows: stop one, or raise the limit' }) }, act: start },
-        { id: 'Start-Failed', title: 'The folder is not trusted: toast', when: 'Claude does not trust the folder watchers start in.', ...TOAST, replies: { 'POST /v1/watchers': ok({ isOk: false, message: 'Claude doesn\'t trust ~/projects yet. Trust it on the Board to start watch Tell me if refunds start' }) }, act: start },
-        { id: 'Start-NoClaude', title: 'Claude could not start: toast', when: 'The claude command was not found.', ...TOAST, replies: sayNo('Couldn\'t start claude: spawn claude ENOENT'), act: start },
+        { id: 'Start-Failed', title: 'The folder is not trusted: toast', when: 'Claude does not trust the folder watchers start in.', ...TOAST, replies: { 'POST /v1/watchers': ok({ isOk: false, message: 'Claude doesn’t trust ~/projects yet. Trust it on the Board to start watch Tell me if refunds start' }) }, act: start },
+        { id: 'Start-NoClaude', title: 'Claude could not start: toast', when: 'The claude command was not found.', ...TOAST, replies: sayNo('Couldn’t start claude: spawn claude ENOENT'), act: start },
         { id: 'Start-Ended', title: 'It ended while it started: toast', when: 'Its session closed before it began to watch.', ...TOAST, replies: sayNo('It ended while it started'), act: start },
       ],
     },
@@ -89,7 +89,7 @@ export default {
         { id: 'Stop', title: 'Stop: question', when: 'You clicked Stop agent.', act: t => t.button('Stop agent').click() },
         { id: 'Stop-Busy', title: 'Stop a busy watcher: question', when: 'Its agent is looking into something.', clip: '[role=alertdialog]', hash: one('wweb03'), world: w => { L.withWatchers(w, { change: { wweb03: { state: 'working', cmd: 'service_status(prod/shop/web)' } } }) }, act: t => t.button('Stop agent').click() },
         { id: 'Stopped', title: 'Stopped: toast', when: 'You confirmed. The watcher moves to Ended.', act: async t => { const gone = { ...W.checkout, state: 'stopped', mood: 'off', why: 'You stopped it', say: 'You stopped it', endedAt: min(0), agentId: null }; t.reply('POST /v1/agents/*/close', async () => { L.withWatchers(t.w, { watchers: [gone, W.orders, W.web, W.invoices, ...ENDED], reports: checkoutReports.reports }); t.reply('GET /v1/watchers', t.w.replies['GET /v1/watchers']); await t.snapshot(); return ok({ isOk: true, tone: 'ok', message: 'Stopped watch Checkout errors; claude attach job-wchk01 resumes it' }) }); await t.button('Stop agent').click(); await t.page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click(); await t.page.getByTestId('toast').waitFor(); await t.settle(300) } },
-        { id: 'Stop-Failed', title: 'Not stopped: toast', when: 'Claude could not end its session.', ...TOAST, replies: sayNo('Couldn\'t close watch Checkout errors: No job found with id job-wchk01', 'POST /v1/agents/*/close'), act: stopIt },
+        { id: 'Stop-Failed', title: 'Not stopped: toast', when: 'Claude could not end its session.', ...TOAST, replies: sayNo('Couldn’t close watch Checkout errors: No job found with id job-wchk01', 'POST /v1/agents/*/close'), act: stopIt },
         { id: 'Stop-Changed', title: 'It changed meanwhile: toast', when: 'The agent was opened in a tab while the question was up.', ...TOAST, replies: { 'POST /v1/agents/*/close': fail(409, 'That agent would now close another way: look again, then close it.') }, act: stopIt },
       ],
     },

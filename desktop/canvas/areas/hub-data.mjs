@@ -77,7 +77,7 @@ export const tickets = () => [
   ticket('ENG-419', 'Show the currency on refund emails', { lane: 'unassigned', points: 1, type: 'Bug' }),
   ticket('ENG-405', 'Delete expired upload links', { lane: 'unassigned', column: '20', points: 2 }),
   ticket('ENG-415', 'Stream the CSV export', { points: 5, priority: 'High' }),
-  ticket('ENG-417', 'Audit log for role changes', { points: 3, startFailed: { role: 'work', message: "ENG-417: the agent didn't start: Couldn't start claude: no space left on device", at: min(30) } }),
+  ticket('ENG-417', 'Audit log for role changes', { points: 3, startFailed: { role: 'work', message: "ENG-417: the agent didn’t start: Couldn’t start claude: no space left on device", at: min(30) } }),
   ticket('ENG-412', 'Retry failed checkouts with backoff', { column: '20', points: 3, priority: 'High', parent: 'Checkout reliability', agents: { work: 'a-checkout' }, pr: ticketPr(CHECKOUT) }),
   ticket('ENG-398', 'Round invoices once, at the end', { column: '30', type: 'Bug', points: 2, agents: { review: 'a-review' }, pr: ticketPr(ROUND, { pipeline: { state: 'passed', job: '', done: 9, total: 9 }, reviews: { approvedBy: ['sam'], required: 2, changes: false }, monitors: [] }) }),
   ticket('ENG-401', 'Describe every webhook', { column: '30', points: 1, type: 'Task', ended: { work: { id: 'a-old', how: 'finished', at: hour(6), branch: 'ENG-401-webhook-docs', hasFolder: true } } }),

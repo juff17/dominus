@@ -15,8 +15,8 @@ const many = n => Array.from({ length: n }, (_, i) => {
   return pastOne({ kind: 'push', settledAt: hour(5 + i * 7), by: i % 3 ? 'user' : 'auto', title: 'Push · 1 commit', message: `Pushed 1 commit to worktree-${repo}-${200 - i}, now at 3f9c2d1`, work: { repo, forge, mr: { ref, title: what, url: `https://github.com/acme/${repo}/pull/${200 - i}` }, branch: `worktree-${repo}-${200 - i}` } })
 })
 const paging = rest => ({ [LIST]: ({ query }) => (Number(query.get('limit')) > 100 ? rest : page(many(query.get('limit') === '1' ? 1 : 100), 148)) })
-const toOlder = async t => { const b = t.page.locator('.more-btn'); await b.scrollIntoViewIfNeeded(); await t.page.getByRole('button', { name: /Loading older|load older/ }).waitFor(); await t.settle(200); await t.page.locator('aside.side').evaluate(e => e.scrollTo(0, e.scrollHeight)) }
-const search = async (t, q) => { await t.page.getByLabel('Search history').fill(q); await t.settle(500) }
+const toOlder = async t => { const b = t.page.locator('.more-btn'); await b.scrollIntoViewIfNeeded(); await t.page.getByRole('button', { name: /Reading older|read older/ }).waitFor(); await t.settle(200); await t.page.locator('aside.side').evaluate(e => e.scrollTo(0, e.scrollHeight)) }
+const search = async (t, q) => { await t.page.getByLabel('Filter history').fill(q); await t.settle(500) }
 const bar = 'section[aria-label=Note] .ap-bar'
 const link = (url, o = {}) => withNotes([note({ at: min(2), title: 'CI', message: 'The nightly run is red.', url, ...o })])
 const SAID = { push: ['Push · 2 commits', 'push'], open: ['Open PR · Cache the price list', 'open'], retry: ['Retry job · unit', 'retry'], move: ['Move · 2 local commits onto 4f1c2aa', 'move'], worktree: ['Delete worktree · 1 uncommitted change', 'worktree'], jira: ['Jira comment', 'jira'], follow: ['Watch main · until it passes', 'follow'] }
@@ -67,7 +67,7 @@ export default {
         { id: 'Search-None', title: 'Nothing matches the search', when: 'You searched for something that was never approved.', act: t => search(t, 'kubernetes') },
         { id: 'Older-Loading', title: 'Older work is loading', when: 'You scrolled to the end of the list.', replies: paging(PENDING), act: toOlder },
         { id: 'Older-Failed', title: 'Older work could not be read', when: 'Dominus stopped answering while you scrolled.', replies: paging({ status: 0, type: '', body: null }), act: toOlder },
-        { id: 'History-Many', title: 'More than 200 approvals', when: 'The count stops at 200.', clip: 'aside.side [role=radiogroup]', replies: { [LIST]: ({ query }) => page(many(query.get('limit') === '1' ? 1 : 100), 412) } },
+        { id: 'History-Many', title: 'More than 200 approvals', when: 'The count stops at 200.', clip: 'aside.side .tabs', replies: { [LIST]: ({ query }) => page(many(query.get('limit') === '1' ? 1 : 100), 412) } },
         { id: 'History-Empty', title: 'Nothing settled yet', when: 'You have not approved or rejected anything in 90 days.', world: w => put(w, []), replies: { [LIST]: page([]) } },
         { id: 'History-Loading', title: 'The history is being read', when: 'You open History and it has not answered yet.', replies: { [LIST]: PENDING } },
         { id: 'History-Failed', title: 'The history could not be read', when: 'Dominus does not answer.', replies: { [LIST]: { status: 0, type: '', body: null } } },

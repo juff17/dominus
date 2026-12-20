@@ -14,13 +14,13 @@ const fillJira = async t => {
 }
 const check = t => t.button('Check and save').click()
 const NO_LOGIN = 'no site, email, token'
-const pickBoard = t => t.button('Pick a board…').click()
+const pickBoard = t => t.button('Choose a board').click()
 
 const typeFolder = async (t, name, text) => { await folder(t, name).click(); await folder(t, name).fill(text) }
 const saveFolder = async (t, name, text) => { await typeFolder(t, name, text); await folder(t, name).press('Escape'); await leave(t) }
 const part = [470, 32, 970, 560]
 const replacements = w => { w.setting('dictation.replaceWords', true); w.setting('dictation.words', ['work tree=worktree', 'git hub=GitHub', 'post gres=Postgres']) }
-const rechecked = (id, title, when, isOk, message) => toastBoard(id, title, when, { replies: { 'POST /v1/logins/check': ok({ isOk, message }) }, act: async t => { await t.button('Re-check').click() } })
+const rechecked = (id, title, when, isOk, message) => toastBoard(id, title, when, { replies: { 'POST /v1/logins/check': ok({ isOk, message }) }, act: async t => { await t.button('Check again').click() } })
 const jiraToast = (id, title, when, message) => toastBoard(id, title, when, { world: jira(NO_JIRA), replies: { 'PUT /v1/jira': fail(409, message) }, act: async t => { await fillJira(t); await check(t) } })
 const moveToast = (id, title, when, message) => toastBoard(id, title, when, { world: jira({ store: 'file' }), replies: { 'POST /v1/jira/keyring': fail(409, message) }, act: async t => { await t.button('Move to keyring').click() } })
 const clearAsk = (id, title, when, n) => ({ id, title, when, clip: '[role=alertdialog]', act: async t => { await t.button('Clear').nth(n).click() } })
@@ -63,9 +63,9 @@ export default {
       id: 'finding', title: 'Find a setting', about: 'The box over the section list looks through every setting by its name, its description and its key. The group names fold their sections.',
       code: ['screens/settings.tsx'],
       boards: [
-        { id: 'Search', title: 'Search with results', when: 'You type a word. Each result says which section it is from and can be changed right here.', act: async t => { await label(t, 'Search settings').fill('sandbox') } },
-        { id: 'Search-None', title: 'Search with no results', when: 'No setting has that word in it.', act: async t => { await label(t, 'Search settings').fill('font size') } },
-        { id: 'Folded', title: 'Groups folded', when: 'You click App and Monitors in the list to fold them.', clip: 'aside.side', pad: 0, act: async t => { await t.page.getByRole('button', { name: 'App', exact: false }).filter({ hasText: /^▾App$/ }).click(); await t.page.getByRole('button').filter({ hasText: /^▾Monitors$/ }).click(); await t.page.setViewportSize({ width: 1440, height: 560 }) } },
+        { id: 'Search', title: 'Search with results', when: 'You type a word. Each result says which section it is from and can be changed right here.', act: async t => { await label(t, 'Filter settings').fill('sandbox') } },
+        { id: 'Search-None', title: 'Search with no results', when: 'No setting has that word in it.', act: async t => { await label(t, 'Filter settings').fill('font size') } },
+        { id: 'Folded', title: 'Groups folded', when: 'You click App and Monitors in the list to fold them.', clip: 'aside.side', pad: 0, act: async t => { await t.page.getByRole('button', { name: 'App', exact: false }).filter({ hasText: /^App$/ }).click(); await t.page.locator('.setting-group').filter({ hasText: /^Monitors$/ }).click(); await t.page.setViewportSize({ width: 1440, height: 560 }) } },
         { id: 'Narrow', title: 'Smallest window', when: 'The window is at its smallest size, 960 by 600. Radio buttons that no longer fit go under each other.', size: [960, 600], hash: at('editor') },
       ],
     },
@@ -97,9 +97,9 @@ export default {
         { id: 'Terminal-Program', title: 'Picking a program', when: 'You click Other terminal and type a folder. It lists only programs and folders.', act: async t => { await folder(t, 'Other terminal').click(); await folder(t, 'Other terminal').fill('/usr/bin/'); await pinMenu(t) } },
         { id: 'Terminal-Program-None', title: 'No program with that name', when: 'No program or folder there has what you typed in its name.', crop: part, act: async t => { await typeFolder(t, 'Other terminal', '/usr/bin/tilix'); await pinMenu(t) } },
         { id: 'Terminal-Program-Empty', title: 'Folder with no programs', when: 'You went into a folder that holds no program and no folder.', crop: part, act: async t => { await typeFolder(t, 'Other terminal', '/home/dev/projects/notes/'); await pinMenu(t) } },
-        { id: 'Terminal-Missing', title: 'Program that does not exist', when: 'The path you typed is not on this computer, so it is not saved.', replies: { 'PATCH /v1/settings': fail(422, "/usr/bin/konsol doesn't exist", [{ field: 'terminal.path', message: "/usr/bin/konsol doesn't exist" }]) }, act: async t => { await folder(t, 'Other terminal').click(); await folder(t, 'Other terminal').fill('/usr/bin/konsol'); await folder(t, 'Other terminal').press('Escape'); await t.page.evaluate(() => document.activeElement.blur()) } },
-        toastBoard('Terminal-NotFile', 'Folder instead of a program', 'You left the field with a folder in it.', { replies: refuse("/usr/bin isn't a program"), act: t => saveFolder(t, 'Other terminal', '/usr/bin') }),
-        toastBoard('Terminal-NotExecutable', 'File that cannot run', 'The file you typed is there, but it is not a program you can run.', { replies: refuse("/usr/share/applications/kitty.desktop isn't executable"), act: t => saveFolder(t, 'Other terminal', '/usr/share/applications/kitty.desktop') }),
+        { id: 'Terminal-Missing', title: 'Program that does not exist', when: 'The path you typed is not on this computer, so it is not saved.', replies: { 'PATCH /v1/settings': fail(422, "/usr/bin/konsol doesn’t exist", [{ field: 'terminal.path', message: "/usr/bin/konsol doesn’t exist" }]) }, act: async t => { await folder(t, 'Other terminal').click(); await folder(t, 'Other terminal').fill('/usr/bin/konsol'); await folder(t, 'Other terminal').press('Escape'); await t.page.evaluate(() => document.activeElement.blur()) } },
+        toastBoard('Terminal-NotFile', 'Folder instead of a program', 'You left the field with a folder in it.', { replies: refuse("/usr/bin isn’t a program"), act: t => saveFolder(t, 'Other terminal', '/usr/bin') }),
+        toastBoard('Terminal-NotExecutable', 'File that cannot run', 'The file you typed is there, but it is not a program you can run.', { replies: refuse("/usr/share/applications/kitty.desktop isn’t executable"), act: t => saveFolder(t, 'Other terminal', '/usr/share/applications/kitty.desktop') }),
       ],
     },
     {
@@ -137,9 +137,9 @@ export default {
         whole('GitHub', 'github', 900, { title: 'GitHub with two hosts', when: 'You read PRs from github.com and from a GitHub Enterprise host, and gh is logged in to both.', world: w => { w.setting('monitors.githubHosts', ['github.com', 'github.acme.dev']); w.replies['GET /v1/logins'] = logins(login('gh', 'github.com'), login('gh', 'github.acme.dev')) } }),
         whole('GitLab', 'gitlab', 900, { title: 'GitLab', when: 'Reading GitLab is on, for one host of your own.', world: w => { w.replies['GET /v1/logins'] = logins(login('gh', 'github.com'), login('glab', 'gitlab.acme.dev', { source: 'file' })) } }),
         { id: 'GitLab-Off', title: 'GitLab off', when: 'Reading GitLab is off, which is how a new install starts. Its hosts and its login are hidden.', hash: at('gitlab'), clip: main, pad: 0, size: [1440, 420], world: w => { w.setting('monitors.gitlab', false) } },
-        { id: 'Host-Adding', title: 'Adding a host', when: 'You click Add and type a host. Enter adds it.', clip: setting('monitors.githubHosts'), act: async t => { await t.button('+ Add').click(); await label(t, 'New GitHub hosts').fill('github.acme.dev') } },
+        { id: 'Host-Adding', title: 'Adding a host', when: 'You click Add and type a host. Enter adds it.', clip: setting('monitors.githubHosts'), act: async t => { await t.button('Add a host').click(); await label(t, 'New GitHub hosts').fill('github.acme.dev') } },
         { id: 'Host-None', title: 'No host left', when: 'You removed every host, so there is no login to check.', clip: main, pad: 0, size: [1440, 540], world: w => { w.setting('monitors.githubHosts', []); w.replies['GET /v1/logins'] = logins() } },
-        { id: 'Host-Refused', title: 'Host refused', when: 'What you typed is not a host name. It stays in the box so you can fix it.', replies: { 'PATCH /v1/settings': fail(422, 'Not a value for monitors.githubHosts.') }, act: async t => { await t.button('+ Add').click(); await label(t, 'New GitHub hosts').fill('github_acme'); await label(t, 'New GitHub hosts').press('Enter') } },
+        { id: 'Host-Refused', title: 'Host refused', when: 'What you typed is not a host name. It stays in the box so you can fix it.', replies: { 'PATCH /v1/settings': fail(422, 'Not a value for monitors.githubHosts.') }, act: async t => { await t.button('Add a host').click(); await label(t, 'New GitHub hosts').fill('github_acme'); await label(t, 'New GitHub hosts').press('Enter') } },
       ],
     },
     {
@@ -160,11 +160,11 @@ export default {
         loginBoard('Login-Env', 'Token from the environment', 'A token is exported in your shell profile, and it wins over the login.', login('gh', 'github.com', { source: 'env', envVar: 'GH_TOKEN' })),
         loginBoard('Login-Env-Refused', 'Exported token refused', 'A token is exported in your shell profile and the host turns it down. There is no Log in until you unset it.', login('gh', 'github.com', { state: 'out', source: 'env', envVar: 'GH_TOKEN', err: 'Failed to log in to github.com account dev (GH_TOKEN)' })),
         loginBoard('Login-Failed', 'Login not checked', 'gh did not answer in time.', login('gh', 'github.com', { state: 'failed', account: '', source: null, err: 'no answer in 20 s' })),
-        { id: 'Login-Rechecked', title: 'Checked again: logged in', when: 'You clicked Re-check and the login still works.', replies: { 'POST /v1/logins/check': ok({ isOk: true, message: 'gh is logged in to github.com as dev.' }) }, act: async t => { await t.button('Re-check').click() } },
+        { id: 'Login-Rechecked', title: 'Checked again: logged in', when: 'You clicked Re-check and the login still works.', replies: { 'POST /v1/logins/check': ok({ isOk: true, message: 'gh is logged in to github.com as dev.' }) }, act: async t => { await t.button('Check again').click() } },
         rechecked('Login-Rechecked-NoName', 'Checked again: no name', 'The login works, but the tool does not say whose it is.', true, 'glab is logged in to gitlab.acme.dev.'),
-        rechecked('Login-Rechecked-Out', 'Checked again: not logged in', 'The host turned the login down.', false, "gh isn't logged in to github.com."),
-        rechecked('Login-Rechecked-NoCli', 'Checked again: not installed', 'The tool is not on this computer any more.', false, "gh isn't installed."),
-        rechecked('Login-Rechecked-Failed', 'Checked again: no answer', 'The tool did not answer in time.', false, "Couldn't check gh on github.com: no answer in 20 s"),
+        rechecked('Login-Rechecked-Out', 'Checked again: not logged in', 'The host turned the login down.', false, "gh isn’t logged in to github.com."),
+        rechecked('Login-Rechecked-NoCli', 'Checked again: not installed', 'The tool is not on this computer any more.', false, "gh isn’t installed."),
+        rechecked('Login-Rechecked-Failed', 'Checked again: no answer', 'The tool did not answer in time.', false, "Couldn’t check gh on github.com: no answer in 20 s"),
         toastBoard('Login-Link-Failed', 'Link not opened', 'You clicked Install glab and this computer could not open the page.', { hash: at('gitlab'), world: w => { w.replies['GET /v1/logins'] = logins(login('glab', 'gitlab.acme.dev', { state: 'missing', account: '', source: null })); w.open.url = 'Failed to open: no application is registered' }, act: async t => { await t.button('Install glab').click() } }),
       ],
     },
@@ -178,11 +178,11 @@ export default {
         { id: 'Jira-Checking', title: 'Checking with Jira', when: 'You clicked Check and save, and Jira has not answered yet.', clip: jiraForm, world: jira(NO_JIRA), replies: { 'PUT /v1/jira': PENDING }, act: async t => { await fillJira(t); await check(t) } },
         { id: 'Jira-Saved', title: 'Login accepted', when: 'Jira answered with your name, and the token went to the system keyring.', world: jira(NO_JIRA), act: async t => { await fillJira(t); t.reply('PUT /v1/jira', ok({ ...jiraLogin(), name: 'Dev Moss' })); t.reply('GET /v1/jira', ok(jiraLogin())); await check(t) } },
         toastBoard('Jira-Saved-Part', 'Saved without a check', 'You saved only the site and the email. Jira is asked once there is a token too.', { world: jira(NO_JIRA), act: async t => { const now = jiraLogin({ isTokenSet: false, store: 'none' }); await label(t, 'Jira site').fill(now.site); await label(t, 'Jira email').fill(now.email); t.reply('PUT /v1/jira', ok({ ...now, name: null })); t.reply('GET /v1/jira', ok(now)); await check(t) } }),
-        { id: 'Jira-Refused', title: 'Login refused', when: 'Jira turned the login down. Nothing is saved and what you typed stays.', world: jira(NO_JIRA), replies: { 'PUT /v1/jira': fail(409, "Jira didn't accept these, so nothing was saved: HTTP 401 on /ex/jira/4f1c2a7e/rest/api/3/myself") }, act: async t => { await fillJira(t); await check(t) } },
-        jiraToast('Jira-NoAnswer', 'Jira did not answer', 'Jira took longer than ten seconds.', "Jira didn't accept these, so nothing was saved: Jira didn't answer on /_edge/tenant_info: timed out after 10 s"),
-        jiraToast('Jira-NotASite', 'Not a Jira site', 'The site answered, but it is not a Jira Cloud site.', "Jira didn't accept these, so nothing was saved: No cloud id from https://acme.atlassian.net/_edge/tenant_info"),
-        jiraToast('Jira-Limited', 'Jira is busy', 'Jira asked Dominus to slow down.', "Jira didn't accept these, so nothing was saved: HTTP 429"),
-        jiraToast('Jira-Invalid', 'Value that cannot be kept', 'The email you typed has both kinds of quote in it.', "JIRA_EMAIL can't hold both kinds of quote"),
+        { id: 'Jira-Refused', title: 'Login refused', when: 'Jira turned the login down. Nothing is saved and what you typed stays.', world: jira(NO_JIRA), replies: { 'PUT /v1/jira': fail(409, "Jira didn’t accept these, so nothing was saved: HTTP 401 on /ex/jira/4f1c2a7e/rest/api/3/myself") }, act: async t => { await fillJira(t); await check(t) } },
+        jiraToast('Jira-NoAnswer', 'Jira did not answer', 'Jira took longer than ten seconds.', "Jira didn’t accept these, so nothing was saved: Jira didn’t answer on /_edge/tenant_info: timed out after 10 s"),
+        jiraToast('Jira-NotASite', 'Not a Jira site', 'The site answered, but it is not a Jira Cloud site.', "Jira didn’t accept these, so nothing was saved: No cloud id from https://acme.atlassian.net/_edge/tenant_info"),
+        jiraToast('Jira-Limited', 'Jira is busy', 'Jira asked Dominus to slow down.', "Jira didn’t accept these, so nothing was saved: HTTP 429"),
+        jiraToast('Jira-Invalid', 'Value that cannot be kept', 'The email you typed has both kinds of quote in it.', "JIRA_EMAIL can’t hold both kinds of quote"),
         { id: 'Jira-Scopes', title: 'Scopes for the token', when: 'You open the list of scopes under the form.', clip: jiraForm, act: async t => { await t.page.getByText('The scopes to tick on the token').click() } },
         { id: 'Jira-Clear', title: 'Clear the token question', when: 'You click Clear next to the token.', act: async t => { await t.button('Clear').nth(2).click() } },
         clearAsk('Jira-Clear-Site', 'Clear the site question', 'You click Clear next to the site.', 0),
@@ -202,7 +202,7 @@ export default {
         { id: 'Store-File', title: 'Token in a file', when: 'The token was written in the file by hand, and this computer has a keyring it can move to.', world: jira({ store: 'file' }) },
         { id: 'Store-File-Only', title: 'Token in a file, no keyring', when: 'This computer has no keyring that Dominus can use.', clip: jiraForm, world: jira({ store: 'file', hasKeyring: false, kind: 'classic' }) },
         { id: 'Store-Moved', title: 'Token moved', when: 'You clicked Move to keyring and the keyring took it.', world: jira({ store: 'file' }), act: async t => { t.reply('POST /v1/jira/keyring', ok(jiraLogin())); t.reply('GET /v1/jira', ok(jiraLogin())); await t.button('Move to keyring').click() } },
-        moveToast('Store-Locked', 'Keyring did not take it', 'The keyring is locked, so the token stays in the file.', "The system keyring didn't take the token, so it stays in .env. Unlock the keyring and try again."),
+        moveToast('Store-Locked', 'Keyring did not take it', 'The keyring is locked, so the token stays in the file.', "The system keyring didn’t take the token, so it stays in .env. Unlock the keyring and try again."),
         moveToast('Store-NoKeyring', 'Keyring not reached', 'The keyring tool was removed after this page opened.', 'No system keyring can be reached, so the token stays in .env.'),
         moveToast('Store-NoToken', 'No token to move', 'The token was taken out of the file after this page opened.', 'No token is kept in .env to move.'),
       ],
@@ -211,7 +211,7 @@ export default {
       id: 'jira-board', title: 'Board, team and field defaults', about: 'What Tickets shows and what a new ticket starts with. The lists come from Jira.', hash: at('jira'),
       code: ['screens/boardpicker.tsx', 'screens/choicepick.tsx', 'screens/choices.ts'],
       boards: [
-        { id: 'Board-Pick', title: 'Picking a board', when: 'You click Pick a board.', act: pickBoard },
+        { id: 'Board-Pick', title: 'Picking a board', when: 'You click Choose a board.', act: pickBoard },
         { id: 'Board-NoName', title: 'Board without a name', when: 'Only the number of the board is saved, as an older version did.', clip: fact('board'), world: w => { w.setting('jira.boardName', '') } },
         { id: 'Team-Menu', title: 'Team menu open', when: 'You open Team. It lists the teams that tickets in the project have.', crop: [470, 520, 970, 400], size: [1440, 1000], act: async t => { await label(t, 'Team').click() } },
         team('Team-Reading', 'Reading the team', 'A team is saved and Jira has not sent the list yet.', (f, w) => { w.setting('jira.teamId', f.teams[0].id) }, { replies: { 'GET /v1/tickets/fields': PENDING } }),
@@ -223,7 +223,7 @@ export default {
         { id: 'Fields-Added', title: 'Field default added', when: 'You added Work type and picked a value for it.', clip: setting('jira.fieldDefaults'), size: [1440, 1000], world: w => { w.setting('jira.fieldDefaults', ['customfield_10050=2', 'customfield_10061=1']) } },
         { id: 'Fields-Reading', title: 'Reading the fields', when: 'Jira has not sent the fields yet.', clip: setting('jira.fieldDefaults'), size: [1440, 1000], replies: { 'GET /v1/tickets/fields': PENDING } },
         { id: 'Fields-None', title: 'No list fields', when: 'The project has no field with a list of values.', clip: setting('jira.fieldDefaults'), size: [1440, 1000], world: w => { const f = FIELDS(); f.types[0].fields = f.types[0].fields.filter(x => x.kind === 'team'); w.replies['GET /v1/tickets/fields'] = ok(f) } },
-        { id: 'Fields-Failed', title: 'Teams and fields not listed', when: 'Jira could not be reached, so the lists say why.', size: [1440, 1030], replies: { 'GET /v1/tickets/fields': fail(409, "Couldn't reach Jira.") } },
+        { id: 'Fields-Failed', title: 'Teams and fields not listed', when: 'Jira could not be reached, so the lists say why.', size: [1440, 1030], replies: { 'GET /v1/tickets/fields': fail(409, "Couldn’t reach Jira.") } },
       ],
     },
   ],
