@@ -2,6 +2,24 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+checkout_of() {
+  local root=$1 gitdir common
+  if [[ -f $root/.git ]]; then
+    gitdir=$(sed -n 's/^gitdir: //p' "$root/.git")
+    [[ $gitdir == /* ]] || gitdir=$root/$gitdir
+    if [[ -f $gitdir/commondir ]]; then
+      common=$(<"$gitdir/commondir")
+      [[ $common == /* ]] || common=$gitdir/$common
+      if common=$(cd "$common" 2>/dev/null && pwd) && [[ ${common##*/} == .git ]]; then
+        printf '%s\n' "${common%/.git}"
+        return
+      fi
+    fi
+  fi
+  printf '%s\n' "$root"
+}
+
 if [[ -e $HERE/.git ]]; then KIND=dev; else KIND=release; fi
 DEST="${DOMINUS_TARGET:-$HOME}"
 if [[ -n ${DOMINUS_TARGET:-} ]]; then
@@ -12,7 +30,7 @@ else
   STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
   PROMPTS_DEST=${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts
   if [[ $KIND == dev ]]; then
-    ENV_DEST=${DOMINUS_ENV_FILE:-$HERE/.env}
+    ENV_DEST=${DOMINUS_ENV_FILE:-$(checkout_of "$HERE")/.env}
   else
     ENV_DEST=${DOMINUS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/.env}
   fi

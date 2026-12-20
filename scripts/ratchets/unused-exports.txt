@@ -88,5 +88,5 @@ install/walkthrough/plan.ts 4
 install/walkthrough/probe.ts 17
 install/walkthrough/terminal.ts 1
 plugins/dominus/lib/ts/contract.ts 1
-plugins/dominus/lib/ts/log.ts 4
+plugins/dominus/lib/ts/log.ts 3
 plugins/dominus/lib/ts/pypath.ts 1

@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
@@ -9,8 +9,20 @@ import { type Keyring, systemKeyring } from './keyring.ts'
 
 const log = logger('settings')
 
+function checkoutOf(root: string): string {
+  const link = join(root, '.git')
+  if (!statSync(link, { throwIfNoEntry: false })?.isFile()) return root
+  const gitdir = /^gitdir: (.+)$/m.exec(readTextFile(link, log, 'worktree link unreadable') ?? '')?.[1]?.trim()
+  if (!gitdir) return root
+  const linked = resolve(root, gitdir)
+  const common = readTextFile(join(linked, 'commondir'), log, 'worktree link unreadable')?.trim()
+  if (!common) return root
+  const shared = resolve(linked, common)
+  return basename(shared) === '.git' ? dirname(shared) : root
+}
+
 export const envFileFor = (root: string, env: Record<string, string | undefined> = process.env): string =>
-  env.DOMINUS_ENV_FILE || (existsSync(join(root, '.git')) ? join(root, '.env') : join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'dominus', '.env'))
+  env.DOMINUS_ENV_FILE || (existsSync(join(root, '.git')) ? join(checkoutOf(root), '.env') : join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'dominus', '.env'))
 
 export const envFile = (): string => envFileFor(join(CONF, '..'))
 

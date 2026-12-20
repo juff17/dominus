@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv, kibanaKey } from './env.ts'
+import { envFileFor, envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv, kibanaKey } from './env.ts'
 import { type Keyring, type Spawn, secretTool, systemKeyring } from './keyring.ts'
 
 test('.env lines: comments, quotes, export and a trailing comment', () => {
@@ -175,4 +175,29 @@ test('the Kibana key comes from the environment, else the env file', () => {
   writeFileSync(file, 'KIBANA_API_KEY=from-file\n')
   assert.equal(kibanaKey(file, {}), 'from-file')
   assert.equal(kibanaKey(file, { KIBANA_API_KEY: 'from-env' }), 'from-env')
+})
+
+test('a git worktree reads its main checkout’s .env, because agents work and test in worktrees and can’t copy the file in', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-'))
+  try {
+    const main = join(dir, 'main')
+    const linked = join(main, '.git', 'worktrees', 'wt')
+    const wt = join(dir, 'wt')
+    mkdirSync(linked, { recursive: true })
+    mkdirSync(wt)
+    writeFileSync(join(linked, 'commondir'), '../..\n')
+    writeFileSync(join(wt, '.git'), `gitdir: ${linked}\n`)
+    assert.equal(envFileFor(wt, {}), join(main, '.env'))
+    assert.equal(envFileFor(main, {}), join(main, '.env'), 'the main checkout keeps its own')
+    writeFileSync(join(wt, '.git'), 'gitdir: ../main/.git/worktrees/wt\n')
+    assert.equal(envFileFor(wt, {}), join(main, '.env'), 'a relative gitdir')
+    assert.equal(envFileFor(wt, { DOMINUS_ENV_FILE: '/x/.env' }), '/x/.env', 'DOMINUS_ENV_FILE still wins')
+    const sub = join(dir, 'sub')
+    mkdirSync(join(main, '.git', 'modules', 'sub'), { recursive: true })
+    mkdirSync(sub)
+    writeFileSync(join(sub, '.git'), `gitdir: ${join(main, '.git', 'modules', 'sub')}\n`)
+    assert.equal(envFileFor(sub, {}), join(sub, '.env'), 'a submodule has no commondir, so it keeps its own')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
