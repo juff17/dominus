@@ -319,7 +319,7 @@ export function Hub() {
         </div>
       )}
       <div class="hub-scroll" ref={measure}>
-        <div class={`hub-grid${editing ? ' editing' : ''}`} style={{ height: tall, ...(editing ? { backgroundImage: `repeating-linear-gradient(90deg, #1b1f1e 0 ${pitch - GAP_PX}px, transparent 0 ${pitch}px)` } : {}) }}>
+        <div class={`hub-grid${editing ? ' editing' : ''}`} style={{ height: tall, ...(editing ? { backgroundImage: `repeating-linear-gradient(90deg, var(--hover) 0 ${pitch - GAP_PX}px, transparent 0 ${pitch}px)` } : {}) }}>
           {cells.map(cell => {
             const chrome = chromeOf(cell)
             if (!chrome) return null
@@ -423,7 +423,7 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
                         {k.def.join(' × ')}
                       </span>
                     </span>
-                    <span class="ellipsis sub" style={{ display: 'block', fontSize: 11.5 }}>
+                    <span class="ellipsis sub" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
                       {k.say}
                     </span>
                   </span>

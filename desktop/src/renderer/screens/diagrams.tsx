@@ -35,7 +35,7 @@ export function Diagrams() {
         </span>
         {all.map(g => (
           <div key={g.id} data-session={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span class="sub" style={{ display: 'flex', gap: 8, padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+            <span class="sub" style={{ display: 'flex', gap: 8, padding: '8px 8px 4px', fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em' }}>
               <span class="ellipsis grow" title={g.name}>
                 {g.name.toUpperCase()}
               </span>
@@ -45,7 +45,7 @@ export function Diagrams() {
               const on = cur?.d.id === d.id && cur.group.id === g.id
               return (
                 <div key={d.id} class="x-row has-x">
-                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 8 }}>
+                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 'var(--radius-md)' }}>
                     <span class="ellipsis" style={{ maxWidth: '100%', fontWeight: 600 }}>
                       {d.title}
                     </span>
@@ -70,10 +70,10 @@ function Viewer({ group, d, prev, next, n, of }: { group: Group; d: Diagram; pre
   const { agent } = group
   return (
     <section aria-label={d.title} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 8, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
+      <header class="head" style={{ gap: 8, padding: '18px 22px 12px', borderBottom: '1px solid var(--hairline)' }}>
         <span style={{ display: 'flex', flexDirection: 'column' }}>
-          <h2 style={{ fontSize: 17 }}>{d.title}</h2>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <h2 style={{ fontSize: 'var(--text-xl)' }}>{d.title}</h2>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {group.name} · {n} of {of}
           </span>
         </span>
@@ -139,11 +139,11 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
   }
   return (
     <section aria-label="Session diagrams" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 8, padding: '8px 18px', borderBottom: '1px solid #1d2120' }}>
+      <header class="head" style={{ gap: 8, padding: '8px 18px', borderBottom: '1px solid var(--hairline)' }}>
         <button type="button" class="b b-line" aria-label="Previous diagram" disabled={i === 0} onClick={() => pick(i - 1)}>
           ←
         </button>
-        <span class="sub mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+        <span class="sub mono" style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>
           {i + 1} of {list.length}
         </span>
         <button type="button" class="b b-line" aria-label="Next diagram" disabled={i === list.length - 1} onClick={() => pick(i + 1)}>
@@ -151,7 +151,7 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
         </button>
         <div ref={strip} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 4, overflowX: 'auto', padding: '2px 0' }}>
           {list.map((x, k) => (
-            <button key={x.id} type="button" class={`link row ${k === i ? 'sel' : ''}`} data-diagram={x.id} aria-current={k === i ? 'page' : undefined} title={x.title} onClick={() => pick(k)} style={{ flexShrink: 0, maxWidth: 220, padding: '4px 10px', borderRadius: 8 }}>
+            <button key={x.id} type="button" class={`link row ${k === i ? 'sel' : ''}`} data-diagram={x.id} aria-current={k === i ? 'page' : undefined} title={x.title} onClick={() => pick(k)} style={{ flexShrink: 0, maxWidth: 220, padding: '4px 10px', borderRadius: 'var(--radius-md)' }}>
               <span class="ellipsis" style={{ display: 'block', fontWeight: 600 }}>
                 {x.title}
               </span>
@@ -179,7 +179,7 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
       <button type="button" class="b b-line" aria-label="Zoom out" onClick={() => step(-0.25)}>
         −
       </button>
-      <span class="sub mono" style={{ fontSize: 12, width: 44, textAlign: 'center' }}>
+      <span class="sub mono" style={{ fontSize: 'var(--text-sm)', width: 44, textAlign: 'center' }}>
         {pct ? `${pct}%` : 'fit'}
       </span>
       <button type="button" class="b b-line" aria-label="Zoom in" onClick={() => step(0.25)}>

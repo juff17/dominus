@@ -81,7 +81,7 @@ export function Tickets() {
             </span>
           )}
           <span class="grow" />
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {data.fetch.state === FetchState.Loading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
           </span>
           {data.board && !inDrafts && <Search label="Filter tickets" placeholder="Filter by key, title, assignee, status" value={q} onInput={setQ} width={260} />}
@@ -116,7 +116,7 @@ export function Tickets() {
               const cols = data.board?.columns ?? []
               return (
                 <section key={lane} aria-label={lane === Lane.Mine ? 'Mine' : 'Unassigned'} style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: lane === Lane.Mine ? '1.2 1 0' : '1 1 0' }}>
-                  <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+                  <h2 class="sub" style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em' }}>
                     {lane === Lane.Mine ? 'MINE' : 'UNASSIGNED'} · {rows.length}
                   </h2>
                   <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length || 1}, minmax(180px, 1fr))`, gap: 10 }}>
@@ -130,9 +130,9 @@ export function Tickets() {
                           aria-label={c.name}
                           data-column={c.id}
                           {...columnProps(lane, c.id)}
-                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--panel)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--accent)' : undefined, outlineOffset: -1 }}
+                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 'var(--radius-lg)', background: 'var(--panel)', minWidth: 0, outline: isOver(lane, c.id) ? '1px dashed var(--accent)' : undefined, outlineOffset: -1 }}
                         >
-                          <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
+                          <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', fontWeight: 600 }}>
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
                           </span>
@@ -151,9 +151,9 @@ export function Tickets() {
                                   data-moving={moving || undefined}
                                   {...cardProps(t)}
                                   onClick={() => go({ screen: Screen.Tickets, id: t.key })}
-                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--accent)' : lead?.[1]?.state === State.Needs ? 'rgba(255, 160, 77, 0.5)' : undefined }}
+                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? 'var(--selected)' : undefined, borderColor: on ? 'var(--accent)' : lead?.[1]?.state === State.Needs ? 'var(--warn-line)' : undefined }}
                                 >
-                                  <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
+                                  <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 'var(--text-sm)' }}>
                                     <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                                       {t.key}
                                     </span>
@@ -162,7 +162,7 @@ export function Tickets() {
                                     {t.points !== undefined && <span class="sub">{t.points} pts</span>}
                                   </span>
                                   <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--sub)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+                                  <span data-status-line class="ellipsis" style={{ fontSize: 'var(--text-sm)', color: moving ? 'var(--sub)' : line.color }} title={moving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
                                     {moving ? 'moving in Jira…' : line.text}
                                     {!moving && line.role && (
                                       <>
@@ -172,7 +172,7 @@ export function Tickets() {
                                     )}
                                   </span>
                                   {t.startFailed && !t.agents[t.startFailed.role] && (
-                                    <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--danger)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                    <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 'var(--text-sm)', color: 'var(--danger)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                                       ✗ {ROLE_NAME[t.startFailed.role]} didn't start: {failedWhy(t)}
                                     </span>
                                   )}
@@ -180,7 +180,7 @@ export function Tickets() {
                               )
                             })}
                           {c.phase === Phase.Done && !data.showDone && cards.length > 0 && (
-                            <span class="sub" style={{ fontSize: 12 }}>
+                            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                               {cards.length} done
                             </span>
                           )}
@@ -235,7 +235,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
   ]
   return (
     <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
-      <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
+      <h2 style={{ fontSize: 'var(--text-lg)' }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
       <p class="sub">
         Set the Jira site, email and API token in Settings › Jira. The site and email are kept in <span class="mono">{u.envFile}</span>, the token in your system keyring when there is one, and it is never shown.
       </p>

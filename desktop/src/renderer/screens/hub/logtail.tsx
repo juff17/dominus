@@ -135,7 +135,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <span style={{ color: tally.errors ? '#f8b3c0' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
+              <span style={{ color: tally.errors ? 'var(--danger-soft)' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
               <span style={{ color: tally.warnings ? 'var(--warn)' : 'var(--sub)' }}>{sayCount(tally.warnings, 'warning')}</span>
             </>
           )}

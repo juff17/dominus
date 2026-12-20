@@ -1,31 +1,32 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
+import { P } from '../../../../backend/core/palette.ts'
 import { D, opened } from '../api.ts'
 import { mouseSteadier } from '../mouse.ts'
 
 const THEME = {
-  background: '#0a0b0b',
-  foreground: '#d9e9e3',
-  cursor: '#5fcca9',
-  cursorAccent: '#0a0b0b',
-  selectionBackground: '#373d3c',
-  black: '#373d3c',
-  red: '#f2647e',
-  green: '#a6e35f',
-  yellow: '#e6d27c',
-  blue: '#86afe2',
-  magenta: '#d98bc4',
-  cyan: '#5fcca9',
-  white: '#bed3cc',
-  brightBlack: '#61706c',
-  brightRed: '#f2647e',
-  brightGreen: '#a6e35f',
-  brightYellow: '#e6d27c',
-  brightBlue: '#86afe2',
-  brightMagenta: '#d98bc4',
-  brightCyan: '#5fcca9',
-  brightWhite: '#a2bdb5',
+  background: P.crust,
+  foreground: P.text,
+  cursor: P.patina,
+  cursorAccent: P.crust,
+  selectionBackground: P.surface1,
+  black: P.surface1,
+  red: P.red,
+  green: P.green,
+  yellow: P.yellow,
+  blue: P.blue,
+  magenta: P.rose,
+  cyan: P.patina,
+  white: P.subtext1,
+  brightBlack: P.overlay0,
+  brightRed: P.red,
+  brightGreen: P.green,
+  brightYellow: P.yellow,
+  brightBlue: P.blue,
+  brightMagenta: P.rose,
+  brightCyan: P.patina,
+  brightWhite: P.subtext0,
 }
 
 const PAGE = Math.random().toString(36).slice(2, 8)

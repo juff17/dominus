@@ -108,13 +108,13 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label class="sub" for="change-note" style={{ fontSize: 11.5 }}>
+            <label class="sub" for="change-note" style={{ fontSize: 'var(--text-sm)' }}>
               Note to <b style={{ color: 'var(--fg)' }}>{name}</b> · {note.path}:{note.line.n}
             </label>
             <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: '1 1 200px', fontSize: 11.5, color: noteBlock ? 'var(--warn)' : 'var(--muted)' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
+            <span style={{ flex: '1 1 200px', fontSize: 'var(--text-sm)', color: noteBlock ? 'var(--warn)' : 'var(--muted)' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
             <button type="button" class="b b-line" onClick={() => setNote(null)}>
               Cancel
             </button>
@@ -155,7 +155,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                   <span style={{ fontWeight: 600 }}>{o.label}</span>
                   <span class="sub ellipsis">{o.sub}</span>
                 </span>
-                <span class="mono sub" style={{ fontSize: 11 }}>
+                <span class="mono sub" style={{ fontSize: 'var(--text-xs)' }}>
                   {files(o.n)}
                 </span>
               </button>
@@ -166,7 +166,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 <span class="cap">{c.main ? 'One commit on this branch' : 'One commit'}</span>
                 {c.commits.map(x => (
                   <button type="button" key={x.sha} class="menu-opt" role="menuitemradio" aria-checked={base === x.sha} onClick={() => pick(x.sha)}>
-                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--caution)' }}>
+                    <span class="mono" style={{ fontSize: 'var(--text-sm)', color: 'var(--caution)' }}>
                       {x.sha}
                     </span>
                     <span class="ellipsis grow">{x.subject}</span>
@@ -176,7 +176,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
               </>
             )}
             <span class="rule" />
-            <label class="cd-check" style={{ minHeight: 32, gap: 9, padding: '0 10px', fontSize: 12.5, color: 'var(--fg)' }}>
+            <label class="cd-check" style={{ minHeight: 32, gap: 9, padding: '0 10px', fontSize: 'var(--text-md)', color: 'var(--fg)' }}>
               <input type="checkbox" checked={view.space} onChange={e => setView({ ...view, space: (e.target as HTMLInputElement).checked })} />
               Ignore whitespace
             </label>

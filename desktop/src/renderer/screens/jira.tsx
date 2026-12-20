@@ -52,7 +52,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   const env = (f: Field) => data.fromEnv.includes(f)
   const envNote = (f: Field) =>
     env(f) && (
-      <span class="sub" data-jira-env={f} style={{ fontSize: 11.5 }}>
+      <span class="sub" data-jira-env={f} style={{ fontSize: 'var(--text-sm)' }}>
         set in the environment as <span class="mono">{ENV_NAME[f]}</span>, which wins over .env
       </span>
     )
@@ -87,7 +87,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <div style={{ display: 'flex', gap: 6 }}>
-        <input aria-label={f === Field.Site ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} style={{ width: 320, outline: 'none', fontSize: 12 }} />
+        <input aria-label={f === Field.Site ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} style={{ width: 320, outline: 'none', fontSize: 'var(--text-sm)' }} />
         {!env(f) && data[f] && (
           <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(f)}>
             Clear
@@ -98,10 +98,10 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     </div>
   )
   return (
-    <section data-setting-fact="jira-login" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <section data-setting-fact="jira-login" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <b style={{ fontWeight: 600 }}>{label}</b>
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {sub} <span class="mono">{data.file}</span>
         </span>
       </div>
@@ -140,7 +140,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
                 placeholder={data.isTokenSet ? 'set: paste a new one to replace it' : 'not set: paste the token'}
                 value={token}
                 onInput={e => setToken((e.target as HTMLInputElement).value)}
-                style={{ width: 320, outline: 'none', fontSize: 12 }}
+                style={{ width: 320, outline: 'none', fontSize: 'var(--text-sm)' }}
               />
               {!env(Field.Token) && data.isTokenSet && (
                 <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(Field.Token)}>
@@ -148,11 +148,11 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
                 </button>
               )}
             </div>
-            <span class="sub" data-jira-token={data.isTokenSet ? 'set' : 'unset'} style={{ fontSize: 11.5 }}>
+            <span class="sub" data-jira-token={data.isTokenSet ? 'set' : 'unset'} style={{ fontSize: 'var(--text-sm)' }}>
               {data.isTokenSet ? 'A token is set. It is never shown.' : 'No token set.'}
             </span>
             {stored && (
-              <span class={stored.isWarning ? 'note' : 'sub'} data-jira-store={data.store} style={{ fontSize: 11.5 }}>
+              <span class={stored.isWarning ? 'note' : 'sub'} data-jira-store={data.store} style={{ fontSize: 'var(--text-sm)' }}>
                 {stored.text}
               </span>
             )}
@@ -171,10 +171,10 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
         </div>
       </form>
       <details>
-        <summary class="sub" style={{ cursor: 'pointer', fontSize: 12 }}>
+        <summary class="sub" style={{ cursor: 'pointer', fontSize: 'var(--text-sm)' }}>
           The scopes to tick on the token
         </summary>
-        <div class="card" style={{ marginTop: 8, gap: 4, fontSize: 12 }}>
+        <div class="card" style={{ marginTop: 8, gap: 4, fontSize: 'var(--text-sm)' }}>
           <span>
             Make it at{' '}
             <button type="button" class="link mono" onClick={() => void D().open.url(JIRA_TOKEN_PAGE).then(opened)}>

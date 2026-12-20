@@ -3,7 +3,7 @@ import { GEAR, artPath } from '../../gear.ts'
 import { Dialog, Screen, Sidebar, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { ICON, Icon, NOTE } from '../ui.tsx'
+import { ICON, Icon } from '../ui.tsx'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
 import { useUnseenDrafts } from './drafts.tsx'
@@ -16,9 +16,9 @@ type Tone = (typeof Tone)[keyof typeof Tone]
 type Badge = { n: number; text: ComponentChildren; tone: Tone; label?: string }
 const MAX_SHUT_COUNT = 99
 const TONE: Record<Tone, [string, string]> = {
-  peach: ['rgba(255, 160, 77, 0.16)', 'var(--warn)'],
-  rose: ['rgba(217, 139, 196, 0.16)', 'var(--watch)'],
-  note: [NOTE.badge, NOTE.color],
+  peach: ['var(--warn-fill)', 'var(--warn)'],
+  rose: ['var(--watch-fill)', 'var(--watch)'],
+  note: ['var(--note-fill)', 'var(--note)'],
   grey: ['var(--raised)', 'var(--sub)'],
 }
 const GROUPS = [...new Set(PAGES.map(p => p.group))]
@@ -80,8 +80,8 @@ export function Nav() {
         </svg>
         {!shut && (
           <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>Dominus</span>
-            <span style={{ fontSize: 11 }} class="sub" data-testid="connection">
+            <span style={{ fontWeight: 700, fontSize: 'var(--text-lg)' }}>Dominus</span>
+            <span style={{ fontSize: 'var(--text-xs)' }} class="sub" data-testid="connection">
               <span style={{ color: isUp ? 'var(--ok)' : 'var(--danger)' }}>●</span> {isUp ? 'live' : 'connecting…'}
             </span>
           </span>

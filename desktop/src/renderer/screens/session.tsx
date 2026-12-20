@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Search, useEscape } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Empty, ICON, Icon, Search, useEscape } from '../ui.tsx'
 import { AgentName, AgentWhere, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
@@ -117,17 +118,17 @@ function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { s
     <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching} first={max}>
       {r => (
         <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
-          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 'var(--radius-md)' }}>
             <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
+              <span style={{ color: s.color, fontSize: 'var(--text-xs)' }}>{r.isStopped ? '■' : s.glyph}</span>
               <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                 <AgentName a={r} />
               </span>
-              <span class="sub age" style={{ fontSize: 11 }}>
+              <span class="sub age" style={{ fontSize: 'var(--text-xs)' }}>
                 {ago(ageOf(r))}
               </span>
             </span>
-            <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+            <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 'var(--text-xs)' }}>
               {r.cmd || r.prompt.split('\n')[0]}
             </span>
           </button>
@@ -201,13 +202,13 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             {s.glyph}
           </span>
           <span style={{ display: 'flex', flexDirection: 'column' }}>
-            <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+            <h1 style={{ fontSize: 'var(--text-xl)', lineHeight: '22px' }} data-testid="session-title">
               {a.title}
             </h1>
-            <span style={{ fontSize: 15 }} data-testid="session-where">
+            <span style={{ fontSize: 'var(--text-lg)' }} data-testid="session-where">
               <AgentWhere a={a} refsClass={isDocked ? 'only-narrow' : ''} />
             </span>
-            <span class="sub" style={{ fontSize: 12 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
             </span>
           </span>

@@ -8,14 +8,14 @@ export function SpeechModelRow({ label, sub }: { label: string; sub: string }) {
   const model = data?.model
   const isGetting = model?.state === 'downloading' || model?.state === 'unpacking'
   return (
-    <div data-setting-fact="speech-model" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <div data-setting-fact="speech-model" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <b style={{ fontWeight: 600 }}>{label}</b>
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {sub}
         </span>
         {model?.state === 'failed' && (
-          <span role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>
+          <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--text-sm)' }}>
             Couldn’t install it: {model.err}
           </span>
         )}

@@ -1,13 +1,13 @@
 const STAGE: Record<string, readonly [glyph: string, color: string, wash: string]> = {
-  passed: ['✓', 'var(--ok)', 'rgba(166, 227, 95, 0.12)'],
-  success: ['✓', 'var(--ok)', 'rgba(166, 227, 95, 0.12)'],
-  failed: ['✗', 'var(--danger)', 'rgba(242, 100, 126, 0.14)'],
-  running: ['◐', 'var(--info)', 'rgba(134, 175, 226, 0.14)'],
-  manual: ['⏸', 'var(--warn)', 'rgba(255, 160, 77, 0.16)'],
-  waiting: ['○', 'var(--sub)', '#1d2120'],
-  scheduled: ['↻', 'var(--warn)', 'rgba(255, 160, 77, 0.16)'],
-  pending: ['○', 'var(--sub)', '#1d2120'],
-  canceled: ['⊘', 'var(--muted)', '#1d2120'],
-  skipped: ['⊘', 'var(--muted)', '#1d2120'],
+  passed: ['✓', 'var(--ok)', 'var(--ok-fill)'],
+  success: ['✓', 'var(--ok)', 'var(--ok-fill)'],
+  failed: ['✗', 'var(--danger)', 'var(--danger-fill)'],
+  running: ['◐', 'var(--info)', 'var(--info-fill)'],
+  manual: ['⏸', 'var(--warn)', 'var(--warn-fill)'],
+  waiting: ['○', 'var(--sub)', 'var(--hairline)'],
+  scheduled: ['↻', 'var(--warn)', 'var(--warn-fill)'],
+  pending: ['○', 'var(--sub)', 'var(--hairline)'],
+  canceled: ['⊘', 'var(--muted)', 'var(--hairline)'],
+  skipped: ['⊘', 'var(--muted)', 'var(--hairline)'],
 }
-export const stageOf = (state: string): readonly [string, string, string] => STAGE[state] ?? ['·', 'var(--sub)', '#1d2120']
+export const stageOf = (state: string): readonly [string, string, string] => STAGE[state] ?? ['·', 'var(--sub)', 'var(--hairline)']

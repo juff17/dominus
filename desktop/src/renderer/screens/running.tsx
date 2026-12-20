@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks'
 import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
-import { Empty, ICON, Icon, STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Empty, ICON, Icon } from '../ui.tsx'
 import { ageOf } from './board.tsx'
 import { memberLabel, troubleOf } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
@@ -48,7 +49,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
           if (!inGroup.length) return null
           return (
             <div key={g} data-run-group={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color, padding: '0 8px' }}>{name}</h2>
+              <h2 style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em', color, padding: '0 8px' }}>{name}</h2>
               {inGroup.map(w => (w.family ? <Work key={w.id} w={w} at={at} asks={asks} /> : <Single key={w.id} m={w.row} at={at} asks={asks} />))}
             </div>
           )
@@ -76,7 +77,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
           <h3 class="ellipsis grow" title={title}>
             {title}
           </h3>
-          <span class="sub" style={{ fontSize: 11 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>
             {ago(Math.max(...w.kids.flatMap(k => (k.row ? [lastAt(k.row)] : []))))}
           </span>
         </span>
@@ -126,10 +127,10 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
       <span class="ellipsis" style={{ fontWeight: 600 }}>
         {memberLabel(k.member)}
       </span>
-      <span class="ellipsis" style={{ fontSize: 12, color: !row && look.isUrgent ? 'var(--warn)' : 'var(--sub)' }}>
+      <span class="ellipsis" style={{ fontSize: 'var(--text-sm)', color: !row && look.isUrgent ? 'var(--warn)' : 'var(--sub)' }}>
         {text}
       </span>
-      <span class="sub" style={{ fontSize: 11 }}>
+      <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>
         {row ? ago(at) : ''}
       </span>
     </button>
@@ -141,7 +142,7 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
   const { glyph, color } = glyphOf(m)
   return (
     <div>
-      <button type="button" class={`link row ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)} style={{ width: '100%', display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
+      <button type="button" class={`link row ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)} style={{ width: '100%', display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 'var(--radius-md)' }}>
         <span style={{ color }}>{glyph}</span>
         <span class="kind" style={{ justifySelf: 'start' }}>
           {KIND[m.kind]}
@@ -150,11 +151,11 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
           <span class="ellipsis" style={{ fontWeight: 600 }}>
             {m.target || m.title}
           </span>
-          <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
+          <span class="ellipsis sub" style={{ fontSize: 'var(--text-sm)' }}>
             {textOf(m)}
           </span>
         </span>
-        <span class="sub" style={{ fontSize: 11 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>
           {ago(lastAt(m))}
         </span>
       </button>
@@ -175,14 +176,14 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
     <AgentPanes id={m.id} agent={agent}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 'var(--text-sm)' }}>
             <span class="kind">{memberLabel(m)}</span>
             <span class="sub mono ellipsis">{work.row.target}</span>
             <span style={{ color, whiteSpace: 'nowrap' }}>{text}</span>
           </span>
-          <h2 style={{ fontSize: 17 }}>{m.title || 'An agent that has ended'}</h2>
+          <h2 style={{ fontSize: 'var(--text-xl)' }}>{m.title || 'An agent that has ended'}</h2>
           {agent && (
-            <span class="sub" style={{ fontSize: 12 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               {placeOf(agent)}
             </span>
           )}
@@ -200,9 +201,9 @@ function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
   if (!waits.length) return null
   return (
     <section aria-label="Waiting for you" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h3 style={{ fontSize: 13 }}>Waiting for you · {waits.length}</h3>
+      <h3 style={{ fontSize: 'var(--text-md)' }}>Waiting for you · {waits.length}</h3>
       {waits.map(p => (
-        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(255, 160, 77, 0.07)', border: '1px solid rgba(255, 160, 77, 0.35)' }}>
+        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-lg)', background: 'var(--warn-wash)', border: '1px solid var(--warn-line)' }}>
           <span style={{ color: 'var(--warn)', fontWeight: 700 }}>▲</span>
           <span class="grow">
             <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
@@ -228,20 +229,20 @@ export function MonitorPane({ m }: { m: Running }) {
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span class="kind">{KIND[m.kind]}</span>
-            <span class="sub mono" style={{ fontSize: 12 }}>
+            <span class="sub mono" style={{ fontSize: 'var(--text-sm)' }}>
               {m.target}
             </span>
           </span>
-          <h2 style={{ fontSize: 17 }}>{mon?.description ?? m.title}</h2>
+          <h2 style={{ fontSize: 'var(--text-xl)' }}>{mon?.description ?? m.title}</h2>
           {agent && (
-            <span class="sub" style={{ fontSize: 12 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               {placeOf(agent)}
             </span>
           )}
         </div>
         <MonitorActions m={m} agent={agent} description={mon?.description ?? m.title} />
       </div>
-      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5 }}>
+      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 'var(--text-md)' }}>
         {agent?.model && (
           <span>
             <span class="sub">model</span> {agent.model}
@@ -264,9 +265,9 @@ export function MonitorPane({ m }: { m: Running }) {
       {pipes.length > 0 && <Pipelines pipes={pipes} url={m.url ?? ''} />}
       {handed.length > 0 && (
         <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>
+          <h3 style={{ fontSize: 'var(--text-md)' }}>Handed back · {handed.length}</h3>
           {handed.map(p => (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--raised)' }}>
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-lg)', background: 'var(--raised)' }}>
               <span class="sub">↩</span>
               <span class="grow">
                 <b>{p.title}</b> <span class="sub">· approved, the session does it now</span>

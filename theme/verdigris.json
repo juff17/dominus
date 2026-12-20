@@ -54,6 +54,7 @@
   "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "merged"],
   "soft": { "danger": "50%", "warn": "62%", "info": "71%" },
   "tints": { "wash": "8%", "fill": "14%", "line": "45%" },
+  "pods": ["#86afe2", "#bb9ee2", "#e6d27c", "#8fd3ea", "#eaa6d0", "#9fd68a", "#d9a679", "#8aa59d"],
   "states": {
     "needs": { "glyph": "▲", "color": "peach" },
     "working": { "glyph": "✻", "color": "blue" },

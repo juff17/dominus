@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
-import { ICON, Icon, STATE } from '../../ui.tsx'
+import { STATE } from '../../states.ts'
+import { ICON, Icon } from '../../ui.tsx'
 import { AgentTerminal, stopAgent } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
 

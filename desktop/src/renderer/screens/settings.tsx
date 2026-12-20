@@ -90,14 +90,14 @@ export function Settings() {
                   class="link"
                   aria-expanded={!isClosed}
                   onClick={() => setClosed(c => ({ ...c, [g]: !c[g] }))}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid #1d2120' : undefined, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid var(--hairline)' : undefined, fontSize: 'var(--text-xs)', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' }}
                 >
-                  <span style={{ fontSize: 10, width: 10 }}>{isClosed ? '▸' : '▾'}</span>
+                  <span style={{ fontSize: 'var(--text-xs)', width: 10 }}>{isClosed ? '▸' : '▾'}</span>
                   {g}
                 </button>
               )}
               {!isClosed && (
-                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--fg)' : 'var(--sub)', fontWeight: on ? 600 : 500 }}>
+                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 'var(--radius-md)', background: on ? 'var(--selected)' : 'transparent', color: on ? 'var(--fg)' : 'var(--sub)', fontWeight: on ? 600 : 500 }}>
                   {s.name}
                 </button>
               )}
@@ -108,7 +108,7 @@ export function Settings() {
       <main class="main stack" aria-label={ql ? 'Search results' : sec.name} style={{ overflow: 'auto', gap: 4 }}>
         {ql ? (
           <>
-            <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
+            <h2 style={{ fontSize: 'var(--text-xl)' }}>Settings with “{q}”</h2>
             {hits.map(({ s, r }) => (
               <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
             ))}
@@ -116,16 +116,16 @@ export function Settings() {
           </>
         ) : (
           <>
-            <h2 style={{ fontSize: 18 }}>{sec.name}</h2>
+            <h2 style={{ fontSize: 'var(--text-xl)' }}>{sec.name}</h2>
             <span class="sub" style={{ marginBottom: 10 }}>
               {sec.where || 'Every part of Dominus reads the same file, so a change here shows everywhere at once.'}
             </span>
             {sec.rows.filter(shown).map((r, i) =>
               r.head ? (
                 <div key={`h${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>{r.head}</h3>
+                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--accent)' }}>{r.head}</h3>
                   {r.sub && (
-                    <span class="sub" style={{ fontSize: 12 }}>
+                    <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                       <Rich text={r.sub} />
                     </span>
                   )}
@@ -148,11 +148,11 @@ export function Settings() {
             )}
             {sec.id === 'general' && (
               <>
-                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>Reset</h3>
-                <div data-setting-fact="reset" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--accent)' }}>Reset</h3>
+                <div data-setting-fact="reset" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>Reset to defaults</b>
-                    <span class="sub" style={{ fontSize: 12 }}>
+                    <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                       Every setting in every section back to its default. Your instructions and your rules in Automations are kept.
                     </span>
                   </div>
@@ -172,14 +172,14 @@ export function Settings() {
 function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
   const key = r.key as string
   return (
-    <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
           <b style={{ fontWeight: 600 }}>{r.label}</b>
-          {where && <span class="sub" style={{ fontSize: 11.5 }}>{where}</span>}
+          {where && <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>{where}</span>}
         </span>
         {r.sub && (
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             <Rich text={r.sub} />
           </span>
         )}
@@ -256,9 +256,9 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
         save()
       }}
     >
-      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: r.type === 'number' ? 100 : 280, outline: 'none', fontSize: 12 }} />
+      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: r.type === 'number' ? 100 : 280, outline: 'none', fontSize: 'var(--text-sm)' }} />
       {r.unit && (
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {r.unit}
         </span>
       )}
@@ -316,7 +316,7 @@ function ListControl({ r, label, change }: { r: Row; label: string; change: (v: 
             onInput={e => setText((e.target as HTMLInputElement).value)}
             onBlur={() => void add()}
             onKeyDown={e => e.key === 'Escape' && stop()}
-            style={{ width: 'calc(20ch + 26px)', height: 26, outline: 'none', fontSize: 12 }}
+            style={{ width: 'calc(20ch + 26px)', height: 26, outline: 'none', fontSize: 'var(--text-sm)' }}
           />
         </form>
       ) : (
@@ -346,16 +346,16 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
   const [picking, setPicking] = useState(false)
   useEffect(() => void loadBoards(), [])
   return (
-    <div data-setting-fact="board" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <div data-setting-fact="board" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <b style={{ fontWeight: 600 }}>{label}</b>
         {sub && (
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             <Rich text={sub} />
           </span>
         )}
       </div>
-      <span class={name ? undefined : 'sub'} style={{ fontSize: 12.5 }}>
+      <span class={name ? undefined : 'sub'} style={{ fontSize: 'var(--text-md)' }}>
         {name || (id ? `Board ${id}` : 'Not chosen')}
       </span>
       <button type="button" class="b b-line" onClick={() => setPicking(true)}>
@@ -386,11 +386,11 @@ function PromptRow({ id, label }: { id: string; label: string }) {
     reload()
   }
   return (
-    <div data-prompt={id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <div data-prompt={id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <b style={{ fontWeight: 600 }}>{label}</b>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
           </span>
         </div>
@@ -400,7 +400,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
           </button>
         )}
       </div>
-      <textarea class="textarea mono" aria-label={`${label} text`} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} style={{ fontSize: 12 }} />
+      <textarea class="textarea mono" aria-label={`${label} text`} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} style={{ fontSize: 'var(--text-sm)' }} />
     </div>
   )
 }
@@ -412,8 +412,8 @@ function OrderControl({ label, choices, value, change }: { label: string; choice
   return (
     <ol aria-label={label} style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220 }}>
       {list.map((v, i) => (
-        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 8, background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
-          <span class="mono" style={{ width: 14, fontSize: 11.5, fontWeight: 700, color: 'var(--accent)' }}>
+        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 'var(--radius-md)', background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
+          <span class="mono" style={{ width: 14, fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--accent)' }}>
             {i + 1}
           </span>
           <span class="grow" style={{ fontWeight: 600 }}>

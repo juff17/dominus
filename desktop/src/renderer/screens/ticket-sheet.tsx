@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce } from '../api.ts'
-import { STATE, Switch, useEscape } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
 import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
@@ -172,15 +173,15 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
       if (r.isOk) setDetail(undefined)
     })
   return (
-    <div data-role={role} class="ticket-role" style={{ borderColor: needsYou ? 'rgba(255, 160, 77, 0.5)' : undefined }}>
+    <div data-role={role} class="ticket-role" style={{ borderColor: needsYou ? 'var(--warn-line)' : undefined }}>
       <div class="ticket-role-head">
         <span style={{ color: s?.color ?? h?.color ?? 'var(--sub)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
         <RoleTag role={TICKET_ROLE[role]} />
-        <span class="ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ fontSize: 11.5, color: s?.color ?? h?.color ?? 'var(--sub)' }}>
+        <span class="ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ fontSize: 'var(--text-sm)', color: s?.color ?? h?.color ?? 'var(--sub)' }}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </span>
         {a ? (
-          <button type="button" class={`b ${needsYou ? 'b-peach' : 'b-line'}`} aria-label={`Open the ${name}`} onClick={() => void openAgent(a)}>
+          <button type="button" class={`b ${needsYou ? 'b-warn' : 'b-line'}`} aria-label={`Open the ${name}`} onClick={() => void openAgent(a)}>
             Open
           </button>
         ) : (
@@ -198,12 +199,12 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
       </div>
       {said && <p class="clamp4">{said}</p>}
       {(a?.branch || e?.branch) && (
-        <span class="mono sub ellipsis" style={{ fontSize: 11.5 }} title={a?.branch || e?.branch}>
+        <span class="mono sub ellipsis" style={{ fontSize: 'var(--text-sm)' }} title={a?.branch || e?.branch}>
           ⑂ {a?.branch || e?.branch}
         </span>
       )}
       {!a && t.startFailed?.role === role && (
-        <span style={{ fontSize: 11.5, color: 'var(--danger)' }}>A rule couldn't start it: {failedWhy(t)}</span>
+        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--danger)' }}>A rule couldn't start it: {failedWhy(t)}</span>
       )}
       {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
       {!a && role === Role.Test && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />}

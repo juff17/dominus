@@ -104,7 +104,7 @@ const Sure = ({ job, acting }: { job: Job; acting: Acting }) => (
     <button type="button" class="b b-line" onClick={acting.stop}>
       No
     </button>
-    <button type="button" class="b b-peach" disabled={acting.busy} onClick={() => acting.sure(job)}>
+    <button type="button" class="b b-warn" disabled={acting.busy} onClick={() => acting.sure(job)}>
       Run it
     </button>
   </>
@@ -126,7 +126,7 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
         {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}
       </button>
       {hasButton && (
-        <button type="button" class={`b pj-small ${action?.isHot ? 'b-peach' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Don’t retry ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
+        <button type="button" class={`b pj-small ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Don’t retry ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
           {job.scheduled ? 'Undo' : action?.short}
         </button>
       )}
@@ -161,7 +161,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
           <Sure job={job} acting={acting} />
         ) : (
           (action || job.scheduled) && (
-            <button type="button" class={`b ${action?.isHot ? 'b-peach' : 'b-line'}`} disabled={acting.busy} onClick={() => acting.start(job)}>
+            <button type="button" class={`b ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} onClick={() => acting.start(job)}>
               {job.scheduled ? 'Don’t retry' : action?.isHot ? `${action.full} ${job.name}` : action?.full}
             </button>
           )

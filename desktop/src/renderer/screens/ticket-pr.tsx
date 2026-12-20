@@ -1,6 +1,6 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
-import { STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
 import type { Role } from './ticket-model.ts'
 import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 
@@ -37,9 +37,9 @@ export async function reopenAgent(key: string, role: Role): Promise<void> {
 }
 
 export const PR_STATE: Record<TicketPr['state'] | 'draft', { name: string; color: string; wash: string }> = {
-  open: { name: 'Open', color: 'var(--accent)', wash: 'rgba(95, 204, 169, 0.14)' },
+  open: { name: 'Open', color: 'var(--accent)', wash: 'var(--accent-fill)' },
   draft: { name: 'Draft', color: 'var(--sub)', wash: 'var(--raised)' },
-  merged: { name: 'Merged', color: 'var(--merged)', wash: 'rgba(187, 158, 226, 0.14)' },
+  merged: { name: 'Merged', color: 'var(--merged)', wash: 'var(--merged-fill)' },
   closed: { name: 'Closed', color: 'var(--sub)', wash: 'var(--raised)' },
 }
 
@@ -52,12 +52,12 @@ export function PrSection({ pr }: { pr: TicketPr }) {
   return (
     <section aria-label={refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <h3>{refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'}</h3>
-      <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--raised)' }}>
+      <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 'var(--radius-lg)', background: 'var(--bg)', border: '1px solid var(--raised)' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span class="pill" style={{ background: st.wash, color: st.color, fontWeight: 600 }}>
             {st.name}
           </span>
-          <span class="mono ellipsis" title={pr.title} style={{ fontSize: 12, fontWeight: 600 }}>
+          <span class="mono ellipsis" title={pr.title} style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
             {pr.repo}
             {pr.ref}
           </span>
@@ -67,7 +67,7 @@ export function PrSection({ pr }: { pr: TicketPr }) {
           </button>
         </span>
         {(rows.length > 0 || pr.monitors.length > 0) && (
-          <div style={{ display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr)', gap: '3px 10px', fontSize: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr)', gap: '3px 10px', fontSize: 'var(--text-sm)' }}>
             {rows.map(([name, l]) => (
               <div key={name} data-pr-row={name} style={{ display: 'contents' }}>
                 <span class="sub">{name}</span>

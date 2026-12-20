@@ -70,7 +70,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
           )}
           {!bare && count !== undefined && count !== '' && <span class="hw-m sub">{count}</span>}
           {!bare && optNow && (
-            <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
+            <span class="ellipsis sub" style={{ fontSize: 'var(--text-xs)' }}>
               {optNow}
             </span>
           )}
@@ -81,7 +81,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
             </span>
           )}
           {!c.editing && hot?.text && (
-            <span class="ellipsis" style={{ fontSize: 11.5, color: hot.color }}>
+            <span class="ellipsis" style={{ fontSize: 'var(--text-xs)', color: hot.color }}>
               {hot.text}
             </span>
           )}
@@ -100,7 +100,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
         <div class="hw-menu" data-menu="1" role="menu">
           {c.kind.option && c.choices.length > 0 && (
             <>
-              <div class="sub" style={{ padding: '5px 8px 3px', fontSize: 11.5 }}>
+              <div class="sub" style={{ padding: '5px 8px 3px', fontSize: 'var(--text-xs)' }}>
                 {c.kind.option.name}
               </div>
               {c.choices.map(o => (

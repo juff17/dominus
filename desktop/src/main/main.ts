@@ -81,7 +81,7 @@ const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }
 function createWindow({ hash, isPopout }: { hash?: string; isPopout: boolean }): BrowserWindow {
   const win = new BrowserWindow({
     ...(isPopout ? POPOUT : MAIN),
-    backgroundColor: '#101212',
+    backgroundColor: P.mantle,
     title: 'Dominus',
     autoHideMenuBar: true,
     frame: false,

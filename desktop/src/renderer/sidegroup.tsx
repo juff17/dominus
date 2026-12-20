@@ -49,7 +49,7 @@ export function SideGroup<T extends { id: string }>({ id, name, color, rows, cou
       </button>
       {isOpen && shown.map(children)}
       {isOpen && !rows.length && empty && (
-        <span class="sub" style={{ padding: '4px 8px', fontSize: 12 }}>
+        <span class="sub" style={{ padding: '4px 8px', fontSize: 'var(--text-sm)' }}>
           {empty}
         </span>
       )}

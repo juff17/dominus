@@ -38,13 +38,13 @@ export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) =
         <button type="button" class="b b-line pipe-b" onClick={() => setAsked('')}>
           No
         </button>
-        <button type="button" class="b b-peach pipe-b" disabled={busy} title={what} onClick={go}>
+        <button type="button" class="b b-warn pipe-b" disabled={busy} title={what} onClick={go}>
           Run it
         </button>
       </fieldset>
     )
   return (
-    <button type="button" class={`b pipe-b ${act.kind === 'run' ? 'b-peach' : 'b-line'}`} disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsked(key) : go())}>
+    <button type="button" class={`b pipe-b ${act.kind === 'run' ? 'b-warn' : 'b-line'}`} disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsked(key) : go())}>
       {NAME[act.kind]}
     </button>
   )

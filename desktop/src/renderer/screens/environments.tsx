@@ -61,7 +61,7 @@ export function EnvironmentsPanel() {
   const isNew = !!draft && !draft.id
   return (
     <div data-testid="environments" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div class="note" style={{ alignSelf: 'stretch', marginTop: 0, padding: '8px 12px', fontSize: 12 }}>
+      <div class="note" style={{ alignSelf: 'stretch', marginTop: 0, padding: '8px 12px', fontSize: 'var(--text-sm)' }}>
         <b>How secrets are protected</b>
         <br />
         {keptIn(data)}
@@ -78,7 +78,7 @@ export function EnvironmentsPanel() {
               </button>
             ))}
             {list.length > 0 && !matching(list, q).length && (
-              <span class="sub" style={{ padding: '6px 10px', fontSize: 12 }}>
+              <span class="sub" style={{ padding: '6px 10px', fontSize: 'var(--text-sm)' }}>
                 No environment has that name
               </span>
             )}
@@ -117,7 +117,7 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
           <span class="lbl">Nickname</span>
           <input class="field" maxLength={40} ref={draft.id ? undefined : autoFocus} placeholder="QA" value={draft.name} onInput={e => set({ ...draft, name: text(e) })} />
         </label>
-        <span class="sub" style={{ paddingBottom: 7, fontSize: 12 }}>
+        <span class="sub" style={{ paddingBottom: 7, fontSize: 'var(--text-sm)' }}>
           The name in the menu
         </span>
         <span class="grow" />
@@ -126,7 +126,7 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
         </button>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h3 style={{ fontSize: 13 }}>Variables</h3>
+        <h3 style={{ fontSize: 'var(--text-md)' }}>Variables</h3>
         {draft.variables.length > 0 && (
           <div class="envs-vars">
             <span class="lbl">Name</span>
@@ -142,14 +142,14 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
           <button type="button" class="b b-line" onClick={() => set({ ...draft, variables: [...draft.variables, blankVariable()] })}>
             + Add variable
           </button>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             Agents can read every value that isn't marked secret
           </span>
         </div>
       </div>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <b style={{ fontWeight: 600 }}>Instructions</b>
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           Added to the prompt of every tester started with this environment
         </span>
         <textarea class="textarea" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onInput={e => set({ ...draft, instructions: text(e) })} />
@@ -170,7 +170,7 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
       <input aria-label="Variable name" class="field mono" spellcheck={false} placeholder="URL" value={v.name} onInput={e => set(renamed(v, text(e)))} />
       {v.isSecret && v.value === null ? (
         <span style={{ display: 'flex', gap: 8, minWidth: 0 }}>
-          <span class="field grow sub" title="Saved, never shown again" style={{ minWidth: 0, fontSize: 12 }}>
+          <span class="field grow sub" title="Saved, never shown again" style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
             <span class="ellipsis">Saved, never shown again</span>
           </span>
           <button type="button" class="b b-line" aria-label={`Replace ${name}`} style={{ height: 32 }} onClick={() => set({ ...v, value: '' })}>
@@ -292,7 +292,7 @@ function EnvironmentList({ list, value, pick, create, shut }: { list: readonly E
           </button>
         ))}
         {!shown.length && (
-          <span class="sub" style={{ padding: 8, fontSize: 12 }}>
+          <span class="sub" style={{ padding: 8, fontSize: 'var(--text-sm)' }}>
             No environment has that name
           </span>
         )}

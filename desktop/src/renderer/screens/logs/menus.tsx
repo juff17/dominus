@@ -111,7 +111,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
                 <div style={{ paddingLeft: 25 }}>
                   {g.pods.map(p => (
                     <button type="button" key={p.pod} class="log-row thin" title={p.pod} aria-current={path[3] === p.pod} onClick={() => onPick(isLocal(path) ? pathForContainer(path, p) : [...service, p.pod])}>
-                      <span class="mono ellipsis" style={{ fontSize: 12, maxWidth: 130 }}>
+                      <span class="mono ellipsis" style={{ fontSize: 'var(--text-sm)', maxWidth: 130 }}>
                         {p.short}
                       </span>
                       <span class="ellipsis grow sub">{p.say}</span>
@@ -185,7 +185,7 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
           <span style={{ flexShrink: 0, maxWidth: '50%' }} class="ellipsis">
             {n.name}
           </span>
-          <span class="ellipsis grow sub" style={{ textAlign: 'right', fontSize: 11.5 }}>
+          <span class="ellipsis grow sub" style={{ textAlign: 'right', fontSize: 'var(--text-sm)' }}>
             {sayField(n)}
           </span>
         </button>

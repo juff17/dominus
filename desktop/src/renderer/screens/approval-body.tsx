@@ -28,9 +28,9 @@ function Description({ body, isEditable, setBody }: Props) {
         <Seg label="View" value={view} options={[BodyView.Preview, BodyView.Markdown] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />
       </div>
       {view === BodyView.Markdown ? (
-        <textarea class="textarea mono" aria-label="Body" rows={14} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} style={{ fontSize: 12.5 }} />
+        <textarea class="textarea mono" aria-label="Body" rows={14} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} style={{ fontSize: 'var(--text-md)' }} />
       ) : (
-        <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--raised)', overflowWrap: 'anywhere' }}>{body.trim() ? <Markdown blocks={shown} label="PR description" /> : <span class="sub">No description.</span>}</div>
+        <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-lg)', background: 'var(--panel)', border: '1px solid var(--raised)', overflowWrap: 'anywhere' }}>{body.trim() ? <Markdown blocks={shown} label="PR description" /> : <span class="sub">No description.</span>}</div>
       )}
     </section>
   )

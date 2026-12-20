@@ -119,10 +119,10 @@ type Branch = (typeof Branch)[keyof typeof Branch]
         }}
       >
         <header>
-          <h2 id="na-title" style={{ fontSize: 16, flex: 1 }}>
+          <h2 id="na-title" style={{ fontSize: 'var(--text-lg)', flex: 1 }}>
             New agent
           </h2>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {jump ? 'Runs in the background and opens beside the list' : 'Runs in the background'}
           </span>
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
@@ -138,7 +138,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
               <div class="prompt-foot">
                 <Thumbs images={images} remove={remove} />
                 <span class="grow" />
-                <span class="sub" style={{ fontSize: 11.5 }}>
+                <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                   Paste images
                 </span>
               </div>
@@ -155,19 +155,19 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
               <FolderField label="Folder" disabled={runsIn === RunsIn.Default} value={where} onChange={setFolder} />
               {isMissing && (
-                <span role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>
+                <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--text-sm)' }}>
                   This folder doesn’t exist.
                 </span>
               )}
               {runsIn === RunsIn.Select && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <span class="sub" style={{ fontSize: 11.5, alignSelf: 'center' }}>
+                  <span class="sub" style={{ fontSize: 'var(--text-sm)', alignSelf: 'center' }}>
                     Recent
                   </span>
                   {folders.data?.folders.map(f => {
                     const on = home(f.path) === folder
                     return (
-                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 11.5 }}>
+                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 'var(--radius-pill)', border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent-fill)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 'var(--text-sm)' }}>
                         {f.path.split('/').pop()}
                       </button>
                     )
@@ -207,8 +207,8 @@ type Branch = (typeof Branch)[keyof typeof Branch]
           </div>
         </div>
         <footer>
-          <label class="sub" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
-            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
+          <label class="sub" style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 'var(--text-sm)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={jump} onChange={e => setJump((e.target as HTMLInputElement).checked)} />
             Jump to session
           </label>
           <span class="grow" />

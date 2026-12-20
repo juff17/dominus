@@ -61,7 +61,7 @@ export function BoardPicker({ close }: { close: () => void }) {
       <Scrim close={close} />
       <div role="dialog" aria-modal="true" aria-label="Pick a board" class="dialog" style={{ top: 120, transform: 'translateX(-50%)', width: 'min(520px, 92vw)' }}>
         <header>
-          <h2 class="grow" style={{ fontSize: 15 }}>
+          <h2 class="grow" style={{ fontSize: 'var(--text-lg)' }}>
             Pick a board
           </h2>
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
@@ -81,9 +81,9 @@ export function BoardPicker({ close }: { close: () => void }) {
           <div class="stack" role="listbox" aria-label="Boards" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
             {!all && !why && <span class="sub">Reading your boards from Jira…</span>}
             {shown?.map(b => (
-              <button type="button" key={b.id} role="option" class="link row" onClick={() => void pick(b)} style={{ display: 'flex', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
+              <button type="button" key={b.id} role="option" class="link row" onClick={() => void pick(b)} style={{ display: 'flex', gap: 10, padding: '8px 10px', borderRadius: 'var(--radius-md)' }}>
                 <span class="grow">{b.name}</span>
-                <span class="sub mono" style={{ fontSize: 11.5 }}>
+                <span class="sub mono" style={{ fontSize: 'var(--text-sm)' }}>
                   {b.project}
                 </span>
               </button>

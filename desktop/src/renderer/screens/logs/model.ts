@@ -1,3 +1,4 @@
+import { P, PODS } from '../../../../../backend/core/palette.ts'
 import { type FieldValue, type Level, type LogLine, type Query, QueryError, TermKind, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
 
 export type { Level, LogLine }
@@ -232,11 +233,10 @@ export const serviceDepth = (path: readonly string[]): number => (isLocal(path) 
 export const isReadable = (path: readonly string[]): boolean => path.length >= serviceDepth(path)
 export const serviceName = (path: readonly string[]): string => nameOf(path[Math.min(path.length, 3) - 1] ?? '')
 
-const PODS = ['#86afe2', '#bb9ee2', '#e6d27c', '#8fd3ea', '#eaa6d0', '#9fd68a', '#d9a679', '#8aa59d']
 export function podColor(name: string): string {
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0
-  return PODS[Math.abs(h) % PODS.length] ?? '#a2bdb5'
+  return PODS[Math.abs(h) % PODS.length] ?? P.subtext0
 }
 
 export const plainText = (lines: readonly LogLine[]): string => lines.map(l => `${new Date(l.at).toISOString()} ${l.short} ${l.text}`).join('\n')

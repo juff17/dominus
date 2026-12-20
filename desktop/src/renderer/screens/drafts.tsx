@@ -43,7 +43,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
     <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${open.length}`, history: `History ${filed.length}` }} onChange={v => go({ screen: Screen.Tickets, tab: v })} />
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {history ? 'Filed from here, newest first. Read-only: the ticket lives in Jira now.' : 'Only you see these. Each one waits here until you submit it to Jira.'}
         </span>
         <span class="grow" />
@@ -61,10 +61,10 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
               <span class="ellipsis" style={{ fontWeight: 500 }}>
                 {titleOf(d)}
               </span>
-              <span class="sub ellipsis" style={{ fontSize: 12 }}>
+              <span class="sub ellipsis" style={{ fontSize: 'var(--text-sm)' }}>
                 {d.skill}
               </span>
-              <span class="sub" style={{ fontSize: 12, textAlign: 'right' }}>
+              <span class="sub" style={{ fontSize: 'var(--text-sm)', textAlign: 'right' }}>
                 {ago(d.filed?.at)} ago
               </span>
             </button>
@@ -72,7 +72,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
         </section>
       ) : layout === DraftsLayout.List ? (
         <section aria-label="Drafts" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div aria-hidden="true" class="sub" style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, padding: '0 14px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em' }}>
+          <div aria-hidden="true" class="sub" style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, padding: '0 14px 4px', fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.04em' }}>
             {['STATE', 'TITLE', 'REPO', 'ATTACHED', 'VERSION', 'UPDATED'].map(h => (
               <span key={h} style={h === 'UPDATED' ? { textAlign: 'right' } : undefined}>
                 {h}
@@ -81,7 +81,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
           </div>
           {open.map(d => (
             <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, alignItems: 'center', padding: '9px 14px', ...cardTone(d) }}>
-              <span style={{ color: STATE[d.state].color, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+              <span style={{ color: STATE[d.state].color, fontSize: 'var(--text-sm)', fontWeight: 600, whiteSpace: 'nowrap' }}>
                 {STATE[d.state].glyph} {STATE[d.state].name}
               </span>
               <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -89,21 +89,21 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
                   {titleOf(d)}
                 </span>
                 {d.refused && (
-                  <span class="ellipsis" style={{ fontSize: 11.5, color: 'var(--danger)' }}>
+                  <span class="ellipsis" style={{ fontSize: 'var(--text-sm)', color: 'var(--danger)' }}>
                     {d.refused.err}
                   </span>
                 )}
               </span>
-              <span class="mono ellipsis" style={{ fontSize: 11.5 }}>
+              <span class="mono ellipsis" style={{ fontSize: 'var(--text-sm)' }}>
                 {d.repo.split('/').pop() || '—'}
               </span>
-              <span class="sub ellipsis" style={{ fontSize: 12 }}>
+              <span class="sub ellipsis" style={{ fontSize: 'var(--text-sm)' }}>
                 {tagsOf(d).slice(1).join(' · ') || '—'}
               </span>
-              <span class="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+              <span class="sub" style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>
                 {d.version ? `v${d.version}` : '—'}
               </span>
-              <span class="sub" style={{ fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <span class="sub" style={{ fontSize: 'var(--text-sm)', textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {ago(d.updatedAt)} ago
               </span>
             </button>
@@ -113,7 +113,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12, alignContent: 'start' }}>
           {open.map(d => (
             <button type="button" key={d.id} class="card" data-draft={d.id} onClick={() => pick(d)} style={{ padding: '12px 14px', gap: 8, ...cardTone(d) }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-sm)' }}>
                 <span style={{ color: STATE[d.state].color, fontWeight: 600 }}>
                   {STATE[d.state].glyph} {STATE[d.state].name}
                 </span>
@@ -125,13 +125,13 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
                 {titleOf(d)}
               </span>
               {d.refused && (
-                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 12, color: 'var(--danger)' }}>
+                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 'var(--text-sm)', color: 'var(--danger)' }}>
                   {d.refused.err}
                 </span>
               )}
-              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 'var(--text-xs)' }}>
                 {[d.skill, ...tagsOf(d)].map(t => (
-                  <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 6, background: 'var(--raised)' }}>
+                  <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 'var(--radius-sm)', background: 'var(--raised)' }}>
                     {t}
                   </span>
                 ))}
@@ -148,7 +148,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
 const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 70px 100px'
 
 const cardTone = (d: Draft): Record<string, string> =>
-  d.state === DraftState.Refused ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--accent)', background: '#1f2625' } : {}
+  d.state === DraftState.Refused ? { borderColor: 'var(--danger-line)' } : d.isUnseen ? { borderColor: 'var(--accent)', background: 'var(--selected)' } : {}
 
 type Choice = { value: string; label: string }
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }
@@ -183,7 +183,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
           </label>
           <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
         </div>
-        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 12 }}>Paste images into the box to attach them.</span>}
+        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>Paste images into the box to attach them.</span>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <b style={{ fontWeight: 600 }}>Written with</b>
@@ -194,7 +194,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
                 </option>
               ))}
             </select>
-            <span class="sub" style={{ fontSize: 11.5 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               Your installed skills. The default is set in Settings › Tickets.
             </span>
           </label>
@@ -208,14 +208,14 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
                 </option>
               ))}
             </select>
-            <span class="sub" style={{ fontSize: 11.5 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               The agent reads this code so the ticket has real context.
             </span>
           </label>
         </div>
       </div>
       <footer>
-        <span class="sub grow" style={{ fontSize: 12 }}>
+        <span class="sub grow" style={{ fontSize: 'var(--text-sm)' }}>
           It waits in Drafts. Nothing goes to Jira until you submit it.
         </span>
         <button type="button" class="b b-line" onClick={close}>
@@ -235,7 +235,7 @@ export function CreateTicket({ close }: { close: () => void }) {
       <Scrim close={close} />
       <div role="dialog" aria-modal="true" aria-label="Create a ticket" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(640px, 92vw)' }}>
         <header>
-          <h2 style={{ fontSize: 15, flex: 1 }}>Create a ticket</h2>
+          <h2 style={{ fontSize: 'var(--text-lg)', flex: 1 }}>Create a ticket</h2>
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>

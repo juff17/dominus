@@ -18,8 +18,8 @@ function Body({ notes }: { notes: Notes | undefined }) {
       {notes.releases.map(r => (
         <section key={r.version} aria-label={`Dominus ${r.version}`}>
           {notes.releases.length > 1 && (
-            <h3 style={{ margin: '0 0 14px', fontSize: 16, lineHeight: '22px' }}>
-              {r.version} <span class="sub" style={{ fontWeight: 400, fontSize: 13 }}>{dayOf(r.day)}</span>
+            <h3 style={{ margin: '0 0 14px', fontSize: 'var(--text-lg)', lineHeight: '22px' }}>
+              {r.version} <span class="sub" style={{ fontWeight: 400, fontSize: 'var(--text-md)' }}>{dayOf(r.day)}</span>
             </h3>
           )}
           {r.body ? <Markdown blocks={diffMarkdown(r.body, r.body).blocks} label={`Changes in ${r.version}`} /> : <p class="sub">Only internal changes.</p>}
@@ -50,7 +50,7 @@ export function ReleaseNotes({ version, isInstalling }: { version: string; isIns
       <div role="dialog" aria-modal="true" aria-label={`What’s new in Dominus ${version}`} class="dialog" data-testid="release-notes" style={{ top: '50%', transform: 'translate(-50%, -50%)', width: 'min(640px, 92vw)', maxHeight: '84vh' }}>
         <header style={{ alignItems: 'flex-start', padding: '20px 18px 18px 28px' }}>
           <div class="grow">
-            <h2 style={{ margin: 0, fontSize: 18, lineHeight: '26px' }}>What’s new in Dominus {version}</h2>
+            <h2 style={{ margin: 0, fontSize: 'var(--text-xl)', lineHeight: '26px' }}>What’s new in Dominus {version}</h2>
             {notes && <div class="sub">{[day, `you have ${notes.have}`].filter(Boolean).join(' · ')}</div>}
           </div>
           <button type="button" class="icon-btn" aria-label="Close" ref={autoFocus} onClick={close}>
@@ -61,7 +61,7 @@ export function ReleaseNotes({ version, isInstalling }: { version: string; isIns
           <Body notes={notes} />
         </div>
         <footer style={{ padding: '14px 18px 14px 28px' }}>
-          <span class="grow sub" style={{ fontSize: 12 }}>
+          <span class="grow sub" style={{ fontSize: 'var(--text-sm)' }}>
             {isInstalling ? 'The app restarts when it’s ready; your agents keep running.' : 'Updating restarts the app; your agents keep running.'}
           </span>
           <button type="button" class="b b-line" onClick={() => void D().open.url(`https://github.com/juff17/dominus/releases/tag/v${version}`).then(opened)}>

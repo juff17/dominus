@@ -60,15 +60,15 @@ export function HostBanner({ h, after }: { h: ReadHost; after?: () => void }) {
   const l = data?.logins.find(x => x.cli === cli && x.host.toLowerCase() === h.host.toLowerCase())
   const p = hostProblem(h, l)
   return (
-    <span class="banner" data-host-problem={h.why ?? 'failed'} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '2px 8px', fontSize: 12 }}>
+    <span class="banner" data-host-problem={h.why ?? 'failed'} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '2px 8px', fontSize: 'var(--text-sm)' }}>
       {p.text}
       {p.action === LoginAction.Login && (
-        <button type="button" class="link" style={{ fontSize: 12, fontWeight: 600 }} onClick={() => logIn({ cli, host: h.host, argv: l?.argv ?? loginArgv(cli, h.host) }, undefined, after)}>
+        <button type="button" class="link" style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }} onClick={() => logIn({ cli, host: h.host, argv: l?.argv ?? loginArgv(cli, h.host) }, undefined, after)}>
           Log in
         </button>
       )}
       {p.action === LoginAction.Install && (
-        <button type="button" class="link" style={{ fontSize: 12, fontWeight: 600 }} onClick={() => void D().open.url(l?.install ?? (cli === Cli.Gh ? 'https://github.com/cli/cli#installation' : 'https://gitlab.com/gitlab-org/cli#installation')).then(opened)}>
+        <button type="button" class="link" style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }} onClick={() => void D().open.url(l?.install ?? (cli === Cli.Gh ? 'https://github.com/cli/cli#installation' : 'https://gitlab.com/gitlab-org/cli#installation')).then(opened)}>
           Install
         </button>
       )}
@@ -131,19 +131,19 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
   const { data } = useLogins()
   const mine = (data?.logins ?? []).filter(l => l.cli === cli)
   return (
-    <section data-setting-fact={`${cli}-login`} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <section data-setting-fact={`${cli}-login`} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <b style={{ fontWeight: 600 }}>{label}</b>
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {sub}
         </span>
       </div>
       {!data ? (
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           Reading logins…
         </span>
       ) : !mine.length ? (
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           Add a host above to check its login.
         </span>
       ) : (
@@ -159,7 +159,7 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
                     <span class="sub"> · {s.text}</span>
                   </span>
                   {s.detail.map(d => (
-                    <span key={d} class="sub" style={{ fontSize: 11.5, overflowWrap: 'anywhere' }}>
+                    <span key={d} class="sub" style={{ fontSize: 'var(--text-sm)', overflowWrap: 'anywhere' }}>
                       {d}
                     </span>
                   ))}

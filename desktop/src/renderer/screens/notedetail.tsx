@@ -1,7 +1,7 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
-import { ICON, Icon, NOTE } from '../ui.tsx'
+import { ICON, Icon } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
 
@@ -59,15 +59,15 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
   ].filter(r => r.value)
   return (
     <section aria-label="Note" data-testid="note-detail" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
-        <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 8, background: NOTE.wash, color: NOTE.color }}>
+      <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid var(--hairline)' }}>
+        <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 'var(--radius-md)', background: 'var(--note-fill)', color: 'var(--note)' }}>
           <Icon d={ICON.note} size={16} width={2.2} />
         </span>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <h2 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }}>
+          <h2 class="clamp2" style={{ fontSize: 'var(--text-xl)', lineHeight: '22px' }}>
             {note.message}
           </h2>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {[note.title, agent?.title, `noted ${ago(note.at)} ago`, notes.length > 1 ? `${i + 1} of ${notes.length}` : ''].filter(Boolean).join(' · ')}
           </span>
         </span>
@@ -90,17 +90,17 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span class="lbl">Message</span>
-          <div data-testid="note-message" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--raised)', fontSize: 14, lineHeight: '21px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          <div data-testid="note-message" style={{ padding: '10px 12px', borderRadius: 'var(--radius-lg)', background: 'var(--panel)', border: '1px solid var(--raised)', fontSize: 'var(--text-md)', lineHeight: '21px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {note.message}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span class="lbl">Details</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '8px 12px', fontSize: 12.5 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '8px 12px', fontSize: 'var(--text-md)' }}>
             {rows.map(r => (
               <Fragment key={r.label}>
                 <span class="sub">{r.label}</span>
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere', ...(r.isMono ? { fontFamily: 'var(--font-mono)', fontSize: 11.5 } : {}) }}>{r.value}</span>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere', ...(r.isMono ? { fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)' } : {}) }}>{r.value}</span>
               </Fragment>
             ))}
           </div>

@@ -3,7 +3,8 @@ import { PAGES } from '../../../../backend/settings/pages.ts'
 import { type PopAddress, PopKind, PopTab, popHash } from '../../main/popaddress.ts'
 import type { OpenWindow } from '../../main/windows.ts'
 import { type Agent, D, Screen, State, popped, useLive, useNav } from '../api.ts'
-import { Empty, ICON, Icon, STATE, useEscape } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Empty, ICON, Icon, useEscape } from '../ui.tsx'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
 import { Agentview } from './session.tsx'
 import { WinButtons } from './winbuttons.tsx'
@@ -77,7 +78,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
     <>
       <PopBar
         glyph={
-          <span aria-hidden="true" style={{ color: look?.color, fontSize: 11 }}>
+          <span aria-hidden="true" style={{ color: look?.color, fontSize: 'var(--text-xs)' }}>
             {look?.glyph}
           </span>
         }

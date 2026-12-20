@@ -258,7 +258,7 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
   return (
     <>
       {children}
-      <span class="sub" style={{ fontSize: 12 }}>
+      <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
         {n} {n === 1 ? 'file' : 'files'} · <b class="mono" style={{ color: 'var(--ok)' }}>+{files.reduce((s, f) => s + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--danger)' }}>−{files.reduce((s, f) => s + (f.del ?? 0), 0)}</b>
       </span>
       {v.o.review !== undefined && <ReviewBar review={v.o.review ?? null} files={files} stops={v.stops} at={v.flagAt} step={v.stepFlag} />}
@@ -354,7 +354,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           <span class="sub" style={{ width: 12 }}>
             {isShut ? '▸' : '▾'}
           </span>
-          <span class="mono ellipsis" style={{ fontSize: 12.5 }}>
+          <span class="mono ellipsis" style={{ fontSize: 'var(--text-md)' }}>
             <span class="muted">{dir}</span>
             <b>{name}</b>
           </span>
@@ -362,7 +362,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
         <span class="chip" style={{ color, fontFamily: 'var(--font-ui)' }}>
           {statusName}
         </span>
-        <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
+        <span class="mono" style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
           <span style={{ color: 'var(--ok)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--danger)' }}>−{f.del ?? 0}</span>
         </span>
         <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />

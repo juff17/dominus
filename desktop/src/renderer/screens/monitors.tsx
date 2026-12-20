@@ -50,7 +50,7 @@ export function Monitors() {
         <h1>Monitors</h1>
         {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--warn)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--warn)' }}>▲ {toApprove} to approve</span>}
         <span class="grow" />
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
         </span>
         <button type="button" class="b b-line" onClick={() => void refresh()}>
@@ -61,7 +61,7 @@ export function Monitors() {
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
           <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
-            {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'rgba(255, 160, 77, 0.16)', color: 'var(--warn)' } : undefined}>{count(id)}</span>}
+            {name} {count(id) && <span class="pill" style={id === 'pipelines' && gates ? { background: 'var(--warn-fill)', color: 'var(--warn)' } : undefined}>{count(id)}</span>}
           </button>
         ))}
       </nav>
@@ -116,7 +116,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
             <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
           ))}
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--panel)' }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 'var(--radius-lg)', background: 'var(--panel)' }}>
           <table class="grid" aria-label="PRs">
             <thead>
               <tr>
@@ -135,21 +135,21 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                 const ref = `${p.repo} ${prRef(p.forge, p.number)}`
                 const mon = p.monitorKey ? snapshot?.agents.flatMap(a => a.monitors).find(m => m.key === p.monitorKey) : null
                 return (
-                  <tr key={p.url} data-pr={p.url} style={{ background: marked.has(p.url) ? 'rgba(95, 204, 169, 0.07)' : undefined, opacity: p.draft ? 0.55 : 1 }}>
+                  <tr key={p.url} data-pr={p.url} style={{ background: marked.has(p.url) ? 'var(--accent-wash)' : undefined, opacity: p.draft ? 0.55 : 1 }}>
                     <td>
                       <input type="checkbox" aria-label={`Mark ${ref}`} disabled={!!p.monitorKey} checked={marked.has(p.url)} onChange={e => mark(p.url, (e.target as HTMLInputElement).checked)} />
                     </td>
                     <td style={{ whiteSpace: 'normal', minWidth: 170 }}>
                       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span class="kind">{p.forge}</span>
-                        <span class="mono" style={{ fontSize: 12 }}>
+                        <span class="mono" style={{ fontSize: 'var(--text-sm)' }}>
                           {ref}
                         </span>
                         <OpenIcon url={p.url} label={`Open ${ref}`} />
                       </span>
                       <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
                       {p.reviewAgent && (
-                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--accent)' : 'var(--caution)' }}>
+                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 'var(--text-sm)', color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--accent)' : 'var(--caution)' }}>
                           {p.reviewAgent.note}
                         </span>
                       )}
@@ -168,7 +168,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                         <>
                           <button type="button" class="link" onClick={() => mark(p.url, true)}>+ attach</button>
                           {p.autoStartWaits && (
-                            <span class="sub ellipsis" style={{ display: 'block', fontSize: 11.5, maxWidth: 160 }} title={`Not started on its own: ${p.autoStartWaits}`}>
+                            <span class="sub ellipsis" style={{ display: 'block', fontSize: 'var(--text-sm)', maxWidth: 160 }} title={`Not started on its own: ${p.autoStartWaits}`}>
                               not auto-started: {p.autoStartWaits}
                             </span>
                           )}

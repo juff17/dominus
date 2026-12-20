@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Brings, type UntrustedRepo, act, ago, home } from '../api.ts'
-import { ICON, Icon, STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { ICON, Icon } from '../ui.tsx'
 
 const ONLY_IF = 'Trust it only if you know the code.'
 
@@ -58,7 +59,7 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
           <span class="ellipsis" style={{ fontWeight: 600 }} title={r.starts.map(s => s.title).join('\n')}>
             {n === 1 ? first.title : `${n} agents in ${r.folder.split('/').pop()}`}
           </span>
-          <span class="sub" style={{ fontSize: 11.5 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             not started · {r.starts.every(s => s.isAuto) ? 'automatic · ' : ''}
             {ago(first.at)}
           </span>

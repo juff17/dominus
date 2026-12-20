@@ -63,7 +63,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
           {t.title}
         </span>
         {status && (
-          <span class="hw-c" title={status} style={{ fontSize: 11.5, color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
+          <span class="hw-c" title={status} style={{ fontSize: 'var(--text-xs)', color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
             {status}
           </span>
         )}

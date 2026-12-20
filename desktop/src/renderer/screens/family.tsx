@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
-import { ICON, Icon, STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { type Facts, type Look, type Member, type PrNode, factsOf, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
 import type { Pr, PrList } from './monitors.tsx'
@@ -36,7 +37,7 @@ function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: strin
       <Icon d={icon} size={14} width={2} color="var(--sub)" />
       <span class="mono tree-ref">{name}</span>
       {pill}
-      <span class="sub ellipsis grow" style={{ fontSize: 12 }}>
+      <span class="sub ellipsis grow" style={{ fontSize: 'var(--text-sm)' }}>
         {detail}
       </span>
     </>
@@ -50,7 +51,7 @@ function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: strin
   return (
     <button type="button" class="link row tree-link" aria-label={title} title={detail ? `${title}: ${detail}` : title} data-testid={testId} onClick={() => openLink(url)}>
       {inner}
-      <span class="sub" aria-hidden="true" style={{ fontSize: 12 }}>
+      <span class="sub" aria-hidden="true" style={{ fontSize: 'var(--text-sm)' }}>
         ↗
       </span>
     </button>
@@ -77,7 +78,7 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
         <span class="ellipsis grow" style={{ fontWeight: 600 }}>
           {memberLabel(m)}
         </span>
-        <span style={{ fontSize: 12, whiteSpace: 'nowrap', color: isUrgent ? 'var(--warn)' : 'var(--sub)' }}>{text}</span>
+        <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', color: isUrgent ? 'var(--warn)' : 'var(--sub)' }}>{text}</span>
       </button>
       {watch && agent && <Stop m={watch} owner={nameOf(agent)} />}
     </div>
@@ -173,7 +174,7 @@ export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agen
                 {STATE_GLYPH[m.state]}
               </span>
               <span class="ellipsis grow">{m.description}</span>
-              <span class="sub" style={{ fontSize: 12 }}>
+              <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                 {m.state === MonitorState.Action ? 'needs you' : m.state}
               </span>
             </span>

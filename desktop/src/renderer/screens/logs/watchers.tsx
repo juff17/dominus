@@ -15,7 +15,7 @@ import { LogsTab, Tabs } from './tabs.tsx'
 
 export const MOOD: Record<Mood, string> = { needs: 'var(--warn)', know: 'var(--info)', busy: 'var(--accent)', calm: 'var(--ok)', off: 'var(--faint)', failed: 'var(--danger)' }
 const KIND = { needs_you: 'var(--warn)', worth_knowing: 'var(--info)', all_fine: 'var(--faint)' } as const
-const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--fg)', debug: 'var(--dim)' } as const
+const INK = { error: 'var(--danger-soft)', warn: 'var(--warn-soft)', info: 'var(--fg)', debug: 'var(--dim)' } as const
 
 export const watcherAgent = (agents: readonly Agent[], w: Watcher): Agent | undefined => agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
 const open = (id: string) => void go({ screen: Screen.Logs, tab: 'watchers', id: id || undefined })
@@ -121,7 +121,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
         <span class="dot8" style={{ background: w.problems.length ? 'var(--danger)' : MOOD[w.mood] }} />
         <span class="log-itemtext">
           <span class="ellipsis name">{w.name}</span>
-          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--danger)' : w.mood === Mood.Needs ? '#ffc48f' : undefined }}>
+          <span class="ellipsis last" style={{ color: w.problems.length ? 'var(--danger)' : w.mood === Mood.Needs ? 'var(--warn-soft)' : undefined }}>
             {last}
           </span>
         </span>

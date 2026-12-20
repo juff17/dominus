@@ -14,7 +14,7 @@ const Options = ({ list }: { list: Option[] }) => (
   </>
 )
 
-const RED = { borderColor: 'rgba(242, 100, 126, 0.6)' }
+const RED = { borderColor: 'var(--danger-line)' }
 const InputType = { Text: 'text', Number: 'number', Date: 'date', DatetimeLocal: 'datetime-local' } as const
 type InputType = (typeof InputType)[keyof typeof InputType]
 const INPUT: Partial<Record<NonNullable<FieldSpec['kind']>, { type: InputType; hint: string }>> = {
@@ -74,7 +74,7 @@ function SettingSelect({ label, value, list, note, pick }: { label: string; valu
         <Options list={list} />
       </select>
       {note && (
-        <span class="sub" style={{ maxWidth: 280, fontSize: 11.5, textAlign: 'right' }}>
+        <span class="sub" style={{ maxWidth: 280, fontSize: 'var(--text-sm)', textAlign: 'right' }}>
           {note}
         </span>
       )}
@@ -94,14 +94,14 @@ export function FieldDefaultsSetting({ none, value, change }: { none: string; va
   const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields?all=true')
   const [added, setAdded] = useState<string[]>([])
   const why = error ?? notApplicable
-  if (!data) return <span class="sub" style={{ fontSize: 11.5 }}>{why ? `Can't list the fields: ${why}` : isLoading ? 'Reading from Jira…' : ''}</span>
+  if (!data) return <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>{why ? `Can't list the fields: ${why}` : isLoading ? 'Reading from Jira…' : ''}</span>
   const { rows, rest } = defaultRows(data.types, value, added)
-  if (!rows.length && !rest.length) return <span class="sub" style={{ fontSize: 11.5 }}>This project has no list fields.</span>
+  if (!rows.length && !rest.length) return <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>This project has no list fields.</span>
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', gap: 8, alignItems: 'center', justifyContent: 'end' }}>
       {rows.map(r => (
         <label key={r.id} style={{ display: 'contents' }}>
-          <span class="sub" style={{ fontSize: 12, textAlign: 'right' }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)', textAlign: 'right' }}>
             {r.name}
           </span>
           <select class="field" value={r.value} onChange={e => void change(withDefault(value, r.id, (e.target as HTMLSelectElement).value))}>

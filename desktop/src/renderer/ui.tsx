@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type Question, type Reply, type State, messageOf, say } from './api.ts'
+import { type Question, type Reply, messageOf, say } from './api.ts'
 
 export const ICON = {
   hub: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5V9M12 15v6.5M2.5 12H9M15 12h6.5',
@@ -18,6 +18,13 @@ export const ICON = {
   split: 'M3.5 5h17v14h-17zM12 5v14',
   down: 'M6 9l6 6 6-6',
   up: 'M6 15l6-6 6 6',
+  right: 'M9 6l6 6-6 6',
+  stepLeft: 'M19 12H5M11 6l-6 6 6 6',
+  stepRight: 'M5 12h14M13 6l6 6-6 6',
+  stepUp: 'M12 19V5M6 11l6-6 6 6',
+  stepDown: 'M12 5v14M6 13l6 6 6-6',
+  minus: 'M5 12h14',
+  external: 'M7 17L17 7M9 7h8v8',
   approvals: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5',
   tickets: 'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 6v12',
   todo: 'M10 6h10M10 12h10M10 18h10M4 6l1.2 1.2L7.5 5M4 12l1.2 1.2L7.5 11M4 18h3',
@@ -31,7 +38,6 @@ export const ICON = {
   folder: 'M3 6h7l2 2h9v11H3z',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
-  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   shield: 'M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z',
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',
   note: 'M4 5h16v11H10l-4 3.5V16H4zM8 9h8M8 12.5h5',
@@ -51,8 +57,6 @@ export const ICON = {
   spinner: 'M12 3a9 9 0 1 0 9 9',
 }
 
-export const NOTE = { color: 'var(--note)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
-
 export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d: string; size?: number; width?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: color, strokeWidth: width, strokeLinecap: 'round', strokeLinejoin: 'round' }}>
@@ -61,17 +65,7 @@ export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d:
   )
 }
 
-export const Chevron = ({ up }: { up?: boolean }) => <Icon d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} size={14} width={2} />
-
-export const STATE: Record<State | 'watching' | 'broke' | 'stopped', { glyph: string; color: string; wash: string; name: string }> = {
-  needs: { glyph: '▲', color: 'var(--warn)', wash: 'rgba(255, 160, 77, 0.14)', name: 'Needs you' },
-  working: { glyph: '✻', color: 'var(--info)', wash: 'rgba(134, 175, 226, 0.14)', name: 'Working' },
-  done: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'Done' },
-  idle: { glyph: '○', color: 'var(--sub)', wash: 'var(--raised)', name: 'Idle' },
-  watching: { glyph: '◉', color: 'var(--watch)', wash: 'rgba(217, 139, 196, 0.14)', name: 'Watching' },
-  broke: { glyph: '✗', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'Broke' },
-  stopped: { glyph: '■', color: 'var(--muted)', wash: 'var(--raised)', name: 'Stopped' },
-}
+export const Chevron = ({ up, isShut, size = 14 }: { up?: boolean; isShut?: boolean; size?: number }) => <Icon d={isShut ? ICON.right : up ? ICON.up : ICON.down} size={size} width={2} />
 
 // A bar that doesn't fit becomes a menu. The bar stays laid out, hidden, so it keeps the space it
 // would take and tells when it fits again.
@@ -186,19 +180,16 @@ export function Switch({ label, on, onChange, children, disabled, title }: { lab
   )
 }
 
-export function Ring({ pct, size = 16, stroke = 2.5, label }: { pct: number; size?: number; stroke?: number; label?: boolean }) {
+export const HIGH_CONTEXT = 80
+
+export function Ring({ pct, size = 16, stroke = 2.5 }: { pct: number; size?: number; stroke?: number }) {
   const r = (size - stroke) / 2 - 0.5
   const c = 2 * Math.PI * r
   const p = Math.max(0, Math.min(100, Math.round(pct)))
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Context ${p}% used`}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--raised)" stroke-width={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--info)" stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      {label && (
-        <text x={size / 2} y={size / 2 + 5} text-anchor="middle" fill="var(--fg)" style={{ font: '700 14px var(--font-ui)' }}>
-          {p}%
-        </text>
-      )}
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={p >= HIGH_CONTEXT ? 'var(--warn)' : 'var(--info)'} stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
   )
 }
@@ -212,8 +203,8 @@ export function Search({ label, value, onInput, placeholder, width }: { label: s
   )
 }
 
-export function Empty({ children }: { children: ComponentChildren }) {
-  return <div class="empty">{children}</div>
+export function Empty({ children, isSmall }: { children: ComponentChildren; isSmall?: boolean }) {
+  return <div class={isSmall ? 'empty small' : 'empty'}>{children}</div>
 }
 
 export function Hit({ text, q }: { text: string; q: string }) {
@@ -296,11 +287,11 @@ export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: 
 function ImageView({ image, close }: { image: Pasted; close: () => void }) {
   return createPortal(
     <>
-      <Scrim close={close} style={{ zIndex: '40' }} />
-      <div role="dialog" aria-modal="true" aria-label={`Image #${image.n}`} class="dialog" style={{ top: '50%', transform: 'translate(-50%, -50%)', maxWidth: '92vw', maxHeight: '92vh', zIndex: 41 }}>
+      <Scrim close={close} />
+      <div role="dialog" aria-modal="true" aria-label={`Image #${image.n}`} class="dialog centered" style={{ maxWidth: '92vw' }}>
         <header>
-          <h2 style={{ fontSize: 14, flex: 1 }}>
-            Image #{image.n} <span class="sub mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{image.path.split('/').pop()}</span>
+          <h2 class="grow">
+            Image #{image.n} <span class="sub mono" style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>{image.path.split('/').pop()}</span>
           </h2>
           <button type="button" class="icon-btn" aria-label="Close" ref={autoFocus} onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
@@ -315,7 +306,7 @@ function ImageView({ image, close }: { image: Pasted; close: () => void }) {
 
 const isListOpen = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('select:open'))
 
-export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
+export function Scrim({ close }: { close: () => void }) {
   const me = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -338,7 +329,7 @@ export function Scrim({ close, style }: { close: () => void; style?: Record<stri
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
-  return <button type="button" class="scrim" ref={me} aria-label="Close" tabIndex={-1} style={style} onClick={close} />
+  return <button type="button" class="scrim" ref={me} aria-label="Close" tabIndex={-1} onClick={close} />
 }
 
 export function AskDialog({ q }: { q: Question }) {
@@ -346,12 +337,12 @@ export function AskDialog({ q }: { q: Question }) {
   return (
     <>
       <Scrim close={() => q.answer(false)} />
-      <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog" style={{ top: '28%', transform: 'translateX(-50%)', width: 'min(460px, 92vw)', padding: 20, gap: 18 }}>
+      <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog centered" style={{ width: 'min(460px, 92vw)', padding: 20, gap: 18 }}>
         <p style={{ margin: 0, lineHeight: '21px' }}>{q.text}</p>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
           {q.skip && (
-            <label class="sub" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', fontSize: 12, cursor: 'pointer' }}>
-              <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--accent)' }} />
+            <label class="check" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ marginRight: 'auto' }}>
+              <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} />
               Don't ask again
             </label>
           )}

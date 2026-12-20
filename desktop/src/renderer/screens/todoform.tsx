@@ -55,7 +55,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
         }}
       >
         <header>
-          <h2 style={{ fontSize: 16, flex: 1 }}>{label}</h2>
+          <h2 style={{ fontSize: 'var(--text-lg)', flex: 1 }}>{label}</h2>
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
@@ -63,7 +63,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
         <div style={{ display: 'grid', gridTemplateColumns: '90px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center', padding: '18px 20px', overflow: 'auto' }}>
           <span class="lbl">Title</span>
           <div class="field" style={{ height: 34 }}>
-            <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.paste(e)} style={{ fontSize: 13 }} />
+            <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.paste(e)} style={{ fontSize: 'var(--text-md)' }} />
           </div>
           <span class="lbl">Category</span>
           <div>
@@ -84,7 +84,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
             {repos.map(r => {
               const on = r.root === target.root
               return (
-                <button type="button" key={r.root} aria-pressed={on} title={r.root ? home(r.root) : "Settings' Default folder"} onClick={() => setRoot(r.root)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 11.5 }}>
+                <button type="button" key={r.root} aria-pressed={on} title={r.root ? home(r.root) : "Settings' Default folder"} onClick={() => setRoot(r.root)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 'var(--radius-pill)', border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'var(--accent-fill)' : 'transparent', color: on ? 'var(--accent)' : 'var(--fg)', fontSize: 'var(--text-sm)' }}>
                   {r.repo}
                 </button>
               )
@@ -109,7 +109,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
         )}
         <footer>
           {add && (
-            <span class="sub" style={{ fontSize: 11.5 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               images paste in
             </span>
           )}

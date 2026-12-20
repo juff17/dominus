@@ -14,10 +14,10 @@ import { PopPageButton } from './popout.tsx'
 const MOST_SESSIONS = 50
 
 const LOOK: Record<Outcome, { glyph: string; color: string; wash: string; name: string }> = {
-  done: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'done' },
+  done: { glyph: '✓', color: 'var(--ok)', wash: 'var(--ok-fill)', name: 'done' },
   rejected: { glyph: '✕', color: 'var(--soft)', wash: 'var(--raised)', name: 'rejected' },
-  failed: { glyph: '!', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
-  handed: { glyph: '↩', color: 'var(--note)', wash: 'rgba(143, 211, 234, 0.14)', name: 'handed back' },
+  failed: { glyph: '!', color: 'var(--danger)', wash: 'var(--danger-fill)', name: 'failed' },
+  handed: { glyph: '↩', color: 'var(--note)', wash: 'var(--note-fill)', name: 'handed back' },
 }
 
 export const ApprovalsTab = { Waiting: 'waiting', History: 'history' } as const
@@ -40,7 +40,7 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
         onChange={v => void go({ screen: Screen.Approvals, ...(v === ApprovalsTab.History ? { tab: 'history' } : {}) })}
       />
       {children && (
-        <span class="sub" style={{ margin: '0 6px', fontSize: 12 }}>
+        <span class="sub" style={{ margin: '0 6px', fontSize: 'var(--text-sm)' }}>
           {children}
         </span>
       )}
@@ -80,8 +80,8 @@ export function ApprovalHistory() {
 
 function WorkRow({ t, isOn }: { t: Timeline; isOn: boolean }) {
   return (
-    <button type="button" class={`link row ${isOn ? 'sel' : ''}`} data-timeline={t.key} aria-current={isOn ? 'page' : undefined} onClick={() => void go({ screen: Screen.Approvals, tab: 'history', id: t.key })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 3, padding: '9px 10px', borderRadius: 8, textAlign: 'left' }}>
-      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11 }}>
+    <button type="button" class={`link row ${isOn ? 'sel' : ''}`} data-timeline={t.key} aria-current={isOn ? 'page' : undefined} onClick={() => void go({ screen: Screen.Approvals, tab: 'history', id: t.key })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 3, padding: '9px 10px', borderRadius: 'var(--radius-md)', textAlign: 'left' }}>
+      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 'var(--text-xs)' }}>
         <span class="ellipsis grow" style={{ fontWeight: 700, letterSpacing: '.06em' }}>
           {(t.repo || 'Other').toUpperCase()}
         </span>
@@ -90,7 +90,7 @@ function WorkRow({ t, isOn }: { t: Timeline; isOn: boolean }) {
       <span class="ellipsis" title={t.name} style={{ fontWeight: 600 }}>
         {t.name}
       </span>
-      <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0 10px', fontSize: 11.5 }}>
+      <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0 10px', fontSize: 'var(--text-sm)' }}>
         {t.counts.map(c => (
           <span key={c.outcome} style={{ color: LOOK[c.outcome].color }}>
             {c.n} {LOOK[c.outcome].name}
@@ -122,15 +122,15 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const n = t.events.length
   return (
     <section aria-label="Timeline" data-testid="approval-timeline" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 10, padding: '18px 22px 14px', borderBottom: '1px solid #1d2120' }}>
+      <header class="head" style={{ gap: 10, padding: '18px 22px 14px', borderBottom: '1px solid var(--hairline)' }}>
         <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-          <span class="sub ellipsis" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em' }}>
+          <span class="sub ellipsis" style={{ fontSize: 'var(--text-sm)', fontWeight: 700, letterSpacing: '.06em' }}>
             {(t.repo || 'Other').toUpperCase()}
           </span>
-          <h2 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }}>
+          <h2 class="clamp2" style={{ fontSize: 'var(--text-xl)', lineHeight: '22px' }}>
             {t.name}
           </h2>
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             {[`${n} ${n === 1 ? 'approval' : 'approvals'}${isSearch ? ' found' : ''}`, auto ? `${auto} by a setting` : '', t.work.agent].filter(Boolean).join(' · ')}
           </span>
         </span>
@@ -151,13 +151,13 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
   const canOpen = hasMore(e)
   const head = (
     <>
-      <span class="ellipsis" title={e.title} style={{ fontWeight: 600, fontSize: 14 }}>
+      <span class="ellipsis" title={e.title} style={{ fontWeight: 600, fontSize: 'var(--text-md)' }}>
         {e.title}
       </span>
-      <span style={{ flex: '1 0 auto', fontSize: 12, whiteSpace: 'nowrap', color: look.color }}>
+      <span style={{ flex: '1 0 auto', fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', color: look.color }}>
         {verdictOf(e)}
       </span>
-      <span class="sub" title={new Date(e.settledAt).toLocaleString()} style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+      <span class="sub" title={new Date(e.settledAt).toLocaleString()} style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>
         {whenOf(e.settledAt)}
         <span aria-hidden="true" style={{ display: 'inline-block', width: 14, textAlign: 'right' }}>
           {canOpen ? (isOpen ? '▾' : '▸') : ''}
@@ -168,7 +168,7 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
   return (
     <li data-event={eventKey(e)} style={{ display: 'flex', gap: 14 }}>
       <span aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
-        <span class="glyph-box" style={{ borderRadius: 12, background: look.wash, color: look.color }}>
+        <span class="glyph-box" style={{ borderRadius: 'var(--radius-lg)', background: look.wash, color: look.color }}>
           {look.glyph}
         </span>
         {!isLast && <span style={{ flex: 1, width: 1, minHeight: 16, background: 'var(--raised)' }} />}
@@ -191,7 +191,7 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
 }
 
 function More({ e }: { e: SettledApproval }) {
-  const box = { padding: '10px 12px', borderRadius: 9, background: 'var(--panel)', border: '1px solid var(--raised)', lineHeight: '20px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
+  const box = { padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'var(--panel)', border: '1px solid var(--raised)', lineHeight: '20px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
       {e.thread && (
@@ -214,19 +214,19 @@ function More({ e }: { e: SettledApproval }) {
         </div>
       )}
       {e.commits.map(c => (
-        <span key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 8, background: 'var(--panel)', border: '1px solid #1d2120', opacity: c.isDropped ? 0.6 : 1 }}>
-          <span class="mono" style={{ fontSize: 11.5, color: 'var(--caution)' }}>
+        <span key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 'var(--radius-md)', background: 'var(--panel)', border: '1px solid var(--hairline)', opacity: c.isDropped ? 0.6 : 1 }}>
+          <span class="mono" style={{ fontSize: 'var(--text-sm)', color: 'var(--caution)' }}>
             {c.sha.slice(0, 7)}
           </span>
           <span class="ellipsis grow" title={c.subject}>
             {c.subject}
           </span>
           {c.isDropped && (
-            <span class="sub" style={{ fontSize: 11 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>
               dropped
             </span>
           )}
-          <span class="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          <span class="mono" style={{ fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
             <span style={{ color: 'var(--ok)' }}>+{c.added}</span> <span style={{ color: 'var(--danger)' }}>−{c.removed}</span>
           </span>
         </span>

@@ -77,7 +77,7 @@ export function TodoScreen() {
     const agent = handedTo(t, snapshot?.agents ?? [])
     const meta = t.filing === Filing.Filing ? `Claude is filing this, since ${new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t.filing === Filing.Failed ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `→ handed to ${t.handoff.name} ${t.handoff.where === HandoffWhere.Bg ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === ItemBy.You ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
     return (
-      <div key={t.id} class="item" data-todo={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, background: on ? 'rgba(95, 204, 169, 0.07)' : 'var(--panel)', border: `1px solid ${on ? 'var(--accent)' : t.id === route.id ? 'var(--border)' : '#1d2120'}` }}>
+      <div key={t.id} class="item" data-todo={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-lg)', background: on ? 'var(--accent-wash)' : 'var(--panel)', border: `1px solid ${on ? 'var(--accent)' : t.id === route.id ? 'var(--border)' : 'var(--hairline)'}` }}>
         <input type="checkbox" aria-label={`Select ${t.title}`} disabled={!!t.filing} checked={on} onChange={e => toggle(t.id, (e.target as HTMLInputElement).checked)} style={{ marginTop: 3, accentColor: 'var(--accent)' }} />
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -87,7 +87,7 @@ export function TodoScreen() {
             {t.images?.length ? <span class="chip">{t.images.length} image{t.images.length > 1 ? 's' : ''}</span> : null}
           </span>
           {t.note && <span class="sub">{t.note}</span>}
-          <span style={{ fontSize: 11.5, color: t.filing === Filing.Failed ? 'var(--danger)' : t.filing || t.handoff ? 'var(--info)' : 'var(--sub)' }}>{meta}</span>
+          <span style={{ fontSize: 'var(--text-sm)', color: t.filing === Filing.Failed ? 'var(--danger)' : t.filing || t.handoff ? 'var(--info)' : 'var(--sub)' }}>{meta}</span>
         </div>
         <span style={{ display: 'flex', gap: 6 }}>
           {t.filing === Filing.Filing && (
@@ -143,9 +143,9 @@ export function TodoScreen() {
           e.preventDefault()
           if (text.trim()) void fileIt()
         }}
-        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 10, background: 'var(--sunken)', border: '1px solid var(--border)' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 'var(--radius-lg)', background: 'var(--sunken)', border: '1px solid var(--border)' }}
       >
-        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--accent)' }}>CLAUDE</span>
+        <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em', color: 'var(--accent)' }}>CLAUDE</span>
         <input
           aria-label="Describe a todo"
           class="grow"
@@ -156,7 +156,7 @@ export function TodoScreen() {
           style={{ border: 0, background: 'transparent', outline: 'none' }}
         />
         {!images.length && (
-          <span class="sub" style={{ fontSize: 11.5 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             images paste in
           </span>
         )}
@@ -171,7 +171,7 @@ export function TodoScreen() {
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {order.map(g => (
           <section key={g} aria-label={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: g === 'filing' ? 'var(--info)' : by === GroupBy.Category ? (CAT_COLOR[g] ?? 'var(--sub)') : 'var(--sub)' }}>
+            <h2 style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em', color: g === 'filing' ? 'var(--info)' : by === GroupBy.Category ? (CAT_COLOR[g] ?? 'var(--sub)') : 'var(--sub)' }}>
               {g.toUpperCase()} <span class="pill">{groups.get(g)?.length}</span>
             </h2>
             {groups.get(g)?.map(item)}
@@ -185,7 +185,7 @@ export function TodoScreen() {
             </button>
             {showDone &&
               doneToday.map(t => (
-                <div key={t.id} data-todo={t.id} class="row sub" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 8px', borderRadius: 6 }}>
+                <div key={t.id} data-todo={t.id} class="row sub" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 8px', borderRadius: 'var(--radius-sm)' }}>
                   <span style={{ color: 'var(--ok)' }}>✓</span>
                   <span class="grow" style={{ textDecoration: 'line-through' }}>
                     {t.title}
@@ -223,12 +223,12 @@ export function TodoScreen() {
         />
       )}
       {chosen.length > 0 && (
-        <section aria-label="Hand off" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--panel)', border: '1px solid var(--accent)' }}>
+        <section aria-label="Hand off" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 'var(--radius-lg)', background: 'var(--panel)', border: '1px solid var(--accent)' }}>
           <b>
             {chosen.length} todo{chosen.length > 1 ? 's' : ''} →
           </b>
           <Pick label="Where" value={where ?? handoffWhere} options={[TodoPlace.Worktree, TodoPlace.Branch] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
-          <span class="sub" style={{ fontSize: 12 }}>
+          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
             one agent each, in their repos
           </span>
           <span class="grow" />

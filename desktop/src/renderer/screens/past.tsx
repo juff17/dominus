@@ -10,9 +10,9 @@ import { RoleTag } from './roles.tsx'
 import type { TicketOf } from './worklinks.ts'
 
 export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
-  finished: { glyph: '✓', color: 'var(--ok)', wash: 'rgba(166, 227, 95, 0.14)', name: 'finished' },
+  finished: { glyph: '✓', color: 'var(--ok)', wash: 'var(--ok-fill)', name: 'finished' },
   closed: { glyph: '■', color: 'var(--sub)', wash: 'var(--raised)', name: 'closed' },
-  failed: { glyph: '✕', color: 'var(--danger)', wash: 'rgba(242, 100, 126, 0.14)', name: 'failed' },
+  failed: { glyph: '✕', color: 'var(--danger)', wash: 'var(--danger-fill)', name: 'failed' },
 }
 
 const NEWEST = 5
@@ -61,20 +61,20 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
   const where = [KIND[p.kind], p.ticket, p.worktree ? `${p.repo} ⑂ ${p.worktree}` : p.repo].filter(Boolean).join(' · ')
   return (
-    <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+    <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 'var(--radius-md)' }}>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span title={h.name} style={{ color: h.color, fontSize: 11 }}>
+        <span title={h.name} style={{ color: h.color, fontSize: 'var(--text-xs)' }}>
           {h.glyph}
         </span>
         <RoleTag role={p.role} />
         <span class="ellipsis grow" style={{ fontWeight: 600 }}>
           {p.title}
         </span>
-        <span class="sub" style={{ fontSize: 11 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>
           {ago(p.endedAt)}
         </span>
       </span>
-      <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+      <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 'var(--text-xs)' }}>
         {where}
       </span>
     </button>
@@ -121,11 +121,11 @@ export function PastView({ p }: { p: PastAgent }) {
           <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
             <span class="agent-title" style={{ gap: 8 }}>
               <RoleTag role={p.role} />
-              <h1 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+              <h1 class="clamp2" style={{ fontSize: 'var(--text-xl)', lineHeight: '22px' }} data-testid="session-title">
                 {p.title}
               </h1>
             </span>
-            <span class="sub" style={{ fontSize: 12 }}>
+            <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
               {h.name} · {when(p.startedAt)} → {when(p.endedAt)} · {ran(p)}
             </span>
           </span>
@@ -139,7 +139,7 @@ export function PastView({ p }: { p: PastAgent }) {
           </button>
         </header>
         {!p.hasFolder && (
-          <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'rgba(242, 100, 126, .1)', borderColor: 'rgba(242, 100, 126, .45)', color: 'var(--fg)' }}>
+          <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'var(--danger-wash)', borderColor: 'var(--danger-line)', color: 'var(--fg)' }}>
             <b style={{ color: 'var(--danger)' }}>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
             <span class="sub">
               {home(p.cwd)} no longer exists.
@@ -155,7 +155,7 @@ export function PastView({ p }: { p: PastAgent }) {
         </button>
         <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
-        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
+        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 'var(--text-md)' }}>
           <dt class="sub">Ended</dt>
           <dd style={{ margin: 0, color: h.color }}>{h.name}</dd>
           <dt class="sub">Started</dt>
@@ -163,19 +163,19 @@ export function PastView({ p }: { p: PastAgent }) {
           <dt class="sub">Ran</dt>
           <dd style={{ margin: 0 }}>{ran(p)}</dd>
           <dt class="sub">Folder</dt>
-          <dd class="mono" style={{ margin: 0, fontSize: 11.5, wordBreak: 'break-all' }}>
+          <dd class="mono" style={{ margin: 0, fontSize: 'var(--text-sm)', wordBreak: 'break-all' }}>
             {home(p.cwd)}
           </dd>
           {p.branch && (
             <>
               <dt class="sub">Branch</dt>
-              <dd class="mono" style={{ margin: 0, fontSize: 11.5 }}>
+              <dd class="mono" style={{ margin: 0, fontSize: 'var(--text-sm)' }}>
                 {p.branch}
               </dd>
             </>
           )}
         </dl>
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.
         </span>
       </aside>

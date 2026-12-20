@@ -36,7 +36,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
         {shots.map((s, n) => (
           <div key={n} class="thumb">
             <button type="button" class="thumb-open" aria-label={`Open screenshot ${n + 1}: ${s.name}`} title={s.why || s.name} onClick={() => setOpen(n)}>
-              {s.url ? <img src={s.url} alt="" /> : <span class="sub" style={{ fontSize: 11 }}>{s.why ? '✗' : '…'}</span>}
+              {s.url ? <img src={s.url} alt="" /> : <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>{s.why ? '✗' : '…'}</span>}
             </button>
           </div>
         ))}
@@ -62,11 +62,11 @@ function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (
   }, [prev, next])
   return createPortal(
     <>
-      <Scrim close={close} style={{ zIndex: '40' }} />
+      <Scrim close={close} />
       <div role="dialog" aria-modal="true" aria-label={`Screenshot ${n + 1} of ${shots.length}`} class="dialog" style={{ top: '50%', transform: 'translate(-50%, -50%)', maxWidth: '92vw', maxHeight: '92vh', zIndex: 41 }}>
         <header style={{ gap: 8 }}>
-          <h2 style={{ fontSize: 14, flex: 1 }}>
-            {n + 1} of {shots.length} <span class="sub mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{s.name}</span>
+          <h2 style={{ fontSize: 'var(--text-md)', flex: 1 }}>
+            {n + 1} of {shots.length} <span class="sub mono" style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>{s.name}</span>
           </h2>
           <button type="button" class="b b-line" aria-label="Previous screenshot" disabled={prev === null} onClick={() => prev !== null && to(prev)}>
             ←

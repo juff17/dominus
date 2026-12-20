@@ -7,8 +7,8 @@ import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
 export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--border-strong)', debug: 'var(--border)' }
-const INK: Record<Level, string> = { error: '#f8b3c0', warn: 'var(--fg)', info: 'var(--fg)', debug: 'var(--dim)' }
-const TONE = { key: '#7d958e', value: '#a9c6e8' } as const
+const INK: Record<Level, string> = { error: 'var(--danger-soft)', warn: 'var(--fg)', info: 'var(--fg)', debug: 'var(--dim)' }
+const TONE = { key: 'var(--muted)', value: 'var(--info-soft)' } as const
 
 export function LineText({ line, query }: { line: LogLine; query: Query }) {
   return (

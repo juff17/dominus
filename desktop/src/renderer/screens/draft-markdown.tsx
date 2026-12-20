@@ -29,7 +29,7 @@ function DraftImage({ d, at, alt }: { d: Draft; at: string; alt: string }) {
   const n = at.startsWith('#') ? Number(at.slice(1)) - 1 : d.images.findIndex(p => p === at || p.split('/').pop() === at.split('/').pop())
   const url = useImage(n >= 0 && n < d.images.length ? `/v1/tickets/drafts/${enc(d.id)}/images/${n}` : null)
   if (!url) return <span class="pill">{alt || at}</span>
-  return <img src={url} alt={alt} style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 6, margin: '4px 0' }} />
+  return <img src={url} alt={alt} style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 'var(--radius-sm)', margin: '4px 0' }} />
 }
 
 function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {

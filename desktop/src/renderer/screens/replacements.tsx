@@ -61,7 +61,7 @@ export function ReplacementList({ label, value, change }: { label: string; value
         </button>
       </div>
       {isBad && (
-        <span role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>
+        <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--text-sm)' }}>
           Words can’t have = or a comma in them.
         </span>
       )}

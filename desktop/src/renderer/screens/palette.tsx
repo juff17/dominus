@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
-import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { autoFocus, Hit, ICON, Icon, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
 import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
@@ -120,7 +121,7 @@ export function Palette() {
   let i = -1
   return (
     <>
-      <Scrim close={close} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} />
+      <Scrim close={close} />
       <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(960px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--raised)' }}>
           <Icon d={ICON.search} color="var(--accent)" width={2} />
@@ -143,13 +144,13 @@ export function Palette() {
                 move(Math.max(at - 1, 0))
               } else if (e.key === 'Enter') run(flat[at], e.ctrlKey || e.metaKey)
             }}
-            style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
+            style={{ flex: 1, border: 0, background: 'transparent', font: 'var(--text-lg) var(--font-ui)', outline: 'none' }}
           />
         </label>
         <div ref={list} class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, flex: '0 1 auto', minHeight: 0, maxHeight: 560, overflow: 'auto' }}>
           {shown.map(([name, rows]) => (
             <div key={name} style={{ display: 'flex', flexDirection: 'column' }}>
-              <span class="sub" style={{ padding: '10px 10px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+              <span class="sub" style={{ padding: '10px 10px 4px', fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em' }}>
                 {name}
               </span>
               {rows.map(r => {
@@ -157,7 +158,7 @@ export function Palette() {
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
+                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 'var(--radius-md)', background: on ? 'var(--selected)' : 'transparent' }}>
                     <span style={{ width: 22, textAlign: 'center', color: r.color, fontWeight: 700 }}>{r.glyph}</span>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
@@ -168,7 +169,7 @@ export function Palette() {
             </div>
           ))}
         </div>
-        <footer style={{ color: 'var(--sub)', fontSize: 12, padding: '10px 16px' }}>
+        <footer style={{ color: 'var(--sub)', fontSize: 'var(--text-sm)', padding: '10px 16px' }}>
           <span>Ctrl+Enter opens an agent in its own window</span>
           <span class="grow" />
           <span>Agents, PRs, tickets, todos, settings and actions</span>

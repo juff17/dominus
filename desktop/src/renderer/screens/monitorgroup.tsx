@@ -34,21 +34,21 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
   const show = () => (owner ? void openAgent(owner) : showMonitor())
   return (
     <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>
-      <button type="button" class="link row" data-monitor={m.key} title={owner ? `Open ${nameOf(owner)}` : 'Open in Monitors'} onClick={show} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+      <button type="button" class="link row" data-monitor={m.key} title={owner ? `Open ${nameOf(owner)}` : 'Open in Monitors'} onClick={show} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 'var(--radius-md)' }}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span style={{ color: STATE_COLOR[m.state], fontSize: 11 }}>{STATE_GLYPH[m.state]}</span>
+          <span style={{ color: STATE_COLOR[m.state], fontSize: 'var(--text-xs)' }}>{STATE_GLYPH[m.state]}</span>
           <span class="kind">{KIND[m.kind]}</span>
           <span class="ellipsis grow" style={{ fontWeight: 600 }}>
             {m.target || m.title}
           </span>
-          <span class="sub age" style={{ fontSize: 11 }}>
+          <span class="sub age" style={{ fontSize: 'var(--text-xs)' }}>
             {ago(m.lastEvent?.at ?? m.startedAt)}
           </span>
         </span>
-        <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+        <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 'var(--text-xs)' }}>
           {m.ended ? m.ended.reason : (m.lastEvent?.line ?? (owner ? nameOf(owner) : ''))}
         </span>
-        {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 11, color: 'var(--warn)' }}>▲ {m.waits.length} to approve</span>}
+        {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 'var(--text-xs)', color: 'var(--warn)' }}>▲ {m.waits.length} to approve</span>}
       </button>
       {owner && (
         <button type="button" class="icon-btn row-x go" aria-label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor}>

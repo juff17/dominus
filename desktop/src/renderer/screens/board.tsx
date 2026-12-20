@@ -9,7 +9,8 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Empty, ICON, Icon, Ring, STATE, Search, Seg } from '../ui.tsx'
+import { STATE } from '../states.ts'
+import { Empty, ICON, Icon, Ring, Search, Seg } from '../ui.tsx'
 
 export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
@@ -90,7 +91,7 @@ export function Board() {
     const s = STATE[l]
     const on = !hidden.has(l)
     return (
-      <button type="button" key={l} aria-pressed={on} onClick={() => toggle(l)} style={{ height: 26, padding: '0 10px', borderRadius: 999, border: 0, background: on ? s.wash : 'transparent', color: s.color, font: '600 12px var(--font-ui)', opacity: on ? 1 : 0.5 }}>
+      <button type="button" key={l} aria-pressed={on} onClick={() => toggle(l)} style={{ height: 26, padding: '0 10px', borderRadius: 'var(--radius-pill)', border: 0, background: on ? s.wash : 'transparent', color: s.color, font: '600 var(--text-sm) var(--font-ui)', opacity: on ? 1 : 0.5 }}>
         {s.glyph} {n} {label}
       </button>
     )
@@ -138,12 +139,12 @@ export function Board() {
                   {needCount}
                 </span>
                 <span class="grow" />
-                <span class="sub" style={{ fontWeight: 400, fontSize: 12 }}>
+                <span class="sub" style={{ fontWeight: 400, fontSize: 'var(--text-sm)' }}>
                   oldest first
                 </span>
               </h2>
               {needs.map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
+                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ borderColor: 'var(--warn-line)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                     <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
                       ▲
@@ -152,7 +153,7 @@ export function Board() {
                       <span class="ellipsis" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
                       </span>
-                      <span class="sub" style={{ fontSize: 11.5 }}>
+                      <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
                         {a.need ?? 'input'} · {ago(ageOf(a))}
                       </span>
                     </span>
@@ -180,17 +181,17 @@ export function Board() {
               {working.map(a => {
                 const sel = hover?.id === a.id
                 return (
-                  <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--accent)' : undefined }}>
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ gap: 5, padding: '9px 11px', background: sel ? 'var(--selected)' : undefined, borderColor: sel ? 'var(--accent)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
                       </span>
-                      <span class="mono sub" style={{ fontSize: 11 }}>
+                      <span class="mono sub" style={{ fontSize: 'var(--text-xs)' }}>
                         {ago(ageOf(a))}
                       </span>
                       <Ring pct={ctxPct(a)} />
                     </span>
-                    <span class="mono ellipsis" style={{ fontSize: 11.5, color: 'var(--info)' }}>
+                    <span class="mono ellipsis" style={{ fontSize: 'var(--text-sm)', color: 'var(--info)' }}>
                       {a.cmd || 'Thinking…'}
                     </span>
                   </button>
@@ -204,7 +205,7 @@ export function Board() {
             <section class="lane" aria-label="Done">
               <h2 style={{ color: 'var(--ok)' }}>
                 <span>✓ Done</span>
-                <span class="pill" style={{ background: 'rgba(166, 227, 95, 0.14)' }}>
+                <span class="pill" style={{ background: 'var(--ok-fill)' }}>
                   {done.length}
                 </span>
               </h2>
@@ -214,13 +215,13 @@ export function Board() {
                     <span class="ellipsis" style={{ fontWeight: 600 }}>
                       <AgentName a={a} />
                     </span>
-                    <span class="sub" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                    <span class="sub" style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>
                       {ago(ageOf(a))} ago
                     </span>
                   </span>
                   <span class="ellipsis">{a.cmd || a.prompt.split('\n')[0]}</span>
                   {a.toReview ? (
-                    <span class="sub" style={{ fontSize: 11.5 }} data-testid="to-review">
+                    <span class="sub" style={{ fontSize: 'var(--text-sm)' }} data-testid="to-review">
                       {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
                     </span>
                   ) : null}
@@ -228,11 +229,11 @@ export function Board() {
               ))}
               {done.length > 4 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 6, borderTop: '1px dashed var(--raised)' }}>
-                  <span class="sub" style={{ fontSize: 12, padding: '2px 4px' }}>
+                  <span class="sub" style={{ fontSize: 'var(--text-sm)', padding: '2px 4px' }}>
                     {done.length - 4} older
                   </span>
                   {done.slice(4).map(a => (
-                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
+                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 'var(--radius-sm)' }}>
                       <span style={{ color: 'var(--ok)' }}>✓</span>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
@@ -255,13 +256,13 @@ export function Board() {
               {idle.map(a => {
                 const s = a.isStopped ? STATE.stopped : STATE.idle
                 return (
-                  <button type="button" key={a.id} class="link row" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--muted)' : 'var(--fg)' }}>
+                  <button type="button" key={a.id} class="link row" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 'var(--radius-md)', color: a.isStopped ? 'var(--muted)' : 'var(--fg)' }}>
                     <span style={{ display: 'flex', gap: 6 }}>
                       <span style={{ fontWeight: 600 }}>{s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
                       </span>
-                      <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
+                      <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
                     </span>
                   </button>
                 )
@@ -273,13 +274,13 @@ export function Board() {
       )}
 
       <section class="strip" aria-label="Monitors">
-        <h2 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--watch)' }}>
+        <h2 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-md)', color: 'var(--watch)' }}>
           <span>◉ Monitors</span>
           <span class="pill" style={{ background: STATE.watching.wash }}>
             {monitors.length}
           </span>
           <span class="grow" />
-          <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--accent)' }}>
+          <button type="button" class="link" onClick={() => go({ screen: Screen.Monitors })} style={{ fontWeight: 500, fontSize: 'var(--text-sm)', color: 'var(--accent)' }}>
             Open Monitors →
           </button>
         </h2>
@@ -287,7 +288,7 @@ export function Board() {
           {monitors.map(({ a, m }) => {
             const [glyph, state, color] = MON_STATE[m.state]
             return (
-              <div key={m.key} class="row mon-row" data-monitor={m.key} {...hoverProps(`mon:${m.key}`)} style={{ background: m.state === MonitorState.Action ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
+              <div key={m.key} class="row mon-row" data-monitor={m.key} {...hoverProps(`mon:${m.key}`)} style={{ background: m.state === MonitorState.Action ? 'var(--warn-wash)' : 'transparent' }}>
                 <span style={{ color, fontWeight: 600 }}>
                   {glyph} {state}
                 </span>
@@ -298,7 +299,7 @@ export function Board() {
                   <b>{m.description}</b> <span class="sub">{a.repo}</span>
                 </span>
                 <span class="ellipsis sub">{m.event?.line ?? ''}</span>
-                <span class="sub" style={{ fontSize: 11.5, textAlign: 'right' }}>
+                <span class="sub" style={{ fontSize: 'var(--text-sm)', textAlign: 'right' }}>
                   {m.event ? `${ago(m.event.at)} ago` : ''}
                 </span>
                 <span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
@@ -405,7 +406,7 @@ const ALL_HIDDEN = 'Every lane is hidden. Click a count above to show its lane.'
 
 function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--panel)' }}>
+    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 'var(--radius-lg)', background: 'var(--panel)' }}>
       <table class="grid" aria-label="Agents">
         <thead>
           <tr>
@@ -439,7 +440,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 <td style={{ fontWeight: 600 }}>
                   <AgentName a={a} />
                 </td>
-                <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 12 }}>
+                <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 'var(--text-sm)' }}>
                   {a.cmd || a.prompt.split('\n')[0]}
                 </td>
                 <td class="sub">{ago(ageOf(a))}</td>

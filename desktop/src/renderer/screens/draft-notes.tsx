@@ -8,8 +8,8 @@ type Show = (n: number) => void
 function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Show }) {
   const { made } = x
   return (
-    <div data-say={x.key} class={isFlashed ? 'flash' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderRadius: 6 }}>
-      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
+    <div data-say={x.key} class={isFlashed ? 'flash' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderRadius: 'var(--radius-sm)' }}>
+      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 'var(--text-sm)' }}>
         <b style={{ color: x.who === Who.You ? 'var(--accent)' : 'var(--info)' }}>{x.who}</b>
         <span>
           {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
@@ -24,7 +24,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
         </span>
       </span>
       {x.quote && (
-        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--border)', fontSize: 12 }}>
+        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--border)', fontSize: 'var(--text-sm)' }}>
           {x.quote}
         </span>
       )}
@@ -71,14 +71,14 @@ export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, s
   const [open, setOpen] = useState('')
   return (
     <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--raised)' }}>
-      <h3 style={{ fontSize: 13 }}>Notes to the agent{at ? ` at v${at}` : isClosed ? ' (closed)' : ''}</h3>
+      <h3 style={{ fontSize: 'var(--text-md)' }}>Notes to the agent{at ? ` at v${at}` : isClosed ? ' (closed)' : ''}</h3>
       {!threads.length && (
-        <span class="sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
           {at ? `No notes yet at v${at}.` : 'Ask for a change below. Select text in the Markdown view to note one part.'}
         </span>
       )}
       {threads.map(t => (
-        <article key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
+        <article key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-lg)', background: 'var(--sunken)', border: '1px solid var(--raised)' }}>
           {t.says.map((s, i) => (
             <div key={s.key} style={i ? { marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--border)' } : undefined}>
               <Comment x={s} isFlashed={flashed === s.key} show={show} />

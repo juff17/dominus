@@ -1,7 +1,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
 import { type Agent, ForgeId, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
-import { STATE } from '../../ui.tsx'
+import { STATE } from '../../states.ts'
 import { sameUrl } from '../../../../../backend/core/pr-label.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
@@ -372,10 +372,10 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
           </button>
           {a.lane === State.Needs && (
             <div class="hw-acts">
-              <button type="button" class="b b-fill" style={{ height: 24, fontSize: 11.5 }} onClick={() => peek({ kind: PeekKind.Agent, id: a.id })}>
+              <button type="button" class="b b-fill" style={{ height: 24, fontSize: 'var(--text-xs)' }} onClick={() => peek({ kind: PeekKind.Agent, id: a.id })}>
                 Answer
               </button>
-              <button type="button" class="b b-line" style={{ height: 24, fontSize: 11.5 }} onClick={() => void openAgent(a)}>
+              <button type="button" class="b b-line" style={{ height: 24, fontSize: 'var(--text-xs)' }} onClick={() => void openAgent(a)}>
                 Open session
               </button>
             </div>
