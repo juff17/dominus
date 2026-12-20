@@ -311,7 +311,7 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   const n = spawned.length
   const review = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(review.tone, 'bad')
-  assert.match(review.message, /^ENG-2: a sandboxed reviewer can't start in Dominus itself/)
+  assert.match(review.message, /^ENG-2: a sandboxed reviewer can’t start in Dominus itself/)
   assert.equal(spawned.length, n)
 })
 
@@ -396,7 +396,7 @@ test('an agent refused for an untrusted folder says where to trust it', async t 
   await fx.refresh()
   const r = await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(r.tone, 'bad')
-  assert.match(r.message, /^Claude doesn't trust .+ yet\. Trust it on the Board to start ENG-1 worker: /)
+  assert.match(r.message, /^Claude doesn’t trust .+ yet\. Trust it on the Board to start ENG-1 worker: /)
 })
 
 test('the Atlassian MCP counts as set up under its own name or as the Atlassian plugin', async t => {
@@ -652,7 +652,7 @@ test('a move Jira refuses puts the card back and says why', async t => {
   tr.move = async () => ({ ok: false, why: 'failed', err: 'no transition', refused: 'no-transition' })
   const none = await fx.move('ENG-4', '3')
   assert.equal(none.isOk, false)
-  assert.match(none.message, /ENG-4 can't go to Done: Jira's workflow has no way there/)
+  assert.match(none.message, /ENG-4 can’t go to Done: Jira’s workflow has no way there/)
   assert.equal(s.board.mine.find(x => x.key === 'ENG-4')?.column, '1')
   assert.deepEqual(s.moving, {})
   tr.move = async () => ({ ok: false, why: 'failed', err: 'the transition needs Resolution', refused: 'needs-fields', fields: ['Resolution'] })
@@ -705,7 +705,7 @@ test('a board read while a card moves keeps it where it was dragged; a move in J
   assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '1')
   assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-2')?.column, '2')
   answer({ ok: false, why: 'failed', err: 'HTTP 500 on /rest/api/3/issue/ENG-1/transitions' })
-  assert.match((await moving).message, /ENG-1 wasn't moved: HTTP 500/)
+  assert.match((await moving).message, /ENG-1 wasn’t moved: HTTP 500/)
   assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '0')
 })
 

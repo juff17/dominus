@@ -47,7 +47,7 @@ test('the login hint names the host to log in to', () => {
   assert.match(loginHint('gh', 'github.acme.com'), /Run `gh auth login --hostname github\.acme\.com` in a terminal/)
   assert.equal(
     loginHint('glab', ''),
-    "glab isn't logged in, or its token lacks a permission this needs. Run `glab auth login --use-keyring` in a terminal or press Log in in Settings › GitLab (the README's Tokens section lists the permissions), then try again",
+    "glab isn’t logged in, or its token lacks a permission this needs. Run `glab auth login --use-keyring` in a terminal or press Log in in Settings › GitLab (the README’s Tokens section lists the permissions), then try again",
   )
   assert.match(tokenHint(withPr({ forge: 'github', host: 'github.com' })), /Run `gh auth login --hostname github\.com`/)
   assert.match(tokenHint(withPr({ forge: 'gitlab', host: 'gitlab.example.com' })), /Run `glab auth login --use-keyring --hostname gitlab\.example\.com`/)
@@ -99,7 +99,7 @@ test('a failure while proposing is the API’s 422, a refused login with the hin
     proposing(url, async () => {
       throw new AuthError('HTTP 401: Bad credentials', 'auth', [], 1)
     }),
-    (e: unknown) => e instanceof ProposeError && e.type === 'forge-failed' && e.message.startsWith("gh isn't logged in to github.example.com, ") && e.message.endsWith(' (HTTP 401: Bad credentials)'),
+    (e: unknown) => e instanceof ProposeError && e.type === 'forge-failed' && e.message.startsWith('gh isn’t logged in to github.example.com, ') && e.message.endsWith(' (HTTP 401: Bad credentials)'),
   )
   await assert.rejects(
     proposing(url, async () => {
@@ -121,6 +121,6 @@ test('a refused login while approving says how to log in to the proposal’s own
     running(p, async () => {
       throw new AuthError('HTTP 401: Bad credentials', 'auth', [], 1)
     }),
-    (e: unknown) => e instanceof Error && e.message.startsWith("gh isn't logged in to github.example.com, ") && e.message.endsWith(' (HTTP 401: Bad credentials)'),
+    (e: unknown) => e instanceof Error && e.message.startsWith('gh isn’t logged in to github.example.com, ') && e.message.endsWith(' (HTTP 401: Bad credentials)'),
   )
 })

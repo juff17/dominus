@@ -186,10 +186,13 @@ export function OpenIn({ folder, terminal }: { folder: string | null; terminal?:
     </button>
   )
   return (
-    <section aria-label="Open in" class="open-in">
+    <section aria-label="Open in">
+      <h2 class="side-label">Open in</h2>
+      <div class="open-in">
       {folder && button(ICON.code, 'Editor', 'Open in editor', () => void D().open.editor(folder).then(opened))}
       {folder && button(ICON.folder, 'Folder', 'Open folder', () => void D().open.path(folder).then(opened))}
       {terminal && button(ICON.terminal, 'Terminal', 'Show in terminal', terminal.onClick, terminal.title)}
+      </div>
     </section>
   )
 }

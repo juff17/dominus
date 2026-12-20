@@ -163,7 +163,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       const ask = str(o, 'ask', { required: true }) ?? ''
       const images = strings(o, 'images') ?? []
       const bad = images.find(p => !p.startsWith(`${ticketImages}/`))
-      if (bad) throw invalid('images', `${bad} wasn't pasted for a ticket`)
+      if (bad) throw invalid('images', `${bad} wasn’t pasted for a ticket`)
       const r = await d.create({ ask, skill: str(o, 'skill') || undefined, repo: str(o, 'repo') ? expandHome(str(o, 'repo') ?? '') : '', images, sprint: str(o, 'sprint') || undefined })
       ctx.publish()
       if (!r.ok) throw conflict('not-started', r.err)
@@ -197,7 +197,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
         return { status: 200, bytes, type: typeOf(bytes) }
       } catch (err) {
         ctx.log.warn('draft image refused', { id, path, err: errorMessage(err) })
-        throw notFound(`image ${req.params.n} of draft ${id} can't be read`)
+        throw notFound(`couldn’t read image ${req.params.n} of draft ${id}: ${errorMessage(err)}`)
       }
     }),
 
@@ -224,7 +224,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
 
     route('POST', '/v1/tickets/drafts/{draftId}/versions', RouteScope.Propose, async req => {
       const id = draftId(req.params.draftId)
-      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', "Only the MCP server's token names an agent")
+      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', 'Only the MCP server’s token names an agent')
       const caller = req.caller
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)

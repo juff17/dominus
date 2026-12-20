@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
 import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
 import { Banner } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon, Pick } from '../ui.tsx'
 import { SettingRow } from './settingrow.tsx'
@@ -50,7 +51,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   if (!data)
     return (
       <SettingRow isStacked data={{ 'data-setting-fact': 'jira-login' }} label={label} sub={sub}>
-        {error ? <Banner tone={Tone.Danger}>Couldn’t read the Jira login: {error}</Banner> : <span class="sub">Reading the Jira login…</span>}
+        {error ? <ReadError isBare what="the Jira login" why={error} /> : <span class="sub">Reading the Jira login…</span>}
       </SettingRow>
     )
   const changes = changesOf(data, { site, email, kind, token })
@@ -83,7 +84,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     setBusy(true)
     const res = messageOf(await call<JiraLogin>('POST', '/v1/jira/keyring'))
     setBusy(false)
-    say(res.isOk ? { isOk: true, message: 'The token is in your system keyring now.' } : res)
+    say(res.isOk ? { isOk: true, message: 'The token is in your system keyring now' } : res)
     reload()
   }
   const clear = async (f: Field) => {

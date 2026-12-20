@@ -4003,11 +4003,12 @@ components:
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
+        failed: { type: boolean, description: "Its background job died mid-turn, so closing it removes it; left out otherwise" }
         lane:
           type: [string, 'null']
           enum: [needs, working, done, idle, null]
           description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
-        where: { type: string, description: "Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
+        where: { type: string, description: "Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, Background, terminal, stopped" }
         cut: { type: boolean, description: "Its last turn was cut short by a lost connection or a restart, and nothing has carried it on yet; left out otherwise" }
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
         last:

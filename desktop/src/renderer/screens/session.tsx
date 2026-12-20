@@ -35,8 +35,8 @@ export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
     const working = a.state === Lane.Working
     const mid = working ? ' mid-task' : ''
     if (how !== 'job' || askFirst || working) {
-      const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
-      if (!(await ask(text, a.jobId ? 'Stop agent' : 'Close tab', true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
+      const text = a.jobId ? `${stopWord(a).replace(' agent', ' background agent')} ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
+      if (!(await ask(text, stopWord(a), true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
     }
     return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
   } finally {
@@ -87,7 +87,7 @@ export function Session() {
   if (pastShown) lastPast.current = pastShown.id
   return (
     <div class="page">
-      <aside class="side" aria-label="Agents" style={{ width: 250, padding: '14px 10px' }}>
+      <aside class="side agents-side" aria-label="Agents">
         <Search label="Filter agents" value={q} onInput={setQ} />
         {ORDER.map(state => {
           const rows = matching.filter(x => (x.lane ?? x.state) === state)
@@ -125,8 +125,8 @@ function AgentGroup({ state, rows, selected, isSearching, stop, max }: { state: 
             <span class="mono ellipsis sub agent-doing">{r.cmd || r.prompt.split('\n')[0]}</span>
           </button>
           {canStop(r) && (
-            <button type="button" class="icon-btn small stops row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop agent' : 'Close tab'} onClick={() => void stop(r)}>
-              <Icon d={r.jobId ? ICON.stop : ICON.close} size={12} width={2.2} />
+            <button type="button" class="icon-btn small stops row-x" aria-label={`${stopWord(r).split(' ')[0]} ${nameOf(r)}`} title={stopWord(r)} onClick={() => void stop(r)}>
+              <Icon d={stopIcon(r)} size={12} width={2.2} />
             </button>
           )}
         </div>
@@ -172,10 +172,13 @@ const Restart = ({ a, then }: { a: Agent; then?: () => void }) => {
   )
 }
 
+const stopWord = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (!a.jobId ? 'Close tab' : a.failed && !a.pane ? 'Remove agent' : 'Stop agent')
+const stopIcon = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (stopWord(a) === 'Stop agent' ? ICON.stop : ICON.close)
+
 const StopButton = ({ a, stop }: { a: Agent; stop: (a: Agent) => Promise<void> }) => (
   <button type="button" class="b b-danger" onClick={() => void stop(a)}>
-    <Icon d={a.jobId ? ICON.stop : ICON.close} size={14} width={2} />
-    {a.jobId ? 'Stop agent' : 'Close tab'}
+    <Icon d={stopIcon(a)} size={14} width={2} />
+    {stopWord(a)}
   </button>
 )
 
@@ -209,7 +212,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           <SessionHead
             look={s}
             a={a}
-            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
+            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), s.name, ago(ageOf(a))].filter(Boolean).join(' · ')}
             isDocked={isDocked}
             isOpen={details}
             onDetails={() => setDetails(d => !d)}

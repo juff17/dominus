@@ -96,7 +96,6 @@ export function checksHead(checks: readonly Check[]): string {
 
 const TAG_COLOR: Record<string, string> = {
   push: colorOf(Tone.Info),
-  pipeline: colorOf(Tone.Ok),
   merged: colorOf(Tone.Merged),
   done: colorOf(Tone.Ok),
   after: colorOf(Tone.Info),
@@ -112,7 +111,9 @@ const TAG_COLOR: Record<string, string> = {
   manual: colorOf(Tone.Warn),
 }
 
-export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? colorOf(Tone.Quiet)
+const resultTone = (text: string): Tone => (text.startsWith('failed ') ? Tone.Danger : text.startsWith('passed ') ? Tone.Ok : Tone.Quiet)
+
+export const tagColor = (tag: string, text = ''): string => (tag === 'pipeline' ? colorOf(resultTone(text)) : (TAG_COLOR[tag] ?? colorOf(Tone.Quiet)))
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 

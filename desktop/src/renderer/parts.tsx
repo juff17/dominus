@@ -15,7 +15,7 @@ export const RemoveButton = ({ label, title = label, onClick, isSmall, disabled 
 )
 
 export const Pill = ({ tone, title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) => (
-  <span class="pill" data-tone={tone} title={title}>
+  <span class={typeof children === 'string' && /[a-z]/i.test(children) ? 'pill word' : 'pill'} data-tone={tone} title={title}>
     {children}
   </span>
 )

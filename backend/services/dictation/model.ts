@@ -68,7 +68,7 @@ export function speechModel({ log, archive = PARAKEET, root = join(installRoot()
     })
     await pipeline(Readable.fromWeb(res.body as never), count, createWriteStream(file, { mode: 0o600 }))
     const sum = hash.digest('hex')
-    if (sum !== archive.sha256) throw new Error(`the download's sha256 is ${sum}, not ${archive.sha256}`)
+    if (sum !== archive.sha256) throw new Error(`the download’s sha256 is ${sum}, not ${archive.sha256}`)
   }
 
   const run = async () => {

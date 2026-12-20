@@ -29,7 +29,7 @@ function world() {
     sessionsDir,
     dismiss: async p => {
       dismissed.push(p.id)
-      if (refuse) return { ok: false, message: "It's being approved right now" }
+      if (refuse) return { ok: false, message: 'It’s being approved right now' }
       rmSync(join(dir, `${p.id}.json`))
       return { ok: true, message: 'Dismissed' }
     },

@@ -4,7 +4,8 @@ import { enc, useApi } from '../../api.ts'
 import { Banner } from '../../parts.tsx'
 import { Tone as Look, colorOf } from '../../states.ts'
 import { Empty, ICON, Icon, autoFocus } from '../../ui.tsx'
-import { couldntRead, isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './model.ts'
+import { couldntRead } from '../../read-names.ts'
+import { isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './model.ts'
 import { Pop } from './pop.tsx'
 
 export const LOOK: Record<Tone, Look> = { ok: Look.Ok, warn: Look.Warn, bad: Look.Danger, off: Look.Quiet }

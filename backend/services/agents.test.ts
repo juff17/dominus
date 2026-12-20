@@ -78,7 +78,7 @@ test('a job that died mid-turn is removed with claude rm, as claude stop leaves 
   const bad = world([failed], c => (c.includes('rm') ? failRun('has unpushed commits\n') : undefined))
   const no = await bad.svc.close(failed, 'bg')
   assert.deepEqual(bad.calls, [['run', '/bin/claude', 'rm', 'job3']])
-  assert.equal(no.message, "Couldn't close Run the suite: has unpushed commits")
+  assert.equal(no.message, 'Couldn’t close Run the suite: has unpushed commits')
 })
 
 test('a working agent isn’t closed', async () => {

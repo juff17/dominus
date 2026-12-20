@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Banner, Check, RemoveButton } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Chevron, Empty, ICON, Icon, Pick, Search, Switch, autoFocus } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
@@ -54,7 +55,7 @@ export function Settings() {
   const { data, error, reload } = useApi<View>('/v1/settings')
   const [q, setQ] = useState('')
   const [closed, setClosed] = useState<Record<string, boolean>>({})
-  if (!data) return <Empty>{error ? `Couldn’t read the settings: ${error}` : 'Reading the settings…'}</Empty>
+  if (!data) return error ? <ReadError what="the settings" why={error} /> : <Empty>Reading the settings…</Empty>
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
@@ -290,7 +291,7 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
     <SettingRow data={{ 'data-setting-fact': 'board' }} label={label} sub={sub}>
       <span class={name ? undefined : 'sub'}>{name || (id ? `Board ${id}` : 'Not chosen')}</span>
       <button type="button" class="b b-line" onClick={() => setPicking(true)}>
-        Choose a board…
+        Choose a board
       </button>
       {picking && <BoardPicker close={() => (setPicking(false), reload())} />}
     </SettingRow>
@@ -333,7 +334,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
           {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {where}
         </>
       }
-      more={!p && error && <Banner tone="danger">Couldn’t read your instructions: {error}</Banner>}
+      more={!p && error && <ReadError isBare what="your instructions" why={error} />}
       aside={resetButton}
       isSaved={lit === id}
     >

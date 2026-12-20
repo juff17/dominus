@@ -222,7 +222,7 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
           req.on('error', e => done(errorMessage(e)))
           req.end()
         })
-      } else err = "it didn't start"
+      } else err = 'it didn’t start'
       if (stopped) return
       log.warn('events dropped', { path: socketPath, err, ms: wait })
       onEvent({ type: 'connection', data: { isUp: false, err, status } })

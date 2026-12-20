@@ -144,7 +144,7 @@ test('a GitLab PR with no diff refs yet is not proposed', async () => {
 test('a proposal that names no version of the diff is not posted', async () => {
   const b = box({})
   const p = { id: 'p1', kind: 'comment', status: 'pending', at: 1, session: 's', title: '', key: '', body: 'x', comment: { path: 'a.py', line: 1, side: 'RIGHT' }, pr: { key: 'gitlab.com/g/gad#5', url: GL_URL, number: 5, forge: 'gitlab', repo: 'gad', ref: '!5' } }
-  await assert.rejects(b.approve(p), /names no version of the MR's diff/)
+  await assert.rejects(b.approve(p), /names no version of the MR’s diff/)
   assert.deepEqual(b.forge.posts(), [])
 })
 

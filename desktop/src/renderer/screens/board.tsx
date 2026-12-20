@@ -11,7 +11,7 @@ import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
 import { GlyphBox, Pill, Tag } from '../parts.tsx'
-import { type Look, STATE, Tone, needsYou } from '../states.ts'
+import { type Look, STATE, Tone, counted, needsYou } from '../states.ts'
 import { Empty, HIGH_CONTEXT, ICON, Icon, Ring, Search, Seg } from '../ui.tsx'
 import { KIND, RUN_LOOK } from './running-model.ts'
 
@@ -108,7 +108,7 @@ export function Board() {
       <header class="head">
         <h1>Board</h1>
         <span class="sub">
-          {tasks} tasks · {monitors.length} monitors
+          {counted(tasks, 'task')} · {counted(monitors.length, 'monitor')}
         </span>
         <div class="lane-picks">
           {chip(Lane.Needs, needsYou(needCount))}

@@ -25,15 +25,15 @@ dominus-todo repos                 the git repos an item can go in
 dominus-todo done|undo|rm id…
 dominus-todo edit id [--title T] [--cat C] [--type T] [--note N] [--dir D]
 add records the repo, branch and worktree of D (default: here; none for no
-repo), and, when run from a tab of the Ghostty layout, that tab's tmux pane
+repo), and, when run from a tab of the Ghostty layout, that tab’s tmux pane
 and the Claude session it runs under, so Dominus can go back to it. file
 has Claude, with the filing model from Settings, write the title, category,
 type and note from a message: the message shows as a filing item until
-Claude's add --filing id replaces it, or as failed. list shows this repo's open items; --all every repo's. Categories:
+Claude’s add --filing id replaces it, or as failed. list shows this repo’s open items; --all every repo’s. Categories:
 bug, feature, follow-up (the default), docs, question, other (alias misc).
 Types, which are optional: research, decide, action, review, chore;
---type none clears one. Outside a git repo the item's repo is none.
-edit --dir moves an item to D's repo, or to none. file --image attaches
+--type none clears one. Outside a git repo the item’s repo is none.
+edit --dir moves an item to D’s repo, or to none. file --image attaches
 an image the message calls [Image #n], n counting from 1 in the order given.`
 
 export class CliError extends Error {}
@@ -83,7 +83,7 @@ function pickType(input: string | undefined): todo.TypeName | null | undefined {
   return type
 }
 
-const existing = (dir: string): string => (existsSync(dir) ? resolve(dir) : fail(`--dir ${dir} doesn't exist`))
+const existing = (dir: string): string => (existsSync(dir) ? resolve(dir) : fail(`--dir ${dir} doesn’t exist`))
 
 const UNREACHABLE = /no server running|error connecting to|Operation not permitted|Permission denied/i
 
@@ -175,7 +175,7 @@ function runFiler(item: todo.Item, cli: string): Promise<string> {
     })
     child.on('error', error => {
       clearTimeout(timer)
-      done(`couldn't start claude: ${error.message}`)
+      done(`couldn’t start claude: ${error.message}`)
     })
     child.on('close', code => {
       clearTimeout(timer)
@@ -209,7 +209,7 @@ async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>
   } else if (opts.dir) {
     const dir = existing(opts.dir)
     moved = { cwd: dir, ...(await todo.repoOf(dir)) }
-    if (moved.repo === 'none') fail(`--dir ${opts.dir} isn't in a git repo; use --dir none for no repo`)
+    if (moved.repo === 'none') fail(`--dir ${opts.dir} isn’t in a git repo; use --dir none for no repo`)
   }
   const item = todo.fill(id, {
     title,
@@ -246,7 +246,7 @@ async function add(args: string[]): Promise<string> {
     ...tab(),
     ...claude,
   })
-  if (!item) return fail("the todo list couldn't be written; see the todo log")
+  if (!item) return fail('the todo list couldn’t be written; see the todo log')
   return `Added ${described(item)}`
 }
 
@@ -263,10 +263,10 @@ async function file(args: string[], cli: string): Promise<string> {
     if (!message) fail('file needs a message')
     const dir = existing(opts.dir || process.cwd())
     const missing = (opts.image ?? []).find(p => !existsSync(p))
-    if (missing) fail(`--image ${missing} doesn't exist`)
+    if (missing) fail(`--image ${missing} doesn’t exist`)
     const images = attachFiles((opts.image ?? []).map(p => resolve(p)), todo.IMAGES_DIR).map((c, i) => ({ n: i + 1, path: 'image' in c ? c.image : fail(c.error) }))
     item = todo.add({ title: message, by: ItemBy.Claude, cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) })
-    if (!item) return fail("the todo list couldn't be written; see the todo log")
+    if (!item) return fail('the todo list couldn’t be written; see the todo log')
   }
   process.stdout.write(`Filing ${item.id} with Claude: ${item.title}\n`)
   const error = await runFiler(item, cli)
@@ -338,7 +338,7 @@ async function edit(args: string[]): Promise<string> {
     Object.assign(fields, { repo: 'none', root: homedir(), cwd: homedir(), worktree: '', branch: '', session: '' })
   } else if (opts.dir !== undefined) {
     const { repo, root } = await todo.repoOf(existing(opts.dir))
-    if (repo === 'none') fail(`--dir ${opts.dir} isn't in a git repo; use --dir none for no repo`)
+    if (repo === 'none') fail(`--dir ${opts.dir} isn’t in a git repo; use --dir none for no repo`)
     Object.assign(fields, { repo, root, cwd: root, worktree: '', branch: '', session: '' })
   }
   if (!Object.keys(fields).length) fail('edit needs --title, --cat, --type, --note or --dir')

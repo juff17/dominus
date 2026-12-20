@@ -37,15 +37,15 @@ test('other takes its own arguments, split on spaces', () => {
 
 test('Ghostty is found on PATH, and says so when it is not', () => {
   assert.deepEqual(terminalOf(base, () => '/usr/bin/ghostty'), { choice: 'ghostty', name: 'Ghostty', path: '/usr/bin/ghostty', args: ['-e'], problem: null })
-  assert.match(terminalOf(base, () => '').problem ?? '', /Ghostty isn't on PATH/)
+  assert.match(terminalOf(base, () => '').problem ?? '', /Ghostty isn’t on PATH/)
 })
 
 test('a missing, unset or non-executable path is a problem', () => {
   assert.match(terminalOf({ ...base, 'terminal.app': 'installer' }).problem ?? '', /No terminal was found when install ran/)
   assert.match(terminalOf({ ...base, 'terminal.app': 'other' }).problem ?? '', /No path is set/)
-  assert.match(terminalOf({ ...base, 'terminal.app': 'other', 'terminal.path': join(BIN, 'gone') }).problem ?? '', /doesn't exist/)
-  assert.match(problemWith(join(BIN, 'plain')) ?? '', /isn't executable/)
-  assert.match(problemWith(BIN) ?? '', /isn't a program/)
+  assert.match(terminalOf({ ...base, 'terminal.app': 'other', 'terminal.path': join(BIN, 'gone') }).problem ?? '', /doesn’t exist/)
+  assert.match(problemWith(join(BIN, 'plain')) ?? '', /isn’t executable/)
+  assert.match(problemWith(BIN) ?? '', /isn’t a program/)
   assert.equal(problemWith(join(BIN, 'konsole')), null)
 })
 

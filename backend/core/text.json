@@ -34,7 +34,7 @@
       },
       "prs": {
         "name": "PRs",
-        "where": "The desktop app’s PR list and pr-babysit monitors",
+        "where": "The desktop app’s PR list and PR monitors",
         "heads": {
           "prs": "PRs",
           "agent": "Agent",
@@ -43,7 +43,7 @@
       },
       "pipelines": {
         "name": "Pipelines",
-        "where": "The desktop app’s Pipelines view and the pipelines pr-babysit watches",
+        "where": "The desktop app’s Pipelines view and the pipelines PR monitors watch",
         "heads": {
           "pipelines": "Pipelines",
           "agent": "Agent"
@@ -96,7 +96,7 @@
           },
           "repoFinder": {
             "name": "Repo finder",
-            "sub": "A read-only agent that looks at the repos in the Agent folder and picks the ticket's repo before the worker starts. It runs when Find the repo first is on."
+            "sub": "A read-only agent that looks at the repos in the Agent folder and picks the ticket’s repo before the worker starts. It runs when Find the repo first is on."
           },
           "reviewer": "Reviewer",
           "tester": "Tester",
@@ -117,7 +117,7 @@
       },
       "editor": {
         "name": "Editor",
-        "where": "What the desktop app's Editor and Open in editor buttons open a repo or file in",
+        "where": "What the desktop app’s Editor and Open in editor buttons open a repo or file in",
         "heads": {
           "opening": "Opening"
         }
@@ -219,7 +219,7 @@
       },
       "sandbox.agents": {
         "label": "Run agents in the sandbox",
-        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets' tester, whose app can't be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
+        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets’ tester, whose app can’t be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
         "choices": {
           "each": "As each switch says",
           "all": "All of them",
@@ -229,11 +229,11 @@
       },
       "sandbox.localSockets": {
         "label": "Allow local sockets",
-        "sub": "Lets sandboxed agents reach Unix sockets on this computer, such as a local database's. That includes the tab server's tmux, through which an agent could run commands outside the sandbox. Linux can't allow one socket alone, so it's all of them or none."
+        "sub": "Lets sandboxed agents reach Unix sockets on this computer, such as a local database’s. That includes the tab server’s tmux, through which an agent could run commands outside the sandbox. Linux can’t allow one socket alone, so it’s all of them or none."
       },
       "general.codeColors": {
         "label": "Code colors",
-        "sub": "How code is colored in the desktop app's diffs, as in an editor's color theme",
+        "sub": "How code is colored in the desktop app’s diffs, as in an editor’s color theme",
         "choices": {
           "dominus": "Dominus",
           "github-dark": "GitHub Dark",
@@ -288,7 +288,7 @@
       },
       "newAgent.task.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy",
+        "sub": "Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy",
         "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "worktree.fetch": {
@@ -312,7 +312,7 @@
       },
       "newAgent.pr.model": {
         "label": "Model",
-        "sub": "For the pr-babysit monitors that Add a monitor starts"
+        "sub": "For the PR monitors that Add a monitor starts"
       },
       "newAgent.pr.mode": {
         "label": "Permission mode"
@@ -353,11 +353,11 @@
       },
       "approvals.flags": {
         "label": "Flag the code that needs review",
-        "sub": "Agents mark the lines in their diff that need your judgement, in the Changes tab and in Approvals. Flags only guide you: nothing is hidden or marked Viewed, and they never go into the PR.\n**On**: agents that change code flag it before they propose a PR or a push.\n**Off**: diffs look as they always have, and agents aren't asked to flag anything"
+        "sub": "Agents mark the lines in their diff that need your judgement, in the Changes tab and in Approvals. Flags only guide you: nothing is hidden or marked Viewed, and they never go into the PR.\n**On**: agents that change code flag it before they propose a PR or a push.\n**Off**: diffs look as they always have, and agents aren’t asked to flag anything"
       },
       "newAgent.logs.model": {
         "label": "Model",
-        "sub": "The agent behind each watcher. The logs chat uses New agent's model instead"
+        "sub": "The agent behind each watcher. The logs chat uses New agent’s model instead"
       },
       "newAgent.logs.effort": {
         "label": "Effort"
@@ -410,7 +410,7 @@
       },
       "todo.handoff.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy",
+        "sub": "Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy",
         "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "todo.filing.model": {
@@ -427,7 +427,7 @@
       },
       "todo.keepDone": {
         "label": "Keep done items for",
-        "sub": "How long a finished todo is kept before it's deleted. The Todo screen lists the ones done today.",
+        "sub": "How long a finished todo is kept before it’s deleted. The Todo screen lists the ones done today.",
         "unit": "days"
       },
       "hub.limitGroups": {
@@ -449,7 +449,7 @@
       },
       "diagrams.removeOnClose": {
         "label": "Remove diagrams when their session closes",
-        "sub": "A diagram you remove yourself never comes back, whichever you pick\n**On**: a closed session's diagrams are deleted within minutes, those of sessions already closed too\n**Off**: they stay in Diagrams until you remove them"
+        "sub": "A diagram you remove yourself never comes back, whichever you pick\n**On**: a closed session’s diagrams are deleted within minutes, those of sessions already closed too\n**Off**: they stay in Diagrams until you remove them"
       },
       "hub.endedFor": {
         "label": "Ended monitors leave after",
@@ -470,13 +470,13 @@
         }
       },
       "editor.command": {
-        "label": "Other editor's command",
+        "label": "Other editor’s command",
         "sub": "Used when Editor is other: a program on PATH or its path, then any arguments. The folder or file goes at the end, as in flatpak run com.vscodium.codium or kitty -e nvim.",
         "empty": "zed"
       },
       "editor.window": {
         "label": "Window",
-        "sub": "An editor that can't do this decides for itself",
+        "sub": "An editor that can’t do this decides for itself",
         "choices": {
           "default": "Editor decides",
           "new": "New window",
@@ -485,15 +485,15 @@
       },
       "terminal.app": {
         "label": "Terminal",
-        "sub": "Ghostty switches to the agent's tab when its workspace is open. Otherwise a new window attaches to the agent.",
+        "sub": "Ghostty switches to the agent’s tab when its workspace is open. Otherwise a new window attaches to the agent.",
         "choices": {
           "ghostty": "Ghostty",
-          "installer": "Install's terminal",
+          "installer": "Install’s terminal",
           "other": "Other"
         }
       },
       "terminal.installer": {
-        "label": "Install's terminal",
+        "label": "Install’s terminal",
         "sub": "The terminal the installer ran in, found when it ran",
         "empty": "none found"
       },
@@ -503,7 +503,7 @@
         "empty": "/usr/bin/…"
       },
       "terminal.args": {
-        "label": "Other terminal's arguments",
+        "label": "Other terminal’s arguments",
         "sub": "What goes before the command to run, split on spaces: -e for most, -- for GNOME Terminal, none for kitty",
         "empty": "none"
       },
@@ -524,12 +524,12 @@
         "sub": "The hosts MRs and pipelines are read from"
       },
       "monitors.githubPoll": {
-        "label": "Read GitHub's PRs every",
+        "label": "Read GitHub’s PRs every",
         "sub": "Dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
         "unit": "seconds"
       },
       "monitors.gitlabPoll": {
-        "label": "Read GitLab's MRs every",
+        "label": "Read GitLab’s MRs every",
         "sub": "Dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
         "unit": "seconds"
       },
@@ -579,7 +579,7 @@
       },
       "monitors.pipelines.model": {
         "label": "Model",
-        "sub": "For pr-babysit monitors of a pipeline, started from Pipelines or on their own"
+        "sub": "For monitors of a pipeline, started from Pipelines or on their own"
       },
       "monitors.pipelines.effort": {
         "label": "Effort",
@@ -598,7 +598,7 @@
       },
       "jira.teamId": {
         "label": "Team",
-        "sub": "Jira's Team field, for a board several teams share. The board shows only this team's tickets, and a new ticket goes to it unless its draft says otherwise. Lists the teams on the project's tickets.",
+        "sub": "Jira’s Team field, for a board several teams share. The board shows only this team’s tickets, and a new ticket goes to it unless its draft says otherwise. Lists the teams on the project’s tickets.",
         "empty": "Every team"
       },
       "jira.fieldDefaults": {
@@ -617,12 +617,12 @@
       },
       "tickets.folder": {
         "label": "Agent folder",
-        "sub": "The folder that holds your repos. A ticket's agent starts in its repo, or here when none is found.",
+        "sub": "The folder that holds your repos. A ticket’s agent starts in its repo, or here when none is found.",
         "empty": "the Default folder"
       },
       "tickets.findRepo": {
         "label": "Find the repo first",
-        "sub": "**On**: the Repo finder below picks the ticket's repo, and the agent starts there\n**Off**, or when it isn't sure: the agent starts in the Agent folder and looks itself"
+        "sub": "**On**: the Repo finder below picks the ticket’s repo, and the agent starts there\n**Off**, or when it isn’t sure: the agent starts in the Agent folder and looks itself"
       },
       "locate.model": {
         "label": "Model"
@@ -651,7 +651,7 @@
       },
       "tickets.handoff.skill": {
         "label": "Skill",
-        "sub": "The skill the worker runs, given the ticket's link and facts. Pick one of yours to run it in place of Dominus's"
+        "sub": "The skill the worker runs, given the ticket’s link and facts. Pick one of yours to run it in place of Dominus’s"
       },
       "tickets.review.model": {
         "label": "Model",
@@ -665,7 +665,7 @@
       },
       "tickets.review.skill": {
         "label": "Skill",
-        "sub": "The skill the reviewer runs, given the ticket's link, its facts and --fix or --feedback"
+        "sub": "The skill the reviewer runs, given the ticket’s link, its facts and --fix or --feedback"
       },
       "tickets.test.model": {
         "label": "Model",
@@ -679,7 +679,7 @@
       },
       "tickets.test.skill": {
         "label": "Skill",
-        "sub": "The skill the tester runs, given the ticket's link, its facts and --fix or --feedback"
+        "sub": "The skill the tester runs, given the ticket’s link, its facts and --fix or --feedback"
       },
       "tickets.write.model": {
         "label": "Model",
@@ -702,7 +702,7 @@
       },
       "tickets.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "For the worker, reviewer and tester. Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy. The tester's app can't be reached from inside the sandbox.",
+        "sub": "For the worker, reviewer and tester. Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy. The tester’s app can’t be reached from inside the sandbox.",
         "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "monitors.pipelines.keepMins": {
@@ -728,27 +728,27 @@
       }
     },
     "apps": {
-      "missing": "{path} doesn't exist",
-      "notFile": "{path} isn't a program",
-      "notExecutable": "{path} isn't executable"
+      "missing": "{path} doesn’t exist",
+      "notFile": "{path} isn’t a program",
+      "notExecutable": "{path} isn’t executable"
     },
     "editor": {
       "unnamed": "editor",
-      "notOnPath": "{editor} isn't on PATH ({command}): install it, or pick another editor in Settings › Editor",
+      "notOnPath": "{editor} isn’t on PATH ({command}): install it, or pick another editor in Settings › Editor",
       "noCommand": "No command is set for the other editor: add it in Settings › Editor",
-      "noFolder": "{dir} isn't there any more, so there is nothing to open.",
-      "noFile": "{file} isn't there, so there is nothing to open."
+      "noFolder": "{dir} isn’t there any more, so there is nothing to open.",
+      "noFile": "{file} isn’t there, so there is nothing to open."
     },
     "terminal": {
       "unnamed": "terminal",
-      "noGhostty": "Ghostty isn't on PATH: install it, or pick another terminal in Settings › Terminal",
+      "noGhostty": "Ghostty isn’t on PATH: install it, or pick another terminal in Settings › Terminal",
       "noInstaller": "No terminal was found when install ran: pick another in Settings › Terminal",
       "noPath": "No path is set for the other terminal: add it in Settings › Terminal"
     },
     "skills": {
       "dominus": "{name} (Dominus)",
       "missing": "{id} (not installed)",
-      "warn": "Your own skill will do this job in place of Dominus's {name}. The hub still assigns and moves the ticket, sends the ticket facts and its own instructions, and guards the ticket, but how the work is planned, built and checked is up to your skill. Use it anyway?"
+      "warn": "Your own skill will do this job in place of Dominus’s {name}. The hub still assigns and moves the ticket, sends the ticket facts and its own instructions, and guards the ticket, but how the work is planned, built and checked is up to your skill. Use it anyway?"
     }
   },
   "newAgent": {
@@ -757,15 +757,15 @@
   "tray": {
     "act": {
       "dismissed": "Dismissed",
-      "beingApproved": "It's being approved right now",
+      "beingApproved": "It’s being approved right now",
       "approvalGone": "That approval is gone"
     },
     "go": {
-      "outside": "{title} runs outside the layout, so there's nowhere to take you",
+      "outside": "{title} runs outside the layout, so there’s nowhere to take you",
       "inTab": "{title}, in its tab",
-      "tabNotShown": "Couldn't show {title}'s tab: {err}",
+      "tabNotShown": "Couldn’t show {title}’s tab: {err}",
       "opened": "{title}, in a new {terminal} window",
-      "notOpened": "Couldn't open {terminal} for {title}: {err}"
+      "notOpened": "Couldn’t open {terminal} for {title}: {err}"
     },
     "stale": {
       "starting": "dominusd is starting: the rows come with its first look",
@@ -782,16 +782,16 @@
       "stopped": "stopped, with no process"
     },
     "sandbox": {
-      "holdsHome": "A sandboxed agent can't start in {path}: it holds your home folder, which the sandbox can't keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
-      "holdsCheckout": "A sandboxed agent can't start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
-      "worktreeFailed": "Couldn't make a worktree for the agent in {path}: {err}",
-      "packagesMissing": "A sandboxed agent can't start: the sandbox needs {packages}, which aren't installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox.",
-      "apparmorMissing": "A sandboxed agent can't start: Ubuntu's AppArmor would stop every command it runs. Run ~/.local/share/dominus/current/install.sh in a terminal once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
+      "holdsHome": "A sandboxed agent can’t start in {path}: it holds your home folder, which the sandbox can’t keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
+      "holdsCheckout": "A sandboxed agent can’t start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
+      "worktreeFailed": "Couldn’t make a worktree for the agent in {path}: {err}",
+      "packagesMissing": "A sandboxed agent can’t start: the sandbox needs {packages}, which aren’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox.",
+      "apparmorMissing": "A sandboxed agent can’t start: Ubuntu’s AppArmor would stop every command it runs. Run ~/.local/share/dominus/current/install.sh in a terminal once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
     },
     "trust": {
-      "held": "Claude doesn't trust {folder} yet. Trust it on the Board to start {title}",
+      "held": "Claude doesn’t trust {folder} yet. Trust it on the Board to start {title}",
       "started": "Started {n} agents in {folder}",
-      "notSaved": "Couldn't trust {folder}: {err}",
+      "notSaved": "Couldn’t trust {folder}: {err}",
       "gone": "Nothing is waiting for that repo any more",
       "brings": {
         "hooks": { "one": "{n} hook", "other": "{n} hooks" },
@@ -803,11 +803,11 @@
     }
   },
   "hub": {
-    "pluginMissing": "the dominus Claude Code plugin isn't installed: run ~/.local/share/dominus/current/install.sh",
+    "pluginMissing": "the dominus Claude Code plugin isn’t installed: run ~/.local/share/dominus/current/install.sh",
     "where": {
       "tab": "tab {n}",
       "otherWindow": "w{win} · {tab}",
-      "bg": "bg",
+      "bg": "Background",
       "stopped": "stopped",
       "terminal": "terminal"
     },
@@ -825,30 +825,30 @@
     "notes": {
       "answerKeys": "Only a permission prompt on screen can be answered",
       "openToAnswer": "Open the background session to answer it",
-      "noPrompt": "{title} isn't showing a permission prompt right now",
+      "noPrompt": "{title} isn’t showing a permission prompt right now",
       "severalLines": "{title} asks to run a command of several lines: open its session to read it all and answer there",
       "tooLong": "{title} asks to run a command too long to show here: open its session to read it all and answer there",
-      "allowFailed": "Couldn't allow {what}: {err}",
-      "denyFailed": "Couldn't deny {what}: {err}",
+      "allowFailed": "Couldn’t allow {what}: {err}",
+      "denyFailed": "Couldn’t deny {what}: {err}",
       "allowed": "Allowed {what}",
       "denied": "Denied {what}",
-      "closeFailed": "Couldn't close {title}: {err}",
+      "closeFailed": "Couldn’t close {title}: {err}",
       "closedTabJob": "Closed {place} and stopped {title}; {resume} resumes it",
       "closedTab": "Closed {place} ({title})",
       "stoppedJob": "Stopped {title}; {resume} resumes it",
       "monitorEnded": "{name} has already ended",
-      "monitorNoProcess": "Couldn't find the process for {name}; it may have just ended",
+      "monitorNoProcess": "Couldn’t find the process for {name}; it may have just ended",
       "monitorStopped": "Stopped {name}; {title} keeps running",
-      "monitorStopFailed": "Couldn't stop {name}: {err}",
+      "monitorStopFailed": "Couldn’t stop {name}: {err}",
       "stopMonitorAsk": "Stop monitor {name}? {title} and its other monitors keep running.",
-      "startFailed": "Couldn't start claude: {err}",
+      "startFailed": "Couldn’t start claude: {err}",
       "startedBg": "Started {name} in the background {out}",
       "bgFailed": "claude --bg failed: {err}",
-      "notCarriedOn": "It was cut off and couldn't carry on by itself: {err}. Open it and reply to continue.",
+      "notCarriedOn": "It was cut off and couldn’t carry on by itself: {err}. Open it and reply to continue.",
       "keptStopping": "it kept being cut off",
-      "notStopped": "{title} isn't stopped; r restarts only stopped background agents",
+      "notStopped": "{title} isn’t stopped; r restarts only stopped background agents",
       "restarted": "Restarted {title}",
-      "restartFailed": "Couldn't restart {title}: {err}",
+      "restartFailed": "Couldn’t restart {title}: {err}",
       "noneStopped": "No background agent is stopped",
       "restartAllAsk": {
         "one": "Restart the stopped background agent?",
@@ -856,8 +856,8 @@
       },
       "restartedAll": "Restarted {ok} of {n} stopped agents",
       "removedJob": "Removed {title}; claude --resume still lists its conversation",
-      "treeRemoved": "Deleted its worktree {path} and branch.",
-      "treeAsked": "Its worktree {path} has unsaved work: delete it or keep it in Approvals."
+      "treeRemoved": "Deleted its worktree {path} and branch",
+      "treeAsked": "Its worktree {path} has unsaved work: delete it or keep it in Approvals"
     }
   },
   "shell": {
@@ -891,21 +891,21 @@
       }
     },
     "handOff": {
-      "someFailed": "Started {n}; couldn't start {failed}",
-      "allFailed": "couldn't start {failed}",
+      "someFailed": "Started {n}; couldn’t start {failed}",
+      "allFailed": "couldn’t start {failed}",
       "oneInBackground": "Handed to an agent in the background: {title}",
       "manyInBackground": "Handed {n} todos to agents in the background",
       "repoGone": "{repo} is gone from disk",
-      "noClaude": "couldn't start claude: {err}",
+      "noClaude": "couldn’t start claude: {err}",
       "bgFailed": "claude --bg failed: {out}"
     },
     "say": {
-      "filerFailed": "Couldn't run dominus-todo: {err}",
+      "filerFailed": "Couldn’t run dominus-todo: {err}",
       "sent": "Sent to Claude. It shows here once it’s filed.",
       "askedAgain": "Asked Claude again"
     },
     "store": {
-      "unreadable": "Can't read {file}: {err}",
+      "unreadable": "Couldn’t read {file}: {err}",
       "locked": "{lock} is held; remove it if no todo command is running"
     }
   },
@@ -939,7 +939,7 @@
     "worktree": {
       "action": "Delete worktree",
       "briefing": "The session using {path} closed. The worktree holds {lost}. Delete removes the worktree and its branch {branch} for good. Reject keeps both.",
-      "gone": "{path} is no longer a worktree, so there's nothing to delete",
+      "gone": "{path} is no longer a worktree, so there’s nothing to delete",
       "moved": "{path} is now on {branch}, so it was left alone",
       "deleted": "Deleted {path} and its branch {branch}"
     }
@@ -958,14 +958,14 @@
         "other": "Starting {n} monitors…"
       },
       "started": {
-        "one": "Started a monitor on {refs}; it shows here once it's watching",
-        "other": "Started {n} monitors on {refs}; they show here once they're watching"
+        "one": "Started a monitor on {refs}; it shows here once it’s watching",
+        "other": "Started {n} monitors on {refs}; they show here once they’re watching"
       },
-      "startFailed": "Couldn't start {what}",
-      "watchedAlready": "A babysitter already watches that PR: open it in Running",
+      "startFailed": "Couldn’t start {what}",
+      "watchedAlready": "A monitor already watches that PR: open it in Running",
       "noCheckout": "no clone of {repo} on this machine",
-      "notResumed": "Couldn't restart it after the computer restarted: {err}",
-      "notRearmed": "It restarted with the computer but isn't watching. Open its session to see why.",
+      "notResumed": "Couldn’t restart it after the computer restarted: {err}",
+      "notRearmed": "It restarted with the computer but isn’t watching. Open its session to see why.",
       "resumed": "Watching again: {title}",
       "watchTitle": "Watch {what}",
       "logsTitle": "Watch logs on {env}"
@@ -973,32 +973,32 @@
     "reviewAgents": {
       "started": "Review agent started; its comments wait in Approvals",
       "noClone": "No review agent: no clone of {repo} on this machine",
-      "failed": "Review agent didn't start: {err}"
+      "failed": "Review agent didn’t start: {err}"
     },
     "testAgents": {
       "started": "Tester started; its report will be in its session",
       "noClone": "No tester: no clone of {repo} on this machine",
-      "failed": "Tester didn't start: {err}"
+      "failed": "Tester didn’t start: {err}"
     },
     "pipes": {
       "notes": {
         "notATarget": "Paste a pipeline URL, or project@ref",
         "ran": "Ran {job} on {ref}",
         "approved": "Approved the deployment to {env} on {ref}",
-        "changed": "{job} changed since it was shown ({why}), so it didn't run; r refreshes",
-        "failed": "Couldn't run {job}: {err}",
+        "changed": "{job} changed since it was shown ({why}), so it didn’t run; r refreshes",
+        "failed": "Couldn’t run {job}: {err}",
         "manualOff": "Agents and automations may not run manual jobs. Run manual jobs is off in Settings › Pipelines.",
         "wholePipe": "the pipeline on {ref}",
         "cancel": "cancel {what}",
         "canceled": "Canceled {what}",
         "retryAll": "retry the failed jobs on {ref}",
         "retriedAll": "Retried the failed jobs on {ref}",
-        "notDone": "Couldn't {what}: {err}",
+        "notDone": "Couldn’t {what}: {err}",
         "retry": "retry {what}",
         "retried": "Retried {what}",
         "retryLater": "{what} will be retried when the run ends",
-        "watching": "Started a pipeline monitor on {target}; it shows here once it's watching",
-        "watchFailed": "Couldn't start a monitor on {target}: {err}"
+        "watching": "Started a pipeline monitor on {target}; it shows here once it’s watching",
+        "watchFailed": "Couldn’t start a monitor on {target}: {err}"
       }
     },
     "merged": {
@@ -1011,7 +1011,7 @@
         "other": "{n} unpushed commits"
       },
       "and": " and ",
-      "unchecked": "git couldn't read its status",
+      "unchecked": "git couldn’t read its status",
       "keptTitle": "{ref} merged: worktree kept",
       "keptMessage": "Removing {path} would lose {lost}. Save what you need, then remove it and its babysit branch yourself.",
       "lineRemoved": "worktree {path} and branch {branch} removed",
@@ -1024,25 +1024,25 @@
   },
   "tickets": {
     "notes": {
-      "notSaved": "Couldn't save the board: {err}",
+      "notSaved": "Couldn’t save the board: {err}",
       "boardPicked": "Board set to {name}",
       "waiting": "Jira asked us to wait: {secs} s more",
-      "noMe": "Couldn't ask Jira who you are: {err}",
+      "noMe": "Couldn’t ask Jira who you are: {err}",
       "starting": "Starting a {role} on {key}…",
       "writing": "Writing a ticket draft: {title}",
-      "startFailed": "{key}: the agent didn't start: {err}",
-      "noBranch": "{key}: a sandboxed {role} can't start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
+      "startFailed": "{key}: the agent didn’t start: {err}",
+      "noBranch": "{key}: a sandboxed {role} can’t start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",
       "moved": "Moved {key} to {column}",
       "moving": "{key} is still moving: wait for Jira to answer",
       "noColumn": "{key}: the board has no such column any more. Refresh it",
-      "noTransition": "{key} can't go to {column}: Jira's workflow has no way there from its status",
-      "needsFields": "{key} can't go to {column} from here: Jira asks for {fields}. Move it in Jira",
-      "moveDenied": "{key} wasn't moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
-      "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
-      "moveFailed": "{key} wasn't moved: {err}",
-      "noBoard": "Choose a board first: rules belong to a board's columns",
-      "noSkill": "{key}: the {role} didn't start. Its skill {skill} isn't installed any more. Install it again, or pick another in Settings"
+      "noTransition": "{key} can’t go to {column}: Jira’s workflow has no way there from its status",
+      "needsFields": "{key} can’t go to {column} from here: Jira asks for {fields}. Move it in Jira",
+      "moveDenied": "{key} wasn’t moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
+      "moveLimited": "{key} wasn’t moved: Jira asked us to wait {secs} s",
+      "moveFailed": "{key} wasn’t moved: {err}",
+      "noBoard": "Choose a board first: rules belong to a board’s columns",
+      "noSkill": "{key}: the {role} didn’t start. Its skill {skill} isn’t installed any more. Install it again, or pick another in Settings"
     },
     "roles": {
       "work": "worker",
@@ -1052,21 +1052,21 @@
   },
   "desktop": {
     "api": {
-      "agentGone": "That agent isn't running any more.",
-      "noFolder": "There's no folder {folder}.",
-      "notCommit": "commit must be a commit's id.",
+      "agentGone": "That agent isn’t running any more.",
+      "noFolder": "There’s no folder {folder}.",
+      "notCommit": "commit must be a commit’s id.",
       "promptChanged": "That prompt was answered or replaced: look at the one it shows now.",
       "closeChanged": "That agent would now close another way: look again, then close it.",
       "alreadySettled": "Already settled: {status}.",
       "badValue": "Not a value for {key}.",
-      "cannotClose": "That agent can't be closed.",
+      "cannotClose": "That agent can’t be closed.",
       "diagramGone": "That diagram is gone.",
       "closedSession": "Closed session",
       "gateGone": "That manual job is gone.",
       "jobGone": "That job is gone.",
       "jobMoved": "{job} changed since it was shown, so nothing was done.",
-      "jiraFailed": "Couldn't reach Jira.",
-      "monitorGone": "That monitor isn't running any more.",
+      "jiraFailed": "Couldn’t reach Jira.",
+      "monitorGone": "That monitor isn’t running any more.",
       "noAlways": "This kind of proposal has no \"always\".",
       "noDiff": "Only a push has a diff.",
       "noPrompt": "No prompt file called {id}.",
@@ -1074,7 +1074,7 @@
       "shotGone": "That screenshot is gone.",
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "dictationOff": "Dictation is off in Settings › Dictation.",
-      "dictationNoModel": "The speech model isn't installed. Get it in Settings › Dictation.",
+      "dictationNoModel": "The speech model isn’t installed. Get it in Settings › Dictation.",
       "dictationGone": "That dictation ended.",
       "dictationFailed": "The speech engine stopped.",
       "dictationNotAudio": "Send 16-bit mono PCM at 16 kHz.",
@@ -1084,54 +1084,54 @@
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "loginIn": "{cli} is logged in to {host} as {account}.",
       "loginInNoName": "{cli} is logged in to {host}.",
-      "loginOut": "{cli} isn't logged in to {host}.",
-      "loginMissing": "{cli} isn't installed.",
-      "loginFailed": "Couldn't check {cli} on {host}: {err}",
+      "loginOut": "{cli} isn’t logged in to {host}.",
+      "loginMissing": "{cli} isn’t installed.",
+      "loginFailed": "Couldn’t check {cli} on {host}: {err}",
       "loginsChecked": "Checked {n} logins, {out} not logged in.",
-      "ticketGone": "That ticket isn't on your board.",
-      "ticketsSetup": "Tickets isn't set up yet: {missing} missing",
-      "jiraRefused": "Jira didn't accept these, so nothing was saved: {err}",
+      "ticketGone": "That ticket isn’t on your board.",
+      "ticketsSetup": "Tickets isn’t set up yet: {missing} missing",
+      "jiraRefused": "Jira didn’t accept these, so nothing was saved: {err}",
       "jiraNoFileToken": "No token is kept in .env to move.",
       "jiraNoKeyring": "No system keyring can be reached, so the token stays in .env.",
-      "jiraKeyringRefused": "The system keyring didn't take the token, so it stays in .env. Unlock the keyring and try again.",
+      "jiraKeyringRefused": "The system keyring didn’t take the token, so it stays in .env. Unlock the keyring and try again.",
       "todoHandingOff": {
         "one": "That todo is being handed off already",
         "other": "{n} of those todos are being handed off already"
       },
-      "ticketStarting": "That ticket's {role} was just started: it shows here in a few seconds.",
+      "ticketStarting": "That ticket’s {role} was just started: it shows here in a few seconds.",
       "ticketHasAgent": "This ticket has a {role} agent already.",
       "todoGone": "That todo is gone.",
       "todoFiled": "Claude filed it meanwhile, so it stays as a todo.",
-      "todoNotSaved": "Couldn't save the todo.",
-      "badBase": "base must be work, branch or a commit's id.",
+      "todoNotSaved": "Couldn’t save the todo.",
+      "badBase": "base must be work, branch or a commit’s id.",
       "noPath": "path is required: the file whose diff to read.",
-      "notChanged": "{path} isn't one of the files this agent changed.",
-      "notInPush": "{path} isn't one of the files this push changes.",
+      "notChanged": "{path} isn’t one of the files this agent changed.",
+      "notInPush": "{path} isn’t one of the files this push changes.",
       "flagsOff": "Review flags are off in Settings, so there is nothing to flag.",
       "flagsNeeded": "Review flags are on: call flag_review for your current diff before you propose this. Not checked yet: {paths}.",
       "flagGone": "The agent has flagged its diff again since, and this flag is gone.",
-      "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can't be kept.",
+      "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can’t be kept.",
       "noFolderOf": "{title} has no folder to read changes from.",
       "hubOnlyKind": "Only Dominus itself proposes a {kind}"
     },
     "history": {
-      "folderGone": "Its folder {path} is gone, so it can't reopen there. Reopen in new worktree makes a fresh one.",
-      "noWorktree": "{title} didn't run in a worktree, so there's no new one to make: use Reopen.",
+      "folderGone": "Its folder {path} is gone, so it can’t reopen there. Reopen in new worktree makes a fresh one.",
+      "noWorktree": "{title} didn’t run in a worktree, so there’s no new one to make: use Reopen.",
       "repoGone": "Its repo {path} is gone.",
       "transcriptGone": "Its transcript is gone.",
-      "worktreeFailed": "Couldn't make the worktree: {err}",
-      "reopenFailed": "Couldn't reopen {title}: {err}",
+      "worktreeFailed": "Couldn’t make the worktree: {err}",
+      "reopenFailed": "Couldn’t reopen {title}: {err}",
       "reopened": "Reopened {title} in {path}",
       "reopenedNew": "Reopened {title} in a new worktree, {path}",
-      "gone": "That agent isn't in History.",
-      "onBoard": "That agent is running again: it's on the Board."
+      "gone": "That agent isn’t in History.",
+      "onBoard": "That agent is running again: it’s on the Board."
     }
   },
   "api": {
-    "down": "dominusd isn't answering"
+    "down": "dominusd isn’t answering"
   },
   "environments": {
-    "unreadable": "Couldn't read your environments in {path}: {err}",
+    "unreadable": "Couldn’t read your environments in {path}: {err}",
     "gone": "That environment is gone.",
     "noName": "Give the environment a nickname.",
     "badName": "A nickname has at most {max} characters, on one line.",
@@ -1139,19 +1139,19 @@
     "tooMany": "You can have at most {max} environments.",
     "instructionsLong": "Instructions have at most {max} characters.",
     "tooManyVariables": "An environment has at most {max} variables.",
-    "badVariable": "{name} can't be a variable's name. Use letters, digits and _, starting with a letter or _.",
+    "badVariable": "{name} can’t be a variable’s name. Use letters, digits and _, starting with a letter or _.",
     "reserved": "{name} is used by the system or by Dominus. Pick another name.",
     "variableTwice": "{name} is there twice.",
     "noValue": "Give {name} a value.",
     "valueLong": "{name} is too long: at most {max} characters.",
-    "valueLines": "{name} can't hold a line break.",
-    "secretShort": "{name} needs at least {min} characters, or Dominus can't hide it.",
+    "valueLines": "{name} can’t hold a line break.",
+    "secretShort": "{name} needs at least {min} characters, or Dominus can’t hide it.",
     "secretSpace": "{name} starts or ends with a space. Remove it.",
-    "secretQuotes": "{name} can't hold all three kinds of quote.",
+    "secretQuotes": "{name} can’t hold all three kinds of quote.",
     "testerOnly": "Only a tester can be given an environment.",
-    "cannotRead": "{key}: couldn't read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
-    "sandboxed": "{key}: environments don't work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the tester without one",
-    "notWritten": "{key}: couldn't prepare the environment: {err}"
+    "cannotRead": "{key}: couldn’t read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
+    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the tester without one",
+    "notWritten": "{key}: couldn’t prepare the environment: {err}"
   },
   "automations": {
     "name": "Automations",
@@ -1355,20 +1355,20 @@
       }
     },
     "notes": {
-      "badRules": "Not rules for {place}.",
-      "noEvent": "No automation called {id}.",
-      "unknownPerson": "{name} hasn't been checked on {app} yet. Add them by username first.",
-      "noColumn": "That column isn't on the board.",
-      "noBoard": "Pick a Jira board first.",
+      "badRules": "Not rules for {place}",
+      "noEvent": "No automation called {id}",
+      "unknownPerson": "{name} hasn’t been checked on {app} yet. Add them by username first.",
+      "noColumn": "That column isn’t on the board",
+      "noBoard": "Pick a Jira board first",
       "off": "Automations has this turned off: {place}",
-      "noAgent": "Automations doesn't let an agent approve this",
-      "notSaved": "Couldn't save the rule: {err}",
-      "found": "{name} is on {app}.",
-      "notFound": "No {app} user named {name}.",
+      "noAgent": "Automations doesn’t let an agent approve this",
+      "notSaved": "Couldn’t save the rule: {err}",
+      "found": "{name} is on {app}",
+      "notFound": "No {app} user named {name}",
       "notFoundBot": "No {app} user named {name}. Did you mean the bot?",
-      "notChecked": "Couldn't reach {app}, so {name} wasn't checked. Nothing was added.",
-      "noHost": "{app} is off in Settings, so {name} wasn't checked. Nothing was added.",
-      "badName": "{app} has no usernames like {name}."
+      "notChecked": "Couldn’t reach {app}, so {name} wasn’t checked. Nothing was added.",
+      "noHost": "{app} is off in Settings, so {name} wasn’t checked. Nothing was added.",
+      "badName": "{app} has no usernames like {name}"
     }
   }
 }

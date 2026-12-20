@@ -32,7 +32,7 @@ export function LogTail({ chrome }: WidgetProps) {
   if (isPicking) {
     const choose = (path: readonly string[]) => {
       const text = placeOf(path)
-      if (!isService(text)) return say({ isOk: false, message: `${path.map(nameOf).join(' / ')} isn’t a service.` })
+      if (!isService(text)) return say({ isOk: false, message: `${path.map(nameOf).join(' / ')} isn’t a service` })
       setPicking(false)
       if (text !== place) chrome.setOption(text)
     }
@@ -119,7 +119,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
       </div>
       <footer class="hw-strip">
         {s.problem ? (
-          <span class="ellipsis" style={{ color: 'var(--danger)' }} title={s.problem}>
+          <span class="ellipsis danger-text" title={s.problem}>
             {s.problem}
           </span>
         ) : (
@@ -132,7 +132,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         )}
         <span class="hw-tally" role="status" title={tally.failed || tally.why || undefined}>
           {tally.failed ? (
-            <span style={{ color: 'var(--danger)' }}>Couldn’t count</span>
+            <span class="danger-text">Couldn’t count</span>
           ) : tally.isCounting ? (
             <span class="sub">Counting…</span>
           ) : (

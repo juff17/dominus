@@ -88,7 +88,7 @@ test("a reviewer and tester get a chip that points at the worker's transcript, a
   const [chip, ...rest] = fx.chips('ENG-1', 'test')
   assert.deepEqual(rest, [])
   assert.equal(chip?.id, 'worker-session')
-  assert.equal(chip?.label, "Worker's session")
+  assert.equal(chip?.label, 'Worker’s session')
   assert.match(chip?.text ?? '', /^The worker's Claude session transcript is \/home\/me\/\.claude\/projects\/-work\/sess-9\.jsonl\. Read it/)
   assert.deepEqual(fx.chips('ENG-1', 'work'), [])
 })

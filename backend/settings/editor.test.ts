@@ -23,7 +23,7 @@ test('a listed editor runs the first of its commands on PATH', () => {
   const code = editorOf(pick('code'), found('code'))
   assert.deepEqual([code.name, code.path, code.args, code.problem], ['VS Code', '/usr/bin/code', [], null])
   assert.equal(editorOf(pick('zed'), found('zeditor')).path, '/usr/bin/zeditor')
-  assert.match(editorOf(pick('sublime'), found()).problem ?? '', /Sublime Text isn't on PATH \(subl\)/)
+  assert.match(editorOf(pick('sublime'), found()).problem ?? '', /Sublime Text isn’t on PATH \(subl\)/)
 })
 
 test('other runs its command, split on spaces, and knows a listed editor by its program', () => {
@@ -33,8 +33,8 @@ test('other runs its command, split on spaces, and knows a listed editor by its 
   assert.equal(cursor.name, 'Cursor')
   assert.equal(cursor.problem, null)
   assert.match(editorOf(pick('other', '')).problem ?? '', /No command is set/)
-  assert.match(editorOf(pick('other', 'nothing-here'), found()).problem ?? '', /nothing-here isn't on PATH/)
-  assert.match(editorOf(pick('other', join(BIN, 'gone'))).problem ?? '', /doesn't exist/)
+  assert.match(editorOf(pick('other', 'nothing-here'), found()).problem ?? '', /nothing-here isn’t on PATH/)
+  assert.match(editorOf(pick('other', join(BIN, 'gone'))).problem ?? '', /doesn’t exist/)
 })
 
 test('each editor gets its own way of going to a line and choosing a window', () => {
@@ -53,8 +53,8 @@ test('a folder opens as its repo or worktree root, a file as itself', async () =
   assert.deepEqual(dir, { name: 'VS Code', cmd: '/usr/bin/code', args: [REPO], target: REPO, titles: ['Visual Studio Code', 'Code - OSS'] })
   const file = join(REPO, 'src', 'a.ts')
   assert.deepEqual((await editorPlan({ file, line: 7 }, s, { find: found('code'), root })) as Plan, { ...(dir as Plan), args: ['-g', `${file}:7`], target: file })
-  assert.match(((await editorPlan({ file: join(REPO, 'no.ts') }, s, { root })) as { problem: string }).problem, /no\.ts isn't there/)
-  assert.match(((await editorPlan({ dir: join(REPO, 'gone') }, s, { root })) as { problem: string }).problem, /gone isn't there any more/)
+  assert.match(((await editorPlan({ file: join(REPO, 'no.ts') }, s, { root })) as { problem: string }).problem, /no\.ts isn’t there/)
+  assert.match(((await editorPlan({ dir: join(REPO, 'gone') }, s, { root })) as { problem: string }).problem, /gone isn’t there any more/)
 })
 
 test('launch says why the editor did not start', async () => {

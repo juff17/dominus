@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
+import { ReadError } from '../readerror.tsx'
 import { stageOf } from '../stage-look.ts'
 import { ICON, Icon } from '../ui.tsx'
 import type { Pipeline } from './monitors.tsx'
@@ -93,7 +94,8 @@ function LogPane({ p, job }: { p: Pipeline; job: Job }) {
             </div>
           )
         })}
-      {!count && <p class="sub">{error ? `Couldn’t read the log: ${error}` : log ? noLogText(job, p.forge) : 'Reading the log…'}</p>}
+      {!count && error && <ReadError isBare what="the log" read="the pipelines" why={error} />}
+      {!count && !error && <p class="sub">{log ? noLogText(job, p.forge) : 'Reading the log…'}</p>}
     </div>
   )
 }
@@ -266,8 +268,10 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
           </div>
           <JobPane p={p} job={job} acting={acting} now={now} />
         </div>
+      ) : error ? (
+        <ReadError what="the jobs" read="the pipelines" why={error} />
       ) : (
-        <p class="pj-none sub">{error ? `Couldn’t read the jobs: ${error}` : data ? 'This pipeline has no jobs.' : 'Reading the jobs…'}</p>
+        <p class="pj-none sub">{data ? 'This pipeline has no jobs.' : 'Reading the jobs…'}</p>
       )}
     </section>
   )

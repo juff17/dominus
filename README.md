@@ -211,10 +211,10 @@ only, for Jira, to fetch your board.
 | Feature | Fine-grained token | Classic token |
 |---|---|---|
 | Monitors: your PRs, reviews and pipelines | Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read | `repo`, `read:org` |
-| pr-babysit's watching, of PRs and pipelines | the same, Read | `repo` |
+| pr-babysit’s watching, of PRs and pipelines | the same, Read | `repo` |
 | pr-babysit approvals: replies to review comments | Pull requests: Read and write | `repo` |
 | Retrying a job, approving a workflow run, cancelling a stuck run | Actions: Read and write | `repo` |
-| Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
+| Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment’s reviewers | `repo` |
 
 ### GitLab permissions
 

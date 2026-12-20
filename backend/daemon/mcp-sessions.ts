@@ -54,7 +54,7 @@ export const mcpSessionRoutes = ({ sessions, port }: McpAccess): Route[] => [
   route('POST', '/v1/mcp/sessions', RouteScope.Read, req => {
     const pid = callerPidOf(req.headers[CALLER_HEADER])
     const open = port()
-    if (open === null) throw new Problem(503, 'mcp-port', "The MCP server's port is not open", 'Another program may hold it. Dominus keeps trying')
+    if (open === null) throw new Problem(503, 'mcp-port', 'The MCP server’s port is not open', 'Another program may hold it. Dominus keeps trying')
     const token = sessions.tokenFor(pid)
     if (!token) throw unknownCaller(`No process has pid ${pid}`)
     log.info('session connected', { pid })

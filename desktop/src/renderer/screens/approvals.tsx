@@ -5,6 +5,7 @@ import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from
 import { splitPath, useBarHeight } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
 import { Banner, GlyphBox, Stepper } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
@@ -106,7 +107,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   useEffect(() => {
     setDrop(new Set())
   }, [fetched?.status])
-  if (error) return <Empty>Couldn’t read the proposal: {error}</Empty>
+  if (error) return <ReadError what="the proposal" why={error} />
   if (!fetched) return <Empty>Reading the proposal…</Empty>
   const now = list.find(x => x.id === id)
   const p = now ? { ...fetched, isRunning: now.isRunning, status: now.status } : fetched
@@ -254,7 +255,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             <>
               <section aria-label="Commits" class="ap-part">
                 <h3 class="sect">
-                  Commits {!p.open && <span class="sub">· untick one to drop it; the babysitter rebuilds and proposes again</span>}
+                  Commits {!p.open && <span class="sub">· untick one to drop it; the monitor rebuilds and proposes again</span>}
                 </h3>
                 {p.push.commits.map(c => (
                   <CommitRow

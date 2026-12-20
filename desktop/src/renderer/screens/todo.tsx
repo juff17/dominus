@@ -3,6 +3,7 @@ import { type Agent, act, ago, ask, call, enc, onlyOne, openAgent, useApi, useLi
 import { timeOf } from '../clock.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Check, Pill, Tag } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Chevron, Empty, ICON, Icon, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { PopPageButton } from './popout.tsx'
@@ -16,7 +17,6 @@ const ItemBy = { You: 'you', Claude: 'claude' } as const
 type ItemBy = (typeof ItemBy)[keyof typeof ItemBy]
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: ItemBy; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: Filing | null; filingError?: string | null; handoff: { name: string; where: HandoffWhere; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
-const CAT_TONE: Record<string, Tone> = { filing: Tone.Info, bug: Tone.Danger, feature: Tone.Ok, 'follow-up': Tone.Note, docs: Tone.Info, question: Tone.Merged }
 const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
   const id = t.handoff?.agentId
   return id ? agents.find(a => a.id === id) : undefined
@@ -42,7 +42,7 @@ export function TodoScreen() {
   const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<'add' | Editable | null>(null)
-  if (!data) return <Empty>{error ? `Couldn’t read the list: ${error}` : 'Reading the list…'}</Empty>
+  if (!data) return error ? <ReadError what="the list" why={error} /> : <Empty>Reading the list…</Empty>
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
   const hereRoot = data.todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
@@ -171,7 +171,7 @@ export function TodoScreen() {
       <div class="stack todo-list">
         {order.map(g => (
           <section key={g} aria-label={g} class="todo-group">
-            <h2 class="side-label" data-tone={g === 'filing' || by === GroupBy.Category ? CAT_TONE[g] : undefined}>
+            <h2 class="side-label" data-tone={g === 'filing' ? Tone.Info : undefined}>
               {g} <Pill>{groups.get(g)?.length}</Pill>
             </h2>
             {groups.get(g)?.map(item)}

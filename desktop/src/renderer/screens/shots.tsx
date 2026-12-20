@@ -29,7 +29,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
     }
   }, [src(0), key])
   return (
-    <section aria-label="Screenshots" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <section aria-label="Screenshots" class="col tight">
       <span class="lbl">
         {label} <Pill>{shots.length}</Pill>
       </span>
@@ -37,7 +37,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
         {shots.map((s, n) => (
           <div key={n} class="thumb">
             <button type="button" class="thumb-open" aria-label={`Open screenshot ${n + 1}: ${s.name}`} title={s.why || s.name} onClick={() => setOpen(n)}>
-              {s.url ? <img src={s.url} alt="" /> : <span class="sub" style={{ fontSize: 'var(--text-xs)' }}>{s.why ? '✗' : '…'}</span>}
+              {s.url ? <img src={s.url} alt="" /> : <span class="sub tiny">{s.why ? '✗' : '…'}</span>}
             </button>
           </div>
         ))}

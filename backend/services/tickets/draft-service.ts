@@ -94,7 +94,7 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   const v = current(d)
   if (!v) return 'the draft has no version yet'
   const type = typeOf(d, fields)
-  if (!type) return d.fields.type ? `the board's project has no issue type ${d.fields.type}` : 'pick a type'
+  if (!type) return d.fields.type ? `the board’s project has no issue type ${d.fields.type}` : 'pick a type'
   const sprint = d.fields.sprint === 'backlog' ? undefined : d.fields.sprint || fields.sprints.find(s => s.state === SprintState.Active)?.id
   const custom: Record<string, unknown> = {}
   const people: NonNullable<NewTicket['people']> = []
@@ -239,9 +239,9 @@ export function draftsService(w: DraftWorld) {
     const b = w.board()
     if (!b) return { ok: false, why: Why.Missing, err: 'choose a board in Tickets first' }
     const skill = c.skill || writerSkill(w.settings())
-    if (skill !== defaultWriterSkill() && !w.installed(skill)) return { ok: false, why: Why.Failed, err: `the skill ${skill} isn't installed` }
+    if (skill !== defaultWriterSkill() && !w.installed(skill)) return { ok: false, why: Why.Failed, err: `the skill ${skill} isn’t installed` }
     const repo = c.repo ?? ''
-    if (repo && !isDir(repo)) return { ok: false, why: Why.Failed, err: `${tilde(repo)} isn't a folder` }
+    if (repo && !isDir(repo)) return { ok: false, why: Why.Failed, err: `${tilde(repo)} isn’t a folder` }
     const d = newDraft({ provider: w.provider, board: { id: b.id, name: b.name, project: '' }, ask, repo, skill, images: c.images ?? [], ...(c.sprint ? { sprint: c.sprint } : {}) }, w.now())
     w.store.put(d)
     log.info('draft made', { id: d.id, skill, repo, images: d.images.length })

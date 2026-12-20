@@ -234,11 +234,6 @@ export function MonitorPane({ m }: { m: Running }) {
             <span class="sub">Model</span> {modelName(agent.model)}
           </span>
         )}
-        {mon?.kind && (
-          <span>
-            <span class="sub">Kind</span> {mon.kind}
-          </span>
-        )}
         <span>
           <span class="sub">Age</span> {ago(m.startedAt)}
         </span>

@@ -1,6 +1,7 @@
 import { D, act, enc, opened, useApi } from '../api.ts'
 import { timeOf } from '../clock.ts'
 import { Banner } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { type Look, Tone, lookOf } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { SettingRow } from './settingrow.tsx'
@@ -143,7 +144,7 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
   return (
     <SettingRow isStacked data={{ 'data-setting-fact': `${cli}-login` }} label={label} sub={sub}>
       {!data && error ? (
-        <Banner tone={Tone.Danger}>Couldn’t read the logins: {error}</Banner>
+        <ReadError isBare what="the logins" why={error} />
       ) : !mine.length ? (
         <span class="sub">{data ? 'Add a host above to check its login.' : 'Reading the logins…'}</span>
       ) : (

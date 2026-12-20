@@ -4,10 +4,11 @@ import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, couldntRead, ended, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, ended, envOfLine, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
 import { ChoiceList, LOOK, Path, levelsOf } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
@@ -478,7 +479,7 @@ function Problem({ stream, name }: { stream: Stream; name: string }) {
   return (
     <Banner tone={isLost ? Look.Warn : Look.Danger} isFlat role="alert">
       {isLost ? stream.problem : couldntRead(name || 'the logs', stream.problem)}
-      {!isLost && !stream.isRefused && stream.lines.length > 0 && ' Trying again.'}
+      {!isLost && !stream.isRefused && stream.lines.length > 0 && '. Trying again.'}
     </Banner>
   )
 }

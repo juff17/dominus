@@ -130,8 +130,8 @@ type Branch = (typeof Branch)[keyof typeof Branch]
         </>
       }
     >
-      <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 20px', overflow: 'auto' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div class="stack agent-form">
+        <div class="col near">
           <label class="lbl" for="na-task">
             Task
           </label>
@@ -145,24 +145,24 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             </div>
           </PromptBox>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center' }}>
+        <div class="agent-fields">
           <span class="lbl">Runs in</span>
           <div>
             <Pick label="Runs in" value={runsIn} options={[RunsIn.Select, RunsIn.Default] as const} names={{ select: 'Select folder', default: 'Default folder' }} onChange={setRunsIn} />
           </div>
-          <span class="lbl" style={{ alignSelf: 'start', paddingTop: 8 }}>
+          <span class="lbl agent-top-lbl">
             Folder
           </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+          <div class="agent-folder">
             <FolderField label="Folder" disabled={runsIn === RunsIn.Default} value={where} onChange={setFolder} />
             {isMissing && (
-              <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--text-sm)' }}>
+              <span role="alert" class="field-err">
                 This folder doesn’t exist.
               </span>
             )}
             {runsIn === RunsIn.Select && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                <span class="said" style={{ alignSelf: 'center' }}>
+              <div class="agent-recent">
+                <span class="said">
                   Recent
                 </span>
                 {folders.data?.folders.map(f => {
@@ -178,7 +178,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             {untrusted && <TrustNotice folder={home(untrusted.folder)} brings={untrusted.brings} />}
           </div>
           <span class="lbl">Branch</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div class="agent-line">
             <Pick label="Branch" value={branch} options={[Branch.Worktree, Branch.Current] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={setBranch} />
           </div>
           <span class="lbl">Model</span>
@@ -194,7 +194,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
             <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
           </div>
           <span class="lbl">Options</span>
-          <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
+          <div class="agent-switches">
             <Switch
               label="Run in the sandbox"
               on={inSandbox}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checksHead, checkText, eventCount, eventRows, eventText, foldChecks, pageOf, progressOf, tagLabel } from './event-history.ts'
+import { checksHead, checkText, eventCount, eventRows, eventText, foldChecks, pageOf, progressOf, tagColor, tagLabel } from './event-history.ts'
 
 const ev = (at: number, line: string) => ({ at, line, tag: line.match(/^\[([a-z-]+)\]/)?.[1] ?? '' })
 
@@ -86,4 +86,11 @@ test('a page shows the newest items, counts a fold as one, and never ends on a r
   assert.deepEqual(page.visible.map(r => r.kind), ['event', 'event', 'event'])
   assert.equal(pageOf(foldChecks(rows), 10).visible.length, 5)
   assert.equal(pageOf(foldChecks(rows), 10).left, 0)
+})
+
+test('a pipeline event takes the color of its result', () => {
+  assert.equal(tagColor('pipeline', 'failed for 9f3c1d2 in 8m, 1 of 4 checks failed: unit'), 'var(--danger)')
+  assert.equal(tagColor('pipeline', 'passed for 9f3c1d2 in 6m'), 'var(--ok)')
+  assert.notEqual(tagColor('pipeline', 'canceled for 9f3c1d2'), 'var(--ok)')
+  assert.equal(tagColor('merged'), 'var(--merged)')
 })

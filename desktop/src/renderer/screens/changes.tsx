@@ -6,6 +6,7 @@ import { splitPath as split } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Banner, Check } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Chevron, Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
@@ -85,7 +86,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }
 
   if (list.notApplicable) return isShown ? <Empty>{home(list.notApplicable)}</Empty> : null
-  if (!c) return isShown ? <div class="pane-said">{list.error ? <Banner tone={Tone.Danger}>Couldn’t read the changes: {list.error}</Banner> : <Empty>Reading the changes…</Empty>}</div> : null
+  if (!c) return !isShown ? null : list.error ? <ReadError what="the changes" why={list.error} /> : <Empty>Reading the changes…</Empty>
   const base = c.base
   const label = base === 'work' ? 'uncommitted changes' : base === 'branch' ? `${c.branch ?? 'HEAD'} against ${c.main}` : base
   const pick = (b: string) => {
@@ -96,7 +97,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const plus = (path: string, l: Line | null) =>
     l ? (
       <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => setNote({ path, line: l, text: note?.path === path && note.line.n === l.n ? note.text : '' })}>
-        <Icon d={ICON.plus} size={12} width={2.6} />
+        <Icon d={ICON.plus} size={12} width={2.2} />
       </button>
     ) : null
   const noteForm = () =>
@@ -109,14 +110,14 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             void sendNote()
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div class="col near">
             <label class="lbl" for="change-note">
-              Note to <b style={{ color: 'var(--fg)' }}>{name}</b> · {note.path}:{note.line.n}
+              Note to <b class="ink">{name}</b> · {note.path}:{note.line.n}
             </label>
             <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn} style={{ flex: noteBlock ? '1 1 100%' : '1 1 200px' }}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
+          <div class="note-foot">
+            <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
             <button type="button" class="b b-line" onClick={() => setNote(null)}>
               Cancel
             </button>
@@ -131,15 +132,15 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
-        <button ref={toggle} type="button" class="b b-line" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%' }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 2, strokeLinecap: 'round' }}>
+        <button ref={toggle} type="button" class="b b-line base-pick" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
             <circle cx="6" cy="6" r="2.5" />
             <circle cx="6" cy="18" r="2.5" />
             <circle cx="18" cy="8" r="2.5" />
             <path d="M6 8.5v7M18 10.5c0 4-6 3-11 6" />
           </svg>
           <span class="sub">Compare</span>{' '}
-          <b class="ellipsis" style={{ fontWeight: 600 }}>
+          <b class="ellipsis">
             {label}
           </b>{' '}
           <Chevron />

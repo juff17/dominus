@@ -90,7 +90,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
           <Agentview a={shown} tab={tab} ended={!live} onTab={onTab} />
         ) : snapshot ? (
           <Empty>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            <span class="pop-msg">
               This agent has ended.
               <button type="button" class="b b-line" onClick={() => D().win.close()}>
                 Close window
@@ -128,7 +128,7 @@ export function Elsewhere({ agentId, at, isShown }: { agentId: string; at: OpenW
   return (
     <div class="term elsewhere" hidden={!isShown} data-testid="elsewhere">
       <span>This terminal is open {where}.</span>
-      <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+      <span class="pop-acts">
         <button type="button" class="b b-line" onClick={() => D().win.show(at.id)}>
           <Icon d={ICON.popOut} size={14} width={2} />
           Show window

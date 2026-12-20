@@ -114,7 +114,7 @@ test('a retry leaves nothing in Approvals unless it waits for the run to end', a
       dismiss: async (id: string) => (dismissed.push(id), { ok: true, message: '', id }),
     }) as unknown as Parameters<typeof retryJob>[0]
   assert.deepEqual(await retryJob(eng({ ok: true, message: 'Retried test', status: 'done' }), GL, job()), { isOk: true, tone: 'ok', message: 'Retried test' })
-  assert.equal((await retryJob(eng({ ok: false, message: 'HTTP 403', status: 'failed' }), GL, job())).message, "Couldn't retry test: HTTP 403")
+  assert.equal((await retryJob(eng({ ok: false, message: 'HTTP 403', status: 'failed' }), GL, job())).message, 'Couldn’t retry test: HTTP 403')
   assert.deepEqual(dismissed, ['p1', 'p1'])
   assert.equal((await retryJob(eng({ ok: true, message: 'Runs later', status: 'scheduled' }), GH, job())).message, 'test will be retried when the run ends')
   assert.equal(dismissed.length, 2)

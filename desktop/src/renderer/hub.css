@@ -34,9 +34,10 @@
 .hw.editing .hw-box { border-color: var(--border); }
 .hw.held .hw-box { border-color: var(--accent); }
 .hw-head { position: relative; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; flex-shrink: 0; user-select: none; }
-.hw-head h2 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.hw-head h2 { flex-shrink: 0; margin: 0; font-size: var(--text-sm); font-weight: 600; }
 .hw-head h2 .link:hover { color: var(--fg); }
-.hw.bare .hw-head { position: absolute; right: 0; top: 8px; z-index: var(--layer-sticky); height: 22px; padding: 0 12px; }
+.hw.bare .hw-head { position: absolute; right: 0; top: 8px; z-index: var(--layer-sticky); height: 22px; padding: 0 9px 0 12px; }
+.hw.editing .hw-head { padding-right: 4px; cursor: grab; touch-action: none; }
 .hw-dots { opacity: 0; margin-left: -30px; }
 .hw:hover .hw-dots, .hw:focus-within .hw-dots, .hw.menu-open .hw-dots, .hw.editing .hw-dots { opacity: 1; margin-left: 0; }
 .hw-grip { border: 0; padding: 0; background: transparent; color: var(--dim); cursor: grab; display: flex; }
@@ -45,7 +46,9 @@
 .hw.editing .hw-body { pointer-events: none; opacity: .55; }
 .hw > .menu { right: 4px; top: 30px; width: 224px; max-height: 320px; overflow: auto; }
 .hw-loading { padding: 6px 10px; display: flex; flex-direction: column; gap: 14px; }
-.hw-loading span { height: 12px; border-radius: var(--radius-xs); background: var(--raised); }
+.hw-loading span { width: 82%; height: 12px; border-radius: var(--radius-xs); background: var(--raised); }
+.hw-loading span:nth-child(2) { width: 64%; }
+.hw-loading span:nth-child(3) { width: 74%; }
 .hw-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 14px 10px; }
 .hw-msg > .empty { padding: 0; }
 

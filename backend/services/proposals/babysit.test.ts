@@ -225,12 +225,12 @@ test('a refused login says how to log in to that host, proposing or approving', 
   const p = await b.propose({ kind: 'retry', prUrl: url, job: { id: '77', name: 'unit' } })
   await assert.rejects(b.approve(p), (e: unknown) => {
     assert.ok(e instanceof Error)
-    assert.ok(e.message.startsWith("gh isn't logged in to github.example.com, "), e.message)
+    assert.ok(e.message.startsWith('gh isn’t logged in to github.example.com, '), e.message)
     assert.ok(e.message.endsWith(' (HTTP 401: Bad credentials)'), e.message)
     return true
   })
   assert.ok(b.forge.calls.every(c => c.argv[2] === 'github.example.com'))
-  await assert.rejects(b.propose({ kind: 'retry', prUrl: url, job: { id: '78', name: 'unit' } }), refused('forge-failed', /^gh isn't logged in to github\.example\.com, .* \(gh: Bad credentials \(HTTP 401\)\)$/))
+  await assert.rejects(b.propose({ kind: 'retry', prUrl: url, job: { id: '78', name: 'unit' } }), refused('forge-failed', /^gh isn’t logged in to github\.example\.com, .* \(gh: Bad credentials \(HTTP 401\)\)$/))
 })
 
 test('a GitLab retry takes the job’s facts and retries on approval', async t => {
@@ -432,7 +432,7 @@ test('a token that may not approve deployments says what it needs', async t => {
   await assert.rejects(b.approve(p), (e: unknown) => {
     assert.ok(e instanceof Error)
     assert.match(e.message, /Deployments: Read and write/)
-    assert.match(e.message, /Don't propose it again/)
+    assert.match(e.message, /Don’t propose it again/)
     return true
   })
   b.forge.serve({ 'POST repos/u/gad/actions/runs/9/pending_deployments': { _exit: 1, _stderr: 'HTTP 403: API rate limit exceeded' } })
@@ -464,7 +464,7 @@ test('a job on a pipeline outside a PR names the pipeline, and must be one of it
   const p = await b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '12', name: 'lint' }, reason: 'runner lost' })
   assert.deepEqual(p.pr, { key: 'gitlab.com/grp/sub/gad/pipelines/700', url: GL_PIPE, host: 'gitlab.com', project: 'grp/sub/gad', number: 700, forge: 'gitlab', repo: 'gad', ref: 'pipeline #700', isPipeline: true })
   assert.equal(p.where, 'gad pipeline #700')
-  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '13', name: 'unit' } }), refused('invalid', /isn't one of pipeline 700's/))
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '13', name: 'unit' } }), refused('invalid', /isn’t one of pipeline 700’s/))
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, prUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /not both/))
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /Not a GitLab pipeline/))
   b.forge.reset()
@@ -476,7 +476,7 @@ test('a GitHub run outside a PR retries only its own jobs', async t => {
   const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': { id: 5, event: 'push', status: 'completed', pull_requests: [] }, 'repos/u/gad/actions/jobs/78': { name: 'other', run_id: 6 } })
   const p = await b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } })
   assert.deepEqual([p.title, p.where, p.pr.key], ['gad run #5 · Retry job: unit', 'gad run #5', 'github.com/u/gad/pipelines/5'])
-  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '78', name: 'other' } }), refused('invalid', /isn't one of run 5's/))
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '78', name: 'other' } }), refused('invalid', /isn’t one of run 5’s/))
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
   assert.deepEqual(b.forge.paths(), [['gh', 'GET', 'repos/u/gad/actions/runs/5'], ['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun']])
@@ -485,7 +485,7 @@ test('a GitHub run outside a PR retries only its own jobs', async t => {
 test('a retry on a PR’s run is refused once the PR has a newer head, so it never cancels the newer run', async t => {
   const run = { id: 5, event: 'pull_request', status: 'completed', pull_requests: [{ number: 91 }] }
   const old = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': run, 'repos/u/gad/pulls/91': { head: { sha: 'f'.repeat(40) } } })
-  await assert.rejects(old.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } }), refused('invalid', /^unit is from a1b2c3d, but the PR is at fffffff now\. Retry the newest head's run instead$/))
+  await assert.rejects(old.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } }), refused('invalid', /^unit is from a1b2c3d, but the PR is at fffffff now\. Retry the newest head’s run instead$/))
   const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/runs/5': run })
   const p = await b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } })
   assert.equal((p.job as Record<string, unknown>).pr_number, 91)
@@ -593,7 +593,7 @@ test('notes naming no remote of the worktree, no sha, or another worktree are re
   const good = { lease_sha: lease, worktree: clone, branch: 'feat', remote: 'origin' }
   for (const bad of [{ remote: '--upload-pack=touch /tmp/x #' }, { remote: 'fork' }, { lease_sha: '--output=/tmp/x' }, { worktree: `${clone}/nope` }]) {
     b.notes({ ...good, ...bad })
-    await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /save it again|needs a commit sha|isn't the worktree this babysit saved/))
+    await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /save it again|needs a commit sha|isn’t the worktree this babysit saved/))
   }
 })
 
@@ -602,12 +602,12 @@ test('a push’s worktree is a git worktree’s folder, the one the babysit save
   pushable(b)
   const plain = join(b.root, 'plain')
   mkdirSync(plain)
-  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: plain }), refused('not-a-worktree', /isn't a git worktree's folder/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: plain }), refused('not-a-worktree', /isn’t a git worktree’s folder/))
   await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: 'clone' }), refused('invalid', /absolute path/))
   const second = join(b.root, 'second')
   mkdirSync(second)
   const other = gitRepo(second)
-  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: other.clone }), refused('invalid', /isn't the worktree this babysit saved/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: other.clone }), refused('invalid', /isn’t the worktree this babysit saved/))
 })
 
 test('a push is refused when someone pushed since the lease, and their commit stays', async t => {
@@ -640,7 +640,7 @@ test('a push whose command was changed in its file is not run', async t => {
   const b = box(t)
   const { remote, clone, lease } = pushable(b)
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
-  await assert.rejects(b.approve({ ...p, remote: 'elsewhere' }), /isn't the one shown/)
+  await assert.rejects(b.approve({ ...p, remote: 'elsewhere' }), /isn’t the one shown/)
   assert.equal(git(remote, 'rev-parse', 'feat'), lease)
 })
 
@@ -660,7 +660,7 @@ test('dropping a commit hands the push back to the session', async t => {
 test('a push needs the saved facts and something to push', async t => {
   const b = box(t)
   const { clone, lease } = pushable(b)
-  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }, 'nobody'), refused('invalid', /^The worktree's origin isn't u\/gad, and no babysit saved this PR's facts/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }, 'nobody'), refused('invalid', /^The worktree’s origin isn’t u\/gad, and no babysit saved this PR’s facts/))
   git(clone, 'reset', '-q', '--hard', lease)
   await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /^Nothing to push: babysit-PR91 has no commits past/))
   writeFileSync(join(clone, 'cache.py'), 'changed\n')

@@ -167,7 +167,7 @@ export async function proposing<T>(url: string, fn: () => Promise<T>): Promise<T
     }
     if (e instanceof ApiError) throw new ProposeError(422, 'forge-failed', e.message)
     if (e instanceof GitError) throw new ProposeError(422, 'invalid', e.message)
-    if (e instanceof SyntaxError) throw new ProposeError(422, 'forge-failed', `The forge answered in a shape this doesn't read (${e.message})`)
+    if (e instanceof SyntaxError) throw new ProposeError(422, 'forge-failed', `The forge answered in a shape this doesn’t read (${e.message})`)
     throw e
   }
 }

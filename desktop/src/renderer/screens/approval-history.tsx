@@ -3,6 +3,7 @@ import { type PastAgent, Screen, enc, go, openAgent, useApi, useLive, useNav, us
 import { countOf } from '../fold.ts'
 import { GlyphBox, Pill } from '../parts.tsx'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
+import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Chevron, Empty, ICON, Search } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
@@ -70,8 +71,10 @@ export function ApprovalHistory() {
       </aside>
       {chosen ? (
         <WorkTimeline key={chosen.key} t={chosen} isSearch={needle !== ''} />
+      ) : error ? (
+        <ReadError what="the history" why={error} />
       ) : (
-        <Empty>{error ? `Couldn’t read the history: ${error}` : !page ? 'Reading the history…' : needle ? `No history matches “${needle}”.` : 'Nothing settled yet. What you approve or reject shows here for 90 days.'}</Empty>
+        <Empty>{!page ? 'Reading the history…' : needle ? `No history matches “${needle}”.` : 'Nothing settled yet. What you approve or reject shows here for 90 days.'}</Empty>
       )}
     </div>
   )

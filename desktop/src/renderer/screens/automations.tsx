@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { Screen, go, pin, useApi, useNav } from '../api.ts'
 import { Pill } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Empty } from '../ui.tsx'
 import { Mark } from './automation-art.tsx'
 import { App, type AppView, type Topic, type View, isForge, newer, onCount, rowsOf, summaryOf } from './automation-model.ts'
@@ -12,7 +13,7 @@ export function Automations() {
   const { route } = useNav()
   const { data: read, error, reload } = useApi<View>('/v1/automations')
   const [put, setPut] = useState<View | null>(null)
-  if (!read) return <Empty>{error ? `Couldn’t read the rules: ${error}` : 'Reading the rules…'}</Empty>
+  if (!read) return error ? <ReadError what="the rules" why={error} /> : <Empty>Reading the rules…</Empty>
   const data = newer(read, put)
   const saved = (v: View | null) => {
     if (v) setPut(was => (was ? newer(v, was) : v))

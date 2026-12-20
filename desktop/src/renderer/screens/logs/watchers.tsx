@@ -6,11 +6,13 @@ import { Fold } from '../../split-model.ts'
 import { Banner, Pill } from '../../parts.tsx'
 import { Tone, colorOf } from '../../states.ts'
 import { Chevron, Empty, ICON, Icon } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
+import { ReadError } from '../../readerror.tsx'
 import { stopAgent } from '../session.tsx'
 import { watcherChat } from './chat.tsx'
 import { QuotedLine } from './lines.tsx'
 import { WatchForm } from './menus.tsx'
-import { clock, couldntRead, moment, nameOf, pathOf } from './model.ts'
+import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, changedAt, handoff, headline, placeName, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
@@ -48,9 +50,7 @@ export function Watchers({ at }: { at: string }) {
       <>
         {head}
         {error ? (
-          <Banner tone={Tone.Danger} isFlat role="alert">
-            {couldntRead('the watchers', error)}
-          </Banner>
+          <ReadError what="the watchers" why={error} />
         ) : (
           <Empty>Reading the watchers…</Empty>
         )}
@@ -264,7 +264,7 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
                       <span key={id}>{name}</span>
                     ),
                   )}
-                  <span>{r.updates.length ? `${moment(r.at)}, updated ${moment(changedAt(r))}` : moment(r.at)}</span>
+                  <span title={r.updates.length ? `${moment(r.at)}, updated ${moment(changedAt(r))}` : moment(r.at)}>{r.updates.length ? `${ago(r.at)} ago, updated ${ago(changedAt(r))} ago` : `${ago(r.at)} ago`}</span>
                 </span>
               </div>
             </article>
@@ -372,20 +372,20 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {places} · <span style={{ color: MOOD[w.mood] }}>{w.say}</span> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
+        <button type="button" class="b b-line" aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>
+          <Icon d={ICON.panel} size={14} width={2} />
+          Details
+        </button>
         {canStop && (
           <button type="button" class="b b-danger" onClick={() => void stopAgent(agent, askFirst)}>
             <Icon d={ICON.stop} size={14} width={2} />
             Stop agent
           </button>
         )}
-        <button type="button" class="b b-line" aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>
-          <Icon d={ICON.panel} size={14} width={2} />
-          Details
-        </button>
       </header>
       {w.problems.map(p => (
         <Banner key={p.place} tone={Tone.Danger} isFlat role="alert">
-          {couldntRead(placeName(p.place), p.problem)} Trying again.
+          {couldntRead(placeName(p.place), p.problem)}. Trying again.
         </Banner>
       ))}
       <div class="log-onebody">

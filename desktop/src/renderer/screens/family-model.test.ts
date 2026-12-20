@@ -61,13 +61,13 @@ const seen = (o: Partial<Agent>) => ({ state: 'idle', isStopped: false, since: 5
 test('what a member shows: proposals first, then what its session or monitor is doing', () => {
   const say = (part: One['part'], o: Partial<Agent> | null, waits = 0) => memberState({ part }, o ? seen(o) : undefined, waits, at => `${at}m`)
   assert.deepEqual(say('watcher', { monitors: [mon('a', 'watching')] }, 2), { look: 'needs', text: '2 to approve' })
-  assert.deepEqual(say('watcher', { monitors: [mon('a', 'watching')] }), { look: 'watching', text: 'watching' })
-  assert.deepEqual(say('watcher', { monitors: [mon('a', 'action')] }), { look: 'needs', text: 'needs you' })
-  assert.deepEqual(say('watcher', { monitors: [mon('a', 'ended')], state: 'working' }), { look: 'working', text: 'working' })
-  assert.deepEqual(say('author', { monitors: [mon('a', 'watching')], state: 'done' }), { look: 'done', text: 'done 5m' })
-  assert.deepEqual(say('author', { state: 'needs' }), { look: 'needs', text: 'needs you' })
-  assert.deepEqual(say('author', { isStopped: true }), { look: 'stopped', text: 'stopped' })
-  assert.deepEqual(say('author', null), { look: 'ended', text: 'ended' })
+  assert.deepEqual(say('watcher', { monitors: [mon('a', 'watching')] }), { look: 'watching', text: 'Watching' })
+  assert.deepEqual(say('watcher', { monitors: [mon('a', 'action')] }), { look: 'needs', text: 'Needs you' })
+  assert.deepEqual(say('watcher', { monitors: [mon('a', 'ended')], state: 'working' }), { look: 'working', text: 'Working' })
+  assert.deepEqual(say('author', { monitors: [mon('a', 'watching')], state: 'done' }), { look: 'done', text: 'Done 5m' })
+  assert.deepEqual(say('author', { state: 'needs' }), { look: 'needs', text: 'Needs you' })
+  assert.deepEqual(say('author', { isStopped: true }), { look: 'stopped', text: 'Stopped' })
+  assert.deepEqual(say('author', null), { look: 'ended', text: 'Ended' })
 })
 
 test('the monitor a watcher is stopped by is its live PR one', () => {

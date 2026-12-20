@@ -5,8 +5,9 @@ import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { Chevron, Empty, ICON, Icon, Search } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { DOT } from './lines.tsx'
-import { type FieldNode, type Level, type LogLine, couldntRead, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
+import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { LOOK, TONE } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { type PaneTime, TimeMode } from './stream.ts'
@@ -227,7 +228,7 @@ export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { t
       onOpen={onOpen}
       button={({ toggle }) => (
         <button type="button" class="b b-quiet in-tone" data-tone={isLive ? Look.Ok : Look.Warn} aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle}>
-          {isLive && <span class="dot7" style={{ background: 'var(--ok)' }} />}
+          {isLive && <span class="dot7 live" />}
           <span class="ellipsis">{sayTime(time)}</span>
           <Chevron size={12} />
         </button>

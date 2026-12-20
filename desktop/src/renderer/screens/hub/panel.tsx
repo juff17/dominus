@@ -5,9 +5,9 @@ import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api
 import { CloseButton, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { useEscape } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
-import { couldntRead } from '../logs/model.ts'
 import { useWatchers } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { One, watcherAgent } from '../logs/watchers.tsx'
@@ -165,7 +165,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   }
   if (peek.kind === PeekKind.Agent) {
     const a = snapshot.agents.find(x => x.id === peek.id)
-    if (!a) return <Gone close={close} text="This session has closed." />
+    if (!a) return <Gone close={close} text="This agent has ended." />
     return <AgentPeek a={a} close={close} />
   }
   if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />

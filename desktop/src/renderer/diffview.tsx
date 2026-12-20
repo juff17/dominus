@@ -72,8 +72,8 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
   const [letter, color, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)
   return (
-    <button type="button" class={`cd-file ${isDone ? 'viewed' : ''}`} aria-current={on} data-file={f.path} onClick={pick} style={{ paddingLeft: inDir ? 26 : 8 }} title={f.old ? `${f.old} → ${f.path}` : f.path}>
-      <span class="ellipsis grow" style={{ textDecoration: letter === 'D' ? 'line-through' : 'none' }}>
+    <button type="button" class={`cd-file${isDone ? ' viewed' : ''}${inDir ? ' in-dir' : ''}${letter === 'D' ? ' gone' : ''}`} aria-current={on} data-file={f.path} onClick={pick} title={f.old ? `${f.old} → ${f.path}` : f.path}>
+      <span class="ellipsis grow">
         {isDone ? '✓ ' : ''}
         {name}
       </span>
@@ -168,7 +168,7 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
             <div class={`cd-line ${r.line.kind === LineKind.Del ? 'cd-del' : r.line.kind === LineKind.Add ? 'cd-add' : ''} ${curCls}`} data-row={i}>
               <span class="cd-n">{r.line.o ?? ''}</span>
               <span class="cd-n">{r.line.n ?? ''}</span>
-              <span class="cd-sign" style={{ width: 16 }}>
+              <span class="cd-sign">
                 {r.line.kind === LineKind.Del ? '−' : r.line.kind === LineKind.Add ? '+' : ''}
               </span>
               <span class="cd-t">{code(r.line.text, r.line.kind === LineKind.Del ? tokensFor(colors?.old, r.line.o, r.line.text) : tokensFor(colors?.new, r.line.n, r.line.text))}</span>

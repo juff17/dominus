@@ -63,7 +63,7 @@ export function PastGroup({ past: { ql, typed, page, q, older, isHelpers, showHe
 
 function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
-  const where = [KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
+  const where = [p.role ? '' : KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
   return (
     <button type="button" class={`link side-row agent-row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
       <span class="agent-top">

@@ -64,6 +64,7 @@ export type Agent = {
   monitors: Monitor[]
   isWatcher: boolean
   isStopped: boolean
+  failed?: boolean
   lane: State | null
   where: string
   toReview?: number

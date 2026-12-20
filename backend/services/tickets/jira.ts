@@ -95,7 +95,7 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
     }
   } catch (e) {
     if (e instanceof JiraFailed) throw e
-    throw new JiraFailed(Why.Failed, `Jira didn't answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
+    throw new JiraFailed(Why.Failed, `Jira didn’t answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
   }
   try {
     return text ? JSON.parse(text) : null

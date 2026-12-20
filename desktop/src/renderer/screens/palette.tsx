@@ -77,32 +77,32 @@ export function Palette() {
         ...(snapshot?.agents ?? []).flatMap(a =>
           a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: STATE.watching.glyph, color: STATE.watching.color, text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
         ),
-        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, prRef(p.forge, p.number))).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--merged)', text: `${p.repo} ${prRef(p.forge, p.number)} · ${p.title}`, sub: isGitLab(p.forge) ? 'GitLab' : 'GitHub', run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
+        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, prRef(p.forge, p.number))).map(p => ({ id: p.url, glyph: <Icon d={ICON.pr} size={14} width={2} />, color: 'var(--sub)', text: `${p.repo} ${prRef(p.forge, p.number)} · ${p.title}`, sub: isGitLab(p.forge) ? 'GitLab' : 'GitHub', run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
       ],
     ],
     [
       TICKETS,
       [
-        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--note)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
+        ...(isAll ? found : found.slice(0, CAP)).map(t => ({ id: t.key, glyph: <Icon d={ICON.tickets} size={14} width={2} />, color: 'var(--sub)', text: `${t.key} · ${t.title}`, sub: [statusOf(t.column, columns), assigneeOf(t), t.type].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Tickets, id: t.key }) })),
         ...showAll,
       ],
     ],
-    ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--sub)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
+    ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: <Icon d={ICON.todo} size={14} width={2} />, color: 'var(--sub)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
     [
       'Actions',
       [
-        { id: 'new-agent', glyph: <Icon d={ICON.plus} size={14} width={2.2} />, color: 'var(--accent)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
-        { id: 'logs', glyph: '≡', color: 'var(--watch)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
-        { id: 'watchers', glyph: STATE.watching.glyph, color: STATE.watching.color, text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
-        { id: 'pipelines', glyph: '⏸', color: 'var(--warn)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
-        { id: 'approvals', glyph: <Icon d={ICON.stepUp} size={14} width={2.2} />, color: 'var(--warn)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
-        { id: 'automations', glyph: '↯', color: 'var(--accent)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
-        { id: 'restart', glyph: '↻', color: 'var(--info)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
+        { id: 'new-agent', glyph: <Icon d={ICON.plus} size={14} width={2} />, color: 'var(--accent)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
+        { id: 'logs', glyph: <Icon d={ICON.logs} size={14} width={2} />, color: 'var(--sub)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
+        { id: 'watchers', glyph: <Icon d={ICON.eye} size={14} width={2} />, color: 'var(--sub)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: Screen.Logs, tab: 'watchers' }) },
+        { id: 'pipelines', glyph: <Icon d={ICON.monitors} size={14} width={2} />, color: 'var(--sub)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: Screen.Monitors, tab: 'pipelines' }) },
+        { id: 'approvals', glyph: <Icon d={ICON.approvals} size={14} width={2} />, color: 'var(--sub)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
+        { id: 'automations', glyph: <Icon d={ICON.automations} size={14} width={2} />, color: 'var(--sub)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
+        { id: 'restart', glyph: <Icon d={ICON.refresh} size={14} width={2} />, color: 'var(--sub)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],
     [
       'Settings',
-      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--dim)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
+      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, color: 'var(--sub)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
   ]
   const shown = groups.map(([name, rows]) => [name, name === TICKETS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)

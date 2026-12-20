@@ -73,19 +73,19 @@ export function Nav() {
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>
       <div class="brand">
-        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" style={{ flexShrink: 0, fill: 'var(--accent)' }}>
+        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" class="brand-mark">
           <path d={GEAR_PATH} />
         </svg>
         {!shut && (
-          <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontWeight: 700, fontSize: 'var(--text-lg)' }}>Dominus</span>
-            <span style={{ fontSize: 'var(--text-xs)' }} class="sub" data-testid="connection">
-              <span style={{ color: isUp ? 'var(--ok)' : 'var(--danger)' }}>●</span> {connection}
+          <span class="grow col">
+            <span class="brand-name">Dominus</span>
+            <span class="sub tiny" data-testid="connection">
+              <span class="in-tone" data-tone={isUp ? Tone.Ok : Tone.Danger}>●</span> {connection}
             </span>
           </span>
         )}
         <button type="button" class="icon-btn" aria-label={shut ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!shut} title={shut ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
             <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
             <path d="M9 4.5v15" />
             <path d={shut ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
@@ -104,12 +104,12 @@ export function Nav() {
         <NewSession shut={shut} />
       </div>
       {GROUPS.map(name => (
-        <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div key={name} class="nav-group">
           {shut ? <span class="rule" aria-hidden="true" /> : <span class="side-label">{name}</span>}
           {PAGES.filter(p => p.group === name).map(p => item(p.id, p.label))}
         </div>
       ))}
-      <div style={{ flex: 1 }} />
+      <div class="grow" />
       {item(Screen.Settings, 'Settings')}
     </nav>
   )

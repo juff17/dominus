@@ -69,12 +69,12 @@ type SettingProps = { label: string; none: string; value: string; change: (v: un
 
 function SettingSelect({ label, value, list, note, pick }: { label: string; value: string; list: Option[]; note: string; pick: (v: string) => void }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-      <select class="field" aria-label={label} value={value} onChange={e => pick((e.target as HTMLSelectElement).value)} style={{ maxWidth: 280 }}>
+    <div class="choice">
+      <select class="field" aria-label={label} value={value} onChange={e => pick((e.target as HTMLSelectElement).value)}>
         <Options list={list} />
       </select>
       {note && (
-        <span class="said" style={{ maxWidth: 280, textAlign: 'right' }}>
+        <span class="said">
           {note}
         </span>
       )}
@@ -98,10 +98,10 @@ export function FieldDefaultsSetting({ none, value, change }: { none: string; va
   const { rows, rest } = defaultRows(data.types, value, added)
   if (!rows.length && !rest.length) return <span class="said">This project has no list fields.</span>
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', gap: 8, alignItems: 'center', justifyContent: 'end' }}>
+    <div class="choice-fields">
       {rows.map(r => (
-        <label key={r.id} style={{ display: 'contents' }}>
-          <span class="said" style={{ textAlign: 'right' }}>
+        <label key={r.id}>
+          <span class="said">
             {r.name}
           </span>
           <select class="field" value={r.value} onChange={e => void change(withDefault(value, r.id, (e.target as HTMLSelectElement).value))}>
@@ -110,7 +110,7 @@ export function FieldDefaultsSetting({ none, value, change }: { none: string; va
         </label>
       ))}
       {rest.length > 0 && (
-        <select class="field" aria-label="Add a field" value="" onChange={e => setAdded([...added, (e.target as HTMLSelectElement).value])} style={{ gridColumn: 2 }}>
+        <select class="field" aria-label="Add a field" value="" onChange={e => setAdded([...added, (e.target as HTMLSelectElement).value])}>
           <Options list={settingOptions(rest, false, 'Add a field…', '')} />
         </select>
       )}

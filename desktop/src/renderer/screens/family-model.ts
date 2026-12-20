@@ -5,6 +5,7 @@ import type { Agent, AgentPr, Monitor } from '../api.ts'
 import type { Pr } from './monitors.tsx'
 import { ROLE_LABEL } from './role-model.ts'
 import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
+import { STATE } from '../states.ts'
 
 export type Member = Omit<PrFamily['agents'][number], 'part'> & { part: PrFamily['agents'][number]['part'] | null }
 export type PrNode = { family: PrFamily; agents: Member[] }
@@ -60,16 +61,16 @@ export function watchOf(a: Pick<Agent, 'monitors'>): Monitor | undefined {
 }
 
 export function memberState(m: Pick<Member, 'part'>, a: Seen | undefined, waits: number, ago: (at: number) => string): { look: Look; text: string } {
-  if (!a) return { look: 'ended', text: 'ended' }
+  if (!a) return { look: 'ended', text: STATE.ended.name }
   if (waits) return { look: 'needs', text: `${waits} to approve` }
-  if (a.isStopped) return { look: 'stopped', text: 'stopped' }
-  if (a.state === 'needs') return { look: 'needs', text: 'needs you' }
+  if (a.isStopped) return { look: 'stopped', text: STATE.stopped.name }
+  if (a.state === 'needs') return { look: 'needs', text: STATE.needs.name }
   const watch = m.part === 'watcher' ? watchOf(a) : undefined
-  if (watch?.state === 'action') return { look: 'needs', text: 'needs you' }
-  if (watch?.state === 'stale') return { look: 'stale', text: 'stale' }
-  if (watch) return { look: 'watching', text: 'watching' }
-  if (a.state === 'working') return { look: 'working', text: 'working' }
-  return { look: a.state, text: `${a.state} ${ago(a.since)}`.trim() }
+  if (watch?.state === 'action') return { look: 'needs', text: STATE.needs.name }
+  if (watch?.state === 'stale') return { look: 'stale', text: STATE.stale.name }
+  if (watch) return { look: 'watching', text: STATE.watching.name }
+  if (a.state === 'working') return { look: 'working', text: STATE.working.name }
+  return { look: a.state, text: `${STATE[a.state].name} ${ago(a.since)}`.trim() }
 }
 
 const reviewsOf = (p: Pick<Pr, 'reviews'>) => ({ approvedBy: p.reviews.approvedBy ?? [], required: p.reviews.required ?? 0, changes: p.reviews.changes ?? false })

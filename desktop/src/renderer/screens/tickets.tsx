@@ -7,6 +7,7 @@ import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
 import { Banner, Pill } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Empty, ICON, Icon, Search } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
@@ -62,7 +63,7 @@ export function Tickets() {
   }, [pending, data])
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
-  if (!data) return <Empty>{error ? `Couldn’t read the board: ${error}` : 'Reading the board…'}</Empty>
+  if (!data) return error ? <ReadError what="the board" why={error} /> : <Empty>Reading the board…</Empty>
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
@@ -93,7 +94,7 @@ export function Tickets() {
           <MoreActions isFolded links={isSetup ? [] : menu} />
           {data.board && (
             <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
-              <Icon d={ICON.plus} size={12} width={2.4} />
+              <Icon d={ICON.plus} size={14} width={2} />
               Create ticket
             </button>
           )}

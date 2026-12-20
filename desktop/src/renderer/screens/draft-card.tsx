@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, call, currentNav, enc, opened, useApi, useOnce } from '../api.ts'
 import { Banner, CloseButton, LineCount, Pill, RemoveButton } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
@@ -242,7 +243,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               </div>
             )}
             {viewing && !past ? (
-              <Empty>{pastErr ? `Couldn’t read v${version?.label}: ${pastErr}` : `Reading v${version?.label}…`}</Empty>
+              pastErr ? <ReadError isBare what={`v${version?.label}`} read="the drafts" why={pastErr} /> : <Empty>{`Reading v${version?.label}…`}</Empty>
             ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === CardView.Markdown && !isFiled ? (

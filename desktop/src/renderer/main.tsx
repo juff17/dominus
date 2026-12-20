@@ -27,6 +27,7 @@ import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
 import { Banner } from './parts.tsx'
 import { readName } from './read-names.ts'
+import { useTold } from './readerror.tsx'
 import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
@@ -47,7 +48,8 @@ function useNotices(): Notices {
 
 function Banners() {
   const { isUp, isDown, snapshot } = useLive()
-  const failed = useFailures()
+  const isTold = useTold()
+  const failed = useFailures().filter(f => !isTold(readName(f.path), f.message))
   return (
     <>
       {!isUp && snapshot && (
@@ -168,7 +170,7 @@ function App() {
       <TitleBar />
       <div class="shell">
         <Nav />
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div class="grow col">
           <Banners />
           {warning?.kind === 'plugin' && (
             <Banner tone={Tone.Warn} isFlat testId="plugin-skew">
@@ -188,7 +190,7 @@ function App() {
               </span>
             </Banner>
           )}
-          <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <div class="screen app-page">
             <Screen />
           </div>
         </div>

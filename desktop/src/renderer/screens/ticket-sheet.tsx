@@ -244,7 +244,7 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
         <div class="ticket-chips">
           {data.chips.map(c => (
             <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
-              <Icon d={ICON.plus} size={12} width={2.4} />
+              <Icon d={ICON.plus} size={14} width={2} />
               {c.label}
             </button>
           ))}

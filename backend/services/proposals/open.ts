@@ -29,10 +29,10 @@ const isDir = (path: string): boolean => {
 async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): Promise<Repo> {
   const url = await git(cx, wt, 'remote', 'get-url', '--', remote)
   const [host, project] = parseRemote(url)
-  if (!host || !project.includes('/')) throw invalid(`The remote ${remote} (${url}) isn't a GitHub or GitLab repo`, 'remote')
+  if (!host || !project.includes('/')) throw invalid(`The remote ${remote} (${url}) isn’t a GitHub or GitLab repo`, 'remote')
   if (forge !== undefined && forge !== null && forge !== 'github' && forge !== 'gitlab') throw invalid('forge must be github or gitlab', 'forge')
   const kind: ForgeKind | null = (forge as ForgeKind | undefined) ?? forHost(host)
-  if (!kind) throw invalid(`Can't tell whether ${host} is GitHub or GitLab: pass forge`, 'forge')
+  if (!kind) throw invalid(`Can’t tell whether ${host} is GitHub or GitLab: pass forge`, 'forge')
   return repoAt(kind, host, project)
 }
 
@@ -79,15 +79,15 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const handoff = handoffOf(req.handoff, OPEN_HANDOFF_MOST)
   const wt = req.worktree
   if (typeof wt !== 'string' || !isAbsolute(wt)) throw invalid('worktree must be the absolute path of the git worktree to push from', 'worktree')
-  if (!isDir(wt) || !existsSync(join(wt, '.git'))) throw new ProposeError(422, 'not-a-worktree', `${wt} isn't a git worktree's folder (it has no .git)`, 'worktree')
+  if (!isDir(wt) || !existsSync(join(wt, '.git'))) throw new ProposeError(422, 'not-a-worktree', `${wt} isn’t a git worktree’s folder (it has no .git)`, 'worktree')
   const remote = req.remote === undefined || req.remote === null || req.remote === '' ? 'origin' : req.remote
   if (typeof remote !== 'string' || !REMOTE_NAME.test(remote) || !words(await git(cx, wt, 'remote')).includes(remote))
-    throw invalid(`${JSON.stringify(remote)} isn't one of the worktree's remotes (git remote)`, 'remote')
+    throw invalid(`${JSON.stringify(remote)} isn’t one of the worktree’s remotes (git remote)`, 'remote')
   const f = await repoOf(cx, wt, remote, req.forge)
   const branch = await git(cx, wt, 'branch', '--show-current')
   if (!branch || (await midRebase(cx, wt))) throw invalid('The worktree is in the middle of a rebase, or on no branch: finish it or abort it first', 'worktree')
   const base = await defaultBranch(cx, f)
-  if (branch === base) throw invalid(`${branch} is the default branch: commit on the ticket's own branch`, 'worktree')
+  if (branch === base) throw invalid(`${branch} is the default branch: commit on the ticket’s own branch`, 'worktree')
   const open = await openFor(cx, f, branch)
   if (open) throw invalid(`${open} is already open for ${branch}: propose a push to it with propose_push`, 'worktree')
   if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
@@ -111,7 +111,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
     } catch (e) {
       if (!(e instanceof GitError)) throw e
       throw invalid(
-        e.code === 1 ? `${remote}/${branch} has commits ${branch} doesn't: pull or rebase them in first` : `${remote}/${branch} is at ${lease.slice(0, 7)}, which the worktree doesn't have: run git fetch ${remote} first`,
+        e.code === 1 ? `${remote}/${branch} has commits ${branch} doesn’t: pull or rebase them in first` : `${remote}/${branch} is at ${lease.slice(0, 7)}, which the worktree doesn’t have: run git fetch ${remote} first`,
         'worktree',
       )
     }
@@ -161,7 +161,7 @@ async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
       ? await send(cx, f, `repos/${f.project}/pulls`, 'POST', { title, head: branch, base, body })
       : await send(cx, f, `${proj(f)}/merge_requests`, 'POST', { title, source_branch: branch, target_branch: base, description: body })
   const url = str(rec(made).html_url || rec(made).web_url)
-  if (!url) throw new Error(`${f.cli} answered without the ${prWord(f.kind)}'s link`)
+  if (!url) throw new Error(`${f.cli} answered without the ${prWord(f.kind)}’s link`)
   return url
 }
 
@@ -171,7 +171,7 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   const head = str(p.head)
   const branch = str(p.branch)
   const remote = str(p.remote)
-  if (p.command !== pushCommand(p)) throw new Error("The push to run isn't the one shown; propose it again")
+  if (p.command !== pushCommand(p)) throw new Error('The push to run isn’t the one shown; propose it again')
   const now = await git(cx, wt, 'rev-parse', 'HEAD')
   if (now !== head) throw new Error(`${branch} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   const open = await openFor(cx, f, branch)
@@ -187,7 +187,7 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   try {
     url = await create(cx, f, p)
   } catch (e) {
-    throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn't opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
+    throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn’t opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}`, extra: { url, head } }

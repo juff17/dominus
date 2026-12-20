@@ -69,7 +69,7 @@ test('.env is written at 0600, from .env.example when there is none yet', () => 
     writeEnv({ JIRA_API_TOKEN: null }, file, example)
     assert.equal(statSync(file).mode & 0o777, 0o600)
     assert.match(readFileSync(file, 'utf8'), /^JIRA_API_TOKEN=$/m)
-    assert.throws(() => writeEnv({ OTHER: 'x' } as never, file, example), /isn't a Jira key/)
+    assert.throws(() => writeEnv({ OTHER: 'x' } as never, file, example), /isn’t a Jira key/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

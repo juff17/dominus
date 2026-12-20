@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
 import { Banner, Stepper } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
@@ -23,7 +24,7 @@ export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const { data, error } = useApi<{ sessions: DrawnIn[] }>('/v1/diagrams')
-  if (!data) return <Empty>{error ? `Couldn’t read the diagrams: ${error}` : 'Reading the diagrams…'}</Empty>
+  if (!data) return error ? <ReadError what="the diagrams" why={error} /> : <Empty>Reading the diagrams…</Empty>
   const all = data.sessions.map((s): Group => {
     const agent = snapshot?.agents.find(a => a.id === s.id)
     return { ...s, agent, name: agent ? nameOf(agent) : s.title }

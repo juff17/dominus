@@ -26,7 +26,7 @@ function world() {
 
 test('one repo is one entry, whatever kinds of agent wait for it, oldest first', () => {
   const { holds, one } = world()
-  assert.equal(holds.hold(one('worker')), "Claude doesn't trust /no/such/repo yet. Trust it on the Board to start worker")
+  assert.equal(holds.hold(one('worker')), 'Claude doesn’t trust /no/such/repo yet. Trust it on the Board to start worker')
   holds.hold(one('tester', { isAuto: true }))
   holds.hold(one('worker'))
   holds.hold(one('elsewhere', { cwd: '/no/other' }))
@@ -95,7 +95,7 @@ test('a held start waits only while its repo is untrusted', () => {
   const { holds, trusted, one } = world()
   assert.equal(holds.waiting('monitor'), null)
   holds.hold(one('monitor', { isAuto: true }))
-  assert.match(holds.waiting('monitor') ?? '', /doesn't trust/)
+  assert.match(holds.waiting('monitor') ?? '', /doesn’t trust/)
   trusted.add('/no/such/repo')
   assert.equal(holds.waiting('monitor'), null)
   holds.drop('monitor')

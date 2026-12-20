@@ -18,8 +18,8 @@ const MARK: Record<Mark, { glyph: string; tone: Tone }> = {
 
 const MarkOf = ({ mark }: { mark: Mark }) => <span style={{ color: colorOf(MARK[mark].tone) }}>{MARK[mark].glyph}</span>
 
-const EventTag = ({ tag }: { tag: string }) => (
-  <span class="mono ellipsis event-tag" style={{ color: tagColor(tag) }}>
+const EventTag = ({ tag, text }: { tag: string; text?: string }) => (
+  <span class="mono ellipsis event-tag" style={{ color: tagColor(tag, text) }}>
     {tagLabel(tag)}
   </span>
 )
@@ -108,7 +108,7 @@ export function Events({ rows }: { rows: EventRow[] }) {
           ) : (
             <li key={r.key} data-row class="event">
               <span class="age">{ago(r.at)}</span>
-              <EventTag tag={r.tag} />
+              <EventTag tag={r.tag} text={r.text} />
               <span>{r.text.replaceAll('⏳', STATE.working.glyph)}</span>
             </li>
           ),

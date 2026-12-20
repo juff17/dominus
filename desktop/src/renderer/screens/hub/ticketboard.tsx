@@ -2,7 +2,7 @@ import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
 import { Pill } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
-import { couldntRead } from '../logs/model.ts'
+import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
@@ -55,7 +55,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     return (
       <button type="button" key={t.key} class={`card small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
-          <span class="mono" style={{ color: 'var(--accent)' }}>
+          <span class="mono hw-ticket-key">
             {t.key}
           </span>
           {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}
@@ -85,7 +85,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         {lanes.map(([lane, name]) => {
           const rows = tickets.filter(t => t.lane === lane)
           return (
-            <section key={lane} aria-label={name} style={{ display: 'contents' }}>
+            <section key={lane} aria-label={name} class="unboxed">
               {lanes.length > 1 && (
                 <h4 class="side-label">
                   {name} <Pill>{rows.length}</Pill>

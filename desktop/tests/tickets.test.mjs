@@ -209,7 +209,7 @@ test('the palette shows 6 tickets, then all of them, by keyboard, and stays on s
     await dialog.waitFor()
     assert.ok((await dialog.boundingBox()).width > 660)
     await page.keyboard.type('extra ticket')
-    const rows = dialog.getByRole('option', { name: /^◇/ })
+    const rows = dialog.getByRole('option', { name: /^ENG-\d+ · Extra ticket/ })
     const more = dialog.getByRole('option', { name: 'Show 14 more tickets' })
     await more.waitFor()
     assert.equal(await rows.count(), 6)

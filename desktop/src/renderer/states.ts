@@ -23,4 +23,5 @@ export const STATE: Record<State | Extra, Look> = {
   stale: lookOf('◌', Tone.Quiet, 'Stale'),
 }
 
+export const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 export const needsYou = (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`

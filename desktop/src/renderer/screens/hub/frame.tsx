@@ -5,7 +5,7 @@ import { D, ago, useApi } from '../../api.ts'
 import { Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
-import { couldntRead } from '../logs/model.ts'
+import { couldntRead } from '../../read-names.ts'
 
 export type Hot = { text: string; color: string }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
@@ -58,14 +58,14 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
   return (
     <div ref={me} class={`hw${c.editing ? ' editing' : ''}${c.held ? ' held' : ''}${menu ? ' menu-open' : ''}${bare ? ' bare' : ''}`} data-widget={c.w.type} data-widget-id={c.w.id} style={{ width: c.px, height: '100%' }}>
       <section aria-label={c.kind.name} class="hw-box">
-        <header class="hw-head" onPointerDown={c.editing ? c.grab : undefined} style={{ cursor: c.editing ? 'grab' : 'default', touchAction: c.editing ? 'none' : 'auto', paddingRight: c.editing ? 4 : 9 }}>
+        <header class="hw-head" onPointerDown={c.editing ? c.grab : undefined}>
           {c.editing && (
             <button type="button" class="hw-grip" aria-label={`Move ${c.kind.name} with the arrow keys, resize it with Shift and the arrow keys`} onKeyDown={c.keys}>
               <Icon d={ICON.grip} size={14} width={2.6} />
             </button>
           )}
           {!bare && (
-            <h2 class="ellipsis" style={{ flexShrink: 0 }}>
+            <h2 class="ellipsis">
               <button type="button" class="link" onClick={c.open} onPointerDown={stop}>
                 {c.kind.name}
               </button>
@@ -85,7 +85,7 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
             </span>
           )}
           <button type="button" class="icon-btn small hw-dots" aria-label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop}>
-            <Icon d={ICON.more} size={14} width={2.6} />
+            <Icon d={ICON.more} size={14} width={4} />
           </button>
           {c.editing && (
             <button type="button" class="icon-btn small stops" aria-label={`Remove ${c.kind.name}`} onClick={c.drop} onPointerDown={stop}>
@@ -169,9 +169,9 @@ export function ShownState({ shown }: { shown: Shown }) {
   if (shown.kind === ShownKind.Loading)
     return (
       <div role="status" aria-label="Loading" class="hw-loading">
-        <span style={{ width: '82%' }} />
-        <span style={{ width: '64%' }} />
-        <span style={{ width: '74%' }} />
+        <span />
+        <span />
+        <span />
       </div>
     )
   return (
@@ -228,7 +228,7 @@ export function useRead<T>(path: string | null, deps: unknown[] = []): Read<T> {
 
 export function readShown<T>(r: Read<T>, what: string): Shown | null {
   if (r.data) return null
-  if (r.error) return { kind: ShownKind.Error, text: `${couldntRead(what, r.error)} Trying again in ${RETRY_MS / 1000} s.`, act: { name: 'Try again', run: r.reload } }
+  if (r.error) return { kind: ShownKind.Error, text: `${couldntRead(what, r.error)}. Trying again in ${RETRY_MS / 1000} s.`, act: { name: 'Try again', run: r.reload } }
   if (r.notApplicable) return { kind: ShownKind.Setup, text: r.notApplicable }
   return { kind: ShownKind.Loading }
 }
@@ -252,5 +252,5 @@ export class Guard extends Component<GuardProps, { why: string; n: number }> {
 }
 
 function WidgetKey({ n, children }: { n: number; children: ComponentChildren }) {
-  return <div key={n} style={{ display: 'contents' }}>{children}</div>
+  return <div key={n} class="unboxed">{children}</div>
 }

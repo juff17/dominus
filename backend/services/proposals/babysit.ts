@@ -107,10 +107,10 @@ async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
   const need = (['worktree', 'lease_sha', 'branch', 'remote'] as const).filter(k => !notes[k])
   if (need.length) throw invalid(`Save ${need.join(', ')} first: run the watcher with --set KEY=VALUE for this PR and session`)
   const wt = notes.worktree as string
-  if (!(isAbsolute(wt) && isDir(wt))) throw invalid(`The saved worktree ${JSON.stringify(wt)} isn't a folder: save it again with --set worktree=<path>`)
+  if (!(isAbsolute(wt) && isDir(wt))) throw invalid(`The saved worktree ${JSON.stringify(wt)} isn’t a folder: save it again with --set worktree=<path>`)
   const remote = notes.remote as string
   if (!REMOTE_NAME.test(remote) || !words(await git(cx, wt, 'remote')).includes(remote))
-    throw invalid(`The saved remote ${JSON.stringify(remote)} isn't one of the worktree's remotes (git remote): save it again`)
+    throw invalid(`The saved remote ${JSON.stringify(remote)} isn’t one of the worktree’s remotes (git remote): save it again`)
   const lease = shaOf(notes.lease_sha, 'lease_sha')
   return {
     worktree: wt,
@@ -262,7 +262,7 @@ async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const url = prUrlOf(req)
   const pr = prInfo(url)
   const facts = await branchFacts(cx, savedNotes(cx.env, url, who.session))
-  if (!req.onto) throw invalid("A move needs onto, the PR's new head", 'onto')
+  if (!req.onto) throw invalid('A move needs onto, the PR’s new head', 'onto')
   const onto = shaOf(req.onto, 'onto')
   const count = Number((await git(cx, facts.worktree, 'rev-list', '--count', `${facts.lease}..HEAD`)) || 0)
   const head = headed({ subject: subjectOf(facts.branch, pr), action: 'Move', detail: `${count} local commit${plural(count)} onto ${onto.slice(0, 7)}` })
@@ -272,9 +272,9 @@ async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
 function pushWorktree(req: Record<string, unknown>, notes: Notes): void {
   const wt = req.worktree
   if (typeof wt !== 'string' || !isAbsolute(wt)) throw invalid('worktree must be the absolute path of the git worktree to push from', 'worktree')
-  if (!isDir(wt) || !existsSync(join(wt, '.git'))) throw new ProposeError(422, 'not-a-worktree', `${wt} isn't a git worktree's folder (it has no .git)`, 'worktree')
+  if (!isDir(wt) || !existsSync(join(wt, '.git'))) throw new ProposeError(422, 'not-a-worktree', `${wt} isn’t a git worktree’s folder (it has no .git)`, 'worktree')
   if (notes.worktree && resolve(notes.worktree) !== resolve(wt))
-    throw invalid(`${wt} isn't the worktree this babysit saved (${notes.worktree}): push from that one, or save this one with --set worktree=<path>`, 'worktree')
+    throw invalid(`${wt} isn’t the worktree this babysit saved (${notes.worktree}): push from that one, or save this one with --set worktree=<path>`, 'worktree')
 }
 
 async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
@@ -287,7 +287,7 @@ async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
   }
   const [host, project] = parseRemote(origin)
   if (host !== f.host.split(':')[0] || project.toLowerCase() !== f.project.toLowerCase())
-    throw invalid(`The worktree's origin isn't ${f.project}, and no babysit saved this PR's facts: save worktree, lease_sha, branch, remote first with the watcher's --set`, 'worktree')
+    throw invalid(`The worktree’s origin isn’t ${f.project}, and no babysit saved this PR’s facts: save worktree, lease_sha, branch, remote first with the watcher’s --set`, 'worktree')
   const pr = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
   const branch = f.kind === ForgeKind.Github ? str(rec(pr.head).ref) : str(pr.source_branch)
   const fork = f.kind === ForgeKind.Github ? text(rec(rec(pr.head).repo).full_name).toLowerCase() !== f.project.toLowerCase() : text(pr.source_project_id) !== text(pr.target_project_id)
@@ -298,7 +298,7 @@ async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
     await git(cx, wt, 'merge-base', '--is-ancestor', lease, 'HEAD')
   } catch (e) {
     if (!(e instanceof GitError)) throw e
-    throw invalid(e.code === 1 ? `origin/${branch} has commits the worktree doesn't: pull or rebase them in first` : `origin/${branch} is at ${lease.slice(0, 7)}, which the worktree doesn't have: run git fetch origin first`, 'worktree')
+    throw invalid(e.code === 1 ? `origin/${branch} has commits the worktree doesn’t: pull or rebase them in first` : `origin/${branch} is at ${lease.slice(0, 7)}, which the worktree doesn’t have: run git fetch origin first`, 'worktree')
   }
   return { worktree: wt, remote: 'origin', branch, lease_sha: lease }
 }
@@ -445,7 +445,7 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   const head = str(p.head)
   const lease = str(p.lease)
   const branch = str(p.branch)
-  if (p.command && p.command !== pushCommand(p)) throw new Error("The push to run isn't the one shown; propose it again")
+  if (p.command && p.command !== pushCommand(p)) throw new Error('The push to run isn’t the one shown; propose it again')
   const now = await git(cx, wt, 'rev-parse', 'HEAD')
   if (now !== head) throw new Error(`${text(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   if (typeof p.pushes_to === 'string' && p.pushes_to !== (await pushesTo(cx, wt, str(p.remote)))) throw new Error(`${text(p.remote)} points at another repo than when this was proposed; nothing was pushed`)
@@ -476,7 +476,7 @@ export const move: Kind = {
   build: built(buildMove),
   handBack,
   run: async () => {
-    throw new Error("Moving commits is the session's to do")
+    throw new Error('Moving commits is the session’s to do')
   },
 }
 

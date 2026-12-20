@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
 import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON, Icon, Search, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
@@ -25,7 +26,7 @@ export function EnvironmentsPanel() {
     return () => guardLeaving(null)
   }, [isDirty])
 
-  if (!data) return error ? <Banner tone={Tone.Danger}>Couldn’t read the environments: {error}</Banner> : <Empty>Reading the environments…</Empty>
+  if (!data) return error ? <ReadError isBare what="the environments" why={error} /> : <Empty>Reading the environments…</Empty>
   const open = async (e: Environment | null) => {
     if (isDirty && !(await ask('Open another without saving this environment?', 'Discard changes', true))) return
     setDraft(draftOf(e))
@@ -40,7 +41,7 @@ export function EnvironmentsPanel() {
       say(res)
       return
     }
-    say({ isOk: true, message: `Saved ${r.body.name}.` })
+    say({ isOk: true, message: `Saved ${r.body.name}` })
     setDraft(draftOf(r.body))
     reload()
   }
@@ -307,7 +308,7 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
       const r = await call<Environment>('POST', PATH, quickBody(quick))
       const res = messageOf(r)
       if (!res.isOk) return say(res)
-      say({ isOk: true, message: `Saved ${r.body.name}.` })
+      say({ isOk: true, message: `Saved ${r.body.name}` })
       saved(r.body)
     })
   const change = (key: keyof Quick) => (e: Event) => setQuick({ ...quick, [key]: text(e) })

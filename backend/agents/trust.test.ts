@@ -78,7 +78,7 @@ test('a config Dominus cannot read is left as it is', t => {
   const p = place(t)
   for (const text of ['{ broken', '[]', '{"projects":[]}']) {
     writeFileSync(p.file, text)
-    assert.throws(() => trustFolder(p.repo, p.file, quiet), /Couldn't trust/)
+    assert.throws(() => trustFolder(p.repo, p.file, quiet), /Couldn’t trust/)
     assert.equal(readFileSync(p.file, 'utf8'), text)
   }
 })

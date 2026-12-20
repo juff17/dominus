@@ -23,7 +23,7 @@ export function noteRoutes(ctx: Context): Route[] {
       const url = field('url', URL_MOST, false)
       if (url && !isWebUrl(url)) throw invalid('url', 'url is an http or https link')
       const a = req.caller
-      if (!a) throw new Problem(403, 'unknown-caller', 'A note is made for the agent calling', "Only the MCP server's token names an agent")
+      if (!a) throw new Problem(403, 'unknown-caller', 'A note is made for the agent calling', 'Only the MCP server’s token names an agent')
       let note: ReturnType<typeof writeNote>
       try {
         note = writeNote(title, message, { session: a.id, pane: a.pane?.pane ?? '', pid: a.pid }, { detail, url })

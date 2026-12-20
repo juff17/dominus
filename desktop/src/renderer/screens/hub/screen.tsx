@@ -4,9 +4,9 @@ import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { ICON, Icon } from '../../ui.tsx'
+import { couldntRead } from '../../read-names.ts'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 import { type Chrome, Guard, type MenuChoice, ShownKind, ShownState } from './frame.tsx'
-import { couldntRead } from '../logs/model.ts'
 import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
 import type { Peek } from './peek.ts'
@@ -185,7 +185,7 @@ export function Hub() {
     const w = layout.widgets.find(x => x.id === id)
     const k = w && kindOf(w.type)
     save(removeWidget(layout, id), editing ? layout : undefined)
-    say({ isOk: true, message: `${k?.name ?? 'Widget'} removed.`, action: { name: 'Undo', run: () => putBack.current(layout) } })
+    say({ isOk: true, message: `${k?.name ?? 'Widget'} removed`, action: { name: 'Undo', run: () => putBack.current(layout) } })
     setPeek(null)
   }
   const add = (type: WidgetType) => {

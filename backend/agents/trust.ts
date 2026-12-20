@@ -90,7 +90,7 @@ export function trustFolder(dir: string, file = claudeConfig(), say: Pick<Logger
         const r = readJson(file)
         if (!r.found && !r.missing) throw new Error(errorMessage(r.err))
         const config = r.found ? r.value : {}
-        if (!isRecord(config) || (config.projects !== undefined && !isRecord(config.projects))) throw new Error(`${file} isn't in a form Dominus knows`)
+        if (!isRecord(config) || (config.projects !== undefined && !isRecord(config.projects))) throw new Error(`${file} isn’t in a form Dominus knows`)
         const projects = rec(config.projects)
         if (hasTrust(projects, root)) return
         writeAtomic(real(file), `${JSON.stringify({ ...config, projects: { ...projects, [root]: { ...rec(projects[root]), hasTrustDialogAccepted: true } } }, null, 2)}\n`)

@@ -114,7 +114,7 @@ describe('forge calls', () => {
     assert.equal(forHost('github.acme.com'), 'github')
     assert.equal(forHost('gitlab.internal:8443'), 'gitlab')
     assert.equal(forHost('code.github-mirror.example.com'), null)
-    assert.equal(loginHint('gh', '').startsWith("gh isn't logged in, or"), true)
+    assert.equal(loginHint('gh', '').startsWith('gh isn’t logged in, or'), true)
   })
 
   test('stages, progress and duration', () => {

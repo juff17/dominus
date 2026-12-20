@@ -60,8 +60,8 @@ export function Monitors() {
         {tab === 'pipelines' ? gates > 0 && <HeadCount>⏸ {gates} {gates === 1 ? 'job waits' : 'jobs wait'} for you</HeadCount> : toApprove > 0 && <HeadCount>▲ {toApprove} to approve</HeadCount>}
         <span class="grow" />
         <span class="sub read-at">
-          {isRefreshing ? 'Reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
-          <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void refresh()}>
+          {isRefreshing ? 'reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
+          <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" disabled={Boolean(isRefreshing)} onClick={() => void refresh()}>
             <Icon d={ICON.refresh} size={14} width={2} />
           </button>
         </span>
@@ -153,7 +153,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                 const ref = `${p.repo} ${prRef(p.forge, p.number)}`
                 const mon = p.monitorKey ? snapshot?.agents.flatMap(a => a.monitors).find(m => m.key === p.monitorKey) : null
                 return (
-                  <tr key={p.url} data-pr={p.url} style={{ background: marked.has(p.url) ? 'var(--accent-wash)' : undefined, opacity: p.draft ? 0.55 : 1 }}>
+                  <tr key={p.url} data-pr={p.url} class={[marked.has(p.url) && 'marked', p.draft && 'draft'].filter(Boolean).join(' ') || undefined}>
                     <td>
                       <Check label={`Mark ${ref}`} disabled={!!p.monitorKey} on={marked.has(p.url)} onChange={on => mark(p.url, on)} />
                     </td>
@@ -173,7 +173,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
                     <td>
                       <PrPipeline p={p} pipes={pipes} />
                     </td>
-                    <td class="sub ellipsis" style={{ maxWidth: 140 }} title={reviewText(p.reviews)}>
+                    <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
                     <td style={{ color: p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)' }}>{branchText(p.branch)}</td>

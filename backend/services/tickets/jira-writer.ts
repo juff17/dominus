@@ -106,7 +106,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
   async function project(b: string): Promise<string> {
     const board = rec(await call(`${b}/rest/agile/1.0/board/${encodeURIComponent(config.boardId)}`))
     const key = str(rec(board.location).projectKey)
-    if (!key) throw new Error(`board ${config.boardId} isn't on a project, so tickets can't be made from it`)
+    if (!key) throw new Error(`board ${config.boardId} isn’t on a project, so tickets can’t be made from it`)
     return key
   }
 

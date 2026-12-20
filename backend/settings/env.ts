@@ -115,8 +115,8 @@ export function jiraLogin(source: EnvSource = {}): JiraLoginView {
 }
 
 export function envValueProblem(key: JiraKey, value: string): string | null {
-  if (/[\r\n\0]/.test(value)) return `${key} can't hold a line break`
-  if (value.includes('"') && value.includes("'")) return `${key} can't hold both kinds of quote`
+  if (/[\r\n\0]/.test(value)) return `${key} can’t hold a line break`
+  if (value.includes('"') && value.includes("'")) return `${key} can’t hold both kinds of quote`
   if (key === 'JIRA_TOKEN_KIND' && value && value !== 'scoped' && value !== 'classic') return 'JIRA_TOKEN_KIND is scoped or classic'
   return null
 }
@@ -149,7 +149,7 @@ export function moveToKeyring(file = envFile(), keyring: Keyring | null = keyrin
 
 export function writeEnv(changes: JiraValues, file = envFile(), example = exampleFile(), keyring: Keyring | null = keyringNow()): void {
   for (const [key, value] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
-    if (!JIRA_KEYS.includes(key)) throw new Error(`${key} isn't a Jira key`)
+    if (!JIRA_KEYS.includes(key)) throw new Error(`${key} isn’t a Jira key`)
     const problem = value ? envValueProblem(key, value) : null
     if (problem) throw new Error(problem)
   }

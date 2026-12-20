@@ -56,7 +56,7 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
   return (
     <div class={`log-line${isHalf ? ' half' : ''} ${l.level}${isOn ? ' on' : ''}${a.looks.isWrapped ? '' : ' nowrap'}${a.looks.hasMs ? ' ms' : ''}`} data-ref={l.ref}>
       <button type="button" class="log-add" aria-label="Select this line" aria-pressed={isOn} onClick={e => a.pick(l, e.shiftKey)}>
-        <Icon d={isOn ? ICON.check : ICON.plus} size={12} width={2.4} />
+        <Icon d={isOn ? ICON.check : ICON.plus} size={12} width={2.2} />
       </button>
       {!isHalf && <span class="log-at">{row.isMore ? '' : clock(l.at, a.looks.hasMs)}</span>}
       <span class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} style={{ color: a.looks.hasColor ? podColor(l.pod) : 'var(--sub)' }}>

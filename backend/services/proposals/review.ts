@@ -150,7 +150,7 @@ async function runComment(p: Stored, cx: Sender): Promise<Ran> {
     await send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line })
   } else {
     const refs = rec(c.refs)
-    if (!refs.head_sha) throw new Error("The proposal names no version of the MR's diff; propose the comment again")
+    if (!refs.head_sha) throw new Error('The proposal names no version of the MR’s diff; propose the comment again')
     const line = c.side === 'RIGHT' ? 'new_line' : 'old_line'
     const kept = Array.isArray(c.lines) && c.lines.length ? c.lines : null
     const position = {

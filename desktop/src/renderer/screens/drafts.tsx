@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
 import { Dialog, Pill, Tag } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
 import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-model.ts'
@@ -33,7 +34,7 @@ const tagsOf = (d: Draft): string[] => [d.repo.split('/').pop() ?? '', d.images.
 export function Drafts({ history, chosen }: { history: boolean; chosen?: string }) {
   const { data, error } = useDrafts()
   const [layout, setLayout] = useLayout()
-  if (!data) return <Empty>{error ? `Couldn’t read the drafts: ${error}` : 'Reading the drafts…'}</Empty>
+  if (!data) return error ? <ReadError what="the drafts" why={error} /> : <Empty>Reading the drafts…</Empty>
   const open = data.drafts.filter(d => d.state !== DraftState.Filed)
   const filed = data.drafts.filter(d => d.state === DraftState.Filed)
   const shown = history ? filed : open
@@ -117,7 +118,7 @@ const StateOf = ({ d }: { d: Draft }) => (
     <span style={{ color: STATE[d.state].color }}>
       {STATE[d.state].glyph} {STATE[d.state].name}
     </span>
-    {d.isUnseen && <Pill>new</Pill>}
+    {d.isUnseen && <Pill>New</Pill>}
   </span>
 )
 

@@ -115,6 +115,8 @@ export function Seg<T extends string>({ label, value, options, onChange, names, 
 
 // Options that don't fit on one line stack into a column. A hidden one-line copy keeps the width
 // the line would take, so it can tell when the line fits again.
+const sayOption = (o: string): string => (o === 'xhigh' ? 'Extra high' : /^[a-z]+([A-Z][a-z]+)*$/.test(o) ? o[0].toUpperCase() + o.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`) : o)
+
 export function Radios<T extends string>({ label, value, options, onChange, names, end = false }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; end?: boolean }) {
   const group = useId()
   const line = useRef<HTMLDivElement>(null)
@@ -141,7 +143,7 @@ export function Radios<T extends string>({ label, value, options, onChange, name
         {options.map(o => (
           <span key={o} class="radio">
             <span class="radio-dot" />
-            {names?.[o] ?? o}
+            {sayOption(names?.[o] ?? o)}
           </span>
         ))}
       </div>
@@ -149,7 +151,7 @@ export function Radios<T extends string>({ label, value, options, onChange, name
         {options.map(o => (
           <label key={o} class="radio">
             <input type="radio" name={group} value={o} checked={o === value} onChange={() => onChange(o)} />
-            {names?.[o] ?? o}
+            {sayOption(names?.[o] ?? o)}
           </label>
         ))}
       </div>
@@ -164,7 +166,7 @@ export function Pick<T extends string>({ label, value, options, onChange, names,
     <select class="field" aria-label={label} value={value} onChange={e => onChange((e.target as HTMLSelectElement).value as T)}>
       {options.map(o => (
         <option key={o} value={o}>
-          {names?.[o] ?? o}
+          {sayOption(names?.[o] ?? o)}
         </option>
       ))}
     </select>
@@ -290,16 +292,16 @@ function ImageView({ image, close }: { image: Pasted; close: () => void }) {
   return createPortal(
     <>
       <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label={`Image #${image.n}`} class="dialog centered" style={{ maxWidth: '92vw' }}>
+      <div role="dialog" aria-modal="true" aria-label={`Image #${image.n}`} class="dialog centered image-dialog">
         <header>
           <h2 class="grow">
-            Image #{image.n} <span class="sub mono" style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>{image.path.split('/').pop()}</span>
+            Image #{image.n} <span class="sub mono">{image.path.split('/').pop()}</span>
           </h2>
           <button type="button" class="icon-btn" aria-label="Close" ref={autoFocus} onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
         </header>
-        <img src={image.url} alt={`Pasted #${image.n}`} style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--sunken)' }} />
+        <img src={image.url} alt={`Pasted #${image.n}`} />
       </div>
     </>,
     document.body,
@@ -339,11 +341,11 @@ export function AskDialog({ q }: { q: Question }) {
   return (
     <>
       <Scrim close={() => q.answer(false)} />
-      <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog centered" style={{ width: 'min(460px, 92vw)', padding: 20, gap: 18 }}>
-        <p style={{ margin: 0, lineHeight: '21px' }}>{q.text}</p>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+      <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog centered ask">
+        <p>{q.text}</p>
+        <div class="ask-foot">
           {q.skip && (
-            <label class="check" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ marginRight: 'auto' }}>
+            <label class="check" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`}>
               <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} />
               Don’t ask again
             </label>

@@ -248,7 +248,7 @@ test('search: a container that could not be read is told, beside the lines of th
   box.dockerLog('photocraft-worker-1', Date.now(), 'all is well')
   const r = await hub.search(parsePlace('local/photocraft'), ask(''))
   assert.deepEqual([r.total, r.searched.n, r.searched.of, r.isCut], [1, 2, 3, true])
-  assert.match(r.why, /One container could not be read: .*does not support reading/)
+  assert.match(r.why, /Couldn’t read one container: .*does not support reading/)
 })
 
 test('search: a cron job’s last run', async () => {
@@ -313,7 +313,7 @@ test('search: one pod that can’t be read does not hide that the others were qu
   for (let i = 0; i < 10; i++) box.podLog(NS, B, 'web', Date.now() - 130 * MIN + i, `old ${i}`)
   const place = parsePlace(`${NS}/web`)
   const r = await hub.search(place, ask('', { from: Date.now() - 15 * MIN }))
-  assert.deepEqual([r.total, r.isCut, /One container could not be read/.test(r.why)], [0, true, true])
+  assert.deepEqual([r.total, r.isCut, /Couldn’t read one container/.test(r.why)], [0, true, true])
   assert.equal((await hub.earlier(place, Date.now(), 5, { query: parseQuery(''), levels: null })).lines.length, 5)
 })
 

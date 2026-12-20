@@ -4,6 +4,7 @@ import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { Until, act, useIdempotencyKey, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { Check, CloseButton, Tag } from '../parts.tsx'
+import { counted } from '../states.ts'
 import { Pick } from '../ui.tsx'
 import { forgeName } from './logins.tsx'
 import type { Attach, Pr } from './monitors.tsx'
@@ -82,12 +83,12 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
         </div>
         <div class="attach-brief">
           <label class="lbl" for="babysit-brief">Brief (optional)</label>
-          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the babysitter should know." value={brief} onChange={setBrief} />
+          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the monitor should know." value={brief} onChange={setBrief} />
         </div>
       </div>
       <footer>
         <span class="sub grow">
-          Starts {prs.length} background pr-babysit{prs.length > 1 ? 's' : ''}
+          Starts {counted(prs.length, 'monitor')} in the background
         </span>
         <button type="button" class="b b-fill" disabled={busy} onClick={() => void start()}>
           {busy ? 'Adding…' : 'Add monitor'}

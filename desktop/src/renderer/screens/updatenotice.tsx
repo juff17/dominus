@@ -9,7 +9,7 @@ export async function install(): Promise<void> {
 
 function dismiss(): void {
   D().app.dismissUpdate()
-  say({ isOk: true, message: 'Hidden until you next open Dominus.' })
+  say({ isOk: true, message: 'Hidden until you next open Dominus' })
 }
 
 export function UpdateNotice({ version, isInstalling }: { version: string; isInstalling: boolean }) {

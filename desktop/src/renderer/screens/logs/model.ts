@@ -205,7 +205,6 @@ export function withTerm(text: string, term: string): string {
 }
 
 export const ended = (text: string): string => (/[.…?!]$/.test(text) ? text : `${text}.`)
-export const couldntRead = (what: string, why: string): string => ended(`Couldn’t read ${what}: ${why}`)
 
 const two = (n: number): string => String(n).padStart(2, '0')
 export function clock(ms: number, hasMs = false): string {
@@ -217,7 +216,7 @@ export function moment(ms: number, now = Date.now()): string {
   const n = new Date(now)
   const hm = `${two(d.getHours())}:${two(d.getMinutes())}`
   if (d.toDateString() === n.toDateString()) return hm
-  return now - ms < 6 * 86_400_000 && now > ms ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${hm}` : `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })} ${hm}`
+  return now - ms < 6 * 86_400_000 && now > ms ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${hm}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm}`
 }
 
 const decoded = (seg: string): string => {

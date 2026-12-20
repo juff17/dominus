@@ -154,7 +154,7 @@ test('go: the chosen terminal opens attached to the agent, and one that cannot s
 
   const missing = await patch('/v1/settings', { 'terminal.path': join(w.root, 'no-such-term') })
   assert.equal(missing.status, 422)
-  assert.match(missing.body.errors[0].message, /doesn't exist/)
+  assert.match(missing.body.errors[0].message, /doesn’t exist/)
   await patch('/v1/settings', { 'terminal.app': 'other' })
   const unset = await post('/v1/agents/s-done/go')
   assert.equal(unset.body.isOk, false)
@@ -560,7 +560,7 @@ test('tickets: a card dragged to another column moves in Jira, and a refused mov
   assert.equal((await get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-4').isMoving, false)
   const refused = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '3' })
   assert.equal(refused.body.isOk, false)
-  assert.match(refused.body.message, /ENG-4 can't go to Done/)
+  assert.match(refused.body.message, /ENG-4 can’t go to Done/)
   assert.equal((await post('/v1/tickets/ENG-4/move', { columnId: '9' })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-4/move', {})).status, 422)
   assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: '1' })).status, 404)

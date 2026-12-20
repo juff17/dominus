@@ -141,7 +141,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
         {lanes.map(([look, list]) => (
           <section key={look.name} aria-label={look.name} class="lane small">
             <h3 class="in-tone" data-tone={look.tone}>
-              {look.name}
+              {look.glyph} {look.name}
               <Pill>{list.length}</Pill>
             </h3>
             <div class="hw-cards">
@@ -362,10 +362,10 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
     : !a
       ? option === TerminalSession.Waiting
         ? empty('No session waits for you.')
-        : { kind: ShownKind.Gone, text: 'This session has closed. Pick another in the ⋯ menu.' }
+        : { kind: ShownKind.Gone, text: 'This agent has ended. Pick another in the ⋯ menu.' }
       : readShown(r, 'the session')
   return (
-    <Frame chrome={chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name.toLowerCase(), color: STATE.needs.color } : null)} shown={shown}>
+    <Frame chrome={chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name, color: STATE.needs.color } : null)} shown={shown}>
       {a && (
         <div class="hw-term">
           <button type="button" class="hw-lines mono" aria-label={`Open ${a.title}`} onClick={() => void openAgent(a)}>

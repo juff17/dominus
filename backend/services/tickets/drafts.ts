@@ -162,7 +162,7 @@ export type AgentSave = { title: string; body: string; fields?: DraftFields; ver
 export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   editable(d)
   const at = current(d)?.n ?? 0
-  if (s.version !== at) refuse('stale', `${d.id} is at v${at}, not v${s.version}: read it again with get_ticket_draft, keep the user's changes, and save on top`)
+  if (s.version !== at) refuse('stale', `${d.id} is at v${at}, not v${s.version}: read it again with get_ticket_draft, keep the user’s changes, and save on top`)
   const { title, body } = clean(s.title, s.body)
   const answering = new Set(s.answering ?? [])
   for (const id of answering) if (!d.notes.some(n => n.id === id && !n.answered)) refuse('invalid', `no open note ${id} on ${d.id}`)
@@ -188,7 +188,7 @@ export type UserEdit = { title?: string; body?: string; fields?: DraftFields; ve
 export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   editable(d)
   const was = current(d)
-  if (!was) refuse('writing', `${d.id} has no draft yet: wait for the agent's first version`)
+  if (!was) refuse('writing', `${d.id} has no draft yet: wait for the agent’s first version`)
   const at = was?.n ?? 0
   if (e.version !== at) refuse('stale', `the draft changed to v${currentLabel(d)} while you edited it`)
   const fields = e.fields ? cleanFields(mergeFields(d.fields, e.fields)) : d.fields
