@@ -1,117 +1,34 @@
-import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { realpathSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { realpathSync } from 'node:fs'
 
-import type { Agent } from '../../agents/classify.ts'
-import { ROLES, Role, type TicketSpec, launch, roleFact, slug } from '../../agents/launch.ts'
-import { locate } from '../../agents/locate.ts'
-import { findTranscript } from '../../agents/tail.ts'
-import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
-import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
-import { workSet } from '../../core/work.ts'
-import { errorMessage, logger } from '../../core/log.ts'
-import { CLAUDE_DIR, claudeBin, expandHome, tilde } from '../../core/paths.ts'
-import { type Runner, run } from '../../core/proc.ts'
-import { t } from '../../core/text.ts'
-import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
-import type { Settings } from '../../settings/catalog.ts'
-import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
-import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
-import { CheckState, FetchState, type Link, type Links, type Prefs, STARTING_MS, type Setup, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
-import { type Rule, columnRules } from './rules.ts'
-import { type Board, type BoardChoice, type Result as TrackerResult, type Ticket, type TicketWriter, type Tracker, Why, factLines, handoffFacts, scoutText } from './tracker.ts'
-import { jiraWriter } from './jira-writer.ts'
-import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
-import { type ContextChip, contextChips, contextLine } from './context.ts'
-import { type Result, Tone, bad, ok, warn } from '../result.ts'
 import type { Again } from '../../agents/holds.ts'
-import { type BgStarted, BgWhatKind, startInBackground } from '../launch.ts'
-import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
+import { type TicketSpec, Role, launch, roleFact, slug } from '../../agents/launch.ts'
+import { locate } from '../../agents/locate.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
-import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
+import { pluginMissing } from '../../core/hub-skills.ts'
+import { errorMessage } from '../../core/log.ts'
+import { expandHome, tilde } from '../../core/paths.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
-import { type EnvironmentWorld, pickEnvironment } from './environment.ts'
-import { type Cache, readCache, readLinks } from './files.ts'
+import { updateStateFile } from '../../core/state-file.ts'
+import { t } from '../../core/text.ts'
+import { workSet } from '../../core/work.ts'
+import type { Settings } from '../../settings/catalog.ts'
+import { JIRA_NEEDED } from '../../settings/env.ts'
+import { defaultFolder } from '../../settings/settings.ts'
+import { type BgStarted, BgWhatKind, startInBackground } from '../launch.ts'
+import { type Result, Tone, bad, ok, warn } from '../result.ts'
+import { type Link, type Links, type TicketsModel, CheckState, FetchState, STARTING_MS, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { ticketMoves } from './claim.ts'
-
-const log = logger('tickets')
-
-export const ticketsDir = (): string => join(dirname(settingsFile()), 'tickets')
-
-export type JiraTracker = Tracker & { base(): Promise<string> }
-
-export type World = EnvironmentWorld & {
-  env: () => Record<string, string>
-  envSet: () => Record<JiraKey, boolean>
-  envFile: string
-  settings: () => Settings
-  setSetting: (key: 'jira.board' | 'jira.boardName' | 'jira.cloudId', value: string) => void
-  tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
-  writer?: (config: JiraConfig, base: () => Promise<string>) => TicketWriter
-  run: Runner
-  spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
-  agents: () => Agent[] | null
-  claude: () => string
-  plugin: () => boolean
-  skills: () => InstalledSkill[]
-  cacheFile: string
-  linksFile: string
-  now: () => number
-  later: (fn: () => void, ms: number) => void
-  home?: string
-  transcript?: (a: Agent) => string | null
-  sandboxHost?: (localSockets: boolean) => string | null
-}
-
-export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
-  env: () => readEnv(),
-  envSet: () => envSet(),
-  envFile: envFile(),
-  settings: loadSettings,
-  setSetting: (key, value) => setSetting(key, value),
-  tracker: (config, found) =>
-    jiraClient({
-      config,
-      fetch: fetch as unknown as FetchLike,
-      log,
-      onCloudId: id => {
-        setSetting('jira.cloudId', id)
-        found?.(id)
-      },
-    }),
-  writer: (config, base) => jiraWriter({ config, fetch: fetch as unknown as FetchLike, base, log }),
-  run: runner,
-  spawn,
-  agents,
-  claude: () => claudeBin(),
-  plugin: pluginInstalled,
-  skills: () => installedSkills(),
-  cacheFile: join(ticketsDir(), 'cache.json'),
-  linksFile: join(ticketsDir(), 'links.json'),
-  now: Date.now,
-  later: (fn, ms) => void setTimeout(fn, ms).unref(),
-  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd }),
-  sandboxHost: sockets => sandboxHostRefusal(sockets),
-})
-
-const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)
-const isRepo = (dir: string): boolean => statSync(join(dir, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false
-
-const LINK_DAYS = 30
-
-export const setupOf = (w: Pick<World, 'envSet' | 'settings'>, mcp: boolean | null = null): Setup => {
-  const v = w.settings()
-  return { env: w.envSet(), board: v['jira.board'], boardName: v['jira.boardName'], mcp, check: { state: CheckState.Idle } }
-}
-
-export const prefsOf = (v: Settings): Prefs => ({
-  showDone: v['tickets.showDone'],
-  folder: tilde(v['tickets.folder'] || defaultFolder(v)),
-  roles: Object.fromEntries(ROLES.map(role => [role, { model: roleSettings(v, role).model, effort: roleSettings(v, role).effort }])) as Prefs['roles'],
-})
+import { type ContextChip, contextChips, contextLine } from './context.ts'
+import { pickEnvironment } from './environment.ts'
+import { type Cache, readCache, readLinks } from './files.ts'
+import { browseUrl, configOf } from './jira.ts'
+import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
+import { type Rule, columnRules } from './rules.ts'
+import { type JiraTracker, type World, LINK_DAYS, isRepo, log, prefsOf, setupOf, writeJson } from './ticket-world.ts'
+import { type Board, type BoardChoice, type Result as TrackerResult, type Ticket, type TicketWriter, type Tracker, Why, factLines, handoffFacts, scoutText } from './tracker.ts'
 
 const DAY = 24 * 3600 * 1000
 const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const

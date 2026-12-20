@@ -38,8 +38,9 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## Hooks and guards
 
+- `plugins/dominus/lib/ts/guard-searches.ts`, `plugins/dominus/lib/ts/guard-words.ts`: a path counts wherever bash would read it: in the words, in text fed to `xargs`, through a variable set earlier in the same command or group, in a wildcard `find` folder, and with doubled or `./` slashes. It can't see into a file's contents (`xargs cat < list`), so the sandbox stays the guard's backstop. Test: `plugins/dominus/tests/approval-guard.test.ts`.
 - `plugins/dominus/hooks/approval-guard.ts`, `backend/bin/dominus-hook`: a hook that fails lets Claude Code run the command, so an error inside the guard prints a deny and a crash exits 2. stdout carries only the decision, and the rules load at run time so a copy missing lib/ still refuses. Test: `plugins/dominus/tests/approval-guard.test.ts`.
-- `plugins/dominus/lib/ts/bash.ts`: the lexer stops past 40 levels of nesting, and the guard follows at most 8 shells inside each other. Anything deeper must be refused, because what is left unread is only searched for the protected files' literal names.
+- `plugins/dominus/lib/ts/bash.ts`, `plugins/dominus/lib/ts/guard-commands.ts`: the lexer stops past 40 levels of nesting, and the guard follows at most 8 shells inside each other. Anything deeper is refused, because what is left unread is only searched for the protected files' literal names, and a wildcard would get past. Test: `plugins/dominus/tests/approval-guard.test.ts`.
 - `backend/bin/dominus-claude-start`: the SessionStart hook prints nothing, because Claude Code adds what it prints to the session's context. The saved claude path stays the unresolved link, because an update removes the versioned file it points at.
 - `backend/agents/trust.ts`, `backend/daemon/agents.ts`: trusting a repo lets its hooks and MCP servers run, so only a click trusts one, never an agent or a rule. The trust routes and `trustFolder` need the `spawn` scope, which the MCP server's token doesn't have. Test: `backend/daemon/auth.test.ts`.
 
@@ -78,11 +79,11 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 ## Forges and other tools
 
 - `backend/core/forge.ts`, `backend/services/monitors/forge.ts`: a failed call keeps its stdout, because `gh api graphql` exits 1 when its answer holds errors beside data. A host keeps its port, because `--hostname` needs it. Test: `backend/services/monitors/forge.test.ts`.
-- `backend/services/watchers/pr.ts`, `backend/services/watchers/pr-lock.ts`: GitHub's combined status lists only 30, so a commit with more is paged, and GraphQL logins lack REST's `[bot]` suffix. The lock files `<base>.lock` and `<base>.lock-holder` must not end in `.json`, or `stateFiles` counts them as a session's state. Test: `backend/services/watchers/pr.test.ts`.
+- `backend/services/watchers/pr-forge.ts`, `backend/services/watchers/pr-lock.ts`: GitHub's combined status lists only 30, so a commit with more is paged, and GraphQL logins lack REST's `[bot]` suffix. The lock files `<base>.lock` and `<base>.lock-holder` must not end in `.json`, or `stateFiles` counts them as a session's state. Test: `backend/services/watchers/pr.test.ts`.
 - `backend/services/proposals/babysit.ts`: a reply to any comment in a GitHub thread goes to the thread's first comment, because GitHub takes a reply only there. Test: `backend/services/proposals/babysit.test.ts`.
 - `backend/services/proposals/review.ts`: a GitLab diff comment on a kept line names both the old and the new line, because GitLab needs both for it. Test: `backend/services/proposals/review.test.ts`.
 - `backend/services/monitors/forge.ts`: GitLab approvals are read again after 5 minutes even on an unchanged PR, because an approval may not touch `updated_at`. Test: `backend/services/monitors/forge.test.ts`.
-- `backend/services/watchers/logs.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes. `--tail=-1` stays, because with a selector kubectl shows only the last 10 lines.
+- `backend/services/watchers/logs-k8s.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes. `--tail=-1` stays, because with a selector kubectl shows only the last 10 lines.
 
 ## Desktop app
 

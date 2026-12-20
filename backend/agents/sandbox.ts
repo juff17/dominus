@@ -22,7 +22,8 @@ export function checkoutDenies(checkout: string): string[] {
   let names: string[] = []
   try {
     names = readdirSync(checkout).filter(n => !OPEN.includes(n))
-  } catch {
+  } catch (err) {
+    log.error('checkout unreadable, so only its known folders are closed', { path: checkout, err })
   }
   return [...new Set([...LIVE, ...names]), ...CLOSED_INSIDE].map(n => join(checkout, n)).filter(p => existsSync(p))
 }

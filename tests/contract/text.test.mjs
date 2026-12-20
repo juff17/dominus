@@ -78,3 +78,16 @@ test('every {name} in a string is a plain word, so fill() can fill it', () => {
   walk(TEXT, '')
   assert.deepEqual(bad, [], failure('Rename each placeholder to one plain word, such as {title}, and pass it under that name.', bad))
 })
+
+test('settings read in the house style: no semicolons, American spelling', () => {
+  const bad = []
+  const walk = (v, path) => {
+    if (typeof v === 'string') {
+      if (v.includes(';')) bad.push(`${path}: a semicolon in "${v.slice(0, 80)}"`)
+      const british = /\b\w*(?:colour|behaviour|favourite|cancelled|organis|recognis)\w*/i.exec(v)
+      if (british) bad.push(`${path}: "${british[0]}"`)
+    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`)
+  }
+  walk(TEXT.settings, 'settings')
+  assert.deepEqual(bad, [], `Split the text into sentences or lines in backend/core/text.json, and spell it the American way.\n${bad.join('\n')}`)
+})

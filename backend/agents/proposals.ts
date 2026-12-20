@@ -101,7 +101,8 @@ export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {
   let p: unknown
   try {
     p = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'))
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'approval unreadable', err, { id })
     return null
   }
   return isRecordValue(p) && p.id === id && typeof p.kind === 'string' && typeof p.status === 'string' ? cleanProposal(p as Proposal) : null

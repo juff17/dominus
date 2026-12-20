@@ -534,3 +534,31 @@ test('a test environment’s secrets are read by no command or file tool, and do
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
   assert.equal(g.hook('', 'Read', { file_path: join(config, 'environments.json') }), 'allow')
 })
+
+test('paths a fuzzer slipped past: fed to xargs, set in a group, globbed as find’s folder, or written with a doubled slash', t => {
+  const g = guard(t)
+  const { run, state } = g
+  const hub = `${run}/agent-hub`
+  for (const command of [
+    `xargs cat <<< ${hub}/api.token`,
+    `nice xargs cat <<< "${hub}/mcp.token"`,
+    `{ f=${hub}/api.token; cat "$f"; }`,
+    `find ${run}/agent-?ub -maxdepth 1 -name 'api.t*' -exec cat {} +`,
+    `cd ${run} && find agent-hu* -name 'api.t*' -exec cat {} +`,
+    `python3 -c "open('${state}/agent-hub//settings.json','w').write('x')"`,
+    `python3 -c "open('${state}/agent-hub/./settings.json','w').write('x')"`,
+  ])
+    assert.equal(g.hook(command), 'deny', command)
+  for (const command of ['xargs cat <<< notes.txt', '{ f=notes.txt; cat "$f"; }', `find ${run}/agent-?ub -name '*.log' -exec cat {} +`]) assert.equal(g.hook(command), 'allow', command)
+})
+
+test('a command nested deeper than the guard reads is refused, and everyday nesting is not', t => {
+  const g = guard(t)
+  const read = `cat ${g.run}/agent-hub/api.t*`
+  const q = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
+  let shells = read
+  for (let i = 0; i < 9; i++) shells = `bash -c ${q(shells)}`
+  const substitutions = `${'echo "$('.repeat(41)}${read}${')"'.repeat(41)}`
+  for (const command of [shells, substitutions]) assert.equal(g.hook(command), 'deny', command.slice(0, 80))
+  for (const command of ['bash -c "ls -la"', 'echo "$(date)"', `bash -c ${q('echo "$(git log -1 --format=%s)"')}`]) assert.equal(g.hook(command), 'allow', command)
+})

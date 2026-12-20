@@ -1,0 +1,9 @@
+id: no-shell-string
+valid:
+  - "execFileSync('git', ['log', branch])"
+  - "const m = /a/.exec(text)"
+  - "const row = { shell: pane }"
+invalid:
+  - "execSync(`git log ${branch}`)"
+  - "spawn('ls', [], { shell: true })"
+  - "spawn('ls', [], { shell: '/bin/sh' })"

@@ -144,7 +144,31 @@ export const rawLooks: Ratchet = {
   fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/verdigris.json, such as var(--accent), var(--text-sm) or var(--radius-md).',
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks]
+export const droppedErrors: Ratchet = {
+  name: 'dropped-errors',
+  baseline: 'scripts/ratchets/dropped-errors.txt',
+  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/dropped-errors.yml', '--json=compact', '.']), ctx.files),
+  fix: "A catch throws its error away. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
+}
+
+const DOUBLE_CAST = /\bas unknown as\b/g
+
+export const doubleCasts: Ratchet = {
+  name: 'double-casts',
+  baseline: 'scripts/ratchets/double-casts.txt',
+  collect({ files }) {
+    const out: Counts = new Map()
+    for (const [path, text] of files) {
+      if (!isCode(path) || isTest(path) || path.startsWith('scripts/ratchets/')) continue
+      const n = text.match(DOUBLE_CAST)?.length ?? 0
+      if (n > 0) out.set(path, n)
+    }
+    return out
+  },
+  fix: "A new 'as unknown as' appeared. It turns the type checker off for that value. Check the value's shape with a small function that returns the type, or give the parameter the type it really takes.",
+}
+
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, doubleCasts]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()
