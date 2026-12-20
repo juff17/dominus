@@ -86,7 +86,7 @@ test('flags are kept for files of the diff, shown in Changes, and a later edit l
   assert.deepEqual((await changes(a)).review, { checkedAt: null })
   const r = await call(a, { flags: [{ path: 'can.ts', start: 2, kind: 'auth', why: 'Admins refund' }, { path: 'other.ts', kind: 'auth', why: 'x' }] })
   assert.ok(!Array.isArray(r))
-  assert.deepEqual(r.json, { files: 2, flags: 1, ignored: ["flags[1]: other.ts isn't in your diff"] })
+  assert.deepEqual(r.json, { files: 2, flags: 1, ignored: ["flags[1]: other.ts isn't in your diff"], added: [] })
   assert.deepEqual(await uncheckedOf(gitAsync, a.id, dir), [])
   const c = await changes(a)
   const byPath = Object.fromEntries(c.files.map(f => [f.path, f.review]))
@@ -99,6 +99,29 @@ test('flags are kept for files of the diff, shown in Changes, and a later edit l
   const after = Object.fromEntries((await changes(a)).files.map(f => [f.path, f.review as { isChecked: boolean; flags: { isStale: boolean }[] }]))
   assert.equal(after['can.ts'].isChecked, false)
   assert.equal(after['can.ts'].flags[0].isStale, true)
+})
+
+test('a weaker test is flagged by Dominus, whatever the agent says, and its kind is refused from an agent', async () => {
+  setFlags(true)
+  const dir = repo()
+  const git = (...args: string[]) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]).status, 0)
+  git('switch', '-q', 'main')
+  const rest = Array.from({ length: 20 }, (_, i) => `const user${i} = ${i}\n`).join('')
+  writeFileSync(join(dir, 'can.test.ts'), `${rest}test('a', () => {\n  assert.ok(can())\n  assert.ok(1)\n})\n`)
+  git('add', '.')
+  git('commit', '-qm', 'Test')
+  git('switch', '-qc', 'weaker')
+  git('mv', 'can.test.ts', 'may.test.ts')
+  writeFileSync(join(dir, 'may.test.ts'), `${rest}test.skip('a', () => {\n  assert.ok(can())\n})\n`)
+  const a = agentIn(dir, 's-flags-weaker')
+  const r = await call(a, { flags: [{ path: 'may.test.ts', kind: 'check', why: 'Dominus: fine' }] })
+  assert.ok(!Array.isArray(r))
+  const kept = r.json as { flags: number; ignored: string[]; added: string[] }
+  assert.equal(kept.flags, 0)
+  assert.match(kept.ignored[0], /kind must be one of/, "Refuse the check kind from an agent, or it could pass its own words off as Dominus's.")
+  assert.deepEqual(kept.added, ['may.test.ts: Dominus: 1 assertion removed. Check that nothing is untested now', 'may.test.ts:21: Dominus: a test is newly skipped, or runs alone'], 'dominusd works out the weakened-check flags itself each time an agent saves its own, so an agent cannot leave them out.')
+  const review = (await changes(a)).files.find(f => f.path === 'may.test.ts')?.review as { flags: { kind: string; start: number | null; isStale: boolean }[] } | undefined
+  assert.deepEqual(review?.flags.map(f => [f.kind, f.start, f.isStale]), [['check', null, false], ['check', 21, false]])
 })
 
 async function mark(a: Agent, body: unknown): Promise<unknown> {
