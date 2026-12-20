@@ -210,7 +210,7 @@ export function withTerm(text: string, term: string): string {
 const STAMP = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g
 export const sayCut = (why: string, now = Date.now()): string => ended(why.replace(STAMP, at => moment(Date.parse(at), now)).replace('Give from and to for older lines', 'Pick a time range for older lines'))
 
-export const ended = (text: string): string => (/[.…?!]$/.test(text) ? text : `${text}.`)
+const ended = (text: string): string => (/[.…?!]$/.test(text) ? text : `${text}.`)
 
 const two = (n: number): string => String(n).padStart(2, '0')
 export function clock(ms: number, hasMs = false): string {
