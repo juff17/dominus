@@ -1,5 +1,5 @@
 import { envFile } from './envfile.ts'
-import { TEXT_PROGRAMS, assignments, shellScript, walk } from './guard-commands.ts'
+import { TEXT_PROGRAMS, assignments, shellScript, walk, wentTooDeep } from './guard-commands.ts'
 import { folders, hits, near } from './guard-paths.ts'
 import { actsOnFound, duLists, findLists, findReads, foundBy, onlyThese, searchReads, searched, under } from './guard-searches.ts'
 import { LOG, PYTHON, SHELLS, at, dictOr, escapeRe, fedWords, feedsXargs, get, hasSpace, isDict, truthy, unwrap } from './guard-words.ts'
@@ -238,6 +238,7 @@ export function decide(input: string): string | null {
   const given = get(payload, 'cwd')
   const cwd = typeof given === 'string' && given ? given : here()
   const started = performance.now()
+  wentTooDeep()
   const fields = () => ({ command: command.slice(0, 500), ms: Math.round(performance.now() - started) })
   if (touchesApi(command, cwd)) {
     LOG.info('api use denied', fields())
@@ -254,6 +255,10 @@ export function decide(input: string): string | null {
   if (readsJiraEnv(command, cwd)) {
     LOG.info('jira token read denied', fields())
     return JIRA_REASON
+  }
+  if (wentTooDeep()) {
+    LOG.info('command too deep denied', fields())
+    return CANT_READ_REASON
   }
   if (LOG.enabled(Level.Debug)) LOG.debug('command allowed', fields())
   return null

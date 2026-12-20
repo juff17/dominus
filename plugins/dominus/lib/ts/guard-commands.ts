@@ -10,6 +10,13 @@ export const TEXT_PROGRAMS = new Set([
 ])
 const DECLARES = new Set(['export', 'declare', 'typeset', 'local', 'readonly'])
 const MAX_DEPTH = 8
+let deep = false
+export function wentTooDeep(): boolean {
+  const was = deep
+  deep = false
+  return was
+}
+
 function commands(whole: string): [Command[], string] {
   let text = whole
   let rest = ''
@@ -19,6 +26,7 @@ function commands(whole: string): [Command[], string] {
     } catch (e) {
       if (e instanceof LexError) {
         LOG.debug('command unparsable', { err: e })
+        if (e.message === 'nested too deep') deep = true
         const end = Math.max(0, e.at)
         const cut = (end > 0 ? text.lastIndexOf('\n', end - 1) : -1) + 1
         if (cut <= 0) return [[], text + rest]
@@ -131,7 +139,11 @@ export function walk(command: string, start: At, unread: string[] | null, depth 
     out.push([c, there])
     if (depth < MAX_DEPTH) {
       for (const text of inner(c)) for (const x of walk(text, there, unread, depth + 1)) out.push(x)
-    } else if (unread !== null) for (const text of inner(c)) unread.push(text)
+    } else {
+      const texts = inner(c)
+      if (texts.length) deep = true
+      if (unread !== null) for (const text of texts) unread.push(text)
+    }
     const words = unwrap(c.words)
     if (!words.length || DECLARES.has(pyName(words[0]))) {
       const env = new Map(cwd.env)
