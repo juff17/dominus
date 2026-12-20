@@ -1,22 +1,9 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { ROOT as root, trackedFiles } from '../files.ts'
 import { compare, type Context, failed, formatBaseline, parseBaseline, prune, RATCHETS, report } from './ratchets.ts'
-
-const root = join(import.meta.dirname, '..', '..')
-
-function trackedFiles(): Map<string, string> {
-  const out = new Map<string, string>()
-  const list = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
-  for (const path of list.split('\0')) {
-    if (!path) continue
-    const full = join(root, path)
-    if (!existsSync(full) || !lstatSync(full).isFile()) continue
-    out.set(path, readFileSync(full, 'utf8'))
-  }
-  return out
-}
 
 function tool(bin: string, args: string[]): string {
   const r = spawnSync(join(root, 'node_modules', '.bin', bin), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

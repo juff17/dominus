@@ -1,6 +1,6 @@
 # Constraints
 
-Traps in the code that no check can hold yet, each with its reason. Most rules once kept here are now tests or lint rules, and their failure messages say why. Before adding a rule, try to make it a check: a test name or an assertion message that says why keeps the reason beside the code it guards. A rule that stays names the test that pins it, if one does.
+Traps in the code that no check can hold yet, each with its reason. Most rules once kept here are now tests or lint rules, and their failure messages say why. Before adding a rule, try to make it a check: a test name or an assertion message that says why keeps the reason beside the code it guards. A rule that stays names the test that pins it, if one does. Each rule starts with the files it covers, so `npm run constraints -- <files>` prints the ones for the files you are changing, and `npm run check` fails when a rule names a file that is gone.
 
 ## Secrets and tokens
 

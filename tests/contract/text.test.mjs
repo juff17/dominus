@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF } from '../harness.mjs'
+import { CONF, failure } from '../harness.mjs'
 
 const { TEXT, lookup } = await import(join(CONF, 'core/text.ts'))
 const { SECTIONS } = await import(join(CONF, 'settings/catalog.ts'))
@@ -31,7 +31,7 @@ test('every string path the code names is a string in text.json', () => {
       return typeof v !== 'string' && !isPlural(v)
     })
     .map(({ file, path }) => `${file}: t('${path}')`)
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('Add each path to backend/core/text.json, or fix the name passed to t().', bad))
 })
 
 test('every part the code walks is in text.json', () => {
@@ -41,7 +41,7 @@ test('every part the code walks is in text.json', () => {
       return !v || typeof v !== 'object'
     })
     .map(({ file, path }) => `${file}: text('${path}')`)
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('Add each part to backend/core/text.json, or fix the name passed to text().', bad))
 })
 
 test('text.json holds only text: strings, lists and objects of them', () => {
@@ -52,7 +52,7 @@ test('text.json holds only text: strings, lists and objects of them', () => {
     else if (typeof v !== 'boolean') bad.push(`${path}: ${JSON.stringify(v)}`)
   }
   walk(TEXT, '')
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('backend/core/text.json takes only strings, lists and objects of them. Keep numbers and null in code.', bad))
 })
 
 test('every setting, section, heading and fixed row has its words in text.json', () => {
@@ -65,7 +65,7 @@ test('every setting, section, heading and fixed row has its words in text.json',
       if (r.head && !heads.includes(r.head)) bad.push(`heading ${s.id}: ${r.head}`)
     }
   }
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('Add the words for each one to backend/core/text.json, under settings.sections or settings.rows.', bad))
 })
 
 test('every {name} in a string is a plain word, so fill() can fill it', () => {
@@ -76,5 +76,5 @@ test('every {name} in a string is a plain word, so fill() can fill it', () => {
     } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`)
   }
   walk(TEXT, '')
-  assert.deepEqual(bad, [])
+  assert.deepEqual(bad, [], failure('Rename each placeholder to one plain word, such as {title}, and pass it under that name.', bad))
 })

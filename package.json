@@ -7,6 +7,9 @@
     "node": ">=24.15"
   },
   "scripts": {
+    "setup": "npm ci && npm ci --prefix desktop && node desktop/node_modules/electron/install.js",
+    "check": "./scripts/check.sh",
+    "constraints": "node scripts/constraints/run.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
     "typecheck:diagrams": "tsc -p plugins/diagram-pane",
     "ratchets": "node scripts/ratchets/run.ts",

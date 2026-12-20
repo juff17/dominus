@@ -12,6 +12,8 @@ export const CONF = join(REPO, 'backend')
 export const BIN = join(CONF, 'bin')
 export const GHOSTTY = join(REPO, 'ghostty')
 
+export const failure = (fix, found) => `${fix}\n${found.map(f => `  ${f}`).join('\n')}`
+
 let serial = 0
 let socketProbe
 
