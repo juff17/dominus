@@ -7,6 +7,8 @@ import type { Agent } from '../agents/classify.ts'
 import type { Proposal } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
+import type { Settings } from '../settings/catalog.ts'
+import { rulesWith } from '../settings/rule-fixtures.test.ts'
 import type { Tickets } from './tickets.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'opened-'))
@@ -18,6 +20,7 @@ process.env.AGENT_HUB_LOG_DIR ??= root
 const { logger } = await import('../core/log.ts')
 const { createContext } = await import('./context.ts')
 const { agentTickets, openedTickets } = await import('./tickets.ts')
+const { mergeCleanup } = await import('../services/merge-cleanup.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
 const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
@@ -58,4 +61,34 @@ test("each agent carries its ticket first, then the ones it opened, once each, a
   assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [[], []])
   ctx.ticketsFrom(() => agentTickets(links, [parent, other], openedBy))
   assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [['TB-9', 'TB-4', 'TB-5'], []])
+})
+
+test('a session that opened PRs on several branches closes only once every one of them merged', async () => {
+  const ctx = createContext(logger('dominusd'))
+  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
+  ctx.prsFrom(() => hosts)
+  ctx.openedFrom(openedBy)
+  const closed: string[] = []
+  const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  const c = mergeCleanup({
+    settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
+    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    note: () => {},
+    log: quiet,
+    agents: () => [parent],
+    prsOf: ctx.listedPrsOf,
+    closable: () => 'yes' as never,
+    close: async a => {
+      closed.push(a.id)
+      return { isOk: true, message: '' } as never
+    },
+    babysitLive: () => false,
+    file: join(root, 'merge-cleanup.json'),
+    now: () => 1000,
+  })
+  await c.tick()
+  await c.gone({ pr: { ...mr('o/api', 4), forge: 'gl' } as never, state: 'merged' })
+  assert.deepEqual(closed, [])
+  await c.gone({ pr: { ...mr('o/web', 5), forge: 'gl' } as never, state: 'merged' })
+  assert.deepEqual(closed, ['a1'])
 })
