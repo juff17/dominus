@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
 import { Check, Pill, Tag } from '../parts.tsx'
+import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon, Search, Seg, useEscape } from '../ui.tsx'
 import { HostBanner, type ReadHost, forgeName } from './logins.tsx'
@@ -45,7 +46,7 @@ export function Monitors() {
   const { snapshot } = useLive()
   const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0
-  const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
+  const count = (id: string) => (id === 'running' ? String(running.data ? live.length : '') : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.proposals.length ?? 0
   const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
@@ -74,9 +75,9 @@ export function Monitors() {
           </button>
         ))}
       </nav>
-      {tab === 'running' && <RunningView list={running.data?.monitors ?? []} sel={route.id} />}
-      {tab === 'prs' && <PrsView data={prs.data} pipes={pipes.data?.pipelines ?? []} />}
-      {tab === 'pipelines' && <PipelinesTab data={pipes.data} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
+      {tab === 'running' && (running.data ? <RunningView list={running.data.monitors} sel={route.id} /> : running.error ? <ReadError what="the monitors" why={running.error} /> : <Empty>Reading the monitors…</Empty>)}
+      {tab === 'prs' && <PrsView data={prs.data} error={prs.error} pipes={pipes.data?.pipelines ?? []} />}
+      {tab === 'pipelines' && <PipelinesTab data={pipes.data} error={pipes.error} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
     </main>
   )
 }
@@ -112,15 +113,16 @@ function MonitorLink({ state, open }: { state: MonitorState; open: () => void })
   )
 }
 
-function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipeline[] }) {
+function PrsView({ data, error, pipes }: { data: PrList | null; error: string | null; pipes: readonly Pipeline[] }) {
   const { snapshot } = useLive()
   const [whose, setWhose] = useState<Whose>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
   useEscape(() => setMarked(m => (m.size ? new Set() : m)))
-  if (!data) return <Empty>Reading your PRs…</Empty>
+  if (!data) return error ? <ReadError what="your PRs" why={error} /> : <Empty>Reading your PRs…</Empty>
   const ql = q.toLowerCase()
   const prs = data.prs.filter(p => (whose === Whose.Mine ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
+  const free = prs.filter(p => !p.monitorKey)
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   return (
@@ -139,7 +141,7 @@ function PrsView({ data, pipes }: { data: PrList | null; pipes: readonly Pipelin
             <thead>
               <tr>
                 <th>
-                  <Check label="Mark all" on={prs.length > 0 && prs.every(p => p.monitorKey || marked.has(p.url))} onChange={on => setMarked(on ? new Set(prs.filter(p => !p.monitorKey).map(p => p.url)) : new Set())} />
+                  <Check label="Mark all" disabled={!free.length} on={free.length > 0 && free.every(p => marked.has(p.url))} onChange={on => setMarked(on ? new Set(free.map(p => p.url)) : new Set())} />
                 </th>
                 <th>PR</th>
                 <th>Pipeline</th>

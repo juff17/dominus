@@ -785,7 +785,10 @@
       "holdsHome": "A sandboxed agent can’t start in {path}: it holds your home folder, which the sandbox can’t keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
       "holdsCheckout": "A sandboxed agent can’t start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
       "worktreeFailed": "Couldn’t make a worktree for the agent in {path}: {err}",
-      "packagesMissing": "A sandboxed agent can’t start: the sandbox needs {packages}, which aren’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox.",
+      "packagesMissing": {
+        "one": "A sandboxed agent can’t start: the sandbox needs {packages}, which isn’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install it (sudo), or turn off Run in the sandbox.",
+        "other": "A sandboxed agent can’t start: the sandbox needs {packages}, which aren’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox."
+      },
       "apparmorMissing": "A sandboxed agent can’t start: Ubuntu’s AppArmor would stop every command it runs. Run ~/.local/share/dominus/current/install.sh in a terminal once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
     },
     "trust": {
@@ -842,7 +845,7 @@
       "monitorStopFailed": "Couldn’t stop {name}: {err}",
       "stopMonitorAsk": "Stop monitor {name}? {title} and its other monitors keep running.",
       "startFailed": "Couldn’t start claude: {err}",
-      "startedBg": "Started {name} in the background {out}",
+      "startedBg": "Started {name} in the background",
       "bgFailed": "claude --bg failed: {err}",
       "notCarriedOn": "It was cut off and couldn’t carry on by itself: {err}. Open it and reply to continue.",
       "keptStopping": "it kept being cut off",
@@ -938,7 +941,7 @@
     },
     "worktree": {
       "action": "Delete worktree",
-      "briefing": "The session using {path} closed. The worktree holds {lost}. Delete removes the worktree and its branch {branch} for good. Reject keeps both.",
+      "briefing": "The session using {path} closed. The worktree holds {lost}. Delete removes the worktree and its branch {branch} for good. Keep leaves both as they are.",
       "gone": "{path} is no longer a worktree, so there’s nothing to delete",
       "moved": "{path} is now on {branch}, so it was left alone",
       "deleted": "Deleted {path} and its branch {branch}"
@@ -985,7 +988,7 @@
         "notATarget": "Paste a pipeline URL, or project@ref",
         "ran": "Ran {job} on {ref}",
         "approved": "Approved the deployment to {env} on {ref}",
-        "changed": "{job} changed since it was shown ({why}), so it didn’t run; r refreshes",
+        "changed": "{job} changed since it was shown ({why}), so it didn’t run. Refresh to see it as it is now",
         "failed": "Couldn’t run {job}: {err}",
         "manualOff": "Agents and automations may not run manual jobs. Run manual jobs is off in Settings › Pipelines.",
         "wholePipe": "the pipeline on {ref}",
@@ -1139,6 +1142,7 @@
     "tooMany": "You can have at most {max} environments.",
     "instructionsLong": "Instructions have at most {max} characters.",
     "tooManyVariables": "An environment has at most {max} variables.",
+    "noVariable": "Give every variable a name.",
     "badVariable": "{name} can’t be a variable’s name. Use letters, digits and _, starting with a letter or _.",
     "reserved": "{name} is used by the system or by Dominus. Pick another name.",
     "variableTwice": "{name} is there twice.",

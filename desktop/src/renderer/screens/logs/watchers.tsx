@@ -389,7 +389,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
         </Banner>
       ))}
       <div class="log-onebody">
-        <SplitPanes id="watcher" top={told} bottom={watcherChat(agent)} fold={fold} onFold={setFold} />
+        <SplitPanes id="watcher" top={told} bottom={watcherChat(agent, w.state === WatcherState.Running ? w.say : undefined)} fold={fold} onFold={setFold} />
       </div>
     </section>
   )

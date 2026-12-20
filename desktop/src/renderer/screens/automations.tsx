@@ -84,12 +84,13 @@ function Line({ v, app, o, isOpen, open }: { v: View; app: AppView; o: Topic; is
 function Where({ app, board }: { app: AppView; board: View['board'] }) {
   if (app.id === App.Sessions) return null
   const isOff = isForge(app.id) ? !app.where.length : !board
-  const what = app.id === App.Jira ? (board ? `${board.name} board` : app.where.length ? 'The board hasn’t been read yet. Open Tickets to read it.' : 'Jira rules follow the columns of your Tickets board. Log in to Jira and pick a board first.') : isOff ? `${app.name} is off, so none of these run.` : app.where.join(', ')
+  const isUnread = app.id === App.Jira && !board && app.where.length > 0
+  const what = app.id === App.Jira ? (board ? `${board.name} board` : isUnread ? 'The board hasn’t been read yet. Tickets reads it.' : 'Jira rules follow the columns of your Tickets board. Log in to Jira and pick a board first.') : isOff ? `${app.name} is off, so none of these run.` : app.where.join(', ')
   return (
     <p class="sub auto-where" data-testid="automations-where">
       {what}{' '}
-      <button type="button" class="text-link" onClick={() => void go({ screen: Screen.Settings, id: app.id })}>
-        {isOff ? `Set up ${app.name} in Settings` : 'Change in Settings'}
+      <button type="button" class="text-link" onClick={() => void go(isUnread ? { screen: Screen.Tickets } : { screen: Screen.Settings, id: app.id })}>
+        {isUnread ? 'Open Tickets' : isOff ? `Set up ${app.name} in Settings` : 'Change in Settings'}
       </button>
     </p>
   )

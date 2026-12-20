@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Level, type LogLine, envOfLine, fieldTree, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayField, termFor, withNotes, withTerm } from './model.ts'
+import { type Level, type LogLine, envOfLine, fieldTree, hasLines, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayCut, sayField, termFor, withNotes, withTerm } from './model.ts'
 
 let n = 0
 const line = (text: string, o: Partial<LogLine> = {}): LogLine => ({ ref: `L${++n}`, at: n * 1000, place: 'p', pod: 'a-1', short: 'a', container: 'c', level: 'info', text, kind: 'line', head: null, ...o })
@@ -113,4 +113,20 @@ test('lines someone is commenting on or has picked stay when older lines are tri
 test('a line knows the environment it came from, so a comment goes to that chat', () => {
   assert.equal(envOfLine({ place: 'prod-eu/photocraft/api/api-1/api' }), 'prod-eu')
   assert.equal(envOfLine({ place: 'arn:aws:eks:eu-west-1:1:cluster%2Fprod/ns/api' }), 'arn:aws:eks:eu-west-1:1:cluster/prod')
+})
+
+test('a restart event alone does not count as a line that matches', () => {
+  const all = lineRows([line('listening'), line('restarted', { kind: 'event' })], shape('refused'))
+  assert.equal(all.length, 1)
+  assert.equal(hasLines(all), false)
+  assert.equal(hasLines(pairRows(all, [])), false)
+  const some = lineRows([line('listening')], shape())
+  assert.equal(hasLines(some), true)
+  assert.equal(hasLines(pairRows([], some)), true)
+})
+
+test('a message about cut-off lines shows a local time, not a UTC stamp', () => {
+  const at = new Date(2026, 11, 19, 14, 5)
+  const now = new Date(2026, 11, 19, 18, 0).getTime()
+  assert.equal(sayCut(`It read only from ${at.toISOString()}. Give from and to for older lines`, now), 'It read only from 14:05. Pick a time range for older lines.')
 })

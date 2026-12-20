@@ -77,7 +77,7 @@ export const bwrapAllowed = (f: HostFiles): boolean =>
 
 export function sandboxHostRefusal(localSockets: boolean, f: HostFiles = realHost()): string | null {
   const missing = [['bwrap', 'bubblewrap'], ['socat', 'socat']].filter(([cmd]) => !onPath(f, cmd)).map(([, pkg]) => pkg)
-  if (missing.length) return t('agents.sandbox.packagesMissing', { packages: missing.join(' and ') })
+  if (missing.length) return t('agents.sandbox.packagesMissing', { n: missing.length, packages: missing.join(' and ') })
   if (!localSockets && !bwrapAllowed(f)) return t('agents.sandbox.apparmorMissing')
   return null
 }

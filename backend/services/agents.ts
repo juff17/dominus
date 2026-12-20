@@ -252,7 +252,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     if (r.refused) return { ...bad(r.refused), data: { ...data, ...(r.isHeld ? { isHeld: true } : {}) } }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }
     if (r.err) return { ...bad(t('hub.notes.bgFailed', { err: brief(clean(r.out).trim()) })), data }
-    return { ...ok(t('hub.notes.startedBg', { name: plan.name, out: brief(clean(r.out).trim(), 60) })), data }
+    return { ...ok(t('hub.notes.startedBg', { name: plan.name })), data }
   }
 
   return {

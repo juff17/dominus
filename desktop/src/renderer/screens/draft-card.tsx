@@ -6,12 +6,14 @@ import { Tone } from '../states.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, DraftState, type Fields, STATE, type TicketFields, titleOf } from './draft-model.ts'
+import { type Draft, DraftState, type Fields, REFUSED, RefusedBy, STATE, type TicketFields, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
-import { DraftFields, VersionHistory, Writer, sprintName } from './draft-side.tsx'
+import { DraftFields, VersionHistory, Writer } from './draft-side.tsx'
 import { madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { Mark, diffMarkdown } from '../markdowndiff.ts'
+import { sprintText } from './draft-names.ts'
+import { editOf, followed, isEdited } from './draft-edit.ts'
 import { stepOf } from './draft-paging.ts'
 
 export const CardView = { Preview: 'preview', Markdown: 'markdown' } as const
@@ -20,9 +22,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const isFiled = d.state === DraftState.Filed
   const isBusy = d.state === DraftState.Filing
   const [view, setView] = useState<CardView>('preview')
-  const [title, setTitle] = useState(d.title)
-  const [body, setBody] = useState(d.body)
-  const [base, setBase] = useState(d.version)
+  const [kept, setEdit] = useState(() => editOf(d))
+  const edit = followed(kept, d)
+  const { title, body, base } = edit
   const [quote, setQuote] = useState('')
   const [shown, setShown] = useState<number | null>(null)
   const [diffed, setDiffed] = useState<number | null>(null)
@@ -38,7 +40,8 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
     })
   const box = useRef<HTMLTextAreaElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  const isDirty = title !== d.title || body !== d.body
+  const isDirty = isEdited(edit)
+  const isBehind = base.version !== d.version
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!pick || isDirty) return
@@ -54,17 +57,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next, pick, isDirty])
-  useEffect(() => {
-    if (!isDirty || base !== d.version) {
-      setTitle(d.title)
-      setBody(d.body)
-      setBase(d.version)
-    }
-  }, [d.version])
+  useEffect(() => setEdit(was => followed(was, d)), [d.version])
   useEffect(() => {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
-  const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields?all=true').data
+  const { data: fields, error: fieldsErr } = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields?all=true')
   const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
   const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
@@ -117,7 +114,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const whyOf = (v: Draft['versions'][number]) => (v.by === VersionBy.You ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
-  const save = () => main(Doing.Save, () => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: base, title, body }))
+  const save = () => main(Doing.Save, () => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title, body }))
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
@@ -181,9 +178,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
             {d.refused && (
               <div data-refused>
                 <Banner tone={Tone.Danger} role="alert">
-                  <b>{STATE.refused.glyph} Jira refused the ticket, so nothing was submitted.</b>
+                  <b>
+                    {STATE.refused.glyph} {REFUSED[d.refused.by ?? RefusedBy.Dominus]}
+                  </b>
                   <span class="draft-said">{d.refused.err}</span>
-                  <span class="said">Your draft is kept as it was. Fix it and submit again, or ask the agent below.</span>
+                  <span class="said">{d.refused.by === RefusedBy.Stopped ? 'Your draft is kept as it was.' : 'Your draft is kept as it was. Fix it and submit again, or ask the agent below.'}</span>
                 </Banner>
               </div>
             )}
@@ -248,8 +247,8 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === CardView.Markdown && !isFiled ? (
               <>
-                <input aria-label="Title" class="field draft-title" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} />
-                <textarea ref={box} class="textarea mono draft-source" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} />
+                <input aria-label="Title" class="field draft-title" value={title} onInput={e => setEdit({ ...edit, title: (e.target as HTMLInputElement).value })} />
+                <textarea ref={box} class="textarea mono draft-source" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setEdit({ ...edit, body: (e.target as HTMLTextAreaElement).value })} onSelect={pickQuote} />
                 {isDirty && (
                   <Banner>
                     <span class="banner-row">
@@ -257,21 +256,17 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                         ●
                       </span>
                       <span class="grow">
-                        Your edit, not saved. Saving makes it v{nextMajor(d.versions)}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
+                        Your edit, not saved. Saving makes it v{nextMajor(d.versions)}.{isBehind ? ` v${d.label} was saved since you began. It stays in Version history.` : ''}
                       </span>
                       <button
                         type="button"
                         class="b b-line"
-                        onClick={() => {
-                          setTitle(d.title)
-                          setBody(d.body)
-                          setBase(d.version)
-                        }}
+                        onClick={() => setEdit(editOf(d))}
                       >
                         Revert
                       </button>
-                      <button type="button" class="b b-fill" disabled={busy || base !== d.version} onClick={save}>
-                        {doing === Doing.Save ? 'Saving…' : 'Save'}
+                      <button type="button" class="b b-fill" disabled={busy || isBusy} onClick={save}>
+                        {doing === Doing.Save ? 'Saving…' : isBehind ? `Save over v${d.label}` : 'Save'}
                       </button>
                     </span>
                   </Banner>
@@ -318,11 +313,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   {isBusy || doing === Doing.Submit ? 'Submitting…' : 'Submit to Jira'}
                 </button>
                 <span class="said">
-                  Submits {d.version ? `v${d.label}` : 'it'} to {d.board.name}, in {sprintName(fields, d.fields.sprint)}, with its images. Nothing is sent before you press it.
+                  Submits {d.version ? `v${d.label}` : 'it'} to {d.board.name}, in {sprintText(fields, d.fields.sprint)}, with its images. Nothing is sent before you press it.
                 </span>
               </div>
             )}
-            <DraftFields d={d} fields={fields} busy={busy} setField={setField} />
+            <DraftFields d={d} fields={fields} isUnread={!!fieldsErr} busy={busy} setField={setField} />
             <Writer d={d} />
             <VersionHistory d={d} at={version?.n ?? d.version} whyOf={whyOf} show={show} />
             {!isFiled && (

@@ -213,11 +213,11 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   )
 }
 
-function WatcherBody({ agent }: { agent: Agent | undefined }) {
+function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: string }) {
   if (!agent)
     return (
       <div class="log-chat-empty">
-        <span>This agent has ended.</span>
+        <span>{missing}.</span>
       </div>
     )
   if (agent.isStopped)
@@ -232,7 +232,7 @@ function WatcherBody({ agent }: { agent: Agent | undefined }) {
   return <AgentTerminal key={agent.id} a={agent} />
 }
 
-export function watcherChat(agent: Agent | undefined) {
-  const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'This agent has ended'
-  return { name: 'Chat', sub: says, last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} /> }
+export function watcherChat(agent: Agent | undefined, missing = 'This agent has ended') {
+  const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : missing
+  return { name: 'Chat', sub: says, last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} missing={missing} /> }
 }

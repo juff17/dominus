@@ -50,6 +50,8 @@ type Prompt = { id: string; path: string; body: string; default: string; custom:
 const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', flags: 'What needs a person', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester', logs: 'Your instructions for the logs chat' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+const withoutBareHeads = (rows: Row[]): Row[] => rows.filter((r, i) => !r.head || (i + 1 < rows.length && !rows[i + 1].head))
+
 export function Settings() {
   const { route } = useNav()
   const { data, error, reload } = useApi<View>('/v1/settings')
@@ -112,7 +114,7 @@ export function Settings() {
           <>
             <h2 class="pane-title">{sec.name}</h2>
             <span class="sub setting-about">{sec.where || 'Every part of Dominus reads the same file, so a change here shows everywhere at once.'}</span>
-            {sec.rows.filter(shown).map((r, i) =>
+            {withoutBareHeads(sec.rows.filter(shown)).map((r, i) =>
               r.head ? (
                 <SettingHead key={`h${i}`} name={r.head} sub={r.sub} />
               ) : r.key ? (

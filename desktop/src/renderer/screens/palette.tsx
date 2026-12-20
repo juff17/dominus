@@ -23,6 +23,7 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 
 const CAP = 6
 const TICKETS = 'Tickets'
+const ACTIONS = 'Actions'
 const keyOf = (name: string, r: Pick<Row, 'id'>) => `${name}\0${r.id}`
 
 export function Palette() {
@@ -89,7 +90,7 @@ export function Palette() {
     ],
     ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: <Icon d={ICON.todo} size={14} width={2} />, color: 'var(--sub)', text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
     [
-      'Actions',
+      ACTIONS,
       [
         { id: 'new-agent', glyph: <Icon d={ICON.plus} size={14} width={2} />, color: 'var(--accent)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog(Dialog.NewAgent, { prompt: q.trim() }) },
         { id: 'logs', glyph: <Icon d={ICON.logs} size={14} width={2} />, color: 'var(--sub)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: Screen.Logs, tab: 'live' }) },
@@ -105,7 +106,7 @@ export function Palette() {
       (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, color: 'var(--sub)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
   ]
-  const shown = groups.map(([name, rows]) => [name, name === TICKETS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
+  const shown = groups.map(([name, rows]) => [name, name === TICKETS || name === ACTIONS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))

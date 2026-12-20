@@ -8,6 +8,10 @@ test('a folder with no git repo is not applicable, not a failed read', () => {
   assert.equal(outcomeOf(problem(422, 'not-a-repo')), 'notApplicable')
 })
 
+test('Jira not being set up is not a failed read', () => {
+  assert.equal(outcomeOf({ status: 422, body: { type: 'not-set-up', title: 'set up the Jira login' } }), 'notApplicable')
+})
+
 test('every other refusal is a failed read', () => {
   assert.equal(outcomeOf(problem(422, 'git-failed')), 'failed')
   assert.equal(outcomeOf(problem(422, 'no-main')), 'failed')

@@ -54,7 +54,7 @@ export function verdictOf(e: Pick<SettledApproval, 'outcome' | 'by'>): string {
   return APPROVED[e.by]
 }
 
-const NOT_DONE: Record<string, string> = { push: 'Nothing was pushed.', open: 'Nothing was pushed or opened.', retry: 'The job was not run.', manual: 'The job was not run.', deploy: 'Nothing was deployed.', move: 'The commits stayed where they were.', worktree: 'The worktree was kept.' }
+const NOT_DONE: Record<string, string> = { push: 'Nothing was pushed.', open: 'Nothing was pushed or opened.', retry: 'The job was not run.', manual: 'The job was not run.', deploy: 'Nothing was deployed.', move: 'The commits stayed where they were.', worktree: 'The worktree was kept.', follow: 'Its monitor ended instead of watching on.' }
 
 export const resultOf = (e: Pick<SettledApproval, 'outcome' | 'kind' | 'message'>): string => (e.outcome === Outcome.Rejected ? (NOT_DONE[e.kind] ?? 'Nothing was posted.') : e.message)
 

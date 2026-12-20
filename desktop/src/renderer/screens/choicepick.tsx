@@ -65,6 +65,8 @@ function ChoicePick({ f, fields, value: picked, busy, isRefused, onChange }: Pic
   )
 }
 
+const NOT_SET_UP = 'Set the Jira login and choose a board first.'
+
 type SettingProps = { label: string; none: string; value: string; change: (v: unknown) => Promise<boolean> }
 
 function SettingSelect({ label, value, list, note, pick }: { label: string; value: string; list: Option[]; note: string; pick: (v: string) => void }) {
@@ -87,14 +89,13 @@ export function TeamSetting({ label, none, value, change }: SettingProps) {
   const pick = async (v: string) => {
     if (await change(v)) void act('POST', '/v1/tickets/refresh')
   }
-  return <SettingSelect label={label} value={value} list={settingOptions(data?.teams ?? null, isLoading, none, value)} note={teamsNote(data, error ?? notApplicable ?? '')} pick={v => void pick(v)} />
+  return <SettingSelect label={label} value={value} list={settingOptions(data?.teams ?? null, isLoading, none, value)} note={notApplicable ? NOT_SET_UP : teamsNote(data, error ?? '')} pick={v => void pick(v)} />
 }
 
 export function FieldDefaultsSetting({ none, value, change }: { none: string; value: string[]; change: (v: unknown) => Promise<boolean> }) {
   const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields?all=true')
   const [added, setAdded] = useState<string[]>([])
-  const why = error ?? notApplicable
-  if (!data) return <span class="said">{why ? `Couldn’t read the fields: ${why}` : isLoading ? 'Reading the fields…' : ''}</span>
+  if (!data) return <span class="said">{notApplicable ? NOT_SET_UP : error ? `Couldn’t read the fields: ${error}` : isLoading ? 'Reading the fields…' : ''}</span>
   const { rows, rest } = defaultRows(data.types, value, added)
   if (!rows.length && !rest.length) return <span class="said">This project has no list fields.</span>
   return (

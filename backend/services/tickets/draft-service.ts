@@ -17,6 +17,7 @@ import {
   type DraftFields,
   DraftRefused,
   type DraftStore,
+  RefusedBy,
   type NewNote,
   type UserEdit,
   type WriterLink,
@@ -124,6 +125,14 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   }
   const gone = missingRequired(t, type)
   return gone.length ? `set ${gone.join(', ')} first` : t
+}
+
+const isRefusal = (status = 0): boolean => status >= 400 && status < 500
+
+const filedIn = (t: NewTicket, fields: TicketFields): { type?: string; sprint?: string } => {
+  const type = fields.types.find(x => x.id === t.type)?.name
+  const sprint = t.sprint ? fields.sprints.find(s => s.id === t.sprint)?.name : 'Backlog'
+  return { ...(type ? { type } : {}), ...(sprint ? { sprint } : {}) }
 }
 
 export type DraftsService = ReturnType<typeof draftsService>
@@ -301,13 +310,13 @@ export function draftsService(w: DraftWorld) {
     try {
       const f = await writer.fields()
       if (!f.ok) {
-        w.store.put(filedRefused(d, f.err, w.now()))
+        w.store.put(filedRefused(d, RefusedBy.Dominus, f.err, w.now()))
         return f
       }
       const t = ticketOf(d, f.value)
       if (typeof t === 'string') {
         log.warn('draft not ready to file', { id, project: f.value.project, type: d.fields.type ?? '', err: t })
-        w.store.put(filedRefused(d, t, w.now()))
+        w.store.put(filedRefused(d, RefusedBy.Dominus, t, w.now()))
         return { ok: false, why: Why.Failed, err: t }
       }
       const r = await writer.file(t)
@@ -315,16 +324,16 @@ export function draftsService(w: DraftWorld) {
         const named = refusedFields(typeOf(d, f.value)?.fields ?? [], r.err, r.fields ?? [])
         const unsaid = named.filter(x => !r.err.toLowerCase().includes(x.name.toLowerCase())).map(x => x.name)
         const err = unsaid.length ? `${unsaid.join(', ')}: ${r.err}` : r.err
-        w.store.put(filedRefused(d, err, w.now(), named.map(x => x.id)))
+        w.store.put(filedRefused(d, isRefusal(r.status) ? RefusedBy.Tracker : RefusedBy.Dominus, err, w.now(), named.map(x => x.id)))
         return { ...r, err }
       }
-      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached }, !!find(w.settings().automations, App.Jira, 'filed', 'draft'))
+      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached, ...filedIn(t, f.value) }, !!find(w.settings().automations, App.Jira, 'filed', 'draft'))
       w.store.put(done)
       prune()
       log.info('draft filed', { id, key: r.value.key, warnings: r.value.warnings.length })
       return { ok: true, value: done }
     } catch (err) {
-      w.store.put(filedRefused(d, errorMessage(err), w.now()))
+      w.store.put(filedRefused(d, RefusedBy.Dominus, errorMessage(err), w.now()))
       log.error('draft filing failed', { id, err: errorMessage(err) })
       return { ok: false, why: Why.Failed, err: errorMessage(err) }
     } finally {

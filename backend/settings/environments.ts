@@ -136,6 +136,7 @@ function check(input: EnvironmentInput, others: readonly Environment[]): Environ
   const seen = new Set<string>()
   for (const [i, v] of input.variables.entries()) {
     const field = `variables[${i}]`
+    if (!v.name.trim()) throw new EnvironmentProblem(field, t('environments.noVariable'))
     if (!VARIABLE.test(v.name)) throw new EnvironmentProblem(field, t('environments.badVariable', { name: v.name }))
     if (RESERVED.test(v.name)) throw new EnvironmentProblem(field, t('environments.reserved', { name: v.name }))
     if (seen.has(v.name)) throw new EnvironmentProblem(field, t('environments.variableTwice', { name: v.name }))

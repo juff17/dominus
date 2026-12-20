@@ -133,7 +133,7 @@ test('a reply to a note or version that is not there is refused', () => {
 })
 
 test('an edit with only fields keeps the version, and a refused draft is ready again', () => {
-  const v1 = filedRefused(saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW), 'Component is required', NOW)
+  const v1 = filedRefused(saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW), 'tracker', 'Component is required', NOW)
   const e = editByUser(v1, { fields: { components: ['10', '10'], labels: ['ui'] }, version: 1 }, NOW + 1)
   assert.equal(e.state, 'ready')
   assert.equal(current(e)?.n, 1)
@@ -160,6 +160,7 @@ test('the store keeps drafts as files, skips bad ones, and a draft caught filing
   const again = draftStore(dir)
   assert.equal(again.all().length, 1)
   assert.equal(again.get(d.id)?.state, 'refused')
+  assert.equal(again.get(d.id)?.refused?.by, 'stopped')
   assert.deepEqual(draftOf(JSON.parse(JSON.stringify(d))), d)
   again.remove(d.id)
   assert.deepEqual(readdirSync(dir).sort(), ['junk.json'])

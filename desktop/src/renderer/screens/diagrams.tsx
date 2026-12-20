@@ -30,7 +30,9 @@ export function Diagrams() {
     return { ...s, agent, name: agent ? nameOf(agent) : s.title }
   })
   const flat = all.flatMap(group => group.diagrams.map((d): Item => ({ group, d })))
-  const inSession = route.agentId ? flat.filter(x => x.group.id === route.agentId) : flat
+  const drawn = all.filter(g => g.diagrams.length)
+  const start = route.agentId ?? (drawn.find(g => g.isOpen) ?? drawn[0])?.id
+  const inSession = flat.filter(x => x.group.id === start)
   const cur = flat.find(x => x.d.id === route.id && (!route.agentId || x.group.id === route.agentId)) ?? inSession[inSession.length - 1] ?? flat[0]
   const i = cur ? flat.indexOf(cur) : -1
   return (

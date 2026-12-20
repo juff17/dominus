@@ -39,7 +39,7 @@ test('a worktree deletion names the worktree, its branch and what would be lost'
   assert.equal(p.title, 'TB-9-fix · Delete worktree: 1 uncommitted change and 2 unpushed commits')
   assert.equal(p.key, 'worktree:/r/app/.claude/worktrees/TB-9-fix')
   assert.deepEqual(p.tree, { path: '/r/app/.claude/worktrees/TB-9-fix', repo: '/r/app', branch: 'TB-9-fix', lost: ['1 uncommitted change', '2 unpushed commits'] })
-  assert.match(String(p.briefing), /holds 1 uncommitted change and 2 unpushed commits\. Delete removes the worktree and its branch TB-9-fix for good\. Reject keeps both\./)
+  assert.match(String(p.briefing), /holds 1 uncommitted change and 2 unpushed commits\. Delete removes the worktree and its branch TB-9-fix for good\. Keep leaves both as they are\./)
 })
 
 test('only a worktree under the repo\'s .claude/worktrees can be proposed', async () => {

@@ -210,7 +210,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
     c.state === CheckState.Ok
       ? ['ok', `Jira says you are ${c.name ?? ''}`]
       : c.state === CheckState.Failed
-        ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn’t reach Jira: ${c.err ?? ''}`]
+        ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes in Settings › Jira.` : `Couldn’t reach Jira: ${c.err ?? ''}`]
         : ['wait', c.state === CheckState.Running ? 'Asking Jira who you are…' : 'Not run yet']
   const rows: [string, Mark, string][] = [
     ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Jira'] as [string, Mark, string]),
