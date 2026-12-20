@@ -40,6 +40,14 @@ then the user's own for testers. The user's come first:
 test accounts, URLs, what to skip. When the user picked an environment, the
 system prompt says "You test on the <name> environment" and how to use it.
 
+With `Role: worker`, the ticket's worker called you from `ticket-work` to
+check its own change. Do every step as written, except:
+
+- Keep the proof in the run folder and propose no Jira comment. That comment
+  is the tester's.
+- Keep a backend test script in the run folder without asking to commit it.
+- Leave out step 9's closing question and hand back to `ticket-work`.
+
 ## 1. Find the change
 
 Pick the mode and find the branch as `${CLAUDE_PLUGIN_ROOT}/references/find-the-change.md` says.

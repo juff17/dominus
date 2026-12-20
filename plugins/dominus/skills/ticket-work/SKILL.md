@@ -3,9 +3,9 @@ name: ticket-work
 description: >
   Work one ticket from the user's tracker through to a local commit: read
   it, find the one repo it belongs in, work on a branch named for the
-  ticket, plan, build and test the change there, commit it locally, then
-  propose opening its PR for the user to approve. Use when a prompt
-  from the desktop app's Tickets screen holds `/dominus:ticket-work <link>`
+  ticket, plan, build and test the change there, commit it locally, review
+  it and test it in the running app, then propose opening its PR for the
+  user to approve. Use when a prompt from the desktop app's Tickets screen holds `/dominus:ticket-work <link>`
   and a block of ticket facts (Ticket, Link, Site, Status, Board, and Repo
   or Folder), or when the user asks to "work on ENG-412", "pick up this
   ticket", "start on <ticket link>" or "do ticket X". Jira through the
@@ -20,7 +20,8 @@ Started from the desktop app's Tickets screen, the hub has already assigned
 the ticket, moved it to its started column and, when it could, made the
 ticket's worktree. The session's system prompt says how to work with the
 hub, and holds the user's own instructions. This skill is the job: read the
-ticket, build the change, test it and commit it.
+ticket, build the change, commit it, then review it and test it in the
+running app before its PR is proposed.
 
 ## The hand-off
 
@@ -140,20 +141,32 @@ In that worktree only:
 4. **Commit** locally on the ticket's branch, in the repo's commit style,
    with the ticket key in the message when the repo's history does that.
 
-## 4. Finish
+## 4. Review and test it
 
-Report in a few bullets: what changed, how it was tested, and the branch and
-worktree path. Then propose the PR as `references/forge.md` says, tell
-the user it's waiting in the desktop app's Approvals, and wait for it with
-`wait_for_proposal`. On a rejection ask one AskUserQuestion:
+Once the change is committed, check it yourself on the same branch, in the
+same worktree. Follow `references/self-check.md`: run `dominus:review`, then
+`dominus:test`, both with `--fix`. A change with nothing to run, docs or
+config only, skips the test and says why.
+
+Go on to step 5 only when every review finding is fixed or deferred, every
+test case passes or is deferred, and the fixes are committed.
+
+## 5. Finish
+
+Report in a few bullets: what changed, what the review and the test found and
+fixed, what was deferred or skipped and why, the run folders' paths, and the
+branch and worktree path. Then propose the PR as `references/forge.md` says,
+tell the user it's waiting in the desktop app's Approvals, and wait for it
+with `wait_for_proposal`. On a rejection ask one AskUserQuestion:
 
 - **Header**: "Rejected"
 - **Question**: "The PR for ENG-412 was rejected. What next?"
 - **Options**: "Walk me through the changes", "Stop".
 
 **Walk me through the changes**: go through `git diff origin/<default>...HEAD`
-file by file, make the changes the user asks for as new commits, and propose
-it again. **Stop**: say the branch and worktree path, and stop.
+file by file, make the changes the user asks for as new commits, check those
+again as step 4 says, and propose it again. **Stop**: say the branch and
+worktree path, and stop.
 
 ## Hard rules
 

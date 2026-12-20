@@ -24,6 +24,10 @@
   "should_trigger": true
  },
  {
+  "query": "/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nRole: worker\nRepo: ~/projects/payments\nWorktree: ~/projects/payments/.claude/worktrees/ENG-412-retry-failed-payouts (existing branch ENG-412-retry-failed-payouts)",
+  "should_trigger": true
+ },
+ {
   "query": "review ENG-412's branch for code quality",
   "should_trigger": false
  },
