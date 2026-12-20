@@ -1,0 +1,112 @@
+# The test half
+
+Prove the change works in the running app, the way a QA tester would. Each
+track has its own files, beside this one.
+
+| Track | Files |
+| --- | --- |
+| Frontend | `frontend.md`, `ui-qa-checklist.md`, `design-escalation.md` |
+| Backend | `backend.md`, `terminal-capture.md` |
+| Agent | `agents-evals.md`, `terminal-capture.md` |
+| Every run | `evidence.md`, `logs.md` |
+
+## 1. Pick the tracks
+
+Read the diff (`git diff origin/<base>...HEAD`) and pick only the tracks it
+calls for. One change can need several.
+
+| Track | When the diff touches |
+| --- | --- |
+| Frontend | UI components, styles, routes or client state |
+| Backend | Handlers, services, queries, migrations or API schemas |
+| Agent | Prompts or prompt blocks, tool schemas or descriptions, model config, or code whose output reaches a prompt |
+
+## 2. Write the test plan
+
+Before running anything, write `plan.md` in the run folder (`evidence.md`).
+List each case with where it came from, its steps and the expected result.
+The cases come from the acceptance criteria and from each track's file, sized
+to what the diff changes.
+
+## 3. Boot the app
+
+When the prompt names an environment whose URL isn't on this machine, test
+there and boot nothing. First check that it runs the change, from its version
+page, its build or the new behavior itself. If it doesn't, or you can't tell,
+ask with AskUserQuestion. Options: "It's deployed", "Test locally", "Stop".
+Fixes the review half committed aren't pushed, so a deployed environment
+doesn't have them: say so in the question.
+
+Otherwise check whether the app is already running, and whether it runs this
+worktree's latest code, the review half's fixes included. If it's stale,
+rebuild or restart it.
+
+If it isn't running, start it the way the repo's own docs say (its README,
+CLAUDE.md, scripts or compose file), and wait until it answers. When it
+needs services outside this repo, start them if that's quick to work out.
+Otherwise ask the user to boot the app.
+
+Never guess how it runs. If that's unclear, or it won't start, ask with
+AskUserQuestion, giving what failed and the last log lines. Options:
+"Retry", "I've started it", "Stop".
+
+A local server can't be reached from a sandboxed command. If a call to
+localhost is refused under the sandbox, say so and ask. Options: "I'll start
+it outside the sandbox", "Stop".
+
+Note every container and process you start for the test, so step 7 can stop
+them.
+
+## 4. Log in
+
+Use the environment's account when the prompt names an environment, else the
+one the user's instructions or the repo's docs name. A credential is given as
+the name of a variable. Use it by that name and never print it, log it or put
+it in a file:
+
+- In a script, run it through the `dominus-env` command the prompt gives. It
+  sets the variables for that script alone and hides secrets in its output.
+  Write `$PASSWORD` in the script, never the value.
+- In the browser, type the secret's name exactly and Playwright fills in the
+  value. Take no screenshot while a page shows a secret.
+
+If no account is named, or login fails, ask with AskUserQuestion, giving the
+URL and the account you tried. Options: "Use another env var", "I'll log in
+in the browser", "Stop".
+
+## 5. Run each track
+
+Before the first case, start watching the logs of the services under test,
+local or in the environment you test on, as `logs.md` says. Check them after
+every case: an error the case caused fails it.
+
+Follow the track's file. With `--fix`, fix a failure and run that track
+again from its start. A fix made here isn't reviewed again, so list it in the
+report. With `--feedback`, record the failure in the report.
+
+When a failure can't be fixed, or an acceptance criterion can't be met or
+checked here, ask with AskUserQuestion:
+
+- Header: "Failing"
+- Question: name the case or criterion, what failed, and the evidence's
+  path
+- Options: "Keep fixing" (with `--fix` only), "Fine, defer it", "I'll look
+  into it", "Stop"
+
+On "Fine, defer it", mark the case deferred, with the reason the user gave
+in their notes, if any (`evidence.md`). On "I'll look into it", it stays a
+failure. With `--feedback`, don't ask: record the failure.
+
+## 6. Evidence
+
+Follow `evidence.md`. The proof goes to Jira only when there's a ticket,
+every case passed or the user deferred it, the review left no [blocking]
+finding, nothing waits on design, the run wasn't blocked, and the user
+approves the comment.
+
+## 7. Clean up
+
+Stop the log watch, and the containers and processes you started for this
+test, and only those. An app that was already running stays as you found it.
+Delete the test data you made where the app allows, and say in the report
+what's left.

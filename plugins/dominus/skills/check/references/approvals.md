@@ -79,7 +79,8 @@ use it on a comment the user rejected.
 
 ## Wait for the user
 
-Once every comment is proposed, ask one AskUserQuestion:
+This is SKILL.md's step 5, once every half of the run is done, so waiting
+never holds up the tests. Ask one AskUserQuestion:
 
 - Header: "Comments"
 - Question: "<n> comments are waiting for your approval. Done?"

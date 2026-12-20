@@ -219,9 +219,9 @@ test('a worker proposes a comment rather than posting it', t => {
   denied(g.hook('mcp__atlassian__addCommentToJiraIssue', COMMENT), 'propose the comment')
 })
 
-test('review and test sessions never move or edit', t => {
+test('review, test and check sessions never move or edit', t => {
   const g = guard(t)
-  for (const skill of ['review', 'test']) {
+  for (const skill of ['review', 'test', 'check']) {
     g.start(`/dominus:${skill} https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)`)
     denied(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, skill), 'Dominus moves')
     const edit = { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN } }
@@ -243,6 +243,12 @@ test('a test session proposes its evidence rather than posting it', t => {
   }
   const wrapped = { name: 'addCommentToJiraIssue', inputs: COMMENT }
   denied(g.hook('mcp__atlassian__executeWrite', wrapped), 'propose the comment')
+})
+
+test('a check session proposes its evidence rather than posting it', t => {
+  const g = guard(t)
+  g.start('/dominus:check https://acme.atlassian.net/browse/ENG-412')
+  denied(g.hook('mcp__atlassian__addCommentToJiraIssue', COMMENT), 'propose the comment')
 })
 
 test('a missing transcript is allowed', t => {

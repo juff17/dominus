@@ -2,7 +2,7 @@ import { monitorsOf, startedToWatch } from '../../agents/board.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { AgentRole } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
-import { skillAt } from '../../core/hub-skills.ts'
+import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
 import type { AgentPr } from './agent-prs.ts'
 import { watchedUrls } from './links.ts'
@@ -25,7 +25,7 @@ export type FamilySources = {
   prOf: (url: string) => AgentPr | null
 }
 
-const REVIEW = new RegExp(skillAt('review'))
+const REVIEW = new RegExp(`${skillAt('review')}|^/${HUB_PLUGIN}:check(?=\\s)(?!.*\\s--test-only(?:\\s|$))`)
 const PR_LINK = /https?:\/\/[^\s"'<>]+/g
 
 export function reviewUrl(prompt: string | undefined): string {

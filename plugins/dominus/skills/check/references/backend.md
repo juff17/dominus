@@ -5,7 +5,7 @@ until every case passes, then screenshot its output as proof.
 
 ## Workflow
 
-1. Find the running app with `docker compose ps`, or start it as SKILL.md's
+1. Find the running app with `docker compose ps`, or start it as `test.md`'s
    "Boot the app" says. Take the base URL and health route from the compose
    ports, the env and the routes.
 2. Log in through the API like a client would, with the test account. Keep
@@ -20,7 +20,7 @@ until every case passes, then screenshot its output as proof.
    secrets blanked. Have it print the UTC time of each case, then check the
    logs for each one (`logs.md`).
 5. With `--fix`, fix each failure and run it again until every case passes.
-   A failure you can't fix goes to the user as SKILL.md's step 6 says.
+   A failure you can't fix goes to the user as `test.md`'s step 5 says.
    With `--feedback`, record the failures.
 6. Capture the passing run's output as screenshots (`terminal-capture.md`).
 7. Offer to commit the script to the repo, where its tests live, as a

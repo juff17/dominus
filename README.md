@@ -295,6 +295,11 @@ Settings › Tickets has a Skill menu for the worker, the reviewer and the teste
 Dominus's own skill (`dominus:ticket-work`, `dominus:review`, `dominus:test`) unless you pick
 another installed one, and picking one asks first.
 
+`dominus:check` reviews a change, then tests it, and ends with one report and one verdict. Pick it
+for the tester, which gets the environment and test accounts, or type
+`/dominus:check <ticket, PR or branch>` in a session, to get both in one run. `dominus:review` and
+`dominus:test` are its two halves: each starts it with `--review-only` or `--test-only`.
+
 **What the hub does for any skill.** The hub starts your skill exactly as it starts its own. The
 first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and
 tester. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
