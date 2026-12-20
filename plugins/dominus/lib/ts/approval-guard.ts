@@ -2,7 +2,7 @@ import { envFile } from './envfile.ts'
 import { TEXT_PROGRAMS, assignments, shellScript, walk } from './guard-commands.ts'
 import { folders, hits, near } from './guard-paths.ts'
 import { actsOnFound, duLists, findLists, findReads, foundBy, onlyThese, searchReads, searched, under } from './guard-searches.ts'
-import { LOG, PYTHON, SHELLS, at, dictOr, escapeRe, get, hasSpace, isDict, truthy, unwrap } from './guard-words.ts'
+import { LOG, PYTHON, SHELLS, at, dictOr, escapeRe, fedWords, feedsXargs, get, hasSpace, isDict, truthy, unwrap } from './guard-words.ts'
 import { Level } from './log.ts'
 import { TEST_ENV_REASON, TEST_ENV_WORD, mcpWords, protectedFiles, testEnvFiles } from './protected.ts'
 import { here, isOsError, parentName, parentOf, pathExpanduser, pyName, realpath, resolve } from './pypath.ts'
@@ -22,11 +22,11 @@ export const SETTINGS_REASON =
   'them. Ask the user to change it in Settings or the desktop app.'
 export const CANT_READ_REASON = "The approval guard couldn't read this command; write it more simply."
 
-const API_WORD = /(?:^|[/=:{,])agent-hub\/(?:api\.(?:sock|token)|mcp\.token)\b|\$\{?DOMINUS_(?:API_SOCKET|API_TOKEN_FILE|MCP_TOKEN_FILE)\b/
-const SETTINGS_WORD = /agent-hub\/settings\.json\b|\bAGENT_HUB_SETTINGS\b/
-const SETTINGS_PATH = /(?:^|[/=])agent-hub\/settings\.json(?=\n?$)/
-const STORE_WORD = /agent-hub\/api-tokens\.json\b/
-const STORE_PATH = /(?:^|[/=])agent-hub\/api-tokens\.json(?=\n?$)/
+const API_WORD = /(?:^|[/=:{,])agent-hub(?:\/\.?)*\/(?:api\.(?:sock|token)|mcp\.token)\b|\$\{?DOMINUS_(?:API_SOCKET|API_TOKEN_FILE|MCP_TOKEN_FILE)\b/
+const SETTINGS_WORD = /agent-hub(?:\/\.?)*\/settings\.json\b|\bAGENT_HUB_SETTINGS\b/
+const SETTINGS_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/settings\.json(?=\n?$)/
+const STORE_WORD = /agent-hub(?:\/\.?)*\/api-tokens\.json\b/
+const STORE_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/api-tokens\.json(?=\n?$)/
 const FILE_TOOLS = new Map([
   ['Read', 'file_path'],
   ['Grep', 'path'],
@@ -77,6 +77,7 @@ function namesFile(command: string, files: string[], cwd: string): boolean {
       continue
     }
     if (c.words.some(w => hits(w, there, files))) return true
+    if (feedsXargs(c.words) && fedWords(c.stdin).some(w => hits(w, there, files) || near(w, there, files, false))) return true
     if (!LISTERS.has(name) && words.slice(1).some(w => near(w, there, files, false))) return true
   }
   return files.some(f => unread.some(text => text.includes(pyName(f))))
@@ -90,7 +91,7 @@ function names(command: string, word: RegExp, cwd: string): boolean {
     if (!words.length) continue
     const name = pyName(words[0])
     if (SEARCHERS.has(name) || (name === 'git' && words[1] === 'grep')) continue
-    const code = SHELLS.has(name) || PYTHON.test(name) ? c.stdin : []
+    const code = SHELLS.has(name) || PYTHON.test(name) || feedsXargs(c.words) ? c.stdin : []
     const text = TEXT_PROGRAMS.has(name)
     if (c.words.some(w => !(text && hasSpace(w)) && word.test(w)) || code.some(b => word.test(b))) return true
   }

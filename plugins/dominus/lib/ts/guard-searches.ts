@@ -1,5 +1,5 @@
 import type { Command } from './bash.ts'
-import { fnmatchcase } from './fnmatch.ts'
+import { fnmatchcase, iglob } from './fnmatch.ts'
 import { hits, pathOf } from './guard-paths.ts'
 import { type At, ASSIGNMENT, LOG, RESERVED, unwrap } from './guard-words.ts'
 import { hasCode, pyName, realpath } from './pypath.ts'
@@ -82,6 +82,30 @@ function relParts(f: string, root: string): string[] {
   return f.split('/').filter(x => x !== '').slice(depth)
 }
 
+const MOST_ROOTS = 200
+
+function namedLike(path: string, files: string[]): string[] {
+  const parts = path.split('/')
+  const folders = new Set(files.flatMap(f => f.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))))
+  return [...folders].filter(d => {
+    const seg = d.split('/')
+    return seg.length === parts.length && seg.every((x, i) => fnmatchcase(x, parts[i] ?? ''))
+  })
+}
+
+function rootsOf(start: string, cwd: At, files: string[]): (string | null)[] {
+  const path = pathOf(start, cwd)
+  if (!path || !/[*?[]/.test(path)) return [path]
+  const found: string[] = namedLike(path, files)
+  try {
+    for (const m of iglob(path, true)) if (found.push(m) >= MOST_ROOTS) break
+  } catch (e) {
+    if (!hasCode(e)) throw e
+    LOG.debug('glob unreadable', { err: e })
+  }
+  return found.length ? found : [path]
+}
+
 export function findReads(words: string[], cwd: At, files: string[]): boolean {
   const args = words.slice(1)
   let i = 0
@@ -94,7 +118,7 @@ export function findReads(words: string[], cwd: At, files: string[]): boolean {
     }
   }
   const starts = args.slice(i, k)
-  const roots: (string | null)[] = starts.length ? starts.map(a => pathOf(a, cwd)) : [cwd.path]
+  const roots: (string | null)[] = starts.length ? starts.flatMap(a => rootsOf(a, cwd, files)) : [cwd.path]
   const named: number[] = []
   for (let j = k; j < args.length - 1; j++) if (['-name', '-iname', '-path', '-ipath', '-wholename'].includes(args[j])) named.push(j)
   const negated = new Set(named.filter(j => j > 0 && (args[j - 1] === '!' || args[j - 1] === '-not')))
