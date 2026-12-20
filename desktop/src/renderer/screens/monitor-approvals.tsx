@@ -1,6 +1,8 @@
 import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
+import { GlyphBox } from '../parts.tsx'
 import { ICON, Icon } from '../ui.tsx'
-import { GLYPH, VERB, drafts } from './approval-look.ts'
+import { VERB, drafts, lookOfApproval } from './approval-look.ts'
+import { RowText } from './approval-parts.tsx'
 import { Detail } from './approvals.tsx'
 import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
 import { type Running, lastLine } from './running-model.ts'
@@ -35,32 +37,23 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
   const approve = () => settle(() => act('POST', `${path}/approve`, { always: false, ...(draft === undefined ? {} : { body: draft }) }))
   const reject = () => settle(() => (isFailed ? act('DELETE', path) : act('POST', `${path}/reject`)))
   return (
-    <div class={`row run-ask ${isAt ? 'sel' : ''}`} data-ask={p.id}>
+    <div class={`side-row run-ask${isAt ? ' sel' : ''}`} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
-        <span class="glyph-box" aria-hidden="true" style={{ background: isFailed ? 'var(--danger-fill)' : 'var(--warn-fill)', color: isFailed ? 'var(--danger)' : 'var(--warn)' }}>
-          {isFailed ? '✗' : (GLYPH[p.kind] ?? '▲')}
-        </span>
-        <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span class="ellipsis" style={{ fontWeight: 600 }}>
-            {top}
-          </span>
-          <span class="ellipsis sub" style={{ fontSize: 'var(--text-sm)', lineHeight: '16px', color: isFailed ? 'var(--danger)' : undefined }}>
-            {sub}
-          </span>
-        </span>
+        <GlyphBox look={lookOfApproval(p)} />
+        <RowText top={top} sub={sub} isFailed={isFailed} />
       </button>
       {isQuick(p) ? (
         <>
-          <button type="button" class="icon-btn run-ask-no" aria-label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()}>
-            <Icon d={ICON.close} size={13} width={2.2} />
+          <button type="button" class="icon-btn small stops" aria-label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()}>
+            <Icon d={ICON.close} size={12} width={2.2} />
           </button>
-          <button type="button" class="icon-btn run-ask-yes" aria-label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={() => void approve()}>
-            <Icon d={ICON.check} size={13} width={2.4} />
+          <button type="button" class="icon-btn small run-ask-yes" aria-label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={() => void approve()}>
+            <Icon d={ICON.check} size={12} width={2.2} />
           </button>
         </>
       ) : (
         !isAt && (
-          <button type="button" class="b b-accent" aria-label={`Review: ${top}`} onClick={() => show(approvalKey(p.id))}>
+          <button type="button" class="b b-accent b-small" aria-label={`Review: ${top}`} onClick={() => show(approvalKey(p.id))}>
             Review
           </button>
         )
@@ -88,7 +81,7 @@ function Folded({ name, text, row }: { name: string; text: string; row: Running 
     <button type="button" class="split-fold" aria-label={`Show ${name}`} onClick={() => show(row.key)}>
       <b>{name}</b>
       <span class="ellipsis grow sub">{text}</span>
-      <Icon d={ICON.up} size={13} width={2.2} color="var(--sub)" />
+      <Icon d={ICON.up} size={13} width={2.2} />
     </button>
   )
 }

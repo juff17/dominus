@@ -70,7 +70,7 @@ test('check updates in a row for one commit fold into one item, a lone one stays
 test('a folded group is named for its newest state', () => {
   assert.equal(checksHead(progressOf('x | a ✓ · b ⏳')), 'checks running')
   assert.equal(checksHead(progressOf('x | a ✓ · b')), 'checks running')
-  assert.equal(checksHead(progressOf('x | a ✓ · b ⏸')), 'waiting for approval')
+  assert.equal(checksHead(progressOf('x | a ✓ · b ⏸')), 'a job waits for you')
   assert.equal(checksHead(progressOf('x | a ✓ · b ⊘')), 'checks canceled')
   assert.equal(checksHead(progressOf('x | a ✓ · b ✓')), 'checks passed')
 })

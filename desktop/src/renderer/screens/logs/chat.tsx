@@ -99,7 +99,7 @@ const MIN_H = 140
 const DEFAULT_H = 260
 const heightOf = (key: string): number => Number(localStorage.getItem(`dominus.logs.${key}.height`)) || DEFAULT_H
 
-function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; last: string; children: preact.ComponentChildren; id: string; dot?: string; actions?: preact.ComponentChildren }) {
+function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; says: string; children: preact.ComponentChildren; id: string; dot: string; actions?: preact.ComponentChildren }) {
   const [height, setHeight] = useState(() => heightOf(id))
   const me = useRef<HTMLElement>(null)
   const size = (h: number) => {
@@ -124,20 +124,17 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { 
   }
   return (
     <>
-      <button type="button" class="log-chatbar" aria-label={`Open ${name}`} aria-expanded={isOpen} hidden={isOpen} onClick={onToggle}>
-        <span class="mono" style={{ color: 'var(--accent)' }}>
-          &gt;
-        </span>
-        {dot && <span class="dot7" style={{ background: dot }} />}
-        <b class="ellipsis" style={{ maxWidth: '40%', flexShrink: 0 }}>
-          {name}
-        </b>
-        <span class="ellipsis grow sub">{last}</span>
-        <Icon d={ICON.up} size={13} width={2.2} />
-      </button>
-      <section ref={me} class="log-chat" aria-label={name} hidden={!isOpen} style={{ height }}>
+      {!isOpen && (
+        <button type="button" class="split-fold log-chatbar" aria-label={`Open ${name}`} aria-expanded={false} onClick={onToggle}>
+          <span class="dot7" style={{ background: dot }} />
+          <b>{name}</b>
+          <span class="ellipsis grow sub">{says}</span>
+          <Icon d={ICON.up} size={14} width={2} />
+        </button>
+      )}
+      {isOpen && (
         <hr
-          class="log-grip"
+          class="split-grip"
           aria-orientation="horizontal"
           aria-label="Resize the chat"
           aria-valuenow={height}
@@ -148,12 +145,15 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { 
             else if (e.key === 'ArrowDown') size(height - 24)
           }}
         />
+      )}
+      <section ref={me} class="split-pane bottom log-chat" aria-label={name} hidden={!isOpen} style={{ height }}>
         <header>
-          {dot && <span class="dot7" style={{ background: dot }} />}
-          <b class="ellipsis grow">{name}</b>
+          <span class="dot7" style={{ background: dot }} />
+          <h2>{name}</h2>
+          <span class="ellipsis grow sub">{says}</span>
           {actions}
           <button type="button" class="icon-btn" aria-label={`Close ${name}`} title="Close" onClick={onToggle}>
-            <Icon d={ICON.down} size={12} width={2.4} />
+            <Icon d={ICON.down} size={14} width={2} />
           </button>
         </header>
         {children}
@@ -162,7 +162,7 @@ function Drawer({ name, isOpen, onToggle, last, children, id, dot, actions }: { 
   )
 }
 
-const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stopped.color : STATE[a.state].color) : 'var(--faint)')
+const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stopped.color : STATE[a.state].color) : STATE.ended.color)
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat
@@ -181,27 +181,27 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   const isKept = live !== '' && keptFor === live
   const isLeft = live !== '' && leftFor === live
   const end = agent && live && (
-    <button type="button" class="icon-btn" aria-label={`End ${chat.name}`} title="End the chat" onClick={() => void stopAgent(agent, askFirst)}>
-      <Icon d={ICON.stop} size={12} width={2.4} />
+    <button type="button" class="icon-btn stops" aria-label={`Stop ${chat.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)}>
+      <Icon d={ICON.stop} size={14} width={2} />
     </button>
   )
   return (
-    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} last={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
+    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
       {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
       {live && isOpen && !isLeft ? null : (
         <div class="log-chat-empty">
           {isLeft ? (
             <>
-              <span class="sub">You left the chat. It keeps running in the background.</span>
+              <span>You left the chat. It keeps running in the background.</span>
               <button type="button" class="b b-accent" onClick={() => setLeftFor('')}>
                 Open the chat
               </button>
             </>
           ) : isStarting || state === ChatState.Running ? (
-            <span class="sub">Starting the chat…</span>
+            <span>Starting the chat…</span>
           ) : (
             <>
-              <span class="sub">{state === ChatState.Stopped ? 'The chat is stopped. Its conversation is kept.' : 'Ask about what’s on screen. It can search further back and check pods, and it changes nothing.'}</span>
+              <span>{state === ChatState.Stopped ? 'The chat is stopped. Its conversation is kept.' : 'Ask about what’s on screen. It can search further back and check pods, and it changes nothing.'}</span>
               <button type="button" class="b b-accent" onClick={() => void chat.open()}>
                 {state === ChatState.Stopped ? 'Restart the chat' : 'Start the chat'}
               </button>
@@ -217,13 +217,13 @@ function WatcherBody({ agent }: { agent: Agent | undefined }) {
   if (!agent)
     return (
       <div class="log-chat-empty">
-        <span class="sub">Its session has ended.</span>
+        <span>This agent has ended.</span>
       </div>
     )
   if (agent.isStopped)
     return (
       <div class="log-chat-empty">
-        <span class="sub">Its session is stopped.</span>
+        <span>This agent is stopped.</span>
         <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
           Restart
         </button>
@@ -233,6 +233,6 @@ function WatcherBody({ agent }: { agent: Agent | undefined }) {
 }
 
 export function watcherChat(agent: Agent | undefined) {
-  const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'Its session has ended'
+  const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : 'This agent has ended'
   return { name: 'Chat', sub: says, last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} /> }
 }

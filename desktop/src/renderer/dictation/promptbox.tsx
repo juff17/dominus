@@ -72,7 +72,7 @@ const MIC_LABEL: Record<Phase, string> = { off: 'Dictate', starting: 'Stop dicta
 function MicButton({ d }: { d: Dictation }) {
   const isFinishing = d.phase === Phase.Finishing
   return (
-    <button type="button" class="prompt-mic" aria-label={MIC_LABEL[d.phase]} aria-pressed={d.phase !== Phase.Off} aria-disabled={isFinishing} title={`${MIC_LABEL[d.phase]} (Ctrl+Shift+Space)`} onMouseDown={e => e.preventDefault()} onClick={d.toggle}>
+    <button type="button" class={`icon-btn prompt-mic${d.phase === Phase.Starting || d.phase === Phase.Listening ? ' stops' : ''}`} aria-label={MIC_LABEL[d.phase]} aria-pressed={d.phase !== Phase.Off} aria-disabled={isFinishing} title={`${MIC_LABEL[d.phase]} (Ctrl+Shift+Space)`} onMouseDown={e => e.preventDefault()} onClick={d.toggle}>
       <Icon d={d.phase === Phase.Off ? ICON.mic : isFinishing ? ICON.spinner : ICON.stop} size={15} width={2} />
     </button>
   )

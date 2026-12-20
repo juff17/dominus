@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { enc, useApi } from '../api.ts'
 import { bare, matching, startedOver, typedPath, under, upFrom } from '../folderpath.ts'
-import { Hit, ICON, Icon } from '../ui.tsx'
+import { Tag } from '../parts.tsx'
+import { Chevron, Empty, Hit, ICON, Icon } from '../ui.tsx'
 
 type Folder = { name: string; isRepoRoot: boolean; hasFolders: boolean }
 type Inside = { path: string; exists: boolean; isReadable: boolean; folders: Folder[]; files?: { name: string }[] }
@@ -142,7 +143,7 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
           <div class="folder-rows">
             {up && (
               <button type="button" class="menu-opt sub" tabIndex={-1} onClick={() => goIn(up)}>
-                <Icon d="M12 19V6M6 11l6-6 6 6" size={15} />
+                <Icon d={ICON.stepUp} size={15} />
                 Up one folder
               </button>
             )}
@@ -153,16 +154,16 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
                   <span class="grow ellipsis">
                     <Hit text={f.name} q={q.trim()} />
                   </span>
-                  {f.isRepoRoot && <span class="folder-tag">git repo</span>}
-                  <span class="folder-more">{(f.hasFolders || (files && !f.isFile)) && <Icon d="M9 6l6 6-6 6" size={13} color="var(--dim)" />}</span>
+                  {f.isRepoRoot && <Tag>Git repo</Tag>}
+                  <span class="folder-more">{(f.hasFolders || (files && !f.isFile)) && <Chevron isShut />}</span>
                 </button>
               ))}
             </div>
-            {data && !hits.length && <div class="folder-note">{whyEmpty(data, q.trim(), files)}</div>}
-            {error && <div class="folder-note">{error}</div>}
-            {all.length > SHOWN && <div class="folder-note">{`${all.length - SHOWN} more. Type to narrow the list.`}</div>}
+            {data && !hits.length && <Empty isSmall>{whyEmpty(data, q.trim(), files)}</Empty>}
+            {error && <Empty isSmall>Couldn’t read the folder: {error}</Empty>}
+            {all.length > SHOWN && <Empty isSmall>{`${all.length - SHOWN} more. Type to narrow the list.`}</Empty>}
           </div>
-          <div class="folder-keys">
+          <div class="key-hints">
             <span>
               <kbd>Tab</kbd> {files ? 'fill in' : 'go into the folder'}
             </span>

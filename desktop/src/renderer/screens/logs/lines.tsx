@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { act, messageOf, call, say, useOnce } from '../../api.ts'
+import { act, ago, messageOf, call, say, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { ICON, Icon } from '../../ui.tsx'
+import { CloseButton } from '../../parts.tsx'
+import { Chevron, ICON, Icon } from '../../ui.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
-export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--border-strong)', debug: 'var(--border)' }
-const INK: Record<Level, string> = { error: 'var(--danger-soft)', warn: 'var(--fg)', info: 'var(--fg)', debug: 'var(--dim)' }
+export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--faint)', debug: 'var(--border-strong)' }
+const INK: Record<Level, string> = { error: 'var(--danger-soft)', warn: 'var(--warn-soft)', info: 'var(--fg)', debug: 'var(--dim)' }
 const TONE = { key: 'var(--muted)', value: 'var(--info-soft)' } as const
 
 export function LineText({ line, query }: { line: LogLine; query: Query }) {
@@ -22,6 +23,14 @@ export function LineText({ line, query }: { line: LogLine; query: Query }) {
   )
 }
 
+export function QuotedLine({ line, at }: { line: LogLine; at: string }) {
+  return (
+    <div class="clamp4" title={line.text}>
+      <span class="log-at">{at}</span> <span style={{ color: podColor(line.pod) }}>{line.short}</span> <span style={{ color: INK[line.level] }}>{line.text}</span>
+    </div>
+  )
+}
+
 export type LineActions = {
   query: Query
   looks: Looks
@@ -30,7 +39,6 @@ export type LineActions = {
   toggle: (ref: string) => void
   reportOf: (ref: string) => { id: string; watcher: string } | undefined
   openReport: (id: string) => void
-  isSeveral: boolean
 }
 
 export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a: LineActions; isHalf?: boolean }) {
@@ -46,31 +54,27 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
   const isOn = a.isPicked(l.ref)
   const found = a.reportOf(l.ref)
   return (
-    <div class={`log-line${isHalf ? ' half' : ''}${a.isSeveral || !isHalf ? '' : ' single'} ${l.level}${isOn ? ' on' : ''}${a.looks.isWrapped ? '' : ' nowrap'}${a.looks.hasMs ? ' ms' : ''}`} data-ref={l.ref}>
+    <div class={`log-line${isHalf ? ' half' : ''} ${l.level}${isOn ? ' on' : ''}${a.looks.isWrapped ? '' : ' nowrap'}${a.looks.hasMs ? ' ms' : ''}`} data-ref={l.ref}>
       <button type="button" class="log-add" aria-label="Select this line" aria-pressed={isOn} onClick={e => a.pick(l, e.shiftKey)}>
-        {isOn ? '✓' : '+'}
+        <Icon d={isOn ? ICON.check : ICON.plus} size={12} width={2.4} />
       </button>
       {!isHalf && <span class="log-at">{row.isMore ? '' : clock(l.at, a.looks.hasMs)}</span>}
       <span class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} style={{ color: a.looks.hasColor ? podColor(l.pod) : 'var(--sub)' }}>
         {row.isMore ? '' : l.short}
       </span>
-      <span class="log-dot" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />
+      <span class="dot7" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />
       <span class="log-text">
         <LineText line={l} query={a.query} />
         {row.more > 0 && (
-          <button
-            type="button"
-            class="log-more"
-            aria-expanded={row.isOpen}
-            onClick={() => a.toggle(l.ref)}
-          >
-            {row.isOpen ? '▾' : '▸'} {row.more} more line{row.more === 1 ? '' : 's'}
+          <button type="button" class="log-more" aria-expanded={row.isOpen} onClick={() => a.toggle(l.ref)}>
+            <Chevron isShut={!row.isOpen} size={10} />
+            {row.more} more line{row.more === 1 ? '' : 's'}
           </button>
         )}
       </span>
       {found && (
         <button type="button" class="log-eye" aria-label={`Found by ${found.watcher}`} title={`Found by ${found.watcher}`} onClick={() => a.openReport(found.id)}>
-          <Icon d={ICON.eye} size={15} />
+          <Icon d={ICON.eye} size={14} width={2} />
         </button>
       )}
     </div>
@@ -93,21 +97,19 @@ export function Toolbar({ n, onAsk, onComment, canWatch, onWatch, onCopy, onClea
       <b>
         {n.toLocaleString('en-US')} line{n === 1 ? '' : 's'}
       </b>
+      <button type="button" class="b b-quiet" onClick={onComment}>
+        Comment
+      </button>
+      <button type="button" class="b b-quiet" disabled={!canWatch} title={canWatch ? undefined : 'Pick a line you can see to watch for it'} onClick={onWatch}>
+        Watch for this
+      </button>
+      <button type="button" class="b b-quiet" onClick={onCopy}>
+        Copy
+      </button>
       <button type="button" class="b b-fill" disabled={busy} onClick={onAsk}>
         Ask
       </button>
-      <button type="button" onClick={onComment}>
-        Comment
-      </button>
-      <button type="button" disabled={!canWatch} title={canWatch ? undefined : 'Pick a line you can see to watch for it'} onClick={onWatch}>
-        Watch for this
-      </button>
-      <button type="button" onClick={onCopy}>
-        Copy
-      </button>
-      <button type="button" class="icon-btn" aria-label="Clear selection" onClick={onClear}>
-        <Icon d={ICON.close} size={11} width={2.2} />
-      </button>
+      <CloseButton label="Clear selection" onClick={onClear} />
     </div>
   )
 }
@@ -130,7 +132,7 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
   }
   return (
     <form
-      class="log-note draft"
+      class="card log-note draft"
       aria-label="Comment on these lines"
       onSubmit={e => {
         e.preventDefault()
@@ -142,7 +144,7 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
         Cancel
       </button>
       <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
-        Send
+        {busy ? 'Sending…' : 'Send'}
       </button>
     </form>
   )
@@ -174,22 +176,23 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
       if (r.body.typed) onTyped(r.body.typed)
     })
   return (
-    <article class="log-note" aria-label={`Comment ${c.id}`} data-comment={c.id}>
+    <article class="card log-note" aria-label={`Comment ${c.id}`} data-comment={c.id}>
       {hasQuote && (
-        <div class="log-quote mono">
+        <div class="quote log-quote">
           {c.lines.slice(0, 4).map(l => (
-            <div key={l.ref} title={l.text}>
-              <span class="at">{moment(l.at)}</span> <span class="pod">{l.short}</span> {l.text}
-            </div>
+            <QuotedLine key={l.ref} line={l} at={moment(l.at)} />
           ))}
-          {c.lines.length > 4 && <div class="at">and {c.lines.length - 4} more lines</div>}
+          {c.lines.length > 4 && <div class="log-at">and {c.lines.length - 4} more lines</div>}
         </div>
       )}
       {c.thread.map(s => (
-        <p key={`${s.at}${s.by}`} class={s.by}>
+        <p key={`${s.at}${s.by}`}>
           <span class="log-who">
-            {s.by === SaidBy.User ? 'You' : 'Logs chat'}
-            {s.via === SaidVia.Chat ? ' · from the chat' : ''} · {clock(s.at).slice(0, 5)}
+            <b>{s.by === SaidBy.User ? 'You' : 'Logs chat'}</b>
+            <span class="age" title={moment(s.at)}>
+              {ago(s.at)}
+            </span>
+            {s.via === SaidVia.Chat && <span>from the chat</span>}
           </span>
           {s.text}
         </p>
@@ -241,7 +244,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
         >
           <PromptBox box={input} label="Reply" placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} />
           <button type="submit" class="b b-fill" disabled={busy || !reply.trim()}>
-            Send
+            {busy ? 'Sending…' : 'Send'}
           </button>
         </form>
       ) : (

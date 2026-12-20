@@ -36,9 +36,9 @@ after(async () => {
 
 test('Hub: Log tail follows the service picked for it, while the layout is still being edited', async () => {
   await button('Edit layout').click()
-  await button('Add widget').click()
+  await button('Add a widget').click()
   await button('Add Log tail').click()
-  await button('Add widget').click()
+  await button('Add a widget').click()
   await button('Add Log watchers').click()
   const tail = widget('log-tail')
   await button('Pick a service', tail).click()
@@ -109,7 +109,7 @@ test('Hub: Log watchers shows a finding, opens it in the side panel, and hands i
 
 test('Hub: Log watchers adds a watcher from its menu, keeps what you typed, and opens the new one', async () => {
   const list = widget('log-watchers')
-  const form = page.getByRole('form', { name: 'Start a watcher' })
+  const form = page.getByRole('form', { name: 'Add a watcher' })
   const add = async () => {
     await button('Log watchers options', list).click()
     await list.getByRole('menuitem', { name: 'Add a watcher' }).click()

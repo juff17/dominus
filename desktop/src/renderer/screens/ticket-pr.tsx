@@ -1,6 +1,8 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
-import { STATE } from '../states.ts'
+import { Pill } from '../parts.tsx'
+import { type Look, STATE, Tone, lookOf } from '../states.ts'
+import { ICON, Icon } from '../ui.tsx'
 import type { Role } from './ticket-model.ts'
 import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 
@@ -36,59 +38,58 @@ export async function reopenAgent(key: string, role: Role): Promise<void> {
   }, 700)
 }
 
-export const PR_STATE: Record<TicketPr['state'] | 'draft', { name: string; color: string; wash: string }> = {
-  open: { name: 'Open', color: 'var(--accent)', wash: 'var(--accent-fill)' },
-  draft: { name: 'Draft', color: 'var(--sub)', wash: 'var(--raised)' },
-  merged: { name: 'Merged', color: 'var(--merged)', wash: 'var(--merged-fill)' },
-  closed: { name: 'Closed', color: 'var(--sub)', wash: 'var(--raised)' },
+export const PR_STATE: Record<TicketPr['state'] | 'draft', Look> = {
+  open: lookOf('', Tone.Accent, 'Open'),
+  draft: lookOf('', Tone.Quiet, 'Draft'),
+  merged: lookOf('', Tone.Merged, 'Merged'),
+  closed: lookOf('', Tone.Quiet, 'Closed'),
 }
 
 export function PrSection({ pr }: { pr: TicketPr }) {
   const st = PR_STATE[pr.state === PrState.Open && pr.isDraft ? 'draft' : pr.state]
+  const name = refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'
   const rows: [string, Line][] = []
   if (pr.isLive && pr.pipeline) rows.push(['Checks', checksText(pr.pipeline)])
   if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), color: pr.reviews.changes ? 'var(--warn)' : 'var(--fg)' }])
   if (pr.isLive) rows.push(['Branch', branchText(pr)])
   return (
-    <section aria-label={refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h3>{refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'}</h3>
-      <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 'var(--radius-lg)', background: 'var(--bg)', border: '1px solid var(--raised)' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <span class="pill" style={{ background: st.wash, color: st.color, fontWeight: 600 }}>
-            {st.name}
-          </span>
-          <span class="mono ellipsis" title={pr.title} style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
+    <section aria-label={name}>
+      <h3 class="sect">{name}</h3>
+      <div data-pr={pr.state} class="card">
+        <div class="ticket-row">
+          <Pill tone={st.tone}>{st.name}</Pill>
+          <span class="mono ellipsis grow ticket-pr-ref" title={pr.title}>
             {pr.repo}
             {pr.ref}
           </span>
-          <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => void D().open.url(pr.url).then(opened)}>
-            Open {refWord(pr.ref)} ↗
+          <button type="button" class="b b-line b-small" onClick={() => void D().open.url(pr.url).then(opened)}>
+            Open {refWord(pr.ref)}
+            <Icon d={ICON.external} size={12} width={2.2} />
           </button>
-        </span>
+        </div>
         {(rows.length > 0 || pr.monitors.length > 0) && (
-          <div style={{ display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr)', gap: '3px 10px', fontSize: 'var(--text-sm)' }}>
-            {rows.map(([name, l]) => (
-              <div key={name} data-pr-row={name} style={{ display: 'contents' }}>
-                <span class="sub">{name}</span>
-                <span class="ellipsis" style={{ color: l.color }} title={l.text}>
+          <dl class="facts">
+            {rows.map(([label, l]) => (
+              <div key={label} data-pr-row={label}>
+                <dt class="sub">{label}</dt>
+                <dd class="ellipsis" style={{ color: l.color }} title={l.text}>
                   {l.text}
-                </span>
+                </dd>
               </div>
             ))}
             {pr.monitors.length > 0 && (
-              <div data-pr-row="Monitors" style={{ display: 'contents' }}>
-                <span class="sub">Monitors</span>
-                <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+              <div data-pr-row="Monitors">
+                <dt class="sub">Monitors</dt>
+                <dd class="ticket-monitors">
                   {pr.monitors.map(m => (
-                    <button key={m.key} type="button" class="link" style={{ color: m.state === 'action' ? 'var(--warn)' : 'var(--accent)' }} onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: m.key })}>
-                      {MONITOR_NAME[m.kind] ?? 'Monitor'} →
+                    <button key={m.key} type="button" class={`text-link${m.state === 'action' ? ' in-tone' : ''}`} data-tone={m.state === 'action' ? Tone.Warn : undefined} onClick={() => go({ screen: Screen.Monitors, tab: 'running', id: m.key })}>
+                      {MONITOR_NAME[m.kind] ?? 'Monitor'}
                     </button>
                   ))}
-                </span>
+                </dd>
               </div>
             )}
-          </div>
+          </dl>
         )}
       </div>
     </section>

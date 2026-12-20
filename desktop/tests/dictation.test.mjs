@@ -151,7 +151,7 @@ test('no microphone, or a blocked one, says so and leaves the text alone', async
 test('the other boxes have the same mic', async () => {
   await nav('tickets')
   await page.getByRole('button', { name: 'Create ticket' }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'Create a ticket' })
+  const dialog = page.getByRole('dialog', { name: 'Create ticket' })
   await mic(dialog).click()
   const box = dialog.getByRole('textbox', { name: 'Describe the ticket' })
   await until('words', async () => (await box.inputValue()).startsWith('open a work tree'))
@@ -161,7 +161,7 @@ test('the other boxes have the same mic', async () => {
   await t.escape()
   await nav('logs')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
-  await mic(page.getByRole('form', { name: 'Start a watcher' })).first().waitFor()
+  await mic(page.getByRole('form', { name: 'Add a watcher' })).first().waitFor()
 })
 
 test('Settings turns it on and shows the model', async () => {

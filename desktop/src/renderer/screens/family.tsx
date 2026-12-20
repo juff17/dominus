@@ -1,16 +1,15 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
+import { Pill } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
-import { type Facts, type Look, type Member, type PrNode, factsOf, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
+import { type Facts, type Member, type PrNode, factsOf, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
 import type { Pr, PrList } from './monitors.tsx'
-import { STATE_COLOR, STATE_GLYPH } from './running-model.ts'
+import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
-
-const LOOK: Record<Look, { glyph: string; color: string }> = { ...STATE, stale: { glyph: STATE_GLYPH.stale, color: STATE_COLOR.stale }, ended: { glyph: '○', color: 'var(--sub)' } }
 
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
@@ -27,7 +26,7 @@ export function useMemberState(): (m: Member) => { agent: Agent | undefined; gly
   return m => {
     const agent = snapshot?.agents.find(a => a.id === m.id)
     const { look, text } = memberState(m, agent, snapshot?.proposals.filter(p => p.agentId === m.id).length ?? 0, ago)
-    return { agent, ...LOOK[look], text, isUrgent: look === 'needs' }
+    return { agent, glyph: STATE[look].glyph, color: STATE[look].color, text, isUrgent: look === 'needs' }
   }
 }
 
@@ -37,9 +36,7 @@ function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: strin
       <Icon d={icon} size={14} width={2} color="var(--sub)" />
       <span class="mono tree-ref">{name}</span>
       {pill}
-      <span class="sub ellipsis grow" style={{ fontSize: 'var(--text-sm)' }}>
-        {detail}
-      </span>
+      <span class="sub ellipsis grow tree-note">{detail}</span>
     </>
   )
   if (!url)
@@ -49,19 +46,17 @@ function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: strin
       </div>
     )
   return (
-    <button type="button" class="link row tree-link" aria-label={title} title={detail ? `${title}: ${detail}` : title} data-testid={testId} onClick={() => openLink(url)}>
+    <button type="button" class="link side-row line" aria-label={title} title={detail ? `${title}: ${detail}` : title} data-testid={testId} onClick={() => openLink(url)}>
       {inner}
-      <span class="sub" aria-hidden="true" style={{ fontSize: 'var(--text-sm)' }}>
-        ↗
-      </span>
+      <Icon d={ICON.external} size={12} width={2.2} color="var(--sub)" />
     </button>
   )
 }
 
 function Stop({ m, owner }: { m: { key: string; description: string }; owner: string }) {
   return (
-    <button type="button" class="icon-btn tree-stop" aria-label={`Stop monitor ${m.description}`} title="Stop monitor" onClick={() => void stopMonitor(m, owner)}>
-      <Icon d={ICON.close} size={12} width={2} />
+    <button type="button" class="icon-btn small stops" aria-label={`Stop monitor ${m.description}`} title="Stop monitor" onClick={() => void stopMonitor(m, owner)}>
+      <Icon d={ICON.stop} size={12} width={2.2} />
     </button>
   )
 }
@@ -71,14 +66,14 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
   const watch = m.part === 'watcher' && agent ? watchOf(agent) : undefined
   return (
     <div class="tree-member" data-member={m.id}>
-      <button type="button" class={`link row ${isHere ? 'sel' : ''}`} aria-current={isHere ? 'page' : undefined} title={m.title} onClick={() => openSession(m.id, agent)}>
+      <button type="button" class={`link side-row line ${isHere ? 'sel' : ''}`} aria-current={isHere ? 'page' : undefined} title={m.title} onClick={() => openSession(m.id, agent)}>
         <span aria-hidden="true" class="tree-glyph" style={{ color }}>
           {glyph}
         </span>
-        <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-          {memberLabel(m)}
+        <b class="ellipsis grow">{memberLabel(m)}</b>
+        <span class="tree-note in-tone" data-tone={isUrgent ? 'warn' : 'quiet'}>
+          {text}
         </span>
-        <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', color: isUrgent ? 'var(--warn)' : 'var(--sub)' }}>{text}</span>
       </button>
       {watch && agent && <Stop m={watch} owner={nameOf(agent)} />}
     </div>
@@ -87,7 +82,6 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
 
 function PrTree({ node: { family: f, agents }, id, facts }: { node: PrNode; id: string; facts: Facts | null }) {
   const word = refWord(f.ref)
-  const st = f.state === 'unknown' ? null : PR_STATE[f.state]
   const rest = facts && [facts.reviews, ...(facts.branch ? [facts.branch] : [])]
   return (
     <>
@@ -99,11 +93,7 @@ function PrTree({ node: { family: f, agents }, id, facts }: { node: PrNode; id: 
         testId="session-pr"
         url={f.url}
         pill={
-          st && (
-            <span class="pill" style={{ flexShrink: 0, background: st.wash, color: st.color }}>
-              {st.name}
-            </span>
-          )
+          f.state !== 'unknown' && <Pill tone={PR_STATE[f.state].tone}>{PR_STATE[f.state].name}</Pill>
         }
       />
       {(rest || agents.length > 0) && (
@@ -145,7 +135,7 @@ export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agen
   const branch = (node: PrNode) => <PrTree node={node} id={id} facts={facts(node.family.url)?.facts ?? null} />
   return (
     <section aria-label="Work" class="tree">
-      <h2 class="sub side-label">WORK</h2>
+      <h2 class="side-label">Work</h2>
       {tree.tickets.map(t => (
         <div key={t.key}>
           <LinkRow icon={ICON.tickets} name={t.key} detail={board?.find(b => b.key === t.key)?.title ?? ''} title={`Open ${t.key} in Jira`} testId="session-ticket" url={linkOf(ticketOf(t.key))} />
@@ -169,13 +159,13 @@ export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agen
       {agent &&
         others.map(m => (
           <div key={m.key} class="tree-member" data-own-monitor={m.key}>
-            <span class="tree-own" title={m.description}>
-              <span aria-hidden="true" class="tree-glyph" style={{ color: STATE_COLOR[m.state] }}>
-                {STATE_GLYPH[m.state]}
+            <span class="tree-link grow" title={m.description}>
+              <span aria-hidden="true" class="tree-glyph" style={{ color: RUN_LOOK[m.state].color }}>
+                {RUN_LOOK[m.state].glyph}
               </span>
               <span class="ellipsis grow">{m.description}</span>
-              <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
-                {m.state === MonitorState.Action ? 'needs you' : m.state}
+              <span class="tree-note in-tone" data-tone={m.state === MonitorState.Action ? 'warn' : 'quiet'}>
+                {RUN_LOOK[m.state].name.toLowerCase()}
               </span>
             </span>
             <Stop m={m} owner={nameOf(agent)} />
@@ -191,7 +181,7 @@ export function OpenIn({ folder, terminal }: { folder: string | null; terminal?:
   if (!folder && !terminal) return null
   const button = (icon: string, label: string, name: string, onClick: () => void, title = name) => (
     <button type="button" class="b b-line" aria-label={name} title={title} onClick={onClick}>
-      <Icon d={icon} size={13} width={2} color="var(--sub)" />
+      <Icon d={icon} size={14} width={2} color="var(--sub)" />
       {label}
     </button>
   )

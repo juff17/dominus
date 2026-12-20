@@ -46,7 +46,7 @@ export function ShowOlder({ older: { loaded, isLoading, hasFailed, load } }: { o
   }, [loaded, isLoading, hasFailed])
   return (
     <button ref={ref} type="button" class="link more-btn" aria-busy={isLoading} onClick={load}>
-      {isLoading ? 'Loading older…' : hasFailed ? 'Couldn’t load older. Try again' : 'Show older'}
+      {isLoading ? 'Reading older…' : hasFailed ? 'Couldn’t read older. Try again' : 'Show older'}
     </button>
   )
 }

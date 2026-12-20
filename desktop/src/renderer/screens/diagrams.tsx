@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, Screen, act, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
+import { Banner, Stepper } from '../parts.tsx'
+import { Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { PopPageButton } from './popout.tsx'
@@ -13,11 +15,15 @@ type Item = { group: Group; d: Diagram }
 const pathOf = (session: string, d: Diagram): string => `/v1/agents/${enc(session)}/diagrams/${enc(d.id)}`
 const show = (x: Item) => go({ screen: Screen.Diagrams, agentId: x.group.id, id: x.d.id })
 
+async function remove(session: string, d: Diagram): Promise<void> {
+  if (await ask(`Remove “${d.title}” for good?`, 'Remove', true)) await act('DELETE', pathOf(session, d))
+}
+
 export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const { data, error } = useApi<{ sessions: DrawnIn[] }>('/v1/diagrams')
-  if (!data) return <Empty>{error ? `Couldn’t read the diagrams: ${error}` : 'Reading diagrams…'}</Empty>
+  if (!data) return <Empty>{error ? `Couldn’t read the diagrams: ${error}` : 'Reading the diagrams…'}</Empty>
   const all = data.sessions.map((s): Group => {
     const agent = snapshot?.agents.find(a => a.id === s.id)
     return { ...s, agent, name: agent ? nameOf(agent) : s.title }
@@ -28,37 +34,34 @@ export function Diagrams() {
   const i = cur ? flat.indexOf(cur) : -1
   return (
     <div class="page">
-      <aside class="side" aria-label="Diagrams" style={{ width: 280, padding: '18px 12px' }}>
+      <aside class="side dia-side" aria-label="Diagrams">
         <span class="side-title">
           <h1>Diagrams</h1>
           <PopPageButton page="diagrams" />
         </span>
         {all.map(g => (
-          <div key={g.id} data-session={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span class="sub" style={{ display: 'flex', gap: 8, padding: '8px 8px 4px', fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '.06em' }}>
+          <div key={g.id} class="side-group" data-session={g.id}>
+            <span class="side-label dia-group">
               <span class="ellipsis grow" title={g.name}>
-                {g.name.toUpperCase()}
+                {g.name}
               </span>
-              {!g.isOpen && <span style={{ flexShrink: 0, fontWeight: 400, letterSpacing: 0 }}>Closed</span>}
+              {!g.isOpen && <span class="dia-closed">Closed</span>}
             </span>
             {g.diagrams.map(d => {
               const on = cur?.d.id === d.id && cur.group.id === g.id
               return (
                 <div key={d.id} class="x-row has-x">
-                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 'var(--radius-md)' }}>
-                    <span class="ellipsis" style={{ maxWidth: '100%', fontWeight: 600 }}>
-                      {d.title}
-                    </span>
+                  <button type="button" class={`link side-row line${on ? ' sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })}>
+                    <b class="ellipsis">{d.title}</b>
                   </button>
-                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void act('DELETE', pathOf(g.id, d))}>
-                    <Icon d={ICON.close} size={13} width={2} />
+                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)}>
+                    <Icon d={ICON.close} size={12} width={2.2} />
                   </button>
                 </div>
               )
             })}
           </div>
         ))}
-        {!all.length && <Empty>No agent has drawn a diagram yet.</Empty>}
       </aside>
       {cur ? <Viewer key={`${cur.group.id}/${cur.d.id}`} group={cur.group} d={cur.d} prev={flat[i - 1]} next={flat[i + 1]} n={i + 1} of={flat.length} /> : <Empty>Diagrams agents draw show here.</Empty>}
     </div>
@@ -69,20 +72,13 @@ function Viewer({ group, d, prev, next, n, of }: { group: Group; d: Diagram; pre
   const [zoom, setZoom] = useState<Zoom>('fit')
   const { agent } = group
   return (
-    <section aria-label={d.title} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 8, padding: '18px 22px 12px', borderBottom: '1px solid var(--hairline)' }}>
-        <span style={{ display: 'flex', flexDirection: 'column' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)' }}>{d.title}</h2>
-          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
-            {group.name} · {n} of {of}
-          </span>
+    <section aria-label={d.title} class="dia">
+      <header class="head">
+        <span class="dia-title">
+          <h2 class="pane-title">{d.title}</h2>
+          <span class="sub">{group.name}</span>
         </span>
-        <button type="button" class="b b-line" aria-label="Previous diagram" disabled={!prev} onClick={() => prev && show(prev)}>
-          ←
-        </button>
-        <button type="button" class="b b-line" aria-label="Next diagram" disabled={!next} onClick={() => next && show(next)}>
-          →
-        </button>
+        <Stepper prev={{ label: 'Previous diagram', disabled: !prev, onClick: () => prev && show(prev) }} next={{ label: 'Next diagram', disabled: !next, onClick: () => next && show(next) }} at={n} of={of} />
         <span class="grow" />
         <ZoomControls zoom={zoom} setZoom={setZoom} />
         <PictureActions session={group.id} d={d} />
@@ -138,23 +134,13 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
     setZoom('fit')
   }
   return (
-    <section aria-label="Session diagrams" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <header class="head" style={{ gap: 8, padding: '8px 18px', borderBottom: '1px solid var(--hairline)' }}>
-        <button type="button" class="b b-line" aria-label="Previous diagram" disabled={i === 0} onClick={() => pick(i - 1)}>
-          ←
-        </button>
-        <span class="sub mono" style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>
-          {i + 1} of {list.length}
-        </span>
-        <button type="button" class="b b-line" aria-label="Next diagram" disabled={i === list.length - 1} onClick={() => pick(i + 1)}>
-          →
-        </button>
-        <div ref={strip} style={{ flex: 1, minWidth: 0, display: 'flex', gap: 4, overflowX: 'auto', padding: '2px 0' }}>
+    <section aria-label="Session diagrams" class="dia in-session">
+      <header class="head">
+        <Stepper prev={{ label: 'Previous diagram', disabled: i === 0, onClick: () => pick(i - 1) }} next={{ label: 'Next diagram', disabled: i === list.length - 1, onClick: () => pick(i + 1) }} at={i + 1} of={list.length} />
+        <div ref={strip} class="dia-strip">
           {list.map((x, k) => (
-            <button key={x.id} type="button" class={`link row ${k === i ? 'sel' : ''}`} data-diagram={x.id} aria-current={k === i ? 'page' : undefined} title={x.title} onClick={() => pick(k)} style={{ flexShrink: 0, maxWidth: 220, padding: '4px 10px', borderRadius: 'var(--radius-md)' }}>
-              <span class="ellipsis" style={{ display: 'block', fontWeight: 600 }}>
-                {x.title}
-              </span>
+            <button key={x.id} type="button" class={`link side-row line${k === i ? ' sel' : ''}`} data-diagram={x.id} aria-current={k === i ? 'page' : undefined} title={x.title} onClick={() => pick(k)}>
+              <b class="ellipsis">{x.title}</b>
             </button>
           ))}
         </div>
@@ -177,13 +163,11 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
   return (
     <>
       <button type="button" class="b b-line" aria-label="Zoom out" onClick={() => step(-0.25)}>
-        −
+        <Icon d={ICON.minus} size={14} width={2} />
       </button>
-      <span class="sub mono" style={{ fontSize: 'var(--text-sm)', width: 44, textAlign: 'center' }}>
-        {pct ? `${pct}%` : 'fit'}
-      </span>
+      <span class="sub mono dia-zoom">{pct ? `${pct}%` : 'fit'}</span>
       <button type="button" class="b b-line" aria-label="Zoom in" onClick={() => step(0.25)}>
-        +
+        <Icon d={ICON.plus} size={14} width={2} />
       </button>
       <button type="button" class="b b-line" onClick={() => setZoom('fit')}>
         Fit
@@ -233,8 +217,9 @@ export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram;
     }
   }, [session, d.id, d.kind])
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: pad, display: 'flex', alignItems: zoom === 'fit' ? 'center' : 'flex-start', justifyContent: zoom === 'fit' ? 'center' : 'flex-start', background: 'var(--sunken)' }}>
-      {why && <span class="sub">{why}</span>}
+    <div class={`dia-canvas${zoom === 'fit' ? ' fit' : ''}`} style={{ padding: pad }}>
+      {why && <Banner tone={Tone.Danger}>{why}</Banner>}
+      {!why && !url && <span class="sub">Reading the diagram…</span>}
       {url && <img src={url} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: width * zoom }} />}
     </div>
   )

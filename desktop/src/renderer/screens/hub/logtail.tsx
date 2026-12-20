@@ -10,7 +10,7 @@ import { type PaneTime, TimeMode, useStream } from '../logs/stream.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
-import { Pick } from '../../ui.tsx'
+import { Empty, Pick } from '../../ui.tsx'
 import { type Chrome, Frame, type MenuAct, ShownKind } from './frame.tsx'
 import { type WidgetProps, optionOf, spanOf } from './peek.ts'
 
@@ -32,7 +32,7 @@ export function LogTail({ chrome }: WidgetProps) {
   if (isPicking) {
     const choose = (path: readonly string[]) => {
       const text = placeOf(path)
-      if (!isService(text)) return say({ isOk: false, message: `${path.map(nameOf).join(' / ')} isn’t a service` })
+      if (!isService(text)) return say({ isOk: false, message: `${path.map(nameOf).join(' / ')} isn’t a service.` })
       setPicking(false)
       if (text !== place) chrome.setOption(text)
     }
@@ -65,7 +65,7 @@ function Picker({ start, choose, cancel }: { start: string[]; choose: (path: rea
           </button>
         ))}
         <b class="ellipsis grow">{isReadable(path) ? 'Choose a service' : next?.name}</b>
-        <button type="button" class="link sub" onClick={cancel}>
+        <button type="button" class="link quiet-link sub" onClick={cancel}>
           Cancel
         </button>
       </div>
@@ -112,7 +112,9 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
             {row => <TailRow row={row} hasPods={hasPods} path={path} />}
           </VirtualList>
         ) : (
-          <div class="hw-msg sub">No lines yet.</div>
+          <div class="hw-msg">
+            <Empty>No lines yet.</Empty>
+          </div>
         )}
       </div>
       <footer class="hw-strip">
@@ -130,12 +132,12 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         )}
         <span class="hw-tally" role="status" title={tally.failed || tally.why || undefined}>
           {tally.failed ? (
-            <span style={{ color: 'var(--caution)' }}>Couldn’t count</span>
+            <span style={{ color: 'var(--danger)' }}>Couldn’t count</span>
           ) : tally.isCounting ? (
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <span style={{ color: tally.errors ? 'var(--danger-soft)' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
+              <span style={{ color: tally.errors ? 'var(--danger)' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
               <span style={{ color: tally.warnings ? 'var(--warn)' : 'var(--sub)' }}>{sayCount(tally.warnings, 'warning')}</span>
             </>
           )}
@@ -145,7 +147,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
           <Pick menu label="Count errors and warnings in the last" value={span} options={spans.map(x => x.id as LogSpan)} names={Object.fromEntries(spans.map(x => [x.id, x.name]))} onChange={chrome.setSpan} />
         </span>
         <span class="grow" />
-        <button type="button" class="link sub" onClick={resume}>
+        <button type="button" class="link quiet-link sub" onClick={resume}>
           {isFollowing ? 'Pause' : 'Resume'}
         </button>
       </footer>

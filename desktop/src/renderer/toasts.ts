@@ -1,11 +1,15 @@
 
 import type { Result } from './api.ts'
 
-export type Toast = Result & { id: number }
+type Said = Result & { action?: { name: string; run: () => void } }
+export type Toast = Said & { id: number }
+
+const ACTION_MS = 8000
 
 export type Toasts = {
-  say: (r: Result) => void
+  say: (r: Said) => void
   hold: (isHeld: boolean) => void
+  close: () => void
   current: () => Toast | null
 }
 
@@ -23,7 +27,7 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
   }
   const arm = () => {
     if (timer !== undefined) clear(timer)
-    timer = isHeld || !toast ? undefined : set(close, ms)
+    timer = isHeld || !toast ? undefined : set(close, toast.action ? ACTION_MS : ms)
   }
   return {
     say: r => {
@@ -35,6 +39,10 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
     hold: held => {
       isHeld = held
       arm()
+    },
+    close: () => {
+      if (timer !== undefined) clear(timer)
+      if (toast) close()
     },
     current: () => toast,
   }

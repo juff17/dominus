@@ -1,5 +1,8 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
+import { Pill } from '../../parts.tsx'
+import { STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
+import { couldntRead } from '../logs/model.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
@@ -25,7 +28,7 @@ const LANES: readonly [Lane, string][] = [
 function boardShown(v: TicketView | null): Shown | null {
   if (!v || v.board) return null
   if (v.fetch.state !== FetchState.Failed) return { kind: ShownKind.Loading }
-  return { kind: ShownKind.Error, text: v.fetch.err ?? v.fetch.why ?? 'Jira did not answer.', act: { name: 'Try now', run: () => void act('POST', '/v1/tickets/refresh') } }
+  return { kind: ShownKind.Error, text: couldntRead('the board', v.fetch.err ?? v.fetch.why ?? 'Jira didn’t answer'), act: { name: 'Try again', run: () => void act('POST', '/v1/tickets/refresh') } }
 }
 
 export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
@@ -41,29 +44,29 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const hasRoomForType = chrome.px / Math.max(1, columns.length) >= TYPE_FROM_PX
-  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--caution)' } : null
-  const shown = readShown(r) ?? needsJira(r.data) ?? boardShown(r.data)
+  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--warn)' } : null
+  const shown = readShown(r, 'the board') ?? needsJira(r.data) ?? boardShown(r.data)
   const card = (t: Ticket) => {
     const lead = leadOf(t, agentOf)
     const line = statusLine(t, lead)
     const moving = isMoving(t)
-    const refused = t.startFailed && !t.agents[t.startFailed.role] ? `✗ ${ROLE_NAME[t.startFailed.role]} didn’t start: ${failedWhy(t)}` : ''
+    const refused = t.startFailed && !t.agents[t.startFailed.role] ? `${STATE.failed.glyph} ${ROLE_NAME[t.startFailed.role]} didn’t start: ${failedWhy(t)}` : ''
     const status = moving ? 'moving in Jira…' : refused || line.text
     return (
-      <button type="button" key={t.key} class={`hw-card hw-ticket${lead?.[1]?.state === State.Needs ? ' needs' : ''}${on(t.key) ? ' on' : ''}`} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
+      <button type="button" key={t.key} class={`card small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
-          <span class="hw-m" style={{ color: 'var(--accent)' }}>
+          <span class="mono" style={{ color: 'var(--accent)' }}>
             {t.key}
           </span>
           {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}
           <span class="grow" />
           {t.points !== undefined && <span class="sub">{t.points}</span>}
         </span>
-        <span class="hw-ticket-title" title={t.title}>
+        <span class="clamp2 hw-name" title={t.title}>
           {t.title}
         </span>
         {status && (
-          <span class="hw-c" title={status} style={{ fontSize: 'var(--text-xs)', color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
+          <span class="ellipsis hw-aside" title={status} style={{ color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
             {status}
           </span>
         )}
@@ -76,7 +79,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         {columns.map(c => (
           <h3 key={c.id}>
             <span class="ellipsis">{c.name}</span>
-            <span class="hw-m sub">{tickets.filter(t => inColumn(columnOf(t), c)).length}</span>
+            <Pill>{tickets.filter(t => inColumn(columnOf(t), c)).length}</Pill>
           </h3>
         ))}
         {lanes.map(([lane, name]) => {
@@ -84,16 +87,16 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
           return (
             <section key={lane} aria-label={name} style={{ display: 'contents' }}>
               {lanes.length > 1 && (
-                <h4 class="sub">
-                  {name} <span class="hw-m">{rows.length}</span>
+                <h4 class="side-label">
+                  {name} <Pill>{rows.length}</Pill>
                 </h4>
               )}
               {columns.map(c => {
                 const cards = rows.filter(t => inColumn(columnOf(t), c))
                 const isFolded = c.phase === Phase.Done && !r.data?.showDone
                 return (
-                  <section key={c.id} aria-label={`${name}: ${c.name}`} data-column={c.id} class={`hw-ticket-col${isOver(lane, c.id) ? ' over' : ''}`} {...columnProps(lane, c.id)}>
-                    {isFolded ? cards.length > 0 && <span class="sub hw-ticket-done">{cards.length} done</span> : cards.map(card)}
+                  <section key={c.id} aria-label={`${name}: ${c.name}`} data-column={c.id} class="lane small" data-over={isOver(lane, c.id) || undefined} {...columnProps(lane, c.id)}>
+                    {isFolded ? cards.length > 0 && <span class="sub hw-aside">{cards.length} done</span> : cards.map(card)}
                   </section>
                 )
               })}

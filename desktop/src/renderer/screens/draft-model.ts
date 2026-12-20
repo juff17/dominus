@@ -1,3 +1,5 @@
+import { STATE as SHARED, type Look, Tone, lookOf } from '../states.ts'
+
 export type Fields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string; custom?: Record<string, string> }
 type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
 export const WriterState = { Starting: 'starting', Working: 'working', Waiting: 'waiting', Needs: 'needs', Ended: 'ended', None: 'none' } as const
@@ -36,22 +38,22 @@ export const SprintState = { Active: 'active', Future: 'future' } as const
 export type SprintState = (typeof SprintState)[keyof typeof SprintState]
 export type TicketFields = { project: string; types: { id: string; name: string; fields: FieldSpec[] }[]; sprints: { id: string; name: string; state: SprintState }[]; teams: Team[]; defaults: Record<string, string>; teamsErr?: string }
 
-export const STATE: Record<Draft['state'], { glyph: string; name: string; color: string }> = {
-  writing: { glyph: '✻', name: 'Writing…', color: 'var(--info)' },
-  ready: { glyph: '●', name: 'Ready to review', color: 'var(--accent)' },
-  revising: { glyph: '✻', name: 'Revising your note', color: 'var(--info)' },
-  filing: { glyph: '…', name: 'Filing…', color: 'var(--sub)' },
-  refused: { glyph: '✗', name: 'Jira refused it', color: 'var(--danger)' },
-  filed: { glyph: '✓', name: 'Filed', color: 'var(--ok)' },
+export const STATE: Record<DraftState, Look> = {
+  writing: lookOf('✻', Tone.Info, 'Writing…'),
+  ready: lookOf('●', Tone.Accent, 'Ready to review'),
+  revising: lookOf('✻', Tone.Info, 'Revising your note'),
+  filing: lookOf('✻', Tone.Info, 'Submitting…'),
+  refused: lookOf('✗', Tone.Danger, 'Jira refused it'),
+  filed: lookOf('✓', Tone.Ok, 'Submitted'),
 }
 
-export const WRITER: Record<WriterState, string> = {
-  starting: 'Starting…',
-  working: 'Working',
-  waiting: 'Waiting for your notes',
-  needs: 'Needs you',
-  ended: 'Ended: a note starts a new one',
-  none: 'Not started',
+export const WRITER: Record<WriterState, Look> = {
+  starting: lookOf('✻', Tone.Info, 'Starting…'),
+  working: SHARED.working,
+  waiting: lookOf('○', Tone.Quiet, 'Waiting for your notes'),
+  needs: SHARED.needs,
+  ended: lookOf('■', Tone.Quiet, 'Ended: a note starts a new one'),
+  none: lookOf('○', Tone.Quiet, 'Not started'),
 }
 
 export const titleOf = (d: Draft): string => d.title || d.ask

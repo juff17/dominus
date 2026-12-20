@@ -21,18 +21,19 @@ const open = (o: Partial<TicketPr> = {}): TicketPr => ({
 })
 
 test('an open PR shows its worst fact first', () => {
-  assert.equal(prLine(open({ pipeline: { state: 'failed', job: 'lint', done: 3, total: 14 }, reviews: { approvedBy: [], required: 0, changes: true } })).text, '⑂ #318 · ✗ lint failed')
-  assert.equal(prLine(open({ reviews: { approvedBy: [], required: 0, changes: true } })).text, '⑂ #318 · changes asked')
-  assert.equal(prLine(open({ pipeline: { state: 'running', job: '', done: 6, total: 14 } })).text, '⑂ #318 · ◌ checks 6 of 14')
-  assert.equal(prLine(open({ behind: 3 })).text, '⑂ #318 · ↓ 3 behind')
-  assert.equal(prLine(open()).text, '⑂ #318 · ✓ checks · 1 of 2 approved')
-  assert.equal(prLine(open({ reviews: { approvedBy: ['a'], required: 0, changes: false } })).text, '⑂ #318 · ✓ checks · 1 approval')
+  assert.equal(prLine(open({ pipeline: { state: 'failed', job: 'lint', done: 3, total: 14 }, reviews: { approvedBy: [], required: 0, changes: true } })).text, '#318 · ✗ lint failed')
+  assert.equal(prLine(open({ reviews: { approvedBy: [], required: 0, changes: true } })).text, '#318 · changes asked')
+  assert.equal(prLine(open({ pipeline: { state: 'running', job: '', done: 6, total: 14 } })).text, '#318 · ✻ checks 6 of 14')
+  assert.deepEqual(prLine(open({ hasConflict: true })), { text: '#318 · ⚠ conflicts', color: 'var(--danger)' })
+  assert.equal(prLine(open({ behind: 3 })).text, '#318 · ↓ 3 behind')
+  assert.equal(prLine(open()).text, '#318 · ✓ checks · 1 of 2 approved')
+  assert.equal(prLine(open({ reviews: { approvedBy: ['a'], required: 0, changes: false } })).text, '#318 · ✓ checks · 1 approval')
 })
 
 test('a merged, closed or unpolled PR says so', () => {
-  assert.equal(prLine(open({ state: 'merged' })).text, '⑂ #318 merged')
-  assert.equal(prLine(open({ state: 'closed' })).text, '⊘ #318 closed, not merged')
-  assert.equal(prLine(open({ isLive: false })).text, '⑂ #318 open')
+  assert.equal(prLine(open({ state: 'merged' })).text, '#318 merged')
+  assert.equal(prLine(open({ state: 'closed' })).text, '#318 closed, not merged')
+  assert.equal(prLine(open({ isLive: false })).text, '#318 open')
 })
 
 test('the newest ended role leads, and the line says how and when', () => {

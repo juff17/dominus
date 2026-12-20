@@ -1,13 +1,16 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { countOf, folded } from './fold.ts'
+import { Pill } from './parts.tsx'
+import type { Tone } from './states.ts'
+import { Chevron, Empty } from './ui.tsx'
 
 const keyOf = (id: string) => `dominus.sessions.group.${id}`
 
 type Props<T extends { id: string }> = {
   id: string
   name: string
-  color: string
+  tone: Tone
   rows: readonly T[]
   count?: number | string
   total?: number
@@ -24,7 +27,7 @@ type Props<T extends { id: string }> = {
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutAtFirst = false, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, tone, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutAtFirst = false, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
   const kept = isShutOnRestart ? sessionStorage : localStorage
   const [isExpanded, setExpanded] = useState(() => (kept.getItem(keyOf(id)) ?? (isShutAtFirst || isShutOnRestart ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
@@ -38,21 +41,13 @@ export function SideGroup<T extends { id: string }>({ id, name, color, rows, cou
   }
   return (
     <div class={`side-group ${isTail ? 'tail' : ''}`} data-group={id}>
-      <button type="button" class="link side-group-head" aria-expanded={isOpen} onClick={toggle} style={{ color }}>
-        <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', transform: isOpen ? undefined : 'rotate(-90deg)' }}>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-        <span class="grow">{name}</span>
-        <span class="mono" style={{ fontWeight: 400 }}>
-          {count}
-        </span>
+      <button type="button" class="link side-group-head" aria-expanded={isOpen} data-tone={tone} onClick={toggle}>
+        <Chevron isShut={!isOpen} size={12} />
+        <span class="side-label grow">{name}</span>
+        <Pill tone={tone === 'warn' ? tone : undefined}>{count}</Pill>
       </button>
       {isOpen && shown.map(children)}
-      {isOpen && !rows.length && empty && (
-        <span class="sub" style={{ padding: '4px 8px', fontSize: 'var(--text-sm)' }}>
-          {empty}
-        </span>
-      )}
+      {isOpen && !rows.length && empty && <Empty isSmall>{empty}</Empty>}
       {isOpen && (isAll || isSearching) && older}
       {isOpen && !isSearching && (hidden > 0 || (isAll && rows.length > first)) && (
         <button type="button" class="link more-btn" aria-expanded={isAll} onClick={() => setAll(!isAll)}>

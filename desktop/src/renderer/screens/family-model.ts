@@ -49,7 +49,7 @@ export function memberLabel({ role, part }: { role: AgentRole | null; part: Memb
   return part ? PART_LABEL[part] : role ? ROLE_LABEL[role] : 'Session'
 }
 
-export type Look = 'needs' | 'working' | 'done' | 'idle' | 'stopped' | 'watching' | 'stale' | 'ended'
+type Look = 'needs' | 'working' | 'done' | 'idle' | 'stopped' | 'watching' | 'stale' | 'ended'
 type Seen = Pick<Agent, 'state' | 'isStopped' | 'since' | 'stateSince' | 'monitors'>
 
 export const liveMonitors = (a: Pick<Agent, 'monitors'>): Monitor[] => a.monitors.filter(m => m.state !== 'ended')

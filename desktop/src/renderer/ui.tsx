@@ -19,6 +19,7 @@ export const ICON = {
   down: 'M6 9l6 6 6-6',
   up: 'M6 15l6-6 6 6',
   right: 'M9 6l6 6-6 6',
+  left: 'M15 6l-6 6 6 6',
   stepLeft: 'M19 12H5M11 6l-6 6 6 6',
   stepRight: 'M5 12h14M13 6l6 6-6 6',
   stepUp: 'M12 19V5M6 11l6-6 6 6',
@@ -44,10 +45,11 @@ export const ICON = {
   terminal: 'M4 6l6 6-6 6M12 18h8',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
   pr: 'M6 8v12M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 16V9a3 3 0 0 0-3-3h-4M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
-  stop: 'M7 7h10v10H7z',
+  stop: 'M5.5 5.5h13v13h-13z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
   panel: 'M4 5h16v14H4zM15 5v14',
+  tree: 'M4 5h16v14H4zM9 5v14',
   update: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 16V8M8.5 11.5L12 8l3.5 3.5',
   popOut: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
   back: 'M20 5v6a3 3 0 0 1-3 3H5M9 10l-4 4 4 4',
@@ -69,7 +71,7 @@ export const Chevron = ({ up, isShut, size = 14 }: { up?: boolean; isShut?: bool
 
 // A bar that doesn't fit becomes a menu. The bar stays laid out, hidden, so it keeps the space it
 // would take and tells when it fits again.
-export function Seg<T extends string>({ label, value, options, onChange, names }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>> }) {
+export function Seg<T extends string>({ label, value, options, onChange, names, blocked }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; blocked?: Partial<Record<T, string>> }) {
   const bar = useRef<HTMLDivElement>(null)
   const isFolded = useRef(false)
   const [folded, setFolded] = useState(false)
@@ -93,7 +95,7 @@ export function Seg<T extends string>({ label, value, options, onChange, names }
       <div ref={bar} class="box seg-bar" role="radiogroup" aria-label={label} aria-hidden={folded || undefined}>
         {options.map(o => (
           // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-          <button type="button" key={o} class="seg" role="radio" aria-checked={o === value} tabIndex={folded ? -1 : undefined} onClick={() => onChange(o)}>
+          <button type="button" key={o} class="seg" role="radio" aria-checked={o === value} disabled={blocked?.[o] !== undefined} title={blocked?.[o]} tabIndex={folded ? -1 : undefined} onClick={() => onChange(o)}>
             {names?.[o] ?? o}
           </button>
         ))}
@@ -101,7 +103,7 @@ export function Seg<T extends string>({ label, value, options, onChange, names }
       {folded && (
         <select class="field seg-menu" aria-label={label} value={value} onChange={e => onChange((e.target as HTMLSelectElement).value as T)}>
           {options.map(o => (
-            <option key={o} value={o}>
+            <option key={o} value={o} disabled={blocked?.[o] !== undefined}>
               {names?.[o] ?? o}
             </option>
           ))}
@@ -234,7 +236,7 @@ export async function pastedImages(e: ClipboardEvent, forWhat: ImageFor): Promis
     const bytes = new Uint8Array(await f.arrayBuffer())
     const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, type)
     if (r.status === 201) out.push({ path: (r.body as { path: string }).path, url: URL.createObjectURL(f) })
-    else say({ isOk: false, message: `The image wasn't added: ${messageOf(r as Reply).message}` })
+    else say({ isOk: false, message: `The image wasn’t added: ${messageOf(r as Reply).message}` })
   }
   return out
 }
@@ -343,7 +345,7 @@ export function AskDialog({ q }: { q: Question }) {
           {q.skip && (
             <label class="check" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ marginRight: 'auto' }}>
               <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} />
-              Don't ask again
+              Don’t ask again
             </label>
           )}
           <button type="button" class="b b-line" onClick={() => q.answer(false)}>

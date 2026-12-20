@@ -277,7 +277,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return ctx.act(req, 'file draft', { id, version }, async () => {
         try {
           const r = await d.file(id, version)
-          return r.ok ? { isOk: true, message: `Filed as ${r.value.filed?.key}` } : { isOk: false, tone: Tone.Bad, message: r.err }
+          return r.ok ? { isOk: true, message: `Submitted as ${r.value.filed?.key}` } : { isOk: false, tone: Tone.Bad, message: r.err }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, tone: Tone.Bad, message: err.message }
           throw err

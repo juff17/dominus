@@ -1,3 +1,4 @@
+import { STATE, needsYou } from '../../states.ts'
 import { Dialog, Screen, go, openDialog } from '../../api.ts'
 import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
@@ -18,7 +19,7 @@ export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
   const add: MenuAct = { name: 'Add a watcher', run: () => peek({ kind: PeekKind.NewWatcher, id: '' }) }
   const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: add }
   return (
-    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: `${needs} ${needs === 1 ? 'needs' : 'need'} you`, color: 'var(--warn)' } : null)} shown={readShown(r) ?? (rows.length ? null : none)}>
+    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: needsYou(needs), color: STATE.needs.color } : null)} shown={readShown(r, 'the watchers') ?? (rows.length ? null : none)}>
       <ul class="hw-list">
         {rows.map(x => (
           <Row key={x.id} x={x} px={chrome.px} isOn={on(x.id)} open={() => (x.isKept ? peek({ kind: PeekKind.Watcher, id: x.id }) : openWatchers())} />
@@ -32,20 +33,21 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   const isHot = x.mood === Mood.Needs
   const { needs } = x
   return (
-    <li class={`hw-r hw-watch${on ? ' on' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
+    <li class={`hw-r hw-watch${on ? ' sel' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
       <span class="dot8" style={{ background: x.isBad ? 'var(--danger)' : MOOD[x.mood] }} />
       <span class="hw-watch-text">
         <span class="hw-watch-name">
           <b class="ellipsis">{x.name}</b>
-          <span class="hw-m sub">{[px >= SERVICE_FROM_PX ? x.service : '', short(x.at)].filter(Boolean).join(' · ')}</span>
+          {px >= SERVICE_FROM_PX && x.service && <span class="mono sub">{x.service}</span>}
+          <span class="age">{short(x.at)}</span>
         </span>
         <span class="ellipsis" style={{ color: x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)' }}>
           {x.say}
         </span>
       </span>
       {needs && px >= BUTTON_FROM_PX && (
-        <button type="button" class="hw-k" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>
+        <button type="button" class="b b-accent b-small" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>
           Start an agent
         </button>
       )}

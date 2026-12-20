@@ -6,7 +6,7 @@ export type Tone = (typeof Tone)[keyof typeof Tone]
 export type Look = { glyph: string; tone: Tone; color: string; wash: string; name: string }
 
 export const colorOf = (tone: Tone): string => (tone === Tone.Quiet ? 'var(--sub)' : `var(--${tone})`)
-export const washOf = (tone: Tone): string => (tone === Tone.Quiet ? 'var(--raised)' : `var(--${tone}-fill)`)
+const washOf = (tone: Tone): string => (tone === Tone.Quiet ? 'var(--raised)' : `var(--${tone}-fill)`)
 
 export const lookOf = (glyph: string, tone: Tone, name: string): Look => ({ glyph, tone, color: colorOf(tone), wash: washOf(tone), name })
 

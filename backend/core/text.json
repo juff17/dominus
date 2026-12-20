@@ -221,9 +221,9 @@
         "label": "Run agents in the sandbox",
         "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets' tester, whose app can't be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
         "choices": {
-          "each": "as each switch says",
-          "all": "all of them",
-          "none": "none of them"
+          "each": "As each switch says",
+          "all": "All of them",
+          "none": "None of them"
         },
         "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
@@ -273,16 +273,16 @@
       "newAgent.task.branch": {
         "label": "Branch",
         "choices": {
-          "current": "current branch"
+          "current": "Current branch"
         }
       },
       "newAgent.task.merge": {
         "label": "Before merging into main",
         "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR**: commits, then proposes a PR for you to approve in Approvals",
         "choices": {
-          "ask": "ask",
-          "never": "never merge",
-          "pr": "open PR"
+          "ask": "Ask",
+          "never": "Never merge",
+          "pr": "Open PR"
         }
       },
       "newAgent.task.sandbox": {
@@ -301,8 +301,8 @@
         "label": "Rank folders by",
         "sub": "**Most used**: folders you visit often and recently, from z.sh\n**Last used**: the most recent first",
         "choices": {
-          "frecency": "most used",
-          "recent": "last used"
+          "frecency": "Most used",
+          "recent": "Last used"
         }
       },
       "newAgent.gitOnly": {
@@ -311,7 +311,7 @@
       },
       "newAgent.pr.model": {
         "label": "Model",
-        "sub": "For the pr-babysit monitors the attach drawer starts"
+        "sub": "For the pr-babysit monitors that Add a monitor starts"
       },
       "newAgent.pr.mode": {
         "label": "Permission mode"
@@ -394,17 +394,17 @@
         "label": "Branch",
         "sub": "Only for todos added in a git repo",
         "choices": {
-          "worktree": "own worktree",
-          "branch": "branch it was added on"
+          "worktree": "Own worktree",
+          "branch": "Branch it was added on"
         }
       },
       "todo.handoff.merge": {
         "label": "Before merging into main",
         "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR**: commits, then proposes a PR for you to approve in Approvals",
         "choices": {
-          "ask": "ask",
-          "never": "never merge",
-          "pr": "open PR"
+          "ask": "Ask",
+          "never": "Never merge",
+          "pr": "Open PR"
         }
       },
       "todo.handoff.sandbox": {
@@ -465,7 +465,7 @@
         "label": "Editor",
         "sub": "Opens the repo or worktree, or outside git the folder. Its command has to be on PATH.",
         "choices": {
-          "other": "other"
+          "other": "Other"
         }
       },
       "editor.command": {
@@ -477,9 +477,9 @@
         "label": "Window",
         "sub": "An editor that can't do this decides for itself",
         "choices": {
-          "default": "editor decides",
-          "new": "new window",
-          "reuse": "reuse a window"
+          "default": "Editor decides",
+          "new": "New window",
+          "reuse": "Reuse a window"
         }
       },
       "terminal.app": {
@@ -487,8 +487,8 @@
         "sub": "Ghostty switches to the agent's tab when its workspace is open. Otherwise a new window attaches to the agent.",
         "choices": {
           "ghostty": "Ghostty",
-          "installer": "install's terminal",
-          "other": "other"
+          "installer": "Install's terminal",
+          "other": "Other"
         }
       },
       "terminal.installer": {
@@ -534,20 +534,20 @@
       },
       "monitors.watch": {
         "label": "Watch by default",
-        "sub": "What the attach drawer starts with on",
+        "sub": "What Add a monitor starts with ticked",
         "choices": {
-          "pipeline": "pipeline",
-          "comments": "comments",
-          "rebase": "rebase",
-          "ping": "ping on every comment"
+          "pipeline": "Pipeline",
+          "comments": "Comments",
+          "rebase": "Rebase when behind",
+          "ping": "Ping on every comment"
         }
       },
       "monitors.until": {
         "label": "Until",
-        "sub": "When a PR monitor stops on its own. The attach drawer can change it for one monitor.",
+        "sub": "When a PR monitor stops on its own. Add a monitor can change it for one monitor.",
         "choices": {
-          "merged": "merged",
-          "pipeline": "pipeline passes",
+          "merged": "Merged",
+          "pipeline": "Pipeline passes",
           "8h": "8h",
           "24h": "24h"
         }
@@ -695,8 +695,8 @@
         "label": "Done until",
         "sub": "What moves a finished agent to Idle. With nothing changed to review, opening it does.",
         "choices": {
-          "reviewed": "changes reviewed",
-          "opened": "opened"
+          "reviewed": "Changes reviewed",
+          "opened": "Opened"
         }
       },
       "tickets.sandbox": {
@@ -1040,7 +1040,7 @@
       "moveDenied": "{key} wasn't moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
       "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
       "moveFailed": "{key} wasn't moved: {err}",
-      "noBoard": "Pick a board first: rules belong to a board's columns",
+      "noBoard": "Choose a board first: rules belong to a board's columns",
       "noSkill": "{key}: the {role} didn't start. Its skill {skill} isn't installed any more. Install it again, or pick another in Settings"
     },
     "roles": {

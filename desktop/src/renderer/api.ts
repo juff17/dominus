@@ -201,6 +201,7 @@ const toastLife = toasts(() => {
 })
 export const say = toastLife.say
 export const holdToast = toastLife.hold
+export const closeToast = toastLife.close
 export function useToast(): Toast | null {
   const [, set] = useState(0)
   useEffect(() => {

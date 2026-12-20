@@ -20,8 +20,8 @@ const RESET = '\x1b[0m'
 const c = (hex: string, s: string): string => `${fg(hex)}${s}\x1b[39m`
 
 const theme = {
-  prefix: { idle: c(ACCENT, '?'), done: c(P.green, '✔') },
-  icon: { checked: c(ACCENT, '◉'), unchecked: c(P.overlay2, '◯'), cursor: c(ACCENT, '❯') },
+  prefix: { idle: c(ACCENT, '?'), done: c(P.green, '✓') },
+  icon: { checked: c(ACCENT, '[x]'), unchecked: c(P.overlay2, '[ ]'), cursor: c(ACCENT, '❯') },
   style: {
     highlight: (s: string) => c(ACCENT, s),
     description: (s: string) => c(P.subtext0, s),

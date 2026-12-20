@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce } from '../api.ts'
-import { STATE } from '../states.ts'
-import { Switch, useEscape } from '../ui.tsx'
+import { Banner, CloseButton, Pill, Tag } from '../parts.tsx'
+import { STATE, Tone } from '../states.ts'
+import { Empty, ICON, Icon, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
 import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
@@ -13,28 +14,26 @@ import { type TicketDetails, howOf, nextRole, saidBy } from './ticket-trail.ts'
 import type { Ticket } from './tickets.tsx'
 
 type AgentOf = (id: string | null) => Agent | undefined
-const URGENT = new Set(['highest', 'high', 'critical', 'blocker'])
 
 export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: string; agentOf: AgentOf; close: () => void }) {
   const { data, error, reload } = useApi<{ details: TicketDetails | null; err: string | null }>(`/v1/tickets/${enc(t.key)}/details`, [t.updated])
   const why = data?.err ?? (data ? null : error)
   return (
-    <aside aria-label={t.key} class="drawer ticket-sheet">
-      <header class="ticket-head">
-        <span>
-          <span class="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+    <aside aria-label={t.key} class="ticket-sheet">
+      <header class="over-head ticket-head">
+        <div class="ticket-row">
+          <span class="mono ticket-key">
             {t.key}
           </span>
           <span class="sub">{t.type}</span>
-          {(t.isMoving || column) && <span class="ticket-column">{t.isMoving ? 'moving in Jira…' : column}</span>}
+          {(t.isMoving || column) && <Tag>{t.isMoving ? 'moving in Jira…' : column}</Tag>}
           <span class="grow" />
           <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
-            Jira ↗
+            Jira
+            <Icon d={ICON.external} size={12} width={2.2} />
           </button>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            ×
-          </button>
-        </span>
+          <CloseButton onClick={close} />
+        </div>
         <h2>{t.title}</h2>
       </header>
       <div class="ticket-cols">
@@ -42,14 +41,16 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
           {data?.details ? (
             <TicketText d={data.details} />
           ) : why ? (
-            <div class="sub" role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
-              <span>Couldn't read the ticket's text: {why}</span>
+            <div class="ticket-unread">
+              <Banner tone={Tone.Danger} role="alert">
+                Couldn’t read the ticket’s text: {why}
+              </Banner>
               <button type="button" class="b b-line" onClick={reload}>
                 Try again
               </button>
             </div>
           ) : (
-            <span class="sub">Reading the ticket…</span>
+            <Empty>Reading the ticket…</Empty>
           )}
         </div>
         <div class="ticket-side">
@@ -65,35 +66,37 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
 function TicketText({ d }: { d: TicketDetails }) {
   return (
     <>
-      {d.description ? <TicketMarkdown body={d.description} label="Description" /> : <span class="sub">No description in Jira.</span>}
+      {d.description ? <TicketMarkdown body={d.description} label="Description" /> : <Empty isSmall>No description in Jira.</Empty>}
       {d.links.length > 0 && (
         <section aria-label="Linked">
-          <h3>
-            Linked <span class="sub">{d.links.length}</span>
+          <h3 class="sect">
+            Linked <Pill>{d.links.length}</Pill>
           </h3>
           {d.links.map(l => (
             <span key={`${l.how} ${l.key}`} class="ticket-link">
               <span class="sub">{l.how}</span>
-              <button type="button" class="link mono" title="Open in Jira" onClick={() => void D().open.url(l.url).then(opened)}>
+              <button type="button" class="text-link mono" title="Open in Jira" onClick={() => void D().open.url(l.url).then(opened)}>
                 {l.key}
+                <Icon d={ICON.external} size={12} width={2.2} />
               </button>
               <span class="ellipsis" title={l.title}>
                 {l.title}
               </span>
-              <span style={{ flexShrink: 0, color: l.isDone ? 'var(--ok)' : 'var(--sub)' }}>{l.status}</span>
+              <Tag tone={l.isDone ? Tone.Ok : undefined}>{l.status}</Tag>
             </span>
           ))}
         </section>
       )}
       <section aria-label="Comments">
-        <h3>
-          Comments {d.comments && <span class="sub">{d.commentCount}</span>}
+        <h3 class="sect">
+          Comments {d.comments && <Pill>{d.commentCount}</Pill>}
         </h3>
-        {!d.comments && <span class="sub">Couldn't read the comments.</span>}
+        {!d.comments && <Banner tone={Tone.Danger}>Couldn’t read the comments.</Banner>}
         {d.comments?.map(c => (
-          <div key={c.id} class="ticket-comment">
-            <span class="sub">
-              <b>{c.by}</b> {c.at > 0 && `${ago(c.at)} ago`}
+          <div key={c.id} class="comment">
+            <span class="comment-by">
+              <b>{c.by}</b>
+              {c.at > 0 && <span class="age">{ago(c.at)}</span>}
             </span>
             <TicketMarkdown body={c.body} label={`Comment by ${c.by}`} />
           </div>
@@ -113,18 +116,18 @@ function Facts({ t, d }: { t: Ticket; d: TicketDetails | null }) {
     ['Points', t.points === undefined ? '' : String(t.points)],
     ['Labels', d?.labels.join(', ') ?? ''],
     ['Components', d?.components.join(', ') ?? ''],
-    ['Updated', updated > 0 ? `${ago(updated)} ago` : ''],
+    ['Updated', updated > 0 ? ago(updated) : ''],
   ]
   return (
     <section aria-label="Facts">
-      <h3>Facts</h3>
-      <dl class="ticket-facts">
+      <h3 class="sect">Facts</h3>
+      <dl class="facts">
         {rows
           .filter(([, value]) => value)
           .map(([name, value]) => (
             <div key={name}>
               <dt class="sub">{name}</dt>
-              <dd style={{ color: name === 'Priority' && URGENT.has(value.toLowerCase()) ? 'var(--warn)' : undefined }}>{value}</dd>
+              <dd>{value}</dd>
             </div>
           ))}
       </dl>
@@ -145,7 +148,7 @@ function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () 
   const next = nextRole(role => !!agentOf(t.agents[role]) || !!t.ended?.[role])
   return (
     <section aria-label="Agents">
-      <h3>Agents</h3>
+      <h3 class="sect">Agents</h3>
       {([Role.Work, Role.Review, Role.Test] as const).map(role => (
         <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
       ))}
@@ -173,38 +176,38 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
       if (r.isOk) setDetail(undefined)
     })
   return (
-    <div data-role={role} class="ticket-role" style={{ borderColor: needsYou ? 'var(--warn-line)' : undefined }}>
-      <div class="ticket-role-head">
-        <span style={{ color: s?.color ?? h?.color ?? 'var(--sub)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
+    <div data-role={role} class="card" data-tone={needsYou ? Tone.Warn : undefined}>
+      <div class="ticket-row ticket-role-head">
+        <span class="ticket-glyph" style={{ color: s?.color ?? h?.color }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
         <RoleTag role={TICKET_ROLE[role]} />
-        <span class="ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ fontSize: 'var(--text-sm)', color: s?.color ?? h?.color ?? 'var(--sub)' }}>
+        <span class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ color: s?.color ?? h?.color }}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </span>
         {a ? (
-          <button type="button" class={`b ${needsYou ? 'b-warn' : 'b-line'}`} aria-label={`Open the ${name}`} onClick={() => void openAgent(a)}>
-            Open
+          <button type="button" class={`b b-small ${needsYou ? 'b-warn' : 'b-line'}`} aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>
+            Go to session
           </button>
         ) : (
           <>
             {e?.id && (
-              <button type="button" class="b b-line" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from History'} onClick={() => void once(() => reopenAgent(t.key, role))}>
+              <button type="button" class="b b-line b-small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from History'} onClick={() => void once(() => reopenAgent(t.key, role))}>
                 Reopen
               </button>
             )}
-            <button type="button" class={`b ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy} onClick={start}>
+            <button type="button" class={`b b-small ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy} onClick={start}>
               Start
             </button>
           </>
         )}
       </div>
-      {said && <p class="clamp4">{said}</p>}
+      {said && <p class="clamp4 ticket-said">{said}</p>}
       {(a?.branch || e?.branch) && (
-        <span class="mono sub ellipsis" style={{ fontSize: 'var(--text-sm)' }} title={a?.branch || e?.branch}>
+        <span class="mono sub ellipsis ticket-branch" title={a?.branch || e?.branch}>
           ⑂ {a?.branch || e?.branch}
         </span>
       )}
       {!a && t.startFailed?.role === role && (
-        <span style={{ fontSize: 'var(--text-sm)', color: 'var(--danger)' }}>A rule couldn't start it: {failedWhy(t)}</span>
+        <span class="ticket-failed">A rule couldn’t start it: {failedWhy(t)}</span>
       )}
       {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
       {!a && role === Role.Test && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />}
@@ -232,16 +235,17 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
   const name = ROLE_NAME[role].toLowerCase()
   const add = (c: Chip) => set((text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
   return (
-    <div data-details={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div data-details={role} class="ticket-details">
       <label class="lbl" for={`context-${role}`}>
-        What should the {name} know that the ticket doesn't say?
+        What should the {name} know that the ticket doesn’t say?
       </label>
-      <PromptBox id={`context-${role}`} label={`What should the ${name} know that the ticket doesn't say?`} rows={4} maxLength={max} isFocused placeholder="Optional" value={text} onChange={set} />
+      <PromptBox id={`context-${role}`} label={`What should the ${name} know that the ticket doesn’t say?`} rows={4} maxLength={max} isFocused placeholder="Optional" value={text} onChange={set} />
       {!!data?.chips.length && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div class="ticket-chips">
           {data.chips.map(c => (
             <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
-              + {c.label}
+              <Icon d={ICON.plus} size={12} width={2.4} />
+              {c.label}
             </button>
           ))}
         </div>

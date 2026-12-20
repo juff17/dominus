@@ -8,8 +8,14 @@ export const CloseButton = ({ label = 'Close', onClick, isSmall, isFocused }: { 
   </button>
 )
 
-export const Pill = ({ tone, children }: { tone?: Tone; children: ComponentChildren }) => (
-  <span class="pill" data-tone={tone}>
+export const RemoveButton = ({ label, title = label, onClick, isSmall, disabled }: { label: string; title?: string; onClick: () => void; isSmall?: boolean; disabled?: boolean }) => (
+  <button type="button" class={`icon-btn stops${isSmall ? ' small' : ''}`} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+    <Icon d={ICON.close} size={isSmall ? 12 : 14} width={2.2} />
+  </button>
+)
+
+export const Pill = ({ tone, title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) => (
+  <span class="pill" data-tone={tone} title={title}>
     {children}
   </span>
 )
@@ -61,22 +67,22 @@ export function Stepper({ prev, next, at, of, isVertical, isSmall }: { prev: Ste
   )
 }
 
-export const Banner = ({ tone, isFlat, isSmall, role, children }: { tone?: Tone; isFlat?: boolean; isSmall?: boolean; role?: 'alert' | 'status'; children: ComponentChildren }) => (
-  <div class={`banner${isFlat ? ' flat' : ''}${isSmall ? ' small' : ''}`} data-tone={tone ?? 'quiet'} role={role}>
+export const Banner = ({ tone, isFlat, isSmall, role, testId, children }: { tone?: Tone; isFlat?: boolean; isSmall?: boolean; role?: 'alert' | 'status'; testId?: string; children: ComponentChildren }) => (
+  <div class={`banner${isFlat ? ' flat' : ''}${isSmall ? ' small' : ''}`} data-tone={tone ?? 'quiet'} role={role} data-testid={testId}>
     {children}
   </div>
 )
 
-type DialogProps = { label: string; title?: ComponentChildren; close: () => void; width: string; isHigh?: boolean; aside?: ComponentChildren; footer?: ComponentChildren; children: ComponentChildren; testId?: string }
-export function Dialog({ label, title = label, close, width, isHigh, aside, footer, children, testId }: DialogProps) {
+type DialogProps = { label: string; title?: ComponentChildren; close: () => void; width: string; isHigh?: boolean; aside?: ComponentChildren; footer?: ComponentChildren; children: ComponentChildren; testId?: string; isCloseFocused?: boolean; onKeyDown?: (e: KeyboardEvent) => void }
+export function Dialog({ label, title = label, close, width, isHigh, aside, footer, children, testId, isCloseFocused, onKeyDown }: DialogProps) {
   return (
     <>
       <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label={label} class={`dialog ${isHigh ? 'high' : 'centered'}`} style={{ width }} data-testid={testId}>
+      <div role="dialog" aria-modal="true" aria-label={label} class={`dialog ${isHigh ? 'high' : 'centered'}`} style={{ width }} data-testid={testId} onKeyDown={onKeyDown}>
         <header>
           <h2 class="grow">{title}</h2>
           {aside}
-          <CloseButton onClick={close} />
+          <CloseButton isFocused={isCloseFocused} onClick={close} />
         </header>
         {children}
         {footer && <footer>{footer}</footer>}

@@ -1,7 +1,6 @@
 backend/bin/lib/contract.sh 1
 backend/core/contract.ts 1
 backend/mcp/logs.test.ts 1
-desktop/src/renderer/diffview.tsx 1
 desktop/src/renderer/screens/tickets.tsx 1
 desktop/src/renderer/ui.tsx 1
 plugins/dominus/lib/ts/approval-guard.ts 1

@@ -1,4 +1,5 @@
 import type { MonitorEvent, MonitorRun } from '../api.ts'
+import { Tone, colorOf } from '../states.ts'
 
 export type EventRow = { kind: 'event'; key: string; at: number; tag: string; text: string } | { kind: 'run'; key: string; run: number; reason: string; at: number }
 
@@ -87,31 +88,31 @@ export function pageOf(items: readonly EventItem[], shown: number): { visible: E
 export function checksHead(checks: readonly Check[]): string {
   const failed = checks.filter(c => c.mark === '✗').map(c => c.name)
   if (failed.length) return `${failed.join(', ')} failed`
-  if (checks.some(c => c.mark === '⏸')) return 'waiting for approval'
+  if (checks.some(c => c.mark === '⏸')) return 'a job waits for you'
   if (checks.some(c => c.mark === '⏳' || c.mark === '')) return 'checks running'
   if (checks.some(c => c.mark === '⊘')) return 'checks canceled'
   return 'checks passed'
 }
 
 const TAG_COLOR: Record<string, string> = {
-  push: 'var(--info)',
-  pipeline: 'var(--ok)',
-  merged: 'var(--ok)',
-  done: 'var(--ok)',
-  after: 'var(--info)',
-  failed: 'var(--danger)',
-  crash: 'var(--danger)',
-  error: 'var(--danger)',
-  comment: 'var(--warn)',
-  review: 'var(--warn)',
-  approval: 'var(--warn)',
+  push: colorOf(Tone.Info),
+  pipeline: colorOf(Tone.Ok),
+  merged: colorOf(Tone.Merged),
+  done: colorOf(Tone.Ok),
+  after: colorOf(Tone.Info),
+  failed: colorOf(Tone.Danger),
+  crash: colorOf(Tone.Danger),
+  error: colorOf(Tone.Danger),
+  comment: colorOf(Tone.Warn),
+  review: colorOf(Tone.Warn),
+  approval: colorOf(Tone.Warn),
   behind: 'var(--caution)',
-  conflict: 'var(--caution)',
-  stuck: 'var(--caution)',
-  manual: 'var(--merged)',
+  conflict: colorOf(Tone.Danger),
+  stuck: colorOf(Tone.Warn),
+  manual: colorOf(Tone.Warn),
 }
 
-export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? 'var(--sub)'
+export const tagColor = (tag: string): string => TAG_COLOR[tag] ?? colorOf(Tone.Quiet)
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 

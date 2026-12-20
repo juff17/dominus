@@ -122,7 +122,7 @@ icon to bring it to the desktop you're on, and right-click it to quit.
 
 - **`dominus`** opens the app on the version you have. It never updates by itself.
 - **The open app** checks for a newer release when it starts and once a day, and shows a
-  **Dominus x.y.z is out** notice in the bottom right corner with an **Update** button. **Details**
+  **Dominus x.y.z is out** notice in the bottom right corner with an **Update** button. **What’s new**
   shows the release notes of every release since yours. Dismissed, the notice stays hidden until
   you next open the app, or until a newer release is out.
 - **`dominus update`** does what the button does, by hand: download, check, switch, update the

@@ -20,7 +20,7 @@ after(async () => {
   await t?.close()
 })
 
-test('Hub: a session opens on its Session tab, with its changes one tab away', async () => {
+test('Hub: a session opens on its Terminal tab, with its changes one tab away', async () => {
   const api = join(w.root, 'projects', 'api')
   const git = (...a) => {
     const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
@@ -34,7 +34,7 @@ test('Hub: a session opens on its Session tab, with its changes one tab away', a
     await nav('hub')
     await page.getByRole('button', { name: 'Open login-bug' }).first().click()
     const panel = page.locator('.hub-peek')
-    const session = panel.getByRole('tab', { name: 'Session' })
+    const session = panel.getByRole('tab', { name: 'Terminal' })
     const changes = panel.getByRole('tab', { name: /^Changes/ })
     await session.waitFor()
     assert.equal(await session.getAttribute('aria-selected'), 'true')
@@ -57,7 +57,7 @@ test('Hub: a session opens on its Session tab, with its changes one tab away', a
     await session.click()
     await panel.locator('.term').waitFor()
     await changes.click()
-    await panel.getByRole('button', { name: 'Open session' }).click()
+    await panel.getByRole('button', { name: 'Go to session' }).click()
     await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
     assert.equal(await page.getByRole('tab', { name: /^Changes/ }).getAttribute('aria-selected'), 'true')
   } finally {
@@ -102,12 +102,12 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   const panel = page.locator('.hub-peek')
   const row = page.getByRole('button', { name: 'Open login-bug' }).first()
   await row.click()
-  await panel.getByRole('tab', { name: 'Session' }).waitFor()
+  await panel.getByRole('tab', { name: 'Terminal' }).waitFor()
 
   await panel.getByRole('tab', { name: /^Changes/ }).focus()
   await page.keyboard.press('Enter')
   await until('the Changes tab', async () => (await panel.getByRole('tab', { name: /^Changes/ }).getAttribute('aria-selected')) === 'true')
-  await panel.locator('.hub-peek-head h2').click()
+  await panel.locator('.over-head h2').click()
   assert.equal(await panel.count(), 1, 'a click inside closed the panel')
 
   const box = await panel.boundingBox()
@@ -181,18 +181,18 @@ test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async
   assert.equal(await panel.locator('[data-pr="https://github.com/jl/gad/pull/77"]').count(), 0, 'a watched PR is offered again')
   await shot('hub-add-monitor')
   await pr.getByRole('checkbox').check()
-  const form = panel.getByRole('complementary', { name: 'Attach a monitor' })
+  const form = panel.getByRole('complementary', { name: 'Add a monitor' })
   await form.waitFor()
   await shot('hub-add-monitor-picked')
   const first = w.calls('claude-calls').length
-  await form.getByRole('button', { name: 'Start' }).click()
+  await form.getByRole('button', { name: 'Add monitor' }).click()
   assert.match((await babysit(first)).args.at(-1), /dotfiles\/pull\/44/)
   await panel.waitFor({ state: 'detached' })
 
   await add()
   const second = w.calls('claude-calls').length
   await panel.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
-  await panel.getByRole('button', { name: 'Start watching' }).click()
+  await panel.getByRole('button', { name: 'Add monitor' }).click()
   assert.match((await babysit(second)).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
   await panel.waitFor({ state: 'detached' })
 })

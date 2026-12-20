@@ -204,6 +204,9 @@ export function withTerm(text: string, term: string): string {
   return ` ${words} `.includes(` ${term} `) ? words : [words, term].filter(Boolean).join(' ')
 }
 
+export const ended = (text: string): string => (/[.…?!]$/.test(text) ? text : `${text}.`)
+export const couldntRead = (what: string, why: string): string => ended(`Couldn’t read ${what}: ${why}`)
+
 const two = (n: number): string => String(n).padStart(2, '0')
 export function clock(ms: number, hasMs = false): string {
   const d = new Date(ms)

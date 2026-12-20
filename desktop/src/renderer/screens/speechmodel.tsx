@@ -1,4 +1,7 @@
 import { act, useApi, useOnce } from '../api.ts'
+import { Banner } from '../parts.tsx'
+import { Tone } from '../states.ts'
+import { SettingRow } from './settingrow.tsx'
 
 type Model = { state: 'missing' | 'downloading' | 'unpacking' | 'ready' | 'failed'; percent: number; err: string }
 
@@ -7,21 +10,17 @@ export function SpeechModelRow({ label, sub }: { label: string; sub: string }) {
   const [busy, once] = useOnce()
   const model = data?.model
   const isGetting = model?.state === 'downloading' || model?.state === 'unpacking'
+  const failed = model?.state === 'failed' && (
+    <Banner tone={Tone.Danger} role="alert">
+      Couldn’t install it: {model.err}
+    </Banner>
+  )
   return (
-    <div data-setting-fact="speech-model" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid var(--hairline)' }}>
-      <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <b style={{ fontWeight: 600 }}>{label}</b>
-        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
-          {sub}
-        </span>
-        {model?.state === 'failed' && (
-          <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--text-sm)' }}>
-            Couldn’t install it: {model.err}
-          </span>
-        )}
-      </div>
+    <SettingRow data={{ 'data-setting-fact': 'speech-model' }} label={label} sub={sub} more={failed}>
       {model?.state === 'ready' ? (
-        <span style={{ color: 'var(--ok)' }}>✓ Installed</span>
+        <span class="in-tone" data-tone={Tone.Ok}>
+          ✓ Installed
+        </span>
       ) : isGetting ? (
         <span role="status" class="sub">
           {model.state === 'unpacking' ? 'Unpacking…' : `Downloading ${model.percent}%`}
@@ -31,6 +30,6 @@ export function SpeechModelRow({ label, sub }: { label: string; sub: string }) {
           {model?.state === 'failed' ? 'Try again' : 'Download'}
         </button>
       )}
-    </div>
+    </SettingRow>
   )
 }

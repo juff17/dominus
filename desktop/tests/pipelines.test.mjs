@@ -53,7 +53,7 @@ test('a monitor shows the pipeline on main after the merge above the PR’s own,
   assert.equal(await page.locator('[data-ask="1010-deploy"]').count(), 1)
   assert.deepEqual(await section().getByRole('article').evaluateAll(all => all.map(a => a.getAttribute('aria-label'))), ['main after the merge', 'PR checks'])
   assert.match(await card('PR checks').innerText(), /3\/3[\s\S]*All passed/)
-  assert.equal(await page.locator('section[aria-label="Waiting for you"]').getByText('Deploy').count(), 0)
+  assert.equal(await page.locator('section[aria-label="To approve"]').getByText('Deploy').count(), 0)
   assert.match(await page.locator(`[data-family="${PR}"] header`).innerText(), /merged/)
   await page.locator('section[aria-label=Events]').scrollIntoViewIfNeeded()
   await shot('pipelines')
@@ -61,7 +61,7 @@ test('a monitor shows the pipeline on main after the merge above the PR’s own,
 
 test('a monitor’s pipelines are plain rows: a wheel, how it stands, and nothing to open', async () => {
   const main = card('main after the merge')
-  assert.equal(await main.getByRole('img', { name: '2 passed, 1 waiting for you' }).count(), 1)
+  assert.equal(await main.getByRole('img', { name: '2 passed, 1 waits for you' }).count(), 1)
   assert.equal(await section().locator('[aria-expanded]').count(), 0)
 })
 
@@ -100,7 +100,7 @@ test('Monitors › Pipelines: a pipeline has its number, and its jobs open with 
 
 test('a production job asks once more, and No leaves it waiting', async () => {
   const jobs = page.locator('[data-pipeline-jobs]')
-  await page.locator('[data-pipeline]').filter({ hasText: 'v2.14.0' }).locator('.pipe-head').getByRole('button', { name: 'Run', exact: true }).click()
+  await page.locator('[data-pipeline]').filter({ hasText: 'v2.14.0' }).locator('.pipe-row').getByRole('button', { name: 'Run', exact: true }).click()
   const deploy = jobs.getByRole('region', { name: 'deploy:prod-eu' })
   await deploy.getByText('Run on production?').waitFor()
   await shot('pipelines-jobs-ask')

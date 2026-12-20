@@ -1,3 +1,4 @@
+import { timeOf } from '../clock.ts'
 import { type NameField, type Work, groupWork } from '../worknames.ts'
 
 export const Outcome = { Done: 'done', Rejected: 'rejected', Failed: 'failed', Handed: 'handed' } as const
@@ -62,7 +63,7 @@ const midnight = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0)
 
 export function whenOf(ms: number, now = Date.now(), locale?: string): string {
   const at = new Date(ms)
-  const time = at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  const time = timeOf(ms)
   const days = Math.round((midnight(now) - midnight(ms)) / DAY_MS)
   if (days <= 0) return `Today ${time}`
   const day = days < 7 ? at.toLocaleDateString(locale, { weekday: 'short' }) : at.toLocaleDateString(locale, { month: 'short', day: 'numeric' })

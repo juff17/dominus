@@ -15,7 +15,7 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
       <h2>{p.name}</h2>
       <span class="ellipsis grow sub">{p.sub}</span>
       <button type="button" class="icon-btn" aria-label={label} title={label} onClick={onAlone}>
-        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={13} width={2} />
+        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={14} width={2} />
       </button>
     </header>
   )
@@ -27,7 +27,7 @@ function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void
       {p.dot && <span class="dot7" style={{ background: p.dot }} />}
       <b>{p.name}</b>
       <span class="ellipsis grow sub">{p.last}</span>
-      <Icon d={icon} size={13} width={2.2} />
+      <Icon d={icon} size={14} width={2} />
     </button>
   )
 }

@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { noTally } from '../../../../backend/services/monitors/tally.ts'
-import { act, ago, enc, useApi, useOnce } from '../api.ts'
+import { act, enc, useOnce } from '../api.ts'
+import { Check } from '../parts.tsx'
 import { Empty, Search } from '../ui.tsx'
 import { PipeWatch } from './monitor-attach.tsx'
 import type { PipeList, Pipeline } from './monitors.tsx'
 import { type Act, isLive } from './pipe-act-model.ts'
-import { PipeAct, PipeText } from './pipe-status.tsx'
 import type { Ask } from './pipeline-jobs-model.ts'
 import { numberOf, refOf, repoOf } from './pipeline-jobs-model.ts'
 import { PipelineJobs } from './pipeline-jobs.tsx'
-import { OpenIcon, Wheel } from './wheel.tsx'
+import { PipelineRow } from './pipeline-row.tsx'
+import { useSettingRow } from './settingchoices.ts'
 
 const SHOW_KEY = 'monitors.pipelines.show'
-type ShowRow = { key?: string; value?: unknown; choices?: { value: string; label: string }[] }
 
 const askOf = (a: Act): Ask | undefined => (a.kind === 'run' ? { gate: a.gate.key } : a.kind === 'retry' && a.jobs.length === 1 ? { job: a.jobs[0].job.id } : undefined)
 
@@ -20,7 +20,6 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
   const [ask, setAsk] = useState<Ask>()
   const [acted, setActed] = useState(0)
   const [busy, once] = useOnce()
-  const tally = p.tally ?? noTally()
   const name = `${repoOf(p)} ${refOf(p)}`
   const after = () => setActed(n => n + 1)
   const askBeside = (a: Act): boolean => {
@@ -30,40 +29,35 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
   }
   const cancel = () => void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/cancel`)).then(after)
   return (
-    <article class="pipe-card" aria-label={name} data-pipeline={p.key}>
-      <div class="pipe-head">
-        <button type="button" class="link sub pipe-toggle" aria-label={`Jobs of ${name}`} aria-expanded={isOpen} onClick={toggle}>
-          {isOpen ? '▾' : '▸'}
-        </button>
-        <Wheel tally={tally} />
-        <span class="pipe-name">
-          <span class="pipe-title">
-            <b class="ellipsis" title={`${p.project} ${p.ref}`}>
-              {name}
-            </b>
-            <OpenIcon url={p.url} label={`Open the pipeline of ${name}`} />
-          </span>
-          <span class="sub ellipsis" title={title}>
-            {title}
-          </span>
-        </span>
-        <span class="pipe-said">
-          <PipeText tally={tally} pipes={[p]} />
-          <PipeAct tally={tally} pipes={[p]} ask={isOpen ? askBeside : undefined} after={after} />
-          {isOpen && isLive(p) && (
-            <button type="button" class="b b-line pipe-b" disabled={busy} onClick={cancel}>
-              Cancel run
-            </button>
-          )}
-        </span>
-        <span class="mono sub ellipsis pipe-run">{[numberOf(p), p.sha?.slice(0, 8)].filter(Boolean).join('  ')}</span>
-        <span class="sub pipe-age">{ago(p.at)}</span>
-        <button type="button" class="b b-line pipe-b" title="Leave it out of this list" onClick={hide}>
+    <PipelineRow
+      data={{ 'data-pipeline': p.key }}
+      name={name}
+      full={`${p.project} ${p.ref}`}
+      url={p.url}
+      sub={<span title={title}>{title}</span>}
+      tally={p.tally ?? noTally()}
+      pipes={[p]}
+      at={p.at}
+      run={[numberOf(p), p.sha?.slice(0, 8)].filter(Boolean).join('  ')}
+      fold={{ isOpen, toggle }}
+      ask={isOpen ? askBeside : undefined}
+      after={after}
+      actions={
+        isOpen &&
+        isLive(p) && (
+          <button type="button" class="b b-line b-small" disabled={busy} onClick={cancel}>
+            {busy ? 'Canceling…' : 'Cancel run'}
+          </button>
+        )
+      }
+      end={
+        <button type="button" class="b b-line b-small" title="Leave it out of this list" onClick={hide}>
           Hide
         </button>
-      </div>
+      }
+    >
       {isOpen && <PipelineJobs p={p} ask={ask} acted={acted} />}
-    </article>
+    </PipelineRow>
   )
 }
 
@@ -71,14 +65,13 @@ const textOf = (p: Pipeline): string => [p.project, p.ref, p.prRef ?? '', number
 
 export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; sel?: string; titleOf: (url: string) => string }) {
   const [q, setQ] = useState('')
-  const settings = useApi<{ sections: { rows: ShowRow[] }[] }>('/v1/settings')
-  const row = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === SHOW_KEY)
+  const { row, data: settings } = useSettingRow(SHOW_KEY)
   const kinds = row?.choices ?? []
   const [ticked, setTicked] = useState<string[] | null>(null)
   const saving = useRef(0)
   useEffect(() => {
     if (!saving.current) setTicked(null)
-  }, [settings.data])
+  }, [settings])
   const show = ticked ?? (Array.isArray(row?.value) ? row.value.map(String) : [])
   const tick = async (kind: string, on: boolean) => {
     const next = kinds.map(k => k.value).filter(k => (k === kind ? on : show.includes(k)))
@@ -99,7 +92,7 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
       return next
     })
   const [hidden, setHidden] = useState<string[]>([])
-  if (!data) return <Empty>Reading pipelines…</Empty>
+  if (!data) return <Empty>Reading the pipelines…</Empty>
   const hide = (key: string) => {
     setHidden(h => [...h, key])
     void act('POST', `/v1/pipelines/${enc(key)}/dismiss`)
@@ -114,21 +107,20 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
   const groups = kinds.map(k => [k.label, shown.filter(p => p.from[0] === k.value)] as const).filter(([, rows]) => rows.length)
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <Search label="Filter pipelines" placeholder="Project, ref, job, environment" value={q} onInput={setQ} width={280} />
-        <fieldset aria-label="Show" style={{ border: 0, margin: 0, padding: 0, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <div class="pipe-bar">
+        <Search label="Filter pipelines" value={q} onInput={setQ} width={220} />
+        <fieldset aria-label="Show">
           {kinds.map(k => (
-            <label key={k.value} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="checkbox" checked={show.includes(k.value)} onChange={e => void tick(k.value, (e.target as HTMLInputElement).checked)} />
+            <Check key={k.value} on={show.includes(k.value)} onChange={on => void tick(k.value, on)}>
               {k.label}
-            </label>
+            </Check>
           ))}
         </fieldset>
         <span class="grow" />
         {hidden.length > 0 && (
-          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
+          <span class="sub">
             {hidden.length} hidden ·{' '}
-            <button type="button" class="link" style={{ color: 'var(--accent)' }} onClick={undo}>
+            <button type="button" class="text-link" onClick={undo}>
               Undo last
             </button>
           </span>
@@ -137,13 +129,13 @@ export function PipelinesTab({ data, sel, titleOf }: { data: PipeList | null; se
       <div class="pipe-list">
         {groups.map(([name, rows]) => (
           <section key={name} aria-label={name}>
-            <h2 class="sub">{name}</h2>
+            <h2 class="side-label">{name}</h2>
             {rows.map(p => (
               <PipeCard key={p.key} p={p} title={(p.pr && titleOf(p.pr)) || p.trigger || ''} isOpen={open.has(p.key)} toggle={() => toggle(p.key)} hide={() => hide(p.key)} />
             ))}
           </section>
         ))}
-        {!groups.length && <Empty>{data.isRefreshing ? 'Reading pipelines…' : show.length ? 'No pipelines to show.' : 'Tick a kind above to list its pipelines.'}</Empty>}
+        {!groups.length && <Empty>{data.isRefreshing ? 'Reading the pipelines…' : show.length ? (q ? `No pipeline matches “${q}”.` : 'No pipelines to show.') : 'Tick a kind above to list its pipelines.'}</Empty>}
       </div>
       <PipeWatch />
     </>

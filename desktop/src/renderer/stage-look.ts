@@ -1,13 +1,16 @@
-const STAGE: Record<string, readonly [glyph: string, color: string, wash: string]> = {
-  passed: ['✓', 'var(--ok)', 'var(--ok-fill)'],
-  success: ['✓', 'var(--ok)', 'var(--ok-fill)'],
-  failed: ['✗', 'var(--danger)', 'var(--danger-fill)'],
-  running: ['◐', 'var(--info)', 'var(--info-fill)'],
-  manual: ['⏸', 'var(--warn)', 'var(--warn-fill)'],
-  waiting: ['○', 'var(--sub)', 'var(--hairline)'],
-  scheduled: ['↻', 'var(--warn)', 'var(--warn-fill)'],
-  pending: ['○', 'var(--sub)', 'var(--hairline)'],
-  canceled: ['⊘', 'var(--muted)', 'var(--hairline)'],
-  skipped: ['⊘', 'var(--muted)', 'var(--hairline)'],
+import { STATE } from './states.ts'
+
+type StageLook = readonly [glyph: string, color: string]
+const STAGE: Record<string, StageLook> = {
+  passed: [STATE.done.glyph, STATE.done.color],
+  success: [STATE.done.glyph, STATE.done.color],
+  failed: [STATE.failed.glyph, STATE.failed.color],
+  running: [STATE.working.glyph, STATE.working.color],
+  manual: ['⏸', 'var(--warn)'],
+  waiting: [STATE.idle.glyph, STATE.idle.color],
+  scheduled: ['↻', 'var(--warn)'],
+  pending: [STATE.idle.glyph, STATE.idle.color],
+  canceled: ['⊘', 'var(--muted)'],
+  skipped: ['⊘', 'var(--muted)'],
 }
-export const stageOf = (state: string): readonly [string, string, string] => STAGE[state] ?? ['·', 'var(--sub)', 'var(--hairline)']
+export const stageOf = (state: string): StageLook => STAGE[state] ?? ['·', 'var(--sub)']

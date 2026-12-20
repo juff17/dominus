@@ -4,6 +4,7 @@ import { D, call, enc, opened } from '../api.ts'
 import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
 import { type Mark, type MarkedBlock, type MarkedItem, type MarkedRow, diffMarkdown } from '../markdowndiff.ts'
+import { Tag } from '../parts.tsx'
 import type { Draft } from './draft-model.ts'
 
 function useImage(src: string | null): string | null {
@@ -28,8 +29,8 @@ function useImage(src: string | null): string | null {
 function DraftImage({ d, at, alt }: { d: Draft; at: string; alt: string }) {
   const n = at.startsWith('#') ? Number(at.slice(1)) - 1 : d.images.findIndex(p => p === at || p.split('/').pop() === at.split('/').pop())
   const url = useImage(n >= 0 && n < d.images.length ? `/v1/tickets/drafts/${enc(d.id)}/images/${n}` : null)
-  if (!url) return <span class="pill">{alt || at}</span>
-  return <img src={url} alt={alt} style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 'var(--radius-sm)', margin: '4px 0' }} />
+  if (!url) return <Tag>{alt || at}</Tag>
+  return <img src={url} alt={alt} class="draft-image" />
 }
 
 function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {

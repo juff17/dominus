@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
-import { ICON, Icon, Switch, autoFocus } from '../ui.tsx'
+import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
+import { Tone } from '../states.ts'
+import { Empty, ICON, Icon, Search, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 
 const PATH = '/v1/environments'
 const text = (e: Event): string => (e.target as HTMLInputElement | HTMLTextAreaElement).value
 
 export function EnvironmentsPanel() {
-  const { data, reload } = useApi<Environments>(PATH)
+  const { data, error, reload } = useApi<Environments>(PATH)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,7 +25,7 @@ export function EnvironmentsPanel() {
     return () => guardLeaving(null)
   }, [isDirty])
 
-  if (!data) return null
+  if (!data) return error ? <Banner tone={Tone.Danger}>Couldn’t read the environments: {error}</Banner> : <Empty>Reading the environments…</Empty>
   const open = async (e: Environment | null) => {
     if (isDirty && !(await ask('Open another without saving this environment?', 'Discard changes', true))) return
     setDraft(draftOf(e))
@@ -45,7 +47,7 @@ export function EnvironmentsPanel() {
   const remove = async () => {
     if (!draft) return
     if (draft.id) {
-      if (!(await ask(`Delete ${saved?.name ?? 'this environment'} and its secrets? Testers already running keep them until they end.`, 'Delete', true))) return
+      if (!(await ask(`Remove ${saved?.name ?? 'this environment'} and its secrets? Testers already running keep them until they end.`, 'Remove', true))) return
       setBusy(true)
       const res = messageOf(await call('DELETE', `${PATH}/${enc(draft.id)}`))
       setBusy(false)
@@ -60,39 +62,34 @@ export function EnvironmentsPanel() {
   }
   const isNew = !!draft && !draft.id
   return (
-    <div data-testid="environments" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div class="note" style={{ alignSelf: 'stretch', marginTop: 0, padding: '8px 12px', fontSize: 'var(--text-sm)' }}>
+    <div data-testid="environments" class="envs-all">
+      <Banner tone={data.store === 'file' ? Tone.Warn : Tone.Quiet}>
         <b>How secrets are protected</b>
         <br />
         {keptIn(data)}
         <br />
         Secrets stay out of the chat, but a script or screenshot can still leak one. Use test accounts.
-      </div>
+      </Banner>
       <div class="envs">
         <div class="envs-list">
-          {list.length > 0 && <input aria-label="Find an environment" placeholder="Find an environment" class="field" value={q} onInput={e => setQ(text(e))} />}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {list.length > 0 && <Search label="Filter environments" value={q} onInput={setQ} />}
+          <div>
             {matching(list, q).map(e => (
-              <button type="button" key={e.id} class="link envs-item ellipsis" aria-current={e.id === draft?.id ? 'true' : undefined} title={e.name} onClick={() => void open(e)}>
-                {e.name}
+              <button type="button" key={e.id} class="link side-row line plain" aria-current={e.id === draft?.id ? 'true' : undefined} title={e.name} onClick={() => void open(e)}>
+                <span class="ellipsis">{e.name}</span>
               </button>
             ))}
-            {list.length > 0 && !matching(list, q).length && (
-              <span class="sub" style={{ padding: '6px 10px', fontSize: 'var(--text-sm)' }}>
-                No environment has that name
-              </span>
-            )}
+            {list.length > 0 && !matching(list, q).length && <Empty isSmall>No environment matches “{q}”.</Empty>}
           </div>
-          <button type="button" class="b b-accent" disabled={isNew} onClick={() => void open(null)}>
-            + New environment
+          <button type="button" class="b b-line" disabled={isNew} onClick={() => void open(null)}>
+            <Icon d={ICON.plus} size={14} width={2} />
+            Add an environment
           </button>
         </div>
         {draft ? (
           <Editor key={draft.id ?? 'new'} draft={draft} set={setDraft} busy={busy} isDirty={isDirty} save={() => void save()} remove={() => void remove()} />
         ) : (
-          <span class="sub" style={{ flex: 1, padding: 8 }}>
-            No environments yet. Add one to give testers a URL, a login and instructions.
-          </span>
+          <Empty isSmall>No environments yet. Add one to give testers a URL, a login and instructions.</Empty>
         )}
       </div>
     </div>
@@ -112,21 +109,19 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
         if (isDirty) save()
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-        <label style={{ width: 200, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div class="envs-name">
+        <label>
           <span class="lbl">Nickname</span>
           <input class="field" maxLength={40} ref={draft.id ? undefined : autoFocus} placeholder="QA" value={draft.name} onInput={e => set({ ...draft, name: text(e) })} />
         </label>
-        <span class="sub" style={{ paddingBottom: 7, fontSize: 'var(--text-sm)' }}>
-          The name in the menu
-        </span>
+        <span class="sub">The name in the menu</span>
         <span class="grow" />
-        <button type="button" class="b b-danger" style={{ height: 32 }} disabled={busy} onClick={remove}>
-          {draft.id ? 'Delete environment' : 'Discard'}
+        <button type="button" class="b b-danger" disabled={busy} onClick={remove}>
+          {draft.id ? 'Remove environment' : 'Discard'}
         </button>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h3 style={{ fontSize: 'var(--text-md)' }}>Variables</h3>
+      <section>
+        <h3 class="sect">Variables</h3>
         {draft.variables.length > 0 && (
           <div class="envs-vars">
             <span class="lbl">Name</span>
@@ -138,27 +133,22 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
             ))}
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div class="envs-add">
           <button type="button" class="b b-line" onClick={() => set({ ...draft, variables: [...draft.variables, blankVariable()] })}>
-            + Add variable
+            <Icon d={ICON.plus} size={14} width={2} />
+            Add a variable
           </button>
-          <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
-            Agents can read every value that isn't marked secret
-          </span>
+          <span class="sub">Agents can read every value that isn’t marked secret</span>
         </div>
-      </div>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <b style={{ fontWeight: 600 }}>Instructions</b>
-        <span class="sub" style={{ fontSize: 'var(--text-sm)' }}>
-          Added to the prompt of every tester started with this environment
-        </span>
+      </section>
+      <label>
+        <b class="sect">Instructions</b>
+        <span class="sub">Added to the prompt of every tester started with this environment</span>
         <textarea class="textarea" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onInput={e => set({ ...draft, instructions: text(e) })} />
       </label>
-      <div>
-        <button type="submit" class="b b-fill b-big" disabled={busy || !isDirty || !draft.name.trim()}>
-          {busy ? 'Saving…' : 'Save'}
-        </button>
-      </div>
+      <button type="submit" class="b b-fill" disabled={busy || !isDirty || !draft.name.trim()}>
+        {busy ? 'Saving…' : 'Save'}
+      </button>
     </form>
   )
 }
@@ -169,32 +159,30 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
     <>
       <input aria-label="Variable name" class="field mono" spellcheck={false} placeholder="URL" value={v.name} onInput={e => set(renamed(v, text(e)))} />
       {v.isSecret && v.value === null ? (
-        <span style={{ display: 'flex', gap: 8, minWidth: 0 }}>
-          <span class="field grow sub" title="Saved, never shown again" style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
+        <span class="envs-value">
+          <span class="field grow" title="Saved, never shown again">
             <span class="ellipsis">Saved, never shown again</span>
           </span>
-          <button type="button" class="b b-line" aria-label={`Replace ${name}`} style={{ height: 32 }} onClick={() => set({ ...v, value: '' })}>
+          <button type="button" class="b b-line" aria-label={`Replace ${name}`} onClick={() => set({ ...v, value: '' })}>
             Replace
           </button>
         </span>
       ) : (
-        <span style={{ display: 'flex', gap: 8, minWidth: 0 }}>
+        <span class="envs-value">
           {v.isSecret ? (
             <input type="password" aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
           ) : (
             <input aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" spellcheck={false} placeholder="https://example.com" value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
           )}
           {v.isSecret && v.isSaved && (
-            <button type="button" class="b b-line" aria-label={`Keep the saved ${name}`} style={{ height: 32 }} onClick={() => set({ ...v, value: null })}>
+            <button type="button" class="b b-line" aria-label={`Keep the saved ${name}`} onClick={() => set({ ...v, value: null })}>
               Keep saved
             </button>
           )}
         </span>
       )}
       <Switch label={`${name} is a secret`} on={v.isSecret} onChange={() => set(flipped(v))} />
-      <button type="button" class="icon-btn" aria-label={`Remove ${name}`} onClick={remove}>
-        ×
-      </button>
+      <RemoveButton isSmall label={`Remove ${name}`} onClick={remove} />
     </>
   )
 }
@@ -262,13 +250,11 @@ export function EnvironmentPicker({ environments, value, set }: PickerProps) {
             <span class="sub ellipsis">{[addressOf(picked), secretsOf(picked)].filter(Boolean).join(' · ')}</span>
             {leavesSandbox && <span class="sub">Runs outside the sandbox</span>}
           </button>
-          <button type="button" class="icon-btn" aria-label={`Don’t use ${picked.name}`} onClick={() => set('')}>
-            ×
-          </button>
+          <CloseButton label={`Don’t use ${picked.name}`} onClick={() => set('')} />
         </div>
       ) : (
-        <button type="button" class="env-add" disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
-          <Icon d={ICON.plus} size={12} width={2.2} />
+        <button type="button" class="b b-line" disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
+          <Icon d={ICON.plus} size={14} width={2} />
           Add an environment
         </button>
       )}
@@ -279,27 +265,29 @@ export function EnvironmentPicker({ environments, value, set }: PickerProps) {
 function EnvironmentList({ list, value, pick, create, shut }: { list: readonly Environment[]; value: string; pick: (id: string) => void; create: () => void; shut: () => void }) {
   const [q, setQ] = useState('')
   const shown = matching(list, q, addressOf)
+  const onEscape = closeOnEscape(shut)
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && shown.length === 1) pick(shown[0].id)
+    else onEscape(e)
+  }
   return (
-    <fieldset aria-label="Pick an environment" class="env-panel" onKeyDown={closeOnEscape(shut)}>
-      <input aria-label="Find an environment" placeholder="Find an environment" class="menu-find" value={q} onInput={e => setQ(text(e))} onKeyDown={e => e.key === 'Enter' && shown.length === 1 && pick(shown[0].id)} />
+    <fieldset aria-label="Pick an environment" class="env-panel" onKeyDown={onKeyDown}>
+      <div class="env-find">
+        <Search label="Filter environments" value={q} onInput={setQ} />
+      </div>
       <div class="env-list">
         {shown.map(e => (
           <button type="button" key={e.id} class="menu-opt" aria-pressed={e.id === value} title={[e.name, addressOf(e)].filter(Boolean).join(' · ')} onClick={() => pick(e.id)}>
-            <span class="ellipsis" style={{ width: 82, flexShrink: 0 }}>
-              {e.name}
-            </span>
+            <span class="ellipsis env-option">{e.name}</span>
             <span class="mono sub ellipsis">{addressOf(e)}</span>
           </button>
         ))}
-        {!shown.length && (
-          <span class="sub" style={{ padding: 8, fontSize: 'var(--text-sm)' }}>
-            No environment has that name
-          </span>
-        )}
+        {!shown.length && <Empty isSmall>No environment matches “{q}”.</Empty>}
       </div>
       <div class="env-foot">
-        <button type="button" class="menu-opt" style={{ color: 'var(--accent)' }} onClick={create}>
-          + New environment
+        <button type="button" class="b b-line" onClick={create}>
+          <Icon d={ICON.plus} size={14} width={2} />
+          Add an environment
         </button>
         <span class="grow" />
         <button type="button" class="link quiet-link sub" onClick={shut}>
@@ -318,8 +306,9 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
     void once(async () => {
       const r = await call<Environment>('POST', PATH, quickBody(quick))
       const res = messageOf(r)
-      if (res.isOk) saved(r.body)
-      else say(res)
+      if (!res.isOk) return say(res)
+      say({ isOk: true, message: `Saved ${r.body.name}.` })
+      saved(r.body)
     })
   const change = (key: keyof Quick) => (e: Event) => setQuick({ ...quick, [key]: text(e) })
   return (
@@ -333,21 +322,21 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
       }}
     >
       <label>
-        <span class="sub">Name</span>
+        <span class="lbl">Name</span>
         <input class="field" autocomplete="off" spellcheck={false} maxLength={40} placeholder="QA" value={quick.name} onInput={change('name')} />
       </label>
       <label>
-        <span class="sub">URL</span>
+        <span class="lbl">URL</span>
         <input class="field" autocomplete="off" spellcheck={false} placeholder="https://qa.example.com" value={quick.url} onInput={change('url')} />
       </label>
       {hasLogin && (
         <>
           <label>
-            <span class="sub">Username</span>
+            <span class="lbl">Username</span>
             <input class="field" autocomplete="off" spellcheck={false} value={quick.username} onInput={change('username')} />
           </label>
           <label>
-            <span class="sub">Password, saved as a secret</span>
+            <span class="lbl">Password, saved as a secret</span>
             <input class="field" type="password" autocomplete="off" value={quick.password} onInput={change('password')} />
           </label>
         </>
@@ -362,7 +351,7 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
         <button type="button" class="b b-line" onClick={shut}>
           Cancel
         </button>
-        <button type="submit" class="b b-accent" disabled={busy || !quick.name.trim()}>
+        <button type="submit" class="b b-fill" disabled={busy || !quick.name.trim()}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </div>

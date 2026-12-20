@@ -9,7 +9,7 @@ export const openLink = (url: string) => void D().open.url(url).then(opened)
 
 export const sessionLink = (title: string, onClick: () => void, disabled = false): MoreAction => ({ label: 'Go to session', short: 'Go to session', sub: title, icon: ICON.session, disabled, onClick })
 
-export const webLink = (name: string, ref: string, icon: string, url: string): MoreAction => ({ label: `${name} ${ref}`.trim(), short: `${name} ↗`, end: '↗', icon, onClick: () => openLink(url) })
+export const webLink = (name: string, ref: string, icon: string, url: string): MoreAction => ({ label: `${name} ${ref}`.trim(), short: name, isExternal: true, icon, onClick: () => openLink(url) })
 
 export const prLink = (ref: string, url: string): MoreAction => webLink(refWord(ref), ref, ICON.pr, url)
 
