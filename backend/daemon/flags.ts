@@ -1,10 +1,11 @@
 import type { Agent } from '../agents/classify.ts'
+import { errorMessage } from '../core/log.ts'
 import { FLAGS, VIEWED } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import { ChangesError, reviewFiles } from '../services/changes.ts'
+import { ChangesError, type ReviewFiles, reviewFiles } from '../services/changes.ts'
 import { type Git, gitAsync } from '../services/diff.ts'
-import { type FileReview, type Lines, type Review, checkOf, markFlag, reviewOf, reviewedFlags, saveCheck, sigsOf, takeCheck, worktreeLines } from '../services/flags.ts'
+import { type FileReview, type Lines, type Review, checkOf, findWeakened, markFlag, reviewOf, reviewedFlags, saveCheck, sigsOf, takeCheck, worktreeLines } from '../services/flags.ts'
 import { sigOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { Problem, type Request, type Route, bool, conflict, notFound, objectBody, ok, route, str } from './http.ts'
@@ -17,7 +18,7 @@ const needCaller = (req: { caller: Agent | null }): Agent => {
   return req.caller
 }
 
-async function ownFiles(git: Git, cwd: string): Promise<{ root: string; paths: string[] }> {
+async function ownFiles(git: Git, cwd: string): Promise<ReviewFiles> {
   try {
     return await reviewFiles(git, cwd)
   } catch (err) {
@@ -67,13 +68,17 @@ export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
       if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))
       const o = objectBody(await req.body())
       const cwd = typeof o.worktree === 'string' && o.worktree ? o.worktree : a.cwd
-      const { root, paths } = await ownFiles(git, cwd)
-      const taken = await takeCheck(o, new Set(paths), worktreeLines(root))
+      const own = await ownFiles(git, cwd)
+      const { root, paths } = own
       const files = await sigsOf(root, paths)
-      saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: taken.flags })
-      ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, ignored: taken.ignored.length })
+      const taken = await takeCheck(o, new Set(paths), worktreeLines(root))
+      const found = await findWeakened(git, own, worktreeLines(root)).catch((err: unknown) => {
+        throw new Problem(422, 'git-failed', errorMessage(err))
+      })
+      saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: [...taken.flags, ...found] })
+      ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, found: found.length, ignored: taken.ignored.length })
       ctx.publish()
-      return ok({ files: paths.length, flags: taken.flags.length, ignored: taken.ignored })
+      return ok({ files: paths.length, flags: taken.flags.length, ignored: taken.ignored, added: found.map(f => `${f.path}${f.start ? `:${f.start}` : ''}: ${f.why}`) })
     }),
 
     route('PUT', '/v1/agents/{agentId}/flags/reviewed', RouteScope.Act, req => {

@@ -2937,6 +2937,12 @@ paths:
         with the set, so a file that changes later counts as not checked,
         and a flag whose lines changed is shown out of date. With Settings'
         approvals.flags off it's refused (`409 flags-off`).
+
+        dominusd adds its own flags, of kind `check`, where the diff weakens
+        what guards the code: a test or an assertion removed and not moved, a
+        test newly skipped, a timeout or a baseline raised, or an edit to a
+        lint rule or CI file. The agent can't send that kind or leave these
+        out, and `added` names them.
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/Caller' }]
       requestBody:
@@ -2965,11 +2971,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [files, flags, ignored]
+                required: [files, flags, ignored, added]
                 properties:
                   files: { type: integer, description: How many files the diff lists, all now checked }
-                  flags: { type: integer }
+                  flags: { type: integer, description: How many of the agent's own flags were kept }
                   ignored: { type: array, items: { type: string }, description: Each entry left out and why }
+                  added: { type: array, items: { type: string }, description: 'Each flag dominusd added: the file, its line when it has one, and why' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -4604,7 +4611,7 @@ components:
               id: { type: string }
               start: { type: ['integer', 'null'], description: 'First line, in the new file; null: the whole file' }
               end: { type: ['integer', 'null'] }
-              kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, other] }
+              kind: { type: string, enum: [auth, data, contract, concurrency, errors, rule, unsure, conflict, check, other] }
               why: { type: string }
               isStale: { type: boolean, description: Its lines changed since it was flagged }
               isReviewed: { type: boolean, description: 'The user marked it reviewed, and neither its lines nor its reason changed since' }

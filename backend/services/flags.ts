@@ -4,14 +4,17 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { Level, errCode, logger, warnOnce } from '../core/log.ts'
+import type { ReviewFiles } from './changes.ts'
 import type { Git } from './diff.ts'
 import { type Viewed, markAllViewed, sigOf, viewedOf } from './viewed.ts'
+import { type Change, isWatched, weakened } from './weakened.ts'
 
 const log = logger('dominusd')
 
-const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
+const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Check: 'check', Other: 'other' } as const
 type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 const KINDS: readonly FlagKind[] = Object.values(FlagKind)
+const AGENT_KINDS: readonly FlagKind[] = KINDS.filter(k => k !== FlagKind.Check)
 
 type Flag = { path: string; start?: number; end?: number; kind: FlagKind; why: string; text?: string }
 export type Check = { at: number; files: Record<string, string>; flags: Flag[] }
@@ -127,14 +130,29 @@ export async function takeCheck(input: { flags?: unknown }, paths: ReadonlySet<s
       ignored.push(`${at}: not an object`)
       continue
     }
-    if (!KINDS.includes(v.kind as FlagKind)) {
-      ignored.push(`${at}: kind must be one of ${KINDS.join(', ')}`)
+    if (!AGENT_KINDS.includes(v.kind as FlagKind)) {
+      ignored.push(`${at}: kind must be one of ${AGENT_KINDS.join(', ')}`)
       continue
     }
     const r = await range(v as Ranged, at)
     if (r) flags.push({ path: String(v.path), ...r, kind: v.kind as FlagKind, why: String(v.why).trim().slice(0, MAX_WHY) })
   }
   return { flags, ignored }
+}
+
+const MOST_FOUND = 100
+
+export async function findWeakened(git: Git, { root, from, paths, olds }: ReviewFiles, lines: Lines): Promise<Flag[]> {
+  const changes: Change[] = []
+  for (const path of paths.filter(isWatched)) {
+    const old = olds.get(path)
+    const now = await lines(path)
+    changes.push({ path, before: old === undefined ? null : (await git(root, ['show', `${from}:${old}`])).replace(/\n$/, ''), after: now?.join('\n') ?? null })
+  }
+  const after = new Map(changes.map(c => [c.path, c.after?.split('\n') ?? []]))
+  return weakened(changes)
+    .slice(0, MOST_FOUND)
+    .map(({ path, start, end, why }) => ({ path, ...(start && end ? { start, end, text: textOf(after.get(path) ?? [], start, end) } : {}), kind: FlagKind.Check, why }))
 }
 
 export async function sigsOf(root: string, paths: Iterable<string>): Promise<Record<string, string>> {

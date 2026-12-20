@@ -274,12 +274,15 @@ export async function changesOf(git: Git, cwd: string, { base, space = false }: 
   }
 }
 
-export async function reviewFiles(git: Git, cwd: string): Promise<{ root: string; paths: string[] }> {
+export type ReviewFiles = { root: string; from: string; paths: string[]; olds: ReadonlyMap<string, string> }
+
+export async function reviewFiles(git: Git, cwd: string): Promise<ReviewFiles> {
   try {
     const w = await whereOf(git, cwd)
     const { from } = await rangeOf(w, w.fork ? 'branch' : 'work')
-    const [listed, loose] = await Promise.all([w.git(w.root, diffArgs(['--name-status'], from, '', false)), untracked(w)])
-    return { root: w.root, paths: [...new Set([...parseNameStatus(listed).map(f => f.path), ...loose])] }
+    const [out, loose] = await Promise.all([w.git(w.root, diffArgs(['--name-status'], from, '', false)), untracked(w)])
+    const listed = parseNameStatus(out)
+    return { root: w.root, from, paths: [...new Set([...listed.map(f => f.path), ...loose])], olds: new Map(listed.filter(f => f.status !== 'A').map(f => [f.path, f.old ?? f.path])) }
   } catch (err) {
     return failed(err)
   }

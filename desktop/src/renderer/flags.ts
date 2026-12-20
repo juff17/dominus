@@ -1,6 +1,6 @@
 import { type InlineRow, LineKind, RowKind, type SplitRow } from './diffrows.ts'
 
-export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Other: 'other' } as const
+export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Check: 'check', Other: 'other' } as const
 export type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
 export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
 export type FileReview = { isChecked: boolean; flags: ShownFlag[] }
@@ -15,6 +15,7 @@ export const KIND_NAME: Record<FlagKind, string> = {
   rule: 'Business rule',
   unsure: 'Unsure',
   conflict: 'Conflict',
+  check: 'Weaker check',
   other: 'Review',
 }
 
