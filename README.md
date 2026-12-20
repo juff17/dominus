@@ -528,6 +528,26 @@ runs both. The tray tests there need `python3-gi`, and are skipped without it ex
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 
+### Seeing your change
+
+`npm run look` boots the app on fake data, on a display of its own, and takes screenshots. Nothing of
+yours is read or touched.
+
+```bash
+npm run look                        # the feature map: each screen, what it does, its code, routes and tests
+npm run look -- approvals board     # each view as it is now
+npm run look -- --compare approvals # before, at the branch's base, and after
+```
+
+The pictures, the API calls each view made and the logs go to
+`~/.local/state/agent-hub/runs/look-<branch>/`. The map is
+[`desktop/tests/features.mjs`](desktop/tests/features.mjs), and a contract test fails when a screen
+isn't in it.
+
+An agent whose diff touches a file listed under `dominus.shots` in `package.json` has to pass
+screenshots to `propose_open` or `propose_push`, or say why nothing looks different. Approvals shows
+them beside the diff. Any repo can ask for the same with that field in its own root `package.json`.
+
 ### Pre-commit
 
 [pre-commit](https://pre-commit.com) lints the staged files, runs `npm run check`, then the unit

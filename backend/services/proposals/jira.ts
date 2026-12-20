@@ -1,15 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { extname } from 'node:path'
 
-import { dir, file } from '../../core/contract.ts'
-import { isRecord, readPlain, readPlainBytes, rec } from '../../core/json.ts'
+import { isRecord, readPlain, rec } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
 import { headed } from './headline.ts'
+import { keepShots, lastPart, picture } from './pictures.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 import { Why } from '../tickets/tracker.ts'
@@ -18,13 +16,6 @@ type Env = Record<string, string | undefined>
 
 const TIMEOUT_S = 30
 export const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
-const PICTURES = [
-  [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-  [0xff, 0xd8, 0xff],
-  [...Buffer.from('GIF87a')],
-  [...Buffer.from('GIF89a')],
-]
-export const MAX_PICTURE = 20 * 1024 * 1024
 const SCOPES = 'write:comment:jira and write:attachment:jira'
 
 export class JiraError extends Error {}
@@ -78,43 +69,6 @@ export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
   const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
   return (await cloudBase(cx.fetch, c, seconds * 1000)).base
 }
-
-function realPath(p: string): string {
-  try {
-    return realpathSync(p)
-  } catch {
-    const parent = dirname(p)
-    return parent === p ? p : join(realPath(parent), basename(p))
-  }
-}
-
-export const pictureDirs = (env: Env): string[] => [realPath(join(dir('state', env), 'runs')), realPath(file('images', env))]
-
-const startsWith = (data: Uint8Array, magic: readonly number[]): boolean => magic.every((b, i) => data[i] === b)
-
-const isPicture = (data: Uint8Array): boolean =>
-  PICTURES.some(m => startsWith(data, m)) || (startsWith(data, [...Buffer.from('RIFF')]) && startsWith(data.subarray(8), [...Buffer.from('WEBP')]))
-
-export function picture(path: string, env: Env): Buffer {
-  const real = realPath(path)
-  if (!pictureDirs(env).some(d => real === d || real.startsWith(d.endsWith(sep) ? d : `${d}${sep}`))) throw new JiraError(`Not in a test run’s folder, so not uploaded: ${path}`)
-  let data: Buffer
-  try {
-    const st = statSync(path)
-    if (!st.isFile()) throw new JiraError(`No such screenshot: ${path}`)
-    if (st.size > MAX_PICTURE) throw new JiraError(`Screenshot over 20 MB: ${path}`)
-    data = readPlainBytes(path)
-  } catch (e) {
-    if (e instanceof JiraError) throw e
-    if (errCode(e) === 'ENOENT' || errCode(e) === 'ENOTDIR') throw new JiraError(`No such screenshot: ${path}`)
-    throw new JiraError(`Screenshot not read: ${path} (${errorMessage(e)})`)
-  }
-  if (data.length > MAX_PICTURE) throw new JiraError(`Screenshot over 20 MB: ${path}`)
-  if (!isPicture(data)) throw new JiraError(`Not a picture, so not uploaded: ${path}`)
-  return data
-}
-
-const lastPart = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 
 export function names(paths: readonly string[]): Map<string, string> {
   const out = new Map<string, string>()
@@ -318,46 +272,10 @@ export function ticketInfo(url: string): Stored['pr'] {
   return { key: `jira:${m[1]}`, url, number: m[1], forge: 'jira', repo: m[1], ref: '' }
 }
 
-export const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
-
-export function shotOf(p: { kind?: unknown; images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
-  const images = p.kind === 'jira' && Array.isArray(p.images) ? p.images : []
-  const path = Number.isInteger(n) && n >= 0 ? images[n] : undefined
-  if (typeof path !== 'string' || !isAbsolute(path)) return null
-  const store = realPath(join(file('images', env), 'proposals'))
-  const real = realPath(path)
-  const parts = real.startsWith(`${store}${sep}`) ? real.slice(store.length + 1).split(sep) : []
-  if (parts.length !== 3) return null
-  let data: Buffer
-  try {
-    data = readPlainBytes(real)
-  } catch (e) {
-    if (['ENOENT', 'ENOTDIR', 'EFTYPE'].includes(String(errCode(e)))) return null
-    throw e
-  }
-  if (!isPicture(data)) return null
-  return { bytes: data, type: typeOf(data), name: lastPart(real) }
-}
-
-function copyIn(env: Env, shots: readonly { real: string; data: Buffer }[]): string[] {
-  const batch = join(file('images', env), 'proposals', `${Date.now()}-${randomBytes(4).toString('hex')}`)
-  return shots.map(({ real, data }, i) => {
-    const folder = join(batch, String(i))
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    const path = join(folder, lastPart(real))
-    writeFileSync(path, data, { flag: 'wx', mode: 0o600 })
-    return path
-  })
-}
-
-const expand = (p: string, env: Env): string => (p === '~' ? env.HOME || homedir() : p.startsWith('~/') ? join(env.HOME || homedir(), p.slice(2)) : p)
-
 async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const { ticket, body, images } = req
   if (typeof body !== 'string' || !body) throw new ProposeError(422, 'invalid', 'A Jira comment needs body', 'body')
   if (typeof ticket !== 'string' || !KEY.test(ticket)) throw new ProposeError(422, 'invalid', `ticket must be a Jira key such as ENG-412, not ${JSON.stringify(ticket ?? '')}`, 'ticket')
-  if (images !== undefined && images !== null && !(Array.isArray(images) && images.every(i => typeof i === 'string')))
-    throw new ProposeError(422, 'invalid', 'images is a list of screenshot paths', 'images')
   let site: string
   try {
     site = config(cx.env).site
@@ -366,28 +284,15 @@ async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
     throw e
   }
   const pr = ticketInfo(browseUrl(site, ticket))
-  const shots: { real: string; data: Buffer }[] = []
-  for (const given of (images ?? []) as string[]) {
-    const path = expand(given, cx.env)
-    if (!isAbsolute(path)) throw new ProposeError(422, 'invalid', `A screenshot is named by its absolute path, not ${given}`, 'images')
-    const real = realPath(resolve(path))
-    try {
-      shots.push({ real, data: picture(real, cx.env) })
-    } catch (e) {
-      if (e instanceof JiraError) throw new ProposeError(422, 'invalid', e.message, 'images')
-      throw e
-    }
-  }
-  const copies = copyIn(cx.env, shots)
-  const n = copies.length
+  const shots = keepShots(images, cx.env)
+  const n = shots.images.length
   return {
     kind: 'jira',
     ...headed({ subject: String(pr.number), action: 'Jira comment', detail: n ? `${n} screenshot${n !== 1 ? 's' : ''}` : '' }),
     key: `jira:${who.session}`,
     pr,
     body,
-    images: copies,
-    image_sources: shots.map(s => s.real),
+    ...shots,
     where: pr.repo,
   }
 }

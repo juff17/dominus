@@ -46,7 +46,7 @@ backend/services/proposals.ts 2
 backend/services/proposals/babysit.ts 6
 backend/services/proposals/engine.ts 3
 backend/services/proposals/forge.ts 1
-backend/services/proposals/jira.ts 8
+backend/services/proposals/jira.ts 6
 backend/services/proposals/kinds.ts 2
 backend/services/proposals/notice.ts 1
 backend/services/proposals/open.ts 1

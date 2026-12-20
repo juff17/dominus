@@ -16,7 +16,14 @@
     "knip": "knip --exclude exports,types",
     "lint:ast-grep": "ast-grep scan",
     "test:ast-grep": "ast-grep test --skip-snapshot-tests",
-    "check:links": "node scripts/links/run.ts"
+    "check:links": "node scripts/links/run.ts",
+    "look": "./scripts/look.sh"
+  },
+  "dominus": {
+    "shots": [
+      "desktop/src/renderer/**",
+      "theme/**"
+    ]
   },
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",

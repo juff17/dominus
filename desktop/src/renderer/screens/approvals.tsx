@@ -31,6 +31,7 @@ type Proposal = ProposalSummary & {
   notice: { category: string; cause: string; fix: string } | null
   onto: string | null
   images: string[]
+  noShots: string | null
 }
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean; review?: Review }
@@ -218,7 +219,13 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
-          {p.kind === 'jira' && p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label="Screenshots it will attach" />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={p.kind === 'jira' ? 'Screenshots it will attach' : 'Screenshots'} />}
+          {p.noShots && (
+            <div class="ap-part">
+              <span class="lbl">No screenshots</span>
+              <div class="ap-prose">{p.noShots}</div>
+            </div>
+          )}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
           {p.notice && (
             <div class="ap-notice" data-testid="notice">

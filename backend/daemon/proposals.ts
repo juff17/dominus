@@ -10,7 +10,7 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import { By, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
-import { shotOf } from '../services/proposals/jira.ts'
+import { shotOf } from '../services/proposals/pictures.ts'
 import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
 import { VIEWED } from '../core/paths.ts'
@@ -55,6 +55,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     notice: p.kind === 'notice' ? { category: p.category ?? '', cause: p.cause ?? '', fix: p.fix ?? '' } : null,
     onto: p.onto ?? null,
     images: p.images ?? [],
+    noShots: p.no_shots ?? null,
   }
 }
 

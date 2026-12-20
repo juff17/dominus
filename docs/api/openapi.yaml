@@ -1086,14 +1086,14 @@ paths:
     get:
       operationId: getProposalImage
       x-scope: read
-      summary: One of a Jira comment's screenshots, as approving it attaches them
+      summary: One of a proposal's screenshots
       description: |
         The `n`-th of the proposal's `images`, counted from 0 in the order
         they are attached: the copy dominusd keeps under
-        `images/proposals/` of its state folder, which is what approving it
-        uploads. A path in the proposal outside that folder, or a file that
+        `images/proposals/` of its state folder, which is what approving a
+        Jira comment uploads. A path in the proposal outside that folder, or a file that
         isn't a PNG, JPEG, GIF or WebP picture, is a 404, as is a proposal
-        that isn't a Jira comment or has settled (its copies go with it).
+        that has settled (its copies go with it).
       tags: [Proposals]
       parameters:
         - { $ref: '#/components/parameters/ProposalId' }
@@ -4253,6 +4253,12 @@ components:
           type: string
           maxLength: 1200
           description: "What differs from the session's earlier handoff, and why. Once pushed, the PR's monitor is told it. Never posted"
+        images:
+          type: array
+          maxItems: 20
+          description: "Absolute paths of screenshots that show what changed, shown beside the diff and never posted. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`"
+          items: { type: string }
+        noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
 
     OpenProposal:
       type: object
@@ -4267,6 +4273,12 @@ components:
         worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
         title: { type: string, minLength: 1, maxLength: 255, description: The PR title, one line }
         body: { type: string, minLength: 1, description: 'The PR description, in Markdown. You may edit it before approving' }
+        images:
+          type: array
+          maxItems: 20
+          description: "Absolute paths of screenshots that show what changed, shown beside the diff and never posted. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`"
+          items: { type: string }
+        noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
         handoff:
           type: string
           maxLength: 4000
@@ -4492,7 +4504,7 @@ components:
       allOf:
         - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
-          required: [pr, body, alwaysPlaces, push, open, images]
+          required: [pr, body, alwaysPlaces, push, open, images, noShots]
           properties:
             pr: { type: ['object', 'null'] }
             body: { type: [string, 'null'] }
@@ -4563,7 +4575,8 @@ components:
             images:
               type: array
               items: { type: string }
-              description: "A Jira comment's screenshots, as the paths of dominusd's copies, in the order approving it attaches them. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
+              description: "The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order; a push's or a new PR's are only shown. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
+            noShots: { type: [string, 'null'], description: Why a push or a new PR that touches the UI has no screenshots }
 
     Diff:
       type: object
