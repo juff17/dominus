@@ -133,13 +133,21 @@ In that worktree only:
 1. **Plan.** Read the code the ticket touches and write a short plan in the
    chat: what changes, where, and how you'll test it. If the ticket is
    unclear on something that changes the plan, ask with AskUserQuestion.
-2. **Build** it, following the repo's own style and its CLAUDE.md. Where the
+2. **For a bug, see it fail first.** Before you change the code, write the test
+   that would have caught it, run it, and keep the output. It must fail for
+   the reason the ticket gives. When no cheap test fits, reproduce the bug
+   another way, such as a script or the running app, and keep that output.
+   Can't reproduce it at all: ask with AskUserQuestion before you fix a guess.
+3. **Build** it, following the repo's own style and its CLAUDE.md. Where the
    repo has no pattern of its own, follow
    `${CLAUDE_PLUGIN_ROOT}/references/standards.md`.
-3. **Test** it with the repo's own test and lint commands. Add tests for
-   what you changed where the repo has them.
-4. **Commit** locally on the ticket's branch, in the repo's commit style,
-   with the ticket key in the message when the repo's history does that.
+4. **Test** it with the repo's own test and lint commands. Add tests for
+   what you changed where the repo has them. For a bug, run step 2's test or
+   reproduction again, unchanged, and keep the passing output.
+5. **Commit** locally on the ticket's branch, in the repo's commit style,
+   with the ticket key in the message when the repo's history does that. A
+   bug's test and its fix go in one commit, because a commit hook may refuse a
+   test that fails.
 
 ## 4. Review and test it
 
