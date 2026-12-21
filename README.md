@@ -324,8 +324,8 @@ Approvals and the ticket board keep working:
   Post test proof to says: a comment on the Jira ticket (the default), on the PR, or one of each.
   Each waits in Approvals on its own.
   Screenshots, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
-  GitLab. On GitHub the comment is text only, because GitHub has no API for pictures in one, and
-  you see its screenshots beside it in Approvals.
+  GitLab and GitHub. GitHub takes them only from someone with write access to the repo, and never on
+  Enterprise Server: there the comment is text only, and you see its screenshots in Approvals.
 
 Dominus's own worker skill always reviews its change and tests it in the running app before it
 proposes the PR, with the same `dominus:check` skill. Start a reviewer for a teammate's work, or for

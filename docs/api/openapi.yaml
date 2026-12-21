@@ -1137,7 +1137,7 @@ paths:
         The `n`-th of the proposal's `images`, counted from 0 in the order
         they are attached: the copy dominusd keeps under
         `images/proposals/` of its state folder, which is what approving a
-        Jira or GitLab comment uploads. A path in the proposal outside that folder, or a file that
+        Jira or PR comment uploads. A path in the proposal outside that folder, or a file that
         isn't a PNG, JPEG, GIF or WebP picture, is a 404, as is a proposal
         that has settled (its copies go with it).
       tags: [Proposals]
@@ -1155,6 +1155,37 @@ paths:
             image/jpeg: { schema: { type: string, format: binary } }
             image/gif: { schema: { type: string, format: binary } }
             image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/files/{n}:
+    get:
+      operationId: getProposalFile
+      x-scope: read
+      summary: One of a proposal's attached files, to read before approving
+      description: |
+        The `n`-th of the proposal's `files`, counted from 0: the copy
+        dominusd keeps, which is what approving uploads. A path outside its
+        images store is a 404, as is a proposal that has settled.
+      tags: [Proposals]
+      parameters:
+        - { $ref: '#/components/parameters/ProposalId' }
+        - { in: path, name: n, required: true, schema: { type: integer, minimum: 0 }, description: "Its place in the proposal's files, from 0" }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, bytes, text, isCut]
+                properties:
+                  name: { type: string }
+                  bytes: { type: integer }
+                  text: { type: [string, 'null'], description: 'Its first 200,000 bytes, or null when it isn’t text' }
+                  isCut: { type: boolean, description: Whether the file has more text than this }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/proposals/{proposalId}/viewed:
@@ -4400,6 +4431,27 @@ components:
       description: A GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR
       example: https://gitlab.example.com/acme/api/-/pipelines/90211
 
+    PostedImages:
+      type: array
+      description: >-
+        Absolute paths of screenshot files, shown beside the comment in
+        Approvals. Approving uploads them to the forge and shows them in the
+        comment, where the body places each or at its end. GitHub takes them
+        up to 10 MB and only from someone with write access to the repo.
+        Without it, or on GitHub Enterprise Server, they are only shown to
+        you, and a body that places one is refused. dominusd copies each into
+        its images store, so the agent may delete its own
+      items: { type: string }
+
+    PostedFiles:
+      type: array
+      description: >-
+        Absolute paths of other files, such as a log, for a GitLab comment.
+        Approving uploads them and links them in the comment. Refused on
+        GitHub, whose API takes only pictures. A proposal with one always
+        asks. dominusd copies each into its images store
+      items: { type: string }
+
     ReplyProposal:
       type: object
       required: [kind, prUrl, threadId, body]
@@ -4415,6 +4467,8 @@ components:
         body: { type: string, minLength: 1 }
         commit: { type: [string, 'null'], pattern: '^[0-9a-f]{7,64}$', description: The commit the reply points to, if any }
         briefing: { type: [string, 'null'], description: Why this needs your call, shown above the reply }
+        images: { $ref: '#/components/schemas/PostedImages' }
+        files: { $ref: '#/components/schemas/PostedFiles' }
 
     PushProposal:
       type: object
@@ -4541,6 +4595,8 @@ components:
         side: { type: string, enum: [new, old], default: new }
         body: { type: string, minLength: 1 }
         context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
+        images: { $ref: '#/components/schemas/PostedImages' }
+        files: { $ref: '#/components/schemas/PostedFiles' }
 
     GeneralProposal:
       type: object
@@ -4552,10 +4608,8 @@ components:
         prUrl: { $ref: '#/components/schemas/PrLink' }
         body: { type: string, minLength: 1 }
         context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
-        images:
-          type: array
-          description: Absolute paths of screenshot files, shown beside the comment in Approvals. On GitLab they are uploaded to the project and shown in the comment once you approve it. On GitHub they are never posted, and a body that names one is refused. dominusd copies each into its images store, so the agent may delete its own
-          items: { type: string }
+        images: { $ref: '#/components/schemas/PostedImages' }
+        files: { $ref: '#/components/schemas/PostedFiles' }
 
     JiraProposal:
       type: object
@@ -4711,7 +4765,7 @@ components:
       allOf:
         - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
-          required: [pr, body, alwaysPlaces, push, open, images, noShots]
+          required: [pr, body, alwaysPlaces, push, open, images, files, isShownOnly, noShots]
           properties:
             pr: { type: ['object', 'null'] }
             body: { type: [string, 'null'] }
@@ -4782,7 +4836,12 @@ components:
             images:
               type: array
               items: { type: string }
-              description: "The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order, and a GitLab one uploads them; a GitHub comment's, a push's or a new PR's are only shown. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
+              description: "The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order, and a PR comment or reply uploads them unless `isShownOnly`; a push's or a new PR's are only shown. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
+            files:
+              type: array
+              items: { type: string }
+              description: "The other files approving a GitLab comment or reply uploads, as the paths of dominusd's copies. Each is served by `GET /v1/proposals/{proposalId}/files/{n}`"
+            isShownOnly: { type: boolean, description: "GitHub takes no pictures from you on this repo, so the comment is posted without its `images`" }
             noShots: { type: [string, 'null'], description: Why a push or a new PR that touches the UI has no screenshots }
 
     Diff:

@@ -99,22 +99,22 @@ result, then:
   criterion and the user's reason when they gave one. A deferred case's
   screenshots and output are never posted.
 
-A PR on GitHub takes text only, because GitHub has no API for pictures in a
-comment. Leave every screenshot out of that text, don't mention or link to
-them, and never push them to the repo. Pass them in `images` all the same: the
-user sees them beside the comment in Approvals, and they are never posted. Quote the few lines of output that
-prove a backend or eval case instead.
+GitHub takes pictures only from someone with write access to the repo, and
+never on Enterprise Server. The hub checks, and refuses a comment that places
+one there. Then propose it again with every screenshot left out of the text
+and still in `images`: the user sees them beside the comment in Approvals, and
+they aren't posted. Quote the few lines of output that prove a backend or eval
+case instead. Wherever the screenshots go, never push them to the repo.
 
 ### 3. Propose it
 
 | Place | Tool | Arguments |
 | --- | --- | --- |
 | Jira | `mcp__plugin_dominus_dominus__propose_jira` | `ticket`, the key, such as `ENG-412`, `body` and `images` |
-| PR on GitLab | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
-| PR on GitHub | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images`, which only the user sees |
+| PR | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
 
 `images` are the screenshots' absolute paths in the run folder, in the order
-the comment names them, up to 20 MB each.
+the comment names them, up to 20 MB each, or 10 MB on GitHub.
 
 Each shows in the desktop app's Approvals, where the user posts, edits or
 rejects it on its own. Approving posts it: the hub uploads the screenshots
@@ -173,8 +173,7 @@ comment per cause with
   expected and what happened. Quote the few lines of output or log that show
   it, with secrets blanked. When a review finding already explains the cause,
   say so in a line.
-- `images` are that case's own screenshots, placed as "Write it" says for
-  GitLab and left out of the text for GitHub.
+- `images` are that case's own screenshots, placed as "Write it" says.
 - `context` is why it fails, as far as you know, with `path:line`, and the
   path of its evidence in the run folder.
 

@@ -690,6 +690,7 @@ table.grid .pr-cell { min-width: 170px; white-space: normal; }
 .thumb-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .thumb-x { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--raised); color: var(--fg); display: flex; align-items: center; justify-content: center; }
 .shot-name { color: var(--sub); font-size: var(--text-sm); font-weight: 400; }
+.file-text { min-height: 0; overflow: auto; border-radius: 0; }
 .shot-image { display: block; min-height: 0; max-width: 92vw; max-height: calc(92vh - 57px); object-fit: contain; background: var(--sunken); }
 .thumb-x:hover { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); }
 .toasts { position: fixed; right: 18px; bottom: 18px; z-index: var(--layer-toast); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }

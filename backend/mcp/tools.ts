@@ -5,6 +5,7 @@ import { DRAFT_TOOLS } from './draft-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
 import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import { POSTED_FILES, POSTED_IMAGES } from './posted.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
@@ -146,6 +147,8 @@ const COMMENT = obj(
     context: prop(
       "For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line or path:start-end, paths from the repo's root at the PR's head, and sources as URLs: each becomes a link the user can click.",
     ),
+    images: POSTED_IMAGES,
+    files: POSTED_FILES,
   },
   ['prUrl', 'path', 'line', 'body'],
 )
@@ -169,7 +172,7 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context']) })
+      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files']) })
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
       for (const [n, rest] of comments.entries()) if (n >= i) lines.push(`${headOf(n, rest)} not proposed: ${err.message}`)
@@ -251,11 +254,13 @@ export const TOOLS: readonly Tool[] = [
         body: prop('The reply, as it will be posted'),
         commit: prop('The commit the reply points to, if any', SHA),
         briefing: prop("Why this needs the user's call, shown above the reply"),
+        images: POSTED_IMAGES,
+        files: POSTED_FILES,
       },
       ['prUrl', 'threadId', 'body'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'reply', ...some(a, ['prUrl', 'threadId', 'body', 'commit', 'briefing']) } }),
+    a => ({ body: { kind: 'reply', ...some(a, ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files']) } }),
   ),
   apiTool(
     'propose_push',
@@ -349,12 +354,13 @@ export const TOOLS: readonly Tool[] = [
         prUrl: PR_URL,
         body: prop('The comment, as it will be posted'),
         context: prop("For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line, and sources as URLs."),
-        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them beside the comment in Approvals. On GitLab they are uploaded and shown in the comment: place one in the body as ![caption](file name), and the rest go at its end. On GitHub they are never posted, so leave them out of the body' },
+        images: POSTED_IMAGES,
+        files: POSTED_FILES,
       },
       ['prUrl', 'body'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'general', ...some(a, ['prUrl', 'body', 'context', 'images']) } }),
+    a => ({ body: { kind: 'general', ...some(a, ['prUrl', 'body', 'context', 'images', 'files']) } }),
   ),
   apiTool(
     'propose_jira',

@@ -673,7 +673,7 @@
       },
       "tickets.review.proof": {
         "label": "Post test proof to",
-        "sub": "Where a passing test run proposes its results. Each comment waits in Approvals. Screenshots go to Jira and GitLab. GitHub gets text only, and you see its screenshots in Approvals.",
+        "sub": "Where a passing test run proposes its results. Each comment waits in Approvals. Screenshots go with it. On GitHub that needs write access to the repo, or only you see them, in Approvals.",
         "choices": {
           "jira": "Jira",
           "pr": "PR",
@@ -1072,6 +1072,7 @@
       "noPrompt": "No prompt file called {id}.",
       "noSetting": "No setting called {key}.",
       "shotGone": "That screenshot is gone.",
+      "fileGone": "That file is gone.",
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "dictationOff": "Dictation is off in Settings › Dictation.",
       "dictationNoModel": "The speech model isn’t installed. Get it in Settings › Dictation.",

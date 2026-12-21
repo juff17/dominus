@@ -26,6 +26,23 @@ const githubProof = async t => {
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
 
+const attachments = async t => {
+  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const id = '1011-comment-gad'
+  const batch = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '3-inline')
+  for (const n of ['0', '1']) mkdirSync(join(batch, n), { recursive: true })
+  const image = join(batch, '0', 'menu.png')
+  const log = join(batch, '1', 'run.log')
+  writeFileSync(image, await t.page.screenshot())
+  writeFileSync(log, 'FAIL menu.test.ts\n  expected 1 menu, got 2\n')
+  const pr = { key: 'gitlab.com/jl/gad!78', url: 'https://gitlab.com/jl/gad/-/merge_requests/78', host: 'gitlab.com', project: 'jl/gad', number: 78, forge: 'gitlab', repo: 'gad', ref: '!78' }
+  const comment = { path: 'src/menu.ts', line: 12, side: 'RIGHT', sha: 'abc1234', around: [{ old: 11, new: 11, kind: '', text: 'function open() {' }, { old: null, new: 12, kind: 'add', text: '  menus.push(menu)', at: true }, { old: 12, new: 13, kind: '', text: '}' }] }
+  const body = 'Opening it twice leaves two menus on screen:\n\n![Two menus](menu.png)'
+  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'comment', status: 'pending', at: Date.now() - 60_000, title: 'Comment: src/menu.ts:12', claude_session: 's-mon', session: 's-mon', key: 'comment:RIGHT:src/menu.ts:12:0123456789ab', pr, comment, body, images: [image], image_sources: [image], files: [log], file_sources: [log], where: 'gad !78' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').locator('img').waitFor()
+}
+
 const session = tab => async t => {
   await t.nav('board')
   await t.page.getByRole('radio', { name: 'Lanes' }).click()
@@ -107,8 +124,8 @@ export const FEATURES = [
     does: 'Everything agents want to send under the user’s name, whole, before it goes: pushes and new PRs with their diff and screenshots, replies, comments, jobs. Nothing is sent until the user approves or a rule allows it.',
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
-    tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/approval-history.test.mjs'],
-    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof },
+    tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
+    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments },
   },
   {
     id: 'tickets',

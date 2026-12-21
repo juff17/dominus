@@ -12,6 +12,7 @@ import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
 import { DOING, VERB, drafts, lookOfApproval, shotsLabel } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
+import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
@@ -31,6 +32,8 @@ type Proposal = ProposalSummary & {
   notice: { category: string; cause: string; fix: string } | null
   onto: string | null
   images: string[]
+  files: string[]
+  isShownOnly: boolean
   noShots: string | null
 }
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
@@ -220,6 +223,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p)} />}
+          {p.files.length > 0 && <Files paths={p.files} src={n => `/v1/proposals/${enc(id)}/files/${n}`} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>

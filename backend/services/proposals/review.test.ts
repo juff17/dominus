@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -283,7 +283,7 @@ test('a GitLab proof whose upload fails or runs late posts no comment', async t 
   await assert.rejects(b.approve(p), /413/)
   b.forge.serve({ [UPLOADS]: {} })
   await assert.rejects(b.approve(p), /GitLab gave no link for 01\.png, so nothing was posted/)
-  await assert.rejects(b.approve(p, 10), /Ran out of time before uploading the screenshots/)
+  await assert.rejects(b.approve(p, 10), /Ran out of time before uploading the attachments/)
   assert.equal(b.forge.posts().some(c => c.path.endsWith('/notes')), false)
 })
 
@@ -291,27 +291,6 @@ test('a GitLab proof takes pictures only from a test run’s folder, as Jira doe
   const b = proofBox(t)
   const outside = b.shot('secret.png', b.root)
   await assert.rejects(b.propose({ prUrl: GL_URL, body: 'PASS 1/1', images: [outside] }), (e: unknown) => e instanceof ProposeError && e.field === 'images' && /Not in a test run’s folder/.test(e.message))
-})
-
-test('a GitHub proof posts text only: its pictures are kept for Approvals, and a body that shows one is refused', async t => {
-  const b = proofBox(t)
-  const shot = b.shot('01.png')
-  const refused = (field: string) => (e: unknown) => e instanceof ProposeError && e.field === field
-  await assert.rejects(b.propose({ prUrl: URL, body: 'PASS 1/1 ![shot](01.png)', images: [shot] }), refused('body'))
-  await assert.rejects(b.propose({ prUrl: URL, body: 'PASS 1/1', images: [b.shot('secret.png', b.root)] }), refused('images'))
-  await assert.rejects(b.propose({ prUrl: URL, body: 'PASS 1/1 ![shot](01.png)' }), refused('body'))
-  await assert.rejects(b.propose({ prUrl: URL, body: '![shot](01 a.png "Saved")' }), refused('body'))
-  await assert.rejects(b.approve({ ...(await b.propose({ prUrl: URL, body: 'PASS 1/1' })), body: '![shot](01.png)' }), /GitHub can’t show 01\.png/)
-  const p = await b.propose({ prUrl: URL, body: 'PASS 1/1 `![shot](01.png)` ![web](https://x.dev/a.png)', images: [] })
-  assert.equal('images' in p, false)
-  await b.approve(p)
-  assert.deepEqual(b.forge.paths(), [['gh', 'POST', 'repos/u/gad/issues/91/comments']])
-  const seen = await b.propose({ prUrl: URL, body: 'PASS 1/1 on 3f9a1c2', images: [shot] })
-  assert.deepEqual([(seen.images as string[]).length, seen.image_sources], [1, [realpathSync(shot)]], 'kept to show beside the comment')
-  await assert.rejects(b.approve({ ...seen, body: '![shot](01.png)' }), /GitHub can’t show 01\.png/, 'an edit can’t add a dead picture')
-  await b.approve(seen)
-  assert.equal(b.sent.length, 0, 'nothing is uploaded')
-  assert.deepEqual([b.forge.posts().length, b.forge.posts().at(-1)?.fields.body], [2, 'PASS 1/1 on 3f9a1c2'])
 })
 
 test('proof for both places is two proposals: one is rejected while the other posts', async t => {
