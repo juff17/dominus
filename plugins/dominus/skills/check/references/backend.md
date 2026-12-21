@@ -16,6 +16,8 @@ until every case passes, then screenshot its output as proof.
    It prints one line per case (`✓` or `✗`, the case, method, path, status
    and a trimmed body) and ends with a pass count. It can leave cases out
    by name, so a deferred case stays out of the captured run.
+   It takes the base URL as an argument, so the same script runs on the old
+   version for the cases the plan marks for both.
 4. Run it, saving each request and response to `http/NN-<case>.http` with
    secrets blanked. Have it print the UTC time of each case, then check the
    logs for each one (`logs.md`).
