@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { useBoardRefresh } from './board-refresh.ts'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
@@ -9,7 +10,7 @@ import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from
 import { Banner, Pill } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
-import { Empty, ICON, Icon, Search } from '../ui.tsx'
+import { Empty, ICON, Icon, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
@@ -67,6 +68,7 @@ export function Tickets() {
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
+  const closeTicket = () => void go({ screen: Screen.Tickets })
   const matching = data.tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
   const menu: MoreAction[] = [{ label: 'Choose a board', short: 'Choose a board', icon: ICON.board, onClick: () => setPicking(true) }]
@@ -151,12 +153,22 @@ export function Tickets() {
         )}
       </main>
       {chosen && (
-        <div class="over ticket-over">
-          <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} close={() => void go({ screen: Screen.Tickets })} />
-        </div>
+        <TicketOver close={closeTicket}>
+          <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} close={closeTicket} />
+        </TicketOver>
       )}
       {picking && <BoardPicker close={() => setPicking(false)} />}
       {creating && <CreateTicket close={() => setCreating(false)} />}
+    </div>
+  )
+}
+
+function TicketOver({ close, children }: { close: () => void; children: ComponentChildren }) {
+  const me = useRef<HTMLDivElement>(null)
+  useClickAway(me, true, close)
+  return (
+    <div ref={me} class="over ticket-over">
+      {children}
     </div>
   )
 }

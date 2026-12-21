@@ -1,10 +1,10 @@
 import { Component, type ComponentChildren } from 'preact'
-import { useLayoutEffect, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
 import { CloseButton, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
-import { useEscape } from '../../ui.tsx'
+import { useClickAway, useEscape } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { Detail } from '../approvals.tsx'
 import { NOTE_ID, NoteDetail } from '../notedetail.tsx'
@@ -21,9 +21,11 @@ import { type Peek, PeekKind } from './peek.ts'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
   const close = () => set(null)
+  const me = useRef<HTMLDivElement>(null)
+  useClickAway(me, true, close)
   useEscape(() => peek.kind !== PeekKind.Ticket && close())
   return (
-    <div class="over hub-peek" data-peek={peek.kind}>
+    <div ref={me} class="over hub-peek" data-peek={peek.kind}>
       <PanelGuard key={`${peek.kind}:${peek.id}`} peek={peek} close={close}>
         <PeekBody peek={peek} set={set} close={close} />
       </PanelGuard>

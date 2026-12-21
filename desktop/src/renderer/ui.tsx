@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Question, type Reply, messageOf, say } from './api.ts'
@@ -371,6 +371,33 @@ export function useEscape(close: () => void): void {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
+}
+
+const KEEPS_PANEL_OPEN = '[data-keeps-panel], .titlebar, .termpanel, .toasts, .scrim, [role=dialog], [role=alertdialog]'
+
+export function useClickAway(panel: RefObject<HTMLElement | null>, isOpen: boolean, close: () => void): void {
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    if (!isOpen) return
+    let isPressInside = false
+    const isInside = (e: Event) => panel.current !== null && e.composedPath().includes(panel.current)
+    const onPress = (e: PointerEvent) => {
+      isPressInside = isInside(e)
+    }
+    const onClick = (e: MouseEvent) => {
+      const isFromInside = isPressInside || isInside(e)
+      isPressInside = false
+      if (isFromInside || (e.target instanceof Element && e.target.closest(KEEPS_PANEL_OPEN))) return
+      latest.current()
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    window.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('click', onClick, true)
+    }
+  }, [isOpen])
 }
 
 export function autoFocus(el: HTMLElement | null): void {
