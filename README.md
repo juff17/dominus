@@ -604,6 +604,30 @@ before it, and actions are pinned by commit.
 | `npm run constraints -- --check` | a rule in [`docs/constraints.md`](docs/constraints.md) names a file that is gone, or no file at all | name the file the rule covers now, or delete the rule |
 | `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
 
+### Fuzzing
+
+`npm run fuzz` throws generated shell commands at the approval guard for a minute, in a throwaway
+folder with a fake token and settings file. Each command the guard allows runs in real bash, and the
+run fails if one printed the token or changed the settings. `-- --seed=N --seconds=N` repeats a run
+or makes it longer. It runs for ten minutes every night (`.github/workflows/fuzz.yml`), and for 600
+commands in the `contract` suite.
+
+### Merging
+
+[`.github/workflows/auto-merge.yml`](.github/workflows/auto-merge.yml) can turn on GitHub's
+auto-merge for a PR that only touches docs and changelog files, only adds tests, or is a Dependabot
+PR of patch releases. Everything else, CI, the installer and the skills included, always waits for
+you. It merges nothing on its own:
+
+- It is off until you set the repository variable `AUTO_MERGE` to `on`, and turn on auto-merge in
+  the repository's settings.
+- It also waits until `main` has gone two weeks with no red run, and it skips drafts and forks.
+- It reads the PR through the API and runs only `main`'s copy of the rule
+  ([`scripts/merge-risk/`](scripts/merge-risk)), so a PR can't change what it is judged by.
+- The merge still waits for `ci-ok` once `main` requires it.
+
+`node scripts/merge-risk/run.ts owner/repo <number>` shows what it would decide for a PR.
+
 ### Changelog
 
 Every change adds its own file to `changelog.d/`, named for the change, such as
