@@ -146,7 +146,7 @@ const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
     deploy: JOB_FIELDS,
     move: ['prUrl', 'onto'],
     comment: ['prUrl', 'path', 'line', 'side', 'body', 'context'],
-    general: ['prUrl', 'body', 'context'],
+    general: ['prUrl', 'body', 'context', 'images'],
     jira: ['ticket', 'body', 'images'],
     notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
   }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),

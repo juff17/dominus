@@ -6,7 +6,7 @@ import { gitAsync } from '../services/diff.ts'
 import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { worktreeReview } from './flags.ts'
-import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
+import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from './http.ts'
 import { Level } from '../core/log.ts'
 import { RouteScope } from './auth.ts'
 
@@ -49,7 +49,7 @@ export function changeRoutes(ctx: Context): Route[] {
       const o = objectBody(await req.body())
       const { paths: asked, isList } = pathsOf(o)
       const viewed = bool(o, 'viewed') ?? true
-      const base = o.base === undefined || o.base === null ? undefined : baseOf(new URLSearchParams({ base: String(o.base) }))
+      const base = baseOf(new URLSearchParams({ base: str(o, 'base') ?? '' }))
       const { root, paths } = await read(async () => {
         if (base === undefined) return reviewFiles(gitAsync, a.cwd)
         const c = await changesOf(gitAsync, a.cwd, { base })

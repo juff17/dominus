@@ -381,6 +381,8 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR')
+      const options = attachOptions(o)
+      const images = imagesOf(o) ?? []
       const all = m.data.hosts.flatMap(h => h.prs)
       const found = urls.map(u => {
         const pr = all.find(p => sameUrl(p.url) === sameUrl(u))
@@ -390,9 +392,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const watching = new Set(prsView(m).prs.filter(p => p.monitorKey).map(p => sameUrl(p.url)))
       const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !watching.has(sameUrl(pr.url)))
       if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
-      const options = attachOptions(o)
       m.findClones()
-      const images = imagesOf(o) ?? []
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images)))
     }),
 

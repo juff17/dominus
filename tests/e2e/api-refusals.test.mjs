@@ -104,6 +104,10 @@ test('a query value of the wrong type is refused before anything runs', async ()
 
 test('a body field of the wrong type is refused, not dropped', async () => {
   const images = [{ n: 1, path: '' }]
+  assert.equal((await call('POST', '/v1/tickets/refresh?wait=true')).status, 200)
+  const made = await call('POST', '/v1/tickets/drafts', { ask: 'Limit the exports' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  const draft = made.body.id
   const pane = time => ({ panes: [{ place: 'local', time }] })
   allAre(
     await statuses([
@@ -117,7 +121,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['POST', '/v1/agents/s-done/close', { how: false }],
       ['POST', '/v1/agents/s-done/close', { place: 'x'.repeat(81) }],
       ['POST', '/v1/agents/s-perm/answer', { decision: 'allow', since: false }],
-      ['POST', '/v1/tickets/drafts/d1/notes', { text: 'x', quote: ['x'] }],
+      ['POST', `/v1/tickets/drafts/${draft}/notes`, { text: 'x', quote: ['x'] }],
       ['POST', '/v1/monitors/pr', { prUrls: ['https://github.com/jl/gad/pull/77'], watch: [] }],
       ['PUT', '/v1/jira', { token: null, constructor: [] }],
       ['PUT', '/v1/logs/chats/local/view', pane({ mode: 'live', from: [] })],
