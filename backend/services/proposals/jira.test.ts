@@ -5,7 +5,8 @@ import { basename, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { clock } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { config, jira, names, wiki } from './jira.ts'
+import { config, jira, wiki } from './jira.ts'
+import { names } from './pictures.ts'
 import type { Exec, Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 

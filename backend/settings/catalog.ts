@@ -167,6 +167,7 @@ const DEFINED = [
     choice('tickets.review.mode', MODE, Mode.Auto),
     choice('tickets.review.effort', EFFORT, EffortChoice.High),
     choice('tickets.review.scope', SCOPES, Scope.Both),
+    choice('tickets.review.proof', ['jira', 'pr', 'both'], 'jira'),
     skill('tickets.review.skill', `${HUB_PLUGIN}:check`),
     prompt(PromptFile.Review),
     head('writer'),

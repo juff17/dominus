@@ -18,6 +18,18 @@ test('keys are unique and every default is a valid value', () => {
   for (const s of SECTIONS) assert.ok(s.rows.some(isSetting) || isPanel(s), s.name)
 })
 
+test('test proof goes to Jira until the user picks the PR or both, beside the reviewer’s other settings', () => {
+  const file = fresh()
+  assert.equal(load(file)['tickets.review.proof'], 'jira')
+  for (const place of ['pr', 'both', 'jira'] as const) {
+    set('tickets.review.proof', place, file)
+    assert.equal(load(file)['tickets.review.proof'], place)
+  }
+  const rows = SECTIONS.find(s => s.id === 'tickets')?.rows ?? []
+  const headOf = (key: string) => rows.slice(0, rows.findIndex(r => 'key' in r && r.key === key)).findLast(r => 'head' in r)
+  assert.deepEqual(headOf('tickets.review.proof'), headOf('tickets.review.scope'))
+})
+
 test('no file reads as every default', () => {
   const values = load(fresh())
   for (const r of ROWS) assert.deepEqual(values[r.key], r.default)

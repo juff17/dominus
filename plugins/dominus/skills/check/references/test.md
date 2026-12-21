@@ -99,10 +99,10 @@ failure. With `--feedback`, don't ask: record the failure.
 
 ## 6. Evidence
 
-Follow `evidence.md`. The proof goes to Jira only when there's a ticket,
-every case passed or the user deferred it, the review left no [blocking]
-finding, nothing waits on design, the run wasn't blocked, and the user
-approves the comment.
+Follow `evidence.md`. The proof goes to Jira, the PR or both, as the user
+chose in Settings, and only when every case passed or the user deferred it,
+the review left no [blocking] finding, nothing waits on design, the run
+wasn't blocked, and the user approves the comment.
 
 ## 7. Clean up
 

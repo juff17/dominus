@@ -7,10 +7,10 @@ description: >
   quality, the implicit state machine of the change and tenant isolation.
   The test half boots the app, tests the UI in a browser, the API with real
   calls or an agent through its evals, watches the backend's logs, and
-  proposes the proof as a Jira comment. --review-only and --test-only run
-  one half. --fix fixes what it finds as local commits. --feedback changes
-  no code and proposes each review finding as a PR comment for the user to
-  approve. Use when a prompt starts with `/dominus:check`, or when the user
+  proposes the proof as a comment on the Jira ticket, the PR or both.
+  --review-only and --test-only run one half. --fix fixes what it finds as
+  local commits. --feedback changes no code and proposes each review finding
+  as a PR comment for the user to approve. Use when a prompt starts with `/dominus:check`, or when the user
   asks to "check ENG-412", "review and test this PR", "review ENG-412",
   "review my branch", "do a code review of <PR link>", "test ENG-412", "QA
   this ticket", "check this PR works in the browser" or "run the API
@@ -74,8 +74,9 @@ don't try. Read the code there and propose comments.
 With `Role: worker`, the ticket's worker called you from `ticket-work` to
 check its own change. Do every step as written, except:
 
-- Keep the test half's proof in the run folder and propose no Jira comment.
-  That comment is the reviewer's, started from the ticket board.
+- Keep the test half's proof in the run folder and propose no comment with
+  it, on Jira or the PR. That is the reviewer's, started from the ticket
+  board.
 - Keep a backend test script in the run folder without asking to commit it.
 - Leave out step 5's closing question and hand back to `ticket-work`.
 
@@ -166,8 +167,8 @@ at a glance:
 
 After the verdict come, for the halves that ran: the counts per rank, the
 tracks run, what was fixed (commit shas) or proposed, what's left and why,
-what the logs showed or why they weren't watched, whether the Jira comment
-was posted, and the run folder's path. Don't paste the whole report.
+what the logs showed or why they weren't watched, where the proof was
+posted or why it was skipped, and the run folder's path. Don't paste the whole report.
 
 ### The closing question
 
@@ -185,8 +186,8 @@ through it" (the findings, then the cases, one by one) and "Done".
 ## Hard rules
 
 - The tracker is read only. Never move, edit, assign or comment on the
-  ticket yourself. The one comment, the test half's evidence, is proposed and
-  the hub posts it once the user approves (`references/evidence.md`).
+  ticket yourself. The test half's proof is proposed, and the hub posts it
+  once the user approves (`references/evidence.md`).
 - Change code only with `--fix`, and only in the branch's worktree. With
   `--feedback`, change no code in either half. Nothing reaches the PR except
   comments the user approved, or let you approve in Automations.

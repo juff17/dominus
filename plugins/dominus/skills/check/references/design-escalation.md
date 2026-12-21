@@ -18,9 +18,9 @@ To ask, use AskUserQuestion:
   types how), "Fine, defer it", "Stop"
 
 On "I'll ask design, skip it for now", record it as open in the report, and
-don't post to Jira until it's settled. On "Fine, defer it", the user accepts
+propose no proof until it's settled. On "Fine, defer it", the user accepts
 it as it is for now: record it as deferred, with their reason
-(`evidence.md`). It no longer holds the Jira comment back.
+(`evidence.md`). It no longer holds the proof back.
 
 Never invent a component, a flow or copy that the ticket and Figma don't
 give.

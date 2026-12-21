@@ -219,7 +219,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
-          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={p.kind === 'jira' ? 'Screenshots it will attach' : 'Screenshots'} />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={p.kind === 'jira' || p.kind === 'general' ? 'Screenshots it will attach' : 'Screenshots'} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>
