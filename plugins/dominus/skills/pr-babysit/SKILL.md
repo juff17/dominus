@@ -278,6 +278,30 @@ Fetch the new head first. Whenever `lease_sha` changes, save it at once with
   `propose_move` tool (`onto` the new sha), and act on its `[approval]`
   event.
 
+### Does the test still hold
+
+A test covers the code it ran on. After every `[push]`, fetch the new head and
+the base (`git fetch <base remote> <base>`): with an old base, a rebase looks
+like a change. Then look for the newest `report.md` that tested this PR and passed, in
+`~/.local/state/agent-hub/runs/<ticket key or branch>/check-*` and `test-*`. Its
+first line starts with `PASS`, and its `Patch:` line names what was tested.
+Compare that with
+`git diff <base remote>/<base>...<new head> | git patch-id --verbatim | cut -d' ' -f1`.
+
+- **The same**: a rebase moved the commits and the code is as tested. Say
+  nothing.
+- **Different**: the code changed after the test. Put
+  "Tested at `<sha>`, changed since" in every full briefing, and add one note
+  with `add_note`: title `<repo> <ref>`, message
+  `The code changed after it was tested. Start the reviewer again to test it.`
+  One note per PR is enough, however many pushes follow. While it's up, look
+  again before each briefing, and dismiss it once a newer report covers the
+  head's patch id, passed or not.
+- **No report, or none with a `Patch:` line**: say nothing.
+
+A rebase over a conflict, or over edits right beside the PR's own, can change
+the id too. That is right: nobody tested the result. Never start a reviewer yourself.
+
 ### After the merge
 
 With the user's rule in Automations on, the same watcher goes on after the
