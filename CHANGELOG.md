@@ -6,6 +6,67 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.6] - 2026-12-20
+
+### New
+
+- **Review and test in one run.** `/dominus:check` reviews a ticket, PR or branch, tests it in the running app, and ends with one report and one verdict. `/dominus:review` and `/dominus:test` still run one half each.
+- **Screenshots beside the diff.** Agents can attach before and after pictures to a push or a new PR, and Approvals shows them above the commits.
+- **Ask for screenshots in any repo.** List your UI files under `dominus.shots` in `package.json`, and a change to them can't be proposed without pictures or a reason.
+- **Weaker checks flag themselves.** Dominus marks removed tests and assertions, new skips, longer timeouts, raised baselines and edited lint or CI files in an agent's diff.
+
+### Improved
+
+- **One look across the desktop app.** Buttons, pills, cards, menus, dialogs, messages and status marks now look and read the same on every page, and a setting you change flashes to show it was saved.
+- **Sharper pipeline wheels.** The ring beside each pipeline is drawn as clean lines at any screen scale.
+- **Asks before it deletes.** Discarding a ticket draft, or removing a kept diagram or an automation rule, now asks first.
+- **Clearer words.** Internal names such as “bg” and “babysitter” are gone, choices start with a capital, and dates read the same everywhere.
+- **Read errors shown once.** A page that can’t be read says so in one red message, not twice.
+- **Remove a failed agent.** An agent that failed now offers Remove agent, which is what the button did.
+- **A log watcher waiting for folder trust shows as needing you.** It used to look busy.
+- **Search keeps your place.** Tabbing through results no longer loses the focus when tickets and todos load in.
+- **One reviewer that reviews and tests.** The reviewer and tester are now one Reviewer. On a ticket, tick Review the code, Test it in the app, or both. Settings › Tickets › What it does picks the first ticks.
+- **Review automations choose what the reviewer does.** Start the reviewer, Review new PRs and Review when I'm asked each have a What it does choice. Start the tester and Test when I'm asked are gone, and their rules are dropped.
+- **Work sits at the bottom of the details panel.** A session's ticket, PR and agents now have their own section under Branch, with a line between.
+- **Ticket workers check their own work.** Before proposing a PR, a worker reviews its change, tests it in the running app and fixes what it finds. The PR says what was checked and what was deferred.
+
+### Fixed
+
+- **Centered sidebar counts.** The number on a collapsed sidebar icon now sits in the middle of its badge.
+- **A damaged approval leaves a trace.** An approval, monitor note or watch state that can't be read is now in the logs. Before, it vanished without a word.
+- **Saving a Jira login never empties .env.** If the file can't be read, nothing is saved and you are told why.
+- **The approval guard closes five gaps.** Agents could read the hub's own token through `xargs`, a variable in braces, a wildcard folder or a command nested very deep, or write settings with a doubled slash.
+- **A session that opened several PRs closes only when all of them end.** The merge cleanup now counts every PR the session opened, not just the one on its current branch.
+- **A repo's git config can't run programs outside the sandbox.** Fetches, pushes and remote checks that Dominus runs now name git's own upload and receive programs, which a repo's `uploadpack` or `receivepack` setting used to replace.
+- **The approval guard refuses commands nested too deep to read.** A token read hidden inside 41 nested `$( )` or 9 nested `bash -c` got past it before.
+- **Planted links and pipes can't redirect or hang Dominus.** Its shell logger, watcher locks and the diagram pane now read and write only plain files in the folders agents can write.
+- **A proposal sweep removes only the file it read.** A proposal file naming another one's id can no longer get that file deleted.
+- **The MCP login step finishes in time.** It now always ends within Claude Code's 10 second limit.
+- **Worktrees keep their Jira and Kibana settings.** Dominus run from a git worktree now reads the main checkout's `.env`, so agents can test in worktrees without copying it in.
+- **Log searches keep their last lines.** When Dominus was busy, the end of a long `kubectl` or `docker` log could go missing without a word.
+- **Typing goes where you put it.** New agent, a new environment, an automation and a new log watcher no longer move the cursor just after they open.
+- **The job you pick stays picked.** A pipeline's job list no longer jumps back to the first job right after it opens.
+- **Pipeline filters stay ticked.** A box under Show on Monitors › Pipelines no longer flips back for a moment after you click it.
+- **Unsaved draft edits stay.** When the agent saves a newer version of a ticket draft while you edit it, your text is kept and you can save it over the new version.
+- **Failed reads say so.** Monitors no longer says “No monitors running” or keeps “Reading…” when a read failed, and a Jira that isn’t set up yet is not shown as an error.
+- **Approvals shows what it runs.** A push lists the commits it takes off the branch, and a move says what will happen.
+- **Clearer words.** A draft Jira refused, one Dominus couldn’t send and one cut off part way each say which it was. Broken settings files, log limits, sandbox packages and empty changes are explained in plain words.
+- **Small windows.** Monitors, Approvals, log watchers and the drafts list fit a window 420 pixels wide, and the folder picker stays inside it.
+- **Dozens of small fixes.** Past transcripts open at the end, Diagrams opens on a session that’s still running, Search lists every action, and toasts no longer cover the Todo buttons.
+
+### Internal
+
+- **Smaller files, stricter checks.** Four oversized files are split with no line changed, and new checks stop dropped errors, double casts, shell strings, native dialogs and desktop pages that need Node.
+- **Rules live in checks.** About 130 of the 204 rules in docs/constraints.md are now tests or lint rules that say why when they fail, or are gone. The 74 that stay are traps no check can hold.
+- **`npm run look`.** Agents can open any screen on fake data and get its picture, API calls and logs, from a tested map of what each screen does.
+- **Checks that fail in seconds.** `npm run check` runs every static check before a commit, with only the unit tests the changed files reach.
+- **The approval guard is fuzzed every night.** Generated commands run in real bash against a fake token, and any that get past the guard fail the run.
+- **A low-risk merge rule, switched off.** Docs, test-only and patch-update PRs can merge themselves once you turn it on and main has been green for two weeks.
+- **Releases bundle a patched Node.** Installed copies run on Node 24.24.0, with the December 2026 security fixes, instead of 24.15.0.
+- **Patched Node in checkouts and CI.** `.node-version` names 26.15.1, which fixes CVE-2026-143945 in `JSON.parse`, and CI asks for the newest Node of each line, not the runner's cached one.
+- **Hand-made lockfiles wait like Dependabot does.** Each npm root's `.npmrc` sets `min-release-age=7` to match the cooldown, and Dependabot checks weekly instead of monthly.
+- **CI you can trust.** One final `ci-ok` job, desktop tests in four parallel jobs, older Node versions and all window tests at night, and the causes of the flaky tests fixed.
+
 ## [0.4.0] - 2026-12-19
 
 ### New
