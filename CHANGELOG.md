@@ -6,6 +6,46 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.13] - 2026-12-20
+
+### New
+
+- **Know when a test is out of date.** When a PR’s code changes after it was tested, its monitor leaves a note in Approvals. A plain rebase doesn’t count as a change.
+- **A second check on your own PRs.** Set Automations › Review new PRs to test your own PRs, and the reviewer proposes its test proof, or each failed test, as a comment. On GitHub, you see its screenshots in Approvals.
+- **Tell agents how to run your app.** Add `docs/run-app.md` to a repo and reviewers follow it to start and test the app. Ask an agent to write the page and it proposes a PR.
+- **Choose where test proof goes.** Settings › Tickets › Post test proof to sends a passing test run’s results to Jira, the PR or both, each waiting in Approvals. GitLab shows the screenshots, GitHub gets text only.
+
+### Improved
+
+- **Declined review comments show why.** A PR monitor calls a comment wrong only with the line or the run that disproves it. Without that, or on security and data, it asks you.
+- **Bug fixes show the bug first.** An agent working a bug ticket runs its test before the fix, and the PR shows it failing, then passing.
+- **Unfixed findings come to you.** What a review leaves unfixed now shows in Approvals, as a PR comment to approve or a flag on the diff, instead of only in a report file.
+- **Tests compare old and new.** When a change alters how something works, the reviewer tests the old version too, and its proof shows before and after.
+- **PRs read the same way.** An agent’s PR now has the same headings each time: why, what changed, what could break and how it was checked. A repo’s own template still wins.
+- **Blocking findings come with proof.** A reviewer now shows the command and output that prove a blocking finding, under the comment in Approvals, or says it isn’t proven and why.
+- **Monitors says when PRs may be missing.** If part of a list couldn't be read, or it is too long, a note above your PRs tells you.
+
+### Fixed
+
+- **Reviewers close too.** Close merged sessions and Close unmerged sessions now also close a session that was started to review a PR, or a ticket's PR, not only the one that wrote it.
+- **A failed copy in a terminal says so.** When a program asks to copy text that can't be read, the app now tells you instead of doing nothing.
+- **More failures reach the logs.** A folder, lock, note or process Dominus can't read now leaves a line in its logs. A file that just isn't there yet still logs nothing.
+- **Wrong requests to Dominus are refused, not half done.** A field or option with a wrong value gets a clear error instead of being ignored, and an odd folder path or agent id no longer causes an internal error.
+- **PRs waiting in Approvals no longer vanish.** Close merged sessions keeps a session open while it still has a PR to open. Before, it closed after its first PRs merged and took the waiting ones with it.
+- **Side panels close when you click away.** A click outside an open ticket in Tickets, a session’s Details or the Hub’s side panel now closes it, including a click in the sidebar.
+- **Log chats notice when nothing changed.** On a busy machine, a slow status read no longer makes Dominus send the same view again with the status missing.
+- **Dependabot PRs show under Reviewer.** Dependabot assigns you instead of asking for a review, so PRs assigned to you are now listed there, on GitHub and GitLab.
+
+### Internal
+
+- **One `.env` for every install.** A checkout and its worktrees now keep the Jira and Kibana settings in `~/.config/dominus/.env`, as a release does. An existing `.env` is moved, leaving a link.
+- **Four tests no longer fail on a busy machine.** Log searches keep their full time limit in tests, and the others wait for what they check instead of assuming it's there.
+- **dominusd's API is fuzzed against its spec.** Every operation gets generated requests with each token, for a few seconds on every PR and ten minutes every night.
+- **The token is checked before the path.** An unknown path answers `401` or `403` to a token that may not use it.
+- **A stopped release can be picked up.** `scripts/release.sh --resume vX.Y.Z` waits for the release PR's tests, merges, tags and publishes, and a tag is never pushed without its branch.
+- **Release through a PR.** `scripts/release.sh` now opens a `release-vX.Y.Z` PR when run from `main`, waits for required checks, squash-merges it, and then tags and publishes from the merged commit.
+- **Releases pass from a checkout with an `.env`.** The sandbox test no longer reads the checkout it runs in, so an `.env` there can't fail it.
+
 ## [0.4.6] - 2026-12-20
 
 ### New
