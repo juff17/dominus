@@ -9,6 +9,12 @@ import { renderSvg } from './svg'
 const TOOL = 'mcp__diagram-pane__show'
 const SVG_TOOL = 'mcp__diagram-pane__show_svg'
 
+function textIn(call: object, name: string): string {
+  const value: unknown = Reflect.get(call, name)
+  if (typeof value !== 'string') throw new Error(`${name} is not text`)
+  return value
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({
@@ -70,7 +76,8 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const { title, mermaid } = e as unknown as { title: string; mermaid: string }
+    const title = textIn(e, 'title')
+    const mermaid = textIn(e, 'mermaid')
     const started = Date.now()
     const diagram = await renderMermaid($, title, mermaid)
     if ('error' in diagram) {
@@ -87,7 +94,9 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: SVG_TOOL }, async ($, e) => {
-    const { title, svg, force = false } = e as unknown as { title: string; svg: string; force?: boolean }
+    const title = textIn(e, 'title')
+    const svg = textIn(e, 'svg')
+    const force = 'force' in e && e.force === true
     const started = Date.now()
     const drawn = await renderSvg($, title, svg)
     if ('error' in drawn) {

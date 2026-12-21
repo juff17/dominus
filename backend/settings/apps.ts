@@ -1,7 +1,7 @@
-import { accessSync, constants, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { basename, delimiter, join } from 'node:path'
 
-import { expandHome } from '../core/paths.ts'
+import { expandHome, isRunnable } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 
 export type TerminalApp = { name: string; args: readonly string[] }
@@ -62,10 +62,5 @@ export function problemWith(path: string): string | null {
   const st = statSync(full, { throwIfNoEntry: false })
   if (!st) return t('settings.apps.missing', { path })
   if (!st.isFile()) return t('settings.apps.notFile', { path })
-  try {
-    accessSync(full, constants.X_OK)
-  } catch {
-    return t('settings.apps.notExecutable', { path })
-  }
-  return null
+  return isRunnable(full) ? null : t('settings.apps.notExecutable', { path })
 }

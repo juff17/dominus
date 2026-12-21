@@ -1,9 +1,10 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { isRecord, readJson, readJsonFile, rec, records, writeAtomic } from '../core/json.ts'
 import { type Logger, errorMessage, logger, onceLogger } from '../core/log.ts'
+import { realOf } from '../core/paths.ts'
 import { withFileLock } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
 import { mainCheckoutOf } from './sandbox.ts'
@@ -19,14 +20,6 @@ export const isUntrusted = (said: string): boolean => /Workspace not trusted\. R
 
 export const claudeConfig = (env: NodeJS.ProcessEnv = process.env): string => join(env.CLAUDE_CONFIG_DIR || env.HOME || homedir(), '.claude.json')
 
-const real = (path: string): string => {
-  try {
-    return realpathSync(path)
-  } catch {
-    return resolve(path)
-  }
-}
-
 function upwards(dir: string): string[] {
   const out = [dir]
   for (let d = dir; d !== dirname(d); d = dirname(d)) out.push(dirname(d))
@@ -36,12 +29,12 @@ function upwards(dir: string): string[] {
 const repoTop = (dir: string): string | undefined => upwards(dir).find(d => existsSync(join(d, '.git')))
 
 export function trustRoot(dir: string): string {
-  const at = real(dir)
+  const at = realOf(dir)
   return mainCheckoutOf(at) ?? repoTop(at) ?? at
 }
 
 function covering(dir: string): string[] {
-  const at = real(dir)
+  const at = realOf(dir)
   const top = repoTop(at)
   const up = upwards(at)
   return [...(top ? up.slice(0, up.indexOf(top) + 1) : up), trustRoot(at)]
@@ -77,7 +70,7 @@ export function bringsOf(root: string): Brings[] {
 
 export function untrustedOf(dir: string, home = homedir(), file = claudeConfig()): Untrusted | null {
   const folder = trustRoot(dir)
-  if (folder === real(home) || isTrusted(dir, file)) return null
+  if (folder === realOf(home) || isTrusted(dir, file)) return null
   return { folder, brings: bringsOf(folder) }
 }
 
@@ -93,7 +86,7 @@ export function trustFolder(dir: string, file = claudeConfig(), say: Pick<Logger
         if (!isRecord(config) || (config.projects !== undefined && !isRecord(config.projects))) throw new Error(`${file} isn’t in a form Dominus knows`)
         const projects = rec(config.projects)
         if (hasTrust(projects, root)) return
-        writeAtomic(real(file), `${JSON.stringify({ ...config, projects: { ...projects, [root]: { ...rec(projects[root]), hasTrustDialogAccepted: true } } }, null, 2)}\n`)
+        writeAtomic(realOf(file), `${JSON.stringify({ ...config, projects: { ...projects, [root]: { ...rec(projects[root]), hasTrustDialogAccepted: true } } }, null, 2)}\n`)
       },
       CLAUDE_LOCK,
     )

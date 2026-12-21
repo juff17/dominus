@@ -53,4 +53,8 @@ export function log($: EngineInterface, level: Level, message: string, fields: F
   })
 }
 
+export async function unread($: EngineInterface, message: string, path: string, error: unknown) {
+  if (await $.fs.exists(path)) log($, 'warn', message, { path, err: describe(error) })
+}
+
 export const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))

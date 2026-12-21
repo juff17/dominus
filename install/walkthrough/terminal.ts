@@ -2,9 +2,12 @@ import { spawnSync } from 'node:child_process'
 import { readlinkSync } from 'node:fs'
 import { basename } from 'node:path'
 
-import { parentPid, readStat } from '../../backend/core/procfs.ts'
+import { logger } from '../../backend/core/log.ts'
+import { parentOf } from '../../backend/core/procfs.ts'
 import { TERMINALS, onPath } from '../../backend/settings/apps.ts'
 import { terminalName } from '../../backend/settings/terminal.ts'
+
+const log = logger('install')
 
 export type Found = { path: string; name: string }
 
@@ -21,16 +24,9 @@ const MAX_HOPS = 64
 const exeOf = (pid: number): string => {
   try {
     return readlinkSync(`/proc/${pid}/exe`)
-  } catch {
+  } catch (err) {
+    log.debug('program behind a process unreadable', { pid, err })
     return ''
-  }
-}
-
-const parentOf = (pid: number): number => {
-  try {
-    return parentPid(readStat(pid))
-  } catch {
-    return 0
   }
 }
 

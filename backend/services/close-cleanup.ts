@@ -2,9 +2,10 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
+import { realOf } from '../core/paths.ts'
 import { App, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
-import { type Git, real, whatWouldBeLost } from './merge-cleanup.ts'
+import { type Git, whatWouldBeLost } from './merge-cleanup.ts'
 import { branchAt, isSessionTree } from './proposals/worktree.ts'
 
 const TreeOutcomeKind = { Off: 'off', None: 'none', Shared: 'shared' } as const
@@ -28,7 +29,7 @@ const TREE = /^(.*)\/\.claude\/worktrees\/([^/]+)/
 export function sessionTree(cwd: string): { repo: string; path: string } | null {
   const m = TREE.exec(cwd)
   if (!m) return null
-  const repo = real(m[1])
+  const repo = realOf(m[1])
   return { repo, path: join(repo, '.claude', 'worktrees', m[2]) }
 }
 

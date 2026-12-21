@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { readTextFile } from '../../core/json.ts'
+import { logger, onceLogger } from '../../core/log.ts'
 import { isDir, reposUnder } from '../../core/repos.ts'
+
+const log = logger('monitors')
 
 export function remoteKey(url: string): string | null {
   const u = url.trim()
@@ -16,13 +19,7 @@ export const repoKey = (host: string, repo: string): string => `${host.replace(/
 
 export const remotesIn = (config: string): string[] => [...config.matchAll(/^\s*url\s*=\s*(.+?)\s*$/gm)].map(m => m[1])
 
-const readText = (path: string): string | null => {
-  try {
-    return readFileSync(path, 'utf8')
-  } catch {
-    return null
-  }
-}
+const readText = (path: string): string | null => readTextFile(path, onceLogger(log)) ?? null
 
 export function gitConfigOf(dir: string): string | null {
   const dotGit = join(dir, '.git')
@@ -36,7 +33,7 @@ export function gitConfigOf(dir: string): string | null {
 
 export function repoRootOf(dir: string): string | null {
   for (let d = dir; d && d !== '/'; d = dirname(d)) {
-    if (readText(join(d, '.git')) !== null || isDir(join(d, '.git'))) return d.replace(/\/\.claude\/worktrees\/[^/]+$/, '')
+    if (isDir(join(d, '.git')) || readText(join(d, '.git')) !== null) return d.replace(/\/\.claude\/worktrees\/[^/]+$/, '')
   }
   return null
 }

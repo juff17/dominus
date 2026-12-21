@@ -35,7 +35,8 @@ export function readLocated(out: string, repos: readonly string[]): Located {
   let v: unknown
   try {
     v = JSON.parse(out)
-  } catch {
+  } catch (err) {
+    log.debug('scout answer not JSON', { err })
     return { ok: false, err: 'not JSON from claude -p', candidates: [] }
   }
   const answer = isRecord(v) ? v.structured_output : undefined

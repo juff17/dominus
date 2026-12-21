@@ -8,7 +8,7 @@ import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
 import { moveCheckoutEnv } from '../../backend/settings/checkout-env.ts'
 import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
-import { type FetchLike, checkLogin } from '../../backend/services/tickets/jira.ts'
+import { checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Picked, type Prompts, forgeSwitches, forgesOf, runPages } from './pages.ts'
 import { DesktopStep, type Line, LineTone, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
@@ -128,7 +128,7 @@ async function main(argv: string[]): Promise<number> {
   let picked: Picked = { ...kept, jira: null }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
-    picked = await runPages(await loadPrompts(), screen, now, login => checkLogin(fetch as unknown as FetchLike, login))
+    picked = await runPages(await loadPrompts(), screen, now, login => checkLogin(fetch, login))
     savePicked(now, picked)
     saveAnswers({ asked: true, desktop: picked.desktop })
     answered = true

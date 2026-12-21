@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 import { isRecord, readJsonFile } from '../core/json.ts'
-import { logger, onceLogger } from '../core/log.ts'
+import { logger, onceLogger, warnOnce } from '../core/log.ts'
 
 const log = logger('watch')
 
@@ -44,7 +44,8 @@ function settingsOfFlags(flags: unknown): Record<string, unknown> | null {
   try {
     const s: unknown = JSON.parse(raw)
     return isRecord(s) ? s : null
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'launch settings not JSON', err instanceof Error ? err.name : 'unreadable')
     return null
   }
 }

@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import { describe, log } from './log'
+
 type Rgb = [number, number, number]
 
 const hex = (color: string): Rgb => {
@@ -38,7 +40,7 @@ export async function ghosttyColors($: EngineInterface) {
     ['ghostty', '+show-config', '--default'],
     ['ghostty', '+show-config'],
   ]) {
-    const ran = await $.process.run(argv).catch(() => undefined)
+    const ran = await $.process.run(argv).catch(error => log($, 'debug', 'ghostty colors not read', { cmd: argv, err: describe(error) }))
     if (ran?.exitCode === 0) parseConfig(ran.stdout, config)
   }
   const bg = config.get('background') || '#282c34'

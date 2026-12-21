@@ -1,10 +1,14 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { logger, warnOnce } from './log.ts'
+
+const log = logger('folders')
 
 export const isDir = (path: string): boolean => {
   try {
-    return statSync(path).isDirectory()
-  } catch {
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
+  } catch (err) {
+    warnOnce(log, 'folder unreadable', err, { path })
     return false
   }
 }
@@ -19,7 +23,8 @@ export function reposUnder(root: string, depth = 3, limit = 4000): string[] {
     let names: string[]
     try {
       names = readdirSync(dir)
-    } catch {
+    } catch (err) {
+      warnOnce(log, 'folder skipped in the search for repos', err, { path: dir })
       return
     }
     if (names.includes('.git')) {

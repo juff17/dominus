@@ -91,11 +91,12 @@ export function fileStore(dir = file('approvals')): Store {
         if (errCode(err) !== 'ENOENT') log.warn('history unreadable', { path: logFile, err })
         return []
       }
-      return text.split('\n').flatMap(line => {
+      return text.split('\n').filter(Boolean).flatMap(line => {
         try {
           const v: unknown = JSON.parse(line)
           return typeof v === 'object' && v !== null && !Array.isArray(v) ? [v as HistoryEntry] : []
-        } catch {
+        } catch (err) {
+          warnOnce(log, 'history line skipped', err, { path: logFile })
           return []
         }
       })
@@ -155,7 +156,7 @@ export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   store: fileStore(),
   kind,
   exec: runExec,
-  fetch: fetch as unknown as Fetch,
+  fetch,
   rules: () => loadSettings().automations,
   mayRunManual: () => loadSettings()['monitors.pipelines.runManual'],
   env: process.env,

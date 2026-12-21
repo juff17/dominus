@@ -1,7 +1,7 @@
 import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { errorMessage, logger } from '../core/log.ts'
+import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { type ApprovalResult, type Proposal, readProposalFile, readProposals, runningNow, withProposalLock } from './proposals.ts'
 import { t } from '../core/text.ts'
 
@@ -28,7 +28,8 @@ function listable(dir: string): boolean {
   try {
     readdirSync(dir)
     return true
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'sessions folder unreadable, so no orphans are swept', err, { path: dir })
     return false
   }
 }

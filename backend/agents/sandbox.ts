@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { file as contractFile } from '../core/contract.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
 import { isDir } from '../core/repos.ts'
 import { t } from '../core/text.ts'
@@ -99,7 +99,8 @@ function secretFilesUnder(root: string): string[] {
 const gitPointer = (dotGit: string): string | undefined => {
   try {
     return /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim()
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'git pointer unreadable', err, { path: dotGit })
     return undefined
   }
 }
@@ -107,7 +108,8 @@ const gitPointer = (dotGit: string): string | undefined => {
 const commonDirOf = (gitDir: string): string => {
   try {
     return resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim())
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'git common folder unreadable', err, { path: gitDir })
     return gitDir
   }
 }

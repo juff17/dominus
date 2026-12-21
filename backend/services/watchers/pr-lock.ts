@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { writeAtomic } from '../../core/json.ts'
-import { logger } from '../../core/log.ts'
+import { logger, warnOnce } from '../../core/log.ts'
+import { ofProcess } from '../../core/procfs.ts'
 import { isDict } from './reply.ts'
 import { type Held, type Sleep, errFields, sleepS, takeLock as takePidLock } from './shared.ts'
 
@@ -13,12 +14,7 @@ const TAKEOVER_S = 10
 const holderPath = (base: string): string => `${base}.lock-holder`
 
 export function isWatcher(pid: number, session: string, readArgv: (pid: number) => string[] = p => readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0')): boolean {
-  let argv: string[]
-  try {
-    argv = readArgv(pid)
-  } catch {
-    return false
-  }
+  const argv = ofProcess(pid, readArgv) ?? []
   const named = argv.some(a => ENTRIES.some(e => a.endsWith(e)) || basename(a) === 'watch_pr.py')
   return named && (argv.includes(`--session=${session}`) || argv.some((a, i) => a === '--session' && argv[i + 1] === session))
 }
@@ -30,7 +26,8 @@ export async function takeLock(base: string, session: string, sleep: Sleep = sle
     let held: unknown
     try {
       held = JSON.parse(readFileSync(holderPath(base), 'utf8'))
-    } catch {
+    } catch (err) {
+      warnOnce(LOG, 'lock holder unreadable', err, { path: holderPath(base) })
       held = {}
     }
     if (!isDict(held) || held.session !== session) return null

@@ -277,9 +277,10 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     me ??= base()
       .then(b => call(`${b}/rest/api/3/myself`))
       .then(v => ({ id: str(rec(v).accountId), name: str(rec(v).displayName) }))
-    me.catch(() => {
-      me = null
-    })
+      .catch((err: unknown) => {
+        me = null
+        throw err
+      })
     return me
   }
 

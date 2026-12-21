@@ -64,7 +64,8 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
 const answers = async (socketPath: string): Promise<boolean> => {
   try {
     return (await call('GET', '/v1/health', undefined, socketPath)).status === 200
-  } catch {
+  } catch (err) {
+    if (!cantConnect(err)) log.debug('health check failed', { path: socketPath, err })
     return false
   }
 }

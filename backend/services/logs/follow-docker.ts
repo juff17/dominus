@@ -56,17 +56,17 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
     if (last) onRestart([c.id])
     const missed = new Date(Math.min(lookedAt, Date.parse(state.startedAt) || lookedAt) - BACK_MS).toISOString()
     const range = last ? { since: last } : isFirst || seenFirst.has(c.id) ? { tail: tailOf(n) } : { since: missed }
-    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), isDropped: false }
-    entry.proc = w.start(
+    const read = { error: '', lines: 0, at: w.now(), isDropped: false }
+    const proc = w.start(
       dockerLogs(c.id, { follow: true, ...range }),
       line => {
-        if (entry.isDropped) return
+        if (read.isDropped) return
         const s = splitStamp(line)
         if (!s) {
-          if (line.trim()) entry.error = line.trim()
+          if (line.trim()) read.error = line.trim()
           return
         }
-        entry.lines++
+        read.lines++
         heard.set(c.id, s.stamp)
         if (refused !== null) {
           refused = null
@@ -76,6 +76,7 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
       },
       'newline',
     )
+    const entry: Reading = Object.assign(read, { proc })
     live.set(c.id, entry)
     openedRun.set(c.id, state.startedAt)
     void finished(entry.proc, signal).then(code => {

@@ -133,7 +133,8 @@ const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_s
 const RECORD_LISTS = ['commits', 'removes', 'checks'] as const
 const RECORDS = ['pr', 'thread', 'job', 'comment', 'result', 'commit'] as const
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-export function cleanProposal(p: Proposal): Proposal {
+type Unchecked = Pick<Proposal, 'id' | 'kind'> & { status: string } & Record<string, unknown>
+export function cleanProposal(p: Unchecked): Proposal {
   const out: Record<string, unknown> = { ...p }
   for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
   if ('at' in out && typeof out.at !== 'number') delete out.at

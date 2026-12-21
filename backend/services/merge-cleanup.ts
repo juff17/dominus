@@ -1,8 +1,9 @@
-import { readdirSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { readdirSync, statSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { withLockSync } from '../core/lock.ts'
-import { type Logger, errorMessage } from '../core/log.ts'
+import { type Logger, errorMessage, logger, warnOnce } from '../core/log.ts'
+import { realOf } from '../core/paths.ts'
 import { prRef } from '../core/pr-label.ts'
 import type { RunResult } from '../core/proc.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
@@ -19,6 +20,7 @@ import { ForgeId } from '../core/forge.ts'
 
 export type { MergedPr }
 
+const log = logger('monitors')
 type Log = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
 export type Git = (args: string[]) => RunResult
 
@@ -45,7 +47,8 @@ export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): st
   let names: string[]
   try {
     names = readdirSync(dirname(base))
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'babysit notes unreadable', err, { path: dirname(base) })
     return []
   }
   return names
@@ -57,14 +60,6 @@ export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): st
 export const notesSession = (path: string, pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string =>
   basename(path).slice(basename(prBase({ host: pr.host, project: pr.repo }, pr.number)).length + 1, -'.notes.json'.length)
 
-export const real = (p: string): string => {
-  try {
-    return realpathSync(p)
-  } catch {
-    return resolve(p)
-  }
-}
-
 const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
 
 function listedBranch(git: Git, clone: string, worktree: string): string | null {
@@ -72,7 +67,7 @@ function listedBranch(git: Git, clone: string, worktree: string): string | null 
   if (!r.ok) return null
   let at: string | null = null
   for (const line of r.out.split('\n')) {
-    if (line.startsWith('worktree ')) at = real(line.slice('worktree '.length))
+    if (line.startsWith('worktree ')) at = realOf(line.slice('worktree '.length))
     else if (line.startsWith('branch ') && at === worktree) return line.slice('branch refs/heads/'.length)
   }
   return null
@@ -107,8 +102,8 @@ const isBabysitBranch = (branch: string, pr: Pick<MergedPr, 'forge' | 'number'>)
 function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
   const notes = loadNotes(path)
   if (!notes.worktree || !notes.clone) return { kind: WorktreeOutcomeKind.None }
-  const clone = real(notes.clone)
-  const worktree = real(notes.worktree)
+  const clone = realOf(notes.clone)
+  const worktree = realOf(notes.worktree)
   if (notes.cleanup === 'removed') return { kind: 'removed', worktree, branch: babysitBranch(pr) }
   const ours = basename(worktree) === `babysit-${pr.number}` && dirname(worktree) === join(clone, '.claude', 'worktrees')
   const branch = ours && isDir(worktree) ? listedBranch(w.git, clone, worktree) : null

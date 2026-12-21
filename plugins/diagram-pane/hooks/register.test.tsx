@@ -46,6 +46,7 @@ const fakeRenders = (
     svgOut = '{"width":1600,"height":900,"problems":[]}',
     electron = [RELEASE_ELECTRON],
     links = [],
+    present = [],
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -59,6 +60,7 @@ const fakeRenders = (
     svgOut?: string
     electron?: string[]
     links?: string[]
+    present?: string[]
   } = {},
 ) => {
   const ran: string[][] = []
@@ -77,7 +79,7 @@ const fakeRenders = (
     const names = e.path.endsWith('.closed') ? closes[e.path]! : listed
     return { value: names.map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })) }
   })
-  on('fs.exists', (_, e) => ({ value: jobs.some(j => e.path === `/home/test/.claude/jobs/${j}`) }))
+  on('fs.exists', (_, e) => ({ value: present.includes(e.path) || jobs.some(j => e.path === `/home/test/.claude/jobs/${j}`) }))
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -544,4 +546,20 @@ test('the pane file carries each diagram’s source for the desktop app', async 
   const [mermaid, svg] = JSON.parse(written[PANE_FILE]!).diagrams
   expect(mermaid).toMatchObject({ title: 'Loop', kind: 'mermaid', source: 'flowchart TD\n A-->B' })
   expect(svg).toMatchObject({ title: 'Hand drawn', kind: 'svg', source: SVG })
+})
+
+const logLines = (ran: string[][]) => ran.filter(argv => argv[0] === 'sh' && argv[5] === 'diagram-pane.log').flatMap(argv => argv.slice(7))
+
+test('a pane file that is there but unreadable is logged, and the diagram still shows', async ($, on) => {
+  const { ran } = fakeRenders(on, { tmux: true, files: { [PANE_FILE]: 'not json' }, present: [PANE_FILE] })
+
+  expect((await show($, 'A')).deny).toBeUndefined()
+  expect(logLines(ran).some(line => / WARN diagram-pane: pane file unreadable \{/.test(line) && line.includes(PANE_FILE))).toBe(true)
+})
+
+test('a pane file and closes folder that aren’t there yet log nothing', async ($, on) => {
+  const { ran } = fakeRenders(on, { tmux: true, files: { [PANE_FILE]: 'not json' } })
+
+  expect((await show($, 'A')).deny).toBeUndefined()
+  expect(logLines(ran).some(line => / (WARN|ERROR) /.test(line))).toBe(false)
 })

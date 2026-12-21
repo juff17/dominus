@@ -8,7 +8,6 @@ import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
 import { JIRA_KEYS, type JiraKey, type JiraValues, KeyringMove, jiraLogin, moveToKeyring } from '../settings/env.ts'
-import type { FetchLike } from '../services/tickets/jira.ts'
 import { SaveRefusal, saveLogin } from '../services/tickets/login.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, ticketsService } from '../services/tickets/service.ts'
@@ -196,7 +195,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
 
     route('PUT', '/v1/jira', RouteScope.Admin, async req => {
       const changes = loginChanges(objectBody(await req.body()))
-      const saved = await saveLogin(changes, { file: k.envFile, environ: process.env, fetch: fetch as unknown as FetchLike })
+      const saved = await saveLogin(changes, { file: k.envFile, environ: process.env, fetch })
       if (!saved.ok) {
         ctx.log.warn('jira login refused', { why: saved.why, keys: Object.keys(changes), err: saved.err })
         if (saved.why === SaveRefusal.Invalid) throw invalid('body', saved.err)

@@ -1,9 +1,10 @@
 import { isAbsolute, join } from 'node:path'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 
 import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
+import { isDir } from '../../core/repos.ts'
 import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
@@ -17,14 +18,6 @@ const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const TITLE_MOST = 255
 
 const plural = (n: number): string => (n !== 1 ? 's' : '')
-
-const isDir = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
 
 
 async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): Promise<Repo> {

@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import type { Logger } from './log.ts'
+import { type Logger, logger, warnOnce } from './log.ts'
 import { type Runner, run as realRun } from './proc.ts'
+
+const log = logger('desktop')
 
 export type Win = { id: string; title: string }
 export type Backend = {
@@ -198,11 +200,13 @@ export async function defaultAppName(mime: string, env: Env = process.env, run: 
   const home = env.HOME ?? homedir()
   const dirs = [env.XDG_DATA_HOME || join(home, '.local/share'), ...(env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':'), '/var/lib/flatpak/exports/share', join(home, '.local/share/flatpak/exports/share')]
   for (const dir of dirs) {
+    const path = join(dir, 'applications', id)
     try {
-      const text = readFileSync(join(dir, 'applications', id), 'utf8')
+      const text = readFileSync(path, 'utf8')
       const name = text.match(/^Name=(.+)$/m)?.[1]?.trim()
       if (name) return name
-    } catch {
+    } catch (err) {
+      warnOnce(log, 'app entry unreadable', err, { path })
     }
   }
   return ''

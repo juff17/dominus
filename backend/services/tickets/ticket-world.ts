@@ -18,7 +18,7 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import { type Prefs, type Setup, CheckState } from './board.ts'
 import type { EnvironmentWorld } from './environment.ts'
 import { jiraWriter } from './jira-writer.ts'
-import { type FetchLike, type JiraConfig, jiraClient } from './jira.ts'
+import { type JiraConfig, jiraClient } from './jira.ts'
 import { roleSettings } from './roles.ts'
 import type { TicketWriter, Tracker } from './tracker.ts'
 
@@ -60,14 +60,14 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   tracker: (config, found) =>
     jiraClient({
       config,
-      fetch: fetch as unknown as FetchLike,
+      fetch,
       log,
       onCloudId: id => {
         setSetting('jira.cloudId', id)
         found?.(id)
       },
     }),
-  writer: (config, base) => jiraWriter({ config, fetch: fetch as unknown as FetchLike, base, log }),
+  writer: (config, base) => jiraWriter({ config, fetch, base, log }),
   run: runner,
   spawn,
   agents,

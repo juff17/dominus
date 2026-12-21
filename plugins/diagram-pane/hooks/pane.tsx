@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { Diagram } from '../types'
-import { describe, log } from './log'
+import { describe, log, unread } from './log'
 import { cacheDir, keep, scratch } from './mermaid'
 
 const MAX_DIAGRAMS = 50
@@ -44,15 +44,18 @@ async function listedNow($: EngineInterface): Promise<Set<string>> {
   let entries: { name: string; isLink?: boolean; kind?: string }[] = []
   try {
     entries = await $.fs.list(panes)
-  } catch {
+  } catch (error) {
+    await unread($, 'pane files unlisted', panes, error)
     return out
   }
   for (const { name, isLink, kind } of entries) {
     if (isLink || (kind && kind !== 'file') || !name.endsWith('.json')) continue
+    const path = `${panes}/${name}`
     try {
-      const shown = JSON.parse(await $.fs.read(`${panes}/${name}`)) as { diagrams?: { file?: unknown }[] }
+      const shown = JSON.parse(await $.fs.read(path)) as { diagrams?: { file?: unknown }[] }
       for (const d of Array.isArray(shown.diagrams) ? shown.diagrams : []) if (typeof d?.file === 'string') out.add(d.file)
-    } catch {
+    } catch (error) {
+      await unread($, 'pane file unreadable', path, error)
     }
   }
   return out
@@ -113,7 +116,8 @@ async function fileOwner($: EngineInterface, file: string): Promise<{ session: s
   try {
     const shown = JSON.parse(await readPane($, file)) as { session?: unknown; diagrams?: unknown }
     return { session: typeof shown.session === 'string' ? shown.session : '', tabs: Array.isArray(shown.diagrams) && shown.diagrams.length > 0 }
-  } catch {
+  } catch (error) {
+    await unread($, 'pane file unreadable', file, error)
     return { session: '', tabs: false }
   }
 }
@@ -173,7 +177,7 @@ const REMOVE_IN = 'cd -P -- "$1" && [ "$(stat -c %d:%i .)" = "$2" ] && shift 2 &
 
 async function takeCloses($: EngineInterface, file: string) {
   const dir = closesDir(file)
-  const here = await $.fs.stat(dir).catch(() => null)
+  const here = await $.fs.stat(dir).catch(error => unread($, 'viewer closes unreadable', dir, error))
   if (here?.isLink) {
     log($, 'warn', 'viewer closes refused', { path: dir, err: 'a link' })
     return
@@ -182,7 +186,8 @@ async function takeCloses($: EngineInterface, file: string) {
   let names: string[]
   try {
     names = (await $.fs.list(dir)).filter(e => !e.isLink).map(e => e.name).filter(n => CLOSE_NAME.test(n))
-  } catch {
+  } catch (error) {
+    await unread($, 'viewer closes unreadable', dir, error)
     return
   }
   if (!names.length) return
@@ -212,7 +217,8 @@ async function syncFromViewer($: EngineInterface) {
   let shown: { session?: unknown; diagrams?: unknown; current?: unknown }
   try {
     shown = JSON.parse(await readPane($, file))
-  } catch {
+  } catch (error) {
+    await unread($, 'pane file unreadable', file, error)
     return
   }
   if (shown.session !== (await $.session.id()) || !Array.isArray(shown.diagrams)) return

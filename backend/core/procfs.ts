@@ -12,6 +12,19 @@ export const parentPid = (stat: string): number => Number(statFields(stat)[1])
 export const readStat = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'stat'), 'utf8')
 export const readCmdline = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'cmdline'), 'utf8').replaceAll('\0', ' ')
 
+const isGone = (err: unknown): boolean => errCode(err) === 'ENOENT' || errCode(err) === 'ESRCH'
+
+export function ofProcess<T>(pid: number, read: (pid: number) => T): T | undefined {
+  try {
+    return read(pid)
+  } catch (err) {
+    if (!isGone(err)) warnOnce(log, 'process unreadable', err, { id: pid })
+    return undefined
+  }
+}
+
+export const parentOf = (pid: number): number => ofProcess(pid, p => parentPid(readStat(p))) ?? 0
+
 export type Proc = { pid: number; ppid: number; pgid: number; start: number; cmdline: string }
 
 function eachProc<T>(read: (pid: string) => T, onError: (pid: string, err: unknown) => void, dir = '/proc'): T[] {
@@ -21,7 +34,7 @@ function eachProc<T>(read: (pid: string) => T, onError: (pid: string, err: unkno
     try {
       list.push(read(pid))
     } catch (err) {
-      if (errCode(err) !== 'ENOENT' && errCode(err) !== 'ESRCH') onError(pid, err)
+      if (!isGone(err)) onError(pid, err)
     }
   }
   return list

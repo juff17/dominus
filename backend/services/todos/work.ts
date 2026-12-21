@@ -3,7 +3,7 @@ import { type Image, renumber } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
-import { type BgSpawn, launch } from '../../agents/launch.ts'
+import { launch } from '../../agents/launch.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
@@ -100,7 +100,7 @@ export function todoServices(w: TodoWorld): TodoServices {
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
       id: item.id,
       kind: BgWhatKind.Agent,
       title: item.title,
