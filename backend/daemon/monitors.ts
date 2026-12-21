@@ -21,8 +21,6 @@ import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
 import { ProposalStatus, readProposals } from '../agents/proposals.ts'
-import type { Image } from '../core/images.ts'
-import { imageList } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
@@ -51,7 +49,7 @@ import { pipeFrom } from '../settings/pipe-from.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
-import { Problem, type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
 
@@ -293,8 +291,6 @@ function attachOptions(o: Record<string, unknown>): AttachOptions {
   }
 }
 
-const images = (o: Record<string, unknown>): Image[] => (Array.isArray(o.images) ? (imageList(o.images) as Image[]) : [])
-
 function pipeOf(m: Monitors, key: string): Pipe {
   const pipe = m.data.pipes.hosts.flatMap(h => h.pipes).find(p => pipeKey(p) === key)
   if (!pipe) throw notFound(t('desktop.api.pipelineGone'))
@@ -368,7 +364,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     }),
 
     route('GET', '/v1/prs', RouteScope.Read, async req => {
-      if (req.query.get('refresh') === 'true') await m.refresh()
+      if (flag(req.query, 'refresh')) await m.refresh()
       return ok(prsView(m))
     }),
 
@@ -395,11 +391,12 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
       const options = attachOptions(o)
       m.findClones()
-      return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
+      const images = imagesOf(o) ?? []
+      return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images)))
     }),
 
     route('GET', '/v1/pipelines', RouteScope.Read, async req => {
-      if (req.query.get('refresh') === 'true') await m.refreshPipes()
+      if (flag(req.query, 'refresh')) await m.refreshPipes()
       else if (m.arePipesBehind()) void m.refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
       return ok(pipesView(m))
     }),

@@ -23,7 +23,7 @@ export function operationOf(method, url) {
   return hits.find(o => !o.path.includes('{')) ?? hits[0] ?? null
 }
 
-function resolve(s) {
+export function resolve(s) {
   let x = s
   while (x?.$ref) x = x.$ref.split('/').slice(1).reduce((o, k) => o[k], spec)
   return x
@@ -35,31 +35,42 @@ const fits = (want, v) => {
   return want === got || (want === 'number' && got === 'integer')
 }
 
-export function validate(schema, value, at = '$') {
+export function validate(schema, value, at = '$', nullIsLeftOut = false) {
   const s = resolve(schema)
   if (!s) return []
   const errs = []
-  if (s.allOf) for (const sub of s.allOf) errs.push(...validate(sub, value, at))
+  if (s.allOf) for (const sub of s.allOf) errs.push(...validate(sub, value, at, nullIsLeftOut))
   if (s.oneOf || s.anyOf) {
     const alts = s.oneOf ?? s.anyOf
-    if (!alts.some(sub => validate(sub, value, at).length === 0)) errs.push(`${at}: fits none of its alternatives`)
+    if (!alts.some(sub => validate(sub, value, at, nullIsLeftOut).length === 0)) errs.push(`${at}: fits none of its alternatives`)
   }
   if (s.type) {
     const types = Array.isArray(s.type) ? s.type : [s.type]
     if (!types.some(t => fits(t, value))) return [...errs, `${at}: ${typeOf(value)} is not ${types.join('|')}`]
   }
   if (s.enum && !s.enum.includes(value)) errs.push(`${at}: ${JSON.stringify(value)} not in ${JSON.stringify(s.enum)}`)
-  if (typeof value === 'string' && s.minLength && value.length < s.minLength) errs.push(`${at}: shorter than ${s.minLength}`)
+  if (s.const !== undefined && s.const !== value) errs.push(`${at}: is not ${JSON.stringify(s.const)}`)
+  if (typeof value === 'string') {
+    if (s.minLength && value.length < s.minLength) errs.push(`${at}: shorter than ${s.minLength}`)
+    if (s.maxLength !== undefined && value.length > s.maxLength) errs.push(`${at}: longer than ${s.maxLength}`)
+    if (s.pattern && !new RegExp(s.pattern, 'u').test(value)) errs.push(`${at}: does not match ${s.pattern}`)
+  }
+  if (typeof value === 'number') {
+    if (s.minimum !== undefined && value < s.minimum) errs.push(`${at}: less than ${s.minimum}`)
+    if (s.maximum !== undefined && value > s.maximum) errs.push(`${at}: more than ${s.maximum}`)
+  }
   if (Array.isArray(value)) {
     if (s.minItems && value.length < s.minItems) errs.push(`${at}: fewer than ${s.minItems} items`)
-    if (s.items) value.forEach((v, i) => errs.push(...validate(s.items, v, `${at}[${i}]`)))
+    if (s.maxItems !== undefined && value.length > s.maxItems) errs.push(`${at}: more than ${s.maxItems} items`)
+    if (s.items) value.forEach((v, i) => errs.push(...validate(s.items, v, `${at}[${i}]`, nullIsLeftOut)))
   } else if (value && typeof value === 'object') {
-    for (const k of s.required ?? []) if (!(k in value)) errs.push(`${at}: missing ${k}`)
+    for (const k of s.required ?? []) if (!Object.hasOwn(value, k)) errs.push(`${at}: missing ${k}`)
     if (s.minProperties && Object.keys(value).length < s.minProperties) errs.push(`${at}: fewer than ${s.minProperties} properties`)
     for (const [k, v] of Object.entries(value)) {
-      if (s.properties?.[k]) errs.push(...validate(s.properties[k], v, `${at}.${k}`))
+      if (nullIsLeftOut && v === null && !s.required?.includes(k)) continue
+      if (s.properties && Object.hasOwn(s.properties, k)) errs.push(...validate(s.properties[k], v, `${at}.${k}`, nullIsLeftOut))
       else if (s.additionalProperties === false) errs.push(`${at}: ${k} is not in the schema`)
-      else if (typeof s.additionalProperties === 'object') errs.push(...validate(s.additionalProperties, v, `${at}.${k}`))
+      else if (typeof s.additionalProperties === 'object') errs.push(...validate(s.additionalProperties, v, `${at}.${k}`, nullIsLeftOut))
     }
   }
   return errs

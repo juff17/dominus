@@ -22,7 +22,7 @@ import { headReader, worktreeLines } from '../services/flags.ts'
 import { reviewFiles } from '../services/changes.ts'
 import { sigOf } from '../services/viewed.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
+import { type Route, Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
 import { RouteScope } from './auth.ts'
 
 export function fullProposal(p: Proposal, ctx: Context) {
@@ -135,6 +135,23 @@ async function pushReview<F extends { path: string }>(p: Proposal, id: string, f
   )
 }
 
+const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
+const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
+  Object.entries({
+    reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing'],
+    push: ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
+    open: ['worktree', 'title', 'body', 'images', 'noShots', 'handoff', 'remote', 'forge', 'checks'],
+    retry: JOB_FIELDS,
+    manual: JOB_FIELDS,
+    deploy: JOB_FIELDS,
+    move: ['prUrl', 'onto'],
+    comment: ['prUrl', 'path', 'line', 'side', 'body', 'context'],
+    general: ['prUrl', 'body', 'context'],
+    jira: ['ticket', 'body', 'images'],
+    notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
+  }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
+)
+
 export function proposalRoutes(ctx: Context): Route[] {
   const svc = proposalServices()
   const eng = sharedEngine()
@@ -184,7 +201,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       const sha = req.query.get('commit')
       if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
-      const full = req.query.get('full') === 'true'
+      const full = flag(req.query, 'full')
       if (sha) return ok(await pushDiff(p, `${sha}^`, sha, path, full))
       const d = await wholeDiff(p, path, full)
       if (path) return ok(d)
@@ -268,6 +285,8 @@ export function proposalRoutes(ctx: Context): Route[] {
         })
         if (left.length) throw conflict('flags-needed', t('desktop.api.flagsNeeded', { paths: left.slice(0, 10).join(', ') + (left.length > 10 ? ` and ${left.length - 10} more` : '') }))
       }
+      const known = Object.hasOwn(FIELDS, String(o.kind)) ? FIELDS[String(o.kind)] : null
+      for (const k of Object.keys(o)) if (known && !known.has(k)) throw invalid(k, `${k} is not a field of this kind of proposal`)
       let made: Awaited<ReturnType<typeof eng.propose>>
       try {
         made = await eng.propose(o, whoOf(a))

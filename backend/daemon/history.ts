@@ -13,7 +13,7 @@ import type { Links } from '../services/tickets/board.ts'
 import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, conflict, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
+import { type Route, conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from './auth.ts'
 
@@ -61,15 +61,16 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
   return [
     route('GET', '/v1/history', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').trim().toLowerCase()
-      const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
+      const limit = limitOf(req.query, 200, MOST)
       const ids = req.query.get('ids')
+      const isWithHelpers = oneOf({ helpers: req.query.get('helpers') }, 'helpers', ['1']) === '1'
       const found = (ids === null ? past.list(onBoard()) : past.among(ids.split(',').slice(0, MOST_IDS), onBoard())).filter(p => matches(p, q))
-      return ok(pastPage(found, { hasHelpers: ids !== null || req.query.get('helpers') === '1', limit }))
+      return ok(pastPage(found, { hasHelpers: ids !== null || isWithHelpers, limit }))
     }),
 
     route('GET', '/v1/history/{agentId}/transcript', RouteScope.Read, req => {
       const p = need(req.params.agentId)
-      const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
+      const limit = limitOf(req.query, 50, 200)
       return ok(transcriptPage(p, req.query.get('cursor'), limit))
     }),
 

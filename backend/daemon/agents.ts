@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process'
-import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { type Agent, Need } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
-import { type Image, imageList } from '../core/images.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
 import { foldersIn } from '../core/folders.ts'
 import { CLAUDE_DIR, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
+import { isDir } from '../core/repos.ts'
 import { type Runner, run as runProc, runSync } from '../core/proc.ts'
 import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
@@ -22,7 +21,7 @@ import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, flag, imagesOf, invalid, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
@@ -70,9 +69,9 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const o = objectBody(body)
   const v = settings()
   const folder = str(o, 'folder', { required: true }) ?? ''
-  const images = Array.isArray(o.images) ? imageList(o.images) : []
+  const images = imagesOf(o) ?? []
   const cwd = expandHome(folder)
-  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
+  if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   const worktree = bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree'
   return {
     kind: 'task',
@@ -85,14 +84,14 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
     sandbox: sandboxed(Starter.Task, v, bool(o, 'isSandboxed')),
     worktree,
     ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),
-    ...(images.length ? { images: images as Image[] } : {}),
+    ...(images.length ? { images } : {}),
   }
 }
 
 export function sessionSpec(v: Settings = settings()): TaskSpec & { cwd: string } {
   const folder = defaultFolderSetting(v)
   const cwd = expandHome(folder)
-  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
+  if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   const notRepo = sandboxMode(v) === SandboxMode.Each && repoRoot(cwd) === null
   return {
     kind: 'task',
@@ -191,9 +190,10 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     }),
 
     route('POST', '/v1/agents/restart-stopped', RouteScope.Spawn, async req => {
+      const asked = strings(objectBody(await req.body()), 'agentIds')
+      flag(req.query, 'wait')
       const c = svc.restartAllCheck()
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
-      const asked = strings(objectBody(await req.body()), 'agentIds')
       const ids = asked ? c.ids.filter(id => asked.includes(id)) : c.ids
       return ctx.act(req, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
     }),
@@ -214,22 +214,22 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
 
     route('GET', '/v1/agents/{agentId}/transcript', RouteScope.Read, req => {
       const a = need(ctx, req.params.agentId)
-      const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
+      const limit = limitOf(req.query, 50, 200)
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
     }),
 
     route('GET', '/v1/folders', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').toLowerCase()
-      const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 12) || 12))
+      const limit = limitOf(req.query, 12, 200)
       const list = recents(store.recents, ctx.agents(), homedir())
       const hits = q ? list.filter(d => d.toLowerCase().includes(q)) : list
       return ok({ folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: repoRoot(path) !== null, branch: null })) })
     }),
 
     route('GET', '/v1/folders/check', RouteScope.Read, req => {
-      const path = req.query.get('path') ?? ''
+      const path = str({ path: req.query.get('path') }, 'path', { required: true, empty: true }) ?? ''
       const dir = expandHome(path)
-      const exists = path !== '' && (statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false)
+      const exists = path !== '' && isDir(dir)
       return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null, untrusted: exists ? untrustedOf(dir) : null })
     }),
 
@@ -243,9 +243,9 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     }),
 
     route('GET', '/v1/folders/inside', RouteScope.Read, req => {
-      const path = req.query.get('path') ?? ''
-      const files = req.query.get('files')
-      return ok({ path, ...foldersIn(expandHome(path), files === 'any' || files === 'exec' ? files : undefined) })
+      const path = str({ path: req.query.get('path') }, 'path', { required: true, empty: true }) ?? ''
+      const files = oneOf({ files: req.query.get('files') }, 'files', ['any', 'exec'] as const)
+      return ok({ path, ...foldersIn(expandHome(path), files) })
     }),
   ]
 }

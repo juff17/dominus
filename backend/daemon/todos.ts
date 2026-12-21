@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
-import { type Image, imageList } from '../core/images.ts'
 import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
@@ -10,7 +9,7 @@ import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, flag, imagesOf, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { MODEL_IDS } from '../settings/models.ts'
 import { RouteScope } from './auth.ts'
 
@@ -118,7 +117,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
   const handing = new Set<string>()
   return [
     route('GET', '/v1/todos', RouteScope.Read, req => {
-      const showDone = req.query.get('done') !== 'false'
+      const showDone = flag(req.query, 'done', true)
       const items = load().filter(i => showDone || !i.done)
       const agentOf = handedIds(ctx)
       return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
@@ -130,7 +129,8 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
       if (!fields.title) throw invalid('title', 'title is required')
-      const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : undefined
+      const images = imagesOf(o)
+      const given = str(o, 'folder', { empty: true })
       const replaces = str(o, 'replaces')
       const old = replaces ? load().find(x => x.id === replaces) : undefined
       if (old) todoSvc.stopFiler(old)
@@ -138,7 +138,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const mine = { ...fields, ...from, title: fields.title, by: ItemBy.You, ...(images || replaces ? { images: images ?? [] } : {}) }
       let item = replaces ? replaceFiling(replaces, mine) : undefined
       if (!item) {
-        const folder = folderOf(str(o, 'folder', { empty: true }))
+        const folder = folderOf(given)
         const place = await repoOf(folder)
         item = add({ ...mine, root: place.root, repo: place.repo, ...(place.worktree ? { worktree: place.worktree } : {}), ...(place.branch ? { branch: place.branch } : {}), ...(folder ? { cwd: folder } : {}) })
       }
@@ -151,11 +151,14 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
       const pane = str(o, 'pane')
-      if (pane !== undefined) Object.assign(fields, { pane, paneServer: str(o, 'paneServer') ?? '' })
-      if (Array.isArray(o.images)) fields.images = imageList(o.images) as Image[]
+      const paneServer = str(o, 'paneServer') ?? ''
+      if (pane !== undefined) Object.assign(fields, { pane, paneServer })
+      const images = imagesOf(o)
+      if (images) fields.images = images
+      const given = str(o, 'root')
       const repo = str(o, 'repo')
       if (repo) {
-        const root = expandHome(str(o, 'root', { required: true }) ?? '')
+        const root = expandHome(given ?? str(o, 'root', { required: true }) ?? '')
         Object.assign(fields, { repo, root, cwd: root, worktree: '', branch: '', session: '' })
       }
       const item = change(req.params.todoId, fields)
@@ -166,7 +169,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     route('DELETE', '/v1/todos/{todoId}', RouteScope.Act, req => {
       const id = req.params.todoId
       need(id)
-      const ifFiling = req.query.get('ifFiling') === 'true'
+      const ifFiling = flag(req.query, 'ifFiling')
       const gone = removeIf(id, i => !ifFiling || !!i.filing)
       if (!gone) throw ifFiling ? conflict('filed', t('desktop.api.todoFiled')) : notFound(t('desktop.api.todoGone'))
       if (gone.filing) todoSvc.stopFiler(gone)
@@ -177,7 +180,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
       const folder = folderOf(str(o, 'folder', { empty: true }))
-      const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : []
+      const images = imagesOf(o) ?? []
       return ok(body(todoSvc.file(folder, text, images)))
     }),
 

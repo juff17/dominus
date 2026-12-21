@@ -22,7 +22,7 @@ import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
 import type { Context } from './context.ts'
 import { Why } from '../services/tickets/tracker.ts'
-import { Problem, type Route, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
+import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 import type { Tickets } from './tickets.ts'
 import { Tone } from '../services/result.ts'
 import { RouteScope } from './auth.ts'
@@ -152,9 +152,9 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
     }),
 
     route('GET', '/v1/tickets/fields', RouteScope.Read, async req => {
-      const r = await d.fields(req.query.get('fresh') === 'true')
+      const r = await d.fields(flag(req.query, 'fresh'))
       if (!r.ok) throw r.why === Why.Missing ? new Problem(422, 'not-set-up', r.err) : conflict('tracker-failed', r.err)
-      if (req.query.get('all') === 'true') return ok(r.value)
+      if (flag(req.query, 'all')) return ok(r.value)
       return ok({ ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
     }),
 

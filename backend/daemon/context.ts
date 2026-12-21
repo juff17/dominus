@@ -9,7 +9,7 @@ import { type AgentPr, checkoutRemotes, prsOfAgent, withOpened } from '../servic
 import { type Opener, reviewUrl } from '../services/monitors/families.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
-import { type Reply, type Request, type Stream, ok } from './http.ts'
+import { type Reply, type Request, type Stream, flag, ok } from './http.ts'
 
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
 
@@ -116,6 +116,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   }
 
   const act: Context['act'] = async (req, name, fields, work) => {
+    const isWaited = flag(req.query, 'wait')
     const actionId = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
     const started = performance.now()
     log.debug('action started', { actionId, action: name, ...fields })
@@ -132,7 +133,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       })
     running.add(done)
     void done.finally(() => running.delete(done))
-    if (req.query.get('wait') === 'true') return ok(await done)
+    if (isWaited) return ok(await done)
     return { ...ok({ actionId }, 202), outcome: done }
   }
 

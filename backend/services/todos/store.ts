@@ -318,7 +318,10 @@ export function replaceFiling(id: string, fields: Fields, file = STORE): Item | 
 const GIT_TIMEOUT_MS = 10000
 
 const git = (args: string[], cwd: string): Promise<string> =>
-  new Promise(done => execFile('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }, (error, out) => done(error ? '' : out.trim())))
+  new Promise<string>(done => void execFile('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }, (error, out) => done(error ? '' : out.trim()))).catch((err: unknown) => {
+    log.warn('git not started', { cwd: cwd.slice(0, 200), err: errorMessage(err) })
+    return ''
+  })
 
 export async function repoOf(dir: string): Promise<RepoPlace> {
   const top = await git(['rev-parse', '--show-toplevel'], dir)

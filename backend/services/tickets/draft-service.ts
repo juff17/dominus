@@ -1,8 +1,7 @@
-import { statSync } from 'node:fs'
-
 import { type Agent, AgentState } from '../../agents/classify.ts'
 import type { Again } from '../../agents/holds.ts'
 import { type DraftSpec, slug } from '../../agents/launch.ts'
+import { isDir } from '../../core/repos.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
 import { brief } from '../../core/plain.ts'
@@ -75,8 +74,6 @@ export type Create = { ask: string; skill?: string; repo?: string; images?: stri
 
 const writerSkill = (v: Settings): string => v['tickets.write.skill']
 const defaultWriterSkill = (): string => row('tickets.write.skill').default
-
-const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
 
 const PLACEHOLDER = /\[Image #(\d+)\]/g
 

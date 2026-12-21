@@ -5,7 +5,7 @@ import { type Found, type SearchAsk, groupLines } from '../services/logs/search.
 import { LogProblem } from '../services/logs/world.ts'
 import { Problem, invalid } from './http.ts'
 
-const LIMIT_MOST = 5000
+export const LIMIT_MOST = 5000
 const QUERY_MOST = 500
 
 export function placeOf(text: string, field = 'place'): Place {
@@ -48,14 +48,6 @@ export function whenOf(q: URLSearchParams, field: string): number | null {
   const at = readWhen(text)
   if (at === null) throw invalid(field, `${field} is a time such as 14:40, 2026-12-16T14:40:00Z, or 15m for 15 minutes ago`)
   return at
-}
-
-export function limitOf(q: URLSearchParams, field: string, dflt: number, most = LIMIT_MOST): number {
-  const text = q.get(field)
-  if (text === null) return dflt
-  const n = Number(text)
-  if (!Number.isInteger(n) || n < 1 || n > most) throw invalid(field, `${field} is 1 to ${most}`)
-  return n
 }
 
 export async function reading<T>(work: () => Promise<T>): Promise<T> {
