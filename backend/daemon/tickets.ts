@@ -309,7 +309,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       const context = str(o, 'context') ?? ''
       if (context.length > CONTEXT_MAX) throw invalid('context', `context is at most ${CONTEXT_MAX} characters`)
       const environmentId = str(o, 'environmentId') ?? ''
-      if (environmentId && (role !== Role.Review || !isTesting(scope ?? settings()['tickets.review.scope']))) throw invalid('environmentId', t('environments.reviewerOnly'))
+      if (environmentId && role === Role.Review && !isTesting(scope ?? settings()['tickets.review.scope'])) throw invalid('environmentId', t('environments.reviewOnly'))
       if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)

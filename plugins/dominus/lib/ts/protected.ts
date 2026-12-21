@@ -1,5 +1,5 @@
 import contract from '../contract.json' with { type: 'json' }
-import { readdirSync } from 'node:fs'
+import { lstatSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { type FileName, file as contractFile, fileEntry } from './contract.ts'
 import { logger } from './log.ts'
@@ -35,20 +35,27 @@ export function protectedFiles(name: FileName, reads = false): string[] {
   }
 }
 
+function idsIn(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+  } catch (e) {
+    if (!hasCode(e)) throw e
+    LOG.debug('test environments not listed', { err: e })
+    return []
+  }
+}
+
+const isLink = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false
+
 export function testEnvFiles(): string[] {
   const config = process.env.XDG_CONFIG_HOME || joinPath(process.env.HOME || homedir(), '.config')
   const runs = protectedFiles('testEnvs', true)
-  const held = runs.flatMap(dir => {
-    try {
-      return readdirSync(dir).flatMap(id => ['values.json', 'secrets.env'].map(name => `${dir}/${id}/${name}`))
-    } catch (e) {
-      if (!hasCode(e)) throw e
-      LOG.debug('test environments not listed', { err: e })
-      return []
-    }
-  })
+  const held = runs.flatMap(dir => idsIn(dir).flatMap(id => ['values.json', 'secrets.env'].map(name => `${dir}/${id}/${name}`)))
+  const linked = protectedFiles('testEnvSlots', true)
+    .flatMap(dir => idsIn(dir).map(id => `${dir}/${id}/secrets.env`))
+    .filter(isLink)
   const saved = joinPath(config, 'dominus/environment-secrets.json')
-  return [...(lexists(saved) ? [resolve(saved)] : []), ...runs, ...held]
+  return [...(lexists(saved) ? [resolve(saved)] : []), ...runs, ...held, ...linked]
 }
 
 const HEADER_SCRIPT = /\bmcp-headers(?:\.ts)?(?![\w.-])/

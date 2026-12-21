@@ -20,6 +20,7 @@ AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
 export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
 export AGENT_HUB_SETTINGS=$AGENT_HUB_LOG_DIR/settings.json
+export DOMINUS_TEST_ENV_SLOTS=$AGENT_HUB_LOG_DIR/test-env-slots
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
 suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }

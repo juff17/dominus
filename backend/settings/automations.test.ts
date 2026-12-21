@@ -233,14 +233,14 @@ test('a review request starts one reviewer, on review only unless its rule says 
   for (const bad of [{ ...asked[0], scope: 'all' }, { ...aRule('jira', 'column', '2', 'work', { board: '42' }), scope: 'both' }]) assert.equal(ruleOf(bad), null, JSON.stringify(bad))
 })
 
-test('only a reviewer takes a test environment, by its id, and it survives a save and a read', () => {
+test('a reviewer or a column’s worker takes a test environment, by its id, and it survives a save and a read', () => {
   const env = 'a1b2c3d4e5f6'
   const column = aRule('jira', 'column', '2', 'review', { board: '42', scope: 'test', env })
   const asked = aRule('gitlab', 'asked', 'me', 'review', { scope: 'both', env })
-  for (const r of [column, asked]) assert.deepEqual(ruleOf(r), r)
+  const worker = { ...aRule('jira', 'column', '2', 'work', { board: '42' }), env }
+  for (const r of [column, asked, worker]) assert.deepEqual(ruleOf(r), r)
   assert.equal(isRules(rulesOf([...SEEDS, column, asked])), true)
   const bad: [string, unknown][] = [
-    ['on a worker', { ...aRule('jira', 'column', '2', 'work', { board: '42' }), env }],
     ['on a monitor', { ...aRule('github', 'opened', 'me', 'monitor'), env }],
     ['not an id', { ...column, env: 'QA' }],
     ['empty', { ...column, env: '' }],

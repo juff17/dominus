@@ -7,10 +7,12 @@ import { type Image, imageList, imagesLine, withoutImages } from '../core/images
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
+import { rec } from '../core/json.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
+import { TEST_ENV } from './test-env.ts'
 import { LogsRole, agentSettings, logsBuiltIns, logsSettings, writerSettings } from './shared-settings.ts'
 import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
@@ -67,7 +69,7 @@ export function ticketSessionOf(said: string): TicketSession | null {
   return key ? { role, key } : { role }
 }
 
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string }
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string; takesEnvironment?: boolean }
 
 export const slug = (s: string): string =>
   String(s)
@@ -112,6 +114,7 @@ export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m
 const socketsOf = (spec: AgentSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
 
 export const APPEND_SYSTEM = '--append-system-prompt'
+const SETTINGS = '--settings'
 
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === SpecKind.Ticket ? Role.Work : undefined)
 
@@ -146,7 +149,7 @@ function options(spec: AgentSpec): string[] {
   const opts = chosen(spec)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
-  opts.push('--settings', spec.kind === SpecKind.Draft ? writerSettings(env) : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
+  opts.push(SETTINGS, spec.kind === SpecKind.Draft ? writerSettings(env) : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
   return opts
 }
 
@@ -175,6 +178,15 @@ function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
 }
 
 const sandboxed = (spec: AgentSpec): boolean => spec.kind !== SpecKind.Draft && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== SpecKind.Monitor))
+
+const takesEnvironment = (spec: AgentSpec): boolean => (spec.kind === SpecKind.Ticket || spec.kind === SpecKind.Task) && !sandboxed(spec) && !spec.env?.[TEST_ENV]
+
+export function withEnv(plan: LaunchPlan, env: Record<string, string>): LaunchPlan {
+  const at = plan.argv.indexOf(SETTINGS) + 1
+  if (!at) return plan
+  const settings = rec(JSON.parse(plan.argv[at]))
+  return { ...plan, argv: plan.argv.with(at, JSON.stringify({ ...settings, env: { ...rec(settings.env), ...env } })) }
+}
 
 function job(spec: AgentSpec): { prompt: string; name: string } {
   const mon = spec.kind === SpecKind.Monitor ? monitor(spec.skill) : undefined
@@ -222,13 +234,13 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   const refused = sandbox ? sandboxRefusal(spec.cwd) : null
   const named = spec.kind === SpecKind.Task ? [] : ['--name', name]
   const resumed = spec.kind === SpecKind.Draft && spec.resume ? ['--resume', spec.resume] : []
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}), ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 function promptless(spec: TaskSpec, args: string[], name: string): LaunchPlan {
   const sandbox = sandboxed(spec)
   const refused = sandbox ? sandboxRefusal(spec.cwd) : null
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}), ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 export function jobIdOf(out: string): string {

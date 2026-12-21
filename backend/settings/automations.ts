@@ -139,7 +139,7 @@ const forge = (app: ForgeApp): Def[] => [
 
 const DEFS: Record<App, Def[]> = {
   jira: [
-    { id: 'column', group: 'tickets', pick: Picks.Columns, acts: ['work', 'review'], opts: { review: FIXES }, field: 'may', scopeFor: ['review'], envFor: ['review'] },
+    { id: 'column', group: 'tickets', pick: Picks.Columns, acts: ['work', 'review'], opts: { review: FIXES }, field: 'may', scopeFor: ['review'], envFor: ['review', 'work'] },
     { id: 'comment', group: 'ticketComments', acts: ['post'], sends: ['post'], isFirst: true, rest: 'post' },
     { id: 'filed', group: 'drafts', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
   ],

@@ -167,6 +167,8 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const environments = useEnvironments()
   const [environmentId, setEnvironmentId] = useState('')
   const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
+  const takesEnvironment = role === Role.Work || isTesting
+  const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
   const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
   const e = a ? undefined : t.ended?.[role]
   const h = e ? howOf(e) : null
@@ -177,8 +179,9 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const start = () =>
     void once(async () => {
       const context = detail?.trim() ? detail : ''
-      const review = role === Role.Review && scope ? { isFix, scope, ...(isTesting && environment ? { environmentId: environment.id } : {}) } : {}
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...review, ...(context ? { context } : {}) })
+      const review = role === Role.Review && scope ? { isFix, scope } : {}
+      const on = takesEnvironment && environment ? { environmentId: environment.id } : {}
+      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...review, ...on, ...(context ? { context } : {}) })
       if (r.isOk) setDetail(undefined)
     })
   return (
@@ -224,13 +227,10 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
           <Check on={isTesting} onChange={on => setPicks({ ...picks, test: on })}>
             Test it in the app
           </Check>
-          {isTesting && environments.isLoaded && (
-            <div class="ticket-half-env">
-              <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
-            </div>
-          )}
+          {picker && <div class="ticket-half-env">{picker}</div>}
         </div>
       )}
+      {!a && role === Role.Work && picker}
       {!a && (
         <div class="ticket-role-set">
           {role !== Role.Work && (

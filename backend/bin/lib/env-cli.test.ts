@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { openTestRun } from '../../agents/test-env.ts'
+import { file } from '../../core/contract.ts'
 
 const BIN = fileURLToPath(new URL('../dominus-env', import.meta.url))
 const SECRET = 'hunter2-not-real'
@@ -20,7 +21,7 @@ const run = openTestRun(
       { name: 'PASSWORD', value: SECRET, isSecret: true },
     ],
   },
-  join(root, 'runs'),
+  { runs: file('testEnvs', { XDG_RUNTIME_DIR: root }), slots: join(root, 'slots') },
 )
 const env = { ...process.env, ...run.env }
 const dominusEnv = (args: string[], o: { env?: NodeJS.ProcessEnv; input?: string } = {}) => {
@@ -32,7 +33,7 @@ const sh = (script: string) => dominusEnv(['--', 'bash', '-c', script])
 test('the command gets the variables, and its output shows a secret as its name', () => {
   assert.deepEqual(sh('echo "$BASE_URL $PASSWORD"'), { out: 'https://qa.acme.example <PASSWORD>\n', err: '', exit: 0 })
   assert.equal(sh(`[ "$PASSWORD" = ${SECRET} ] && echo yes`).out, 'yes\n')
-  assert.equal(sh('env | grep -c -e DOMINUS_TEST_ENV -e PLAYWRIGHT_MCP_SECRETS_FILE').out, '0\n')
+  assert.equal(sh('env | grep -c -e DOMINUS_TEST_ENV= -e PLAYWRIGHT_MCP_SECRETS_FILE').out, '0\n')
 })
 
 test('a command that fails, traces itself or writes to stderr leaks no secret, and keeps its exit code', () => {
@@ -70,12 +71,19 @@ test('a stop signal reaches the command', async () => {
 })
 
 test('with no environment, or one that is gone, nothing runs and it says what to do', () => {
-  for (const [extra, says] of [[{ DOMINUS_TEST_ENV: '' }, /without a test environment/], [{ DOMINUS_TEST_ENV: join(root, 'gone') }, /is gone/]] as const) {
+  for (const [extra, says] of [[{ DOMINUS_TEST_ENV: '' }, /no environment to read/], [{ DOMINUS_TEST_ENV: join(root, 'gone') }, /call the dominus tool use_environment/]] as const) {
     const r = dominusEnv(['--', 'echo', 'ran'], { env: { ...env, ...extra } })
     assert.deepEqual([r.out, r.exit], ['', 2])
     assert.match(r.err, says)
   }
   assert.match(dominusEnv([]).err, /^Usage:/)
+})
+
+test('a session started without a place for one names its run, and only a run’s id is taken', () => {
+  const plain = { ...process.env, XDG_RUNTIME_DIR: root, DOMINUS_TEST_ENV: '' }
+  const id = basename(run.env.DOMINUS_TEST_ENV)
+  assert.deepEqual(dominusEnv(['--run', id, '--', 'bash', '-c', 'echo "$BASE_URL $PASSWORD"'], { env: plain }), { out: 'https://qa.acme.example <PASSWORD>\n', err: '', exit: 0 })
+  for (const bad of ['../x', '', id.slice(1)]) assert.match(dominusEnv(['--run', bad, '--', 'echo', 'ran'], { env: plain }).err, /^Usage:/, bad)
 })
 
 test('the log says what ran without the command or a value', () => {

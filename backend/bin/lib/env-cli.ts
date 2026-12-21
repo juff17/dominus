@@ -3,16 +3,16 @@ import { constants } from 'node:os'
 import type { Readable, Writable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { TEST_ENV, readTestEnv } from '../../agents/test-env.ts'
+import { SECRETS_ENV, TEST_ENV, readTestEnv, testEnvDir } from '../../agents/test-env.ts'
 import { logCrashes } from '../../core/crash.ts'
 import { logger } from '../../core/log.ts'
 import { redactor } from '../../core/redact.ts'
 
 const log = logger('environments')
 
-const USAGE = 'Usage: dominus-env -- <command> [arguments]\nRuns one command with the variables of the environment this session was started with. Secrets in its output show as their names.\n'
-const NONE = 'dominus-env: this session was started without a test environment. Ask the user to start a new reviewer with one picked.\n'
-const GONE = "dominus-env: this session's test environment is gone, as after a restart of the computer. Ask the user to start a new reviewer with one picked.\n"
+const USAGE = 'Usage: dominus-env [--run <id>] -- <command> [arguments]\nRuns one command with the variables of the environment this session uses. Secrets in its output show as their names.\n'
+const NONE =
+  "dominus-env: this session has no environment to read. If the user named one, call the dominus tool use_environment with its name, also when it worked before a restart of the computer. If that doesn't help, the session runs in the sandbox, where environments don't work: ask the user to start a new agent with one picked.\n"
 
 const LEFT_OPEN_MS = 1000
 
@@ -59,22 +59,24 @@ async function drained(relays: readonly Relay[]): Promise<void> {
 }
 
 export async function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, { out, err }: Streams = { out: process.stdout, err: process.stderr }): Promise<number> {
-  const cmd = argv[0] === '--' ? argv.slice(1) : argv
-  if (!cmd.length || (argv[0] !== '--' && cmd[0].startsWith('-'))) {
+  const run = argv[0] === '--run' ? testEnvDir(argv[1] ?? '') : undefined
+  const rest = run === undefined ? argv : argv.slice(2)
+  const cmd = rest[0] === '--' ? rest.slice(1) : rest
+  if (run === null || !cmd.length || (rest[0] !== '--' && cmd[0].startsWith('-'))) {
     err.write(USAGE)
     return 2
   }
-  const dir = env[TEST_ENV]
+  const dir = run ?? env[TEST_ENV]
   const testEnv = dir ? readTestEnv(dir) : null
   if (!testEnv) {
-    err.write(dir ? GONE : NONE)
+    err.write(NONE)
     return 2
   }
   const secrets = testEnv.values.filter(v => v.isSecret)
   const plain = testEnv.values.filter(v => !v.isSecret && v.value).map(v => v.value)
   const childEnv: NodeJS.ProcessEnv = { ...env, ...Object.fromEntries(testEnv.values.map(v => [v.name, v.value])) }
   delete childEnv[TEST_ENV]
-  delete childEnv.PLAYWRIGHT_MCP_SECRETS_FILE
+  delete childEnv[SECRETS_ENV]
   const started = performance.now()
   const child = spawn(cmd[0], cmd.slice(1), { env: childEnv, stdio: ['inherit', 'pipe', 'pipe'] })
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const

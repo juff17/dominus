@@ -1,14 +1,17 @@
-import { testRunSweeper } from '../agents/test-env.ts'
+import { mendSlots, testRunSweeper } from '../agents/test-env.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
+import { useEnvironment } from '../services/tickets/environment.ts'
 import { type EnvironmentInput, EnvironmentProblem, type VariableInput, environmentsFile, listEnvironments, removeEnvironment, saveEnvironment } from '../settings/environments.ts'
+import { load as settings } from '../settings/settings.ts'
 import type { Context } from './context.ts'
-import { type Route, bool, invalid, isObj, none, notFound, objectBody, ok, route, str } from './http.ts'
+import { Problem, type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from './http.ts'
 import { RouteScope } from './auth.ts'
 
 const SWEEP_MS = 60_000
 
 export function sweepTestRuns(ctx: Pick<Context, 'state'>): void {
+  mendSlots()
   const sweep = testRunSweeper()
   setInterval(() => {
     const state = ctx.state()
@@ -47,6 +50,14 @@ export function environmentRoutes(ctx: Context): Route[] {
       const saved = checked(() => saveEnvironment(null, input))
       ctx.publish()
       return ok(saved, 201)
+    }),
+
+    route('POST', '/v1/environments/use', RouteScope.Propose, async req => {
+      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent switches its environment', 'Only the MCP server’s token names an agent')
+      const name = str(objectBody(await req.body()), 'name', { required: true }) ?? ''
+      const r = await useEnvironment(req.caller, name, settings())
+      if ('line' in r) return ok({ instructions: r.line })
+      throw r.code === 'not-found' ? notFound(r.message) : conflict(r.code ?? 'conflict', r.message)
     }),
 
     route('PUT', '/v1/environments/{environmentId}', RouteScope.Admin, async req => {
