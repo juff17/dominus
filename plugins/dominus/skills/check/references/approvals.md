@@ -83,7 +83,8 @@ This is SKILL.md's step 5, once every half of the run is done, so waiting
 never holds up the tests. Ask one AskUserQuestion:
 
 - Header: "Comments"
-- Question: "<n> comments are waiting for your approval. Done?"
+- Question: "<n> comments are waiting for your approval. Done?", counting the
+  test half's proof and failed tests too
 - Options: "Done", "Stop"
 
 Then call `get_proposal` with each id. Each has a `title` and a `status`.

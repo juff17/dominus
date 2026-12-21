@@ -267,6 +267,7 @@ test('only a reviewer that tests your own new PR is told to propose its proof', 
   assert.deepEqual(await linesFor(mine, 'me', 'both'), [`${start} --proof --feedback`])
   assert.deepEqual(await linesFor(mine, 'me', 'test'), [`${start} --test-only --proof --feedback`])
   assert.deepEqual(await linesFor(mine, 'me', 'review'), [`${start} --review-only --feedback`], 'nothing is tested, so there is no proof')
+  assert.match(launch(reviewSpec({ ...GL_PR, mine: true }, '/c/api', '/c/api/wt', 'abc123', load(), 'both')).argv.at(-1)!, / --proof --feedback\n/, 'GitLab too')
   assert.deepEqual(await linesFor(mine, 'me', 'both', false), [], 'the rule is off')
   assert.deepEqual(await linesFor(theirs, 'anyone', 'both'), [`${start} --feedback`], 'someone else’s PR gets no proof')
 })

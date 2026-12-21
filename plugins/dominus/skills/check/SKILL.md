@@ -83,7 +83,7 @@ check its own change. Do every step as written, except:
 
 - Keep the test half's proof in the run folder and propose no comment with
   it, on Jira or the PR. That is the reviewer's, started from the ticket
-  board.
+  board or by the hub once the PR opens.
 - Keep a backend test script in the run folder without asking to commit it.
 - Leave out step 5's closing question and hand back to `ticket-work`.
 
@@ -132,7 +132,7 @@ On "Stop" at any question, skip to step 5 and report what was done.
 
 ## 5. Finish
 
-With `--feedback`, when either half proposed comments, first wait for the
+With `--feedback`, when either half proposed comments or the proof, first wait for the
 user as `references/approvals.md` says under "Wait for the user".
 
 ### The report

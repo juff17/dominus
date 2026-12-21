@@ -96,7 +96,8 @@ checked here, ask with AskUserQuestion:
 
 On "Fine, defer it", mark the case deferred, with the reason the user gave
 in their notes, if any (`evidence.md`). On "I'll look into it", it stays a
-failure. With `--feedback`, don't ask: record the failure.
+failure. With `--feedback`, don't ask: record a case that failed as a failure,
+and one that can't be checked here as open.
 
 ## 6. Evidence
 

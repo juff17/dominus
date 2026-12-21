@@ -10,7 +10,7 @@ import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
-import { DOING, VERB, drafts, lookOfApproval } from './approval-look.ts'
+import { DOING, VERB, drafts, lookOfApproval, shotsLabel } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
@@ -37,12 +37,6 @@ type DiffFile = { path: string; old?: string; status: string; add?: number; del?
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean; review?: Review }
 
 const forgeOf = (pr: { forge?: string }) => (pr.forge ? (isGitLab(pr.forge) ? 'GitLab' : 'GitHub') : '')
-
-function shotsLabel(p: Pick<Proposal, 'kind' | 'pr'>): string {
-  if (p.kind === 'jira') return 'Screenshots it will attach'
-  if (p.kind !== 'general') return 'Screenshots'
-  return isGitLab(p.pr?.forge) ? 'Screenshots it will attach' : 'Screenshots only you see, GitHub takes text only'
-}
 
 const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move', jira: 'Jira comment', follow: 'watch after a merge' }
 

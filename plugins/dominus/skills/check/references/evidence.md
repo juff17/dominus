@@ -30,7 +30,7 @@ Each case has one status.
 | pass | It passed |
 | fail | It failed, and the user hasn't deferred it |
 | deferred | It failed or can't be met here, and the user answered "Fine, defer it". Keep their reason |
-| open | It waits on design (`design-escalation.md`) |
+| open | It waits on design (`design-escalation.md`), or with `--feedback` it can't be checked here. Say why |
 
 The test verdict is one line with the counts. In a test-only run it is the
 first line of `report.md`. Passes come first, then deferred and open cases
@@ -130,7 +130,11 @@ way, still propose to the other chosen place.
 
 ### 4. Hear how it went
 
-While any waits for the user, ask one AskUserQuestion: header "Proof",
+With `--feedback`, skip the question here: SKILL.md's step 5 asks once, for
+the proof and the comments together, after the cleanup. Then read each proposal
+as below.
+
+Otherwise, while any waits for the user, ask one AskUserQuestion: header "Proof",
 question "The test proof for <KEY or branch> is waiting for your approval
 (<Jira, PR, or Jira and PR>). Done?", options "Done", "Stop". Whatever the
 policy, then read each proposal with the `get_proposal` tool and act on its
@@ -149,7 +153,9 @@ proposed, approved by the user or their rule and posted by the hub.
 
 ## A failed test
 
-Only with `--proof`. Propose each failure as a comment on the PR, whatever
+Only with `--proof`, and only for a case that ran and failed. One that couldn't
+be checked is open: it holds the proof back and goes in the report and the
+summary, not on the PR. Propose each failure as a comment on the PR, whatever
 `tickets.review.proof` says and even when the run is blocked, and never on the
 ticket. No open PR means it stays in the report.
 

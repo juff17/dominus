@@ -343,7 +343,7 @@ export const TOOLS: readonly Tool[] = [
   },
   apiTool(
     'propose_general_comment',
-    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment), or for a test run's proof. The user approves, edits or rejects it.${PROPOSED}`,
+    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment), for a failed test, or for a test run's proof. The user approves, edits or rejects it.${PROPOSED}`,
     obj(
       {
         prUrl: PR_URL,
