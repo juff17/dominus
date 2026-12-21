@@ -78,7 +78,7 @@ desktop/src/renderer/diffrows.ts 4
 desktop/src/renderer/screens/jira.tsx 2
 desktop/src/renderer/screens/logins.tsx 4
 desktop/src/renderer/screens/todoform.tsx 1
-desktop/src/renderer/ui.tsx 2
+desktop/src/renderer/ui.tsx 1
 install/walkthrough/answers.ts 1
 install/walkthrough/jira.ts 3
 install/walkthrough/logins.ts 4

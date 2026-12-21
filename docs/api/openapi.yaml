@@ -1312,6 +1312,9 @@ paths:
       summary: Approve a proposal, edited or trimmed, and maybe always
       description: |
         `body` replaces an editable proposal's text (a reply, a comment).
+        `images` adds pictures you pasted into a PR comment, reply or general
+        comment, as the paths `POST /v1/images?for=comment` gave, each
+        named in `body` by its file name.
         `drop` leaves those commits out of a push. `always` approves this
         kind from now on, as the Approve always button does.
 
@@ -1327,6 +1330,7 @@ paths:
               type: object
               properties:
                 body: { type: string }
+                images: { type: array, maxItems: 20, items: { type: string } }
                 drop: { type: array, items: { type: string } }
                 always: { type: boolean, default: false }
       responses:
@@ -2962,7 +2966,7 @@ paths:
       summary: Save a pasted image, to name in a prompt, brief or todo
       tags: [Media]
       parameters:
-        - { in: query, name: for, schema: { type: string, enum: [agent, todo, ticket], default: agent } }
+        - { in: query, name: for, schema: { type: string, enum: [agent, todo, ticket, comment], default: agent }, description: 'comment: one you paste into a PR comment or reply in Approvals, to name in the approve call''s `images`' }
       requestBody:
         required: true
         content:

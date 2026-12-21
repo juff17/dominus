@@ -9,6 +9,7 @@ const AGENT_IMAGES_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 export function sweepPasted(todos = loadTodos()): void {
   sweepImages(imagesDir(Kind.Agent), new Set(), AGENT_IMAGES_KEPT_MS)
+  sweepImages(imagesDir(Kind.Comment), new Set(), AGENT_IMAGES_KEPT_MS)
   sweepImages(IMAGES_DIR, new Set(todos.flatMap(i => imagesOf(i).map(image => image.path))), IMAGES_KEPT_MS)
 }
 

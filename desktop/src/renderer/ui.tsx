@@ -225,7 +225,7 @@ export function Hit({ text, q }: { text: string; q: string }) {
 
 export type Pasted = { n: number; path: string; url: string }
 
-export const ImageFor = { Agent: 'agent', Todo: 'todo', Ticket: 'ticket' } as const
+export const ImageFor = { Agent: 'agent', Todo: 'todo', Ticket: 'ticket', Comment: 'comment' } as const
 export type ImageFor = (typeof ImageFor)[keyof typeof ImageFor]
 export async function pastedImages(e: ClipboardEvent, forWhat: ImageFor): Promise<{ path: string; url: string }[]> {
   const files = Array.from(e.clipboardData?.items ?? []).flatMap(item => {

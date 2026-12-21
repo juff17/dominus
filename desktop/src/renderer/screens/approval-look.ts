@@ -9,6 +9,22 @@ export const lookOfApproval = (p: { kind: string; status: string }): Look => (p.
 
 export const drafts = new Map<string, string>()
 
+const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+export function withPasted(body: string, [start, end]: readonly [number, number], paths: readonly string[]): string {
+  const refs = paths.map(p => `![](${fileName(p)})`).join('\n')
+  const gap = start > 0 && body[start - 1] !== '\n' ? '\n' : ''
+  return `${body.slice(0, start)}${gap}${refs}${body.slice(end)}`
+}
+
+export function withoutPasted(body: string, path: string): string {
+  const name = fileName(path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return body.replace(new RegExp(`!\\[[^\\]]*\\]\\(${name}\\)\\n?`, 'g'), '')
+}
+
+const PASTES = new Set(['comment', 'general', 'reply'])
+export const takesPaste = (p: { kind: string; isEditable: boolean; isShownOnly: boolean; status: string }): boolean => p.isEditable && PASTES.has(p.kind) && !p.isShownOnly && (p.status === 'pending' || p.status === 'failed')
+
 const POSTS_SHOTS = new Set(['jira', 'general', 'comment', 'reply'])
 
 export function shotsLabel(p: { kind: string; isShownOnly: boolean }): string {

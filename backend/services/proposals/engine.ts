@@ -9,6 +9,7 @@ import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
+import { pasteInto, pasteRefused } from './attachments.ts'
 import { JobKind } from './babysit-kinds.ts'
 import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
@@ -23,7 +24,7 @@ export const SEND_S = 90
 export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
-export type Approval = { body?: string; drop?: readonly string[]; by?: By; isDue?: boolean }
+export type Approval = { body?: string; images?: readonly string[]; drop?: readonly string[]; by?: By; isDue?: boolean }
 export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -273,6 +274,15 @@ export function engine(w: World): Engine {
     if (a.body !== undefined && kind.isEditable && a.body !== p.body) {
       p.body = a.body
       p.edited = true
+    }
+    if (a.images?.length) {
+      const refused = pasteRefused(p)
+      if (refused) return { ok: false, message: refused, id }
+      try {
+        pasteInto(p, a.images, w.env)
+      } catch (err) {
+        return { ok: false, message: errorMessage(err), id }
+      }
     }
     const handed = kind.handBack?.(p, a.drop ?? []) ?? null
     const wasCutOff = !handed && Boolean(p.running)

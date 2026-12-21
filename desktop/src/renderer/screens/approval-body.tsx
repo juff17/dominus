@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'preact/hooks'
 import { diffMarkdown } from '../markdowndiff.ts'
 import { Seg } from '../ui.tsx'
+import type { Paste } from './approval-paste.tsx'
 import { Markdown } from './draft-markdown.tsx'
 
 type Props = { body: string; isEditable: boolean; setBody: (text: string) => void }
 
-export function ProposalBody({ isDescription, ...props }: Props & { isDescription: boolean }) {
+export function ProposalBody({ isDescription, paste, ...props }: Props & { isDescription: boolean; paste?: Paste }) {
   if (isDescription) return <Description {...props} />
   const { body, isEditable, setBody } = props
   return (
     <label class="ap-part">
       <span class="lbl">{isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
-      <textarea class="textarea" aria-label="Body" rows={6} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
+      <textarea class="textarea" aria-label="Body" rows={6} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onPaste={paste?.onPaste} />
+      {paste?.view}
     </label>
   )
 }
