@@ -124,6 +124,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
   const prs = data.prs.filter(p => (whose === Whose.Mine ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const free = prs.filter(p => !p.monitorKey)
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
+  const unread = data.hosts.filter(h => !h.isOk || h.isPartial)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   return (
     <div class="prs">
@@ -132,7 +133,8 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
           <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
           <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           <span class="grow" />
-          {data.hosts.filter(h => !h.isOk).map(h => (
+          {unread.length > 0 && <span class="sub">This list may be incomplete.</span>}
+          {unread.map(h => (
             <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
           ))}
         </div>

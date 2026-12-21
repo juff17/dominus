@@ -45,10 +45,11 @@ const CLI_OF: Record<string, Cli> = { gh: Cli.Gh, gl: Cli.Glab }
 export const forgeName = (forge: string): string => FORGE[CLI_OF[forge] ?? Cli.Gh]
 const loginArgv = (cli: Cli, host: string): string[] => (cli === Cli.Gh ? ['gh', 'auth', 'login', '--hostname', host] : ['glab', 'auth', 'login', '--use-keyring', '--hostname', host])
 
-export type ReadHost = { forge: string; host: string; at: number; isOk: boolean; why?: string; err?: string }
+export type ReadHost = { forge: string; host: string; at: number; isOk: boolean; isPartial?: boolean; why?: string; err?: string }
 
 export function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
   const cli = CLI_OF[h.forge] ?? Cli.Gh
+  if (h.isOk && h.isPartial) return { cli, action: null, text: `Some PRs on ${h.host} weren’t read` }
   if (h.why === 'auth') {
     if (l?.source === TokenSource.Env && l.envVar) return { cli, action: null, text: `${cli} isn’t logged in to ${h.host}: ${FORGE[cli]} refused the exported ${l.envVar}` }
     return { cli, action: LoginAction.Login, text: `${cli} isn’t logged in to ${h.host}` }
@@ -59,16 +60,17 @@ export function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'lo
   return { cli, action: null, text: `Couldn’t read ${h.host}${err ? `: ${err}` : ''}` }
 }
 
-const WARNS: ReadonlySet<string> = new Set(['auth', 'missing', 'limited'])
+const WARNS: ReadonlySet<string> = new Set(['auth', 'missing', 'limited', 'partial'])
 
 export function HostBanner({ h, after }: { h: ReadHost; after?: () => void }) {
   const { data } = useLogins()
   const cli = CLI_OF[h.forge] ?? Cli.Gh
   const l = data?.logins.find(x => x.cli === cli && x.host.toLowerCase() === h.host.toLowerCase())
   const p = hostProblem(h, l)
+  const why = h.why ?? (h.isOk ? 'partial' : 'failed')
   return (
-    <span class="host-problem" data-host-problem={h.why ?? 'failed'}>
-      <Banner isSmall tone={WARNS.has(h.why ?? '') ? Tone.Warn : Tone.Danger}>
+    <span class="host-problem" data-host-problem={why}>
+      <Banner isSmall tone={WARNS.has(why) ? Tone.Warn : Tone.Danger}>
         {p.text}
         {p.action === LoginAction.Login && (
           <button type="button" class="link quiet-link" onClick={() => logIn({ cli, host: h.host, argv: l?.argv ?? loginArgv(cli, h.host) }, undefined, after)}>

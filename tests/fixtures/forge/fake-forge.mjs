@@ -34,7 +34,7 @@ function file() {
   if (cli === 'gh' && args.includes('graphql')) return 'gh-graphql.json'
   const path = args.at(-1) ?? ''
   const [base, query = ''] = path.split('?')
-  if (cli === 'glab' && base === 'merge_requests') return /scope=created_by_me/.test(query) ? 'glab/merge_requests_mine.json' : 'glab/merge_requests_review.json'
+  if (cli === 'glab' && base === 'merge_requests') return /scope=created_by_me/.test(query) ? 'glab/merge_requests_mine.json' : /scope=assigned_to_me/.test(query) ? 'glab/merge_requests_assigned.json' : 'glab/merge_requests_review.json'
   const more = /scope=tags/.test(query) ? '_tags' : /head_sha=/.test(query) ? '_pr' : ''
   const type = /\/(logs|trace)$/.test(base) ? 'txt' : 'json'
   return `${cli === 'gh' ? 'gh' : 'glab'}/${base.replaceAll('/', '_')}${more}.${type}`
@@ -52,6 +52,12 @@ if (cli === 'gh' && many) {
   const first = json.data.mine.nodes[0]
   for (let i = 0; i < many; i++)
     json.data.mine.nodes.push({ ...first, number: 200 + i, title: `Change ${i}`, url: `https://github.com/jl/many/pull/${200 + i}`, repository: { nameWithOwner: 'jl/many' }, createdAt: new Date(Date.now() - (60 + i) * 86400e3).toISOString() })
+  body = JSON.stringify(json)
+}
+if (cli === 'gh' && args.includes('graphql') && process.env.FAKE_FORGE_ASSIGNED) {
+  const json = JSON.parse(body)
+  const bump = { ...json.data.review.nodes[0], number: 246, title: 'Bump the npm group', url: 'https://github.com/jl/gad/pull/246', repository: { nameWithOwner: 'jl/gad' }, author: { __typename: 'Bot', login: 'dependabot' }, reviewRequests: { nodes: [] } }
+  json.data.assigned = { nodes: [bump, null] }
   body = JSON.stringify(json)
 }
 process.stdout.write(body)

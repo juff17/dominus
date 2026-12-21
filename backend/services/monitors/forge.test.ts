@@ -8,6 +8,7 @@ import { type RunResult, type Runner, run } from '../../core/proc.ts'
 import { onPath, whyFailed } from '../../core/forge.ts'
 import { githubPipeline, gitlabPipeline } from './checks.ts'
 import { type Pr, forgeClient, parseGithub } from './forge.ts'
+import { Role, rolePrs } from './rows.ts'
 import { noTally } from './tally.ts'
 import { othersThan, watchedSearches } from './watching.ts'
 
@@ -181,6 +182,21 @@ test('a GraphQL answer with errors beside its data still gives the PRs, and the 
   const r = await forgeClient({ run: partly, log }).fetch('gh', 'github.com')
   assert.deepEqual([r.ok, r.prs.length], [true, 5])
   assert.ok(logs.some(l => l[0] === 'graphql answered in part'))
+  assert.equal(r.isPartial, true)
+})
+
+test('GraphQL errors count as missing PRs only when they lose a PR, not a field inside one', async () => {
+  const pr = { number: 1, url: 'https://github.com/jl/gad/pull/1', commits: { nodes: [null] } }
+  const partialAfter = async (assigned: unknown, path?: unknown[]) => {
+    const data = { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned }
+    const runner: Runner = async () => ({ ok: false, exit: 1, err: 'GraphQL: no', out: JSON.stringify({ data, errors: [{ path, message: 'no' }] }) })
+    return (await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com')).isPartial ?? false
+  }
+  assert.equal(await partialAfter({ nodes: [null] }, ['assigned', 'nodes', 0]), true)
+  assert.equal(await partialAfter({ nodes: [pr, null] }, ['assigned', 'nodes', 1, 'mergeable']), true, 'an error on a field that can’t be null takes its whole PR')
+  assert.equal(await partialAfter(null, ['assigned']), true)
+  assert.equal(await partialAfter({ nodes: [pr] }), true, 'an error with no path could be about anything')
+  assert.equal(await partialAfter({ nodes: [pr] }, ['assigned', 'nodes', 0, 'commits', 'nodes', 0]), false)
 })
 
 test('a host that can’t be read shows no rows; one that failed this time keeps the last ones', async () => {
@@ -231,6 +247,34 @@ test('GitHub: PRs opened by a watched name come from a search in your repos, fla
   const plain = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: ['jl'], repos: ['jl/gad'] })
   assert.equal(plain.prs.length, 1)
   assert.equal(asked.length, 1, 'only your own name searches nothing more')
+})
+
+test('GitHub: a PR a bot or teammate assigned to you is one you review, but not one that asks you, so no reviewer starts', async () => {
+  const node = (n: number, author: object) => ({ number: n, url: `https://github.com/jl/gad/pull/${n}`, title: 'Bump', author, repository: { nameWithOwner: 'jl/gad' }, createdAt: '2026-11-11T00:00:00Z' })
+  const dependabot = { __typename: 'Bot', login: 'dependabot' }
+  let sent: string[] = []
+  const runner: Runner = async args => {
+    sent = args
+    return answer({ data: { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [node(3, dependabot)] }, reviewed: { nodes: [] }, assigned: { nodes: [node(1, dependabot), node(2, { __typename: 'User', login: 'amy' }), node(3, dependabot)] } } })
+  }
+  const r = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com')
+  assert.ok(sent.includes('assigned=is:pr is:open archived:false assignee:@me -author:@me'))
+  const rows = r.prs.map(p => [p.number, p.author, p.mine, p.review, p.asked]).sort()
+  assert.deepEqual(rows, [[1, 'dependabot', false, true, false], [2, 'amy', false, true, false], [3, 'dependabot', false, true, true]])
+  assert.deepEqual(rolePrs([r], Role.Reviewer, false).length, 3)
+})
+
+test('GitLab: a PR someone else assigned to you is one you review, and your own that you assigned yourself is not', async () => {
+  const mr = (iid: number, username: string) => ({ iid, project_id: 4, web_url: `https://gitlab.example.com/a/b/-/merge_requests/${iid}`, author: { username }, references: { full: `a/b!${iid}` } })
+  const runner: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    if (path === 'user') return answer({ username: 'jl' })
+    if (path.includes('scope=assigned_to_me')) return answer([mr(1, 'renovate-bot'), mr(2, 'jl')])
+    if (path.includes('scope=created_by_me')) return answer([mr(2, 'jl')])
+    return answer(path.startsWith('merge_requests') ? [] : {})
+  }
+  const r = await forgeClient({ run: runner, log: quiet }).fetch('gl', 'gitlab.example.com')
+  assert.deepEqual(r.prs.map(p => [p.number, p.mine, p.review, p.asked]).sort(), [[1, false, true, false], [2, true, false, false]])
 })
 
 test('GitLab: PRs opened by a watched name are read per project, and a project that fails is skipped', async () => {
