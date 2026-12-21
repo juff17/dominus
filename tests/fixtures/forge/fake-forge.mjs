@@ -54,4 +54,10 @@ if (cli === 'gh' && many) {
     json.data.mine.nodes.push({ ...first, number: 200 + i, title: `Change ${i}`, url: `https://github.com/jl/many/pull/${200 + i}`, repository: { nameWithOwner: 'jl/many' }, createdAt: new Date(Date.now() - (60 + i) * 86400e3).toISOString() })
   body = JSON.stringify(json)
 }
+if (cli === 'gh' && args.includes('graphql') && process.env.FAKE_FORGE_ASSIGNED) {
+  const json = JSON.parse(body)
+  const bump = { ...json.data.review.nodes[0], number: 246, title: 'Bump the npm group', url: 'https://github.com/jl/gad/pull/246', repository: { nameWithOwner: 'jl/gad' }, author: { __typename: 'Bot', login: 'dependabot' }, reviewRequests: { nodes: [] } }
+  json.data.assigned = { nodes: [bump, null] }
+  body = JSON.stringify(json)
+}
 process.stdout.write(body)

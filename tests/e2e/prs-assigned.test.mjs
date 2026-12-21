@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { check } from './openapi.mjs'
+import { world } from './world.mjs'
+
+let w
+let d
+
+const get = async path => {
+  const res = await d.call('GET', path)
+  assert.deepEqual(check('GET', path, res), [])
+  return res
+}
+
+before(async () => {
+  w = await world()
+  d = await w.dominusd()
+})
+after(async () => {
+  await w?.close()
+})
+
+test('a Dependabot PR assigned to you is one you review, and a host that lost a PR says its list may not be whole', async () => {
+  const gh = join(w.root, 'bin', 'gh')
+  const plain = readFileSync(gh, 'utf8')
+  writeFileSync(gh, plain.replace('exec ', 'FAKE_FORGE_ASSIGNED=1 exec '))
+  try {
+    const { hosts, prs } = (await get('/v1/prs?refresh=true')).body
+    const bump = prs.find(p => p.url === 'https://github.com/jl/gad/pull/246')
+    assert.deepEqual([bump?.author, bump?.review, bump?.asked], ['dependabot', true, false])
+    assert.deepEqual(hosts.map(h => [h.forge, h.isOk, h.isPartial ?? false]), [['gh', true, true], ['gl', true, false]])
+  } finally {
+    writeFileSync(gh, plain)
+  }
+  const { hosts } = (await get('/v1/prs?refresh=true')).body
+  assert.ok(hosts.every(h => !h.isPartial))
+})

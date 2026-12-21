@@ -4881,7 +4881,7 @@ components:
             state: { type: string }
             behind: { type: [integer, 'null'] }
         mine: { type: boolean }
-        review: { type: boolean, description: "Someone else's PR you're asked to review, reviewed or are assigned to, as Dependabot assigns its own" }
+        review: { type: boolean, description: "Someone else's PR you're asked to review, are assigned to (as Dependabot assigns its own) or, on GitHub, reviewed" }
         asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }

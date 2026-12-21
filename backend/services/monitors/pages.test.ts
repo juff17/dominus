@@ -102,16 +102,35 @@ test('GitHub: a later page that fails keeps the first page’s PRs and logs the 
   assert.deepEqual(failed, ['mine', 'threads'])
 })
 
-test('GitLab: a list past its cap says some PRs may be missing', async () => {
+test('GitLab: a list past its cap says some PRs may be missing, and one that just fills it does not', async () => {
+  const read = async (total: number) => {
+    const run: Runner = async args => {
+      const path = args.at(-1) ?? ''
+      if (path === 'user') return ok({ username: 'jl' })
+      if (!path.includes('reviewer_username=')) return ok(path.startsWith('merge_requests') ? [] : {})
+      const q = new URLSearchParams(path.split('?')[1])
+      const per = Number(q.get('per_page'))
+      const from = (Number(q.get('page')) - 1) * per
+      const mr = (i: number) => ({ iid: i + 1, project_id: 4, web_url: `https://gl.example/a/b/-/merge_requests/${i + 1}`, author: { username: 'raj' }, references: { full: `a/b!${i + 1}` } })
+      return ok(range(total).slice(from, from + per).map(mr))
+    }
+    const r = await forgeClient({ run, log: quiet().log }).fetch('gl', 'gl.example')
+    return [r.ok, r.prs.length, r.isPartial ?? false]
+  }
+  assert.deepEqual(await read(101), [true, 100, true])
+  assert.deepEqual(await read(100), [true, 100, false])
+})
+
+test('GitLab: when only the PRs assigned to you can’t be read, the rest still show, marked as maybe not all', async () => {
   const run: Runner = async args => {
     const path = args.at(-1) ?? ''
     if (path === 'user') return ok({ username: 'jl' })
-    const mr = (i: number) => ({ iid: i + 1, project_id: 4, web_url: `https://gl.example/a/b/-/merge_requests/${i + 1}`, author: { username: 'raj' }, references: { full: `a/b!${i + 1}` } })
-    return ok(path.includes('reviewer_username=') ? range(100).map(mr) : path.startsWith('merge_requests') ? [] : {})
+    if (path.includes('scope=assigned_to_me')) return { ok: false, out: '', err: 'glab: 502 Bad Gateway', exit: 1 }
+    if (path.includes('scope=created_by_me')) return ok([{ iid: 1, project_id: 4, web_url: 'https://gl.example/a/b/-/merge_requests/1', author: { username: 'jl' }, references: { full: 'a/b!1' } }])
+    return ok(path.startsWith('merge_requests') ? [] : {})
   }
-  const { log } = quiet()
-  const r = await forgeClient({ run, log }).fetch('gl', 'gl.example')
-  assert.deepEqual([r.ok, r.prs.length, r.isPartial], [true, 100, true])
+  const r = await forgeClient({ run, log: quiet().log }).fetch('gl', 'gl.example')
+  assert.deepEqual([r.ok, r.prs.length, r.isPartial], [true, 1, true])
 })
 
 test('a pipeline with more than a page of jobs reads them all, up to the cap', async () => {

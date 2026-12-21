@@ -186,14 +186,17 @@ test('a GraphQL answer with errors beside its data still gives the PRs, and the 
 })
 
 test('GraphQL errors count as missing PRs only when they lose a PR, not a field inside one', async () => {
-  const partialAfter = async (path: unknown[]) => {
-    const data = { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [null] }, reviewed: { nodes: [] }, assigned: { nodes: [] } }
+  const pr = { number: 1, url: 'https://github.com/jl/gad/pull/1', commits: { nodes: [null] } }
+  const partialAfter = async (assigned: unknown, path?: unknown[]) => {
+    const data = { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned }
     const runner: Runner = async () => ({ ok: false, exit: 1, err: 'GraphQL: no', out: JSON.stringify({ data, errors: [{ path, message: 'no' }] }) })
     return (await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com')).isPartial ?? false
   }
-  assert.equal(await partialAfter(['review', 'nodes', 0]), true)
-  assert.equal(await partialAfter(['review']), true)
-  assert.equal(await partialAfter(['review', 'nodes', 0, 'commits', 'nodes', 0]), false)
+  assert.equal(await partialAfter({ nodes: [null] }, ['assigned', 'nodes', 0]), true)
+  assert.equal(await partialAfter({ nodes: [pr, null] }, ['assigned', 'nodes', 1, 'mergeable']), true, 'an error on a field that can’t be null takes its whole PR')
+  assert.equal(await partialAfter(null, ['assigned']), true)
+  assert.equal(await partialAfter({ nodes: [pr] }), true, 'an error with no path could be about anything')
+  assert.equal(await partialAfter({ nodes: [pr] }, ['assigned', 'nodes', 0, 'commits', 'nodes', 0]), false)
 })
 
 test('a host that can’t be read shows no rows; one that failed this time keeps the last ones', async () => {

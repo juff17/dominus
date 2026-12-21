@@ -247,9 +247,9 @@ const SEARCHES = {
   assigned: 'is:pr is:open archived:false assignee:@me -author:@me',
 }
 
-const losesPrs = (error: unknown): boolean => {
-  const path = list(rec(error).path)
-  return !path.length || (path.length <= 3 && String(path[0]) in SEARCHES)
+const losesPrs = (answer: JsonRecord): boolean => {
+  const data = rec(answer.data)
+  return list(answer.errors).some(e => !list(rec(e).path).length) || Object.keys(SEARCHES).some(k => data[k] === null || list(rec(data[k]).nodes).some(n => !isRecord(n)))
 }
 
 const graphqlArgs = (host: string, query: string, vars: Record<string, string>): string[] => [
@@ -368,7 +368,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const cmd = [CLI.gh, ...githubArgs(host)]
     const answer = await partial(cmd)
     const data = rec(rec(answer).data)
-    const isWhole = isRecord(data.viewer) && (await githubMore(host, data)) && !list(rec(answer).errors).some(losesPrs)
+    const isWhole = isRecord(data.viewer) && (await githubMore(host, data)) && !losesPrs(rec(answer))
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
     const found: (Pr | null)[] = []
@@ -382,18 +382,30 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
   async function gitlab(host: string, before?: HostResult, watching?: Watching): Promise<Read> {
     const api = (path: string) => [CLI.gl, ...gitlabArgs(host, path)]
     const cutGl = (what: string, id = '') => (pages: number) => log.debug('pages truncated', { forge: 'gl', host, what, pages, ...(id ? { id } : {}) })
-    const pages = (path: string, most: number, what: string, id = '', truncated = cutGl(what, id)) =>
-      restPages(async page => list(await json(api(withPage(path, PER, page)))), PER, most, truncated)
+    const pages = (path: string, most: number, what: string, id = '') =>
+      restPages(async page => list(await json(api(withPage(path, PER, page)))), PER, most, cutGl(what, id))
     let isWhole = true
-    const lists = (path: string, what: string) =>
-      pages(path, GITLAB_PAGES.mrs, what, '', n => {
-        cutGl(what)(n)
+    const lists = async (path: string, what: string): Promise<unknown[]> => {
+      const most = GITLAB_PAGES.mrs * PER
+      const items = await pages(path, GITLAB_PAGES.mrs, what)
+      if (items.length >= most && list(await json(api(withPage(path, 1, most + 1)))).length) isWhole = false
+      return items
+    }
+    const assignedTo = async (): Promise<unknown[]> => {
+      try {
+        return await lists(`merge_requests?scope=assigned_to_me&state=opened${me ? `&${encodeURIComponent('not[author_username]')}=${encodeURIComponent(me)}` : ''}`, 'assigned')
+      } catch (err) {
+        const { why, err: message, fields } = failure(err)
+        if (why !== Why.Failed) throw err
+        log.warn('pages not fetched', { forge: 'gl', host, what: 'assigned', why, err: message, ...fields })
         isWhole = false
-      })
+        return []
+      }
+    }
     const me = str(rec(await json(api('user'))).username)
     const mine = await lists('merge_requests?scope=created_by_me&state=opened', 'mine')
     const asked = me ? await lists(`merge_requests?scope=all&state=opened&reviewer_username=${encodeURIComponent(me)}`, 'review') : []
-    const assigned = (await lists('merge_requests?scope=assigned_to_me&state=opened', 'assigned')).filter(item => str(rec(rec(item).author).username) !== me)
+    const assigned = (await assignedTo()).filter(item => str(rec(rec(item).author).username) !== me)
     const others = watching?.isAnyone ? [''] : othersThan(watching?.authors ?? [], me)
     const watched: unknown[] = []
     for (const project of others.length ? (watching?.repos ?? []) : [])
