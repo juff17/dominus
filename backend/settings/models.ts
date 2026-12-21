@@ -5,22 +5,22 @@ export const EFFORTS: readonly Effort[] = Object.values(Effort)
 export const ModelId = { Fable: 'fable', Opus: 'opus', Sonnet: 'sonnet', Haiku: 'haiku' } as const
 export type ModelId = (typeof ModelId)[keyof typeof ModelId]
 
-export type Model = { id: string; label: string; api: string; filer?: boolean; efforts: readonly Effort[] }
+export type Model = { id: string; filer?: boolean; efforts: readonly Effort[] }
 
 export const MODELS = [
-  { id: ModelId.Fable, label: 'fable 5.2', api: 'claude-fable-5-2', filer: true, efforts: EFFORTS },
-  { id: ModelId.Opus, label: 'opus 5.5', api: 'claude-opus-5-5', efforts: EFFORTS },
-  { id: ModelId.Sonnet, label: 'sonnet 5.5', api: 'claude-sonnet-5-5', filer: true, efforts: EFFORTS },
-  { id: ModelId.Haiku, label: 'haiku 5.5', api: 'claude-haiku-5-5', filer: true, efforts: EFFORTS },
+  { id: ModelId.Fable, filer: true, efforts: EFFORTS },
+  { id: ModelId.Opus, efforts: EFFORTS },
+  { id: ModelId.Sonnet, filer: true, efforts: EFFORTS },
+  { id: ModelId.Haiku, filer: true, efforts: EFFORTS },
 ] as const satisfies readonly Model[]
 
 export const MODEL_IDS: ModelId[] = MODELS.map(m => m.id)
 
-export const FILER_MODELS = MODELS.filter((m: Model) => m.filer)
+export const FILER_MODELS: ModelId[] = MODELS.filter((m: Model) => m.filer)
+  .map(m => m.id)
   .reverse()
-  .map(m => [m.id, m.label] as const)
 
-export const model = (id: string): Model | undefined => MODELS.find(m => m.id === id)
+const model = (id: string): Model | undefined => MODELS.find(m => m.id === id)
 
 export function modelName(api: string): string {
   const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(api) ?? []
