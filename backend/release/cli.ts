@@ -10,7 +10,6 @@ import { file } from '../core/contract.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
 import { claudeBin, currentLink, installRoot } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
-import { envFileFor } from '../settings/env.ts'
 import {
   DEV,
   type Latest,
@@ -194,7 +193,6 @@ export function startApp(dir = currentDir(root)): string {
   const env = {
     ...process.env,
     DOMINUS_REPO: currentLink(root),
-    DOMINUS_ENV_FILE: envFileFor(dir),
     ...(isCheckout(dir) ? { DOMINUS_DEV: '1' } : {}),
   }
   const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env })

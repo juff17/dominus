@@ -141,7 +141,7 @@ export function sandboxRules(localSockets: boolean, cwd?: string): SandboxSettin
   const checkout = real(dirname(CONF))
   const denyRead = s.sandbox.filesystem.denyRead
   const local = cwd ? [...denyRead.filter(p => !p.startsWith(HERE)), ...secretReadDenies(cwd)] : denyRead
-  s.sandbox.filesystem.denyRead = [...new Set([...local, ...[envFile()].filter(p => existsSync(p))])]
+  s.sandbox.filesystem.denyRead = [...new Set([...local, ...[envFile(), real(join(checkout, '.env'))].filter(p => existsSync(p))])]
   s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...checkoutDenies(checkout)]
   s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return s

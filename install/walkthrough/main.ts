@@ -1,10 +1,12 @@
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { errorMessage, logger } from '../../backend/core/log.ts'
 import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
 import { SandboxMode, anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
+import { moveCheckoutEnv } from '../../backend/settings/checkout-env.ts'
 import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
 import { type FetchLike, checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
@@ -119,6 +121,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const kindAt = argv.indexOf('--kind')
   const kind = kindAt >= 0 && argv[kindAt + 1] === 'release' ? 'release' : 'dev'
+  if (!process.env.DOMINUS_TARGET) moveCheckoutEnv(join(import.meta.dirname, '..', '..'))
   const saved = loadAnswers()
   const now = current(saved)
   const { editors: _, jira: __, hasGhostty: ___, found: ____, ...kept } = now

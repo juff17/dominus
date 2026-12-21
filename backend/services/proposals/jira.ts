@@ -18,7 +18,7 @@ const SCOPES = 'write:comment:jira and write:attachment:jira'
 export class JiraError extends Error {}
 
 export function config(env: Env): JiraLogin {
-  const path = env.DOMINUS_ENV_FILE || envFile()
+  const path = envFile(env)
   let unread = ''
   const values = readEnv({
     file: path,

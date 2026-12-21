@@ -19,7 +19,7 @@ function threshold(): number {
   return process.env.AGENT_HUB_DEBUG === '1' ? LEVELS.debug : LEVELS.info
 }
 
-export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 function fieldsOf(fields: Fields): Fields {
   const out: Fields = {}
