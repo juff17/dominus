@@ -161,6 +161,13 @@ test case passes or is deferred, and the fixes are committed.
 
 ## 5. Finish
 
+Show the user what the review left unfixed, where they approve the PR. When
+your instructions say review flags are on, flag each [blocking] or [should-fix]
+finding with `flag_review`, at its file:line, with why it was left. Send them in
+the same call as your other flags, because each call replaces the last. With
+flags off, or for one it ignores because the file isn't in the diff, list it in
+the PR's body as a known gap.
+
 Report in a few bullets: what changed, what the review and the test found and
 fixed, what was deferred or skipped and why, the run folders' paths, and the
 branch and worktree path. Then propose the PR as `references/forge.md` says,
