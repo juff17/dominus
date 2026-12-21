@@ -358,23 +358,24 @@ export function readRules(v: unknown): WakeRule[] {
   return v.map((raw, i): WakeRule => {
     const at = `wakeOn[${i}]`
     const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
-    if (r.on === 'pods') return { on: 'pods' }
-    if (r.on === 'daily') {
-      if (typeof r.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.at)) throw new RuleError(`${at}.at`, 'at is a local time such as 02:05')
-      return { on: 'daily', at: r.at }
-    }
-    if (r.on === 'digest') {
-      const every = r.everyMins ?? 15
-      if (typeof every !== 'number' || !Number.isInteger(every) || every < 5 || every > 1440) throw new RuleError(`${at}.everyMins`, 'everyMins is 5 to 1440')
-      const fields = r.fields ?? []
-      if (!Array.isArray(fields) || fields.length > MOST_FIELDS || fields.some(f => typeof f !== 'string' || !f || f.length > 80)) throw new RuleError(`${at}.fields`, `fields names up to ${MOST_FIELDS} number fields, such as duration_ms`)
-      return { on: 'digest', everyMins: every, ...(fields.length ? { fields: fields as string[] } : {}) }
-    }
-    if (r.on !== 'lines') throw new RuleError(`${at}.on`, `on is one of ${RULE_KINDS.join(', ')}`)
+    const every = r.everyMins ?? 15
+    if (typeof every !== 'number' || !Number.isInteger(every) || every < 5 || every > 1440) throw new RuleError(`${at}.everyMins`, 'everyMins is 5 to 1440')
+    const fields = r.fields ?? []
+    if (!Array.isArray(fields) || fields.length > MOST_FIELDS || fields.some(f => typeof f !== 'string' || !f || f.length > 80)) throw new RuleError(`${at}.fields`, `fields names up to ${MOST_FIELDS} number fields, such as duration_ms`)
+    const time = r.at ?? ''
+    if (typeof time !== 'string') throw new RuleError(`${at}.at`, 'at is a local time such as 02:05')
     const level = LEVELS.find(l => l === r.level)
     if (r.level !== undefined && r.level !== null && !level) throw new RuleError(`${at}.level`, `level is one of ${LEVELS.join(', ')}`)
-    const query = typeof r.query === 'string' ? r.query.trim() : ''
-    if (query.length > 300) throw new RuleError(`${at}.query`, 'query is at most 300 characters')
+    const asked = r.query ?? ''
+    if (typeof asked !== 'string' || asked.length > 300) throw new RuleError(`${at}.query`, 'query is text of at most 300 characters')
+    const query = asked.trim()
+    if (r.on === 'pods') return { on: 'pods' }
+    if (r.on === 'daily') {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new RuleError(`${at}.at`, 'at is a local time such as 02:05')
+      return { on: 'daily', at: time }
+    }
+    if (r.on === 'digest') return { on: 'digest', everyMins: every, ...(fields.length ? { fields: fields as string[] } : {}) }
+    if (r.on !== 'lines') throw new RuleError(`${at}.on`, `on is one of ${RULE_KINDS.join(', ')}`)
     if (!level && !query) throw new RuleError(at, 'A lines rule needs a level, a query or both')
     try {
       parseQuery(query)

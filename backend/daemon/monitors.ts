@@ -21,8 +21,6 @@ import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
 import { ProposalStatus, readProposals } from '../agents/proposals.ts'
-import type { Image } from '../core/images.ts'
-import { imageList } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
@@ -51,7 +49,7 @@ import { pipeFrom } from '../settings/pipe-from.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
-import { Problem, type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
 
@@ -278,22 +276,21 @@ export function runningView(m: Monitors) {
 
 function attachOptions(o: Record<string, unknown>): AttachOptions {
   const d = attachDefaults(settings())
+  if (o.watch !== undefined && o.watch !== null && !isObj(o.watch)) throw invalid('watch', 'watch is an object')
   const watch = isObj(o.watch) ? o.watch : {}
-  const flag = (k: 'pipeline' | 'comments' | 'rebase' | 'ping') => {
+  const watched = (k: 'pipeline' | 'comments' | 'rebase' | 'ping') => {
     const v = watch[k]
     if (v !== undefined && typeof v !== 'boolean') throw invalid(`watch.${k}`, `watch.${k} must be true or false`)
     return v ?? d.watch[k]
   }
   return {
-    watch: { pipeline: flag('pipeline'), comments: flag('comments'), rebase: flag('rebase'), ping: flag('ping') },
+    watch: { pipeline: watched('pipeline'), comments: watched('comments'), rebase: watched('rebase'), ping: watched('ping') },
     until: oneOf(o, 'until', UNTILS) ?? d.until,
     model: picked(o, 'model', MODEL_IDS) ?? d.model,
     effort: picked(o, 'effort', effortChoices()) ?? d.effort,
     brief: str(o, 'brief', { empty: true }) ?? '',
   }
 }
-
-const images = (o: Record<string, unknown>): Image[] => (Array.isArray(o.images) ? (imageList(o.images) as Image[]) : [])
 
 function pipeOf(m: Monitors, key: string): Pipe {
   const pipe = m.data.pipes.hosts.flatMap(h => h.pipes).find(p => pipeKey(p) === key)
@@ -368,7 +365,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     }),
 
     route('GET', '/v1/prs', RouteScope.Read, async req => {
-      if (req.query.get('refresh') === 'true') await m.refresh()
+      if (flag(req.query, 'refresh')) await m.refresh()
       return ok(prsView(m))
     }),
 
@@ -384,6 +381,8 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR')
+      const options = attachOptions(o)
+      const images = imagesOf(o) ?? []
       const all = m.data.hosts.flatMap(h => h.prs)
       const found = urls.map(u => {
         const pr = all.find(p => sameUrl(p.url) === sameUrl(u))
@@ -393,13 +392,12 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const watching = new Set(prsView(m).prs.filter(p => p.monitorKey).map(p => sameUrl(p.url)))
       const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !watching.has(sameUrl(pr.url)))
       if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
-      const options = attachOptions(o)
       m.findClones()
-      return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
+      return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images)))
     }),
 
     route('GET', '/v1/pipelines', RouteScope.Read, async req => {
-      if (req.query.get('refresh') === 'true') await m.refreshPipes()
+      if (flag(req.query, 'refresh')) await m.refreshPipes()
       else if (m.arePipesBehind()) void m.refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
       return ok(pipesView(m))
     }),

@@ -23,8 +23,8 @@ import type { Result } from '../services/result.ts'
 import { startStream } from '../services/watchers/logs-stream.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { type ActionResult, type Context, actionBody } from './context.ts'
-import { type Request, type Route, Problem, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
-import { aroundAsk, envOf, levelsOf, limitOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
+import { type Request, type Route, Problem, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { LIMIT_MOST, aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
 import { transcriptPage } from './transcript.ts'
 import { SourceId } from '../services/logs/place.ts'
 import { RouteScope } from './auth.ts'
@@ -185,7 +185,10 @@ function panesOf(v: unknown): Pane[] {
     const query = str(raw, 'query', { empty: true }) ?? ''
     queryOf(query, `${at}.query`)
     const levels = raw.levels === null || raw.levels === undefined ? null : levelsOf(new URLSearchParams({ levels: (strings(raw, 'levels') ?? []).join(',') }))
-    const time = isObj(raw.time) ? raw.time : { mode: 'live' }
+    if (raw.time !== undefined && raw.time !== null && !isObj(raw.time)) throw invalid(`${at}.time`, 'time is an object')
+    const time: Record<string, unknown> = isObj(raw.time) ? raw.time : { mode: 'live' }
+    for (const k of ['from', 'to'])
+      if (time[k] !== undefined && time[k] !== null && typeof time[k] !== 'number') throw invalid(`${at}.time.${k}`, `${k} is a time in epoch milliseconds`)
     const mode = oneOf(time, 'mode', [TimeMode.Live, TimeMode.Range, TimeMode.Previous] as const, true)
     if (mode !== TimeMode.Range) return { place, query, levels, time: { mode: mode ?? TimeMode.Live } }
     if (typeof time.from !== 'number') throw invalid(`${at}.time.from`, 'A range needs from')
@@ -248,7 +251,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       const q = req.query
       const query = queryOf(q.get('q') ?? '')
       const levels = levelsOf(q)
-      const limit = limitOf(q, 'limit', 50)
+      const limit = limitOf(q, 50, LIMIT_MOST)
       const selection = q.get('selection')
       if (selection) {
         if (req.caller && !agentPlaces(l, req.caller)) throw notYours()
@@ -270,21 +273,22 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       const places = placesFor(l, req).map(p => placeOf(p))
       const before = whenOf(q, 'before')
       if (before !== null) return ok(await reading(() => searchAll(places, p => hub.earlier(p, before, limit, { query, levels }), limit)))
-      const ask = { query, levels, from: whenOf(q, 'from'), to: whenOf(q, 'to'), previous: q.get('previous') === 'true', limit }
+      const ask = { query, levels, from: whenOf(q, 'from'), to: whenOf(q, 'to'), previous: flag(q, 'previous'), limit }
       return ok(await reading(() => searchAll(places, p => hub.search(p, ask), limit)))
     }),
 
     route('GET', '/v1/logs/status', RouteScope.Read, async req => {
       const asked = req.query.get('place')
       const own = (req.caller && agentPlaces(l, req.caller)) ?? []
-      const o = { pods: req.query.get('pods') === 'true', events: req.query.get('events') === 'true', find: (req.query.get('find') ?? '').slice(0, 200) }
+      const o = { pods: flag(req.query, 'pods'), events: flag(req.query, 'events'), find: (req.query.get('find') ?? '').slice(0, 200) }
+      const isReach = flag(req.query, 'reach')
       const text = asked ?? own[0]
       if (asked === '' || text === undefined) return ok({ inside: await hub.choices(null), details: null, reach: null })
       const place = placeOf(text)
       const inside = place.path.length < (place.source === SourceId.Docker ? 2 : 3)
       if (inside) return ok({ inside: await hub.choices(place), details: null, reach: null })
       const details = await reading(() => hub.details(place, o))
-      return ok({ inside: null, details, reach: req.query.get('reach') === 'true' ? await hub.reach(place) : null })
+      return ok({ inside: null, details, reach: isReach ? await hub.reach(place) : null })
     }),
 
     route('GET', '/v1/logs/chats', RouteScope.Read, () => ok({ chats: chats.list() })),
@@ -313,8 +317,10 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       const id = req.caller ? chats.chatOfAgent(req.caller) : chatIdOf(req.query.get('chatId') ?? '')
       if (!id) throw notYours()
       const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r))
-      const since = Number(req.query.get('since'))
-      return ok({ block: await chats.context(id, refs, req.query.get('whole') === 'true', since > 0 && since <= Date.now() ? since : undefined) })
+      const asked = req.query.get('since') ?? '0'
+      if (!/^\d{1,15}$/.test(asked)) throw invalid('since', 'since is a time in epoch milliseconds')
+      const since = Number(asked)
+      return ok({ block: await chats.context(id, refs, flag(req.query, 'whole'), since > 0 && since <= Date.now() ? since : undefined) })
     }),
 
     route('GET', '/v1/logs/comments', RouteScope.Read, req => {

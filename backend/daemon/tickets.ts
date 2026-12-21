@@ -24,7 +24,7 @@ import type { HostResult } from '../services/monitors/forge.ts'
 import { type RunRow, sameUrl } from '../services/monitors/rows.ts'
 import { type ReopenWorld, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
-import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+import { Problem, type Route, bool, conflict, flag, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { RouteScope } from './auth.ts'
 
 const log = logger('dominusd')
@@ -160,7 +160,7 @@ export function loginChanges(o: Record<string, unknown>): JiraValues {
     if (field === 'kind' && v !== null && v !== 'scoped' && v !== 'classic') throw invalid(field, 'kind is scoped or classic')
     out[key] = v
   }
-  for (const field of Object.keys(o)) if (!(field in FIELDS)) throw invalid(field, `no Jira value ${field}`)
+  for (const field of Object.keys(o)) if (!Object.hasOwn(FIELDS, field)) throw invalid(field, `no Jira value ${field}`)
   if (!Object.keys(out).length) throw invalid('body', 'name at least one of site, email, token, kind')
   return out
 }
@@ -227,7 +227,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     }),
 
     route('POST', '/v1/tickets/refresh', RouteScope.Act, req => {
-      const fresh = req.query.get('fresh') !== 'false'
+      const fresh = flag(req.query, 'fresh', true)
       return ctx.act(req, 'refresh tickets', { fresh }, async () => actionBody(await (missing(k.m.setup).length ? k.svc.check() : k.svc.refresh({ fresh }))))
     }),
 

@@ -50,4 +50,5 @@ test('a list pages until every row is loaded, or the server gives fewer than ask
   assert.equal(at({ loaded: 250, limit: 300 }), false)
   assert.equal(at({ limit: 200 }), false)
   assert.equal(at({ limit: 200, isWaiting: true }), true)
+  assert.equal(at({ loaded: 5000, total: 6000, limit: 5000 }), false, 'dominusd refuses a limit over 5000')
 })

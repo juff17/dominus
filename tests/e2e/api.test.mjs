@@ -925,15 +925,8 @@ test('tokens: every operation names the scope its route declares', () => {
 })
 
 test('a request it cannot read, or a proposal with a field of the wrong type, never takes dominusd down', async () => {
-  const status = await new Promise((resolve, reject) => {
-    const req = request({ socketPath: w.sock, path: '//[' }, res => {
-      res.resume()
-      resolve(res.statusCode)
-    })
-    req.on('error', reject)
-    req.end()
-  })
-  assert.equal(status, 400)
+  assert.equal((await d.get('//[')).status, 400)
+  assert.equal((await d.call('GET', '//[', undefined, { authorization: '' })).status, 401)
   const odd = join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', 'odd-1.json')
   writeFileSync(odd, JSON.stringify({ id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' }))
   try {

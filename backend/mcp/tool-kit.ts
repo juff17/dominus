@@ -27,7 +27,7 @@ type Problem = { type?: string; title?: string; detail?: string; errors?: { fiel
 
 export function problemText(r: ApiReply, op: Op): string {
   const p = (typeof r.body === 'object' && r.body ? r.body : {}) as Problem
-  if (r.status === 404 && p.title === 'No such route') return `dominusd doesn't serve ${op.method} ${op.path} yet: it needs a newer Dominus`
+  if ((r.status === 404 || r.status === 403) && p.title === 'No such route') return `dominusd doesn't serve ${op.method} ${op.path} yet: it needs a newer Dominus`
   const errors = (p.errors ?? []).map(e => `${e.field}: ${e.message}`)
   return [`${p.title ?? `dominusd answered ${r.status}`}${p.type ? ` (${r.status} ${p.type})` : ''}`, p.detail, ...errors].filter(Boolean).join('\n')
 }

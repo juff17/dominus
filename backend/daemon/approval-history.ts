@@ -6,7 +6,7 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import type { Stored } from '../services/proposals/types.ts'
 import { summary } from '../services/snapshot.ts'
 import type { Context } from './context.ts'
-import { type Route, ok, route } from './http.ts'
+import { type Route, flag, limitOf, ok, route } from './http.ts'
 import { RouteScope } from './auth.ts'
 
 const DEFAULT_LIMIT = 500
@@ -40,8 +40,8 @@ export function approvalHistoryRoutes(ctx: Context, past: ApprovalHistory): Rout
   ctx.openedFrom(past.openedBy, past.openersOf)
   return [
     route('GET', '/v1/approval-history', RouteScope.Read, req => {
-      const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? DEFAULT_LIMIT) || DEFAULT_LIMIT))
-      return ok(past.list(req.query.get('q') ?? '', limit, req.query.get('whole') === 'true'))
+      const limit = limitOf(req.query, DEFAULT_LIMIT, MOST)
+      return ok(past.list(req.query.get('q') ?? '', limit, flag(req.query, 'whole')))
     }),
   ]
 }

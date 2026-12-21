@@ -28,7 +28,7 @@ import { type Context, createContext } from './context.ts'
 import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, UNWATCHED_ROUTE, isScope, tokens } from './auth.ts'
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
+import { type Reply, type Route, Problem, eventStream, invalid, none, objectBody, ok, paramsAt, problemReply, requestOf, route, routeAt, send, str, strings } from './http.ts'
 import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
 import { dictationRoutes } from './dictation.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
@@ -150,17 +150,17 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
+    const method = req.method ?? 'GET'
+    const grant = tok.grantOf(req.headers.authorization)
+    const scopes = grant?.scopes ?? null
     let url: URL
     try {
       url = new URL(req.url ?? '/', 'http://dominusd')
     } catch (err) {
       log.debug('request path unreadable', { err })
-      send(res, problemReply(new Problem(400, 'bad-path', 'Couldn’t read that path')))
+      send(res, !scopes ? unauthorized() : problemReply(grant?.isCallerBound ? notBound() : new Problem(400, 'bad-path', 'Couldn’t read that path')))
       return
     }
-    const method = req.method ?? 'GET'
-    const grant = tok.grantOf(req.headers.authorization)
-    const scopes = grant?.scopes ?? null
     if (url.pathname === '/v1/events' && method === 'GET' && (!scopes?.has('read') || grant?.isCallerBound)) {
       send(res, scopes ? problemReply(grant?.isCallerBound ? notBound() : forbidden('read')) : unauthorized())
       return
@@ -185,17 +185,18 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
     res.once('close', settled)
     let status = 500
     try {
-      const { route: r, params } = matchRoute(table, method, url.pathname)
-      if (r.scope !== RouteScope.Public && !scopes) {
+      const r = routeAt(table, method, url.pathname)
+      if (!scopes && (r instanceof Problem || r.scope !== RouteScope.Public)) {
         const reply = unauthorized()
         status = reply.status
         return send(res, reply)
       }
+      if (r instanceof Problem) throw grant?.isCallerBound ? new Problem(403, 'forbidden', r.message) : r
       if (r.scope !== RouteScope.Public && !scopes?.has(r.scope)) throw forbidden(r.scope)
       const name = `${r.method} ${r.path}`
       if (grant?.isCallerBound && !BOUND_ROUTES.has(name)) throw notBound()
-      const caller = grant?.isCallerBound && name !== UNWATCHED_ROUTE ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
-      const request = requestOf(req, params, url, scopes ?? new Set(), caller)
+      const caller = grant?.isCallerBound && name !== UNWATCHED_ROUTE && r.scope !== RouteScope.Public ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
+      const request = requestOf(req, paramsAt(r, url.pathname), url, scopes ?? new Set(), caller)
       const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : name === UNWATCHED_ROUTE ? `\n${req.headers[CALLER_HEADER]}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
       const reply = await once(req.headers['idempotency-key'], call, async () => r.handler(request))
       status = reply.status

@@ -623,6 +623,15 @@ run fails if one printed the token or changed the settings. `-- --seed=N --secon
 or makes it longer. It runs for ten minutes every night (`.github/workflows/fuzz.yml`), and for 600
 commands in the `contract` suite.
 
+`npm run fuzz:api` sends generated requests to dominusd in the API tests' fake world, with no
+network. Every operation in `docs/api/openapi.yaml` is sent with no token, the MCP server's token
+and yours, with good and bad values and odd path spellings. It fails on a `5xx`, a crash, no answer
+in 20 seconds, a token in an answer, a token let through without its scope, an answer the spec
+doesn't have, or a `2xx` for a request the spec makes invalid. Each failure prints its request and
+the seed that repeats it, `-- --seed=N`. `-- --seconds=N` runs seed after seed for that long. A new
+route needs no change here, only its spec. It runs for ten minutes every night, and for a few
+seconds in the `api` suite. Pin what it finds in `tests/e2e/api-refusals.test.mjs`.
+
 ### Merging
 
 [`.github/workflows/auto-merge.yml`](.github/workflows/auto-merge.yml) can turn on GitHub's

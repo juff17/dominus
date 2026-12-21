@@ -166,7 +166,7 @@ test('a regex that hangs is switched off and told, and the other rules go on', a
 test('rules are read strictly and said in words', () => {
   assert.deepEqual(readRules([{ on: 'digest' }, { on: 'lines', level: 'error', query: ' x ' }]), [{ on: 'digest', everyMins: 15 }, { on: 'lines', level: 'error', query: 'x' }])
   assert.deepEqual(readRules([{ on: 'lines', level: 'error', query: 'refund' }, { on: 'digest', everyMins: 30, fields: ['ms'] }, { on: 'daily', at: '02:05' }]).map(sayRule), ['errors matching refund', 'a digest every 30 minutes, with ms', 'every day at 02:05'])
-  for (const bad of [null, [], [{}], [{ on: 'lines', level: 'loud' }], [{ on: 'digest', everyMins: 1 }], [{ on: 'digest', fields: ['a', 'b', 'c', 'd'] }], Array(11).fill({ on: 'pods' })]) assert.throws(() => readRules(bad), RuleError)
+  for (const bad of [null, [], [{}], [{ on: 'lines', level: 'loud' }], [{ on: 'digest', everyMins: 1 }], [{ on: 'lines', level: 'error', query: 5 }], [{ on: 'pods', at: [] }], [{ on: 'pods', everyMins: 'x' }], [{ on: 'digest', fields: ['a', 'b', 'c', 'd'] }], Array(11).fill({ on: 'pods' })]) assert.throws(() => readRules(bad), RuleError)
 })
 
 const B = 'prod-eu/ns/pay'

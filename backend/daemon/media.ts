@@ -2,7 +2,7 @@ import { Kind, imagesDir, saveImage, sweepImages } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, ok, route } from './http.ts'
+import { type Route, Problem, ok, oneOf, route } from './http.ts'
 import { RouteScope } from './auth.ts'
 
 const AGENT_IMAGES_KEPT_MS = 30 * 24 * 60 * 60 * 1000
@@ -22,8 +22,7 @@ export function mediaRoutes(ctx: Context): Route[] {
       if (!ext) throw new Problem(415, 'not-an-image', t('desktop.api.notAnImage'))
       const data = await req.raw()
       if (!data.length) throw new Problem(422, 'invalid', t('desktop.api.notAnImage'))
-      const asked = req.query.get('for')
-      const kind = asked === 'todo' || asked === 'ticket' ? asked : 'agent'
+      const kind = oneOf({ for: req.query.get('for') }, 'for', Object.values(Kind)) ?? Kind.Agent
       const path = saveImage(data, ext, imagesDir(kind))
       ctx.log.info('image saved', { path, bytes: data.length })
       return ok({ path }, 201)

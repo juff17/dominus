@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Agent } from '../agents/classify.ts'
 import type { RouteScope, Scope } from './auth.ts'
+import { type Image, imageList } from '../core/images.ts'
 import { logger } from '../core/log.ts'
 
 const log = logger('dominusd')
@@ -63,12 +64,16 @@ function decoded(segment: string): string {
   }
 }
 
-export function matchRoute(table: readonly Route[], method: string, path: string): { route: Route; params: Params } {
+export function routeAt(table: readonly Route[], method: string, path: string): Route | Problem {
   const hits = table.filter(r => r.pattern.test(path))
   const route = hits.find(h => h.method === method)
-  if (!route) throw hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
+  if (route) return route
+  return hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
+}
+
+export function paramsAt(route: Route, path: string): Params {
   const m = route.pattern.exec(path) ?? []
-  return { route, params: Object.fromEntries(route.keys.map((k, i) => [k, decoded(m[i + 1] ?? '')])) }
+  return Object.fromEntries(route.keys.map((k, i) => [k, decoded(m[i + 1] ?? '')]))
 }
 
 export const MAX_JSON = 1 << 20
@@ -98,6 +103,7 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>, caller: Agent | null = null): Request {
+  flag(url.searchParams, 'wait')
   let raw: Promise<Buffer> | null = null
   const bytes = (limit: number) => (raw ??= readAll(req, limit))
   return {
@@ -183,11 +189,41 @@ export function oneOf<T extends string>(o: Obj, key: string, values: readonly T[
   return v as T
 }
 
+export function num(o: Obj, key: string): number | undefined {
+  const v = o[key]
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'number') throw invalid(key, `${key} must be a number`)
+  return v
+}
+
+export function flag(q: URLSearchParams, key: string, or = false): boolean {
+  const v = q.get(key)
+  if (v === null) return or
+  if (v !== 'true' && v !== 'false') throw invalid(key, `${key} must be true or false`)
+  return v === 'true'
+}
+
+export function limitOf(q: URLSearchParams, or: number, most: number): number {
+  const v = q.get('limit')
+  if (v === null) return or
+  const n = /^\d{1,9}$/.test(v) ? Number(v) : 0
+  if (n < 1 || n > most) throw invalid('limit', `limit must be a whole number from 1 to ${most}`)
+  return n
+}
+
 export function strings(o: Obj, key: string): string[] | undefined {
   const v = o[key]
   if (v === undefined || v === null) return undefined
   if (!Array.isArray(v) || !v.every(x => typeof x === 'string')) throw invalid(key, `${key} must be a list of strings`)
   return v
+}
+
+export function imagesOf(o: Obj): Image[] | undefined {
+  const v = o.images
+  if (v === undefined || v === null) return undefined
+  const images = imageList(v)
+  if (!Array.isArray(v) || images.length !== v.length) throw invalid('images', 'images is a list of objects with n, a number from 1, and path')
+  return images
 }
 
 export function pathsOf(o: Obj): { paths: string[]; isList: boolean } {

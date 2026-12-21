@@ -343,6 +343,7 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
     if (!spanIsValid(k, span)) problems.push({ field: `${at}.span`, message: k ? `${String(span)} isn’t a time span of ${k.name}` : 'span must be short text' })
     problems.push(...placeProblems(wide, `${at}.wide`, k, COLS.wide))
     if (narrow !== undefined) problems.push(...placeProblems(narrow, `${at}.narrow`, k, COLS.narrow))
+    if (problems.length) return
     widgets.push({ id: String(id), type, ...(option !== undefined ? { option: String(option) } : {}), ...(span !== undefined ? { span: String(span) } : {}), wide: placeOf(wide), ...(narrow !== undefined ? { narrow: placeOf(narrow) } : {}) })
   })
   if (problems.length) return { layout: null, problems }

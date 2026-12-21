@@ -6,7 +6,7 @@ import { gitAsync } from '../services/diff.ts'
 import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { worktreeReview } from './flags.ts'
-import { Problem, type Route, bool, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
+import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from './http.ts'
 import { Level } from '../core/log.ts'
 import { RouteScope } from './auth.ts'
 
@@ -16,8 +16,6 @@ function baseOf(q: URLSearchParams): Base | undefined {
   if (b === 'work' || b === 'branch' || isCommit(b)) return b
   throw invalid('base', t('desktop.api.badBase'))
 }
-
-const yes = (q: URLSearchParams, key: string): boolean => q.get(key) === 'true'
 
 async function read<T>(f: () => Promise<T>): Promise<T> {
   try {
@@ -39,7 +37,7 @@ export function changeRoutes(ctx: Context): Route[] {
     route('GET', '/v1/agents/{agentId}/changes', RouteScope.Read, async req => {
       const a = agent(req.params.agentId)
       const base = baseOf(req.query)
-      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: yes(req.query, 'space') }), { level: Level.Debug, failLevel: Level.Debug }))
+      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: flag(req.query, 'space') }), { level: Level.Debug, failLevel: Level.Debug }))
       const marks = viewedOf(VIEWED, a.id)
       const files = await Promise.all(c.files.map(async f => ({ ...f, viewed: f.path in marks && marks[f.path] === (await sigOf(c.root, f.path)) })))
       if (isCommit(c.base)) return ok({ ...c, files, review: null })
@@ -51,7 +49,7 @@ export function changeRoutes(ctx: Context): Route[] {
       const o = objectBody(await req.body())
       const { paths: asked, isList } = pathsOf(o)
       const viewed = bool(o, 'viewed') ?? true
-      const base = o.base === undefined || o.base === null ? undefined : baseOf(new URLSearchParams({ base: String(o.base) }))
+      const base = baseOf(new URLSearchParams({ base: str(o, 'base') ?? '' }))
       const { root, paths } = await read(async () => {
         if (base === undefined) return reviewFiles(gitAsync, a.cwd)
         const c = await changesOf(gitAsync, a.cwd, { base })
@@ -70,7 +68,7 @@ export function changeRoutes(ctx: Context): Route[] {
       const base = baseOf(req.query)
       const path = req.query.get('path') ?? ''
       if (!path) throw invalid('path', t('desktop.api.noPath'))
-      return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: yes(req.query, 'space'), full: yes(req.query, 'full') })))
+      return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: flag(req.query, 'space'), full: flag(req.query, 'full') })))
     }),
   ]
 }

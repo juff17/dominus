@@ -3,7 +3,7 @@ import { KINDS, LIMITS as REPORT_LIMITS, type Report, ReportError, ReportKind, R
 import { RuleError, readRules, sayRule } from '../services/logs/wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from '../services/logs/watchers.ts'
 import type { Context } from './context.ts'
-import { type Request, type Route, Problem, conflict, invalid, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Request, type Route, Problem, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
 import { Tone } from '../services/result.ts'
@@ -73,7 +73,7 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       const prompt = atMost(o, 'prompt', LIMITS.prompt, true) ?? ''
       const place = str(o, 'place', { empty: true }) ?? ''
       if (place) placeOf(place)
-      const until = o.until === undefined || o.until === null ? null : Number(o.until)
+      const until = num(o, 'until') ?? null
       if (until !== null && !(until > Date.now())) throw invalid('until', 'until is a time still to come')
       const selection = str(o, 'selection')
       const saved = selection ? chats.selection(selection) : undefined

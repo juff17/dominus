@@ -151,7 +151,8 @@ export function history(w: HistoryWorld): History {
   }
 
   function find(id: string, onBoard: ReadonlySet<string>): Past | undefined {
-    const k = read().agents[id]
+    const { agents } = read()
+    const k = Object.hasOwn(agents, id) ? agents[id] : undefined
     if (!k || k.isHidden || isHiddenRole(k.role) || !isPast(k, onBoard)) return undefined
     return pastOf(k) ?? undefined
   }
@@ -163,7 +164,7 @@ export function history(w: HistoryWorld): History {
   function hide(id: string): boolean {
     return withFileLock(w.file, () => {
       const s = read()
-      const k = s.agents[id]
+      const k = Object.hasOwn(s.agents, id) ? s.agents[id] : undefined
       if (!k) return false
       s.agents[id] = { ...k, isHidden: true }
       writeStateFile(w.file, s)
