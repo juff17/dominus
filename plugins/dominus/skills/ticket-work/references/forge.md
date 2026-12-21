@@ -34,3 +34,7 @@ GitHub or GitLab app for Jira. Put the key in the title too.
 
 Don't move the ticket after opening it. If the site's automation moves it
 when the PR opens, that's fine; leave it.
+
+A bug's PR body also shows the test or reproduction failing before the fix
+and passing after it, a few lines of output each with secrets blanked. When
+there is no test, it says why.

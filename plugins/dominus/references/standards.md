@@ -11,6 +11,7 @@ each one is a [nit] unless it causes a bug.
 | --- | --- | --- |
 | Follow existing patterns | New code solves a solved problem differently, with its own logger, its own fetch wrapper or new naming | The existing helper or pattern, linked in the comment |
 | Real enums, not strings | A closed set is passed or compared as bare strings, like `car === 'ferrari'` or `status: string` | `Car.Ferrari`, typed as `Car` |
+| Tests that can fail | A test would still pass with the behavior broken: a loose assertion, a mock checked against itself, or an expected value worked out by the code under test | An assertion on what a user of the code sees, that you have watched fail |
 | Prompts in reusable blocks | The same sentences appear in two prompts, or one prompt mixes shared rules with its own | One block per shared rule, composed where it's used |
 | MD or inline prompts | A very large system prompt is a string in code, or a short, frequent prompt is its own MD file | A large system prompt in an `.md` file, a small frequent one as an inline template with injected values |
 | Tool schema has one source | A prompt re-lists a tool's params, types or allowed values | The schema describes the tool, and the prompt says when to use it |
