@@ -33,6 +33,22 @@ bot's review, is triaged like any other.
 
 If you are between Yes and Unsure, it is Unsure.
 
+### Calling a comment wrong
+
+"Wrong" and "already handled" need proof, whether a person or a bot wrote the
+comment. Check the claim against the PR's newest head, then show what
+disproves it: the `path:line` that already does what it asks, or a test or
+command you ran and its output. A test you write only for this stays out of
+the commits. When the comment says a test fails, run that test.
+
+- Put the proof in the reply in a line or two. A bare "this is fine" isn't a
+  reply.
+- No proof either way: it's Unsure, not No.
+- About security, permissions, privacy, money, lost data, a migration or
+  concurrency: even with proof, propose the reply with a `briefing`, so it
+  waits for the user.
+- Several bot comments with one cause get one check, and each its own reply.
+
 ## Comment rules
 
 `[settings]` has `comment rules, first match wins:` and a numbered list, each
