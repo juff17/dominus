@@ -15,9 +15,11 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       On main (or a release-* hotfix branch), clean and up to date with its
       remote: bumps VERSION, the desktop app's and both plugins' versions,
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
-      runs ./test.sh, commits and tags vX.Y.Z, builds the release from the
-      tag, pushes the branch and the tag, uploads a draft GitHub Release and
-      publishes it last.
+      runs ./test.sh, and commits. On main it opens a release-$tag PR, waits
+      for required checks, and squash-merges it; then it tags vX.Y.Z on the
+      merged commit, builds the release from the tag, pushes the tag, uploads
+      a draft GitHub Release and publishes it last. On a release-* branch it
+      pushes the branch and tag directly.
   scripts/release.sh --local
       Builds a release from the working tree into dist/, as it is: no
       version bump, no git, no GitHub. Install it with
@@ -183,8 +185,26 @@ publish() {
   say "Live: https://github.com/$SLUG/releases/tag/$tag"
 }
 
+merge_via_pr() {
+  local pr_branch=$1 tag=$2 v=$3 notes pr_url
+  notes=$(mktemp)
+  changelog_section "$v" >"$notes"
+  say "Opening PR for $tag"
+  pr_url=$(gh pr create --repo "$SLUG" --base "$branch" --head "$pr_branch" --title "Release $tag" --body-file "$notes") || {
+    rm -f "$notes"
+    die "couldn't open the release PR for $pr_branch"
+  }
+  rm -f "$notes"
+  say "Waiting for checks on $pr_url"
+  gh pr checks "$pr_url" --repo "$SLUG" --watch --fail-fast || die "checks failed on $pr_url; $tag was not tagged or published"
+  say "Merging $pr_url"
+  gh pr merge "$pr_url" --repo "$SLUG" --squash --delete-branch || die "couldn't merge $pr_url; merge it, pull $branch, then tag and run scripts/release.sh --publish-only $tag"
+  git -C "$ROOT" checkout --quiet "$branch"
+  git -C "$ROOT" pull --ff-only --quiet origin "$branch"
+}
+
 release() {
-  local old v tag
+  local old v tag pr_branch
   check_branch
   check_nightly
   old=$(cat "$ROOT/VERSION")
@@ -198,13 +218,28 @@ release() {
     git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
     die "the tests failed: nothing was committed"
   }
-  git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
-  git -C "$ROOT" rm -r --quiet changelog.d
-  git -C "$ROOT" commit --quiet -m "Release $tag"
-  git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
-  build_tag "$tag"
-  say "Pushing $branch and $tag"
-  git -C "$ROOT" push origin "$branch" "$tag"
+  if [[ $branch == main ]]; then
+    pr_branch=release-$tag
+    git -C "$ROOT" checkout --quiet -b "$pr_branch"
+    git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+    git -C "$ROOT" rm -r --quiet changelog.d
+    git -C "$ROOT" commit --quiet -m "Release $tag"
+    say "Pushing $pr_branch"
+    git -C "$ROOT" push -u origin "$pr_branch"
+    merge_via_pr "$pr_branch" "$tag" "$v"
+    git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
+    build_tag "$tag"
+    say "Pushing $tag"
+    git -C "$ROOT" push origin "$tag"
+  else
+    git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+    git -C "$ROOT" rm -r --quiet changelog.d
+    git -C "$ROOT" commit --quiet -m "Release $tag"
+    git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
+    build_tag "$tag"
+    say "Pushing $branch and $tag"
+    git -C "$ROOT" push origin "$branch" "$tag"
+  fi
   publish "$tag"
   say "Done: Dominus $old -> $v"
 }

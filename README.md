@@ -677,10 +677,11 @@ What it does, in order:
 1. Merges the files in `changelog.d/` into the new version's section of `CHANGELOG.md`, group by
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
-3. Runs `./test.sh`, deletes those files, then commits and tags `vX.Y.Z`.
+3. Runs `./test.sh`, deletes those files, and commits. On `main`, it opens a `release-vX.Y.Z` PR,
+   waits for required checks, and squash-merges it before tagging `vX.Y.Z` on the merged commit.
 4. Builds the release from the tag, Node 24.24 and Electron included.
-5. Pushes, uploads a draft GitHub Release, and publishes it last, so nobody sees a half-uploaded
-   one.
+5. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
+   publishes it last, so nobody sees a half-uploaded one.
 
 Other modes:
 
