@@ -342,7 +342,7 @@ export function engine(w: World): Engine {
   async function propose(req: Record<string, unknown>, who: Who, isByUser = false): Promise<Proposed> {
     const name = typeof req.kind === 'string' ? req.kind : ''
     const kind = w.kind(name)
-    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice, worktree`, 'kind')
+    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, delete, resolve, jira, notice, worktree`, 'kind')
     if (MANUAL.has(name) && !w.mayRunManual()) throw new ProposeError(422, 'kind-off', t('monitors.pipes.notes.manualOff'))
     const cx = proposeCx()
     const built = await kind.build(req, who, cx)

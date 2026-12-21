@@ -6,7 +6,8 @@ import { alwaysPlaces, canAlways, proposalServices } from '../services/proposals
 import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
-import { sharedEngine } from '../services/proposals/kinds.ts'
+import { postedOn, sharedEngine } from '../services/proposals/kinds.ts'
+import { postedComments } from '../services/proposals/retract.ts'
 import { By, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
@@ -149,6 +150,8 @@ const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
     move: ['prUrl', 'onto'],
     comment: ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files'],
     general: ['prUrl', 'body', 'context', 'images', 'files'],
+    delete: ['prUrl', 'commentId', 'context'],
+    resolve: ['prUrl', 'commentId', 'body', 'context'],
     jira: ['ticket', 'body', 'images'],
     notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
   }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
@@ -181,6 +184,14 @@ export function proposalRoutes(ctx: Context): Route[] {
     }),
 
     route('GET', '/v1/proposal-records', RouteScope.Read, () => ok({ proposals: readProposals().map(proposalRecord) })),
+
+    route('GET', '/v1/posted-comments', RouteScope.Read, async req => {
+      try {
+        return ok({ comments: await postedComments({ exec: runExec }, req.query.get('prUrl') ?? '', postedOn) })
+      } catch (err) {
+        throw asProblem(err)
+      }
+    }),
 
     route('GET', '/v1/proposals/{proposalId}', RouteScope.Read, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)

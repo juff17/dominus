@@ -1064,6 +1064,33 @@ paths:
                   approvals: { type: array, items: { $ref: '#/components/schemas/SettledApproval' } }
                   total: { type: integer, description: How many match, before the limit }
 
+  /v1/posted-comments:
+    get:
+      operationId: listPostedComments
+      x-scope: read
+      summary: The line comments Dominus posted on a PR, as they are on the forge now
+      description: |
+        Those the approval history holds, so 90 days back, whichever session
+        proposed them. A comment is matched by its author and text: one edited
+        on the forge since is the user's now, and left out.
+      tags: [Proposals]
+      parameters:
+        - { in: query, name: prUrl, required: true, schema: { $ref: '#/components/schemas/PrLink' } }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '200':
+          description: The comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comments]
+                properties:
+                  comments: { type: array, items: { $ref: '#/components/schemas/PostedComment' } }
+
   /v1/proposals/{proposalId}:
     get:
       operationId: getProposal
@@ -4449,6 +4476,8 @@ components:
         - { $ref: '#/components/schemas/MoveProposal' }
         - { $ref: '#/components/schemas/CommentProposal' }
         - { $ref: '#/components/schemas/GeneralProposal' }
+        - { $ref: '#/components/schemas/DeleteCommentProposal' }
+        - { $ref: '#/components/schemas/ResolveCommentProposal' }
         - { $ref: '#/components/schemas/JiraProposal' }
         - { $ref: '#/components/schemas/NoticeProposal' }
       discriminator:
@@ -4463,6 +4492,8 @@ components:
           move: '#/components/schemas/MoveProposal'
           comment: '#/components/schemas/CommentProposal'
           general: '#/components/schemas/GeneralProposal'
+          delete: '#/components/schemas/DeleteCommentProposal'
+          resolve: '#/components/schemas/ResolveCommentProposal'
           jira: '#/components/schemas/JiraProposal'
           notice: '#/components/schemas/NoticeProposal'
 
@@ -4658,6 +4689,64 @@ components:
         images: { $ref: '#/components/schemas/PostedImages' }
         files: { $ref: '#/components/schemas/PostedFiles' }
 
+    PostedCommentId:
+      type: string
+      pattern: '^(rc|note):[0-9]+$'
+      description: The comment's id, as GET /v1/posted-comments gives it
+      example: 'rc:1849302211'
+
+    DeleteCommentProposal:
+      type: object
+      description: >-
+        Delete a line comment Dominus posted on a PR. Always asks. Refused, now
+        and again when it is approved, once it has a reply or a reaction or its
+        thread is resolved.
+      required: [kind, prUrl, commentId, context]
+      additionalProperties: false
+      properties:
+        kind: { const: delete }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        commentId: { $ref: '#/components/schemas/PostedCommentId' }
+        context: { type: string, minLength: 1, description: "For you only, never posted: why the comment is wrong" }
+
+    ResolveCommentProposal:
+      type: object
+      description: >-
+        Reply to a line comment Dominus posted on a PR and resolve its thread.
+        Always asks. Refused, now and again when it is approved, once someone
+        else replied or the thread is resolved.
+      required: [kind, prUrl, commentId, body, context]
+      additionalProperties: false
+      properties:
+        kind: { const: resolve }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        commentId: { $ref: '#/components/schemas/PostedCommentId' }
+        body: { type: string, minLength: 1, description: 'The reply. You may edit it before approving' }
+        context: { type: string, minLength: 1, description: "For you only, never posted: why the comment no longer applies" }
+
+    PostedComment:
+      type: object
+      required: [id, path, line, body, url, isResolved, reactions, replies, canDelete, canResolve]
+      properties:
+        id: { $ref: '#/components/schemas/PostedCommentId' }
+        path: { type: string }
+        line: { type: [integer, 'null'] }
+        body: { type: string }
+        url: { type: string }
+        isResolved: { type: boolean }
+        reactions: { type: integer }
+        replies:
+          type: array
+          items:
+            type: object
+            required: [author, body, isMine]
+            properties:
+              author: { type: string }
+              body: { type: string }
+              isMine: { type: boolean, description: Written by the account Dominus posts as }
+        canDelete: { type: boolean, description: 'No reply, no reaction, and the thread is open' }
+        canResolve: { type: boolean, description: 'Nobody else replied, and the thread is open' }
+
     JiraProposal:
       type: object
       required: [kind, ticket, body]
@@ -4716,7 +4805,7 @@ components:
     ProposalKind:
       type: string
       description: approval.py may write a kind not listed here.
-      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move, notice, follow]
+      examples: [push, open, reply, comment, general, delete, resolve, jira, manual, deploy, retry, move, notice, follow]
 
     ProposalSummary:
       type: object

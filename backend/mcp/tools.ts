@@ -1,18 +1,18 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
+import { COMMENT_TOOLS } from './comment-tools.ts'
 import { DRAFT_TOOLS } from './draft-tools.ts'
 import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
-import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import { type Args, type Op, POLL_MS, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import { POSTED_FILES, POSTED_IMAGES } from './posted.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
 const IMAGES = "Absolute paths of screenshots that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals beside the diff, and they are never posted. Needed when the repo's package.json lists the changed files under dominus.shots"
-const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
 const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
@@ -364,6 +364,7 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'general', ...some(a, ['prUrl', 'body', 'context', 'images', 'files']) } }),
   ),
+  ...COMMENT_TOOLS,
   apiTool(
     'propose_jira',
     `Propose a comment with screenshots on a Jira ticket. Once approved, Dominus posts it itself: never post to the ticket yourself.${PROPOSED}`,

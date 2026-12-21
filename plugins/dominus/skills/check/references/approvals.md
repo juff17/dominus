@@ -7,7 +7,8 @@ the user. Never post a comment any other way.
 
 The tools are Dominus's MCP tools, named
 `mcp__plugin_dominus_dominus__<tool>`: `propose_comment`,
-`propose_general_comment`, `list_my_proposals`, `get_proposal`,
+`propose_general_comment`, `list_posted_comments`, `propose_delete_comment`,
+`propose_resolve_comment`, `list_my_proposals`, `get_proposal`,
 `withdraw_proposal` and `approve_my_proposal`.
 
 ## Read what's already there
@@ -24,6 +25,25 @@ Leave out any finding that someone already raised, whether another reviewer,
 the author, or an earlier review of yours. Never propose again a comment the
 user rejected. If a thread is still open and the code didn't address it,
 that's the author's to answer, not a new comment.
+
+## Take back what no longer holds
+
+Call `list_posted_comments` with the PR link. It lists the line comments
+Dominus posted there, from this session or an earlier review, with their
+replies. Check each open one against the PR's newest head, as you would a new
+finding:
+
+| The comment | Do |
+| --- | --- |
+| Still holds | Leave it, and don't propose it again |
+| Was completely wrong, and `canDelete` is true | `propose_delete_comment` |
+| Was wrong but `canDelete` is false, or was right and the code has since changed, and `canResolve` is true | `propose_resolve_comment`, with a `body` of one or two sentences saying why it no longer applies |
+| Someone else replied | Answer them with `propose_reply` if they need one, with the comment's `id` as `threadId`. Never delete or resolve it |
+
+Give each a `context` with the proof, as `path:line` or a command and its
+output. Without proof, leave the comment. When you find one of your comments
+is wrong later in the run, take it back the same way, or with
+`withdraw_proposal` while it still waits in Approvals.
 
 ## Propose the comments
 

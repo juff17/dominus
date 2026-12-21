@@ -50,7 +50,7 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   const spec = [
     'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
     'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
-    'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'propose_jira', 'propose_notice',
+    'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'list_posted_comments', 'propose_delete_comment', 'propose_resolve_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal', 'flag_review',
     'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
     'list_environments', 'use_environment',
@@ -104,6 +104,8 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] })
   await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] }] })
   await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' })
+  await callTool(api, 'propose_delete_comment', { prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' })
+  await callTool(api, 'propose_resolve_comment', { prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' })
   assert.deepEqual(
     api.calls.map(c => c.body),
     [
@@ -115,6 +117,8 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
       { kind: 'reply', prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
       { kind: 'comment', prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
       { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' },
+      { kind: 'delete', prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' },
+      { kind: 'resolve', prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' },
     ],
   )
 })

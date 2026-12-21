@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { type Proposal, cleanProposal } from '../agents/proposals.ts'
 import { parsePrUrl } from '../core/forge.ts'
+import { STATE } from '../core/paths.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { prLabel, prRef, sameUrl } from '../core/pr-label.ts'
@@ -8,9 +10,11 @@ import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.
 import { fileVersion } from '../core/versions.ts'
 import type { Opener } from './monitors/families.ts'
 import { By } from './proposals/engine.ts'
+import { plainBody } from './proposals/retract.ts'
 import type { Stored } from './proposals/types.ts'
 import type { ProposalSummary, Work } from './snapshot.ts'
 
+export const APPROVAL_HISTORY = join(STATE, 'approval-history.json')
 export const KEEP_MS = 90 * 24 * 3600_000
 const MAX_KEPT = 5000
 const MAX_TEXT = 20_000
@@ -159,6 +163,16 @@ const linkedIn = (all: readonly SettledApproval[], session: string): LinkedPr[] 
     return url ? [{ url, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }] : []
   })
 
+function prKey(url: string): string {
+  const pr = parsePrUrl(url)
+  return pr ? `${pr.repo.host}/${pr.repo.project}/${pr.number}`.toLowerCase() : ''
+}
+
+function postedIn(all: readonly SettledApproval[], url: string): ReadonlySet<string> {
+  const key = prKey(url)
+  return new Set(key ? all.filter(e => e.kind === 'comment' && e.outcome === Outcome.Done && prKey(e.url) === key).map(e => plainBody(e.body)) : [])
+}
+
 type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
 
 export type ApprovalHistory = {
@@ -168,6 +182,7 @@ export type ApprovalHistory = {
   openedBy: (session: string) => readonly Opened[]
   openersOf: (url: string) => readonly Opener[]
   linkedTo: (session: string) => LinkedPr[]
+  postedOn: (url: string) => ReadonlySet<string>
   version: () => string
 }
 
@@ -207,6 +222,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     openedBy: session => current().opened.get(session) ?? [],
     openersOf: url => current().openers.get(sameUrl(url)) ?? [],
     linkedTo: session => linkedIn(read(), session),
+    postedOn: url => postedIn(read(), url),
     version: () => fileVersion(w.file),
   }
 }

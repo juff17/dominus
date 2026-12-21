@@ -171,3 +171,21 @@ test('a whole page brings the older approvals of the work it shows, and leaves o
     s.done()
   }
 })
+
+test('the comments posted on a PR are the line comments that went out there, whatever ending its link has', () => {
+  const s = store()
+  try {
+    const h = s.open()
+    const comment = (id: string, over: Record<string, unknown> = {}) => settled({ id, kind: 'comment', body: `${id} body\r\n`, ...over })
+    h.add([
+      comment('1-comment-a'),
+      comment('2-comment-b', { status: 'rejected' }),
+      comment('3-comment-c', { pr: { url: 'https://github.com/jl/gad/pull/78', forge: 'github', repo: 'gad', ref: '#78' } }),
+      comment('4-general-d', { kind: 'general' }),
+    ])
+    assert.deepEqual([...h.postedOn('https://github.com/JL/gad/pull/77/files')], ['1-comment-a body'])
+    assert.equal(h.postedOn('not a link').size, 0)
+  } finally {
+    s.done()
+  }
+})

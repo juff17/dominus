@@ -15,7 +15,7 @@ const policy = (p: Sent, rules: readonly Rule[] = rulesWith()): string => decide
 const by = (author: string) => ({ kind: 'reply', thread: { author } })
 
 test('the starting rules ask for everything, except a flaky job in a watched pipeline', () => {
-  for (const kind of ['push', 'open', 'retry', 'move', 'worktree', 'deploy', 'comment', 'general', 'jira', 'notice']) assert.equal(policy({ kind }), 'ask', kind)
+  for (const kind of ['push', 'open', 'retry', 'move', 'worktree', 'deploy', 'comment', 'general', 'delete', 'resolve', 'jira', 'notice']) assert.equal(policy({ kind }), 'ask', kind)
   assert.equal(policy(by('alice')), 'ask')
   assert.equal(policy({ kind: 'manual', pr: gl }), 'ask')
   assert.equal(policy({ kind: 'retry', pr: { ...gh, isPipeline: true } }), 'auto')
@@ -23,7 +23,7 @@ test('the starting rules ask for everything, except a flaky job in a watched pip
 
 test('a deployment, a PR comment and a notice ask whatever the rules say', () => {
   const loose = rulesWith(Object.fromEntries(rulesWith().filter(r => r.gate && r.event !== 'deploy').map(r => [r.id, { gate: 'auto' as const }])))
-  for (const kind of ['deploy', 'comment', 'general', 'notice', 'something-new']) assert.equal(policy({ kind }, loose), 'ask', kind)
+  for (const kind of ['deploy', 'comment', 'general', 'delete', 'resolve', 'notice', 'something-new']) assert.equal(policy({ kind }, loose), 'ask', kind)
   assert.equal(policy({ kind: 'manual', pr: { ...gl, isPipeline: true } }, loose), 'ask')
   assert.deepEqual(decide({ kind: 'deploy', pr: gh }, loose).rules, [])
 })
