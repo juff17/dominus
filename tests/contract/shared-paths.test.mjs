@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -206,31 +206,18 @@ test('the sandbox may not write log-center, where the logs screen keeps what dri
   assert.ok(fs.denyWrite.includes(center), `${center}: log-center left the sandbox’s denyWrite. The logs screen’s chats, watchers and reports drive agents, so agents must not be able to write them.`)
 })
 
-test('dominusd, the approval guard and install all read a worktree’s .env from its main checkout', async () => {
-  const { envFileFor } = await import(join(CONF, 'settings', 'env.ts'))
-  const { envFile } = await import(join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'envfile.ts'))
+test('dominusd, the approval guard and install agree on where .env is', async () => {
+  const dominusd = (await import(join(CONF, 'settings', 'env.ts'))).envFile
+  const guard = (await import(join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'envfile.ts'))).envFiles
   const box = sandbox('env-file')
   try {
     const { DOMINUS_ENV_FILE: _, ...env } = box.env
-    const main = join(realpathSync(box.root), 'main')
-    const wt = join(realpathSync(box.root), 'wt')
-    mkdirSync(main)
-    const git = (...args) => {
-      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], { cwd: main, env, encoding: 'utf8' })
-      assert.equal(r.status, 0, r.stderr)
-    }
-    git('init', '-q')
-    git('commit', '-q', '--allow-empty', '-m', 'first')
-    git('worktree', 'add', '-q', wt)
-    const installed = join(box.home, '.local', 'share', 'dominus')
-    mkdirSync(installed, { recursive: true })
-    symlinkSync(wt, join(installed, 'current'))
-    const install = spawnSync('bash', ['-c', 'source "$1"; checkout_of "$2"', 'bash', join(REPO, 'install.sh'), wt], { env, encoding: 'utf8' })
-    const want = join(main, '.env')
+    const install = spawnSync('bash', ['-c', 'source "$1"; printf %s "$ENV_DEST"', 'bash', join(REPO, 'install.sh')], { env, encoding: 'utf8' })
+    const want = join(box.config, 'dominus', '.env')
     assert.deepEqual(
-      { dominusd: envFileFor(wt, env), guard: envFile(env), install: join(install.stdout.trim(), '.env') },
+      { dominusd: dominusd(env), guard: guard(env)[0], install: install.stdout },
       { dominusd: want, guard: want, install: want },
-      'backend/settings/env.ts, plugins/dominus/lib/ts/envfile.ts and install.sh each work out where .env is. Change them together, or the guard protects one file while dominusd reads another.',
+      'backend/settings/env.ts, plugins/dominus/lib/ts/envfile.ts and install.sh each name where .env is. Change them together, or the guard protects one file while dominusd reads another.',
     )
   } finally {
     box.cleanup()

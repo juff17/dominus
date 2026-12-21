@@ -3,37 +3,16 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-checkout_of() {
-  local root=$1 gitdir common
-  if [[ -f $root/.git ]]; then
-    gitdir=$(sed -n 's/^gitdir: //p' "$root/.git")
-    [[ $gitdir == /* ]] || gitdir=$root/$gitdir
-    if [[ -f $gitdir/commondir ]]; then
-      common=$(<"$gitdir/commondir")
-      [[ $common == /* ]] || common=$gitdir/$common
-      if common=$(cd "$common" 2>/dev/null && pwd) && [[ ${common##*/} == .git ]]; then
-        printf '%s\n' "${common%/.git}"
-        return
-      fi
-    fi
-  fi
-  printf '%s\n' "$root"
-}
-
 if [[ -e $HERE/.git ]]; then KIND=dev; else KIND=release; fi
 DEST="${DOMINUS_TARGET:-$HOME}"
 if [[ -n ${DOMINUS_TARGET:-} ]]; then
   STATE_HOME=$DEST/.local/state
   PROMPTS_DEST=$DEST/.config/dominus/prompts
-  ENV_DEST=${DOMINUS_ENV_FILE:-$DEST/.env}
+  ENV_DEST=${DOMINUS_ENV_FILE:-$DEST/.config/dominus/.env}
 else
   STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
   PROMPTS_DEST=${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts
-  if [[ $KIND == dev ]]; then
-    ENV_DEST=${DOMINUS_ENV_FILE:-$(checkout_of "$HERE")/.env}
-  else
-    ENV_DEST=${DOMINUS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/.env}
-  fi
+  ENV_DEST=${DOMINUS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/.env}
 fi
 BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
 export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
@@ -171,7 +150,8 @@ the way is moved into a timestamped backup folder outside this checkout
   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
                         standing in for $HOME: the links, the backups, the
                         blank prompt files it drops (.config/dominus/prompts)
-                        and the copy of .env.example (.env)
+                        and the copy of .env.example
+                        (.config/dominus/.env)
   DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
 EOF
 }

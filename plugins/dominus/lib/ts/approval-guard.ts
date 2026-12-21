@@ -1,4 +1,4 @@
-import { envFile } from './envfile.ts'
+import { envFiles } from './envfile.ts'
 import { TEXT_PROGRAMS, assignments, shellScript, walk, wentTooDeep } from './guard-commands.ts'
 import { folders, hits, near } from './guard-paths.ts'
 import { actsOnFound, duLists, findLists, findReads, foundBy, onlyThese, searchReads, searched, under } from './guard-searches.ts'
@@ -140,7 +140,7 @@ const readsTestEnv = (command: string, cwd: string): boolean => names(command, T
 
 function jiraEnv(): string[] {
   try {
-    return [resolve(envFile())]
+    return [...new Set(envFiles().flatMap(f => [f, resolve(f)]))]
   } catch (e) {
     LOG.warn('jira env unknown', { err: e })
     return []
@@ -154,8 +154,7 @@ function namesEnv(text: string, whole: RegExp, inFolder: boolean): boolean {
 function readsJiraEnv(command: string, cwd: string): boolean {
   const env = jiraEnv()
   if (!env.length) return false
-  const path = env[0]
-  const whole = new RegExp(`(?<![\\w./-])${escapeRe(path)}(?![\\w.-])`)
+  const whole = new RegExp(`(?<![\\w./-])(?:${env.map(escapeRe).join('|')})(?![\\w.-])`)
   const walked = walk(command, at(cwd), [])
   const flat = walked.map(([c]) => c)
   for (const [c, there] of walked) {
@@ -165,7 +164,7 @@ function readsJiraEnv(command: string, cwd: string): boolean {
     const name = pyName(words[0])
     if (name === 'find') {
       if (findLists(words).some(w => hits(w, there, env))) return true
-      const named = words.slice(1).some(a => ENV_WORD.test(a) || a.replace(/\/+$/, '').endsWith(path))
+      const named = words.slice(1).some(a => ENV_WORD.test(a) || env.some(path => a.replace(/\/+$/, '').endsWith(path)))
       if (named && actsOnFound(words, flat) && !onlyThese(foundBy(words, flat), FIND_LISTERS) && findReads(words, there, env)) return true
       continue
     }
@@ -181,7 +180,7 @@ function readsJiraEnv(command: string, cwd: string): boolean {
       continue
     }
     if (words.some(w => hits(w, there, env) || (name === 'git' && w.includes(':') && hits(w.slice(w.indexOf(':') + 1), there, env)))) return true
-    const inFolder = resolve(there.path) === parentOf(path)
+    const inFolder = env.some(path => resolve(there.path) === parentOf(path))
     if (!TEXT_PROGRAMS.has(name) && [...words.slice(1), ...c.stdin].some(t => namesEnv(t, whole, inFolder))) return true
   }
   return false

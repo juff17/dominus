@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
@@ -9,22 +9,10 @@ import { type Keyring, systemKeyring } from './keyring.ts'
 
 const log = logger('settings')
 
-function checkoutOf(root: string): string {
-  const link = join(root, '.git')
-  if (!statSync(link, { throwIfNoEntry: false })?.isFile()) return root
-  const gitdir = /^gitdir: (.+)$/m.exec(readTextFile(link, log, 'worktree link unreadable') ?? '')?.[1]?.trim()
-  if (!gitdir) return root
-  const linked = resolve(root, gitdir)
-  const common = readTextFile(join(linked, 'commondir'), log, 'worktree link unreadable')?.trim()
-  if (!common) return root
-  const shared = resolve(linked, common)
-  return basename(shared) === '.git' ? dirname(shared) : root
-}
+export const homeEnvFile = (env: Record<string, string | undefined> = process.env): string =>
+  join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'dominus', '.env')
 
-export const envFileFor = (root: string, env: Record<string, string | undefined> = process.env): string =>
-  env.DOMINUS_ENV_FILE || (existsSync(join(root, '.git')) ? join(checkoutOf(root), '.env') : join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'dominus', '.env'))
-
-export const envFile = (): string => envFileFor(join(CONF, '..'))
+export const envFile = (env: Record<string, string | undefined> = process.env): string => env.DOMINUS_ENV_FILE || homeEnvFile(env)
 
 export const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_TOKEN_KIND'] as const
 export type JiraKey = (typeof JIRA_KEYS)[number]
@@ -191,6 +179,6 @@ export function writeEnv(changes: JiraValues, file = envFile(), example = exampl
       store = token ? 'file' : 'none'
     }
   }
-  writeAtomic(file, setEnvLines(before, lines), 0o600)
+  writeAtomic(existsSync(file) ? realpathSync(file) : file, setEnvLines(before, lines), 0o600)
   log.info('env written', { path: file, keys: Object.keys(changes).filter(k => changes[k as JiraKey] !== undefined), ...(store ? { store } : {}) })
 }

@@ -97,7 +97,7 @@ drop_blank_prompts() {
 
 copy_env_example() {
   local root=${1:-$(cd "$DOMINUS_BACKEND/.." && pwd)} key
-  local example=$root/.env.example env=${2:-${DOMINUS_ENV_FILE:-$root/.env}}
+  local example=$root/.env.example env=${2:-${DOMINUS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/.env}}
   [[ -e $example ]] || return 0
   if [[ ! -e $env ]]; then
     mkdir -p "$(dirname "$env")"

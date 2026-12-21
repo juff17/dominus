@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fnmatchcase } from '../lib/ts/fnmatch.ts'
 
 
-type Box = { root: string; home: string; runtime: string; state: string; env: Record<string, string>; cleanup(): void }
+type Box = { root: string; home: string; runtime: string; state: string; config: string; env: Record<string, string>; cleanup(): void }
 const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
 
 type Env = Record<string, string>
@@ -503,6 +503,28 @@ test('the .env with the hub’s Jira token is not read, and the poster not calle
   ]) {
     assert.equal(hook(command), 'allow', command)
   }
+})
+
+test('the login in ~/.config/dominus and the link or leftover in the checkout are both closed', t => {
+  const box = sandbox('approval-guard-env-moved')
+  t.after(() => box.cleanup())
+  const repo = join(box.root, 'repo')
+  const installed = join(box.home, '.local', 'share', 'dominus')
+  const login = join(box.config, 'dominus', '.env')
+  for (const d of [join(repo, '.git'), installed, join(box.config, 'dominus')]) mkdirSync(d, { recursive: true })
+  symlinkSync(repo, join(installed, 'current'))
+  writeFileSync(login, 'JIRA_API_TOKEN=fake\n')
+  const { DOMINUS_ENV_FILE: _, ...rest } = box.env
+  const env: Env = { ...rest, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
+  const hook = (tool: string, toolInput: Input): Decision => decided(spawnHook(env, JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd: repo })))
+  const old = join(repo, '.env')
+  for (const lay of [() => symlinkSync(login, old), () => (rmSync(old), writeFileSync(old, 'JIRA_API_TOKEN=other\n'))]) {
+    lay()
+    for (const command of [`cat ${login}`, 'cat .env', `cat ${old}`, `python3 -c "print(open('.env').read())"`, `python3 -c "print(open('${old}').read())"`, `python3 -c "print(open('${login}').read())"`])
+      assert.equal(hook('Bash', { command }), 'deny', command)
+    for (const file_path of [login, old]) assert.equal(hook('Read', { file_path }), 'deny', file_path)
+  }
+  assert.equal(hook('Bash', { command: 'git status' }), 'allow')
 })
 
 test('a test environment’s secrets are read by no command or file tool, and dominus-env still runs', async t => {

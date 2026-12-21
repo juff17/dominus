@@ -14,7 +14,7 @@ import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
+import { CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
@@ -50,6 +50,7 @@ import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
+import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 
 export const VERSION = '1'
 export const BUILD = buildVersion()
@@ -310,6 +311,7 @@ async function main(): Promise<void> {
       return
     }
     retireAgentd()
+    moveCheckoutEnv(dirname(CONF))
     const made = createContext(log)
     ctx = made
     heldStarts.onChange(() => made.publish())
