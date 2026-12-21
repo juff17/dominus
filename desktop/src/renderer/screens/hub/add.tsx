@@ -44,7 +44,7 @@ export function NewMonitor({ onStarted }: { onStarted: () => void }) {
             <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={data ? { mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` } : { mine: 'Mine', reviewer: 'Reviewer' }} onChange={setWhose} />
             <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           </div>
-          {data?.hosts.filter(h => !h.isOk).map(h => <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />)}
+          {data?.hosts.filter(h => !h.isOk || h.isPartial).map(h => <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />)}
           {!data && error ? (
             <Banner tone={Tone.Danger} role="alert">
               {couldntRead('your PRs', error)}

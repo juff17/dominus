@@ -62,6 +62,7 @@ test('GitHub: a search with more than one page of PRs is followed to the end', a
   const r = await forgeClient({ run, log }).fetch('gh', 'github.com')
   assert.equal(r.ok, true)
   assert.equal(r.prs.length, 57)
+  assert.equal(r.isPartial, undefined, 'every page was read')
   const follow = calls[1]
   assert.ok(follow.includes('after=p2'))
   assert.ok(follow.some(a => a.startsWith('q=') && a.includes('author:@me')))
@@ -79,6 +80,7 @@ test('GitHub: a search past its cap stops there and logs it at debug', async () 
   const { log, logged } = quiet()
   const r = await forgeClient({ run, log }).fetch('gh', 'github.com')
   assert.equal(r.prs.length, 50 * GITHUB_PAGES.search)
+  assert.equal(r.isPartial, true)
   assert.ok(logged.some(([level, m, f]) => level === 'debug' && m === 'pages truncated' && f.what === 'mine'))
 })
 
@@ -95,8 +97,21 @@ test('GitHub: a later page that fails keeps the first page’s PRs and logs the 
   assert.equal(r.ok, true)
   assert.equal(r.prs.length, 2)
   assert.equal(r.prs[0].reviews.threads, 1)
+  assert.equal(r.isPartial, true)
   const failed = logged.filter(([level, m]) => level === 'warn' && m === 'pages not fetched').map(([, , f]) => f.what)
   assert.deepEqual(failed, ['mine', 'threads'])
+})
+
+test('GitLab: a list past its cap says some PRs may be missing', async () => {
+  const run: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    if (path === 'user') return ok({ username: 'jl' })
+    const mr = (i: number) => ({ iid: i + 1, project_id: 4, web_url: `https://gl.example/a/b/-/merge_requests/${i + 1}`, author: { username: 'raj' }, references: { full: `a/b!${i + 1}` } })
+    return ok(path.includes('reviewer_username=') ? range(100).map(mr) : path.startsWith('merge_requests') ? [] : {})
+  }
+  const { log } = quiet()
+  const r = await forgeClient({ run, log }).fetch('gl', 'gl.example')
+  assert.deepEqual([r.ok, r.prs.length, r.isPartial], [true, 100, true])
 })
 
 test('a pipeline with more than a page of jobs reads them all, up to the cap', async () => {

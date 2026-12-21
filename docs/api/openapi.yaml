@@ -1349,7 +1349,7 @@ paths:
     get:
       operationId: listPrs
       x-scope: read
-      summary: Your PRs, and those waiting for your review, on every host
+      summary: Your PRs, and those you review or are assigned to, on every host
       description: |
         As dominusd last read them. It reads each forge's again on its own,
         every Settings › GitHub or GitLab interval (monitors.githubPoll,
@@ -4844,6 +4844,7 @@ components:
         me: { type: string, description: Your login on this host }
         ms: { type: number, description: How long its last fetch took }
         missed: { type: array, items: { type: string }, description: Projects whose part of the last fetch failed, so what's kept for them isn't taken for gone }
+        isPartial: { type: boolean, description: "Its last fetch worked but may lack some PRs: a page of them couldn't be read, or there were more than are read" }
         why: { type: string, enum: [missing, auth, limited, failed], description: "Why the last fetch failed: missing (the CLI isn't installed), auth (not logged in or refused), limited (rate-limited: what was read before is kept), failed (anything else)" }
         err: { type: string }
         until: { type: number, description: When a rate-limited host is read again, in ms since the epoch }
@@ -4880,7 +4881,7 @@ components:
             state: { type: string }
             behind: { type: [integer, 'null'] }
         mine: { type: boolean }
-        review: { type: boolean, description: You're asked to review it, or did }
+        review: { type: boolean, description: "Someone else's PR you're asked to review, reviewed or are assigned to, as Dependabot assigns its own" }
         asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }

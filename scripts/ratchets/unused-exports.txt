@@ -39,7 +39,7 @@ backend/services/monitors/model.ts 2
 backend/services/monitors/pages.ts 2
 backend/services/monitors/pipelines.ts 4
 backend/services/monitors/review-agents.ts 2
-backend/services/monitors/rows.ts 9
+backend/services/monitors/rows.ts 8
 backend/services/navigate.ts 1
 backend/services/notes.ts 1
 backend/services/proposals.ts 2
