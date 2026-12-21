@@ -48,7 +48,8 @@ Propose it only when the run's verdict is `PASS`, so every case passed or
 the user deferred it, and the review half, when it ran, left no [blocking]
 finding. A failure the user hasn't deferred, an open design question or a
 blocked run means no proof anywhere. With `--feedback`, no proof is proposed
-and the findings stay in `report.md` and the chat.
+unless `--proof` is there too, and the results stay in `report.md` and the
+chat. With `--proof`, a failed test is proposed as "A failed test" below says.
 
 ### 1. Where it goes
 
@@ -64,8 +65,9 @@ than guess.
 | `pr` | One comment on the PR as a whole |
 | `both` | One of each, as two proposals |
 
-The ticket is the one the run was started on, or the one the branch or the
-PR names. The PR is the branch's open one, from the prompt, `list_prs`, or
+The ticket is the one the run was started on, or the one the PR's head branch,
+title or description names. In a detached worktree, take the branch from the
+PR. The PR is the branch's open one, from the prompt, `list_prs`, or
 `gh pr list --head <branch>` / `glab mr list --source-branch <branch>`.
 
 When a chosen place doesn't exist, because there's no ticket or no open PR,
@@ -76,8 +78,9 @@ PR for this branch".
 
 ### 2. Write it
 
-Draft it in Markdown: two or three lines on what was tested, on which
-commit, and the result, then:
+Draft it in Markdown: two or three lines on what was tested, the commit it
+was tested on (`git rev-parse --short=12 HEAD` in the worktree), and the
+result, then:
 
 - For the PR, one line per case with its result.
 - The screenshots in order with a caption each, every page of the terminal
@@ -92,7 +95,8 @@ commit, and the result, then:
 
 A PR on GitHub takes text only, because GitHub has no API for pictures in a
 comment. Leave every screenshot out of that text, don't mention or link to
-them, and never push them to the repo. Quote the few lines of output that
+them, and never push them to the repo. Pass them in `images` all the same: the
+user sees them beside the comment in Approvals, and they are never posted. Quote the few lines of output that
 prove a backend or eval case instead.
 
 ### 3. Propose it
@@ -101,7 +105,7 @@ prove a backend or eval case instead.
 | --- | --- | --- |
 | Jira | `mcp__plugin_dominus_dominus__propose_jira` | `ticket`, the key, such as `ENG-412`, `body` and `images` |
 | PR on GitLab | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
-| PR on GitHub | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl` and `body` |
+| PR on GitHub | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images`, which only the user sees |
 
 `images` are the screenshots' absolute paths in the run folder, in the order
 the comment names them, up to 20 MB each.
@@ -142,3 +146,25 @@ policy, then read each proposal with the `get_proposal` tool and act on its
 Propose each comment whole. Never post one yourself, through the Atlassian
 MCP, `gh`, `glab`, `curl` or a script: what goes up is only ever the text you
 proposed, approved by the user or their rule and posted by the hub.
+
+## A failed test
+
+Only with `--proof`. Propose each failure as a comment on the PR, whatever
+`tickets.review.proof` says and even when the run is blocked, and never on the
+ticket. No open PR means it stays in the report.
+
+First read what's already on the PR, as `approvals.md` says. Then propose one
+comment per cause with
+`mcp__plugin_dominus_dominus__propose_general_comment`, not one per case:
+
+- `body` names the case, the commit it was tested on, the steps, what was
+  expected and what happened. Quote the few lines of output or log that show
+  it, with secrets blanked. When a review finding already explains the cause,
+  say so in a line.
+- `images` are that case's own screenshots, placed as "Write it" says for
+  GitLab and left out of the text for GitHub.
+- `context` is why it fails, as far as you know, with `path:line`, and the
+  path of its evidence in the run folder.
+
+Act on each answer's `policy` as `approvals.md` says. Don't wait here:
+SKILL.md's step 5 does.

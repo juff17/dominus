@@ -200,7 +200,7 @@ const placeOf = (places: Places, ref: string): string | undefined => places.get(
 function deadPicture(body: string, places: Places, forge: string): string {
   for (const [, code, , inside] of body.matchAll(IMAGE_OR_CODE)) {
     const ref = targetOf(inside ?? '')
-    if (code !== undefined || IS_WEB.test(ref) || placeOf(places, ref)) continue
+    if (code !== undefined || IS_WEB.test(ref) || (forge !== ForgeKind.Github && placeOf(places, ref))) continue
     if (forge === ForgeKind.Gitlab && ref.startsWith('/uploads/')) continue
     return forge === ForgeKind.Github ? `GitHub can’t show ${ref}, a picture on this machine: take it out of the comment` : `${ref} isn’t one of the comment’s screenshots, or two share its name: name one by its file name or full path, or take it out`
   }
@@ -227,7 +227,6 @@ export function buildGeneral(req: Record<string, unknown>, env: ProposeCx['env']
   if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const pr = prInfo(url)
   const given = Array.isArray(images) ? images.map(String) : []
-  if (pr.forge === ForgeKind.Github && given.length) throw invalid('GitHub has no API for pictures in a comment, so it takes text only: propose it again without images', 'images')
   const dead = deadPicture(body, placesOf(names(given), given, []), pr.forge)
   if (dead) throw invalid(dead, 'body')
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
@@ -242,7 +241,7 @@ async function uploaded(p: Stored, cx: RunCx, f: Repo, body: string): Promise<st
   const places = placesOf(named, images, sources)
   const dead = deadPicture(body, places, f.kind)
   if (dead) throw new Error(dead)
-  if (!images.length) return body
+  if (!images.length || f.kind === ForgeKind.Github) return body
   const pictures = images.map(path => [path, picture(path, cx.env)] as const)
   const sent = rec(p.uploads)
   const urls = new Map<string, string>()

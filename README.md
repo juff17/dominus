@@ -324,11 +324,17 @@ Approvals and the ticket board keep working:
   Post test proof to says: a comment on the Jira ticket (the default), on the PR, or one of each.
   Each waits in Approvals on its own.
   Screenshots, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
-  GitLab. On GitHub the comment is text only, because GitHub has no API for pictures in one.
+  GitLab. On GitHub the comment is text only, because GitHub has no API for pictures in one, and
+  you see its screenshots beside it in Approvals.
 
 Dominus's own worker skill always reviews its change and tests it in the running app before it
 proposes the PR, with the same `dominus:check` skill. Start a reviewer for a teammate's work, or for
 a second look at yours from an agent that didn't write it.
+
+Automations › Review new PRs starts a reviewer by itself when a PR opens, always with
+`dominus:check` and `--feedback`, so it changes no code. On your own PR, when the rule tests, the hub
+adds `--proof`: the reviewer then proposes its proof as above, or each failed test as a comment on
+the PR.
 
 **What's up to your skill.** How the work is planned, built, reviewed or tested, and the wording of
 PR titles and comments.

@@ -38,6 +38,12 @@ type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: 
 
 const forgeOf = (pr: { forge?: string }) => (pr.forge ? (isGitLab(pr.forge) ? 'GitLab' : 'GitHub') : '')
 
+function shotsLabel(p: Pick<Proposal, 'kind' | 'pr'>): string {
+  if (p.kind === 'jira') return 'Screenshots it will attach'
+  if (p.kind !== 'general') return 'Screenshots'
+  return isGitLab(p.pr?.forge) ? 'Screenshots it will attach' : 'Screenshots only you see, GitHub takes text only'
+}
+
 const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move', jira: 'Jira comment', follow: 'watch after a merge' }
 
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
@@ -219,7 +225,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
-          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={p.kind === 'jira' || p.kind === 'general' ? 'Screenshots it will attach' : 'Screenshots'} />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p)} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>

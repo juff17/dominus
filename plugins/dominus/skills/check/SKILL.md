@@ -10,7 +10,8 @@ description: >
   proposes the proof as a comment on the Jira ticket, the PR or both.
   --review-only and --test-only run one half. --fix fixes what it finds as
   local commits. --feedback changes no code and proposes each review finding
-  as a PR comment for the user to approve. Use when a prompt starts with `/dominus:check`, or when the user
+  as a PR comment for the user to approve, and --proof adds the test
+  results to that. Use when a prompt starts with `/dominus:check`, or when the user
   asks to "check ENG-412", "review and test this PR", "review ENG-412",
   "review my branch", "do a code review of <PR link>", "test ENG-412", "QA
   this ticket", "check this PR works in the browser" or "run the API
@@ -27,7 +28,7 @@ reads is the same folder as here.
 
 ## The prompt
 
-`/dominus:check <ticket link | PR link | branch> [--review-only|--test-only] [--fix|--feedback]`
+`/dominus:check <ticket link | PR link | branch> [--review-only|--test-only] [--proof] [--fix|--feedback]`
 
 | Selector | Runs |
 | --- | --- |
@@ -40,6 +41,11 @@ and `--test-only`. Asked in words, with no command, the words are the
 selector: "review this PR" is review-only, "test it in the browser" is
 test-only, and "check it" is both. `Role:` in the prompt's facts isn't a
 selector.
+
+`--proof` goes with `--feedback`: the code still doesn't change, but the test
+half proposes its proof, or each failed test as a PR comment
+(`references/evidence.md`). The hub adds it on the user's own PRs. On anyone
+else's, act as if it were there only when the user asks for the proof.
 
 Started from the ticket board, the prompt holds the ticket's facts:
 
@@ -66,9 +72,10 @@ the user picked an environment, it says "You test on the <name> environment"
 and how to use it.
 
 Started on its own on a PR you're asked to review, or one a rule in
-Automations names, the prompt is the PR link with `--feedback`, then `Repo:`
-and a `Worktree:` the hub made detached at the PR's head. A reviewer started
-that way is read-only: editing files, committing and pushing are denied, so
+Automations names, the prompt is the PR link with `--feedback`, and `--proof`
+when the PR is the user's own and you test it. Then come `Repo:` and a
+`Worktree:` the hub made detached at the PR's head. Never edit the repo's
+files, commit or push there. With `--review-only` those are denied too, so
 don't try. Read the code there and propose comments.
 
 With `Role: worker`, the ticket's worker called you from `ticket-work` to
@@ -125,7 +132,7 @@ On "Stop" at any question, skip to step 5 and report what was done.
 
 ## 5. Finish
 
-With `--feedback`, when the review half proposed comments, first wait for the
+With `--feedback`, when either half proposed comments, first wait for the
 user as `references/approvals.md` says under "Wait for the user".
 
 ### The report
@@ -192,7 +199,8 @@ through it" (the findings, then the cases, one by one) and "Done".
   `--feedback`, change no code in either half. Nothing reaches the PR except
   comments the user approved, or let you approve in Automations.
 - Never push, open a PR, or post a review yourself.
-- Never post the screenshots or output of a failing run.
+- Never post the screenshots or output of a failing run, except a failed
+  test's own evidence with `--proof`.
 - Never print a token, password or auth header. Blank them in every file
   and screenshot.
 - Never drive a live terminal, a tmux pane or the user's hub. Capture output

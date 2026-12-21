@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 const nav = screen => async t => {
   await t.nav(screen)
   await t.page.locator(`nav[aria-label=Dominus] [data-screen=${screen}][aria-current=page]`).waitFor()
@@ -7,6 +10,20 @@ const proposal = id => async t => {
   await t.nav('approvals')
   await t.page.locator(`[data-proposal="${id}"]`).click()
   await t.page.locator(`[data-proposal="${id}"][aria-current]`).or(t.page.getByTestId('diff')).first().waitFor()
+}
+
+const githubProof = async t => {
+  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const id = '1010-general-gad'
+  const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '2-proof', '0')
+  mkdirSync(kept, { recursive: true })
+  const image = join(kept, '01-saved.png')
+  writeFileSync(image, await t.page.screenshot())
+  const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
+  const body = 'PASS 2/2, tested on `abc1234def56`.\n\n- Saving shows the toast: passed\n- A failed save shows the error: passed'
+  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gad #77' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').locator('img').waitFor()
 }
 
 const session = tab => async t => {
@@ -91,7 +108,7 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/approval-history.test.mjs'],
-    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci') },
+    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof },
   },
   {
     id: 'tickets',
@@ -138,7 +155,15 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/automations.tsx', 'backend/settings/automations.ts'],
     routes: ['/v1/automations', '/v1/automations/{app}/{event}'],
     tests: ['desktop/tests/tickets.test.mjs', 'tests/e2e/api.test.mjs'],
-    views: { automations: nav('automations') },
+    views: {
+      automations: nav('automations'),
+      'automations-review': async t => {
+        await t.nav('automations')
+        await t.page.locator('[role=tab][data-app=github]').click()
+        await t.page.locator('[data-open=opened-review]').click()
+        await t.page.locator('[data-topic=opened-review]').waitFor()
+      },
+    },
   },
   {
     id: 'settings',

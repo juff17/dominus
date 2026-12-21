@@ -23,8 +23,8 @@ until every case passes, then screenshot its output as proof.
    A failure you can't fix goes to the user as `test.md`'s step 5 says.
    With `--feedback`, record the failures.
 6. Capture the passing run's output as screenshots (`terminal-capture.md`).
-7. Offer to commit the script to the repo, where its tests live, as a
-   separate commit. Ask with AskUserQuestion. Options: "Commit it", "Keep it
+7. With `--feedback`, keep the script in the run folder. Otherwise offer to
+   commit it to the repo, where its tests live, as a separate commit. Ask with AskUserQuestion. Options: "Commit it", "Keep it
    in the run folder".
 
 ## Cases

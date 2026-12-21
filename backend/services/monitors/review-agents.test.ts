@@ -250,6 +250,27 @@ test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with 
   assert.equal(at('both', { 'tickets.sandbox': true }).sandbox, true)
 })
 
+test('only a reviewer that tests your own new PR is told to propose its proof', async () => {
+  const mine = { ...PR, mine: true, asked: false, author: 'jl', createdAt: NOW - 1000 }
+  const theirs = { ...PR, asked: false, createdAt: NOW - 1000 }
+  const linesFor = async (pr: Pr, which: string, scope: 'both' | 'review' | 'test', isOn = true) => {
+    const b = box({ on: false, extra: [{ ...aRule('github', 'opened', which, 'review'), scope, isOn }] })
+    try {
+      await b.agents.check([host([pr])], b.checkouts)
+      await b.agents.check([host([pr])], b.checkouts)
+      return b.starts.map(spec => launch(spec).argv.at(-1)!.split('\n')[0])
+    } finally {
+      b.done()
+    }
+  }
+  const start = `/dominus:check ${PR.url}`
+  assert.deepEqual(await linesFor(mine, 'me', 'both'), [`${start} --proof --feedback`])
+  assert.deepEqual(await linesFor(mine, 'me', 'test'), [`${start} --test-only --proof --feedback`])
+  assert.deepEqual(await linesFor(mine, 'me', 'review'), [`${start} --review-only --feedback`], 'nothing is tested, so there is no proof')
+  assert.deepEqual(await linesFor(mine, 'me', 'both', false), [], 'the rule is off')
+  assert.deepEqual(await linesFor(theirs, 'anyone', 'both'), [`${start} --feedback`], 'someone else’s PR gets no proof')
+})
+
 test('a rule that tests with an environment hands the reviewer its values, outside the sandbox, and a gone one starts nothing', async () => {
   const QA = { id: 'a1b2c3d4e5f6', name: 'QA', instructions: '', values: [{ name: 'BASE_URL', value: 'https://qa.example', isSecret: false }] }
   const runs: string[] = []

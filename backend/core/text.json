@@ -673,7 +673,7 @@
       },
       "tickets.review.proof": {
         "label": "Post test proof to",
-        "sub": "Where a passing test run proposes its results. Each comment waits in Approvals. Screenshots go to Jira and GitLab, and GitHub gets text only.",
+        "sub": "Where a passing test run proposes its results. Each comment waits in Approvals. Screenshots go to Jira and GitLab. GitHub gets text only, and you see its screenshots in Approvals.",
         "choices": {
           "jira": "Jira",
           "pr": "PR",
@@ -1249,7 +1249,7 @@
         },
         "opened-review": {
           "name": "Review new PRs",
-          "about": "When one of these people opens a PR. The reviewer’s comments wait in Approvals. Your own PRs are already reviewed and tested by their worker."
+          "about": "When one of these people opens a PR. The reviewer’s comments wait in Approvals. On your own PRs, a reviewer that tests also proposes its proof, or each test that failed."
         },
         "asked": {
           "name": "Review when I’m asked",
