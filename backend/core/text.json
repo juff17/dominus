@@ -1313,7 +1313,7 @@
         },
         "merged-session": {
           "name": "Close merged sessions",
-          "about": "When a PR is merged. A session closes once every PR it wrote or reviewed is done and it is idle."
+          "about": "When a PR is merged. A session closes once it is idle, every PR it wrote or reviewed is done, and none waits in Approvals to be opened."
         },
         "merged-monitor": {
           "name": "Remove monitor worktrees",
@@ -1321,7 +1321,7 @@
         },
         "closed": {
           "name": "Close unmerged sessions",
-          "about": "When a PR is closed without merging. A session closes once every PR it wrote or reviewed is done and it is idle."
+          "about": "When a PR is closed without merging. A session closes once it is idle, every PR it wrote or reviewed is done, and none waits in Approvals to be opened."
         }
       },
       "jira": {

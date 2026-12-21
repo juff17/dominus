@@ -8,6 +8,7 @@ import type { Opened } from '../services/approval-history.ts'
 import { type AgentPr, checkoutRemotes, prsOfAgent, withOpened } from '../services/monitors/agent-prs.ts'
 import { type Opener, reviewUrl } from '../services/monitors/families.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
+import { isOpeningPr } from '../services/monitors/opening.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
@@ -44,6 +45,7 @@ export type Context = {
   prsOf: PrsOf
   listedPrsOf: PrsOf
   workPrsOf: (a: Agent) => AgentPr[]
+  isOpeningPr: (a: Agent) => boolean
   prsFrom: (hosts: () => readonly HostResult[]) => void
   openedBy: OpenedBy
   openedFrom: (by: OpenedBy, openers?: OpenersOf) => void
@@ -142,6 +144,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     prsOf,
     listedPrsOf,
     workPrsOf,
+    isOpeningPr: a => isOpeningPr(a.id, readAll(), openedBy(a.id), prHosts()),
     agent: id => agents().find(a => a.id === id),
     state: () => state,
     setState: s => {

@@ -153,6 +153,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     log,
     agents: () => ctx.agents(),
     prsOf: ctx.workPrsOf,
+    isOpeningPr: ctx.isOpeningPr,
     closable,
     close: a => svc.close(a, ''),
     babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),

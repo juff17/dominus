@@ -128,8 +128,8 @@ function wholeWork(found: readonly SettledApproval[], limit: number): SettledApp
   })
 }
 
-export type Opened = { url: string; ticket: string }
-export type LinkedPr = Opened & { title: string }
+export type Opened = { url: string; ticket: string; at: number }
+export type LinkedPr = Omit<Opened, 'at'> & { title: string }
 
 const didOpen = (e: SettledApproval): e is SettledApproval & { agentId: string } => e.kind === 'open' && e.outcome === Outcome.Done && Boolean(e.agentId && e.url)
 
@@ -137,7 +137,7 @@ function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
   const out = new Map<string, Opened[]>()
   for (const e of all) {
     if (!didOpen(e)) continue
-    out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url: e.url, ticket: e.work.ticket }])
+    out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url: e.url, ticket: e.work.ticket, at: e.settledAt }])
   }
   return out
 }
