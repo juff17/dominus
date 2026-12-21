@@ -6,7 +6,7 @@ export const ROLE_NAME = { work: 'worker', review: 'reviewer' } as const
 export const ROLE_LINE = {
   work: "You are the ticket's worker. The hub assigns the ticket and moves it to its started column before it starts you. When the work is done, commit it on the ticket's branch and propose its PR with propose_open without asking first: approving it is the user's yes.",
   review:
-    "You are the ticket's reviewer: you review the change, then test it in the running app, unless --review-only or --test-only names one half. With --fix, commit your fixes on the ticket's branch. With --feedback, change no code and propose each review finding as a comment on the PR. When testing is done, propose the proof as one ticket comment with propose_jira, its screenshots in images. Save them under ~/.local/state/agent-hub/runs/, in a folder named for the ticket key: the hub refuses screenshots from elsewhere.",
+    "You are the ticket's reviewer: you review the change, then test it in the running app, unless --review-only or --test-only names one half. With --fix, commit your fixes on the ticket's branch. With --feedback, change no code and propose each review finding as a comment on the PR. When testing is done, propose the proof where the user's setting tickets.review.proof says, which get_settings gives you: jira is one ticket comment with propose_jira, pr is one comment on the PR as a whole with propose_general_comment, and both is one of each. Put the screenshots in images, but not for a PR on GitHub, which takes text only. Save them under ~/.local/state/agent-hub/runs/, in a folder named for the ticket key: the hub refuses screenshots from elsewhere.",
 } as const
 
 export const BRANCH_LINE =

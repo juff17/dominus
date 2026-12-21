@@ -318,8 +318,10 @@ Approvals and the ticket board keep working:
 - The worker works in a worktree, on a branch named for the ticket key, and proposes its PR
   when it's done.
 - The reviewer proposes its findings as comments on the PR, or commits fixes with `--fix`. When
-  it tests, it proposes its proof as one ticket comment, with screenshots saved under
-  `~/.local/state/agent-hub/runs/`.
+  it tests, it proposes its proof where Settings › Tickets › Post test proof to says: a comment on
+  the Jira ticket (the default), on the PR, or one of each. Each waits in Approvals on its own.
+  Screenshots, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
+  GitLab. On GitHub the comment is text only, because GitHub has no API for pictures in one.
 
 Dominus's own worker skill always reviews its change and tests it in the running app before it
 proposes the PR, with the same `dominus:check` skill. Start a reviewer for a teammate's work, or for

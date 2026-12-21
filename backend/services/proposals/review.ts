@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto'
 import { isRecord, rec, str } from '../../core/json.ts'
 import { ApiError, AuthError, ForgeKind, type Repo, api, parsePrUrl } from '../../core/forge.ts'
 import { prRef, prWord } from '../../core/pr-label.ts'
-import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
+import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson, uploadPicture } from './forge.ts'
 import { headed, prBranch, subjectOf } from './headline.ts'
-import type { Kind, ProposeCx, Ran, Stored, Who } from './types.ts'
+import { keepShots, lastPart, names, picture, placesOf } from './pictures.ts'
+import type { Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -189,27 +190,68 @@ export const comment: Kind = {
   run: (p, cx) => running(p, () => runComment(p, cx)),
 }
 
-export function buildGeneral(req: Record<string, unknown>) {
+const IS_WEB = /^https?:\/\//
+const IMAGE_OR_CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)|!\[([^\]]*)\]\(([^)\s]+)\)/g
+
+function localPicture(body: string): string {
+  for (const [, code, , ref] of body.matchAll(IMAGE_OR_CODE)) if (code === undefined && ref && !IS_WEB.test(ref)) return ref
+  return ''
+}
+
+function withUploads(body: string, places: ReadonlyMap<string, string>, urls: ReadonlyMap<string, string>): string {
+  const used = new Set<string>()
+  const text = body.replace(IMAGE_OR_CODE, (all: string, code: string | undefined, caption: string, ref: string) => {
+    const name = code === undefined && !IS_WEB.test(ref) ? (places.get(ref) ?? places.get(lastPart(ref))) : undefined
+    if (!name) return all
+    used.add(name)
+    return `![${caption}](${urls.get(name)})`
+  })
+  const rest = [...urls].filter(([name]) => !used.has(name)).map(([name, url]) => `![${name}](${url})`)
+  return [text, ...rest].join('\n\n')
+}
+
+export function buildGeneral(req: Record<string, unknown>, env: ProposeCx['env']) {
   const url = prUrlOf(req)
-  const { body, context } = req
+  const { body, context, images } = req
   if (typeof body !== 'string' || !body.trim()) throw invalid('A general comment needs a body', 'body')
   if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const pr = prInfo(url)
+  if (pr.forge === ForgeKind.Github) {
+    if (Array.isArray(images) && images.length) throw invalid('GitHub has no API for pictures in a comment, so it takes text only: propose it again without images', 'images')
+    const ref = localPicture(body)
+    if (ref) throw invalid(`GitHub can’t show ${ref}, a picture on this machine: take it out of the comment`, 'body')
+  }
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
-  return { kind: 'general', title: `Comment on the ${prWord(pr.forge)}`, key: `general:${digest}`, pr, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
+  const shots = keepShots(images, env)
+  return { kind: 'general', title: `Comment on the ${prWord(pr.forge)}`, key: `general:${digest}`, pr, body, ...(shots.images.length ? shots : {}), ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
 }
 
-async function runGeneral(p: Stored, cx: Sender): Promise<Ran> {
+async function uploaded(p: Stored, cx: RunCx, f: Repo, body: string): Promise<string> {
+  const images = Array.isArray(p.images) ? p.images.map(String) : []
+  const sources = Array.isArray(p.image_sources) ? p.image_sources.map(String) : []
+  if (!images.length) return body
+  const pictures = images.map(path => [path, picture(path, cx.env)] as const)
+  const named = names(images)
+  const urls = new Map<string, string>()
+  for (const [path, data] of pictures) {
+    const name = named.get(path) as string
+    urls.set(name, await uploadPicture(cx, f, name, data))
+    log.info('screenshot uploaded', { id: p.id, path, bytes: data.length })
+  }
+  return withUploads(body, placesOf(named, images, sources), urls)
+}
+
+async function runGeneral(p: Stored, cx: RunCx): Promise<Ran> {
   const { repo: f, number } = forgeOf(p)
   const body = str(p.body)
   if (f.kind === ForgeKind.Github) await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
-  else await send(cx, f, `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+  else await send(cx, f, `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body: await uploaded(p, cx, f, body) })
   return { message: `Posted the comment on ${f.project}${prRef(f.kind, number)}` }
 }
 
 export const general: Kind = {
   kinds: ['general'],
   isEditable: true,
-  build: async req => proposing(typeof req.prUrl === 'string' ? req.prUrl : '', async () => buildGeneral(req)),
+  build: async (req, _who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : '', async () => buildGeneral(req, cx.env)),
   run: (p, cx) => running(p, () => runGeneral(p, cx)),
 }

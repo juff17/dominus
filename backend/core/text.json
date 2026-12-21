@@ -671,6 +671,15 @@
           "test": "Test only"
         }
       },
+      "tickets.review.proof": {
+        "label": "Post test proof to",
+        "sub": "Where a passing test run proposes its results. Each comment waits in Approvals. Screenshots go to Jira and GitLab, and GitHub gets text only.",
+        "choices": {
+          "jira": "Jira",
+          "pr": "PR",
+          "both": "Both"
+        }
+      },
       "tickets.review.skill": {
         "label": "Skill",
         "sub": "The skill the reviewer runs, given the ticket’s link, its facts, what it does and --fix or --feedback"

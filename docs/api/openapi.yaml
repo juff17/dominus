@@ -1091,7 +1091,7 @@ paths:
         The `n`-th of the proposal's `images`, counted from 0 in the order
         they are attached: the copy dominusd keeps under
         `images/proposals/` of its state folder, which is what approving a
-        Jira comment uploads. A path in the proposal outside that folder, or a file that
+        Jira or GitLab comment uploads. A path in the proposal outside that folder, or a file that
         isn't a PNG, JPEG, GIF or WebP picture, is a 404, as is a proposal
         that has settled (its copies go with it).
       tags: [Proposals]
@@ -4342,7 +4342,7 @@ components:
 
     GeneralProposal:
       type: object
-      description: A review comment on the PR as a whole, for a finding no one line holds. Posted on the PR's conversation (GitHub) or as a PR note (GitLab). Always asks.
+      description: A review comment on the PR as a whole, for a finding no one line holds or a test run's proof. Posted on the PR's conversation (GitHub) or as a PR note (GitLab). Always asks.
       required: [kind, prUrl, body]
       additionalProperties: false
       properties:
@@ -4350,6 +4350,10 @@ components:
         prUrl: { $ref: '#/components/schemas/PrLink' }
         body: { type: string, minLength: 1 }
         context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
+        images:
+          type: array
+          description: GitLab only, refused on GitHub. Absolute paths of screenshot files, uploaded to the project and shown in the comment once you approve it. dominusd copies each into its images store, so the agent may delete its own
+          items: { type: string }
 
     JiraProposal:
       type: object
@@ -4576,7 +4580,7 @@ components:
             images:
               type: array
               items: { type: string }
-              description: "The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order; a push's or a new PR's are only shown. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
+              description: "The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order, and a GitLab one uploads them; a push's or a new PR's are only shown. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
             noShots: { type: [string, 'null'], description: Why a push or a new PR that touches the UI has no screenshots }
 
     Diff:

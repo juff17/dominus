@@ -2,7 +2,7 @@
 
 Walk the ticket's flow in the running app, then check what a UI QA tester
 would for what the change touched. Take screenshots as you go. Only a clean
-run's screenshots go to Jira.
+run's screenshots are posted.
 
 ## The browser
 

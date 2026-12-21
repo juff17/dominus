@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { dir, file } from '../../core/contract.ts'
 import { readPlainBytes } from '../../core/json.ts'
@@ -114,4 +114,41 @@ export function keepShots(images: unknown, env: Env): Shots {
     }
   }
   return { images: copyIn(env, shots), image_sources: shots.map(s => s.real) }
+}
+
+export function names(paths: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>()
+  const seen = new Set<string>()
+  for (const path of paths) {
+    const base = lastPart(path)
+    const suffix = extname(base)
+    const stem = base.slice(0, base.length - suffix.length)
+    let name = `${stem}${suffix}`
+    for (let n = 2; seen.has(name); n++) name = `${stem}-${n}${suffix}`
+    seen.add(name)
+    out.set(path, name)
+  }
+  return out
+}
+
+const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }
+
+export function multipart(name: string, data: Uint8Array): { body: Uint8Array; type: string } {
+  const boundary = randomBytes(16).toString('hex')
+  const kind = MIME[extname(name).toLowerCase()] ?? 'application/octet-stream'
+  const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${kind}\r\n\r\n`)
+  const body = Buffer.concat([head, data, Buffer.from(`\r\n--${boundary}--\r\n`)])
+  return { body: new Uint8Array(body), type: `multipart/form-data; boundary=${boundary}` }
+}
+
+export function placesOf(attached: ReadonlyMap<string, string>, images: readonly string[], sources: readonly string[]): Map<string, string> {
+  const count = new Map<string, number>()
+  for (const p of attached.keys()) count.set(lastPart(p), (count.get(lastPart(p)) ?? 0) + 1)
+  const places = new Map(attached)
+  for (const [i, path] of images.entries()) {
+    const source = sources[i]
+    if (source && !places.has(source)) places.set(source, attached.get(path) as string)
+  }
+  for (const [p, n] of attached) if (count.get(lastPart(p)) === 1) places.set(lastPart(p), n)
+  return places
 }

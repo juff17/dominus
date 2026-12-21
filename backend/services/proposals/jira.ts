@@ -1,13 +1,10 @@
-import { randomBytes } from 'node:crypto'
-import { extname } from 'node:path'
-
 import { isRecord, readPlain, rec } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
 import { headed } from './headline.ts'
-import { keepShots, lastPart, picture } from './pictures.ts'
+import { keepShots, lastPart, multipart, names, picture, placesOf } from './pictures.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 import { Why } from '../tickets/tracker.ts'
@@ -70,29 +67,9 @@ export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
   return (await cloudBase(cx.fetch, c, seconds * 1000)).base
 }
 
-export function names(paths: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>()
-  const seen = new Set<string>()
-  for (const path of paths) {
-    const base = lastPart(path)
-    const suffix = extname(base)
-    const stem = base.slice(0, base.length - suffix.length)
-    let name = `${stem}${suffix}`
-    for (let n = 2; seen.has(name); n++) name = `${stem}-${n}${suffix}`
-    seen.add(name)
-    out.set(path, name)
-  }
-  return out
-}
-
-const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }
-
 export function attachment(name: string, data: Uint8Array): { body: Uint8Array; headers: Record<string, string> } {
-  const boundary = randomBytes(16).toString('hex')
-  const kind = MIME[extname(name).toLowerCase()] ?? 'application/octet-stream'
-  const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${kind}\r\n\r\n`)
-  const body = Buffer.concat([head, data, Buffer.from(`\r\n--${boundary}--\r\n`)])
-  return { body: new Uint8Array(body), headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'X-Atlassian-Token': 'no-check' } }
+  const form = multipart(name, data)
+  return { body: form.body, headers: { 'Content-Type': form.type, 'X-Atlassian-Token': 'no-check' } }
 }
 
 async function upload(cx: CallCx, c: JiraLogin, root: string, key: string, name: string, data: Uint8Array): Promise<void> {
@@ -245,15 +222,7 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
       log.info('screenshot attached', { id: key, path, bytes: data.length })
     }
   }
-  const count = new Map<string, number>()
-  for (const p of attached.keys()) count.set(lastPart(p), (count.get(lastPart(p)) ?? 0) + 1)
-  const lookup = new Map(attached)
-  for (const [i, path] of images.entries()) {
-    const source = sources[i]
-    if (source && !lookup.has(source)) lookup.set(source, attached.get(path) as string)
-  }
-  for (const [p, n] of attached) if (count.get(lastPart(p)) === 1) lookup.set(lastPart(p), n)
-  const text = wiki(body, lookup)
+  const text = wiki(body, placesOf(attached, images, sources))
   cx.clock.inTime('posting the comment')
   const made = await call(cx, c, `${root}/rest/api/2/issue/${key}/comment`, {
     method: 'POST',

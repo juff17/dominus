@@ -4,7 +4,9 @@ import { join } from 'node:path'
 
 import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
+import { rec } from '../../core/json.ts'
 import { prRef } from '../../core/pr-label.ts'
+import { multipart } from './pictures.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -115,17 +117,29 @@ export async function send(cx: Sender, f: Repo, path: string, method = 'POST', f
   return out.trim() ? JSON.parse(out) : null
 }
 
-export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<string, unknown>, method = 'POST'): Promise<unknown> {
-  cx.clock.inTime('sending it')
+async function sendBody(cx: Sender, f: Repo, path: string, body: Uint8Array | string, type: string, method: string): Promise<unknown> {
   const dir = mkdtempSync(join(tmpdir(), 'dominus-body-'))
   try {
-    const file = join(dir, 'body.json')
-    writeFileSync(file, JSON.stringify(body), { flag: 'wx', mode: 0o600 })
-    const out = await call(cx)([f.cli, 'api', '--hostname', f.host, '-X', method, path, '-H', 'Content-Type: application/json', '--input', file])
+    const file = join(dir, 'body')
+    writeFileSync(file, body, { flag: 'wx', mode: 0o600 })
+    const out = await call(cx)([f.cli, 'api', '--hostname', f.host, '-X', method, path, '-H', `Content-Type: ${type}`, '--input', file])
     return out.trim() ? JSON.parse(out) : null
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+}
+
+export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<string, unknown>, method = 'POST'): Promise<unknown> {
+  cx.clock.inTime('sending it')
+  return sendBody(cx, f, path, JSON.stringify(body), 'application/json', method)
+}
+
+export async function uploadPicture(cx: Sender, f: Repo, name: string, data: Uint8Array): Promise<string> {
+  cx.clock.inTime('uploading the screenshots')
+  const form = multipart(name, data)
+  const url = rec(await sendBody(cx, f, `${proj(f)}/uploads`, form.body, form.type, 'POST')).url
+  if (typeof url !== 'string' || !url) throw new Error(`GitLab gave no link for ${name}, so nothing was posted`)
+  return url
 }
 
 export const testsHead = (cx: Caller, f: Repo, iid: number | string, ref: string, sha: string, head: string): Promise<boolean> =>

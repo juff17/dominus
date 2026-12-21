@@ -1,8 +1,8 @@
-# Evidence and the Jira comment
+# Evidence and the proof
 
-Every run keeps a record of what was tested and how. A run with a ticket
-where every case passes, or was deferred by the user, proposes one Jira
-comment with the proof.
+Every run keeps a record of what was tested and how. A run where every case
+passes, or was deferred by the user, proposes the proof as a comment on the
+Jira ticket, the PR, or both, as the user chose in Settings.
 
 ## The run folder
 
@@ -42,53 +42,96 @@ apart from them.
 | `FAIL` | Any case failed or is open | `FAIL 19/23`, `FAIL 20/23, 1 deferred, 1 open` |
 | `BLOCKED` | The run couldn't finish | `BLOCKED 4/23: the app won't boot` |
 
-## The Jira comment
+## The proof
 
-Propose it only when there's a ticket and the run's verdict is `PASS`, so
-every case passed or the user deferred it, and the review half, when it ran,
-left no [blocking] finding. A failure the user hasn't deferred, an open
-design question or a blocked run means no comment. With no ticket, the
-summary stays in the chat. With `--feedback`, nothing goes to Jira and
-the findings stay in `report.md` and the chat.
+Propose it only when the run's verdict is `PASS`, so every case passed or
+the user deferred it, and the review half, when it ran, left no [blocking]
+finding. A failure the user hasn't deferred, an open design question or a
+blocked run means no proof anywhere. With `--feedback`, no proof is proposed
+and the findings stay in `report.md` and the chat.
 
-1. Draft it in Markdown: two or three lines on what was tested, on which
-   commit, and the result, then the screenshots in order with a caption
-   each, every page of the terminal screenshots for backend and eval runs,
-   one line per fix with its commit, and, when any case was deferred, a
-   "Deferred" list with one line per case or criterion and the user's
-   reason when they gave one. A deferred case's screenshots and output are
-   never posted. Put each screenshot where it goes
-   as `![caption](<its file name>)`; one the text doesn't place goes at the
-   end.
-2. Propose it for approval with the
-   `mcp__plugin_dominus_dominus__propose_jira` tool. It shows in the desktop
-   app's Approvals, where the user posts, edits or rejects it. Approving posts
-   it: the hub attaches the screenshots and posts exactly the approved text
-   itself. You never post to the ticket, and the comment tools are denied to
-   you.
+### 1. Where it goes
 
-   - `ticket` is the key, such as `ENG-412`.
-   - `body` is the comment.
-   - `images` are the screenshots' absolute paths in the run folder, in the
-     order the comment names them.
+Call the `mcp__plugin_dominus_dominus__get_settings` tool when the run has
+passed, and read the `value` of the row whose `key` is
+`tickets.review.proof`. Read it each time: the user can change it during a
+run. With no such row, use `jira`.
 
-   Keep the answer's `id` and act on its `policy`, the user's rule for Jira
-   comments. `ask` means it waits for the user. `agent` means they let you
-   approve it yourself with `approve_my_proposal`: read the comment once
-   more first, and never use it on one they rejected. `auto` means it's
-   being posted already: hear how it went with `wait_for_proposal`.
-3. While it waits for the user, ask one AskUserQuestion: header "Jira",
-   question "The Jira comment for <KEY> is waiting for your approval.
-   Done?", options "Done", "Stop". Whatever the policy, then read the
-   proposal with the `get_proposal` tool and act on its `status`.
+| Value | Propose |
+| --- | --- |
+| `jira` | One comment on the ticket |
+| `pr` | One comment on the PR as a whole |
+| `both` | One of each, as two proposals |
 
-   | `status` | Do |
-   | --- | --- |
-   | `done` | The hub posted it. Put its `result.url` in the report |
-   | `failed` | The post failed. Put its `result.message` in the report; the user can approve it again in the desktop app once that's fixed (a token without the comment scopes, say) |
-   | `rejected` | Nothing was posted. Say so in the report |
-   | `pending` | It's still waiting. Say so in the report and leave it |
+The ticket is the one the run was started on, or the one the branch or the
+PR names. The PR is the branch's open one, from the prompt, `list_prs`, or
+`gh pr list --head <branch>` / `glab mr list --source-branch <branch>`.
 
-Propose one comment, whole. Never post to the ticket yourself, through the
-Atlassian MCP, `curl` or a script: what goes up is only ever the text you
+When a chosen place doesn't exist, because there's no ticket or no open PR,
+skip it and propose only to the other chosen one. Never use a place the user
+didn't choose. With none left, nothing is posted and the summary stays in
+the chat. Put each skip in the report, such as "PR proof skipped: no open
+PR for this branch".
+
+### 2. Write it
+
+Draft it in Markdown: two or three lines on what was tested, on which
+commit, and the result, then:
+
+- For the PR, one line per case with its result.
+- The screenshots in order with a caption each, every page of the terminal
+  screenshots for backend and eval runs. Put each where it goes as
+  `![caption](<its file name>)`. One the text doesn't place goes at the end.
+- One line per fix with its commit.
+- When any case was deferred, a "Deferred" list with one line per case or
+  criterion and the user's reason when they gave one. A deferred case's
+  screenshots and output are never posted.
+
+A PR on GitHub takes text only, because GitHub has no API for pictures in a
+comment. Leave every screenshot out of that text, don't mention or link to
+them, and never push them to the repo. Quote the few lines of output that
+prove a backend or eval case instead.
+
+### 3. Propose it
+
+| Place | Tool | Arguments |
+| --- | --- | --- |
+| Jira | `mcp__plugin_dominus_dominus__propose_jira` | `ticket`, the key, such as `ENG-412`, `body` and `images` |
+| PR on GitLab | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
+| PR on GitHub | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl` and `body` |
+
+`images` are the screenshots' absolute paths in the run folder, in the order
+the comment names them, up to 20 MB each.
+
+Each shows in the desktop app's Approvals, where the user posts, edits or
+rejects it on its own. Approving posts it: the hub uploads the screenshots
+and posts exactly the approved text itself. You never post it, and the
+comment tools are denied to you.
+
+Keep each answer's `id` and act on its `policy`, the user's rule for that
+kind of comment. `ask` means it waits for the user. `agent` means they let
+you approve it yourself with `approve_my_proposal`: read the comment once
+more first, and never use it on one they rejected. `auto` means it's being
+posted already: hear how it went with `wait_for_proposal`.
+
+When you test again in the same session, withdraw an earlier PR proof that
+still waits with `withdraw_proposal`. A new Jira one replaces it by itself.
+
+### 4. Hear how it went
+
+While any waits for the user, ask one AskUserQuestion: header "Proof",
+question "The test proof for <KEY or branch> is waiting for your approval
+(<Jira, PR, or Jira and PR>). Done?", options "Done", "Stop". Whatever the
+policy, then read each proposal with the `get_proposal` tool and act on its
+`status`.
+
+| `status` | Do |
+| --- | --- |
+| `done` | The hub posted it. Put its `result.url`, or its `result.message` when it has none, in the report |
+| `failed` | The post failed. Put its `result.message` in the report. The user can approve it again in the desktop app once that's fixed (a token without the comment scopes, say) |
+| `rejected` | Nothing was posted there. Say so in the report |
+| `pending` | It's still waiting. Say so in the report and leave it |
+
+Propose each comment whole. Never post one yourself, through the Atlassian
+MCP, `gh`, `glab`, `curl` or a script: what goes up is only ever the text you
 proposed, approved by the user or their rule and posted by the hub.
