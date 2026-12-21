@@ -52,6 +52,42 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
 })
 
+test('a click outside a ticket closes it, and a click or a drag from inside or a click on another card doesn’t', async () => {
+  await nav('tickets')
+  const first = page.locator('[data-ticket=ENG-1]')
+  const sheet = page.locator('aside[aria-label=ENG-1]')
+  const title = page.getByRole('main', { name: 'Tickets' }).getByRole('heading', { name: 'Tickets', exact: true })
+  await first.click()
+  await sheet.getByRole('article', { name: 'Description' }).waitFor()
+
+  await sheet.locator('.ticket-head h2').click()
+  assert.equal(await sheet.count(), 1, 'a click inside closed the ticket')
+
+  const from = await sheet.locator('.ticket-head h2').boundingBox()
+  const to = await title.boundingBox()
+  await page.mouse.move(from.x + 5, from.y + 5)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 5, to.y + 5, { steps: 4 })
+  await page.mouse.up()
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+  assert.equal(await sheet.count(), 1, 'a drag that began inside closed the ticket')
+
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  assert.equal(await sheet.count(), 1, 'folding the sidebar closed the ticket')
+
+  await title.click()
+  await sheet.waitFor({ state: 'detached' })
+
+  await first.click()
+  await sheet.waitFor()
+  await page.locator('[data-ticket=ENG-2]').click({ position: { x: 6, y: 6 } })
+  await page.locator('aside[aria-label=ENG-2]').waitFor()
+  assert.equal(await sheet.count(), 0)
+  await title.click()
+  await page.locator('aside[aria-label=ENG-2]').waitFor({ state: 'detached' })
+})
+
 const isOnTop = locator =>
   locator.evaluate(el => {
     const r = el.getBoundingClientRect()

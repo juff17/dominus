@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
+import { useRef } from 'preact/hooks'
 import { CloseButton, GlyphBox } from '../parts.tsx'
 import type { Look } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon, useClickAway } from '../ui.tsx'
 import { AgentWhere, type Named } from './board.tsx'
 
 type HeadProps = { look: Look; a: Named; sub: string; isDocked: boolean; isOpen: boolean; onDetails: () => void; more?: ComponentChildren; main?: ComponentChildren; pop?: ComponentChildren }
@@ -18,7 +19,7 @@ export function SessionHead({ look, a, sub, isDocked, isOpen, onDetails, more, m
         </span>
         <span class="sub">{sub}</span>
       </span>
-      <button type="button" class={`b b-line ${isDocked ? 'only-narrow' : ''}`} aria-expanded={isOpen} onClick={onDetails}>
+      <button type="button" class={`b b-line ${isDocked ? 'only-narrow' : ''}`} data-keeps-panel aria-expanded={isOpen} onClick={onDetails}>
         <Icon d={ICON.panel} size={14} width={2} />
         Details
       </button>
@@ -30,8 +31,10 @@ export function SessionHead({ look, a, sub, isDocked, isOpen, onDetails, more, m
 }
 
 export function Inspector({ isDocked, isOpen, close, children }: { isDocked: boolean; isOpen: boolean; close: () => void; children: ComponentChildren }) {
+  const me = useRef<HTMLElement>(null)
+  useClickAway(me, isOpen, close)
   return (
-    <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${isOpen ? 'open drawer' : ''}`} aria-label="Inspector">
+    <aside ref={me} class={`stack inspector ${isDocked ? '' : 'floating'} ${isOpen ? 'open drawer' : ''}`} aria-label="Inspector">
       <div class="over-head">
         <h2 class="grow">Details</h2>
         <CloseButton label="Hide details" onClick={close} />

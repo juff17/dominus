@@ -125,7 +125,10 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   await row.click()
   await panel.waitFor()
   await page.locator('[data-widget=approvals] .hw-hit').first().click({ position: { x: 4, y: 4 } })
-  await page.locator('.hub-peek[data-peek=approval]').waitFor()
+  const approval = page.locator('.hub-peek[data-peek=approval]')
+  await approval.waitFor()
+  await nav('hub')
+  await approval.waitFor({ state: 'detached' })
 })
 
 test('Hub: the panel closes once its approval or note is settled, and stays while one still waits', async () => {

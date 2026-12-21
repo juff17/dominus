@@ -84,7 +84,7 @@ export function Nav() {
             </span>
           </span>
         )}
-        <button type="button" class="icon-btn" aria-label={shut ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!shut} title={shut ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>
+        <button type="button" class="icon-btn" data-keeps-panel aria-label={shut ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!shut} title={shut ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
             <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
             <path d="M9 4.5v15" />
@@ -92,12 +92,12 @@ export function Nav() {
           </svg>
         </button>
       </div>
-      <button type="button" class="link search" aria-label="Search or run" title="Search or run" onClick={() => openDialog(Dialog.Palette)}>
+      <button type="button" class="link search" data-keeps-panel aria-label="Search or run" title="Search or run" onClick={() => openDialog(Dialog.Palette)}>
         <Icon d={ICON.search} size={16} width={2} />
         {!shut && <span class="grow">Search or run…</span>}
       </button>
       <div class="starts">
-        <button type="button" class="b b-fill b-big" aria-label="New agent" title="New agent" onClick={() => openDialog(Dialog.NewAgent, {})}>
+        <button type="button" class="b b-fill b-big" data-keeps-panel aria-label="New agent" title="New agent" onClick={() => openDialog(Dialog.NewAgent, {})}>
           <Icon d={ICON.plus} size={shut ? 16 : 14} width={2} />
           {!shut && 'New agent'}
         </button>
