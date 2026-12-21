@@ -30,6 +30,37 @@ per line. Rank each one.
 | [should-fix] | Wrong but not breaking, like a missing error path, a missing test for new logic or a misleading comment |
 | [nit] | Style, code quality, standards, or not following an existing pattern |
 
+### Prove the [blocking] ones
+
+Reading the code isn't proof that a bug is real. Before a finding goes in as
+[blocking], run something that shows it: a test, a small script that calls the
+real code, or a request to the app when it's already running. Keep the exact command, what it printed
+and what it should have printed.
+
+- Write the script in the run folder, or in your scratchpad when you're
+  read-only. Never write it in the repo.
+- Never boot the app for this. When only the running app can show it, mark the
+  finding "not proven" for now. A run with a test half then makes it a case
+  and settles it there. With `--review-only` it stays "not proven".
+- Run it on this machine, on data you made. Never run it on a shared
+  environment to prove a point.
+- The run shows the code is right: drop the finding, and count it in the
+  report as checked and dropped.
+- It can't be run here: keep the rank, mark it "not proven" and say why, such
+  as a service this machine can't reach. Never drop a finding for that, and
+  never call it proven.
+
+[should-fix] and [nit] findings need no run.
+
+### Name the fact the change rests on
+
+Most changes that look risky are safe because of one fact, such as "nothing
+else reads this column" or "this call never runs twice". Find that fact, and
+look for it where a search for callers stops: stored data, the JSON an API
+returns, another service that reads it, the version of a library, the order
+things run in. Prove it with a run, or mark it "not proven". Skip this for a
+diff that changes no behavior.
+
 ## 4. Act on it
 
 With `--fix`, fix the [blocking] findings first, then [should-fix], then
@@ -51,4 +82,6 @@ With `--feedback`:
 The review's section of the report holds the checks that ran, and every
 finding with its rank, file:line, what's wrong and what happened to it.
 That's fixed in `<sha>`, proposed, posted, rejected, or left and why. State
-machines go in with their diagrams.
+machines go in with their diagrams. A [blocking] finding also has its command
+and output, or "not proven" and why. The fact the change rests on goes first,
+with its proof.
