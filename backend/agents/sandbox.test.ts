@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -20,9 +20,18 @@ test('a sandboxed agent can still read outside its repo: only secret files are c
   const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
-  const sent = JSON.parse(sandboxSettings(false))
+  const sent = JSON.parse(sandboxSettings(false, undefined, mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
   assert.equal(sent.sandbox.filesystem.allowRead, undefined)
+})
+
+test('a checkout’s .env that links to the moved file closes the file it links to', () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))
+  const moved = join(realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-moved-'))), '.env')
+  writeFileSync(moved, 'JIRA_API_TOKEN=x\n')
+  symlinkSync(moved, join(checkout, '.env'))
+  const sent = JSON.parse(sandboxSettings(false, undefined, checkout))
+  assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE, moved])
 })
 
 test('the user’s API and MCP tokens stay unreadable at both places the runtime folder can be', () => {
