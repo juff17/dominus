@@ -25,7 +25,7 @@ const log = logger('approvals')
 
 class PictureError extends Error {}
 
-function realPath(p: string): string {
+export function realPath(p: string): string {
   try {
     return realpathSync(p)
   } catch (err) {

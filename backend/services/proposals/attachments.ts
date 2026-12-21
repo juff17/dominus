@@ -1,7 +1,10 @@
 import { ForgeKind, type Repo, api } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { type Caller, call, log, uploadFile, uploadGithubPicture } from './forge.ts'
-import { type Shots, attachment, keepFiles, keepShots, lastPart, names, picture, placesOf } from './pictures.ts'
+import { join, sep } from 'node:path'
+
+import { file } from '../../core/contract.ts'
+import { type Shots, attachment, realPath, keepFiles, keepShots, lastPart, names, picture, placesOf } from './pictures.ts'
 import { ProposeError, type ProposeCx, type RunCx, type Stored } from './types.ts'
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -67,6 +70,27 @@ export async function attach(cx: Pick<ProposeCx, 'exec' | 'env'>, f: Repo, body:
   const shots = keepShots(req.images, cx.env, isGithub ? GITHUB_MOST_MB : undefined)
   const kept = keepFiles(req.files, cx.env)
   return { ...(shots.images.length ? shots : {}), ...(kept.files.length ? kept : {}), ...(isShownOnly ? { is_shown_only: true } : {}) }
+}
+
+const TAKES_PASTE = new Set(['comment', 'reply', 'general'])
+
+export function pasteRefused(p: Stored): string {
+  if (!TAKES_PASTE.has(p.kind)) return 'Only a PR comment or reply takes pasted pictures'
+  if (p.is_shown_only === true) return 'GitHub takes no pictures from you on this repo, so take the pasted ones out'
+  return ''
+}
+
+export function pasteInto(p: Stored, paths: readonly string[], env: Record<string, string | undefined>): void {
+  const pasted = realPath(join(file('images', env), 'comment'))
+  const had = new Set(texts(p.image_sources))
+  const fresh = paths.filter(path => !had.has(realPath(path)))
+  const stray = fresh.find(path => !realPath(path).startsWith(`${pasted}${sep}`))
+  if (stray) throw new Error(`${stray} wasn’t pasted into a comment, so it isn’t sent`)
+  if (!fresh.length) return
+  const kept = keepShots(fresh, env, p.pr.forge === ForgeKind.Github ? GITHUB_MOST_MB : undefined)
+  p.images = [...texts(p.images), ...kept.images]
+  p.image_sources = [...texts(p.image_sources), ...kept.image_sources]
+  log.info('pasted pictures added', { id: p.id, n: kept.images.length })
 }
 
 export const hasFiles = (p: Stored): boolean => Array.isArray(p.files) && p.files.length > 0

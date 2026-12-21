@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { engine, fileStore, realClock } from './engine.ts'
 import { reply } from './babysit.ts'
 import { fileOf } from './pictures.ts'
 import { comment, general } from './review.ts'
@@ -154,4 +156,36 @@ test('an attached file is read back from dominusd’s own copy only, as text whe
   assert.deepEqual([fileOf(p, 2, b.env)?.text?.length, fileOf(p, 2, b.env)?.isCut], [200_000, true])
   assert.equal(fileOf({ files: p.file_sources }, 0, b.env), null)
   assert.equal(fileOf(p, 3, b.env), null)
+})
+
+test('pictures you paste while approving are uploaded with the comment, and only ones pasted for a comment', async t => {
+  const b = box(t)
+  const e = engine({ store: fileStore(join(b.root, 'approvals')), kind: name => [comment, general, reply].find(k => k.kinds.includes(name)), exec: b.cx.exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env: b.env, now: () => 1000, clock: s => realClock(s) })
+  const pasted = join(b.root, 'state', 'agent-hub', 'images', 'comment')
+  mkdirSync(pasted, { recursive: true })
+  const shot = b.write('image-1.png', PNG, pasted)
+  const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'Overlaps.' }, who)
+  const stray = await e.approve(p.id, { body: 'Overlaps.', images: [b.write('x.png')] })
+  assert.match(stray.message, /wasn’t pasted into a comment/)
+  assert.equal(b.forge.posts().length, 0)
+  assert.equal((await e.approve(p.id, { body: 'Overlaps: ![](image-1.png)', images: [shot] })).ok, true)
+  assert.deepEqual(b.forge.posts().map(c => c.path), [upload('image-1.png'), 'repos/u/gad/pulls/91/comments'])
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `Overlaps: ![](${ASSET})`)
+  b.forge.serve({ 'repos/u/gad': { id: 77, permissions: { push: false } } })
+  const shown = await e.propose({ kind: 'general', prUrl: GH, body: 'y', images: [b.write('01.png')] }, who)
+  assert.match((await e.approve(shown.p.id, { images: [shot] })).message, /takes no pictures from you/)
+})
+
+test('trying a failed comment again with the same pasted picture adds it once', async t => {
+  const b = box(t, { 'POST repos/u/gad/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
+  const e = engine({ store: fileStore(join(b.root, 'approvals')), kind: name => [comment].find(k => k.kinds.includes(name)), exec: b.cx.exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env: b.env, now: () => 1000, clock: s => realClock(s) })
+  const pasted = join(b.root, 'state', 'agent-hub', 'images', 'comment')
+  mkdirSync(pasted, { recursive: true })
+  const shot = b.write('image-1.png', PNG, pasted)
+  const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'x' }, who)
+  assert.equal((await e.approve(p.id, { images: [shot] })).ok, false)
+  b.forge.serve({ 'POST repos/u/gad/pulls/91/comments': { id: 1 } })
+  assert.equal((await e.approve(p.id, { images: [shot] })).ok, true)
+  assert.equal(b.forge.posts().filter(c => c.path.startsWith('https://uploads.')).length, 1)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `x\n\n![image-1.png](${ASSET})`)
 })
