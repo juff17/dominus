@@ -142,9 +142,14 @@ A run writes one `report.md`, in its run folder:
 outside the repo. `<half>` is `check` for both halves, `review` or `test`
 for one.
 
-Its first line is the verdict. Then come the target, branch@sha and mode,
-then a section per half that ran, as `references/review.md` and
+Its first line is the verdict. Then come the target, branch@sha and mode, and
+a line `Patch: <id>`, then a section per half that ran, as `references/review.md` and
 `references/evidence.md` say.
+
+The patch id names the change itself, so it stays the same through a rebase
+that touches nothing near it, and changes with the code. PR babysit reads it to tell whether the test still
+holds. Work it out after the last fix is committed, with the base fetched:
+`git diff origin/<base>...HEAD | git patch-id --verbatim | cut -d' ' -f1`.
 
 | Run | First line |
 | --- | --- |
