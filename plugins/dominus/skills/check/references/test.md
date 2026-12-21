@@ -41,8 +41,13 @@ Otherwise check whether the app is already running, and whether it runs this
 worktree's latest code, the review half's fixes included. If it's stale,
 rebuild or restart it.
 
-If it isn't running, start it the way the repo's own docs say (its README,
-CLAUDE.md, scripts or compose file), and wait until it answers. When it
+If it isn't running, follow the `dominus:run-app` skill, which starts it from
+the repo's own page, `docs/run-app.md`. Its Drive, Features and Stop sections
+serve steps 5 and 7 too. With no such page, start it the way the repo's other
+docs say (its README, CLAUDE.md, scripts or compose file), and wait until it
+answers. Then recommend the page in your summary, in one line: "This repo has
+no docs/run-app.md. With one, agents know how to run it. Ask me to write it."
+Never write it in a run that wasn't asked to. When it
 needs services outside this repo, start them if that's quick to work out.
 Otherwise ask the user to boot the app.
 

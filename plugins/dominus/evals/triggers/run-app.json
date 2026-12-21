@@ -1,0 +1,38 @@
+[
+ {
+  "query": "/dominus:run-app",
+  "should_trigger": true
+ },
+ {
+  "query": "start the app from this branch so I can click around",
+  "should_trigger": true
+ },
+ {
+  "query": "write the run-app page for this repo",
+  "should_trigger": true
+ },
+ {
+  "query": "add a docs/run-app.md so agents know how to start the api",
+  "should_trigger": true
+ },
+ {
+  "query": "the run-app page has the wrong port, fix it",
+  "should_trigger": true
+ },
+ {
+  "query": "test ENG-412 in the browser and post screenshots to the ticket",
+  "should_trigger": false
+ },
+ {
+  "query": "tail the api logs and tell me if anything breaks",
+  "should_trigger": false
+ },
+ {
+  "query": "run the unit tests",
+  "should_trigger": false
+ },
+ {
+  "query": "how does the app start up? explain main.ts",
+  "should_trigger": false
+ }
+]
