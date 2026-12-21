@@ -136,6 +136,17 @@ test('search and status over the API, and what they refuse', async () => {
   assert.ok((await get(`/v1/logs/status?place=${q('prod-eu/photocraft')}`)).body.inside.choices.length === 4)
 })
 
+test('a slow kubectl still gives a whole search: the time limit isn’t sped up with the rest', async () => {
+  const line = (await get(`/v1/logs/search?place=${q(WORKER)}&q=${q('job.scale>=4')}`)).body.lines[0]
+  box.cluster(c => ({ ...c, slowReads: 1500 }))
+  try {
+    const near = (await get(`/v1/logs/search?around=${line.ref}&limit=3`)).body
+    assert.deepEqual([near.isCut, near.lines.some(l => l.ref === line.ref)], [false, true])
+  } finally {
+    box.cluster(({ slowReads: _, ...c }) => c)
+  }
+})
+
 let chat
 test('the chat: one read-only session for each environment, started once', async () => {
   assert.deepEqual((await get('/v1/logs/chats')).body.chats, [])

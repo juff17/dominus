@@ -309,6 +309,7 @@ test('the chat closes to a bar and opens again, and drags to another height', as
   const pane = page.locator('.log-chat')
   const h = () => pane.evaluate(el => el.getBoundingClientRect().height)
   const was = await h()
+  await pane.locator('.xterm').waitFor()
   await page.getByRole('separator', { name: 'Resize the chat' }).focus()
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp')
   assert.equal(await h(), was + 96)

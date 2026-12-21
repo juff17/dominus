@@ -52,7 +52,7 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
     return set ? expandHome(set) : null
   }
   const pace = Number(process.env.DOMINUS_LOGS_PACE) || 1
-  const timing = Object.fromEntries(Object.entries(TIMING).map(([k, v]) => [k, Math.max(10, Math.round(v * pace))])) as typeof TIMING
+  const timing = { ...(Object.fromEntries(Object.entries(TIMING).map(([k, v]) => [k, Math.max(10, Math.round(v * pace))])) as typeof TIMING), search: TIMING.search }
   const hub = logHub({ run, start: startStream, now: Date.now, log, kubeconfig: () => expandHome(settings()['monitors.logs.kubeconfig']), contexts: () => settings()['logs.contexts'], timing }, codeFolder)
   const listed = (): Agent[] | null => {
     const st = ctx.state()
