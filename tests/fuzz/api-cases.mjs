@@ -138,6 +138,34 @@ export function mutated(r, value, ctx) {
   return copy
 }
 
+function pastLimits(schema, value, at = []) {
+  const s = resolve(schema)
+  if (!s) return []
+  const subs = [...(s.allOf ?? []), ...(s.oneOf ?? s.anyOf ?? []).filter(sub => validate(sub, value).length === 0)].flatMap(sub => pastLimits(sub, value, at))
+  const own = []
+  if (s.maxLength !== undefined) own.push('x'.repeat(s.maxLength + 1))
+  if (s.minLength) own.push('')
+  if (s.enum || s.pattern) own.push('not-one-of-them!')
+  if (s.minimum !== undefined) own.push(s.minimum - 1)
+  if (s.maximum !== undefined) own.push(s.maximum + 1)
+  if (Array.isArray(value)) {
+    if (s.maxItems !== undefined && value.length) own.push(Array.from({ length: s.maxItems + 1 }, () => value[0]))
+    if (s.minItems) own.push([])
+    if (s.items) subs.push(...value.flatMap((v, i) => pastLimits(s.items, v, [...at, i])))
+  } else if (typeof value === 'object' && value !== null) for (const [k, sub] of Object.entries(s.properties ?? {})) if (Object.hasOwn(value, k)) subs.push(...pastLimits(sub, value[k], [...at, k]))
+  return [...own.map(v => ({ at, v })), ...subs]
+}
+
+export function pastOneLimit(r, schema, value) {
+  const found = pastLimits(schema, value)
+  if (!found.length) return value
+  const { at, v } = r.pick(found)
+  if (!at.length) return v
+  const copy = structuredClone(value)
+  at.slice(0, -1).reduce((o, k) => o[k], copy)[at.at(-1)] = v
+  return copy
+}
+
 function readsAs(schema, text) {
   const s = resolve(schema)
   const types = [s?.type].flat()
@@ -190,7 +218,8 @@ function bodyOf(r, o, ctx, isTame) {
   if (!isTame && r.chance(0.08)) return { body: Buffer.from(r.pick(['{', '[1,', 'nope', '{"a":}', '\u0000', "{'a':1}"])), type, isBad: true }
   const schema = want.content[type].schema
   let value = valid(r, schema, '', ctx)
-  if (!isTame) for (let n = 1 + r.int(2); n > 0; n--) value = mutated(r, value, ctx)
+  if (!isTame && r.chance(0.3)) value = pastOneLimit(r, schema, value)
+  else if (!isTame) for (let n = 1 + r.int(2); n > 0; n--) value = mutated(r, value, ctx)
   return { body: Buffer.from(JSON.stringify(value) ?? 'null'), type, isBad: isInvalid(schema, JSON.parse(JSON.stringify(value) ?? 'null')) }
 }
 

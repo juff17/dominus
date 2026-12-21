@@ -188,6 +188,13 @@ export function oneOf<T extends string>(o: Obj, key: string, values: readonly T[
   return v as T
 }
 
+export function num(o: Obj, key: string): number | undefined {
+  const v = o[key]
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'number') throw invalid(key, `${key} must be a number`)
+  return v
+}
+
 export function flag(q: URLSearchParams, key: string, or = false): boolean {
   const v = q.get(key)
   if (v === null) return or

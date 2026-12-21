@@ -276,14 +276,15 @@ export function runningView(m: Monitors) {
 
 function attachOptions(o: Record<string, unknown>): AttachOptions {
   const d = attachDefaults(settings())
+  if (o.watch !== undefined && o.watch !== null && !isObj(o.watch)) throw invalid('watch', 'watch is an object')
   const watch = isObj(o.watch) ? o.watch : {}
-  const flag = (k: 'pipeline' | 'comments' | 'rebase' | 'ping') => {
+  const watched = (k: 'pipeline' | 'comments' | 'rebase' | 'ping') => {
     const v = watch[k]
     if (v !== undefined && typeof v !== 'boolean') throw invalid(`watch.${k}`, `watch.${k} must be true or false`)
     return v ?? d.watch[k]
   }
   return {
-    watch: { pipeline: flag('pipeline'), comments: flag('comments'), rebase: flag('rebase'), ping: flag('ping') },
+    watch: { pipeline: watched('pipeline'), comments: watched('comments'), rebase: watched('rebase'), ping: watched('ping') },
     until: oneOf(o, 'until', UNTILS) ?? d.until,
     model: picked(o, 'model', MODEL_IDS) ?? d.model,
     effort: picked(o, 'effort', effortChoices()) ?? d.effort,

@@ -21,7 +21,7 @@ import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, flag, imagesOf, invalid, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, flag, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
@@ -151,9 +151,9 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const a = need(ctx, req.params.agentId)
       const o = objectBody(await req.body())
       const decision = oneOf(o, 'decision', ['allow', 'deny'] as const, true)
-      if (a.need !== Need.Permission) throw conflict('not-waiting', t('hub.notes.answerKeys'))
       const cmd = str(o, 'cmd', { empty: true })
-      const since = typeof o.since === 'number' ? o.since : undefined
+      const since = num(o, 'since')
+      if (a.need !== Need.Permission) throw conflict('not-waiting', t('hub.notes.answerKeys'))
       if ((cmd !== undefined && cmd !== a.cmd) || (since !== undefined && since !== a.since)) throw conflict('changed', t('desktop.api.promptChanged'))
       return ok(body(await svc.answer(a, decision === 'allow')))
     }),
@@ -172,7 +172,8 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     route('POST', '/v1/agents/{agentId}/close', RouteScope.Act, async req => {
       const a = need(ctx, req.params.agentId)
       const o = objectBody(await req.body())
-      const place = (str(o, 'place') ?? '').slice(0, 80)
+      const place = str(o, 'place') ?? ''
+      if (place.length > 80) throw invalid('place', 'place is at most 80 characters')
       const how = oneOf(o, 'how', [CloseHow.TabJob, CloseHow.Tab, CloseHow.Job] as const)
       const q = closeQuestion(a, place, true)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)

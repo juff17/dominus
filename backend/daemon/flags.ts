@@ -67,7 +67,7 @@ export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
       if (!isFlagsOn()) throw conflict('flags-off', t('desktop.api.flagsOff'))
       if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))
       const o = objectBody(await req.body())
-      const cwd = typeof o.worktree === 'string' && o.worktree ? o.worktree : a.cwd
+      const cwd = str(o, 'worktree') || a.cwd
       const own = await ownFiles(git, cwd)
       const { root, paths } = own
       const files = await sigsOf(root, paths)

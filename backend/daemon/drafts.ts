@@ -259,9 +259,11 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       const text = str(o, 'text', { required: true }) ?? ''
       if (text.length > NOTE_MOST) throw invalid('text', `a note is at most ${NOTE_MOST} characters`)
       const version = o.version === undefined ? undefined : versionOf(o)
+      const quote = str(o, 'quote') || undefined
+      const replyTo = str(o, 'replyTo') || undefined
       return ctx.act(req, 'draft note', { id }, async () => {
         try {
-          const r = await d.note(id, { text, quote: str(o, 'quote') || undefined, replyTo: str(o, 'replyTo') || undefined, version })
+          const r = await d.note(id, { text, quote, replyTo, version })
           return r.ok ? { isOk: true, message: 'Sent to the writer' } : { isOk: false, message: r.err }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, message: err.message }
