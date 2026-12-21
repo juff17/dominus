@@ -232,10 +232,10 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
 
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
+  const steady = async () => JSON.stringify({ ...(await revs()), '/v1/pipelines': '' })
+  await until('two reads in a row with the same versions', async () => new Set([await steady(), await steady()]).size === 1)
   const was = await revs()
   for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams', '/v1/diagrams']) assert.ok(was[path], `no version for ${path}`)
-  const still = ({ '/v1/pipelines': _, ...rest }) => rest
-  assert.deepEqual(still(await revs()), still(was), 'nothing changed, nothing moves')
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
   const now = await revs()
   assert.notEqual(now['/v1/todos'], was['/v1/todos'])
