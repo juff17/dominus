@@ -28,10 +28,10 @@ const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: roo
 const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
 const hosts = [{ forge: 'gl', host: 'gitlab.com', me: 'jl', at: 1, ms: 1, ok: true, prs: [mr('o/api', 4), mr('o/web', 5), mr('o/other', 6)] }] as unknown as HostResult[]
 const opened = [
-  { url: mr('o/api', 4).url, ticket: 'TB-4' },
-  { url: mr('o/web', 5).url, ticket: 'TB-5' },
-  { url: mr('o/web', 7).url, ticket: 'TB-5' },
-  { url: mr('o/web', 8).url, ticket: '' },
+  { url: mr('o/api', 4).url, ticket: 'TB-4', at: 0 },
+  { url: mr('o/web', 5).url, ticket: 'TB-5', at: 0 },
+  { url: mr('o/web', 7).url, ticket: 'TB-5', at: 0 },
+  { url: mr('o/web', 8).url, ticket: '', at: 0 },
 ]
 const openedBy = (id: string) => (id === 'a1' ? opened : [])
 
@@ -79,6 +79,7 @@ test('a session that opened PRs on several branches closes only once every one o
     log: quiet,
     agents: () => [parent],
     prsOf: ctx.listedPrsOf,
+    isOpeningPr: () => false,
     closable: () => 'yes' as never,
     close: async a => {
       closed.push(a.id)
@@ -93,6 +94,68 @@ test('a session that opened PRs on several branches closes only once every one o
   assert.deepEqual(closed, [])
   await c.gone({ pr: { ...mr('o/web', 5), forge: 'gl' } as never, state: 'merged' })
   assert.deepEqual(closed, ['a1'])
+})
+
+test('a session whose first PR merged stays open while its other PRs wait in Approvals, and until an approved one is listed', async () => {
+  const MIN = 60_000
+  const proposal = (id: string, more: Partial<Proposal> = {}): Proposal => ({ id, kind: 'open', status: 'pending', title: id, at: 1, claude_session: 'a1', ...more })
+  let waiting: Proposal[] = [proposal('p1')]
+  const mine = [{ url: mr('o/api', 4).url, ticket: 'TB-4', at: MIN }]
+  let read = { ...hosts[0], at: 10 * MIN, prs: [mr('o/api', 4)] } as unknown as HostResult
+  const ctx = createContext(logger('dominusd'), () => waiting)
+  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
+  ctx.prsFrom(() => [read])
+  ctx.openedFrom(() => mine)
+  const closed: string[] = []
+  const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  const c = mergeCleanup({
+    settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
+    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    note: () => {},
+    log: quiet,
+    agents: () => [parent],
+    prsOf: ctx.workPrsOf,
+    isOpeningPr: ctx.isOpeningPr,
+    closable: () => 'yes' as never,
+    close: async a => {
+      closed.push(a.id)
+      return { isOk: true, message: '' } as never
+    },
+    babysitLive: () => false,
+    file: join(root, 'merge-cleanup-waiting.json'),
+    now: () => 1000,
+  })
+  await c.tick()
+  read = { ...read, prs: [] }
+  await c.gone({ pr: { ...mr('o/api', 4), forge: 'gl' } as never, state: 'merged' })
+  assert.deepEqual(closed, [], 'a PR waits in Approvals')
+
+  waiting = []
+  mine.push({ url: mr('o/web', 5).url, ticket: 'TB-5', at: 11 * MIN })
+  await c.tick()
+  assert.deepEqual(closed, [], 'approved, and the last read is older than the PR')
+
+  read = { ...read, at: 13 * MIN, prs: [mr('o/web', 5)] } as unknown as HostResult
+  await c.tick()
+  assert.deepEqual(closed, [], 'listed and still open')
+
+  read = { ...read, prs: [] }
+  waiting = [proposal('p2', { kind: 'jira' }), proposal('p3', { claude_session: 'a2' })]
+  await c.gone({ pr: { ...mr('o/web', 5), forge: 'gl' } as never, state: 'merged' })
+  assert.deepEqual(closed, ['a1'], 'only a PR of its own holds a session')
+})
+
+test('a PR just opened on a host that can’t be read holds its session, and one that never got listed doesn’t', () => {
+  const ctx = createContext(logger('dominusd'), () => [])
+  const at = (host: object) => {
+    ctx.prsFrom(() => [{ ...hosts[0], prs: [], ...host } as unknown as HostResult])
+    return ctx.isOpeningPr(parent)
+  }
+  ctx.openedFrom(() => [{ url: mr('o/web', 5).url, ticket: '', at: 60_000 }])
+  assert.equal(at({ ok: false, at: 900_000 }), true)
+  assert.equal(at({ at: 119_000 }), true)
+  assert.equal(at({ at: 120_000 }), false)
+  assert.equal(at({ host: 'other.example', at: 1 }), false)
 })
 
 test('a reviewer closes when the PR it reviews merges, whether it was started on the PR or on its ticket', async () => {
@@ -120,6 +183,7 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
     log: quiet,
     agents: () => agents,
     prsOf: ctx.workPrsOf,
+    isOpeningPr: ctx.isOpeningPr,
     closable: () => 'yes' as never,
     close: async a => {
       closed.push(a.id)

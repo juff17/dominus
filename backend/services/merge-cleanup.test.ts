@@ -176,6 +176,7 @@ describe('sessions', () => {
       ...world({ sessions: o.on ?? true }).w,
       agents: () => o.agents,
       prsOf: a => (o.prs[a.id] ?? []).map(apr),
+      isOpeningPr: () => false,
       closable: a => o.closable?.[a.id] ?? 'yes',
       close: async a => {
         closed.push(a.id)
@@ -205,6 +206,19 @@ describe('sessions', () => {
     await c.gone({ pr: merged(1), state: 'merged' })
     assert.deepEqual(s.closed, [])
     isWatching = false
+    await c.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a session with a PR still to open stays open, and closes once that is over', async () => {
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    let isOpening = true
+    const c = mergeCleanup({ ...s.w, isOpeningPr: a => a.id === 'a' && isOpening })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    await c.tick()
+    assert.deepEqual(s.closed, [])
+    isOpening = false
     await c.tick()
     assert.deepEqual(s.closed, ['a'])
   })

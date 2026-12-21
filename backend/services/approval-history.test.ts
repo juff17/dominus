@@ -142,8 +142,8 @@ test('openedBy names the PRs a session opened and their tickets, and nothing tha
   const past = s.open()
   past.add([open('1', 's-1', 1), open('2', 's-1', 2), open('3', 's-2', 3), open('4', 's-1', 4, { status: 'rejected' }), settled({ id: '5' })])
   assert.deepEqual(past.openedBy('s-1'), [
-    { url: 'https://github.com/jl/gad/pull/1', ticket: 'TB-1' },
-    { url: 'https://github.com/jl/gad/pull/2', ticket: 'TB-2' },
+    { url: 'https://github.com/jl/gad/pull/1', ticket: 'TB-1', at: NOW - 1 },
+    { url: 'https://github.com/jl/gad/pull/2', ticket: 'TB-2', at: NOW - 2 },
   ])
   assert.deepEqual(past.openedBy('s-9'), [])
   assert.deepEqual(past.openersOf('http://github.com/JL/gad/pull/3/').map(o => [o.session, o.ticket]), [['s-2', 'TB-3']])

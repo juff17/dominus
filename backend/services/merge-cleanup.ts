@@ -147,6 +147,7 @@ export function worktreeLine(o: WorktreeOutcome): string {
 export type CleanupWorld = WorktreeWorld & {
   agents: () => readonly Agent[]
   prsOf: (a: Agent) => AgentPr[]
+  isOpeningPr: (a: Agent) => boolean
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
   babysitLive: (pr: Pick<MergedPr, 'url'>, session: string) => boolean
@@ -233,7 +234,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const urls = matched.get(a.id)
       if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
       const can = w.closable(a)
-      if (can === Closable.Busy || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
+      if (can === Closable.Busy || w.isOpeningPr(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)
       done.add(a.id)
       const prs = [...urls].sort()
