@@ -45,7 +45,7 @@ export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
   'Always installed: dominusd, the backend every part talks to, and the dominus Claude Code plugin',
-  'with the skills it runs on: pr-babysit, log-watcher, todo, ticket-work, check, review, test.',
+  'with the skills it runs on: pr-babysit, log-watcher, todo, ticket-work, check, run-app, review, test.',
 ]
 
 export async function runPages(ask: Prompts, screen: Screen, now: Current, check: Check): Promise<Picked> {

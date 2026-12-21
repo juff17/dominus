@@ -13,6 +13,8 @@ Rules a tool can check live in the checks, not here. When a check fails, its mes
 | You changed an API route or its spec | `./test.sh api contract` |
 | You changed a screen | the test file in `desktop/tests` that covers it, not the whole `desktop` suite |
 
+To start the app, or drive it from a script, follow `docs/run-app.md`.
+
 `npm run` lists every other command, and README › Development says what each does.
 
 Pre-commit runs the check and the changed tests again. CI runs everything. Don't wait on CI: open the PR and let its monitor report.
