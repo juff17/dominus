@@ -17,7 +17,8 @@ the report says so in one line.
 | Jobs, webhooks, caches | Background work drops the tenant, or a cache key leaves it out |
 
 Every finding here is [blocking]. Give the access path, file:line, and how
-user A reaches B's data.
+user A reaches B's data. Prove it as `review.md` says, with two
+tenants you made in a test or a script.
 
 With `--fix`, add the missing scope or check with the repo's own scoping
 helper, plus a test for A reading B. With `--feedback`, write one comment

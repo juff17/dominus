@@ -43,7 +43,11 @@ edits or rejects on its own. Each comment takes:
   comment. It shows under the comment in Approvals, so the user can judge it
   before approving.
 
-Write `context` in two to four short lines. Say why the comment matters and
+For a [blocking] finding, end `context` with the command that proves it and the
+line of output that shows it, or with "Not proven:" and why. `review.md` says
+how to prove one. Blank secrets in it.
+
+Apart from that proof, write `context` in two to four short lines. Say why the comment matters and
 what you checked to be sure of it: the caller that breaks, the pattern the
 code skips, the test that's missing. Point at the code as `path:line` or
 `path:start-end`, with paths from the repo's root at the PR's head, and at
