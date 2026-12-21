@@ -191,17 +191,27 @@ export const comment: Kind = {
 }
 
 const IS_WEB = /^https?:\/\//
-const IMAGE_OR_CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)|!\[([^\]]*)\]\(([^)\s]+)\)/g
+const IMAGE_OR_CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)|!\[([^\]]*)\]\(([^)]+)\)/g
+const targetOf = (inside: string): string => inside.trim().replace(/\s+("[^"]*"|'[^']*')$/, '').replace(/^<|>$/g, '')
 
-function localPicture(body: string): string {
-  for (const [, code, , ref] of body.matchAll(IMAGE_OR_CODE)) if (code === undefined && ref && !IS_WEB.test(ref)) return ref
+type Places = ReadonlyMap<string, string>
+const placeOf = (places: Places, ref: string): string | undefined => places.get(ref) ?? places.get(lastPart(ref))
+
+function deadPicture(body: string, places: Places, forge: string): string {
+  for (const [, code, , inside] of body.matchAll(IMAGE_OR_CODE)) {
+    const ref = targetOf(inside ?? '')
+    if (code !== undefined || IS_WEB.test(ref) || placeOf(places, ref)) continue
+    if (forge === ForgeKind.Gitlab && ref.startsWith('/uploads/')) continue
+    return forge === ForgeKind.Github ? `GitHub can’t show ${ref}, a picture on this machine: take it out of the comment` : `${ref} isn’t one of the comment’s screenshots, or two share its name: name one by its file name or full path, or take it out`
+  }
   return ''
 }
 
-function withUploads(body: string, places: ReadonlyMap<string, string>, urls: ReadonlyMap<string, string>): string {
+function withUploads(body: string, places: Places, urls: ReadonlyMap<string, string>): string {
   const used = new Set<string>()
-  const text = body.replace(IMAGE_OR_CODE, (all: string, code: string | undefined, caption: string, ref: string) => {
-    const name = code === undefined && !IS_WEB.test(ref) ? (places.get(ref) ?? places.get(lastPart(ref))) : undefined
+  const text = body.replace(IMAGE_OR_CODE, (all: string, code: string | undefined, caption: string, inside: string | undefined) => {
+    const ref = targetOf(inside ?? '')
+    const name = code === undefined && !IS_WEB.test(ref) ? placeOf(places, ref) : undefined
     if (!name) return all
     used.add(name)
     return `![${caption}](${urls.get(name)})`
@@ -216,11 +226,10 @@ export function buildGeneral(req: Record<string, unknown>, env: ProposeCx['env']
   if (typeof body !== 'string' || !body.trim()) throw invalid('A general comment needs a body', 'body')
   if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const pr = prInfo(url)
-  if (pr.forge === ForgeKind.Github) {
-    if (Array.isArray(images) && images.length) throw invalid('GitHub has no API for pictures in a comment, so it takes text only: propose it again without images', 'images')
-    const ref = localPicture(body)
-    if (ref) throw invalid(`GitHub can’t show ${ref}, a picture on this machine: take it out of the comment`, 'body')
-  }
+  const given = Array.isArray(images) ? images.map(String) : []
+  if (pr.forge === ForgeKind.Github && given.length) throw invalid('GitHub has no API for pictures in a comment, so it takes text only: propose it again without images', 'images')
+  const dead = deadPicture(body, placesOf(names(given), given, []), pr.forge)
+  if (dead) throw invalid(dead, 'body')
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
   const shots = keepShots(images, env)
   return { kind: 'general', title: `Comment on the ${prWord(pr.forge)}`, key: `general:${digest}`, pr, body, ...(shots.images.length ? shots : {}), ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
@@ -229,23 +238,29 @@ export function buildGeneral(req: Record<string, unknown>, env: ProposeCx['env']
 async function uploaded(p: Stored, cx: RunCx, f: Repo, body: string): Promise<string> {
   const images = Array.isArray(p.images) ? p.images.map(String) : []
   const sources = Array.isArray(p.image_sources) ? p.image_sources.map(String) : []
+  const named = names(images)
+  const places = placesOf(named, images, sources)
+  const dead = deadPicture(body, places, f.kind)
+  if (dead) throw new Error(dead)
   if (!images.length) return body
   const pictures = images.map(path => [path, picture(path, cx.env)] as const)
-  const named = names(images)
+  const sent = rec(p.uploads)
   const urls = new Map<string, string>()
   for (const [path, data] of pictures) {
     const name = named.get(path) as string
-    urls.set(name, await uploadPicture(cx, f, name, data))
-    log.info('screenshot uploaded', { id: p.id, path, bytes: data.length })
+    const isSent = typeof sent[name] === 'string'
+    const url = isSent ? str(sent[name]) : await uploadPicture(cx, f, name, data)
+    urls.set(name, url)
+    p.uploads = { ...rec(p.uploads), [name]: url }
+    if (!isSent) log.info('screenshot uploaded', { id: p.id, path, bytes: data.length })
   }
-  return withUploads(body, placesOf(named, images, sources), urls)
+  return withUploads(body, places, urls)
 }
 
 async function runGeneral(p: Stored, cx: RunCx): Promise<Ran> {
   const { repo: f, number } = forgeOf(p)
-  const body = str(p.body)
-  if (f.kind === ForgeKind.Github) await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
-  else await send(cx, f, `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body: await uploaded(p, cx, f, body) })
+  const body = await uploaded(p, cx, f, str(p.body))
+  await send(cx, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
   return { message: `Posted the comment on ${f.project}${prRef(f.kind, number)}` }
 }
 

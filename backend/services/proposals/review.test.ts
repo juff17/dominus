@@ -243,7 +243,10 @@ function proofBox(t: TestContext, routes: Record<string, unknown> = {}) {
   const exec: ProposeCx['exec'] = async (args, opts) => {
     const at = args.indexOf('--input')
     if (at < 0 || !args.some(a => a.startsWith('Content-Type: multipart/form-data; boundary='))) return answer(args, opts)
-    sent.push(readFileSync(args[at + 1]))
+    const form = readFileSync(args[at + 1])
+    sent.push(form)
+    const name = /filename="([^"]+)"/.exec(form.toString('latin1'))?.[1] ?? ''
+    if (!Object.hasOwn(forge.routes, UPLOADS)) return { ok: (await answer(args.toSpliced(at, 2), opts)).ok, out: JSON.stringify({ url: `/uploads/abc/${name}` }), err: '', exit: 0 }
     return answer(args.toSpliced(at, 2), opts)
   }
   const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env }
@@ -253,9 +256,9 @@ function proofBox(t: TestContext, routes: Record<string, unknown> = {}) {
 }
 
 test('approving a GitLab proof uploads its screenshots and shows each where the text names it, the rest at the end', async t => {
-  const b = proofBox(t, { [UPLOADS]: { url: '/uploads/abc/shot.png' } })
+  const b = proofBox(t)
   const [first, second] = [b.shot('01-upload.png'), b.shot('02-saved.png')]
-  const p = await b.propose({ prUrl: GL_URL, body: 'Draft', images: [first, second] })
+  const p = await b.propose({ prUrl: GL_URL, body: 'Draft', images: [second, first] })
   assert.deepEqual(b.forge.calls, [], 'nothing is uploaded before approval')
   unlinkSync(first)
   const body = 'PASS 2/2 on 3f9a1c2.\n\n![The upload page](01-upload.png)\n\n`![kept](01-upload.png)` ![web](https://x.dev/01-upload.png)'
@@ -266,11 +269,11 @@ test('approving a GitLab proof uploads its screenshots and shows each where the 
     ['glab', 'POST', `${GL_PR}/notes`],
   ])
   assert.ok(b.sent[0].includes(PNG), 'the picture is sent byte for byte')
-  assert.ok(b.sent[0].includes('name="file"; filename="01-upload.png"'))
-  assert.ok(b.sent[1].includes('filename="02-saved.png"'))
+  assert.ok(b.sent[0].includes('name="file"; filename="02-saved.png"'))
+  assert.ok(b.sent[1].includes('filename="01-upload.png"'))
   assert.equal(
     b.forge.posts()[2].fields.body,
-    'PASS 2/2 on 3f9a1c2.\n\n![The upload page](/uploads/abc/shot.png)\n\n`![kept](01-upload.png)` ![web](https://x.dev/01-upload.png)\n\n![02-saved.png](/uploads/abc/shot.png)',
+    'PASS 2/2 on 3f9a1c2.\n\n![The upload page](/uploads/abc/01-upload.png)\n\n`![kept](01-upload.png)` ![web](https://x.dev/01-upload.png)\n\n![02-saved.png](/uploads/abc/02-saved.png)',
   )
 })
 
@@ -296,6 +299,8 @@ test('a GitHub proof is text only: pictures, and links to them, are refused', as
   const refused = (field: string) => (e: unknown) => e instanceof ProposeError && e.field === field
   await assert.rejects(b.propose({ prUrl: URL, body: 'PASS 1/1', images: [shot] }), refused('images'))
   await assert.rejects(b.propose({ prUrl: URL, body: 'PASS 1/1 ![shot](01.png)' }), refused('body'))
+  await assert.rejects(b.propose({ prUrl: URL, body: '![shot](01 a.png "Saved")' }), refused('body'))
+  await assert.rejects(b.approve({ ...(await b.propose({ prUrl: URL, body: 'PASS 1/1' })), body: '![shot](01.png)' }), /GitHub can’t show 01\.png/)
   const p = await b.propose({ prUrl: URL, body: 'PASS 1/1 `![shot](01.png)` ![web](https://x.dev/a.png)', images: [] })
   assert.equal('images' in p, false)
   await b.approve(p)
@@ -323,4 +328,34 @@ test('proof for both places is two proposals: one is rejected while the other po
   assert.deepEqual([onPr.replaced, onTicket.policy, onPr.policy], [null, 'ask', 'ask'])
   assert.equal((await e.reject(onTicket.p.id)).status, 'rejected')
   assert.deepEqual(await e.approve(onPr.p.id), { ok: true, message: 'Posted the comment on g/gad!5', id: onPr.p.id, status: 'done' })
+})
+
+test('trying a GitLab proof again after the note failed uses the screenshots already uploaded', async t => {
+  const b = proofBox(t, { [`${GL_PR}/notes`]: { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
+  const p = await b.propose({ prUrl: GL_URL, body: '![a](01.png)', images: [b.shot('01.png'), b.shot('02.png')] })
+  await assert.rejects(b.approve(p), /502/)
+  assert.equal(b.sent.length, 2)
+  b.forge.serve({ [`${GL_PR}/notes`]: { id: 1 } })
+  await b.approve(p)
+  assert.equal(b.sent.length, 2, 'nothing is uploaded twice')
+  assert.equal(b.forge.posts().at(-1)?.fields.body, '![a](/uploads/abc/01.png)\n\n![02.png](/uploads/abc/02.png)')
+})
+
+test('a GitLab proof that would show a dead picture is refused, and not posted when an edit adds one', async t => {
+  const b = proofBox(t)
+  const shot = b.shot('01.png')
+  const other = join(b.root, 'state', 'agent-hub', 'runs', 'other')
+  mkdirSync(other)
+  const twin = b.shot('01.png', other)
+  const refused = (e: unknown) => e instanceof ProposeError && e.field === 'body'
+  await assert.rejects(b.propose({ prUrl: GL_URL, body: '![a](01.png)' }), refused, 'no images given')
+  await assert.rejects(b.propose({ prUrl: GL_URL, body: '![a](1.png)', images: [shot] }), refused, 'a name no screenshot has')
+  await assert.rejects(b.propose({ prUrl: GL_URL, body: '![a](01.png)', images: [shot, twin] }), refused, 'a name two share')
+  const p = await b.propose({ prUrl: GL_URL, body: `![a](${twin})`, images: [shot, twin] })
+  const spaced = await b.propose({ prUrl: GL_URL, body: '![a](my shot.png "A title")', images: [b.shot('my shot.png')] })
+  assert.equal(spaced.status, 'pending', 'a name with a space, and a title')
+  await assert.rejects(b.approve({ ...p, body: '![a](gone.png)' }), /gone\.png isn’t one of/)
+  assert.deepEqual(b.forge.calls, [], 'refused before anything is uploaded')
+  await b.approve(p)
+  assert.match(b.forge.posts().at(-1)?.fields.body ?? '', /^!\[a\]\(\/uploads\/abc\/01-2\.png\)/)
 })

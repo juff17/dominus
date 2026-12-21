@@ -55,7 +55,8 @@ and the findings stay in `report.md` and the chat.
 Call the `mcp__plugin_dominus_dominus__get_settings` tool when the run has
 passed, and read the `value` of the row whose `key` is
 `tickets.review.proof`. Read it each time: the user can change it during a
-run. With no such row, use `jira`.
+run. With no such row, use `jira`. If the call fails, make it again rather
+than guess.
 
 | Value | Propose |
 | --- | --- |
@@ -81,8 +82,10 @@ commit, and the result, then:
 - For the PR, one line per case with its result.
 - The screenshots in order with a caption each, every page of the terminal
   screenshots for backend and eval runs. Put each where it goes as
-  `![caption](<its file name>)`. One the text doesn't place goes at the end.
-- One line per fix with its commit.
+  `![caption](<its file name>)`. When two share a name, use the full path. One
+  the text doesn't place goes at the end.
+- One line per fix with its commit. Fixes aren't pushed by this run, so on
+  the PR say which commits it doesn't have yet.
 - When any case was deferred, a "Deferred" list with one line per case or
   criterion and the user's reason when they gave one. A deferred case's
   screenshots and output are never posted.
@@ -115,7 +118,11 @@ more first, and never use it on one they rejected. `auto` means it's being
 posted already: hear how it went with `wait_for_proposal`.
 
 When you test again in the same session, withdraw an earlier PR proof that
-still waits with `withdraw_proposal`. A new Jira one replaces it by itself.
+is still pending or failed with `withdraw_proposal`. A new Jira one replaces it by itself.
+
+A refused proposal goes in the report with its reason, such as no Jira login.
+Fix what you can, such as a screenshot's name, and propose it again. Either
+way, still propose to the other chosen place.
 
 ### 4. Hear how it went
 
