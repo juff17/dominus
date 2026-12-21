@@ -1,7 +1,7 @@
+import { BOUND_ROUTES, UNWATCHED_ROUTE } from '../../backend/daemon/auth.ts'
 import { operationOf, operations, resolve, spec, validate } from '../e2e/openapi.mjs'
 
 export const TOKENS = ['none', 'mcp', 'user']
-export const MCP_SCOPES = ['read', 'act', 'propose']
 
 const LONG = 100_000
 const DEEP = 3000
@@ -183,7 +183,7 @@ function pathOf(r, o, ctx) {
   const path = o.path.replace(/\{(\w+)\}/g, (_m, name) => {
     const p = paramsOf(o).find(x => x.in === 'path' && x.name === name)
     const near = ctx.idsUnder(o.path.split('/')[2])
-    const text = r.chance(0.15) ? r.pick(strange(ctx).filter(Boolean)) : String(near.length && r.chance(0.85) ? r.pick(near) : valid(r, p?.schema, name, ctx))
+    const text = r.chance(0.15) ? r.pick(strange(ctx).filter(Boolean)) : String(r.chance(0.85) && near.length ? r.pick(near) : valid(r, p?.schema, name, ctx))
     isBad ||= isInvalid(p?.schema, readsAs(p?.schema, text))
     return escaped(text)
   })
@@ -249,6 +249,10 @@ export function servedBy(method, path) {
   }
 }
 
-export const mayCall = (o, token) => o.op['x-scope'] === 'public' || token === 'user' || (token === 'mcp' && MCP_SCOPES.includes(o.op['x-scope']))
+const MCP_SCOPES = ['read', 'act', 'propose']
+const nameOf = o => `${o.method} ${o.path}`
+
+export const mayCall = (o, token) => o.op['x-scope'] === 'public' || token === 'user' || (token === 'mcp' && MCP_SCOPES.includes(o.op['x-scope']) && BOUND_ROUTES.has(nameOf(o)))
+export const isStranger = c => c.token === 'mcp' && c.headers['dominus-caller'] !== 'CALLER' && c.op.op['x-scope'] !== 'public' && nameOf(c.op) !== UNWATCHED_ROUTE
 
 export { operations }

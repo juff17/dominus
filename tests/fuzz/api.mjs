@@ -1,12 +1,12 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { check, spec, validate } from '../e2e/openapi.mjs'
 import { world } from '../e2e/world.mjs'
 import { withLogs } from '../fixtures/logs/box.mjs'
-import { SPELLINGS, TOKENS, mayCall, operations, requestFor, servedBy } from './api-cases.mjs'
-import { rng } from './rng.mjs'
+import { SPELLINGS, TOKENS, isStranger, mayCall, operations, requestFor, servedBy } from './api-cases.mjs'
+import { mixed, rng } from './rng.mjs'
 
 const SLOW_MS = 20_000
 const STREAM_MS = 100
@@ -64,8 +64,11 @@ export function judge(c, res, secrets) {
   if (secrets.some(s => res.raw.includes(s) || res.head.includes(s))) why.push('the answer holds a token')
   const isRefused = res.status === 401 || res.status === 403
   if (res.status >= 500) why.push(`answered ${res.status}: ${res.raw.toString().slice(0, 300)}`)
-  if (!mayCall(c.op, c.token) && !isRefused) why.push(`answered ${res.status} to a token without the ${c.op.op['x-scope']} scope`)
   const served = servedBy(c.method, c.path)
+  if (!mayCall(served ?? c.op, c.token) && !isRefused) why.push(`answered ${res.status} to a token without the ${c.op.op['x-scope']} scope`)
+  if (isStranger(c) && !isRefused) why.push(`answered ${res.status} to a caller that is no agent`)
+  if (c.token !== 'none' && res.status === 401) why.push('did not know a good token')
+  if (c.headers['dominus-caller'] === 'CALLER' && Object(res.body).type === 'unknown-caller') why.push('did not know a good caller')
   if (served) why.push(...check(c.method, served.path, res))
   else if (res.status < 400) why.push(`answered ${res.status} at a path the spec does not have`)
   else why.push(...validate(spec.components.schemas.Problem, res.body))
@@ -90,6 +93,12 @@ function idsIn(v, into = new Set()) {
       else idsIn(x, into)
     }
   return into
+}
+
+function hiddenErrors(dir) {
+  if (!existsSync(dir)) return ['dominusd wrote no log']
+  const lines = readdirSync(dir).flatMap(f => readFileSync(join(dir, f), 'utf8').split('\n'))
+  return lines.filter(l => / ERROR dominusd: (action failed|request failed|snapshot failed|crashed) /.test(l) || (/ (ERROR|WARN) /.test(l) && /\b(TypeError|RangeError|ReferenceError)\b/.test(l)))
 }
 
 async function open() {
@@ -119,6 +128,7 @@ async function open() {
 /** @param {{ seed: number, cases: number, until: number, say: (f: Found) => void, sent: Set<string> }} o */
 async function round({ seed, cases, until, say, sent }) {
   const r = rng(seed)
+  const next = () => rng(mixed(seed, n))
   const { w, d, tokens } = await open()
   const secrets = Object.values(tokens)
   const authorization = { none: undefined, mcp: `Bearer ${tokens.mcp}`, user: `Bearer ${tokens.user}` }
@@ -135,6 +145,7 @@ async function round({ seed, cases, until, say, sent }) {
   const found = []
   let n = 0
   let isDown = false
+  const worked = { none: 0, mcp: 0, user: 0 }
   const learn = (c, res) => {
     if (res.status >= 300 || typeof res.body !== 'object') return
     const part = c.op.path.split('/')[2]
@@ -151,6 +162,7 @@ async function round({ seed, cases, until, say, sent }) {
       const res = await send(w.sock, c, headers)
       why = judge(c, res, secrets)
       learn(c, res)
+      if (res.status < 300) worked[c.token]++
     } catch (err) {
       why = [err instanceof Error ? err.message : String(err)]
     }
@@ -159,24 +171,31 @@ async function round({ seed, cases, until, say, sent }) {
       why.push(`dominusd exited ${d.child.exitCode ?? d.child.signalCode}: ${d.stderr().slice(-2000)}`)
     }
     if (!why.length) return
-    const f = { seed, operation: `${c.op.method} ${c.op.path}`, token: c.token, why: why.join('; '), request: curl(c) }
+    fail(`${c.op.method} ${c.op.path}`, c.token, why.join('; '), curl(c))
+  }
+  const fail = (operation, token, why, asked) => {
+    const f = { seed, operation, token, why, request: asked }
     found.push(f)
     say(f)
   }
   const isOver = () => isDown || performance.now() > until
   try {
     const lists = operations.filter(o => o.method === 'GET' && !o.path.includes('{'))
-    for (const o of lists) if (!isOver()) await ask(requestFor(r, o, 'user', ctx, { isTame: true }))
-    for (const token of TOKENS) for (const o of operations) if (!isOver()) await ask(requestFor(r, o, token, ctx, { isTame: token === 'user' }))
-    for (const o of operations.filter(x => !mayCall(x, 'mcp'))) for (let s = 1; s < SPELLINGS.length; s++) if (!isOver()) await ask(requestFor(r, o, r.chance(0.8) ? 'mcp' : 'none', ctx, { isTame: true, spelling: s }))
+    for (const o of lists) if (!isOver()) await ask(requestFor(next(), o, 'user', ctx, { isTame: true }))
+    for (const token of TOKENS) for (const o of operations) if (!isOver()) await ask(requestFor(next(), o, token, ctx, { isTame: token !== 'none' }))
+    for (const o of operations.filter(x => !mayCall(x, 'mcp'))) for (let s = 1; s < SPELLINGS.length; s++) if (!isOver()) await ask(requestFor(next(), o, r.chance(0.8) ? 'mcp' : 'none', ctx, { isTame: true, spelling: s }))
+    const forMcp = operations.filter(o => mayCall(o, 'mcp'))
     for (let i = 0; i < cases && !isOver(); i++) {
       const token = r.pick(['none', 'mcp', 'mcp', 'user', 'user', 'user', 'user'])
-      await ask(requestFor(r, r.pick(operations), token, ctx, { spelling: r.chance(0.15) ? r.int(SPELLINGS.length) : 0 }))
+      await ask(requestFor(next(), r.pick(token === 'mcp' && r.chance(0.8) ? forMcp : operations), token, ctx, { spelling: r.chance(0.15) ? r.int(SPELLINGS.length) : 0 }))
     }
+    const health = operations.find(o => o.path === '/v1/health')
+    if (health && !isDown) await ask(requestFor(next(), health, 'user', ctx, { isTame: true }))
+    for (const line of hiddenErrors(join(w.box.env.XDG_STATE_HOME, 'agent-hub', 'logs'))) fail('dominusd log', 'user', line.slice(0, 1000), 'any request of this round')
   } finally {
     await w.close()
   }
-  return { n, found }
+  return { n, found, worked }
 }
 
 /** @param {{ seed: number, cases?: number, rounds?: number, seconds?: number, say?: (f: Found) => void }} o */
@@ -186,23 +205,32 @@ export async function fuzz({ seed, cases = ROUND, rounds = 1, seconds = Number.P
   const found = []
   /** @type {Set<string>} */
   const sent = new Set()
+  const worked = { none: 0, mcp: 0, user: 0 }
   let n = 0
   for (let i = 0; i < rounds && performance.now() < until; i++) {
     const ran = await round({ seed: seed + i, cases, until, say, sent })
     n += ran.n
+    for (const token of TOKENS) worked[token] += ran.worked[token]
     found.push(...ran.found)
   }
-  return { n, found, sent }
+  return { n, found, sent, worked }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const arg = name => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1]
+  const arg = name => {
+    const text = process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1]
+    if (text !== undefined && !/^[1-9]\d*$/.test(text)) {
+      console.error(`--${name} is a whole number from 1, not ${JSON.stringify(text)}`)
+      process.exit(2)
+    }
+    return text
+  }
   const seed = Number(arg('seed') ?? Date.now()) % 1e9
   const seconds = arg('seconds')
   const cases = arg('cases')
   /** @type {Map<string, number>} */
   const shown = new Map()
-  const { n, found } = await fuzz({
+  const { n, found, worked } = await fuzz({
     seed,
     cases: cases ? Number(cases) : undefined,
     rounds: seconds ? Number.POSITIVE_INFINITY : 1,
@@ -214,6 +242,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       if (times < 2) console.log(`${f.operation} with ${f.token === 'none' ? 'no token' : `the ${f.token} token`}: ${f.why}\n  ${f.request}\n  npm run fuzz:api -- --seed=${f.seed}${cases ? ` --cases=${cases}` : ''}\n`)
     },
   })
-  console.log(`${n} requests from seed ${seed}: ${found.length ? `${found.length} failed, ${shown.size} kinds` : 'none failed'}`)
-  process.exit(found.length ? 1 : 0)
+  console.log(`${n} requests from seed ${seed}, ${worked.mcp} answered 2xx for the MCP token and ${worked.user} for the user's: ${found.length ? `${found.length} failed, ${shown.size} kinds` : 'none failed'}`)
+  process.exit(found.length || !worked.mcp || !worked.user ? 1 : 0)
 }

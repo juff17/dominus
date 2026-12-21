@@ -116,7 +116,6 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   }
 
   const act: Context['act'] = async (req, name, fields, work) => {
-    const isWaited = flag(req.query, 'wait')
     const actionId = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
     const started = performance.now()
     log.debug('action started', { actionId, action: name, ...fields })
@@ -133,7 +132,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       })
     running.add(done)
     void done.finally(() => running.delete(done))
-    if (isWaited) return ok(await done)
+    if (flag(req.query, 'wait')) return ok(await done)
     return { ...ok({ actionId }, 202), outcome: done }
   }
 

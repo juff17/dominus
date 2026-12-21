@@ -21,7 +21,7 @@ import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, flag, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
@@ -192,7 +192,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
 
     route('POST', '/v1/agents/restart-stopped', RouteScope.Spawn, async req => {
       const asked = strings(objectBody(await req.body()), 'agentIds')
-      flag(req.query, 'wait')
       const c = svc.restartAllCheck()
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
       const ids = asked ? c.ids.filter(id => asked.includes(id)) : c.ids

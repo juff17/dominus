@@ -103,6 +103,7 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>, caller: Agent | null = null): Request {
+  flag(url.searchParams, 'wait')
   let raw: Promise<Buffer> | null = null
   const bytes = (limit: number) => (raw ??= readAll(req, limit))
   return {

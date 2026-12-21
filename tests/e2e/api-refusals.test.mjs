@@ -76,6 +76,9 @@ test('the Hub: a widget with no place is refused', async () => {
 })
 
 test('a query value of the wrong type is refused before anything runs', async () => {
+  assert.equal((await call('POST', '/v1/todos/handoff?wait=1', { todoIds: ['b2'] })).status, 422)
+  assert.notEqual((await call('POST', '/v1/todos/handoff', { todoIds: ['b2'] })).body.type, 'handing-off')
+  await d.call('POST', '/v1/prs/refresh?wait=true')
   const started = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
   allAre(
     await statuses([

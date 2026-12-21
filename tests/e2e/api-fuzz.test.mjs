@@ -11,8 +11,9 @@ const answer = (status, body, head = '') => ({ status, type: status >= 400 ? 'ap
 const refusal = status => answer(status, { type: 'x', title: 'No', status })
 
 test('a short fuzz sends every operation with each token, and dominusd answers all of it as the spec says', async () => {
-  const { found, sent } = await fuzz({ seed: SEED, cases: 300 })
+  const { found, sent, worked } = await fuzz({ seed: SEED, cases: 300 })
   assert.deepEqual(found, [], `Run npm run fuzz:api -- --seed=${SEED} --cases=300 to see these, fix each one, and pin it in tests/e2e/api-refusals.test.mjs`)
+  assert.ok(worked.mcp > 40 && worked.user > 150, `too little got through to fuzz anything: ${JSON.stringify(worked)}`)
   const all = TOKENS.flatMap(t => operations.map(o => `${t} ${o.method} ${o.path}`))
   assert.deepEqual(all.filter(x => !sent.has(x)), [], 'never sent')
 })
@@ -21,6 +22,13 @@ test('the fuzzer fails a scope that lets a token through, a crash, a leak, a wro
   const approve = caseOf('POST /v1/proposals/{proposalId}/approve', 'mcp', { spelling: 2 })
   assert.deepEqual(judge(approve, refusal(403), []), [])
   assert.match(judge(approve, refusal(404), []).join(), /404 to a token without the approve scope/)
+  const close = caseOf('POST /v1/agents/{agentId}/close', 'mcp')
+  assert.match(judge(close, refusal(404), []).join(), /404 to a token/, 'a route left out of BOUND_ROUTES')
+  assert.deepEqual(judge({ ...caseOf('GET /v1/proposals/{proposalId}/diff', 'mcp'), path: '/v1/proposals/x%2Fdiff' }, refusal(404), []), [], 'the proposal named x/diff, which it may ask for')
+  const read = caseOf('GET /v1/proposals', 'mcp')
+  assert.match(judge(read, answer(403, { type: 'unknown-caller', title: 'No', status: 403 }), []).join(), /good caller/)
+  assert.match(judge(read, refusal(401), []).join(), /good token/)
+  assert.match(judge({ ...read, headers: { 'dominus-caller': '0' } }, answer(200, { proposals: [] }), []).join(), /no agent/)
   const health = caseOf('GET /v1/health', 'none')
   const up = { version: '1', build: 'x', pid: 1, agentdAt: 1, streams: 0, mcpPort: null }
   assert.deepEqual(judge(health, answer(200, up), ['s3cret']), [])
