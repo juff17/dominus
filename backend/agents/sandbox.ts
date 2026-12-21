@@ -134,13 +134,12 @@ export function secretReadDenies(cwd: string, home = homedir()): string[] {
 }
 
 export type SandboxSettings = typeof sandboxFile & { env: Record<string, string> }
-export function sandboxSettings(localSockets: boolean, cwd?: string): string {
-  return JSON.stringify(sandboxRules(localSockets, cwd))
+export function sandboxSettings(localSockets: boolean, cwd?: string, checkout?: string): string {
+  return JSON.stringify(sandboxRules(localSockets, cwd, checkout))
 }
-export function sandboxRules(localSockets: boolean, cwd?: string): SandboxSettings {
+export function sandboxRules(localSockets: boolean, cwd?: string, checkout = real(dirname(CONF))): SandboxSettings {
   const s: SandboxSettings = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
-  const checkout = real(dirname(CONF))
   const denyRead = s.sandbox.filesystem.denyRead
   const local = cwd ? [...denyRead.filter(p => !p.startsWith(HERE)), ...secretReadDenies(cwd)] : denyRead
   s.sandbox.filesystem.denyRead = [...new Set([...local, ...[envFile(), real(join(checkout, '.env'))].filter(p => existsSync(p))])]
