@@ -166,7 +166,10 @@ test('the context block: what is on screen, the picked lines, one line when noth
   const view = panes => call('PUT', '/v1/logs/chats/prod-eu/view', { panes })
   assert.equal((await view([pane(WORKER)])).status, 204)
   const ctx = async (qs = '', headers) => (await call('GET', `/v1/logs/context?${qs}`, undefined, headers)).body.block
-  const first = await ctx('', chat.headers)
+  const first = await until('a status read in time', async () => {
+    const block = await ctx('whole=true', chat.headers)
+    return block.includes('\nStatus: ') && block
+  })
   assert.match(first, /^<dominus-logs id="[0-9a-f]{8}">\nPlace: prod-eu\/photocraft\/upscale-worker \(deployment, all pods\)\nReads: kubernetes, live, filter none\nStatus: rolling out 8d41e07, 3 of 3 pods replaced, 3 ready, no progress for \d+m\nNot ready: upscale-worker-7b9d4c5f6-tq7zz \(CrashLoopBackOff, 2 restarts\)\n/)
   assert.match(first, /\nHistory: back to /)
   assert.match(first, /\nSecond stream: none\nCode: \S+projects \(the user's general code folder: find this service's repo in it\)\n/)

@@ -6,6 +6,8 @@ SLUG=${DOMINUS_RELEASE_REPO:-juff17/dominus}
 ARCH=linux-x64
 NODE_VERSION=24.24.0
 DIST=$ROOT/dist
+POLL=${DOMINUS_RELEASE_POLL:-15}
+CI_WAIT=3600
 
 usage() {
   cat <<'EOF'
@@ -15,11 +17,15 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       On main (or a release-* hotfix branch), clean and up to date with its
       remote: bumps VERSION, the desktop app's and both plugins' versions,
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
-      runs ./test.sh, and commits. On main it opens a release-$tag PR, waits
-      for required checks, and squash-merges it; then it tags vX.Y.Z on the
-      merged commit, builds the release from the tag, pushes the tag, uploads
-      a draft GitHub Release and publishes it last. On a release-* branch it
-      pushes the branch and tag directly.
+      runs ./test.sh, and commits. On main it opens a release-vX.Y.Z PR, waits
+      for its tests run to pass, and squash-merges it; then it tags vX.Y.Z on
+      the merged commit, builds the release from the tag, pushes the tag,
+      uploads a draft GitHub Release and publishes it last. On a release-*
+      branch it pushes the branch and tag directly.
+  scripts/release.sh --resume vX.Y.Z
+      Picks up a release from main that stopped after its commit: waits for the
+      release-vX.Y.Z PR, merges it, tags, builds and publishes, and skips what
+      is already done.
   scripts/release.sh --local
       Builds a release from the working tree into dist/, as it is: no
       version bump, no git, no GitHub. Install it with
@@ -92,9 +98,9 @@ changelog_release() {
 }
 
 changelog_section() {
-  awk -v want="$1" '
-    /^## \[/ { if (on) exit; on = index($0, "## [" want "]") == 1; next }
-    on' "$ROOT/CHANGELOG.md" | sed -e '/./,$!d'
+  git -C "$ROOT" show "$1:CHANGELOG.md" | awk -v want="$2" '
+    /^## \[/ { on = index($0, "## [" want "]") == 1; next }
+    on' | sed -e '/./,$!d'
 }
 
 check_branch() {
@@ -165,46 +171,98 @@ build_tag() {
   rm -rf "$src"
 }
 
+is_draft() {
+  gh release view "$1" --repo "$SLUG" --json isDraft --jq .isDraft 2>/dev/null || true
+}
+
+check_unpublished() {
+  [[ $(is_draft "$1") != false ]] || die "$1 is already published"
+}
+
+drop_draft() {
+  [[ $(is_draft "$1") != true ]] || gh release delete "$1" --repo "$SLUG" --yes >/dev/null 2>&1 || true
+}
+
 publish() {
   local tag=$1 notes
   notes=$(mktemp)
-  changelog_section "${tag#v}" >"$notes"
+  changelog_section "$tag" "${tag#v}" >"$notes"
   say "Draft release $tag"
-  gh release create "$tag" --repo "$SLUG" --draft --title "Dominus ${tag#v}" --notes-file "$notes" \
+  gh release create "$tag" --repo "$SLUG" --verify-tag --draft --title "Dominus ${tag#v}" --notes-file "$notes" \
     "$DIST/dominus-${tag#v}-$ARCH.tar.gz" "$DIST/SHA256SUMS" "$DIST/latest.json" "$DIST/install.sh" || {
     rm -f "$notes"
-    gh release delete "$tag" --repo "$SLUG" --yes >/dev/null 2>&1 || true
+    drop_draft "$tag"
     die "the upload failed; the draft is deleted and $tag stays: run scripts/release.sh --publish-only $tag"
   }
   rm -f "$notes"
   say "Publishing $tag"
   gh release edit "$tag" --repo "$SLUG" --draft=false || {
-    gh release delete "$tag" --repo "$SLUG" --yes >/dev/null 2>&1 || true
+    drop_draft "$tag"
     die "publishing failed; the draft is deleted and $tag stays: run scripts/release.sh --publish-only $tag"
   }
   say "Live: https://github.com/$SLUG/releases/tag/$tag"
 }
 
-merge_via_pr() {
-  local pr_branch=$1 tag=$2 v=$3 notes pr_url
-  notes=$(mktemp)
-  changelog_section "$v" >"$notes"
-  say "Opening PR for $tag"
-  pr_url=$(gh pr create --repo "$SLUG" --base "$branch" --head "$pr_branch" --title "Release $tag" --body-file "$notes") || {
+wait_for_tests() {
+  local pr=$1 tag=$2 sha last end=$((SECONDS + CI_WAIT))
+  say "Waiting for the tests on $pr"
+  while ((SECONDS < end)); do
+    sha=$(gh pr view "$pr" --repo "$SLUG" --json headRefOid --jq .headRefOid) || sha=''
+    last=''
+    [[ -z $sha ]] || last=$(gh run list --repo "$SLUG" --workflow tests.yml --event pull_request --commit "$sha" --limit 1 --json status,conclusion,url \
+      --jq '.[0] // empty | "\(.status) \(.conclusion) \(.url)"') || last=''
+    case $last in
+      "completed success "*) return ;;
+      "completed "*) die "the tests didn't pass (${last#completed }), so $tag is not merged, tagged or published: rerun or fix them, then run scripts/release.sh --resume $tag" ;;
+    esac
+    sleep "$POLL"
+  done
+  die "the tests on $pr didn't finish in $((CI_WAIT / 60)) minutes: once they pass, run scripts/release.sh --resume $tag"
+}
+
+release_pr() {
+  local tag=$1 pr_branch=release-$1 pr notes
+  pr=$(gh pr list --repo "$SLUG" --base main --head "$pr_branch" --state all --json url,state --jq '[.[] | select(.state != "CLOSED")][0].url // empty') || die "couldn't read the PRs from GitHub: run scripts/release.sh --resume $tag"
+  if [[ -z $pr ]]; then
+    git -C "$ROOT" rev-parse -q --verify "refs/heads/$pr_branch" >/dev/null || die "there is no $pr_branch branch here and no PR for it"
+    git -C "$ROOT" push --quiet -u origin "$pr_branch" >&2 || die "couldn't push $pr_branch: run scripts/release.sh --resume $tag"
+    notes=$(mktemp)
+    changelog_section "$pr_branch" "${tag#v}" >"$notes"
+    pr=$(gh pr create --repo "$SLUG" --base main --head "$pr_branch" --title "Release $tag" --body-file "$notes") || {
+      rm -f "$notes"
+      die "couldn't open the PR for $pr_branch: run scripts/release.sh --resume $tag"
+    }
     rm -f "$notes"
-    die "couldn't open the release PR for $pr_branch"
-  }
-  rm -f "$notes"
-  say "Waiting for checks on $pr_url"
-  gh pr checks "$pr_url" --repo "$SLUG" --watch --fail-fast || die "checks failed on $pr_url; $tag was not tagged or published"
-  say "Merging $pr_url"
-  gh pr merge "$pr_url" --repo "$SLUG" --squash --delete-branch || die "couldn't merge $pr_url; merge it, pull $branch, then tag and run scripts/release.sh --publish-only $tag"
-  git -C "$ROOT" checkout --quiet "$branch"
-  git -C "$ROOT" pull --ff-only --quiet origin "$branch"
+  fi
+  printf '%s\n' "$pr"
+}
+
+ship() {
+  local tag=$1 pr merged
+  check_unpublished "$tag"
+  say "The release PR for $tag"
+  pr=$(release_pr "$tag") || exit 1
+  if [[ $(gh pr view "$pr" --repo "$SLUG" --json state --jq .state) != MERGED ]]; then
+    wait_for_tests "$pr" "$tag"
+    say "Merging $pr"
+    gh pr merge "$pr" --repo "$SLUG" --squash --delete-branch || die "couldn't merge $pr: fix what GitHub says, then run scripts/release.sh --resume $tag"
+  fi
+  merged=$(gh pr view "$pr" --repo "$SLUG" --json mergeCommit --jq '.mergeCommit.oid // empty')
+  [[ -n $merged ]] || die "GitHub hasn't named the merged commit yet: run scripts/release.sh --resume $tag"
+  git -C "$ROOT" fetch --quiet origin main
+  if git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    [[ $(git -C "$ROOT" rev-parse "$tag^{commit}") == "$merged" ]] || die "$tag is already on another commit than the merged $merged"
+  else
+    git -C "$ROOT" tag -a "$tag" -m "Dominus ${tag#v}" "$merged"
+  fi
+  build_tag "$tag"
+  say "Pushing $tag"
+  git -C "$ROOT" push origin "$tag"
+  publish "$tag"
 }
 
 release() {
-  local old v tag pr_branch
+  local old v tag
   check_branch
   check_nightly
   old=$(cat "$ROOT/VERSION")
@@ -218,29 +276,21 @@ release() {
     git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
     die "the tests failed: nothing was committed"
   }
+  [[ $branch != main ]] || git -C "$ROOT" checkout --quiet -b "release-$tag"
+  git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+  git -C "$ROOT" rm -r --quiet changelog.d
+  git -C "$ROOT" commit --quiet -m "Release $tag"
   if [[ $branch == main ]]; then
-    pr_branch=release-$tag
-    git -C "$ROOT" checkout --quiet -b "$pr_branch"
-    git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
-    git -C "$ROOT" rm -r --quiet changelog.d
-    git -C "$ROOT" commit --quiet -m "Release $tag"
-    say "Pushing $pr_branch"
-    git -C "$ROOT" push -u origin "$pr_branch"
-    merge_via_pr "$pr_branch" "$tag" "$v"
-    git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
-    build_tag "$tag"
-    say "Pushing $tag"
-    git -C "$ROOT" push origin "$tag"
+    git -C "$ROOT" checkout --quiet main
+    ship "$tag"
+    git -C "$ROOT" merge --quiet --ff-only origin/main
   else
-    git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
-    git -C "$ROOT" rm -r --quiet changelog.d
-    git -C "$ROOT" commit --quiet -m "Release $tag"
     git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
     build_tag "$tag"
     say "Pushing $branch and $tag"
-    git -C "$ROOT" push origin "$branch" "$tag"
+    git -C "$ROOT" push --atomic origin "$branch" "$tag"
+    publish "$tag"
   fi
-  publish "$tag"
   say "Done: Dominus $old -> $v"
 }
 
@@ -252,9 +302,14 @@ case ${1:-} in
     build "$src" "$(cat "$ROOT/VERSION")"
     rm -rf "$src"
     ;;
+  --resume)
+    [[ ${2:-} == v* ]] || die "--resume needs a tag, such as v0.1.0"
+    ship "$2"
+    ;;
   --publish-only)
     [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v0.1.0"
     git -C "$ROOT" rev-parse -q --verify "refs/tags/$2" >/dev/null || die "no tag $2 here"
+    check_unpublished "$2"
     build_tag "$2"
     publish "$2"
     ;;

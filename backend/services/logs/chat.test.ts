@@ -14,7 +14,7 @@ after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
 const line = (ref: string): LogLine => ({ ref, at: 1000, place: 'local/p/api', pod: 'api', short: 'api', container: '', level: 'info', text: 'x', kind: 'line', head: null })
 const hub = { find: (r: string) => line(r), streamOf: () => undefined, details: async () => Promise.reject(new Error('no')), reach: async () => null, codeOf: () => null } as unknown as LogHub
 
-function setup(o: { agents?: () => Agent[] | null } = {}) {
+function setup(o: { agents?: () => Agent[] | null; hub?: LogHub } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'chat-'))
   dirs.push(dir)
   const at = { now: 100_000 }
@@ -22,7 +22,7 @@ function setup(o: { agents?: () => Agent[] | null } = {}) {
   const turns: Turn[] = []
   const state = { agents: [] as Agent[] | null }
   const c = chatService({
-    hub,
+    hub: o.hub ?? hub,
     agents: o.agents ?? (() => state.agents),
     start: async env => (calls.push(`start ${env}`), { isOk: true, message: '', jobId: 'job-1' }),
     restart: async a => (calls.push(`restart ${a.jobId}`), { isOk: true, message: '', jobId: a.jobId ?? '' }),
@@ -97,6 +97,34 @@ test('a view told too late to the hook is told again next time', async () => {
   await s.c.context('prod', [], false, s.at.now - 5000)
   assert.doesNotMatch(await s.c.context('prod', [], false), /Same view as before/)
   assert.match(await s.c.context('prod', [], false), /Same view as before/)
+})
+
+const PANE = { place: 'local/p/api', query: '', levels: null, time: { mode: 'live' } } as const
+function slowHub() {
+  const never = new Promise<never>(() => {})
+  const answer = { status: async (): Promise<unknown> => ({ status: { say: 'Running', version: '1.2', rollout: null, notReady: [], kind: 'service', following: null, code: null } }), reach: async (): Promise<number | null> => 50_000 }
+  return { answer, never, hub: { ...hub, details: () => answer.status(), reach: () => answer.reach() } as unknown as LogHub }
+}
+
+test('a status read that runs out of time falls back to the one just read, so the view is still the same', async () => {
+  const slow = slowHub()
+  const s = setup({ hub: slow.hub })
+  s.c.setView('prod', [PANE])
+  assert.match(await s.c.context('prod', [], false), /\nStatus: Running, version 1\.2\nHistory: back to /)
+  slow.answer.status = () => slow.never
+  slow.answer.reach = () => slow.never
+  assert.match(await s.c.context('prod', [], false), /Same view as before/)
+  s.at.now += 61_000
+  assert.doesNotMatch(await s.c.context('prod', [], true), /Status: |History: /, 'a status over a minute old is not shown as current')
+})
+
+test('a status read that fails is not hidden behind the last good one', async () => {
+  const slow = slowHub()
+  const s = setup({ hub: slow.hub })
+  s.c.setView('prod', [PANE])
+  await s.c.context('prod', [], false)
+  slow.answer.status = async () => Promise.reject(new Error('gone'))
+  assert.doesNotMatch(await s.c.context('prod', [], false), /Same view as before|Status: /)
 })
 
 test('an old view is forgotten', () => {

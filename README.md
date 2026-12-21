@@ -678,7 +678,8 @@ What it does, in order:
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, and commits. On `main`, it opens a `release-vX.Y.Z` PR,
-   waits for required checks, and squash-merges it before tagging `vX.Y.Z` on the merged commit.
+   waits for its `tests` run to pass, and squash-merges it before tagging `vX.Y.Z` on the merged
+   commit.
 4. Builds the release from the tag, Node 24.24 and Electron included.
 5. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
    publishes it last, so nobody sees a half-uploaded one.
@@ -687,6 +688,8 @@ Other modes:
 
 - `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub.
   `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
+- `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,
+  such as when a test failed on the PR. It skips what is already done.
 - `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
   upload failed.
 - **A hotfix while main has unreleased work:**

@@ -16,6 +16,7 @@ const FALLBACK_MOST = 2000
 const KEPT_MS = 7 * DAY
 const ASK_MS = 700
 const LATE_MS = 1200
+const SEEN_MS = 60_000
 const FINDING_MS = 30_000
 const RESTARTED_MS = 60_000
 const VIEW_MS = 12 * 3600_000
@@ -146,12 +147,30 @@ export function chatService(w: ChatWorld) {
     })
   const within = <T>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([quietly(p), new Promise<null>(r => setTimeout(() => r(null), ms).unref())])
 
+  const seen = new Map<string, { value: unknown; at: number }>()
+  async function lastRead<T>(key: string, p: Promise<T>): Promise<T | null> {
+    const reading = p.then(
+      value => {
+        seen.set(key, { value, at: w.now() })
+        return { value }
+      },
+      (err: unknown) => {
+        seen.delete(key)
+        throw err
+      },
+    )
+    const read = await within(reading, ASK_MS)
+    if (read) return read.value
+    const was = seen.get(key)
+    return was && w.now() - was.at < SEEN_MS ? (was.value as T) : null
+  }
+
   async function factsOf(id: string): Promise<PaneFacts[]> {
     return Promise.all(
       (w.now() - (views.get(id)?.at ?? 0) < VIEW_MS ? (views.get(id)?.panes ?? []) : []).map(async pane => {
         const place = parsePlace(pane.place)
         const stream = w.hub.streamOf(place)
-        const [details, reach] = await Promise.all([stream?.status ? null : within(w.hub.details(place, { pods: false, events: false, find: '' }), ASK_MS), within(w.hub.reach(place), ASK_MS)])
+        const [details, reach] = await Promise.all([stream?.status ? null : lastRead(`status ${pane.place}`, w.hub.details(place, { pods: false, events: false, find: '' })), lastRead(`reach ${pane.place}`, w.hub.reach(place))])
         const status = stream?.status ?? details?.status ?? null
         return { pane, status, problem: stream?.problem ?? null, reach, code: w.hub.codeOf(place) ?? status?.code ?? null }
       }),
