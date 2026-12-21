@@ -170,8 +170,12 @@ test('Docker: a project’s services merged, a restart told, and nothing repeate
     await s.stream.settled()
     await until('the status', () => s.seen.status)
     assert.deepEqual([s.seen.status.say, s.seen.status.code], ['3 up', '/srv/photocraft'])
-    const first = s.stream.lines[0]
-    assert.deepEqual([first.level, first.short, first.place], ['warn', 'api', 'local/photocraft/api/photocraft-api-1'])
+    const [api, worker] = await until('a line from each service', () => {
+      const found = ['api', 'worker'].map(short => s.stream.lines.find(l => l.short === short))
+      return found.every(Boolean) && found
+    })
+    assert.deepEqual([api.level, api.place], ['warn', 'local/photocraft/api/photocraft-api-1'])
+    assert.deepEqual([worker.level, worker.place], ['info', 'local/photocraft/worker/photocraft-worker-1'])
     box.dockerLog('photocraft-worker-1', Date.now(), 'last words')
     await until('its last line', () => s.seen.lines.some(l => l.text === 'last words'))
     box.docker(d => {
