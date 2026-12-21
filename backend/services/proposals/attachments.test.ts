@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type TestContext, test } from 'node:test'
+
+import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
+import { reply } from './babysit.ts'
+import { fileOf } from './pictures.ts'
+import { comment, general } from './review.ts'
+import type { Fetch, Kind, ProposeCx, Stored } from './types.ts'
+import { ProposeError } from './types.ts'
+
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-attachments-'))
+
+const GH = 'https://github.com/u/gad/pull/91'
+const GL = 'https://gitlab.com/g/gad/-/merge_requests/5'
+const GL_PR = 'projects/g%2Fgad/merge_requests/5'
+const ASSET = 'https://github.com/user-attachments/assets/1a2b'
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0x00, 0xff, 0x0d, 0x0a, 0x80])])
+const who = { session: 's', pane: '', tmux: '' }
+const noFetch: Fetch = async () => {
+  throw new Error('nothing here fetches')
+}
+const upload = (name: string, id = 77) => `https://uploads.github.com/user-attachments/assets?name=${name}&content_type=image%2Fpng&repository_id=${id}`
+
+const ROUTES = {
+  'repos/u/gad': { id: 77, permissions: { push: true } },
+  'repos/u/gad/pulls/91': { head: { sha: 'abc1234', ref: 'ENG-1-x' } },
+  'repos/u/gad/pulls/comments/8': { id: 8, body: 'Why?', user: { login: 'alice' }, path: 'a.ts', line: 3, pull_request_url: 'https://api.github.com/repos/u/gad/pulls/91' },
+  [GL_PR]: { diff_refs: { base_sha: 'b', start_sha: 's', head_sha: 'h' }, source_branch: 'ENG-1-x' },
+  [`${GL_PR}/diffs?per_page=100&page=1`]: [],
+  [`${GL_PR}/discussions`]: [{ id: 'd1', notes: [{ id: 8, body: 'Why?', author: { username: 'alice' } }] }],
+  [`${GL_PR}/notes/8`]: { id: 8, body: 'Why?', author: { username: 'alice' } },
+}
+
+function box(t: TestContext, routes: Record<string, unknown> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'attach-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state') }
+  const runs = join(root, 'state', 'agent-hub', 'runs', 'ENG-1')
+  mkdirSync(runs, { recursive: true })
+  const write = (name: string, data: Uint8Array | string = PNG, dir = runs): string => {
+    writeFileSync(join(dir, name), data)
+    return join(dir, name)
+  }
+  const forge = fakeForge({ ...ROUTES, ...routes })
+  const answer = execWith(forge)
+  const sent: { data: Buffer; headers: string[] }[] = []
+  const exec: ProposeCx['exec'] = async (args, opts) => {
+    const at = args.indexOf('--input')
+    const path = args[6] ?? ''
+    if (at < 0 || !/\/uploads$|^https:\/\/uploads\./.test(path)) return answer(args, opts)
+    const data = readFileSync(args[at + 1])
+    sent.push({ data, headers: args.filter((_, i) => args[i - 1] === '-H') })
+    const r = await answer(args.toSpliced(at, 2), opts)
+    if (!r.ok || r.out) return r
+    const name = /filename="([^"]+)"/.exec(data.toString('latin1'))?.[1]
+    return { ...r, out: JSON.stringify({ url: name ? `/uploads/abc/${name}` : ASSET }) }
+  }
+  const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env }
+  const propose = async (kind: Kind, req: Record<string, unknown>): Promise<Stored> => ({ ...(await kind.build({ kind: kind.kinds[0], ...req }, who, cx)), id: 'p', status: 'pending', at: 1, session: who.session }) as Stored
+  const approve = (kind: Kind, p: Stored) => kind.run(p, { exec, fetch: noFetch, clock: clock(), env })
+  return { root, env, cx, forge, sent, write, propose, approve }
+}
+
+const refused = (field: string, said: RegExp) => (e: unknown) => e instanceof ProposeError && e.field === field && said.test(e.message)
+
+test('a picture on a GitHub inline comment is uploaded once you approve, and shown where the text places it', async t => {
+  const b = box(t)
+  const p = await b.propose(comment, { prUrl: GH, path: 'a.ts', line: 3, body: 'Overlaps:\n\n![The menu](menu.png)', images: [b.write('menu.png')] })
+  assert.deepEqual(b.forge.posts(), [], 'nothing is uploaded before approval')
+  await b.approve(comment, p)
+  const [up, post] = b.forge.posts()
+  assert.deepEqual([up.cli, up.path], ['gh', upload('menu.png')])
+  assert.deepEqual(b.sent, [{ data: PNG, headers: ['Content-Type: application/octet-stream'] }], 'the raw bytes')
+  assert.deepEqual([post.path, post.fields.body, post.fields.line], ['repos/u/gad/pulls/91/comments', `Overlaps:\n\n![The menu](${ASSET})`, '3'])
+})
+
+test('a GitLab inline comment takes pictures and files: pictures show, files are links', async t => {
+  const b = box(t)
+  const p = await b.propose(comment, { prUrl: GL, path: 'a.ts', line: 3, body: 'Fails, see [the log](run.log) and [the docs](docs/run.log).', images: [b.write('menu.png')], files: [b.write('run.log', 'boom\n'), b.write('trace.zip', Buffer.from([0x50, 0x4b, 0]))] })
+  await b.approve(comment, p)
+  const post = b.forge.posts().at(-1)
+  assert.equal(post?.path, `${GL_PR}/discussions`)
+  assert.equal(
+    (post?.json as { body: string } | undefined)?.body,
+    'Fails, see [the log](/uploads/abc/run.log) and [the docs](docs/run.log).\n\n![menu.png](/uploads/abc/menu.png)\n\n[trace.zip](/uploads/abc/trace.zip)',
+  )
+})
+
+test('replies take pictures on both forges', async t => {
+  const b = box(t)
+  const image = b.write('fixed.png')
+  await b.approve(reply, await b.propose(reply, { prUrl: GH, threadId: 'rc:8', body: 'Fixed.', images: [image] }))
+  assert.deepEqual([b.forge.posts().at(-1)?.path, b.forge.posts().at(-1)?.fields.body], ['repos/u/gad/pulls/91/comments/8/replies', `Fixed.\n\n![fixed.png](${ASSET})`])
+  await b.approve(reply, await b.propose(reply, { prUrl: GL, threadId: 'note:8', body: 'Fixed.', images: [image] }))
+  assert.deepEqual([b.forge.posts().at(-1)?.path, b.forge.posts().at(-1)?.fields.body], [`${GL_PR}/discussions/d1/notes`, 'Fixed.\n\n![fixed.png](/uploads/abc/fixed.png)'])
+})
+
+test('GitHub without write access, or on Enterprise Server, posts the text and only shows you the pictures', async t => {
+  const b = box(t, { 'repos/u/gad': { id: 77, permissions: { push: false } } })
+  const image = b.write('01.png')
+  await assert.rejects(b.propose(general, { prUrl: GH, body: '![a](01.png)', images: [image] }), refused('body', /takes no pictures from you/))
+  const p = await b.propose(general, { prUrl: GH, body: 'PASS 1/1', images: [image] })
+  assert.deepEqual([p.is_shown_only, (p.images as string[]).length], [true, 1])
+  await assert.rejects(b.approve(general, { ...p, body: '![a](01.png)' }), /takes no pictures from you/, 'an edit can’t add a dead picture')
+  await b.approve(general, p)
+  assert.deepEqual([b.sent.length, b.forge.posts().map(c => c.fields.body)], [0, ['PASS 1/1']])
+  b.forge.reset()
+  const onServer = await b.propose(general, { prUrl: 'https://github.acme.dev/u/gad/pull/91', body: 'PASS 1/1', images: [image] })
+  assert.deepEqual([onServer.is_shown_only, b.forge.calls], [true, []])
+})
+
+test('a refused GitHub upload posts no comment and says why, and a retry uses what already went up', async t => {
+  const b = box(t, { [`POST ${upload('b.png')}`]: { _exit: 1, _stderr: 'gh: Not Found (HTTP 404)' } })
+  const p = await b.propose(comment, { prUrl: GH, path: 'a.ts', line: 3, body: 'Overlaps.', images: [b.write('a.png'), b.write('b.png')] })
+  await assert.rejects(b.approve(comment, p), /GitHub refused b\.png, so nothing was posted: a picture needs write access to u\/gad/)
+  assert.equal(b.forge.posts().some(c => c.path.endsWith('/comments')), false)
+  b.forge.serve({ [`POST ${upload('b.png')}`]: { url: 'javascript:x' } })
+  await assert.rejects(b.approve(comment, p), /gave no link for b\.png/)
+  b.forge.serve({ [`POST ${upload('b.png')}`]: { url: `${ASSET}b` } })
+  await b.approve(comment, p)
+  assert.equal(b.forge.posts().filter(c => c.path === upload('a.png')).length, 1)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `Overlaps.\n\n![a.png](${ASSET})\n\n![b.png](${ASSET}b)`)
+})
+
+test('what GitHub can’t take is refused when it is proposed: files, and pictures over 10 MB', async t => {
+  const b = box(t)
+  const at = { prUrl: GH, path: 'a.ts', line: 3, body: 'x' }
+  await assert.rejects(b.propose(comment, { ...at, files: [b.write('run.log', 'boom')] }), refused('files', /takes only pictures/))
+  const big = b.write('big.png', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]))
+  await assert.rejects(b.propose(comment, { ...at, images: [big] }), refused('images', /over 10 MB/))
+  await b.propose(comment, { ...at, prUrl: GL, images: [big] })
+})
+
+test('files come only from a test run’s folder, and a comment with one always asks', async t => {
+  const b = box(t)
+  const at = { prUrl: GL, path: 'a.ts', line: 3, body: 'x' }
+  await assert.rejects(b.propose(comment, { ...at, files: [b.write('id_rsa', 'key', b.root)] }), refused('files', /Not in a test run’s folder/))
+  const log = b.write('run.log', 'boom')
+  for (const kind of [comment, general, reply]) {
+    const p = await b.propose(kind, { ...at, ...(kind === reply ? { threadId: 'note:8' } : {}), files: [log] })
+    assert.equal(kind.mustAsk?.(p, b.cx), true, kind.kinds[0])
+  }
+  assert.equal(comment.mustAsk?.(await b.propose(comment, at), b.cx), false)
+})
+
+test('an attached file is read back from dominusd’s own copy only, as text when it is text', async t => {
+  const b = box(t)
+  const p: Stored & { files?: unknown } = await b.propose(general, { prUrl: GL, body: 'x', files: [b.write('run.log', 'boom\n'), b.write('t.zip', Buffer.from([0x50, 0x4b, 0])), b.write('long.log', 'a'.repeat(200_001))] })
+  assert.deepEqual(fileOf(p, 0, b.env), { name: 'run.log', bytes: 5, text: 'boom\n', isCut: false })
+  assert.deepEqual(fileOf(p, 1, b.env), { name: 't.zip', bytes: 3, text: null, isCut: false })
+  assert.deepEqual([fileOf(p, 2, b.env)?.text?.length, fileOf(p, 2, b.env)?.isCut], [200_000, true])
+  assert.equal(fileOf({ files: p.file_sources }, 0, b.env), null)
+  assert.equal(fileOf(p, 3, b.env), null)
+})

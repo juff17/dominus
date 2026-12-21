@@ -365,8 +365,10 @@ test("a Jira proposal's screenshot copies go with it, and nothing outside their 
     mkdirSync(join(batch, '0'), { recursive: true })
     writeFileSync(join(batch, '0', 'shot.png'), 'x')
     writeFileSync(join(images, 'keep.png'), 'x')
-    dropCopies({ images: [join(batch, '0', 'shot.png'), join(images, 'keep.png'), '/etc/passwd', join(images, 'proposals', '..', 'keep.png')] }, images)
-    assert.deepEqual([existsSync(batch), existsSync(join(images, 'keep.png'))], [false, true])
+    const logs = join(images, 'proposals', '18-cd')
+    mkdirSync(join(logs, '0'), { recursive: true })
+    dropCopies({ images: [join(batch, '0', 'shot.png'), join(images, 'keep.png'), '/etc/passwd', join(images, 'proposals', '..', 'keep.png')], files: [join(logs, '0', 'run.log')] }, images)
+    assert.deepEqual([existsSync(batch), existsSync(logs), existsSync(join(images, 'keep.png'))], [false, false, true])
   } finally {
     rmSync(images, { recursive: true, force: true })
   }

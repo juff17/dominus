@@ -113,7 +113,8 @@ export function fileStore(dir = file('approvals')): Store {
 export function dropCopies(p: Record<string, unknown>, images = file('images')): void {
   const root = join(images, 'proposals')
   const batches = new Set(
-    (Array.isArray(p.images) ? p.images : [])
+    [p.images, p.files]
+      .flatMap(list => (Array.isArray(list) ? list : []))
       .filter((i): i is string => typeof i === 'string')
       .map(i => relative(root, i).split(sep)[0])
       .filter(b => b && b !== '..' && !b.startsWith(`..${sep}`) && /^[\w-]+$/.test(b)),
@@ -122,7 +123,7 @@ export function dropCopies(p: Record<string, unknown>, images = file('images')):
     try {
       rmSync(join(root, b), { recursive: true, force: true })
     } catch (err) {
-      log.warn('screenshot copies not removed', { path: join(root, b), err })
+      log.warn('attachment copies not removed', { path: join(root, b), err })
     }
   }
 }

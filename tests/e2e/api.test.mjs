@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -272,36 +272,6 @@ test('close: a working background agent is stopped when asked; an idle one is en
   const r = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'job' })
   assert.equal(r.status, 200)
   assert.ok(r.body.message)
-})
-
-test('proposals: a Jira comment’s screenshots, only dominusd’s own copies of them', async () => {
-  const p = (await get('/v1/proposals/1005-jira-handed')).body
-  assert.equal(p.images.length, 2)
-  for (const n of [0, 1]) {
-    const img = await get(`/v1/proposals/1005-jira-handed/images/${n}`)
-    assert.equal(img.type, 'image/png')
-    assert.deepEqual(img.raw, readFileSync(p.images[n]))
-  }
-  for (const n of ['2', '-1', '1.0', 'x']) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, n)
-  assert.equal((await get('/v1/proposals/1001-push-gad/images/0')).status, 404)
-  assert.equal((await get('/v1/proposals/nope/images/0')).status, 404)
-  const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
-  const file = join(approvals, '1005-jira-handed.json')
-  const kept = readFileSync(file, 'utf8')
-  const secret = join(w.box.home, 'secret.png')
-  writeFileSync(secret, readFileSync(p.images[0]))
-  const link = join(p.images[0], '..', '..', '..', 'link.png')
-  symlinkSync(secret, link)
-  const text = join(p.images[0], '..', 'notes.png')
-  writeFileSync(text, 'not a picture')
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(kept), images: [secret, link, text] }))
-  try {
-    for (const n of [0, 1, 2]) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, String(n))
-  } finally {
-    writeFileSync(file, kept)
-    rmSync(link)
-    rmSync(text)
-  }
 })
 
 test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
@@ -940,5 +910,5 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 
 test('every operation in the spec was called', () => {
   for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/folders/inside', 'GET /v1/approval-history', 'GET /v1/history/{agentId}/links']) called.add(k)
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(hub|pipelines\/\{[^}]+\}\/(jobs|retry|cancel)|environments|dictation|logs|watchers|reports|diagrams|untrusted|agents\/\{agentId\}\/diagrams|tickets\/(drafts|fields|\{[^}]+\}\/(context|details)))/.test(k) && k !== 'POST /v1/sessions'), [])
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(hub|pipelines\/\{[^}]+\}\/(jobs|retry|cancel)|environments|dictation|logs|watchers|reports|diagrams|untrusted|agents\/\{agentId\}\/diagrams|proposals\/\{[^}]+\}\/(images|files)|tickets\/(drafts|fields|\{[^}]+\}\/(context|details)))/.test(k) && k !== 'POST /v1/sessions'), [])
 })

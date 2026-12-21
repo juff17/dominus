@@ -3,10 +3,8 @@ import { test } from 'node:test'
 
 import { shotsLabel } from './approval-look.ts'
 
-test('screenshots say whether approving posts them, because GitHub never gets them', () => {
-  const on = (kind: string, forge?: string) => shotsLabel({ kind, pr: forge ? { forge } : null })
-  assert.equal(on('general', 'github'), 'Screenshots only you see, GitHub takes text only')
-  assert.equal(on('general', 'gitlab'), 'Screenshots it will attach')
-  assert.equal(on('jira', 'jira'), 'Screenshots it will attach')
-  assert.equal(on('push', 'github'), 'Screenshots')
+test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {
+  for (const kind of ['general', 'comment', 'reply', 'jira']) assert.equal(shotsLabel({ kind, isShownOnly: false }), 'Screenshots it will attach', kind)
+  assert.equal(shotsLabel({ kind: 'comment', isShownOnly: true }), 'Screenshots only you see, GitHub takes none from you here')
+  assert.equal(shotsLabel({ kind: 'push', isShownOnly: false }), 'Screenshots')
 })

@@ -6,7 +6,7 @@ import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall
 import { logger } from '../../core/log.ts'
 import { rec } from '../../core/json.ts'
 import { prRef } from '../../core/pr-label.ts'
-import { multipart } from './pictures.ts'
+import { multipart, typeOf } from './pictures.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -134,11 +134,27 @@ export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<s
   return sendBody(cx, f, path, JSON.stringify(body), 'application/json', method)
 }
 
-export async function uploadPicture(cx: Sender, f: Repo, name: string, data: Uint8Array): Promise<string> {
-  cx.clock.inTime('uploading the screenshots')
+export async function uploadFile(cx: Sender, f: Repo, name: string, data: Uint8Array): Promise<string> {
+  cx.clock.inTime('uploading the attachments')
   const form = multipart(name, data)
   const url = rec(await sendBody(cx, f, `${proj(f)}/uploads`, form.body, form.type, 'POST')).url
   if (typeof url !== 'string' || !url) throw new Error(`GitLab gave no link for ${name}, so nothing was posted`)
+  return url
+}
+
+export async function uploadGithubPicture(cx: Sender, f: Repo, repoId: unknown, name: string, data: Uint8Array): Promise<string> {
+  cx.clock.inTime('uploading the attachments')
+  if (typeof repoId !== 'number') throw new Error(`GitHub gave no id for ${f.project}, so nothing was posted`)
+  const query = new URLSearchParams({ name, content_type: typeOf(data), repository_id: String(repoId) })
+  let sent: unknown
+  try {
+    sent = await sendBody(cx, f, `https://uploads.${f.host}/user-attachments/assets?${query}`, data, 'application/octet-stream', 'POST')
+  } catch (e) {
+    if (e instanceof ApiError && e.message.includes('HTTP 404')) throw new Error(`GitHub refused ${name}, so nothing was posted: a picture needs write access to ${f.project}`)
+    throw e
+  }
+  const url = rec(sent).url
+  if (typeof url !== 'string' || !/^https:\/\//.test(url)) throw new Error(`GitHub gave no link for ${name}, so nothing was posted`)
   return url
 }
 

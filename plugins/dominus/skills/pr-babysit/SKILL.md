@@ -356,7 +356,7 @@ tool takes `prUrl`, the PR link.
 
 | Kind | When | Tool and arguments |
 |------|------|--------------------|
-| `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it) and `briefing` (why it needs the user's call) |
+| `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it), `briefing` (why it needs the user's call), `images` (screenshots to post in it) and, on GitLab, `files` |
 | `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
 | `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_retry`: `jobId`, `jobName`, `reason` (why it looks flaky) |
 | `manual` | A `[manual]` job is waiting on GitLab | `propose_manual`: `jobId`, `jobName`, `jobStage` |
