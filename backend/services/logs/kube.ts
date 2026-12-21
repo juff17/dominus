@@ -1,6 +1,6 @@
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
-import { errorMessage } from '../../core/log.ts'
+import { warnOnce } from '../../core/log.ts'
 import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from './place.ts'
 import { type ClusterEvent, type Rollout, RolloutState, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
@@ -225,7 +225,7 @@ export async function onePod(w: World, context: string, namespace: string, pod: 
   const [unit] = readPods(out, nameOf(seg))
   if (unit) return unit
   const siblings = await pods(w, context, namespace, await workload(w, context, namespace, seg)).catch((err: unknown) => {
-    w.log.warn('pods beside a missing one not listed', { path: `${context}/${namespace}/${pod}`, err: errorMessage(err) })
+    warnOnce(w.log, 'pods beside a missing one not listed', err, { path: `${context}/${namespace}/${pod}` })
     return []
   })
   const named = siblings.filter(u => u.short === pod)

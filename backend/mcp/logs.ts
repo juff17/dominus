@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { logger, warnOnce } from '../core/log.ts'
+import { errCode, logger, warnOnce } from '../core/log.ts'
 import { type RunResult, run } from '../core/proc.ts'
 import { kibanaKey } from '../settings/env.ts'
 
@@ -116,7 +116,7 @@ async function untrackedLines(git: Git, cwd: string): Promise<Line[]> {
     try {
       data = readFileSync(full)
     } catch (err) {
-      warnOnce(log, 'untracked file unreadable, so its log messages are left out', err, { path: full })
+      if (errCode(err) !== 'EISDIR') warnOnce(log, 'untracked file unreadable, so its log messages are left out', err, { path: full })
       continue
     }
     if (data.includes(0)) continue

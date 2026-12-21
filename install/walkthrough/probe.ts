@@ -21,9 +21,9 @@ export const launcherFile = (): string => join(homedir(), '.local', 'share', 'ap
 export const electronGlob = (kind: Kind): string => (kind === Kind.Dev ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
 const profileOf = (kind: Kind): string => (kind === Kind.Dev ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
 
-const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] })
-  return { ok: r.status === 0, out: r.stdout ?? '' }
+const run = (cmd: string, args: string[]): { ok: boolean; out: string; exit: number | null; err: string } => {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] })
+  return { ok: r.status === 0, out: r.stdout ?? '', exit: r.status, err: r.error?.message ?? r.stderr?.trim().slice(0, 300) ?? '' }
 }
 
 export const onPath = (cmd: string): boolean => run('sh', ['-c', 'command -v "$1"', 'sh', cmd]).ok
@@ -55,7 +55,7 @@ export function userPlugins(claude: string | null): Set<string> {
     if (!Array.isArray(list)) return new Set()
     return new Set(list.filter(p => (p?.scope ?? 'user') === 'user').map(p => String(p?.id)))
   } catch (err) {
-    log.warn('plugin list unreadable, so every plugin counts as missing', { cmd: [claude, 'plugin', 'list', '--json'], ok: r.ok, err })
+    log.warn('plugin list unreadable, so every plugin counts as missing', { cmd: [claude, 'plugin', 'list', '--json'], exit: r.exit, err: r.err || err })
     return new Set()
   }
 }

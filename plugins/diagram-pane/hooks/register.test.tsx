@@ -47,6 +47,7 @@ const fakeRenders = (
     electron = [RELEASE_ELECTRON],
     links = [],
     present = [],
+    refused = [],
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -61,6 +62,7 @@ const fakeRenders = (
     electron?: string[]
     links?: string[]
     present?: string[]
+    refused?: string[]
   } = {},
 ) => {
   const ran: string[][] = []
@@ -79,7 +81,7 @@ const fakeRenders = (
     const names = e.path.endsWith('.closed') ? closes[e.path]! : listed
     return { value: names.map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })) }
   })
-  on('fs.exists', (_, e) => ({ value: present.includes(e.path) || jobs.some(j => e.path === `/home/test/.claude/jobs/${j}`) }))
+  on('fs.exists', (_, e) => (refused.includes(e.path) ? { deny: 'refused' } : { value: present.includes(e.path) || jobs.some(j => e.path === `/home/test/.claude/jobs/${j}`) }))
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
@@ -562,4 +564,12 @@ test('a pane file and closes folder that aren’t there yet log nothing', async 
 
   expect((await show($, 'A')).deny).toBeUndefined()
   expect(logLines(ran).some(line => / (WARN|ERROR) /.test(line))).toBe(false)
+})
+
+test('a path the engine won’t let the mod check still falls back to the next Electron, and is logged', async ($, on) => {
+  const { ran } = fakeRenders(on, { electron: [CHECKOUT_ELECTRON], refused: [RELEASE_ELECTRON] })
+
+  expect((await show($, 'A')).deny).toBeUndefined()
+  expect(drawOf(ran, 'mermaid')?.[3]).toBe(CHECKOUT_ELECTRON)
+  expect(logLines(ran).some(line => / WARN diagram-pane: electron unreadable \{/.test(line))).toBe(true)
 })

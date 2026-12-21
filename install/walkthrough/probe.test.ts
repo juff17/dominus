@@ -18,10 +18,10 @@ test('packages and apt lists that aren’t there yet log nothing', () => {
 
 test('a plugin list Claude Code can’t give is logged, because every plugin then looks missing', () => {
   const claude = join(root, 'claude')
-  writeFileSync(claude, '#!/bin/sh\necho broken\n')
+  writeFileSync(claude, '#!/bin/sh\necho not logged in >&2; exit 3\n')
   chmodSync(claude, 0o755)
   assert.deepEqual(userPlugins(claude), new Set())
-  assert.match(logged(), /WARN install: plugin list unreadable, so every plugin counts as missing \{/)
+  assert.match(logged(), /WARN install: plugin list unreadable, so every plugin counts as missing \{.*"exit":3,"err":"not logged in"/)
 })
 
 test('apt lists that can’t be read are logged', () => {
