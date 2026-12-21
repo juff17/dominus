@@ -163,7 +163,7 @@ export function agentRole(spec: LaunchSpec): AgentRole | null {
 function ticketEnv(spec: AgentSpec): Record<string, string> | undefined {
   if (spec.kind !== SpecKind.Ticket && spec.kind !== SpecKind.Task) return undefined
   const role = roleOf(spec)
-  return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key, ...spec.env } : undefined
+  return { ...(role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key } : {}), ...spec.env }
 }
 
 function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
