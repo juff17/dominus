@@ -15,7 +15,7 @@ import { ticketsService } from './service.ts'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 const sandboxedArgs = (args: readonly string[]): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
 const ON_COMMAND_LINE = 'A secret value reached the tester’s command line. Pass only the folder in DOMINUS_TEST_ENV and only secret names in the prompt, because other programs on the machine can read a process’s command line.'
-const UNSANDBOXED = 'A tester with an environment must run unsandboxed, because the sandbox can’t read its secret values. With Sandbox set to every agent, pickEnvironment must refuse the start, never turn the sandbox off.'
+const UNSANDBOXED = 'A reviewer with an environment must run unsandboxed, because the sandbox can’t read its secret values. With Sandbox set to every agent, pickEnvironment must refuse the start, never turn the sandbox off.'
 
 const QA = {
   id: '0123456789ab',
@@ -43,10 +43,10 @@ function environmentWorld(t: { after(fn: () => void): void }, settings: Partial<
   return { w, fx, claudes, runs }
 }
 
-test('a tester with an environment is told its values and the names of its secrets, and never a secret', async t => {
+test('a reviewer that tests on an environment is told its values and the names of its secrets, and never a secret', async t => {
   const { fx, claudes, runs } = environmentWorld(t, { 'tickets.sandbox': true })
   await fx.refresh()
-  await fx.start(BOARD.unassigned[0], 'test', false, '', QA.id)
+  await fx.start(BOARD.unassigned[0], 'review', false, '', QA.id, 'test')
   const args = claudes().at(-1)?.args ?? []
   const prompt = args[args.indexOf('--append-system-prompt') + 1] ?? ''
   assert.match(prompt, /You test on the QA environment, which I picked\. BASE_URL is https:\/\/qa\.acme\.example\./)
@@ -55,31 +55,32 @@ test('a tester with an environment is told its values and the names of its secre
   assert.match(prompt, /For this environment: Use the tenant "qa-bots"\. Delete what you create\./)
   assert.ok(!args.join('\n').includes('hunter2'), ON_COMMAND_LINE)
   const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
-  assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['test', '/run/x', '/run/x/secrets.env'])
+  assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['review', '/run/x', '/run/x/secrets.env'])
   assert.equal(sandboxedArgs(args), false, UNSANDBOXED)
   assert.deepEqual(runs, ['open QA 2'])
 })
 
-test('a tester without an environment gets none of it, and keeps the sandbox switch', async t => {
+test('a reviewer without an environment gets none of it, and keeps the sandbox switch', async t => {
   const { fx, claudes, runs } = environmentWorld(t)
   await fx.refresh()
-  await fx.start(BOARD.unassigned[0], 'test', false)
+  await fx.start(BOARD.unassigned[0], 'review', false)
   const args = claudes().at(-1)?.args ?? []
   assert.ok(!args.join('\n').includes('DOMINUS_TEST_ENV') && !args[args.indexOf('--append-system-prompt') + 1]?.includes('environment, which I picked'))
   assert.deepEqual(runs, [])
 })
 
-test('an environment starts nothing when it is gone, unreadable, not for a tester, or every agent must be sandboxed', async t => {
+test('an environment starts nothing when it is gone, unreadable, for a reviewer that only reviews, or every agent must be sandboxed', async t => {
   const { fx, claudes, w } = environmentWorld(t)
   await fx.refresh()
   const ticket = BOARD.unassigned[0]
-  assert.equal((await fx.start(ticket, 'test', false, '', 'ffffffffffff')).code, 'not-found')
-  assert.equal((await fx.start(ticket, 'review', false, '', QA.id)).code, 'invalid')
+  assert.equal((await fx.start(ticket, 'review', false, '', 'ffffffffffff')).code, 'not-found')
+  assert.equal((await fx.start(ticket, 'review', false, '', QA.id, 'review')).code, 'invalid')
+  assert.equal((await fx.start(ticket, 'work', false, '', QA.id)).code, 'invalid')
   w.environment = () => ({ missing: 'PASSWORD', name: 'QA' })
-  assert.match((await fx.start(ticket, 'test', false, '', QA.id)).message, /couldn’t read PASSWORD of QA/)
+  assert.match((await fx.start(ticket, 'review', false, '', QA.id)).message, /couldn’t read PASSWORD of QA/)
   w.environment = () => QA
   w.settings = () => ({ ...SETTINGS, 'sandbox.agents': 'all' }) as Settings
-  assert.equal((await fx.start(ticket, 'test', false, '', QA.id)).code, 'sandboxed', UNSANDBOXED)
+  assert.equal((await fx.start(ticket, 'review', false, '', QA.id)).code, 'sandboxed', UNSANDBOXED)
   assert.equal(claudes().length, 0, UNSANDBOXED)
 })
 
@@ -94,12 +95,12 @@ test('the secrets are cleaned up when the agent does not start', async t => {
     setImmediate(() => child.emit('close', 1))
     return child
   }
-  assert.equal((await fx.start(BOARD.unassigned[0], 'test', false, '', QA.id)).isOk, false)
+  assert.equal((await fx.start(BOARD.unassigned[0], 'review', false, '', QA.id)).isOk, false)
   assert.deepEqual(runs, ['open QA 2', 'drop'])
 })
 
-test('a column rule’s tester takes the rule’s environment, and one that is gone starts nothing and says why', async t => {
-  const rule = (env: string) => rulesWith({}, [aRule('jira', 'column', '2', 'test', { board: '42', env })])
+test('a column rule’s reviewer takes the rule’s environment, and one that is gone starts nothing and says why', async t => {
+  const rule = (env: string) => rulesWith({}, [aRule('jira', 'column', '2', 'review', { board: '42', env })])
   const { fx, claudes, runs } = environmentWorld(t, { automations: rule(QA.id) })
   await fx.refresh()
   assert.ok((await fx.move('ENG-1', '2')).isOk)

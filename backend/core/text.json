@@ -92,14 +92,13 @@
         "heads": {
           "agents": {
             "name": "Agents",
-            "sub": "For every agent Tickets starts: the worker, reviewer, tester and Repo finder"
+            "sub": "For every agent Tickets starts: the worker, reviewer and Repo finder"
           },
           "repoFinder": {
             "name": "Repo finder",
             "sub": "A read-only agent that looks at the repos in the Agent folder and picks the ticket’s repo before the worker starts. It runs when Find the repo first is on."
           },
           "reviewer": "Reviewer",
-          "tester": "Tester",
           "writer": "Ticket writer",
           "worker": "Ticket worker"
         }
@@ -179,7 +178,7 @@
       },
       "environments": {
         "name": "Environments",
-        "where": "Where testers can test, and the test accounts they use there",
+        "where": "Where reviewers can test, and the test accounts they use there",
         "pickers": {
           "environments": {
             "label": "Environments",
@@ -219,7 +218,7 @@
       },
       "sandbox.agents": {
         "label": "Run agents in the sandbox",
-        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets’ tester, whose app can’t be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
+        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets’ reviewer, whose app can’t be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
         "choices": {
           "each": "As each switch says",
           "all": "All of them",
@@ -655,7 +654,7 @@
       },
       "tickets.review.model": {
         "label": "Model",
-        "sub": "The reviewer: reviews the ticket’s branch or PR with pr-review-toolkit and Dominus’s own checks"
+        "sub": "The reviewer: reviews a ticket’s branch or PR, then starts the app and tests it. For a teammate’s work, or a second look at yours. The worker always reviews and tests its own change."
       },
       "tickets.review.mode": {
         "label": "Permission mode"
@@ -663,23 +662,18 @@
       "tickets.review.effort": {
         "label": "Effort"
       },
+      "tickets.review.scope": {
+        "label": "What it does",
+        "sub": "Picked first on each ticket. You can change it there before you start one.",
+        "choices": {
+          "both": "Review and test",
+          "review": "Review only",
+          "test": "Test only"
+        }
+      },
       "tickets.review.skill": {
         "label": "Skill",
-        "sub": "The skill the reviewer runs, given the ticket’s link, its facts and --fix or --feedback"
-      },
-      "tickets.test.model": {
-        "label": "Model",
-        "sub": "The tester, which boots the app, tests it in a browser and posts the proof to Jira"
-      },
-      "tickets.test.mode": {
-        "label": "Permission mode"
-      },
-      "tickets.test.effort": {
-        "label": "Effort"
-      },
-      "tickets.test.skill": {
-        "label": "Skill",
-        "sub": "The skill the tester runs, given the ticket’s link, its facts and --fix or --feedback"
+        "sub": "The skill the reviewer runs, given the ticket’s link, its facts, what it does and --fix or --feedback"
       },
       "tickets.write.model": {
         "label": "Model",
@@ -702,7 +696,7 @@
       },
       "tickets.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "For the worker, reviewer and tester. Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy. The tester’s app can’t be reached from inside the sandbox.",
+        "sub": "For the worker and reviewer. Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy. The app a reviewer tests can’t be reached from inside the sandbox.",
         "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "monitors.pipelines.keepMins": {
@@ -974,14 +968,9 @@
       "logsTitle": "Watch logs on {env}"
     },
     "reviewAgents": {
-      "started": "Review agent started; its comments wait in Approvals",
-      "noClone": "No review agent: no clone of {repo} on this machine",
-      "failed": "Review agent didn’t start: {err}"
-    },
-    "testAgents": {
-      "started": "Tester started; its report will be in its session",
-      "noClone": "No tester: no clone of {repo} on this machine",
-      "failed": "Tester didn’t start: {err}"
+      "started": "Reviewer started; its comments wait in Approvals",
+      "noClone": "No reviewer: no clone of {repo} on this machine",
+      "failed": "Reviewer didn’t start: {err}"
     },
     "pipes": {
       "notes": {
@@ -1049,8 +1038,7 @@
     },
     "roles": {
       "work": "worker",
-      "review": "reviewer",
-      "test": "tester"
+      "review": "reviewer"
     }
   },
   "desktop": {
@@ -1152,9 +1140,9 @@
     "secretShort": "{name} needs at least {min} characters, or Dominus can’t hide it.",
     "secretSpace": "{name} starts or ends with a space. Remove it.",
     "secretQuotes": "{name} can’t hold all three kinds of quote.",
-    "testerOnly": "Only a tester can be given an environment.",
+    "reviewerOnly": "Only a reviewer that tests can be given an environment.",
     "cannotRead": "{key}: couldn’t read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
-    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the tester without one",
+    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the reviewer without one",
     "notWritten": "{key}: couldn’t prepare the environment: {err}"
   },
   "automations": {
@@ -1211,6 +1199,12 @@
         "passes": "It passes",
         "fails": "It fails or finishes"
       },
+      "scope": {
+        "name": "What it does",
+        "both": "Review and test",
+        "review": "Review only",
+        "test": "Test only"
+      },
       "env": {
         "name": "Environment",
         "none": "No environment",
@@ -1246,15 +1240,11 @@
         },
         "opened-review": {
           "name": "Review new PRs",
-          "about": "When one of these people opens a PR. The reviewer’s comments wait in Approvals."
+          "about": "When one of these people opens a PR. The reviewer’s comments wait in Approvals. Your own PRs are already reviewed and tested by their worker."
         },
-        "asked-review": {
+        "asked": {
           "name": "Review when I’m asked",
           "about": "When someone requests your review. The reviewer’s comments wait in Approvals."
-        },
-        "asked-test": {
-          "name": "Test when I’m asked",
-          "about": "When someone requests your review. The tester runs the PR’s code and reports in its session."
         },
         "comment": {
           "name": "Fix review comments",
@@ -1334,13 +1324,9 @@
           "name": "Start the reviewer",
           "about": "When you move a ticket to a column that is on. Moves made in Jira start nothing."
         },
-        "column-test": {
-          "name": "Start the tester",
-          "about": "When you move a ticket to a column that is on. Moves made in Jira start nothing."
-        },
         "comment": {
           "name": "Post ticket comments",
-          "about": "When an agent has a comment ready for a ticket, like the tester’s results and screenshots."
+          "about": "When an agent has a comment ready for a ticket, like the reviewer’s test results and screenshots."
         },
         "filed": {
           "name": "Close the draft’s session",

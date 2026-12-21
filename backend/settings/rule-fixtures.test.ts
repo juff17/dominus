@@ -1,6 +1,6 @@
 import { type App, type Rule, SEEDS, eventOf, ruleFor, rulesOf } from './automations.ts'
 
-type Change = Partial<Pick<Rule, 'act' | 'gate' | 'isOn' | 'opt' | 'env'>>
+type Change = Partial<Pick<Rule, 'act' | 'gate' | 'isOn' | 'opt' | 'scope' | 'env'>>
 
 export const aRule = (app: App, event: string, which: string, act: string, more: Change & { board?: string } = {}): Rule => {
   const e = eventOf(app, event)

@@ -6,9 +6,9 @@ const Gate = { Ask: 'ask', Agent: 'agent', Auto: 'auto' } as const
 type Gate = (typeof Gate)[keyof typeof Gate]
 export const Answer = { Off: 'off', On: 'on', ...Gate } as const
 export type Answer = (typeof Answer)[keyof typeof Answer]
-export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; env?: string; gate?: Gate; isOn: boolean; board?: string }
+export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; scope?: string; env?: string; gate?: Gate; isOn: boolean; board?: string }
 type Choice = { value: string; label: string }
-const FieldOf = { Act: 'act', Opt: 'opt', Env: 'env' } as const
+const FieldOf = { Act: 'act', Opt: 'opt', Scope: 'scope', Env: 'env' } as const
 type FieldOf = (typeof FieldOf)[keyof typeof FieldOf]
 export type Field = { id: string; name: string; of: FieldOf; start: string; options: Choice[] }
 export const Picks = { Fixed: 'fixed', People: 'people', Repos: 'repos', Columns: 'columns' } as const
@@ -101,8 +101,9 @@ function edited(o: Topic, r: Rule, change: Change): Rule {
 
 function blank(v: View, app: App, o: Topic, which: string, id: string): Rule {
   const opt = o.fields.find(f => f.of === FieldOf.Opt)?.start
+  const scope = o.fields.find(f => f.of === FieldOf.Scope)?.start
   const gate = o.answers.find(a => a.value !== Answer.Off)?.value as Gate | undefined
-  return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === Picks.Columns && v.board ? { board: v.board.id } : {}) }
+  return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(scope ? { scope } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === Picks.Columns && v.board ? { board: v.board.id } : {}) }
 }
 
 function withRule(v: View, app: App, o: Topic, r: Rule): Rule[] {

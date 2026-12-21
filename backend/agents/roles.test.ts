@@ -13,7 +13,6 @@ test('every launch records the role it was started for', () => {
   const cases: [LaunchSpec, string][] = [
     [{ kind: 'ticket', ...ticket }, 'worker'],
     [{ kind: 'ticket', ...ticket, role: Role.Review }, 'reviewer'],
-    [{ kind: 'ticket', ...ticket, role: Role.Test }, 'tester'],
     [{ kind: 'draft', cwd: '/p', id: 'dabc1234', lines: [] }, 'writer'],
     [{ kind: 'task', cwd: '/p', prompt: 'tidy', agent: 'todo-handoff' }, 'todo'],
     [{ kind: 'task', cwd: '/p', prompt: 'go' }, 'new'],
@@ -47,14 +46,14 @@ test('a reopened session keeps its old role, or none, unless it is a ticket’s'
 
 test('a session Dominus didn’t start takes the role its starting skill implies, and none without one', () => {
   assert.equal(roleOfStart('/dominus:review https://x/pull/1 --feedback'), 'reviewer')
-  assert.equal(roleOfStart('/dominus:test https://x/browse/A-1'), 'tester')
-  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --fix'), 'reviewer', 'it reviews first')
-  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --test-only --fix'), 'tester')
-  assert.equal(roleOfStart('/dominus:check https://x/pull/1\nleave out --test-only'), 'reviewer', 'a flag is on the first line')
+  assert.equal(roleOfStart('/dominus:test https://x/browse/A-1'), 'reviewer')
+  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --fix'), 'reviewer')
+  assert.equal(roleOfStart('/dominus:check https://x/pull/1 --test-only --fix'), 'reviewer', 'one reviewer does either half')
   assert.equal(roleOfStart('/dominus:ticket-work https://x/browse/A-1\nTicket: A-1 (jira)'), 'worker')
   assert.equal(roleOfStart('/dominus:ticket-write write draft dabc1234'), 'writer')
   assert.equal(roleOfStart('/dominus:pipeline-watch https://x/-/pipelines/1'), 'monitor')
-  assert.equal(roleOfStart('<command-name>/my-own:qa</command-name>\nRole: tester'), 'tester')
+  assert.equal(roleOfStart('<command-name>/my-own:qa</command-name>\nRole: reviewer'), 'reviewer')
+  assert.equal(roleOfStart('<command-name>/my-own:qa</command-name>\nRole: tester'), null, 'the tester is gone')
   assert.equal(roleOfStart('fix the page'), null)
   assert.equal(roleOfStart('/review the diff'), null, 'only the hub’s own skills count')
   assert.equal(roleOfStart('/dominus:tests-for-x'), null)
@@ -70,7 +69,7 @@ test('a job’s role is read once from its state file, and a missing one gives n
   write(flagsOf({ kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff' }))
   const roles = jobRoles(root)
   assert.equal(roles('j1'), 'todo')
-  write(['--settings', '{"env":{"DOMINUS_ROLE":"tester"}}'])
+  write(['--settings', '{"env":{"DOMINUS_ROLE":"reviewer"}}'])
   assert.equal(roles('j1'), 'todo', 'a job’s role never changes, so it is read once')
   assert.equal(roles('gone'), null)
   assert.equal(roles(null), null)

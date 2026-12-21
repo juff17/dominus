@@ -7,7 +7,10 @@ const Role = { Work: 'work', Review: 'review', Test: 'test', Ticket: 'ticket' } 
 type Role = (typeof Role)[keyof typeof Role]
 type Args = Record<string, unknown>
 
-const ROLES = new Set<string>(['work', 'review', 'test'])
+const MARKED = new Map<string, Role>([
+  ['work', Role.Work],
+  ['review', Role.Ticket],
+])
 const MARKS = new Map<string, Role>([
   ['/dominus:ticket-work', Role.Work],
   ['/dominus:check', Role.Ticket],
@@ -20,11 +23,10 @@ const COMMAND_NAME = /<command-name>\s*(\S+?)\s*<\/command-name>/
 const LABEL_LINE = /^My [a-z]+:$/
 const FACT_TICKET = /^Ticket: \S+ \([a-z]+\)$/
 const HUB_LINE = /^From the hub:/
-const FACT_ROLE = /^Role: (worker|reviewer|tester)$/
+const FACT_ROLE = /^Role: (worker|reviewer)$/
 const FACT_ROLES = new Map<string, Role>([
   ['worker', Role.Work],
-  ['reviewer', Role.Review],
-  ['tester', Role.Test],
+  ['reviewer', Role.Ticket],
 ])
 const MODE_FLAG = /\s--(fix|feedback)\s*$/
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
@@ -147,8 +149,8 @@ function transcriptRole(transcript: unknown): Role | null {
 }
 
 function sessionRole(event: Record<string, unknown>, env: NodeJS.ProcessEnv): Role | null {
-  const marked = env.DOMINUS_TICKET_ROLE
-  if (marked && ROLES.has(marked)) return marked as Role
+  const marked = MARKED.get(env.DOMINUS_TICKET_ROLE ?? '')
+  if (marked) return marked
   return transcriptRole(get(event, 'transcript_path'))
 }
 

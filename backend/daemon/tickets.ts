@@ -2,6 +2,7 @@ import type { History, Past } from '../agents/history.ts'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { ROLES, Role } from '../agents/launch.ts'
 import { jsonCall } from '../core/forge.ts'
+import { SCOPES, isTesting } from '../core/scope.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
@@ -276,7 +277,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     route('POST', '/v1/tickets/{ticketKey}/agents/{role}/reopen', RouteScope.Spawn, async req => {
       const key = req.params.ticketKey
       const role = req.params.role as Role
-      if (!ROLES.includes(role)) throw invalid('role', 'role is work, review or test')
+      if (!ROLES.includes(role)) throw invalid('role', 'role is work or review')
       if (!src || !reopenIn) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       if (agentsOf(k.m, key).some(a => a.role === role)) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
@@ -302,19 +303,21 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       const o = objectBody(await req.body())
       const role = oneOf(o, 'role', ROLES, true) as Role
       const fix = bool(o, 'isFix') ?? false
-      if (role === Role.Work && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
+      if (role === Role.Work && fix) throw invalid('isFix', 'isFix is for a reviewer')
+      const scope = oneOf(o, 'scope', SCOPES)
+      if (role === Role.Work && scope) throw invalid('scope', 'scope is for a reviewer')
       const context = str(o, 'context') ?? ''
       if (context.length > CONTEXT_MAX) throw invalid('context', `context is at most ${CONTEXT_MAX} characters`)
       const environmentId = str(o, 'environmentId') ?? ''
-      if (environmentId && role !== Role.Test) throw invalid('environmentId', t('environments.testerOnly'))
+      if (environmentId && (role !== Role.Review || !isTesting(scope ?? settings()['tickets.review.scope']))) throw invalid('environmentId', t('environments.reviewerOnly'))
       if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)
       if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
       const link = k.m.links[key]?.[role]
       if (link && Date.now() - link.at < STARTING_MS) throw conflict('starting', t('desktop.api.ticketStarting', { role }))
-      return ctx.act(req, 'start ticket agent', { id: key, role, contextChars: context.trim().length, ...(environmentId ? { env: environmentId } : {}) }, async () => {
-        const r = await k.svc.start(ticket, role, fix, context, environmentId)
+      return ctx.act(req, 'start ticket agent', { id: key, role, contextChars: context.trim().length, ...(scope ? { scope } : {}), ...(environmentId ? { env: environmentId } : {}) }, async () => {
+        const r = await k.svc.start(ticket, role, fix, context, environmentId, scope)
         const name = (r.data as { name?: string } | undefined)?.name
         return { ...actionBody(r), ...(name ? { name } : {}) }
       })

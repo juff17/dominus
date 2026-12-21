@@ -101,11 +101,12 @@ test('a merged PR shows as merged with no live facts, and the newest PR of all r
 
 test('a role whose agent is gone says how its last session ended; a live role says nothing', () => {
   const agent = { kind: 'bg', jobId: 'j2', title: 'r' } as Agent
-  const links: Links = { work: link, review: { name: 'r', at: 1, jobId: 'j2' }, test: { name: 'never-recorded', at: 1 } }
+  const links: Links = { work: link, review: { name: 'r', at: 1, jobId: 'j2' } }
   const out = endedOf(links, { live: liveOf([agent]), pasts: [past({ how: 'failed', endedAt: 777 })] })
   assert.deepEqual(out.work, { id: 's1', how: 'failed', at: 777, branch: 'ENG-412-rate-limit', hasFolder: true })
   assert.equal(out.review, undefined)
-  assert.deepEqual(out.test, { id: '', how: 'closed', at: 0, branch: '', hasFolder: false })
+  const never = endedOf({ review: { name: 'never-recorded', at: 1 } }, { live: liveOf([]), pasts: [] })
+  assert.deepEqual(never.review, { id: '', how: 'closed', at: 0, branch: '', hasFolder: false })
 })
 
 test('a link finds its session by job id, or by name when it started after the link', () => {
@@ -123,5 +124,5 @@ test('links.json keeps the PR marks, and drops ones it cannot read', () => {
 test('reopening points the link at the new job and keeps its PRs; a role with no link is left alone', () => {
   const links: Record<string, Links> = { A: { work: { ...link, prs: [mark(1, 'merged')] } } }
   assert.deepEqual(relinked(links, 'A', 'work', 'j9', 42)?.A.work, { ...link, prs: [mark(1, 'merged')], jobId: 'j9', at: 42 })
-  assert.equal(relinked(links, 'A', 'test', 'j9', 42), null)
+  assert.equal(relinked(links, 'A', 'review', 'j9', 42), null)
 })

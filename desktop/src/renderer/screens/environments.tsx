@@ -48,7 +48,7 @@ export function EnvironmentsPanel() {
   const remove = async () => {
     if (!draft) return
     if (draft.id) {
-      if (!(await ask(`Remove ${saved?.name ?? 'this environment'} and its secrets? Testers already running keep them until they end.`, 'Remove', true))) return
+      if (!(await ask(`Remove ${saved?.name ?? 'this environment'} and its secrets? Reviewers already running keep them until they end.`, 'Remove', true))) return
       setBusy(true)
       const res = messageOf(await call('DELETE', `${PATH}/${enc(draft.id)}`))
       setBusy(false)
@@ -90,7 +90,7 @@ export function EnvironmentsPanel() {
         {draft ? (
           <Editor key={draft.id ?? 'new'} draft={draft} set={setDraft} busy={busy} isDirty={isDirty} save={() => void save()} remove={() => void remove()} />
         ) : (
-          <Empty isSmall>No environments yet. Add one to give testers a URL, a login and instructions.</Empty>
+          <Empty isSmall>No environments yet. Add one to give reviewers a URL, a login and instructions.</Empty>
         )}
       </div>
     </div>
@@ -144,7 +144,7 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
       </section>
       <label>
         <b class="sect">Instructions</b>
-        <span class="sub">Added to the prompt of every tester started with this environment</span>
+        <span class="sub">Added to the prompt of every reviewer started with this environment</span>
         <textarea class="textarea" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onInput={e => set({ ...draft, instructions: text(e) })} />
       </label>
       <button type="submit" class="b b-fill" disabled={busy || !isDirty || !draft.name.trim()}>

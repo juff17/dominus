@@ -11,7 +11,7 @@ const log = logger('settings')
 export const promptsDir = (): string =>
   process.env.AGENT_HUB_PROMPTS || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dominus', 'prompts')
 
-export const PromptId = { Task: 'task', TodoHandoff: 'todo-handoff', Ticket: 'ticket', Review: 'review', Test: 'test', Logs: 'logs' } as const
+export const PromptId = { Task: 'task', TodoHandoff: 'todo-handoff', Ticket: 'ticket', Review: 'review', Logs: 'logs' } as const
 export type PromptId = (typeof PromptId)[keyof typeof PromptId]
 export const AGENTS: readonly PromptId[] = Object.values(PromptId)
 

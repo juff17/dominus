@@ -11,8 +11,8 @@ import { redactor } from '../../core/redact.ts'
 const log = logger('environments')
 
 const USAGE = 'Usage: dominus-env -- <command> [arguments]\nRuns one command with the variables of the environment this session was started with. Secrets in its output show as their names.\n'
-const NONE = 'dominus-env: this session was started without a test environment. Ask the user to start a new tester with one picked.\n'
-const GONE = "dominus-env: this session's test environment is gone, as after a restart of the computer. Ask the user to start a new tester with one picked.\n"
+const NONE = 'dominus-env: this session was started without a test environment. Ask the user to start a new reviewer with one picked.\n'
+const GONE = "dominus-env: this session's test environment is gone, as after a restart of the computer. Ask the user to start a new reviewer with one picked.\n"
 
 const LEFT_OPEN_MS = 1000
 

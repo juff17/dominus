@@ -54,13 +54,15 @@ test('environments: added, changed, refused and removed, and a secret is never s
   assert.equal((await call('DELETE', `/v1/environments/${added.body.id}`)).status, 404)
 })
 
-test('a tester started on an environment can use its secret through dominus-env, and its command line holds none', async () => {
+test('a reviewer started on an environment can use its secret through dominus-env, and its command line holds none', async () => {
   const { id } = (await call('POST', '/v1/environments', qa)).body
   await call('POST', '/v1/tickets/refresh?wait=true')
   assert.equal((await call('PUT', '/v1/tickets/board?wait=true', { boardId: '42' })).status, 200)
   await call('POST', '/v1/tickets/refresh?wait=true')
-  assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', environmentId: id })).status, 422)
-  const started = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'test', environmentId: id })
+  assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', scope: 'review', environmentId: id })).status, 422)
+  assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'work', environmentId: id })).status, 422)
+  assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', scope: 'all' })).status, 422)
+  const started = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'review', scope: 'test', environmentId: id })
   assert.equal(started.body.isOk, true, JSON.stringify(started.body))
   const { args } = w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
   assert.ok(!args.join('\n').includes(SECRET))

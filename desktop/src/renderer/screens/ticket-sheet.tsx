@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
-import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce } from '../api.ts'
-import { Banner, CloseButton, Pill, Tag } from '../parts.tsx'
+import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
+import { Banner, Check, CloseButton, Pill, Tag } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -146,18 +146,23 @@ function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () 
   }
   useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : close()))
   const next = nextRole(role => !!agentOf(t.agents[role]) || !!t.ended?.[role])
+  const firstScope = useSetting('tickets.review.scope')
   return (
     <section aria-label="Agents">
       <h3 class="sect">Agents</h3>
-      {([Role.Work, Role.Review, Role.Test] as const).map(role => (
-        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
+      {([Role.Work, Role.Review] as const).map(role => (
+        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} firstScope={firstScope} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
       ))}
     </section>
   )
 }
 
-function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: Role; a: Agent | undefined; isNext: boolean; detail: string | undefined; setDetail: (text: string | undefined) => void }) {
+function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ticket; role: Role; a: Agent | undefined; isNext: boolean; firstScope: unknown; detail: string | undefined; setDetail: (text: string | undefined) => void }) {
   const [isFix, setIsFix] = useState(true)
+  const [picks, setPicks] = useState<Partial<Record<Half, boolean>>>({})
+  const isReviewing = picks.review ?? firstScope !== Scope.Test
+  const isTesting = picks.test ?? firstScope !== Scope.Review
+  const scope = scopeOf(isReviewing, isTesting)
   const [busy, once] = useOnce()
   const environments = useEnvironments()
   const [environmentId, setEnvironmentId] = useState('')
@@ -172,7 +177,8 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
   const start = () =>
     void once(async () => {
       const context = detail?.trim() ? detail : ''
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === Role.Work ? {} : { isFix }), ...(context ? { context } : {}), ...(role === Role.Test && environment ? { environmentId: environment.id } : {}) })
+      const review = role === Role.Review && scope ? { isFix, scope, ...(isTesting && environment ? { environmentId: environment.id } : {}) } : {}
+      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...review, ...(context ? { context } : {}) })
       if (r.isOk) setDetail(undefined)
     })
   return (
@@ -194,7 +200,7 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
                 Reopen
               </button>
             )}
-            <button type="button" class={`b b-small ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy} onClick={start}>
+            <button type="button" class={`b b-small ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy || (role === Role.Review && !scope)} title={role === Role.Review && !scope ? 'Tick review, test or both' : undefined} onClick={start}>
               Start
             </button>
           </span>
@@ -210,7 +216,21 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
         <span class="ticket-failed">A rule couldn’t start it: {failedWhy(t)}</span>
       )}
       {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
-      {!a && role === Role.Test && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />}
+      {!a && role === Role.Review && (
+        <div class="ticket-halves">
+          <Check on={isReviewing} onChange={on => setPicks({ ...picks, review: on })}>
+            Review the code
+          </Check>
+          <Check on={isTesting} onChange={on => setPicks({ ...picks, test: on })}>
+            Test it in the app
+          </Check>
+          {isTesting && environments.isLoaded && (
+            <div class="ticket-half-env">
+              <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
+            </div>
+          )}
+        </div>
+      )}
       {!a && (
         <div class="ticket-role-set">
           {role !== Role.Work && (
@@ -226,6 +246,12 @@ function RoleCard({ t, role, a, isNext, detail, setDetail }: { t: Ticket; role: 
     </div>
   )
 }
+
+const Scope = { Both: 'both', Review: 'review', Test: 'test' } as const
+type Scope = (typeof Scope)[keyof typeof Scope]
+type Half = 'review' | 'test'
+
+const scopeOf = (isReviewing: boolean, isTesting: boolean): Scope | null => (isReviewing && isTesting ? Scope.Both : isReviewing ? Scope.Review : isTesting ? Scope.Test : null)
 
 type Chip = { id: string; label: string; text: string }
 

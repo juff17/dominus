@@ -1189,7 +1189,7 @@ paths:
       description: |
         Removes a pending, failed or handed proposal the calling agent made.
         Nothing is sent. A hand-back is withdrawn once the session has done
-        what it was handed (the tester posted its Jira comment).
+        what it was handed (the reviewer posted its Jira comment).
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Caller' }]
       responses:
@@ -1651,7 +1651,7 @@ paths:
     get:
       operationId: listEnvironments
       x-scope: read
-      summary: The environments a tester can be started on, without their secrets
+      summary: The environments a reviewer that tests can be started on, without their secrets
       tags: [Tickets]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1691,7 +1691,7 @@ paths:
       description: >-
         The whole environment is sent. A secret sent without a value keeps the
         one it has, and from names the variable it was called before. A
-        variable left out is removed, its secret too. A tester already running
+        variable left out is removed, its secret too. A reviewer already running
         keeps the values it started with.
       tags: [Tickets]
       requestBody:
@@ -1917,7 +1917,7 @@ paths:
       summary: Quick adds for the note an agent starts with
       description: >-
         Text the Add details field can add to its note for one role, such as where the
-        worker's session transcript is, for a reviewer or tester. A chip shows
+        worker's session transcript is, for a reviewer. A chip shows
         only when its source is there.
       tags: [Tickets]
       parameters:
@@ -1951,7 +1951,7 @@ paths:
     post:
       operationId: startTicketAgent
       x-scope: spawn
-      summary: Start a worker, reviewer or tester on a ticket
+      summary: Start a worker or reviewer on a ticket
       description: A ticket has at most one agent of each role (409).
       tags: [Tickets]
       parameters:
@@ -1966,9 +1966,10 @@ paths:
               required: [role]
               properties:
                 role: { $ref: '#/components/schemas/Role' }
-                isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds rather than only reporting }
+                isFix: { type: boolean, default: false, description: A reviewer fixes what it finds rather than only reporting }
+                scope: { $ref: '#/components/schemas/Scope' }
                 context: { type: string, maxLength: 2000, description: The user's own note for the agent, added to its prompt after the ticket's facts }
-                environmentId: { type: string, description: "A tester's environment: its variables, by name for secrets, and its instructions. The tester then runs outside the sandbox" }
+                environmentId: { type: string, description: "The environment a reviewer tests on: its variables, by name for secrets, and its instructions. The reviewer then runs outside the sandbox. Refused when the reviewer only reviews" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2742,7 +2743,7 @@ paths:
       summary: Save one prompt file; text equal to the default removes the file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, logs] } }
       requestBody:
         required: true
         content:
@@ -2768,7 +2769,7 @@ paths:
       summary: Put one prompt back to its default by removing its file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, logs] } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4008,7 +4009,7 @@ components:
         pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
         monitor: { type: boolean, description: A monitor of its own is running now }
         watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
-        role: { type: string, enum: [worker, reviewer, tester, writer, todo, new, monitor], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }
+        role: { type: string, enum: [worker, reviewer, writer, todo, new, monitor], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
@@ -4060,7 +4061,7 @@ components:
             properties:
               id: { type: string }
               title: { type: string }
-              role: { type: [string, 'null'], enum: [worker, reviewer, tester, writer, todo, new, monitor, logs, null] }
+              role: { type: [string, 'null'], enum: [worker, reviewer, writer, todo, new, monitor, logs, null] }
               part: { type: string, enum: [author, reviewer, watcher] }
               isLive: { type: boolean, description: "Still listed in agents. false: it opened the PR through Approvals and has ended; /v1/history may have it" }
 
@@ -4694,7 +4695,12 @@ components:
 
     Role:
       type: string
-      enum: [work, review, test]
+      enum: [work, review]
+
+    Scope:
+      type: string
+      enum: [both, review, test]
+      description: "What a reviewer does: review and test, review only, or test only. Left out, the Settings choice tickets.review.scope"
 
     Image:
       type: object
@@ -4765,7 +4771,7 @@ components:
         kind: { type: string, enum: [agent, monitor, drafter], description: "monitor for a PR, pipeline or log watcher, drafter for a ticket draft writer, agent for the rest" }
         role:
           type: [string, 'null']
-          enum: [worker, reviewer, tester, writer, todo, new, monitor, null]
+          enum: [worker, reviewer, writer, todo, new, monitor, null]
           description: What it was started to do, kept after its job is gone, or null when it had none
         hasFolder: { type: boolean, description: Whether its folder still exists }
 
@@ -4877,7 +4883,7 @@ components:
         autoStartWaits: { type: [string, 'null'], description: "With a rule in Automations that starts PR monitors, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
         reviewAgent:
           type: [object, 'null']
-          description: The reviewer and tester that rules in Automations started, or why they didn't start; null when none looked at this PR. With both, state is the worse one and note says both
+          description: The reviewer that rules in Automations started, or why it didn't start; null when none looked at this PR
           required: [state, note]
           properties:
             state: { type: string, enum: [started, no-clone, failed] }
@@ -5183,11 +5189,10 @@ components:
         agents:
           type: object
           description: Each role's agent id, or null
-          required: [work, review, test]
+          required: [work, review]
           properties:
             work: { type: [string, 'null'] }
             review: { type: [string, 'null'] }
-            test: { type: [string, 'null'] }
         pr:
           description: The newest PR a branch of this ticket's agents opened, kept after their sessions close, or null
           oneOf:
@@ -5303,8 +5308,8 @@ components:
       required: [id, name, instructions, variables]
       properties:
         id: { type: string }
-        name: { type: string, maxLength: 40, description: The nickname shown when a tester is started }
-        instructions: { type: string, maxLength: 4000, description: Added to the prompt of every tester started on it }
+        name: { type: string, maxLength: 40, description: The nickname shown when a reviewer is started on it }
+        instructions: { type: string, maxLength: 4000, description: Added to the prompt of every reviewer started on it }
         variables:
           type: array
           items:
@@ -5410,7 +5415,7 @@ components:
                 jobId: { type: string, description: The job claude --bg printed, when it printed one }
         sessions:
           type: object
-          description: The ticket each listed agent was started on as a worker, reviewer or tester, by agent id, whether or not the board shows the ticket
+          description: The ticket each listed agent was started on as a worker or reviewer, by agent id, whether or not the board shows the ticket
           additionalProperties:
             type: object
             required: [key, role, url]
@@ -5494,6 +5499,8 @@ components:
         which: { type: string, description: "What it's for: one of the event's choices, `@name` for a person, `host/owner/repo`, a Jira column's id, or `rest` for the last row", example: '@alice' }
         act: { type: string, example: fix }
         opt: { type: string, description: The action's option, when it has any }
+        scope: { $ref: '#/components/schemas/Scope' }
+        env: { type: string, description: "The environment a reviewer tests on, by id" }
         gate: { type: string, enum: [ask, agent, auto], description: 'Before it goes out: ask you, let the agent decide, or go at once. Only on an action that sends something' }
         isOn: { type: boolean, description: 'Always true on an event with a last row (`rest`), where off is an action' }
         board: { type: string, description: A Jira column's board }
@@ -5548,7 +5555,7 @@ components:
             properties:
               id: { type: string }
               name: { type: string }
-              of: { type: string, enum: [act, opt, env], description: The part of the rule that holds it }
+              of: { type: string, enum: [act, opt, scope, env], description: The part of the rule that holds it }
               start: { type: string, description: What a new rule has }
               options: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
         answers:
@@ -5594,7 +5601,7 @@ components:
       type: object
       required: [id, path, body, default, custom]
       properties:
-        id: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, test, logs] }
+        id: { type: string, enum: [general, flags, task, todo-handoff, ticket, review, logs] }
         path: { type: string }
         body: { type: string }
         default: { type: string }

@@ -1,7 +1,7 @@
 import { SandboxMode } from '../settings/sandbox-mode.ts'
 
 export { SandboxMode }
-export const Starter = { Task: 'task', Todo: 'todo', TicketWork: 'ticket-work', TicketReview: 'ticket-review', TicketTest: 'ticket-test' } as const
+export const Starter = { Task: 'task', Todo: 'todo', TicketWork: 'ticket-work', TicketReview: 'ticket-review' } as const
 export type Starter = (typeof Starter)[keyof typeof Starter]
 
 export const SANDBOX_MODE = 'sandbox.agents'
@@ -12,7 +12,6 @@ export const STARTER_SETTING = {
   todo: 'todo.handoff.sandbox',
   'ticket-work': 'tickets.sandbox',
   'ticket-review': 'tickets.sandbox',
-  'ticket-test': 'tickets.sandbox',
 } as const satisfies Record<Starter, string>
 
 export const sandboxMode = (values: Readonly<Record<string, unknown>>): SandboxMode => {

@@ -10,6 +10,7 @@ import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
 import { SandboxMode } from './sandbox-mode.ts'
 import { REPLACEMENT, STANDARD_WORDS } from './dictation.ts'
+import { SCOPES, Scope } from '../core/scope.ts'
 
 export const ModelChoice = { Default: 'default', ...ModelId } as const
 export type ModelChoice = (typeof ModelChoice)[keyof typeof ModelChoice]
@@ -165,14 +166,9 @@ const DEFINED = [
     choice('tickets.review.model', MODEL_IDS, ModelChoice.Opus),
     choice('tickets.review.mode', MODE, Mode.Auto),
     choice('tickets.review.effort', EFFORT, EffortChoice.High),
-    skill('tickets.review.skill', `${HUB_PLUGIN}:review`),
+    choice('tickets.review.scope', SCOPES, Scope.Both),
+    skill('tickets.review.skill', `${HUB_PLUGIN}:check`),
     prompt(PromptFile.Review),
-    head('tester'),
-    choice('tickets.test.model', MODEL_IDS, ModelChoice.Opus),
-    choice('tickets.test.mode', MODE, Mode.Auto),
-    choice('tickets.test.effort', EFFORT, EffortChoice.Medium),
-    skill('tickets.test.skill', `${HUB_PLUGIN}:test`),
-    prompt(PromptFile.Test),
     head('writer'),
     choice('tickets.write.model', MODEL_IDS, ModelChoice.Sonnet),
     choice('tickets.write.effort', EFFORT, EffortChoice.Medium),

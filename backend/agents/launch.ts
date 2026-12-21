@@ -7,6 +7,7 @@ import { type Image, imageList, imagesLine, withoutImages } from '../core/images
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
+import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
@@ -37,13 +38,13 @@ export type MonitorSpec = SpecBase & {
   lines?: string[]
   typed?: { label: string; text: string }
 }
-export const Role = { Work: 'work', Review: 'review', Test: 'test' } as const
+export const Role = { Work: 'work', Review: 'review' } as const
 export type Role = (typeof Role)[keyof typeof Role]
 export const ROLES: readonly Role[] = Object.values(Role)
-export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'review', test: 'test' }
-export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review, test: PromptId.Test }
+export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'check' }
+export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
 
-export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
+export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
 type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
@@ -188,7 +189,7 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
   }
   if (spec.kind === SpecKind.Ticket) {
     const role = spec.role ?? Role.Work
-    const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
+    const mode = role === Role.Work ? '' : `${spec.scope ? scopeFlag(spec.scope) : ''}${spec.fix ? ' --fix' : ' --feedback'}`
     const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
   }

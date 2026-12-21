@@ -25,7 +25,7 @@ export type FamilySources = {
   prOf: (url: string) => AgentPr | null
 }
 
-const REVIEW = new RegExp(`${skillAt('review')}|^/${HUB_PLUGIN}:check(?=\\s)(?!.*\\s--test-only(?:\\s|$))`)
+const REVIEW = new RegExp(`${skillAt('review')}|^/${HUB_PLUGIN}:check(?=\\s)`)
 const PR_LINK = /https?:\/\/[^\s"'<>]+/g
 
 export function reviewUrl(prompt: string | undefined): string {

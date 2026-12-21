@@ -232,7 +232,7 @@ Tickets shows your team's sprint board and reads it itself, with an API token:
 - Drag a card to another column of its lane and the same token moves the ticket in Jira, through
   the workflow transition that reaches that column. If Jira refuses, the card goes back and Tickets
   says why.
-- The same token posts the comments you approve, such as a tester's evidence or a comment you asked
+- The same token posts the comments you approve, such as a reviewer's test evidence or a comment you asked
   a ticket agent for. Agents only propose them, and Dominus posts exactly the approved text.
 
 To set it up:
@@ -292,18 +292,18 @@ Agents never use this token:
 
 ## Your own ticket skills
 
-Settings › Tickets has a Skill menu for the worker, the reviewer and the tester. Each runs
-Dominus's own skill (`dominus:ticket-work`, `dominus:review`, `dominus:test`) unless you pick
-another installed one, and picking one asks first.
+Settings › Tickets has a Skill menu for the worker and the reviewer. Each runs Dominus's own
+skill (`dominus:ticket-work`, `dominus:check`) unless you pick another installed one, and picking
+one asks first.
 
-`dominus:check` reviews a change, then tests it, and ends with one report and one verdict. Pick it
-for the tester, which gets the environment and test accounts, or type
-`/dominus:check <ticket, PR or branch>` in a session, to get both in one run. `dominus:review` and
-`dominus:test` are its two halves: each starts it with `--review-only` or `--test-only`.
+`dominus:check` reviews a change, then tests it, and ends with one report and one verdict. The
+reviewer runs it, with `--review-only` or `--test-only` when you untick one half on the ticket or
+pick one in What it does. Type `/dominus:check <ticket, PR or branch>` in a session to run it
+yourself. `dominus:review` and `dominus:test` start it with `--review-only` or `--test-only`.
 
 **What the hub does for any skill.** The hub starts your skill exactly as it starts its own. The
-first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and
-tester. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
+first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback`, after `--review-only` or
+`--test-only` when the reviewer does one half, for the reviewer. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
 `Role:`, then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's
 worktree), then what you typed in Add details. The hub's own instructions for working with it, and
 then yours from Settings, are in the session's system prompt. Before it starts the worker, the hub
@@ -317,12 +317,13 @@ Approvals and the ticket board keep working:
 
 - The worker works in a worktree, on a branch named for the ticket key, and proposes its PR
   when it's done.
-- The reviewer proposes its findings as comments on the PR, or commits fixes with `--fix`.
-- The tester proposes its proof as one ticket comment, with screenshots saved under
+- The reviewer proposes its findings as comments on the PR, or commits fixes with `--fix`. When
+  it tests, it proposes its proof as one ticket comment, with screenshots saved under
   `~/.local/state/agent-hub/runs/`.
 
-Dominus's own worker skill also reviews its change and tests it in the running app before it
-proposes the PR, with the same review and test skills.
+Dominus's own worker skill always reviews its change and tests it in the running app before it
+proposes the PR, with the same `dominus:check` skill. Start a reviewer for a teammate's work, or for
+a second look at yours from an agent that didn't write it.
 
 **What's up to your skill.** How the work is planned, built, reviewed or tested, and the wording of
 PR titles and comments.
@@ -339,7 +340,7 @@ copy one into your own plugin or `~/.claude/skills/` and change it there.
 ### What the installer changes
 
 - **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` and
-  `diagram-pane` plugins, and the two official plugins the reviewer and tester call
+  `diagram-pane` plugins, and the two official plugins the reviewer calls
   (pr-review-toolkit, playwright). Claude Code adds them to `enabledPlugins` in your settings.
   Nothing else in your settings changes, and your skills and other plugins aren't touched.
 - **The plugins follow the version in use.** The `dominus` marketplace is

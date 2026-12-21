@@ -97,7 +97,7 @@ export type TicketDetails = {
 }
 
 export const nextRole = (hasRun: (role: Role) => boolean): Role | undefined => {
-  const order = [Role.Work, Role.Review, Role.Test]
+  const order = [Role.Work, Role.Review]
   const last = order.findLastIndex(hasRun)
   return order[last + 1]
 }

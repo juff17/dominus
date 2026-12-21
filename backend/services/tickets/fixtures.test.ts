@@ -9,7 +9,7 @@ import type { JiraTracker, World } from './ticket-world.ts'
 import type { Board, Ticket } from './tracker.ts'
 
 const run = { model: 'opus', effort: 'medium' }
-export const prefsAt = (folder: string): Prefs => ({ showDone: false, folder, roles: { work: run, review: { model: 'opus', effort: 'high' }, test: run } })
+export const prefsAt = (folder: string): Prefs => ({ showDone: false, folder, roles: { work: run, review: { model: 'opus', effort: 'high' } } })
 
 export const tk = (key: string, column: string, assignee = false): Ticket => ({
   key,
@@ -50,12 +50,9 @@ export const SETTINGS = {
   'tickets.review.model': 'sonnet',
   'tickets.review.mode': 'auto',
   'tickets.review.effort': 'high',
-  'tickets.test.model': 'opus',
-  'tickets.test.mode': 'auto',
-  'tickets.test.effort': 'medium',
+  'tickets.review.scope': 'both',
   'tickets.handoff.skill': 'dominus:ticket-work',
-  'tickets.review.skill': 'dominus:review',
-  'tickets.test.skill': 'dominus:test',
+  'tickets.review.skill': 'dominus:check',
   'tickets.showDone': false,
   'general.folder': '',
 } as unknown as Settings
