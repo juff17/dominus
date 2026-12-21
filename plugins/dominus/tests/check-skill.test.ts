@@ -6,6 +6,7 @@ import { row } from '../../../backend/settings/catalog.ts'
 
 const evidence = readFileSync(new URL('../skills/check/references/evidence.md', import.meta.url), 'utf8')
 const flat = evidence.replace(/\s+/g, ' ')
+const skill = readFileSync(new URL('../skills/check/SKILL.md', import.meta.url), 'utf8').replace(/\s+/g, ' ')
 
 test('the check skill says what to propose for every place Post test proof to offers', () => {
   const r = row('tickets.review.proof')
@@ -17,6 +18,19 @@ test('the check skill says what to propose for every place Post test proof to of
 })
 
 test('the check skill skips a missing ticket or PR, says so in the report, and proposes no proof on a failing or feedback run', () => {
-  for (const rule of ["because there's no ticket or no open PR, skip it and propose only to the other chosen one", "Never use a place the user didn't choose", 'Put each skip in the report', 'With `--feedback`, no proof is proposed', "Propose it only when the run's verdict is `PASS`"])
+  for (const rule of ["because there's no ticket or no open PR, skip it and propose only to the other chosen one", "Never use a place the user didn't choose", 'Put each skip in the report', 'With `--feedback`, no proof is proposed unless `--proof` is there too', "Propose it only when the run's verdict is `PASS`"])
     assert.ok(flat.includes(rule), `evidence.md no longer says: ${rule}`)
+})
+
+test('with --proof the check skill names the tested commit, proposes each failed test on the PR, and still changes no code', () => {
+  for (const rule of ['the commit it was tested on (`git rev-parse --short=12 HEAD` in the worktree)', 'Only with `--proof`, and only for a case that ran and failed', 'Propose each failure as a comment on the PR, whatever `tickets.review.proof` says and even when the run is blocked', 'one comment per cause', "With `--feedback`, skip the question here: SKILL.md's step 5 asks once", 'and never on the ticket', 'never push them to the repo', 'left out of the text for GitHub'])
+    assert.ok(flat.includes(rule), `evidence.md no longer says: ${rule}`)
+  for (const rule of ['`--proof` goes with `--feedback`: the code still doesn\'t change', "On anyone else's, act as if it were there only when the user asks for the proof", "Never edit the repo's files, commit or push there", 'Keep the test half\'s proof in the run folder and propose no comment with it', 'when either half proposed comments or the proof, first wait'])
+    assert.ok(skill.includes(rule), `SKILL.md no longer says: ${rule}`)
+})
+
+test('no other file of the check skill forbids what --proof asks for, or stops an unattended reviewer at a question', () => {
+  const read = (name: string) => readFileSync(new URL(`../skills/check/references/${name}.md`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+  assert.ok(read('frontend').includes("Never post a screenshot of a failing or broken screen, except a failed test's own with `--proof`"), 'frontend.md forbids a failed test’s screenshots again.')
+  assert.ok(read('backend').includes('With `--feedback`, keep the script in the run folder'), 'backend.md asks to commit a script in a run that may change no code.')
 })

@@ -15,5 +15,5 @@ test('the reviewer’s role line names the runs folder, because the hub refuses 
 })
 
 test('the reviewer’s role line says where proof goes, because a skill of the user’s own is told only here', () => {
-  for (const name of ['get_settings', 'tickets.review.proof', 'propose_jira', 'propose_general_comment', 'When every test passes, and never with --feedback', "Skip a place that doesn't exist"]) assert.ok(ROLE_LINE.review.includes(name), `ROLE_LINE.review says “${name}”, because a skill of the user’s own learns where proof goes only from it.`)
+  for (const name of ['get_settings', 'tickets.review.proof', 'propose_jira', 'propose_general_comment', 'When every test passes, and never with --feedback', 'naming the commit you tested', 'the user sees its images in Approvals, so never mention them in its text', "Skip a place that doesn't exist"]) assert.ok(ROLE_LINE.review.includes(name), `ROLE_LINE.review says “${name}”, because a skill of the user’s own learns where proof goes only from it.`)
 })

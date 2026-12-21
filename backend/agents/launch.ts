@@ -44,7 +44,7 @@ export const ROLES: readonly Role[] = Object.values(Role)
 export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'check' }
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
 
-export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
+export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
 type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
@@ -189,7 +189,7 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
   }
   if (spec.kind === SpecKind.Ticket) {
     const role = spec.role ?? Role.Work
-    const mode = role === Role.Work ? '' : `${spec.scope ? scopeFlag(spec.scope) : ''}${spec.fix ? ' --fix' : ' --feedback'}`
+    const mode = role === Role.Work ? '' : `${spec.scope ? scopeFlag(spec.scope) : ''}${spec.proof ? ' --proof' : ''}${spec.fix ? ' --fix' : ' --feedback'}`
     const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
   }

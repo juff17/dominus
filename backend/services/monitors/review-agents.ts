@@ -84,7 +84,7 @@ export type TestEnv = { line: string; env: Record<string, string> }
 
 export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings, scope: Scope, testEnv?: TestEnv): TicketSpec {
   const { model, mode, effort, sandbox } = roleSettings(v, Role.Review)
-  const base = { ...prSpec(pr, clone, worktree, sha), role: Role.Review, scope, name: `review ${refOf(pr)}`, model, mode, effort }
+  const base = { ...prSpec(pr, clone, worktree, sha), role: Role.Review, scope, proof: pr.mine && isTesting(scope), name: `review ${refOf(pr)}`, model, mode, effort }
   if (!isTesting(scope)) return { ...base, readOnly: [clone, worktree] }
   if (!testEnv) return { ...base, sandbox }
   return { ...base, hub: [...base.hub, testEnv.line], env: testEnv.env, sandbox: false }

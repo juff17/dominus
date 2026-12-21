@@ -343,13 +343,13 @@ export const TOOLS: readonly Tool[] = [
   },
   apiTool(
     'propose_general_comment',
-    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment), or for a test run's proof. The user approves, edits or rejects it.${PROPOSED}`,
+    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment), for a failed test, or for a test run's proof. The user approves, edits or rejects it.${PROPOSED}`,
     obj(
       {
         prUrl: PR_URL,
         body: prop('The comment, as it will be posted'),
         context: prop("For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line, and sources as URLs."),
-        images: { type: 'array', items: { type: 'string' }, description: 'GitLab only, refused on GitHub: absolute paths of screenshots to upload and show in the comment, in order, each under ~/.local/state/agent-hub/runs/ or it is refused. Place one in the body as ![caption](file name); the rest go at its end' },
+        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them beside the comment in Approvals. On GitLab they are uploaded and shown in the comment: place one in the body as ![caption](file name), and the rest go at its end. On GitHub they are never posted, so leave them out of the body' },
       },
       ['prUrl', 'body'],
     ),

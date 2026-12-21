@@ -16,4 +16,5 @@ tmux pane, or the user's hub.
 
 Look at each image before it goes in the report. Only a fully passing run is
 captured, with any deferred cases left out of it. A failing run's output
-stays as text in the run folder.
+stays as text in the run folder. With `--proof`, a failed test's comment
+quotes the lines that show it.

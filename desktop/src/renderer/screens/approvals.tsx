@@ -10,7 +10,7 @@ import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
-import { DOING, VERB, drafts, lookOfApproval } from './approval-look.ts'
+import { DOING, VERB, drafts, lookOfApproval, shotsLabel } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
@@ -219,7 +219,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
-          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={p.kind === 'jira' || p.kind === 'general' ? 'Screenshots it will attach' : 'Screenshots'} />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p)} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>

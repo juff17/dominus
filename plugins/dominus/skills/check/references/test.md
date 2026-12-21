@@ -82,7 +82,8 @@ every case: an error the case caused fails it.
 
 Follow the track's file. With `--fix`, fix a failure and run that track
 again from its start. A fix made here isn't reviewed again, so list it in the
-report. With `--feedback`, record the failure in the report.
+report. With `--feedback`, record the failure in the report, with its
+evidence.
 
 When a failure can't be fixed, or an acceptance criterion can't be met or
 checked here, ask with AskUserQuestion:
@@ -95,7 +96,8 @@ checked here, ask with AskUserQuestion:
 
 On "Fine, defer it", mark the case deferred, with the reason the user gave
 in their notes, if any (`evidence.md`). On "I'll look into it", it stays a
-failure. With `--feedback`, don't ask: record the failure.
+failure. With `--feedback`, don't ask: record a case that failed as a failure,
+and one that can't be checked here as open.
 
 ## 6. Evidence
 
@@ -103,6 +105,9 @@ Follow `evidence.md`. The proof goes to Jira, the PR or both, as the user
 chose in Settings, and only when every case passed or the user deferred it,
 the review left no [blocking] finding, nothing waits on design, the run
 wasn't blocked, and the user approves the comment.
+
+With `--feedback`, propose no proof unless `--proof` is there too. With
+`--proof`, also propose each failed test as a comment on the PR.
 
 ## 7. Clean up
 
