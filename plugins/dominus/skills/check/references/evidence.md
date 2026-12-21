@@ -20,6 +20,12 @@ case.
 | `commands.log` | Every command run, its exit code and how long it took |
 | `fixes.md` | What you changed and why, with commit shas |
 
+A case that ran on the old version too has a Before and an After in its row.
+Name its files `NN-<case>-before` and `NN-<case>-after`. Only the After decides
+its status. In the proof, show the two together and caption the first "Before
+this change". A Before that shows the old bug isn't a failing run or a broken
+screen, so it can be posted, whatever the other pages say about those.
+
 Write as you go, so a run cut short still shows what was tested. Blank
 secrets in every file.
 

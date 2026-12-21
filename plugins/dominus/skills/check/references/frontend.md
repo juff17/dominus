@@ -20,6 +20,8 @@ installed it", "Stop".
    component the change adds or touches, to `screens/NN-<step>.png` in the
    run folder. Shoot the component or the viewport, not a full page every
    time.
+   For a case the plan marks for both versions, shoot the same step on each,
+   at the same window size.
 2. Run the checks from `ui-qa-checklist.md` that fit what the change
    touched.
 3. If the ticket links a Figma frame and the Figma MCP is connected, compare

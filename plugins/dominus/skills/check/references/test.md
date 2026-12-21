@@ -28,6 +28,30 @@ List each case with where it came from, its steps and the expected result.
 The cases come from the acceptance criteria and from each track's file, sized
 to what the diff changes.
 
+### Which cases run on the old version too
+
+A case about behavior the change alters runs twice, on the old version and on
+the new one, so the result shows what the change did. Mark those cases in the
+plan. A new screen or endpoint has no old version and runs once. The agent
+track has its own comparison (`agents-evals.md`).
+
+1. Once the app is known to start, make the old version's worktree in the run
+   folder, at the commit the branch began from:
+   `git worktree add --detach <run folder>/base $(git merge-base origin/<base> HEAD)`.
+2. Start it as step 3 says, on its own port, with its own data. The two never
+   share a database, since the branch's migrations would change it for both.
+   When both can't run at once, run the old one first, then stop it.
+3. Run the same steps on each. Expect the old version to show the old
+   behavior, or the bug. When it already passes the case, the case doesn't
+   test the change: fix the case.
+4. After the last case, or when the run stops early, stop the old version and
+   remove its worktree with `git worktree remove --force <run folder>/base`.
+   Force is for this folder alone, because the app leaves files in it.
+
+Leave the old version out, and say so in the report, when it won't start, when
+starting it takes longer than the tests, or when you test on a deployed
+environment. The case still counts on the new version alone.
+
 ## 3. Boot the app
 
 When the prompt names an environment whose URL isn't on this machine, test
