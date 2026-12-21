@@ -1,4 +1,5 @@
-import { type Spec, LogsSource, OptKind, Usage, fail, parse } from './args.ts'
+import { maybeStr, num, str } from '../../core/json.ts'
+import { type Parsed, type Spec, LogsSource, OptKind, Usage, fail, parse } from './args.ts'
 import { cli } from './cli.ts'
 import { runDocker } from './logs-docker.ts'
 import { type Limits, type Out, COMMAND, Filter, LOG, lineOut, readLimits } from './logs-filter.ts'
@@ -18,6 +19,24 @@ const TOP: Spec = { prog: COMMAND, positionals: [{ dest: 'source' }], options: [
 
 export type LogsDeps = { write: Write; limits?: Limits; docker?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void>; k8s?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void> }
 export type LogsArgs = { source: LogsSource; containers: string[]; match: string[]; only_match: boolean; ignore: string[]; since: string | null; dedup: number } & K8sArgs
+
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
+const textOrNull = (v: unknown): string | null => maybeStr(v) ?? null
+
+const argsOf = (source: LogsSource, p: Parsed): LogsArgs => ({
+  source,
+  containers: texts(p.containers),
+  match: texts(p.match),
+  only_match: p.only_match === true,
+  ignore: texts(p.ignore),
+  since: textOrNull(p.since),
+  dedup: num(p.dedup),
+  context: str(p.context),
+  namespace: str(p.namespace),
+  kubeconfig: textOrNull(p.kubeconfig),
+  deployment: textOrNull(p.deployment),
+  selector: textOrNull(p.selector),
+})
 
 export function parseLogs(argv: readonly string[]): LogsArgs {
   const dedup = settings()['logger.dedup']
@@ -42,7 +61,7 @@ export function parseLogs(argv: readonly string[]): LogsArgs {
           exclusive: [{ dests: ['deployment', 'selector'], required: true }],
         }
   const p = parse(sub, argv.slice(1))
-  const args = { ...p, source, containers: (p.containers as string[] | null) ?? [] } as unknown as LogsArgs
+  const args = argsOf(source, p)
   if (args.only_match && !args.match.length) throw fail(TOP, '--only-match needs at least one --match')
   return args
 }

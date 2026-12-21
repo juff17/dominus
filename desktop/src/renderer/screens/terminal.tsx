@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
 import { P } from '../../../../backend/core/palette.ts'
 import { D, opened } from '../api.ts'
+import { copyAsked } from '../copyasked.ts'
 import { mouseSteadier } from '../mouse.ts'
 
 const THEME = {
@@ -61,15 +62,7 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
     const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000, linkHandler })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    const osc = term.parser.registerOscHandler(52, data => {
-      const b64 = data.slice(data.indexOf(';') + 1)
-      if (!b64 || b64 === '?') return true
-      try {
-        D().clipboard.write(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))))
-      } catch {
-      }
-      return true
-    })
+    const osc = term.parser.registerOscHandler(52, copyAsked(text => D().clipboard.write(text), opened))
     term.attachCustomKeyEventHandler(e => {
       if (e.type === 'keydown' && e.ctrlKey && e.shiftKey && e.code === 'KeyC' && term.hasSelection()) {
         D().clipboard.write(term.getSelection())

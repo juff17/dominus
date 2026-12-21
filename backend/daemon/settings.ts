@@ -21,7 +21,7 @@ function rowView(r: object, values: Record<string, unknown>, skills: () => Insta
 }
 
 export function settingsView(found: () => InstalledSkill[] = installedSkills) {
-  const values = load() as unknown as Record<string, unknown>
+  const values = load()
   let listed: InstalledSkill[] | undefined
   const skills = () => (listed ??= found())
   return { sections: SECTIONS.map(s => ({ id: s.id, group: s.group, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values, skills)) })) }

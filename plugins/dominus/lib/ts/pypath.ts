@@ -1,6 +1,9 @@
 import { lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { joinPath } from './contract.ts'
+import { logger } from './log.ts'
+
+const LOG = logger('approval_guard')
 
 export const isOsError = (e: unknown): boolean => /^E[A-Z0-9]+$/.test(codeOf(e))
 export const hasCode = (e: unknown): boolean => codeOf(e) !== ''
@@ -59,7 +62,8 @@ function homeOf(user: string): string | undefined {
     let text = ''
     try {
       text = readFileSync('/etc/passwd', 'utf8')
-    } catch {
+    } catch (err) {
+      LOG.warn('user list unreadable', { path: '/etc/passwd', err })
     }
     for (const line of text.split('\n')) {
       const fields = line.split(':')

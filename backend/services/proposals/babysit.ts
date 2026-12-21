@@ -1,10 +1,11 @@
-import { existsSync, lstatSync, statSync } from 'node:fs'
+import { existsSync, lstatSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
+import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
@@ -90,14 +91,6 @@ export async function commitInfo(cx: Caller, cwd: string, sha: string): Promise<
 export async function remoteHead(cx: Caller, cwd: string, remote: string, branch: string): Promise<string> {
   const out = await git(cx, cwd, 'ls-remote', '--upload-pack=git-upload-pack', '--end-of-options', remote, `refs/heads/${branch}`)
   return out ? (words(out)[0] ?? '') : ''
-}
-
-const isDir = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 export async function pushesTo(cx: Caller, wt: string, remote: string): Promise<string> {

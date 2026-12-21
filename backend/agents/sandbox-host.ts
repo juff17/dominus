@@ -1,8 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { accessSync, constants, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
+import { logger, warnOnce } from '../core/log.ts'
+import { isRunnable } from '../core/paths.ts'
 import { t } from '../core/text.ts'
+
+const log = logger('sandbox')
 
 export const BWRAP = '/usr/local/libexec/dominus/bwrap'
 export const BWRAP_PROFILE = '/etc/apparmor.d/dominus-bwrap'
@@ -16,17 +20,9 @@ export type HostFiles = { read: (path: string) => string; executable: (path: str
 const read = (file: string): string => {
   try {
     return readFileSync(file, 'utf8')
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'sandbox file unreadable', err, { path: file })
     return ''
-  }
-}
-
-const executable = (file: string): boolean => {
-  try {
-    accessSync(file, constants.X_OK)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -41,7 +37,7 @@ const runs = (cmd: string, args: string[]): boolean => {
   return ok
 }
 
-export const realHost = (): HostFiles => ({ read, executable, path: process.env.PATH ?? '', runs })
+export const realHost = (): HostFiles => ({ read, executable: isRunnable, path: process.env.PATH ?? '', runs })
 
 const which = (f: HostFiles, cmd: string): string | undefined =>
   f.path
@@ -53,9 +49,11 @@ const which = (f: HostFiles, cmd: string): string | undefined =>
 const onPath = (f: HostFiles, cmd: string): boolean => which(f, cmd) !== undefined
 
 function bwrapPathOf(text: string): unknown {
+  if (!text) return undefined
   try {
     return JSON.parse(text)?.sandbox?.bwrapPath
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'sandbox settings not JSON', err, { path: BWRAP_SETTINGS })
     return undefined
   }
 }

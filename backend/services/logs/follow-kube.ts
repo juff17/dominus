@@ -71,22 +71,22 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     }
     const from = newest ? start : w.now()
     const back: LogsAsk = newest ? { since: new Date(from - BACK_MS).toISOString() } : { tail: tailOf(n) }
-    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), from, isDropped: false }
-    entry.proc = w.start(
+    const read = { error: '', lines: 0, at: w.now(), from, isDropped: false }
+    const proc = w.start(
       ask({ follow: true, ...back }),
       raw => {
-        if (entry.isDropped) return
+        if (read.isDropped) return
         const p = splitPrefix(raw)
         const s = p ? splitStamp(p.rest) : null
         if (!p || !s) {
           const error = p ? null : readError(raw)
           if (error) {
-            entry.error = error
-            unsure = Math.min(unsure ?? entry.from, entry.from)
+            read.error = error
+            unsure = Math.min(unsure ?? read.from, read.from)
           }
           return
         }
-        entry.lines++
+        read.lines++
         isRead()
         const at = readStamp(s.stamp)?.ms ?? 0
         if (at > newest) newest = at
@@ -94,6 +94,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       },
       'newline',
     )
+    const entry: Reading = Object.assign(read, { proc })
     live.set(key, entry)
     void finished(entry.proc, signal).then(() => {
       if (live.get(key) !== entry) return

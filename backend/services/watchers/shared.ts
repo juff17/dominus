@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { file } from '../../core/contract.ts'
 import { readPlain, writeAtomic } from '../../core/json.ts'
 import { type Logger, errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
-import { alivePid, procStart, readStat } from '../../core/procfs.ts'
+import { alivePid, ofProcess, procStart, readStat } from '../../core/procfs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
 import { type NoteMore, writeNote } from '../notes.ts'
@@ -30,7 +30,8 @@ export function onExit(fn: () => void): () => void {
       for (const f of cleanups.splice(0).reverse()) {
         try {
           f()
-        } catch {
+        } catch (err) {
+          log.warn('exit cleanup failed', { err })
         }
       }
     })
@@ -150,7 +151,8 @@ export function stateFiles(base: string): string[] {
   let names: string[]
   try {
     names = readdirSync(dirname(base))
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'watch states unreadable', err, { path: dirname(base) })
     return []
   }
   return names
@@ -205,13 +207,7 @@ export function saveState(path: string, state: Record<string, unknown>, sets: re
 export type Held = { path: string; release: () => void }
 
 const held = new Set<string>()
-const startOf = (pid: number): string => {
-  try {
-    return procStart(readStat(pid))
-  } catch {
-    return ''
-  }
-}
+const startOf = (pid: number): string => ofProcess(pid, p => procStart(readStat(p))) ?? ''
 
 function holder(text: string): { pid: number; start: string } | null {
   const m = /^(\d+)(?: (\d+))?\s*$/.exec(text)
@@ -278,7 +274,8 @@ function releaseLock(path: string): void {
   held.delete(path)
   try {
     if (lstatSync(path).isFile() && holder(readPlain(path))?.pid === process.pid) unlinkSync(path)
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'lock not released', err, { path })
   }
 }
 
@@ -287,7 +284,8 @@ export function lockHeld(path: string): boolean {
     if (!statSync(path).isFile()) return false
     const h = holder(readPlain(path))
     return h !== null && alive(h)
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'lock unreadable', err, { path })
     return false
   }
 }

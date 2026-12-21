@@ -1,10 +1,11 @@
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
+import { warnOnce } from '../../core/log.ts'
 import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from './place.ts'
 import { type ClusterEvent, type Rollout, RolloutState, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
 
-type World = Pick<LogWorld, 'run' | 'kubeconfig' | 'contexts' | 'now'>
+type World = Pick<LogWorld, 'run' | 'kubeconfig' | 'contexts' | 'now' | 'log'>
 
 const REQUEST_S = 10
 const RUN_MS = 20_000
@@ -223,7 +224,10 @@ export async function onePod(w: World, context: string, namespace: string, pod: 
   const out = await get(w, context, namespace, ['pods', pod, '--ignore-not-found'])
   const [unit] = readPods(out, nameOf(seg))
   if (unit) return unit
-  const siblings = await pods(w, context, namespace, await workload(w, context, namespace, seg)).catch(() => [])
+  const siblings = await pods(w, context, namespace, await workload(w, context, namespace, seg)).catch((err: unknown) => {
+    warnOnce(w.log, 'pods beside a missing one not listed', err, { path: `${context}/${namespace}/${pod}` })
+    return []
+  })
   const named = siblings.filter(u => u.short === pod)
   if (named.length === 1 && named[0]) return named[0]
   throw new LogProblem(`${context} has no pod ${pod} in ${namespace}`)

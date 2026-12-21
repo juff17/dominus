@@ -4,7 +4,7 @@ import type { Agent } from '../agents/classify.ts'
 import type { History } from '../agents/history.ts'
 import { file } from '../core/contract.ts'
 import { readPlainBytes, readTextFile, writeAtomic } from '../core/json.ts'
-import { errCode, errorMessage, warnOnce } from '../core/log.ts'
+import { type Logger, errCode, errorMessage, warnOnce } from '../core/log.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
@@ -48,37 +48,42 @@ function paneOf(a: Agent, log: Context['log']): Pane | undefined {
   return undefined
 }
 
-const paneVersions = (): string[] => {
+const paneVersions = (log: Logger): string[] => {
   const dir = panesDir()
   const closes = filesVersion(dir, name => name.endsWith('.closed')).flatMap(entry => {
     const name = entry.slice(0, entry.indexOf('@'))
     try {
       return filesVersion(join(dir, name)).map(f => `${name}/${f}`)
-    } catch {
+    } catch (err) {
+      warnOnce(log, 'diagram closes unreadable', err, { path: join(dir, name) })
       return [`${name}/?`]
     }
   })
   return [...filesVersion(dir, name => name.endsWith('.json')), ...closes]
 }
 
-function isDrawn(path: string): boolean {
+function isDrawn(path: string, log: Logger): boolean {
   if (!['.png', '.svg'].includes(extname(path))) return false
   try {
     return dirname(realpathSync(path)) === realpathSync(dirname(panesDir()))
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'diagram path not resolved', err, { path })
     return false
   }
 }
 
-function readDrawn(path: string): Buffer {
-  if (!isDrawn(path)) throw new Error('not a picture the mod drew')
-  return readPlainBytes(path)
-}
+const drawnReader =
+  (log: Logger) =>
+  (path: string): Buffer => {
+    if (!isDrawn(path, log)) throw new Error('not a picture the mod drew')
+    return readPlainBytes(path)
+  }
 
 export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'state'>, past: Diagrams['past'], o: DiagramsOptions = {}): Diagrams {
   const store = o.store ?? diagramStore({ dir: file('diagrams'), log: ctx.log })
   const removesOnClose = o.removesOnClose ?? (() => settings()['diagrams.removeOnClose'])
   const now = o.now ?? Date.now
+  const readDrawn = drawnReader(ctx.log)
   const taken = new Map<string, string>()
   const closedAt = new Map<string, number>()
   let was: unknown
@@ -153,7 +158,7 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
 export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
   const { store, past, removesOnClose } = d
   const onBoard = () => ctx.agents().map(a => a.id)
-  const versions = () => [paneVersions(), store.version(), removesOnClose()]
+  const versions = () => [paneVersions(ctx.log), store.version(), removesOnClose()]
   ctx.resource('/v1/agents/*/diagrams', versions)
   ctx.resource('/v1/diagrams', () => [versions(), onBoard(), past.version()])
 
@@ -161,7 +166,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
     (store.session(session)?.diagrams ?? []).map(k => ({ id: k.id, title: k.title, width: k.width, height: k.height, source: k.kind && k.source ? { kind: k.kind, source: k.source } : undefined, path: store.picture(session, k) ?? '' }))
 
   const liveIn = (a: Agent): Shown[] =>
-    (paneOf(a, ctx.log)?.state.diagrams ?? []).map((x: Diagram) => ({ id: pictureId(x), title: x.title, width: x.width, height: x.height, source: sourceOf(x), path: isDrawn(x.file) ? x.file : '' })).filter(x => !store.isRemoved(x.id))
+    (paneOf(a, ctx.log)?.state.diagrams ?? []).map((x: Diagram) => ({ id: pictureId(x), title: x.title, width: x.width, height: x.height, source: sourceOf(x), path: isDrawn(x.file, ctx.log) ? x.file : '' })).filter(x => !store.isRemoved(x.id))
 
   const shownIn = (session: string): Shown[] => {
     const a = ctx.agent(session)

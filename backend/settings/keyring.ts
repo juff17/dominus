@@ -16,7 +16,7 @@ export type Spawn = (cmd: string, args: string[], opts: { input?: string; timeou
 const SERVICE = 'dominus'
 const attrs = (account: string): string[] => ['service', SERVICE, 'account', account]
 
-export function secretTool(spawn: Spawn = spawnSync as unknown as Spawn, timeout = 15_000): Keyring {
+export function secretTool(spawn: Spawn = spawnSync, timeout = 15_000): Keyring {
   const call = (what: string, account: string, args: string[], input?: string) => {
     const started = Date.now()
     const r = spawn('secret-tool', args, { ...(input !== undefined ? { input } : {}), timeout, encoding: 'utf8' })

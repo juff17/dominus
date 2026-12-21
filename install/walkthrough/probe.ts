@@ -5,7 +5,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BWRAP, bwrapAllowed, nestedUsernsBlocked, realHost } from '../../backend/agents/sandbox-host.ts'
+import { logger, warnOnce } from '../../backend/core/log.ts'
 import { type AptInfo, Kind, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
+
+const log = logger('install')
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -18,9 +21,9 @@ export const launcherFile = (): string => join(homedir(), '.local', 'share', 'ap
 export const electronGlob = (kind: Kind): string => (kind === Kind.Dev ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
 const profileOf = (kind: Kind): string => (kind === Kind.Dev ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
 
-const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] })
-  return { ok: r.status === 0, out: r.stdout ?? '' }
+const run = (cmd: string, args: string[]): { ok: boolean; out: string; exit: number | null; err: string } => {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] })
+  return { ok: r.status === 0, out: r.stdout ?? '', exit: r.status, err: r.error?.message ?? r.stderr?.trim().slice(0, 300) ?? '' }
 }
 
 export const onPath = (cmd: string): boolean => run('sh', ['-c', 'command -v "$1"', 'sh', cmd]).ok
@@ -51,7 +54,8 @@ export function userPlugins(claude: string | null): Set<string> {
     const list: unknown = JSON.parse(r.out)
     if (!Array.isArray(list)) return new Set()
     return new Set(list.filter(p => (p?.scope ?? 'user') === 'user').map(p => String(p?.id)))
-  } catch {
+  } catch (err) {
+    log.warn('plugin list unreadable, so every plugin counts as missing', { cmd: [claude, 'plugin', 'list', '--json'], exit: r.exit, err: r.err || err })
     return new Set()
   }
 }
@@ -59,7 +63,8 @@ export function userPlugins(claude: string | null): Set<string> {
 export function packagesCurrent(dir: string): boolean {
   try {
     return statSync(join(dir, 'node_modules', '.package-lock.json')).mtimeMs >= statSync(join(dir, 'package-lock.json')).mtimeMs
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'installed packages unreadable', err, { path: dir })
     return false
   }
 }
@@ -67,7 +72,8 @@ export function packagesCurrent(dir: string): boolean {
 const read = (file: string): string => {
   try {
     return readFileSync(file, 'utf8')
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'file unreadable', err, { path: file })
     return ''
   }
 }
@@ -82,7 +88,8 @@ export const needsProfile = (kind: Kind): boolean =>
 const bytesOf = (file: string): Buffer | null => {
   try {
     return readFileSync(file)
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'file unreadable', err, { path: file })
     return null
   }
 }
@@ -99,7 +106,8 @@ export function needsBwrapProfile(): boolean {
 export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
   try {
     return !readdirSync(dir).some(f => /_Packages(\.|$)/.test(f))
-  } catch {
+  } catch (err) {
+    warnOnce(log, 'apt lists unreadable', err, { path: dir })
     return false
   }
 }

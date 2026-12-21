@@ -303,7 +303,8 @@ const MARKED = { done: 'Done', undo: 'Reopened', rm: 'Removed' } as const
 function stopFiler(pid: number): void {
   try {
     process.kill(-pid)
-  } catch {
+  } catch (group) {
+    log.debug('filer group not stopped', { pid, err: errorMessage(group) })
     try {
       process.kill(pid)
     } catch (err) {

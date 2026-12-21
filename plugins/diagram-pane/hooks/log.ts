@@ -53,4 +53,12 @@ export function log($: EngineInterface, level: Level, message: string, fields: F
   })
 }
 
+export async function unread($: EngineInterface, message: string, path: string, error: unknown) {
+  const isThere = await $.fs.exists(path).catch(refused => {
+    log($, 'debug', 'path not checked', { path, err: describe(refused) })
+    return true
+  })
+  if (isThere) log($, 'warn', message, { path, err: describe(error) })
+}
+
 export const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))

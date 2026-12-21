@@ -1,11 +1,12 @@
-import { accessSync, constants, readFileSync } from 'node:fs'
+import { accessSync, constants, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dir, file, socket } from './contract.ts'
-import { errCode, errorMessage, logger } from './log.ts'
+import { errCode, errorMessage, logger, warnOnce } from './log.ts'
 
 const env = process.env
+const log = logger('paths')
 
 export const RUN = dir('run')
 export const STATE = dir('state')
@@ -18,6 +19,15 @@ export const CLAUDE_FILE = file('claude')
 export const installRoot = (e: NodeJS.ProcessEnv = env): string => e.DOMINUS_HOME || join(e.HOME || homedir(), '.local', 'share', 'dominus')
 export const currentLink = (root: string): string => join(root, 'current')
 type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; runnable?: (path: string) => boolean }
+
+export const realOf = (path: string): string => {
+  try {
+    return realpathSync(path)
+  } catch (err) {
+    warnOnce(log, 'path not resolved', err, { path })
+    return resolve(path)
+  }
+}
 
 export const isRunnable = (path: string): boolean => {
   try {
@@ -38,7 +48,6 @@ function savedClaude(read: (path: string) => string): string {
   try {
     return read(CLAUDE_FILE).trim()
   } catch (err) {
-    const log = logger('paths')
     if (errCode(err) === 'ENOENT') log.debug('no saved claude path', { path: CLAUDE_FILE })
     else log.warn('saved claude path unreadable', { path: CLAUDE_FILE, err: errorMessage(err) })
     return ''

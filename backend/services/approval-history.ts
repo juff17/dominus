@@ -50,7 +50,7 @@ function openedMr(p: Proposal, url: string): Work['mr'] {
 export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => ProposalSummary): SettledApproval | null {
   const outcome = outcomeOf(stored.status)
   if (!outcome) return null
-  const p = cleanProposal(stored as unknown as Proposal)
+  const p = cleanProposal(stored)
   const s = summaryOf(p)
   const result = rec(stored.result)
   const url = str(result.url)

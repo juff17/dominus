@@ -15,7 +15,7 @@ import { logCrashes } from '../core/crash.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
-import { alivePid, readCmdline } from '../core/procfs.ts'
+import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import type { CarryOn } from '../services/carry-on.ts'
@@ -153,7 +153,8 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
     let url: URL
     try {
       url = new URL(req.url ?? '/', 'http://dominusd')
-    } catch {
+    } catch (err) {
+      log.debug('request path unreadable', { err })
       send(res, problemReply(new Problem(400, 'bad-path', 'Couldn’t read that path')))
       return
     }
@@ -258,12 +259,7 @@ async function once(): Promise<void> {
 }
 
 function isDominusd(pid: number): boolean {
-  if (!alivePid(pid)) return false
-  try {
-    return readCmdline(pid).includes('daemon/dominusd.ts')
-  } catch {
-    return false
-  }
+  return alivePid(pid) && (ofProcess(pid, p => readCmdline(p))?.includes('daemon/dominusd.ts') ?? false)
 }
 
 async function main(): Promise<void> {

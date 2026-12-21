@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import { unread } from './log'
+
 export type Kind = 'mermaid' | 'svg'
 
 export const ELECTRON_IN = ['desktop/electron/electron', 'desktop/node_modules/electron/dist/electron'] as const
@@ -10,7 +12,7 @@ export const electronCandidates = (home: string) => ELECTRON_IN.map(rel => `${do
 
 export async function findElectron($: EngineInterface): Promise<string | undefined> {
   for (const path of electronCandidates((await $.env.get('HOME')) ?? '')) {
-    const found = await $.fs.stat(path).catch(() => undefined)
+    const found = await $.fs.stat(path).catch(error => unread($, 'electron unreadable', path, error))
     if (found?.kind === 'file') return path
   }
   return undefined

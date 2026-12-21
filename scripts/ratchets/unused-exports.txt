@@ -85,7 +85,7 @@ install/walkthrough/jira.ts 3
 install/walkthrough/logins.ts 4
 install/walkthrough/pages.ts 4
 install/walkthrough/plan.ts 4
-install/walkthrough/probe.ts 17
+install/walkthrough/probe.ts 14
 install/walkthrough/terminal.ts 1
 plugins/dominus/lib/ts/contract.ts 1
 plugins/dominus/lib/ts/log.ts 3

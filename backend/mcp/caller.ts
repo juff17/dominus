@@ -1,32 +1,22 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { CLAUDE_DIR } from '../core/paths.ts'
-import { parentPid, readStat } from '../core/procfs.ts'
+import { ofProcess, parentOf, readStat } from '../core/procfs.ts'
 
 const MOST_UP = 6
 
 export type Look = { parentOf: (pid: number) => number; hasSession: (pid: number) => boolean }
 
 const real: Look = {
-  parentOf: pid => {
-    try {
-      return parentPid(readStat(pid))
-    } catch {
-      return 0
-    }
-  },
+  parentOf,
   hasSession: pid => existsSync(join(CLAUDE_DIR, 'sessions', `${pid}.json`)),
 }
 
 const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'fish'])
 
 function programOf(pid: number): string {
-  try {
-    const stat = readStat(pid)
-    return stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
-  } catch {
-    return ''
-  }
+  const stat = ofProcess(pid, p => readStat(p)) ?? ''
+  return stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
 }
 
 export function claudePid(start = process.ppid, look: { parentOf: Look['parentOf']; programOf: (pid: number) => string } = { parentOf: real.parentOf, programOf }): number {

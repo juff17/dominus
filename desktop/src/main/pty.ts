@@ -1,8 +1,8 @@
-import { type ChildProcessByStdio, spawn } from 'node:child_process'
+import { type ChildProcess, type ChildProcessByStdio, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { Readable, Writable } from 'node:stream'
+import { type Readable, Writable } from 'node:stream'
 import { errorMessage, logger } from '../../../backend/core/log.ts'
 import { ownedBy } from './owned.ts'
 
@@ -17,14 +17,21 @@ const terms = ownedBy<Term>(t => {
 
 export type Sink = { data: (id: string, text: string) => void; exit: (id: string, code: number | null) => void }
 
+function controlOf(child: ChildProcess): Writable {
+  const ctl = child.stdio[3]
+  if (ctl instanceof Writable) return ctl
+  child.kill('SIGHUP')
+  throw new Error('the terminal has no resize pipe')
+}
+
 export function open(owner: number, id: string, argv: string[], cwd: string, cols: number, rows: number, sink: Sink): void {
   close(owner, id)
   if (!argv.length) argv = [process.env.SHELL || 'bash', '-l']
   const env: NodeJS.ProcessEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
   delete env.ELECTRON_RUN_AS_NODE
   const gone = cwd !== '' && !existsSync(cwd)
-  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd: gone || !cwd ? homedir() : cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }) as unknown as ChildProcessByStdio<Writable, Readable, Readable>
-  const ctl = (child.stdio as unknown as Writable[])[3]
+  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd: gone || !cwd ? homedir() : cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
+  const ctl = controlOf(child)
   const t: Term = { child, ctl }
   terms.set(owner, id, t)
   log.info('terminal opened', { id, cmd: argv, path: cwd })
