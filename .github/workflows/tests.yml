@@ -59,6 +59,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
@@ -90,6 +91,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: npm ci
       - run: npm run typecheck
       - run: npm ci
@@ -109,6 +111,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: npm ci
       - run: npm ci
         working-directory: desktop
@@ -127,6 +130,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: npm audit --audit-level=high
       - run: npm audit --audit-level=high
         working-directory: desktop
@@ -146,6 +150,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          check-latest: true
       - run: ./test.sh hub
 
   unit:
@@ -161,6 +166,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          check-latest: true
       - run: npm ci
         working-directory: desktop
       - run: ./test.sh unit
@@ -181,6 +187,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          check-latest: true
       - run: sudo apt-get update
       - run: sudo apt-get install -y tmux jq
       - run: npm ci
@@ -199,6 +206,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+          check-latest: true
       - run: npm ci
       - run: ./test.sh api
 
@@ -216,6 +224,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: sudo apt-get update
       - run: sudo apt-get install -y xvfb x11-utils tmux
       - run: npm ci
@@ -251,6 +260,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
+          check-latest: true
       - run: sudo apt-get update
       - run: sudo apt-get install -y --no-install-recommends dbus-daemon libglib2.0-bin python3-gi tmux ${{ matrix.package }}
       - run: npm ci

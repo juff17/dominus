@@ -678,7 +678,7 @@ What it does, in order:
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, then commits and tags `vX.Y.Z`.
-4. Builds the release from the tag, Node 24.15 and Electron included.
+4. Builds the release from the tag, Node 24.24 and Electron included.
 5. Pushes, uploads a draft GitHub Release, and publishes it last, so nobody sees a half-uploaded
    one.
 
