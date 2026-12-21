@@ -85,6 +85,11 @@ export function markLinks(links: Record<string, Links>, w: TrailWorld): Record<s
   return out
 }
 
+export const reviewedUrls = (links: Record<string, Links>, a: Pick<Agent, 'kind' | 'title' | 'jobId'>): string[] =>
+  Object.values(links)
+    .filter(l => l.review && isLinked(a, l.review))
+    .flatMap(l => ROLES.flatMap(role => (l[role]?.prs ?? []).map(p => p.url)))
+
 const hostOf = (hosts: readonly HostResult[], m: Pick<PrMark, 'forge' | 'host'>): HostResult | undefined => hosts.find(h => h.forge === m.forge && h.host.toLowerCase() === m.host.toLowerCase())
 
 export function goneMarks(links: Record<string, Links>, hosts: readonly HostResult[]): PrMark[] {

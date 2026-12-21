@@ -16,7 +16,7 @@ import { prefsOf, setupOf, world } from '../services/tickets/ticket-world.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
 import { STARTING_MS, type TicketsModel, agentsOf, missing, relinked, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
 import { CONTEXT_MAX } from '../services/tickets/context.ts'
-import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView } from '../services/tickets/trail.ts'
+import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView, reviewedUrls } from '../services/tickets/trail.ts'
 import { ticketTexts } from '../services/tickets/ticket-text.ts'
 import { followPrs } from '../services/tickets/follow.ts'
 import { checkoutRemotes, type RemotesOf } from '../services/monitors/agent-prs.ts'
@@ -98,6 +98,7 @@ export function openTickets(ctx: Context): Tickets {
   const svc = ticketsService(m, w)
   svc.load()
   ctx.ticketsFrom(() => agentTickets(m.links, ctx.agents(), ctx.openedBy))
+  ctx.reviewedFrom(a => reviewedUrls(m.links, a))
   return { m, svc, envFile: w.envFile, isOpened: false }
 }
 

@@ -9,6 +9,7 @@ import type { AgentdState } from '../agents/tick.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { rulesWith } from '../settings/rule-fixtures.test.ts'
+import type { PrMark } from '../services/tickets/trail.ts'
 import type { Tickets } from './tickets.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'opened-'))
@@ -21,6 +22,7 @@ const { logger } = await import('../core/log.ts')
 const { createContext } = await import('./context.ts')
 const { agentTickets, openedTickets } = await import('./tickets.ts')
 const { mergeCleanup } = await import('../services/merge-cleanup.ts')
+const { reviewedUrls } = await import('../services/tickets/trail.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
 const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
@@ -91,4 +93,50 @@ test('a session that opened PRs on several branches closes only once every one o
   assert.deepEqual(closed, [])
   await c.gone({ pr: { ...mr('o/web', 5), forge: 'gl' } as never, state: 'merged' })
   assert.deepEqual(closed, ['a1'])
+})
+
+test('a reviewer closes when the PR it reviews merges, whether it was started on the PR or on its ticket', async () => {
+  const started = (id: string, prompt: string) => ({ ...parent, id, jobId: `job-${id}`, prompt }) as Agent
+  const agents = [
+    started('by-pr', `/dominus:check ${mr('o/api', 4).url} --review-only --feedback`),
+    started('by-ticket', '/dominus:check https://acme.atlassian.net/browse/TB-4'),
+    started('other-pr', `/dominus:check ${mr('o/web', 5).url} --review-only`),
+    started('never-listed', `/dominus:check ${mr('o/api', 99).url} --review-only`),
+  ]
+  const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
+  const links = { 'TB-4': { work: { name: 'w', at: 1, jobId: 'gone', prs: [mark] }, review: { name: 'r', at: 1, jobId: 'job-by-ticket' } } }
+  const ctx = createContext(logger('dominusd'))
+  ctx.setState({ at: 1, agents } as unknown as AgentdState)
+  ctx.prsFrom(() => hosts)
+  ctx.reviewedFrom(a => reviewedUrls(links, a))
+  assert.deepEqual(agents.map(a => ctx.workPrsOf(a).map(p => p.ref)), [['!4'], ['!4'], ['!5'], []])
+  assert.deepEqual(ctx.snapshot().agents.map(a => a.prs), [[], [], [], []], 'a reviewed PR is not listed as the reviewer’s own')
+  const closed: string[] = []
+  const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  const c = mergeCleanup({
+    settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
+    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    note: () => {},
+    log: quiet,
+    agents: () => agents,
+    prsOf: ctx.workPrsOf,
+    closable: () => 'yes' as never,
+    close: async a => {
+      closed.push(a.id)
+      return { isOk: true, message: '' } as never
+    },
+    babysitLive: () => false,
+    file: join(root, 'merge-cleanup-reviewers.json'),
+    now: () => 1000,
+  })
+  await c.tick()
+  assert.deepEqual(closed, [])
+  await c.gone({ pr: { ...mr('o/api', 4), forge: 'gl' } as never, state: 'merged' })
+  assert.deepEqual(closed, ['by-pr', 'by-ticket'])
+})
+
+test('a ticket’s worker is not counted as a reviewer of its PRs', () => {
+  const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
+  const links = { 'TB-4': { work: { name: 'parent', at: 1, jobId: 'job-1', prs: [mark] } } }
+  assert.deepEqual(reviewedUrls(links, parent), [])
 })
