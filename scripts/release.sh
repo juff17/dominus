@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SLUG=${DOMINUS_RELEASE_REPO:-juff17/dominus}
 ARCH=linux-x64
-NODE_VERSION=24.15.0
+NODE_VERSION=24.24.0
 DIST=$ROOT/dist
 
 usage() {
