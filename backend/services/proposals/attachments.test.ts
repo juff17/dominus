@@ -77,6 +77,7 @@ test('a picture on a GitHub inline comment is uploaded once you approve, and sho
   assert.deepEqual([up.cli, up.path], ['gh', upload('menu.png')])
   assert.deepEqual(b.sent, [{ data: PNG, headers: ['Content-Type: application/octet-stream'] }], 'the raw bytes')
   assert.deepEqual([post.path, post.fields.body, post.fields.line], ['repos/u/gad/pulls/91/comments', `Overlaps:\n\n![The menu](${ASSET})`, '3'])
+  assert.equal(p.posted_body, post.fields.body)
 })
 
 test('a GitLab inline comment takes pictures and files: pictures show, files are links', async t => {

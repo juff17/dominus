@@ -4857,6 +4857,7 @@ components:
         message: { type: string, description: 'What came of it, or why it failed' }
         url: { type: string, description: "The PR, comment or thread it's about, '' for none" }
         body: { type: string, description: 'The text it posted or wanted to post' }
+        postedBody: { type: string, description: 'A line comment as the forge got it, when adding its pictures or files changed the text' }
         isEdited: { type: boolean, description: You changed the text before approving it }
         thread:
           type: ['object', 'null']

@@ -36,6 +36,7 @@ export type SettledApproval = {
   message: string
   url: string
   body: string
+  postedBody?: string
   isEdited: boolean
   thread: { author: string; where: string; body: string } | null
   commits: SettledCommit[]
@@ -71,6 +72,7 @@ export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => Pr
     message: text(result.message),
     url: url || (p.thread?.url ?? p.pr?.url ?? ''),
     body: text(p.body),
+    ...(typeof stored.posted_body === 'string' ? { postedBody: text(stored.posted_body) } : {}),
     isEdited: stored.edited === true,
     thread: p.thread?.body ? { author: p.thread.author ?? '', where: p.thread.where ?? '', body: text(p.thread.body) } : null,
     commits: (p.commits ?? []).map(c => ({ sha: str(c.sha), subject: str(c.subject), added: num(c.added), removed: num(c.removed), isDropped: dropped.has(c.sha) })),
@@ -100,6 +102,7 @@ function entryFrom(e: Record<string, unknown>): SettledApproval[] {
       message: str(e.message),
       url: str(e.url),
       body: str(e.body),
+      ...(typeof e.postedBody === 'string' ? { postedBody: e.postedBody } : {}),
       isEdited: e.isEdited === true,
       thread: isRecord(e.thread) ? { author: str(e.thread.author), where: str(e.thread.where), body: str(e.thread.body) } : null,
       commits: records(e.commits).map(c => ({ sha: str(c.sha), subject: str(c.subject), added: num(c.added), removed: num(c.removed), isDropped: c.isDropped === true })),
@@ -170,7 +173,7 @@ function prKey(url: string): string {
 
 function postedIn(all: readonly SettledApproval[], url: string): ReadonlySet<string> {
   const key = prKey(url)
-  return new Set(key ? all.filter(e => e.kind === 'comment' && e.outcome === Outcome.Done && prKey(e.url) === key).map(e => plainBody(e.body)) : [])
+  return new Set(key ? all.filter(e => e.kind === 'comment' && e.outcome === Outcome.Done && prKey(e.url) === key).map(e => plainBody(e.postedBody ?? e.body)) : [])
 }
 
 type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
