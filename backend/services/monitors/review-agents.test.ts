@@ -274,17 +274,21 @@ test('only a reviewer that tests your own new PR is told to propose its proof', 
 
 test('a rule that tests with an environment hands the reviewer its values, outside the sandbox, and a gone one starts nothing', async () => {
   const QA = { id: 'a1b2c3d4e5f6', name: 'QA', instructions: '', values: [{ name: 'BASE_URL', value: 'https://qa.example', isSecret: false }] }
+  const RUN = { DOMINUS_TEST_ENV: '/run/x', PLAYWRIGHT_MCP_SECRETS_FILE: '/run/x/secrets.env' }
   const runs: string[] = []
   const world = {
     environment: (id: string) => (id === QA.id ? QA : { gone: true as const }),
-    testRun: () => ({ env: { DOMINUS_TEST_ENV: '/run/x' }, claim: (job: string) => void runs.push(`claim ${job}`), drop: () => void runs.push('drop') }),
+    testRun: () => ({ env: RUN, claim: (job: string) => void runs.push(`claim ${job}`), drop: () => void runs.push('drop') }),
   }
   const b = box({ asked: { scope: 'test', env: QA.id }, world })
   try {
     Object.assign(b.settings, { 'tickets.sandbox': true })
     await b.agents.check([host([PR])], b.checkouts)
     const [spec] = b.starts
-    assert.deepEqual([spec.role, spec.scope, spec.env, spec.sandbox], ['review', 'test', { DOMINUS_TEST_ENV: '/run/x' }, false])
+    assert.deepEqual([spec.role, spec.scope, spec.env, spec.sandbox], ['review', 'test', RUN, false])
+    const { argv } = launch(spec)
+    const { env } = JSON.parse(argv[argv.indexOf('--settings') + 1])
+    assert.deepEqual([env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], [RUN.DOMINUS_TEST_ENV, RUN.PLAYWRIGHT_MCP_SECRETS_FILE], 'The launched session must carry the environment, or Playwright types a secret’s name in place of its value.')
     assert.ok(spec.hub?.some(line => /QA environment/.test(line)))
     assert.deepEqual(runs, ['claim job1'])
   } finally {
