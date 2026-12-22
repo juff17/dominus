@@ -9,6 +9,8 @@ import { type Agent, AgentState, type Alive, type Named, type Paired, type Revie
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
+import { SessionStatus } from './coders/coder.ts'
+import { isHooked } from './coders/hooked.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { t } from '../core/text.ts'
 import { findTranscript, transcriptReader } from './tail.ts'
@@ -195,11 +197,11 @@ export function createAgentd({
     return named
   }
 
-  function agentOf({ session: raw, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, hostIds: Map<string, string>, at: number, byFiles: boolean): Agent {
+  function agentOf({ session: raw, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, hostIds: Map<string, string>, hostPrompts: Map<string, string>, at: number, byFiles: boolean): Agent {
     const jobId = raw.jobId || hostIds.get(raw.sessionId) || ''
     const s = jobId && !raw.jobId ? { ...raw, jobId } : raw
     const t = transcripts.read(s)
-    const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId)
+    const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId) || hostPrompts.get(s.jobId ?? '') || ''
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
     if (pane?.looked) {
@@ -305,6 +307,30 @@ export function createAgentd({
     const at = now()
     const own = sessions(SESSIONS)
     const list = [...own, ...hookedSessions(HOOKED, own)]
+    const hosted = listHostJobs(jobsDir, log)
+    const seenIds = new Set(list.map(s => s.sessionId))
+    if (hosted.some(j => !seenIds.has(j.sessionId))) {
+      const hostPanes = await host.panes()
+      for (const job of hosted) {
+        if (seenIds.has(job.sessionId)) continue
+        const pane = hostPanes.get(job.id)
+        if (!pane || pane.dead || !pane.pid) continue
+        seenIds.add(job.sessionId)
+        list.push({
+          sessionId: job.sessionId,
+          pid: pane.pid,
+          cwd: job.worktreePath || job.cwd,
+          kind: 'bg',
+          jobId: job.id,
+          ...(isHooked(job.coder) ? { coder: job.coder } : {}),
+          status: SessionStatus.Busy,
+          startedAt: job.startedAt,
+          statusUpdatedAt: job.startedAt,
+          name: job.prompt || job.name || '',
+          ...(job.nameSource || job.prompt || job.name ? { nameSource: job.nameSource || 'user' } : {}),
+        })
+      }
+    }
     if (!readOnly && (jobsKnown || at - startedAt >= JOBS_WAIT_MS)) {
       if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
       orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))
@@ -317,11 +343,12 @@ export function createAgentd({
     const seen = reviewed(live, at)
     const stoppedMonitors = stoppedTasks(STOPPED)
     const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
-    const hostIds = new Map(listHostJobs(jobsDir, log).map(j => [j.sessionId, j.id]))
+    const hostIds = new Map(hosted.map(j => [j.sessionId, j.id]))
+    const hostPrompts = new Map(hosted.map(j => [j.id, j.name || j.prompt || '']))
     const agents = pairs.flatMap(p => {
       if (isHeadless(p.session)) return []
       try {
-        return [agentOf(p, listed.panes, seen, stoppedMonitors, hostIds, at, byFiles)]
+        return [agentOf(p, listed.panes, seen, stoppedMonitors, hostIds, hostPrompts, at, byFiles)]
       } catch (err) {
         warnOnce(log, 'session not read', err, { id: p.session.sessionId })
         return []
