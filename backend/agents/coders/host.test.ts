@@ -46,11 +46,11 @@ test('writeJobScript puts rules, settings and prompt in files so tmux never hits
   assert.match(resumed, /'--resume' 'sess-1'/)
   assert.doesNotMatch(resumed, /prompt\.txt/)
 
-  const agy = { ...job, id: 'agy1', coder: 'antigravity' as const, program: 'agy', args: ['--mode', 'auto'] }
+  const agy = { ...job, id: 'agy1', coder: 'antigravity' as const, program: 'agy', args: ['--mode', 'auto'], settings: '{"attribution":{"commit":""},"env":{"DOMINUS_ROLE":"new"}}' }
   const agyFresh = readFileSync(writeJobScript(dir, agy, false), 'utf8')
   assert.match(agyFresh, /^export DOMINUS_RULES_FILE=/m)
-  assert.match(agyFresh, /exec 'agy' '--mode' 'auto' '--settings'/)
-  assert.match(agyFresh, /-i "\$\(cat /)
+  assert.match(agyFresh, /^export DOMINUS_ROLE='new'$/m)
+  assert.match(agyFresh, /exec 'agy' '--mode' 'auto' -i "\$\(cat /)
   const agyResume = readFileSync(writeJobScript(dir, agy, true), 'utf8')
   assert.match(agyResume, /'--conversation' 'sess-1'/)
   assert.doesNotMatch(agyResume, /prompt\.txt/)
