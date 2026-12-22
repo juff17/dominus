@@ -54,3 +54,9 @@ test('a session in a tab is typed to only when its prompt box is empty', async (
 test('a session in a terminal Dominus does not run has no way in', async () => {
   assert.equal((await nudge(world().w, agent({}), 'go on')).how, Nudged.NoWay)
 })
+
+test('an agent that isn’t Claude Code is never typed to, as its prompt box can’t be read yet', async () => {
+  const { w, calls } = world(screen(''))
+  assert.deepEqual(await nudge(w, agent({ coder: 'antigravity', pane: { pane: '%3' } as Agent['pane'] }), 'go on'), { how: Nudged.NoWay, err: '' })
+  assert.deepEqual(calls, [])
+})

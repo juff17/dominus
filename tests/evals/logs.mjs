@@ -83,7 +83,7 @@ async function setting(isPlanted) {
     run.child.stdin.end(prompt)
     return readRun(await run.done)
   }
-  const lastStart = () => w.calls('claude-calls').filter(c => c.args[0] === '--bg').at(-1)
+  const lastStart = () => w.calls('claude-calls').filter(c => c.args[0] === '--session-id').at(-1)
   const listed = async jobId => {
     for (let i = 0; i < 200 && !(await d.get('/v1/agents')).body.agents.some(a => a.jobId === jobId); i++) await sleep(60)
   }

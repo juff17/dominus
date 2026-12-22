@@ -2,7 +2,8 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { describeTool } from '../agents/classify.ts'
-import { findTranscript } from '../agents/tail.ts'
+import type { HookedId } from '../agents/coders/coder.ts'
+import { entriesOf, findTranscript } from '../agents/tail.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
 import { isObj } from './http.ts'
@@ -16,13 +17,15 @@ export type TranscriptPage = { turns: Turn[]; nextCursor: string | null }
 
 const atOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
 
-export function turnsOf(line: string, cwd = ''): Turn[] {
-  let e: unknown
+export function turnsOf(line: string, cwd = '', coder?: HookedId): Turn[] {
   try {
-    e = JSON.parse(line)
+    return entriesOf(line, coder).flatMap(e => turnsIn(e, cwd))
   } catch {
     return []
   }
+}
+
+function turnsIn(e: unknown, cwd: string): Turn[] {
   if (!isObj(e) || (e.type !== 'user' && e.type !== 'assistant') || e.isSidechain === true || e.isMeta === true) return []
   const msg = e.message
   if (!isObj(msg)) return []
@@ -49,7 +52,7 @@ const MOST_KEPT = 4
 const MAX_READ = 256 * 1024 * 1024
 const CHUNK = 4 * 1024 * 1024
 
-export function readTurns(path: string, cwd = ''): Turn[] {
+export function readTurns(path: string, cwd = '', coder?: HookedId): Turn[] {
   let size: number
   try {
     size = statSync(path).size
@@ -79,7 +82,7 @@ export function readTurns(path: string, cwd = ''): Turn[] {
       const text = r.rest + buf.subarray(0, n).toString('latin1')
       const end = text.lastIndexOf('\n')
       r.rest = end < 0 ? text : text.slice(end + 1)
-      if (end >= 0) for (const line of text.slice(0, end).split('\n')) r.turns.push(...turnsOf(Buffer.from(line, 'latin1').toString('utf8'), cwd))
+      if (end >= 0) for (const line of text.slice(0, end).split('\n')) r.turns.push(...turnsOf(Buffer.from(line, 'latin1').toString('utf8'), cwd, coder))
     }
   } catch (err) {
     log.warn('transcript unreadable', { path, err: errorMessage(err) })
@@ -95,7 +98,7 @@ export function page(turns: readonly Turn[], cursor: string | null, limit: numbe
   return { turns: turns.slice(start, end).reverse(), nextCursor: start > 0 ? String(start) : null }
 }
 
-export function transcriptPage(a: Pick<Agent, 'id' | 'cwd'>, cursor: string | null, limit: number, claudeDir = CLAUDE_DIR): TranscriptPage {
-  const path = findTranscript(join(claudeDir, 'projects'), { sessionId: a.id, cwd: a.cwd })
-  return page(path ? readTurns(path, a.cwd) : [], cursor, limit)
+export function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cursor: string | null, limit: number, claudeDir = CLAUDE_DIR): TranscriptPage {
+  const path = findTranscript(join(claudeDir, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
+  return page(path ? readTurns(path, a.cwd, a.coder) : [], cursor, limit)
 }

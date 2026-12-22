@@ -3,12 +3,14 @@ import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
+import { type Host, createHost } from '../../agents/coders/host.ts'
 import { ROLES } from '../../agents/launch.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled } from '../../core/hub-skills.ts'
 import { logger } from '../../core/log.ts'
-import { CLAUDE_DIR, claudeBin, tilde } from '../../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, claudeBin, tilde } from '../../core/paths.ts'
+import { tmuxOf } from '../../core/tmux.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
 import { writeStateFile } from '../../core/state-file.ts'
@@ -40,6 +42,7 @@ export type World = EnvironmentWorld & {
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
   claude: () => string
+  host?: Host
   plugin: () => boolean
   skills: () => InstalledSkill[]
   cacheFile: string
@@ -72,13 +75,14 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   spawn,
   agents,
   claude: () => claudeBin(),
+  host: createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }),
   plugin: pluginInstalled,
   skills: () => installedSkills(),
   cacheFile: join(ticketsDir(), 'cache.json'),
   linksFile: join(ticketsDir(), 'links.json'),
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
-  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd }),
+  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder }),
   sandboxHost: sockets => sandboxHostRefusal(sockets),
 })
 

@@ -359,6 +359,7 @@ test("paneOf matches a session's tmux to this server's pane only when Claude run
   assert.equal(paneOf(s('term-a1b2-c3_d:@7.%3'), panes, parent), panes.get('%3'))
   assert.equal(paneOf(s('other:@7.%3'), panes, parent), panes.get('%3'))
   assert.equal(paneOf(s('ghostty-1:@8.%3'), panes, parent), panes.get('%3'))
+  assert.equal(paneOf(s('%3'), panes, parent), panes.get('%3'))
   assert.equal(paneOf(s('ghostty-1:@7.%3', 999), panes, parent), null)
   assert.equal(paneOf({ pid: 300 }, panes, parent), null)
   assert.equal(paneOf(s('ghostty-1:@7'), panes, parent), null)

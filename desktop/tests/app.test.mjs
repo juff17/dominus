@@ -275,7 +275,7 @@ test('New agent starts a background agent with what the form says', async () => 
   await shot('new-agent')
   const before = w.calls('claude-calls').length
   await dialog.getByRole('button', { name: /^(Start agent|Trust and start)$/ }).click()
-  const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const bg = await until('claude --session-id', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.ok(bg.args.includes('plan'), bg.args.join(' '))
   assert.ok(bg.args.includes('sonnet'), bg.args.join(' '))
   assert.match(bg.args.at(-1), /Add a health check endpoint/)
@@ -319,7 +319,7 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   assert.equal(await task.inputValue(), 'Fix this')
   const before = w.calls('claude-calls').length
   await dialog.getByRole('button', { name: /^(Start agent|Trust and start)$/ }).click()
-  const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const bg = await until('claude --session-id', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(bg.args.at(-1), /\[Image #1\] is \/\S+\.png\b/)
   assert.match(bg.args.at(-1), /^Fix this\n\nThe prompt has images attached/)
 })
@@ -481,7 +481,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   await shot('monitors-prs')
   const before = w.calls('claude-calls').length
   await drawer.getByRole('button', { name: 'Add monitor' }).click()
-  const bg = await until('pr-babysit', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const bg = await until('pr-babysit', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(bg.args.at(-1), /pr-babysit/)
   assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
 
@@ -496,7 +496,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   const pipesBefore = w.calls('claude-calls').length
   await page.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
   await page.getByRole('button', { name: 'Add monitor' }).click()
-  const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--bg'))
+  const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--session-id'))
   assert.match(watch.args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
 
   await nav('monitors')
@@ -533,7 +533,7 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await drawer.getByRole('button', { name: 'Add details for the worker' }).click()
   await drawer.getByLabel(/What should the worker know/).fill('Skip the v1 export.')
   await drawer.getByRole('button', { name: 'Start worker', exact: true }).click()
-  const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(bg.args.at(-1), /ticket-work .*ENG-1/)
   assert.match(bg.args.at(-1), /Context from the user:\nSkip the v1 export\./)
   await drawer.getByRole('button', { name: 'Close' }).click()
@@ -622,7 +622,7 @@ test('todo: add by hand, finish, undo, and hand one off', async () => {
   await bar.waitFor()
   const before = w.calls('claude-calls').length
   await bar.getByRole('button', { name: 'Hand off' }).click()
-  const bg = await until('the handoff', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const bg = await until('the handoff', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(bg.args.at(-1), /release notes/)
 })
 

@@ -18,7 +18,7 @@ async function call(method, path, body) {
   return res
 }
 const untrusted = async () => (await call('GET', '/v1/snapshot')).body.untrusted
-const started = () => w.calls('claude-calls').filter(c => c.args[0] === '--bg')
+const started = () => w.calls('claude-calls').filter(c => c.args[0] === '--session-id')
 const ask = (folder, prompt, more = {}) => call('POST', '/v1/agents?wait=true', { folder, prompt, inWorktree: false, isSandboxed: false, ...more })
 function repo(name) {
   const dir = join(w.root, 'projects', name)
@@ -52,7 +52,8 @@ test('an agent refused in an untrusted repo waits in the snapshot, and Trust sta
   assert.ok(isTrusted(dir))
   assert.equal(JSON.parse(readFileSync(config, 'utf8')).theme, 'dark')
   assert.deepEqual(await untrusted(), [])
-  assert.equal(started().filter(c => c.cwd === dir).length, 2)
+  await w.waitCall(c => c.args[0] === '--session-id' && c.cwd === dir, 'trusted start')
+  assert.equal(started().filter(c => c.cwd === dir).length, 1)
   const again = await call('POST', `/v1/untrusted/${held.id}/trust?wait=true`)
   assert.equal(again.body.isOk, false)
 })

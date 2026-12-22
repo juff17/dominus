@@ -43,7 +43,7 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
 }
-suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts"; }
+suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
 suite_mods() {
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"

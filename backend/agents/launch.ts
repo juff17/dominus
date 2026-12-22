@@ -10,6 +10,8 @@ import { load as settings } from '../settings/settings.ts'
 import { rec } from '../core/json.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
+import { antigravityLaunchArgs, antigravityRefusal } from './coders/antigravity.ts'
+import { CoderId } from './coders/coder.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { TEST_ENV } from './test-env.ts'
@@ -21,6 +23,7 @@ export type SpecKind = (typeof SpecKind)[keyof typeof SpecKind]
 
 type SpecBase = {
   cwd: string
+  coder?: CoderId
   model?: string
   mode?: string
   effort?: string
@@ -69,7 +72,7 @@ export function ticketSessionOf(said: string): TicketSession | null {
   return key ? { role, key } : { role }
 }
 
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string; takesEnvironment?: boolean }
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; coder?: CoderId; sandboxed?: boolean; localSockets?: boolean; refused?: string; takesEnvironment?: boolean }
 
 export const slug = (s: string): string =>
   String(s)
@@ -225,6 +228,14 @@ function logsPlan(spec: LogsSpec): LaunchPlan {
 
 export function launch(spec: LaunchSpec): LaunchPlan {
   if (spec.kind === SpecKind.Logs) return logsPlan(spec)
+  if (spec.coder === CoderId.Antigravity) {
+    const { prompt: told, name } = job(spec)
+    const resume = spec.kind === SpecKind.Task || spec.kind === SpecKind.Draft ? spec.resume : undefined
+    const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
+    const refused = antigravityRefusal(spec)
+    const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })
+    return { cwd: spec.cwd, argv: ['agy', ...args], name, coder: CoderId.Antigravity, ...(refused ? { refused } : {}) }
+  }
   const opts = options(spec)
   if (spec.kind === SpecKind.Task && spec.resume) return promptless(spec, ['--resume', spec.resume, ...opts], spec.name || spec.resume)
   if (spec.kind === SpecKind.Task && spec.blank) return promptless(spec, opts, spec.name || 'new-session')

@@ -6,6 +6,9 @@ if [[ -z $job ]]; then
   sed -n '2,3s/^# \{0,1\}//p' "$0"
   exit 2
 fi
+if [[ -f "$AH_JOBS/$job.json" ]]; then
+  exec tmux -L "$AH_JOBS_SOCKET" attach-session -t "$job"
+fi
 claude=''
 if find_node; then claude=$("$NODE" "$DOMINUS_BACKEND/core/paths.ts" claude 2>/dev/null); fi
 [[ -n $claude ]] || claude=$(claude_bin)

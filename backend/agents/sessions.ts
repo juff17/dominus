@@ -2,7 +2,9 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, maybeNum, maybeStr, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
-import { procStart, readStat } from '../core/procfs.ts'
+import { ofProcess, procStart, programOf, readStat } from '../core/procfs.ts'
+import { type HookedId, isSessionId } from './coders/coder.ts'
+import { hooked, isHooked } from './coders/hooked.ts'
 
 const log = logger('watch')
 
@@ -22,6 +24,7 @@ export type Session = {
   jobId?: string
   parkedJobId?: string
   tmux?: string
+  coder?: HookedId
 }
 
 function toSession(v: unknown): Session | null {
@@ -45,6 +48,7 @@ function toSession(v: unknown): Session | null {
     jobId: maybeStr(v.jobId),
     parkedJobId: maybeStr(v.parkedJobId),
     tmux: maybeStr(v.tmux),
+    ...(isHooked(v.coder) ? { coder: v.coder } : {}),
   }
 }
 
@@ -91,4 +95,11 @@ export function sessions(dir: string, stat: (pid: number) => string = readStat, 
     }
   }
   return list
+}
+
+export function hookedSessions(dir: string, claude: readonly Session[], stat: (pid: number) => string = readStat): Session[] {
+  if (!existsSync(dir)) return []
+  const ids = new Set(claude.map(s => s.sessionId))
+  const pids = new Set(claude.map(s => s.pid))
+  return sessions(dir, stat).filter(s => s.coder && isSessionId(s.sessionId) && !ids.has(s.sessionId) && !pids.has(s.pid) && programOf(ofProcess(s.pid, stat) ?? '') === hooked(s.coder).program)
 }

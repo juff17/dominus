@@ -14,7 +14,7 @@ type ChipFacts = {
 type Source = { id: string; label: string; roles: readonly Role[]; text: (f: ChipFacts) => string | null }
 
 const workerSession = (path: string): string =>
-  `The worker's Claude session transcript is ${path}. Read it to see what the worker did, what it decided and what it left undone.`
+  `The worker's session transcript is ${path}. Read it to see what the worker did, what it decided and what it left undone.`
 
 const SOURCES: readonly Source[] = [
   {

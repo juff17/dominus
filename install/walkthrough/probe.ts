@@ -37,6 +37,12 @@ export function claudeCommand(): string | null {
   return existsSync(local) ? local : null
 }
 
+function agyCommand(): string | null {
+  if (onPath('agy')) return 'agy'
+  const local = join(homedir(), '.local', 'bin', 'agy')
+  return existsSync(local) ? local : null
+}
+
 export function installed(pkgs: string[]): Set<string> {
   const r = run('dpkg-query', ['-W', '-f', '${Package} ${db:Status-Status}\\n', ...pkgs])
   return new Set(r.out.split('\n').flatMap(l => (/^(\S+) installed$/.exec(l.trim()) ? [l.split(' ')[0]] : [])))
@@ -120,6 +126,7 @@ export function probe(pkgs: string[], kind: Kind = Kind.Dev): Probe {
   const info = Object.fromEntries(pkgs.filter(p => apt && !listed.has(p)).map(p => [p, aptInfo(p)]))
   const have = new Set([...listed, ...pkgs.filter(p => !listed.has(p) && !info[p] && onPath(BINARY[p] ?? p))])
   const claude = claudeCommand()
+  const agy = agyCommand()
   const plugins = userPlugins(claude)
   return {
     apt,
@@ -127,6 +134,7 @@ export function probe(pkgs: string[], kind: Kind = Kind.Dev): Probe {
     installed: have,
     aptInfo: Object.fromEntries(Object.entries(info).filter(([p]) => !have.has(p))),
     claude: claude !== null,
+    agy: agy !== null,
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),
     diagrams: plugins.has(DIAGRAMS) && (kind === Kind.Release || packagesCurrent(DIAGRAM_DIR)),

@@ -1,8 +1,10 @@
 import { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS } from '../../backend/agents/sandbox-host.ts'
+import { CoderId } from '../../backend/agents/coders/coder.ts'
 
 export type Choices = {
   desktop: boolean
   sandbox: boolean
+  coders?: readonly CoderId[]
 }
 
 export type AptInfo = { version: string; size: number; installedKiB: number }
@@ -13,6 +15,7 @@ export type Probe = {
   installed: ReadonlySet<string>
   aptInfo: Readonly<Record<string, AptInfo | undefined>>
   claude: boolean
+  agy?: boolean
   plugin: boolean
   repoPlugins: readonly string[]
   diagrams: boolean
@@ -32,6 +35,8 @@ export type Plan = {
   apt: string[]
   byHand: string[]
   claude: boolean
+  agyPlugin: boolean
+  missingCoders: string[]
   plugin: boolean
   diagrams: boolean
   refresh: string[]
@@ -62,16 +67,24 @@ export const packagesFor = (c: Choices): string[] => [
 ]
 
 export function planOf(c: Choices, probe: Probe): Plan {
+  const coders = c.coders?.length ? c.coders : [CoderId.Claude]
+  const wantsClaude = coders.includes(CoderId.Claude)
+  const wantsAgy = coders.includes(CoderId.Antigravity)
+  const missingCoders: string[] = []
+  if (wantsClaude && !probe.claude) missingCoders.push('Claude Code (claude)')
+  if (wantsAgy && !probe.agy) missingCoders.push('AGY (agy)')
   const missing = packagesFor(c).filter(p => !probe.installed.has(p))
   const fromApt = probe.apt ? missing.filter(p => probe.aptInfo[p]) : []
   return {
     apt: fromApt,
     byHand: missing.filter(p => !fromApt.includes(p)),
-    claude: !probe.claude,
-    plugin: !probe.plugin,
-    diagrams: !probe.diagrams,
-    refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
-    toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
+    claude: false,
+    agyPlugin: wantsAgy && Boolean(probe.agy),
+    missingCoders,
+    plugin: wantsClaude && probe.claude && !probe.plugin,
+    diagrams: wantsClaude && probe.claude && !probe.diagrams,
+    refresh: wantsClaude && probe.claude ? REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)) : [],
+    toolkits: wantsClaude && probe.claude ? TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id) : [],
     desktop: !c.desktop ? DesktopStep.Off : probe.desktop && !probe.apparmor ? DesktopStep.Build : DesktopStep.Install,
     electron: !c.desktop && (!probe.electron || probe.apparmor),
     apparmor: probe.apparmor,
@@ -80,7 +93,7 @@ export function planOf(c: Choices, probe: Probe): Plan {
 }
 
 export const nothingToInstall = (p: Plan): boolean =>
-  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== DesktopStep.Install && !p.electron && !p.bwrap
+  !p.apt.length && !p.missingCoders.length && !p.plugin && !p.agyPlugin && !p.diagrams && !p.toolkits.length && p.desktop !== DesktopStep.Install && !p.electron && !p.bwrap
 
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
@@ -124,12 +137,14 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
       { text: '  bwrap copy', dim: `${BWRAP}, with its own AppArmor profile ${BWRAP_PROFILE}` },
       { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}, a managed setting: every Claude Code sandbox uses the copy` },
     )
-  if (p.claude)
-    lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: LineTone.Head }, { text: '  claude' })
+  if (p.missingCoders.length)
+    lines.push({ text: 'Install these coding agents yourself first (Dominus does not install them):', dim: p.missingCoders.join(', '), tone: LineTone.Head })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: LineTone.Head })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
   if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === Kind.Dev ? 'for the desktop app\'s Diagrams, with mermaid from npm' : 'for the desktop app\'s Diagrams' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
+  if (p.agyPlugin)
+    lines.push({ text: 'AGY (Antigravity) plugin', dim: 'agy plugin install', tone: LineTone.Head }, { text: '  dominus', dim: "the hub's MCP tools and guards" })
   if (p.desktop === DesktopStep.Install) {
     if (kind === Kind.Dev) lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: LineTone.Head }, { text: '  Electron and its npm packages', dim: 'npm ci' })
     else lines.push({ text: 'Desktop app', dim: 'in this release', tone: LineTone.Head })
@@ -154,7 +169,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: LineTone.Dim })
   if (!known.length && !p.byHand.length) lines.push({ text: '' })
   const where = kind === Kind.Dev ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
-  lines.push({ text: `${where}, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: LineTone.Dim })
+  lines.push({ text: `${where}, and links ~/.local/bin/dominus. Only plugins for your chosen coding agents are added${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: LineTone.Dim })
   return lines
 }
 
@@ -164,6 +179,7 @@ export function planFile(p: Plan): string {
     p.bwrap ? 'bwrap' : '',
     p.claude ? 'claude' : '',
     p.plugin ? 'plugin' : '',
+    p.agyPlugin ? 'agy-plugin' : '',
     p.diagrams ? 'diagrams' : '',
     ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),

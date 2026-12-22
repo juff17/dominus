@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 
 import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg, withEnv } from '../agents/launch.ts'
+import type { Host } from '../agents/coders/host.ts'
 import { type Again, type Holds, heldStarts } from '../agents/holds.ts'
 import { prepareSandbox } from '../agents/sandbox.ts'
 import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
-import { isUntrusted } from '../agents/trust.ts'
+import { isUntrusted, untrustedOf } from '../agents/trust.ts'
 import { readJsonFile, rec } from '../core/json.ts'
 import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
@@ -15,6 +16,7 @@ const environments = logger('environments')
 export type BgStart = {
   spawn: BgSpawn
   claude: string
+  host?: Host
   log: Pick<Logger, 'info' | 'error'>
   now?: () => number
   home?: string
@@ -71,7 +73,29 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   if (waiting) return untrusted(waiting)
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
-  const { exit, out, error } = await startBg(w.spawn, w.claude, slot ? withEnv(plan, slot.env) : plan, cwd)
+  const finalPlan = slot ? withEnv(plan, slot.env) : plan
+  if (w.host) {
+    if (finalPlan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) {
+      slot?.drop()
+      const msg = held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again })
+      w.log.error(said.failed, { id: what.id, cmd, err: msg })
+      return untrusted(msg)
+    }
+    const program = finalPlan.coder === 'antigravity' ? 'agy' : w.claude
+    const startedHost = await w.host.start({ cwd, program, argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
+    if (!startedHost.ok) {
+      slot?.drop()
+      w.log.error(said.failed, { id: what.id, cmd, err: startedHost.err })
+      if (isUntrusted(startedHost.err)) return untrusted(held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again }))
+      return { err: startedHost.err, ran: false, out: '', name: plan.name, jobId: '' }
+    }
+    held.drop(key)
+    const jobId = startedHost.job.id
+    w.log.info(said.started, { id: what.id, name: plan.name, job: jobId, cwd, ...what.fields, ms: now() - started })
+    if (slot) claimSlot(slot, what.id, jobId)
+    return { err: '', ran: true, out: '', name: plan.name, jobId }
+  }
+  const { exit, out, error } = await startBg(w.spawn, w.claude, finalPlan, cwd)
   if (exit) slot?.drop()
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })

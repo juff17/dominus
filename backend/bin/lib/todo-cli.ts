@@ -8,7 +8,8 @@ import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { attachFiles } from '../../core/images.ts'
 import { isRecord, readJsonFile, str } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { CLAUDE_DIR, TABS_SOCKET, claudeBin } from '../../core/paths.ts'
+import { CLAUDE_DIR, SESSIONS, TABS_SOCKET, claudeBin } from '../../core/paths.ts'
+import { hookedSessions } from '../../agents/sessions.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { tmuxSyncOf } from '../../core/tmux.ts'
 import { fitEffort } from '../../settings/models.ts'
@@ -103,12 +104,14 @@ export function tab(env: NodeJS.ProcessEnv = process.env, ask: StartTime = start
   return paneServer ? { pane, paneServer } : { pane }
 }
 
-export function claudeSession(start = process.ppid, claudeDir = CLAUDE_DIR, parent = (pid: number) => parentPid(readStat(pid))): { session?: string; agent?: string } {
+export function claudeSession(start = process.ppid, claudeDir = CLAUDE_DIR, parent = (pid: number) => parentPid(readStat(pid)), others = hookedSessions(SESSIONS, [])): { session?: string; agent?: string } {
   let pid = start
   for (let depth = 0; pid > 1 && depth < 20; depth++) {
     const s = readJsonFile(join(claudeDir, 'sessions', `${pid}.json`), log, 'claude session unreadable')
     const sessionId = isRecord(s) ? str(s.sessionId) : ''
     if (sessionId) return { session: sessionId, agent: isRecord(s) ? str(s.name) : '' }
+    const other = others.find(o => o.pid === pid)
+    if (other) return { session: other.sessionId, agent: other.name ?? '' }
     try {
       pid = parent(pid)
     } catch (error) {

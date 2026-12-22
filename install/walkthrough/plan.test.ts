@@ -39,11 +39,13 @@ test('a fresh machine needs everything', () => {
   assert.deepEqual(p, {
     apt: ['tmux', 'jq', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'],
     byHand: [],
-    claude: true,
-    plugin: true,
-    diagrams: true,
+    claude: false,
+    agyPlugin: false,
+    missingCoders: ['Claude Code (claude)'],
+    plugin: false,
+    diagrams: false,
     refresh: [],
-    toolkits: TOOLKIT_IDS,
+    toolkits: [],
     desktop: 'install',
     electron: false,
     apparmor: false,
@@ -117,19 +119,13 @@ test('the review lists each step and totals what apt fetches', () => {
     '  libsecret-tools 0.21.4-1build3              14 kB   to keep the Jira token in your system keyring',
     '  bubblewrap      0.11.0-2                    46 kB   for the agent sandbox',
     '  socat           1.8.0.3-1                   400 kB   for the agent sandbox',
-    'Claude Code its own installer, from claude.ai/install.sh',
-    '  claude',
-    'Claude Code plugins claude plugin install',
-    "  dominus the hub's skills and hooks",
-    "  diagram-pane for the desktop app's Diagrams, with mermaid from npm",
-    '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
-    '  playwright from claude-plugins-official, for the reviewer’s browser',
+    'Install these coding agents yourself first (Dominus does not install them): Claude Code (claude)',
     'Desktop app built in desktop/, run from this checkout',
     '  Electron and its npm packages npm ci',
     '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',
     '',
     'Need to get 1.1 MB of archives. After this operation, 3.5 MB of additional disk space will be used.',
-    'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins.',
+    'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. Only plugins for your chosen coding agents are added.',
   ])
 })
 
@@ -186,7 +182,7 @@ test('Electron with no AppArmor profile yet is an install to approve, with the s
 test('install.sh reads one step a line', () => {
   assert.equal(
     planFile(planOf(all, fresh)),
-    'apt tmux jq imagemagick libsecret-tools bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\ndesktop install\n',
+    'apt tmux jq imagemagick libsecret-tools bubblewrap socat\ndesktop install\n',
   )
   const refreshed = 'refresh dominus@dominus\nrefresh diagram-pane@dominus\n'
   assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\ndesktop build\n`, 'only the toolkit that is missing')

@@ -15,7 +15,7 @@ function checkout(t, name) {
   const box = sandbox(name)
   t.after(() => box.cleanup())
   const backend = join(box.root, 'repo', 'backend')
-  for (const part of ['bin', 'core', 'mcp', 'settings', 'services/logs']) cpSync(join(CONF, part), join(backend, part), { recursive: true })
+  for (const part of ['bin', 'core', 'mcp', 'settings', 'services/logs', 'agents/coders']) cpSync(join(CONF, part), join(backend, part), { recursive: true })
   const calls = join(box.root, 'esbuild-calls')
   const logs = join(box.root, 'logs')
   return {

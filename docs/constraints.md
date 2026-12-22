@@ -61,6 +61,15 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/bin/dominus-term`: the lock fd is closed before anything that can start the tab server, or the server would hold the lock for its whole life. destroy-unattached is turned off in the same new-session command, because tmux.conf turns it on for every session and a detached one would die at once. Test: `tests/contract/term.test.mjs`.
 - `ghostty/bin/ghostty-surface`: reading and claiming a window number happen under one lock, so two new windows never take the same number. A layout session with a client belongs to a live window and is never killed.
 
+## Other coding agents
+
+- `backend/agents/coders/antigravity.ts`: a line of its transcript is turned into the entries Claude Code would have written, so everything after reads one format. A tool's answer names no call, but the calls of step n are answered by the steps right after it, in order. Test: `backend/agents/coders/antigravity.test.ts`.
+- `backend/agents/coders/record.ts`, `backend/agents/sessions.ts`: the session files sit in the runtime folder, which sandboxed agents can't write. A file counts only while its pid runs that agent's program, and never when it names a Claude session's id or pid, or one session could pass for another. Test: `backend/agents/coders/record.test.ts`.
+- `plugins/shared/tool-guard.ts`, `plugins/antigravity/hooks.json`: Antigravity runs the tool when a hook fails, so the hook's command prints the refusal itself when the guard can't run. An MCP call goes on instead, as with Claude Code. Text sent to a running command (`manage_task`) is guarded as a command. Test: `plugins/shared/tool-guard.test.ts`.
+- `backend/mcp/caller.ts`: Antigravity can start the MCP server before its hook has written a session file, so its process is known by its program. dominusd still answers only for a pid it watches. Test: `tests/e2e/coders.test.mjs`.
+- `backend/bin/dominus-session-hook`: it always prints `{}` and exits 0, because Antigravity reads its stdout as a decision. Test: `tests/e2e/coders.test.mjs`.
+- `backend/agents/coders/host.ts`, `backend/agents/coders/jobs.ts`: new hosted agents run on a separate hidden tmux server (`dominus-jobs`) with one job record per agent in `state/jobs`, while legacy `claude --bg` jobs finish on the old path. Long rules, settings and prompts go through files inside the job's folder so tmux never hits a command-length limit, and `launch.sh` unsets `TMUX` so bare `tmux` commands can't reach the hidden server. Test: `backend/agents/coders/host.test.ts`.
+
 ## Claude Code quirks
 
 - `backend/agents/tick.ts`: only `claude agents --json --all` lists a job that died mid-turn.

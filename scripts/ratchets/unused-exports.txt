@@ -15,7 +15,7 @@ backend/core/images.ts 2
 backend/core/log.ts 4
 backend/core/plain.ts 2
 backend/core/proc.ts 1
-backend/core/tmux.ts 2
+backend/core/tmux.ts 1
 backend/daemon/agents.ts 3
 backend/daemon/http.ts 2
 backend/daemon/logins.ts 2

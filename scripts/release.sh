@@ -77,7 +77,7 @@ set_version() {
   "$NODE" - "$v" "$ROOT" <<'EOF'
 const [v, root] = process.argv.slice(2)
 const fs = require('node:fs')
-const files = ['desktop/package.json', 'plugins/dominus/.claude-plugin/plugin.json', 'plugins/diagram-pane/.claude-plugin/plugin.json']
+const files = ['desktop/package.json', 'plugins/dominus/.claude-plugin/plugin.json', 'plugins/diagram-pane/.claude-plugin/plugin.json', 'plugins/antigravity/plugin.json']
 for (const f of files) {
   const path = `${root}/${f}`
   const text = fs.readFileSync(path, 'utf8')
@@ -273,11 +273,11 @@ release() {
   set_version "$v"
   say "Tests"
   "$ROOT/test.sh" || {
-    git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+    git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json plugins/antigravity/plugin.json
     die "the tests failed: nothing was committed"
   }
   [[ $branch != main ]] || git -C "$ROOT" checkout --quiet -b "release-$tag"
-  git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+  git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json plugins/antigravity/plugin.json
   git -C "$ROOT" rm -r --quiet changelog.d
   git -C "$ROOT" commit --quiet -m "Release $tag"
   if [[ $branch == main ]]; then

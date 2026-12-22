@@ -389,7 +389,7 @@ test('dominusd unreachable is a tool error, not a crash', async () => {
   assert.deepEqual([r.isError, r.content[0].text], [true, 'dominusd is not running and could not be started'])
 })
 
-test("the caller is the nearest ancestor with a Claude Code session file, else the parent", () => {
+test("the caller is the nearest ancestor that runs a session, else the parent", () => {
   const parents: Record<number, number> = { 50: 40, 40: 30, 30: 1 }
   const look = (sessions: number[]) => ({ parentOf: (p: number) => parents[p] ?? 0, hasSession: (p: number) => sessions.includes(p) })
   assert.equal(callerPid(50, look([50])), 50)

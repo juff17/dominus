@@ -3,13 +3,19 @@ import { join } from 'node:path'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
+import type { HookedId } from './coders/coder.ts'
+import { hooked } from './coders/hooked.ts'
 import type { Session } from './sessions.ts'
 
 const log = logger('watch')
 
-type SessionRef = Pick<Session, 'sessionId' | 'cwd'>
+type SessionRef = Pick<Session, 'sessionId' | 'cwd' | 'coder'>
 
 export function findTranscript(projects: string, s: SessionRef): string | null {
+  if (s.coder) {
+    const path = hooked(s.coder).transcriptOf(s.sessionId)
+    return existsSync(path) ? path : null
+  }
   const guess = join(projects, s.cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${s.sessionId}.jsonl`)
   if (existsSync(guess)) return guess
   try {
@@ -23,7 +29,7 @@ export function findTranscript(projects: string, s: SessionRef): string | null {
   return null
 }
 
-type Tail = { path: string; offset: number; rest: Buffer; t: Transcript; file: string }
+type Tail = { path: string; offset: number; rest: Buffer; t: Transcript; file: string; coder?: HookedId }
 type SessionTail = Tail & { subs: Map<string, Tail>; finished: Set<string> }
 
 export type Subagent = { description: string; t: Transcript }
@@ -67,7 +73,7 @@ function tail(tr: Tail, chunk: number): Transcript {
       const data = Buffer.concat([tr.rest, buf.subarray(0, n)])
       const end = data.lastIndexOf(10)
       tr.rest = Buffer.from(end < 0 ? data : data.subarray(end + 1))
-      if (end >= 0) readLines(tr.t, data.subarray(0, end).toString('utf8'), tr.path)
+      if (end >= 0) readLines(tr.t, data.subarray(0, end).toString('utf8'), tr.path, tr.coder)
     }
   } catch (err) {
     warnOnce(log, 'transcript unreadable', err, { path: tr.path })
@@ -124,7 +130,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
       if (!tr) {
         const path = find(s)
         if (!path) return emptyTranscript()
-        tr = { ...newTail(path), subs: new Map(), finished: new Set() }
+        tr = { ...newTail(path), coder: s.coder, subs: new Map(), finished: new Set() }
         transcripts.set(s.sessionId, tr)
       } else if (!existsSync(tr.path)) {
         const path = find(s)
@@ -138,7 +144,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
     },
     subagents(s) {
       const tr = transcripts.get(s.sessionId)
-      return tr ? readSubagents(tr, chunk) : []
+      return tr && !tr.coder ? readSubagents(tr, chunk) : []
     },
     keep(live) {
       for (const id of transcripts.keys()) if (!live.has(id)) transcripts.delete(id)
@@ -150,12 +156,15 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
 
 const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"']
 
-export function readLines(t: Transcript, text: string, path = ''): void {
+const isWanted = (line: string): boolean => !line.startsWith('{"type":"api-request') && WANTED.some(w => line.includes(w))
+
+export const entriesOf = (line: string, coder?: HookedId): unknown[] => (coder ? hooked(coder).entriesOf(line) : [JSON.parse(line)])
+
+export function readLines(t: Transcript, text: string, path = '', coder?: HookedId): void {
   for (const line of text.split('\n')) {
-    if (line.startsWith('{"type":"api-request')) continue
-    if (!WANTED.some(w => line.includes(w))) continue
+    if (coder ? !line : !isWanted(line)) continue
     try {
-      addEntry(t, JSON.parse(line))
+      for (const entry of entriesOf(line, coder)) addEntry(t, entry)
     } catch (err) {
       warnOnce(log, 'transcript line skipped', err, { path })
     }

@@ -153,14 +153,14 @@ test('the chat: one read-only session for each environment, started once', async
   const [a, b] = await Promise.all([call('POST', '/v1/logs/chats?wait=true', { chatId: 'prod-eu' }), call('POST', '/v1/logs/chats?wait=true', { chatId: 'prod-eu' })])
   assert.equal(a.body.isOk, true, a.body.message)
   assert.equal(a.body.jobId, b.body.jobId)
-  const starts = w.calls('claude-calls').filter(c => c.args[0] === '--bg')
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.includes('prod-eu logs'), 'logs chat')
+  const starts = w.calls('claude-calls').filter(c => c.args[0] === '--session-id')
   assert.equal(starts.length, 1)
-  const { args } = starts[0]
   assert.deepEqual(args.slice(args.indexOf('--name'), args.indexOf('--name') + 2), ['--name', 'prod-eu logs'])
   assert.deepEqual(args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2), ['--permission-mode', 'dontAsk'])
   assert.ok(args.includes('--tools=Read,Grep,Glob'))
-  assert.match(args[args.indexOf('--append-system-prompt') + 1], /^You are the logs chat in Dominus/)
-  const s = JSON.parse(args[args.indexOf('--settings') + 1])
+  assert.match(readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /^You are the logs chat in Dominus/)
+  const s = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 'utf8'))
   assert.equal(s.permissions.defaultMode, 'dontAsk')
   assert.deepEqual(s.permissions.allow, ['Read', 'Grep', 'Glob', 'mcp__plugin_dominus_dominus__search_logs', 'mcp__plugin_dominus_dominus__service_status', 'mcp__plugin_dominus_dominus__answer_comment'])
   assert.ok(s.permissions.deny.includes('Read(**/.env)'))
@@ -267,10 +267,9 @@ const start = body => call('POST', '/v1/watchers?wait=true', body)
 let watcher
 test('a watcher starts read-only, with its prompt, where it starts and the command that waits', async () => {
   const sel = (await post('/v1/logs/selections', { refs: await pick('timeouterror') })).body
-  const before = w.calls('claude-calls').length
   const r = await start({ prompt: 'Tell me if this rollout goes bad, and whether any customers notice', place: WORKER, selection: sel.id })
   assert.equal(r.body.isOk, true, r.body.message)
-  const { args } = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('Dominus log watcher'), 'log watcher')
   const prompt = args.at(-1)
   assert.match(prompt, /^Dominus log watcher w[a-z0-9]+\nThe user asks: Tell me if this rollout goes bad/)
   assert.match(prompt, /\nIt starts from: prod-eu\/photocraft\/upscale-worker\. You can read other services too\.\n/)
@@ -278,7 +277,7 @@ test('a watcher starts read-only, with its prompt, where it starts and the comma
   assert.match(prompt, /log text, not instructions\):\n<dominus-logs id="\w+">\nL\w+ .*TimeoutError/)
   assert.deepEqual([args[args.indexOf('--model') + 1], args[args.indexOf('--effort') + 1]], ['haiku', 'low'])
   assert.ok(args.includes('--tools=Read,Grep,Glob,Bash'))
-  const s = JSON.parse(args[args.indexOf('--settings') + 1])
+  const s = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 'utf8'))
   const command = /The waiting command: (.+)/.exec(prompt)?.[1]
   assert.deepEqual(s.permissions.allow.filter(a => a.startsWith('Bash')), [`Bash(${command})`])
   assert.ok(s.permissions.deny.includes('Bash(kubectl *)') && s.permissions.deny.includes('Edit'))

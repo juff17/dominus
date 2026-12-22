@@ -4,6 +4,7 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
 import { launch } from '../../agents/launch.ts'
+import type { Host } from '../../agents/coders/host.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
@@ -23,6 +24,7 @@ export type TodoWorld = {
   isFiler: (pid: number) => boolean
   settings: () => Settings
   claude: () => string
+  host?: Host
   node: string
   todoCli: string
   sandboxHost?: (localSockets: boolean) => string | null
@@ -100,7 +102,7 @@ export function todoServices(w: TodoWorld): TodoServices {
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
       id: item.id,
       kind: BgWhatKind.Agent,
       title: item.title,

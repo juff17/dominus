@@ -22,10 +22,15 @@ export const FILER_MODELS: ModelId[] = MODELS.filter((m: Model) => m.filer)
 
 const model = (id: string): Model | undefined => MODELS.find(m => m.id === id)
 
+const GEMINI = new RegExp(`^gemini-(.+?)(?:-(?:${EFFORTS.join('|')}))?$`)
+const capital = (word: string): string => `${word[0]?.toUpperCase() ?? ''}${word.slice(1)}`
+
 export function modelName(api: string): string {
+  const gemini = GEMINI.exec(api)?.[1]
+  if (gemini) return ['gemini', ...gemini.split('-')].map(capital).join(' ')
   const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(api) ?? []
   if (!family || !major) return api
-  return `${family[0]?.toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`
+  return `${capital(family)} ${minor ? `${major}.${minor}` : major}`
 }
 
 export const effortsOf = (id: string): readonly Effort[] => model(id)?.efforts ?? EFFORTS

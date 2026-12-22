@@ -42,13 +42,14 @@ function references() {
   const linked = [
     ['dominus plugin hooks.json', join(REPO, 'plugins', 'dominus', 'hooks', 'hooks.json')],
     ['dominus plugin plugin.json', join(REPO, 'plugins', 'dominus', '.claude-plugin', 'plugin.json')],
+    ['antigravity plugin hooks.json', join(REPO, 'plugins', 'antigravity', 'hooks.json')],
     ['backend core/prompts/todo-handoff.ts', join(CONF, 'core', 'prompts', 'todo-handoff.ts')],
     ['backend services/todos/store.ts', join(CONF, 'services', 'todos', 'store.ts')],
     ...tree(join(REPO, 'plugins', 'dominus', 'skills'))
       .filter(f => f.endsWith('.md'))
       .map(f => [`dominus plugin skills/${f}`, join(REPO, 'plugins', 'dominus', 'skills', f)]),
   ]
-  for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/([\w./-]+[\w-])/g)) add(where, m[1])
+  for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/(?:current\/)?([\w./-]+[\w-])/g)) add(where, m[1])
   return refs
 }
 
@@ -66,6 +67,7 @@ test('the scan finds references in every kind of file that names one', () => {
     'backend/daemon/': /^backend\/bin\/dominus-term$/,
     'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
     'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp-headers$/,
+    'antigravity plugin hooks.json': /^backend\/bin\/dominus-session-hook$/,
     'dominus plugin skills/': /^backend\/bin\/dominus-watch-pr$/,
   }
   for (const [where, kind] of Object.entries(kinds)) {

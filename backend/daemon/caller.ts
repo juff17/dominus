@@ -11,7 +11,7 @@ export const unknownCaller = (detail: string): Problem => new Problem(403, 'unkn
 
 export function callerPidOf(header: string | string[] | undefined): number {
   const value = Array.isArray(header) ? header[0] : header
-  if (!value || !/^[1-9][0-9]{0,9}$/.test(value.trim())) throw unknownCaller('Send Dominus-Caller: the pid of the Claude Code process this server serves')
+  if (!value || !/^[1-9][0-9]{0,9}$/.test(value.trim())) throw unknownCaller('Send Dominus-Caller: the pid of the agent process this server serves')
   return Number(value.trim())
 }
 

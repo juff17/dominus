@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
+
+if find_node 2>/dev/null; then
+  "$NODE" "$DOMINUS_BACKEND/bin/lib/session-hook.ts" "$@" && exit 0
+  ah_log error session_hook "hook failed" id "${1:-}"
+fi
+echo '{}'

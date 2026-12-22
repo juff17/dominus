@@ -94,14 +94,14 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   const folder = join(w.root, 'projects', 'api')
   const r = await call('POST', '/v1/agents?wait=true', { folder, prompt: 'Add a health check', model: 'sonnet', permissionMode: 'plan', inWorktree: false })
   assert.equal(r.body.isOk, true, r.body.message)
-  const bg = w.calls('claude-calls').find(c => c.args[0] === '--bg')
-  assert.ok(bg, 'claude --bg was not run')
+  const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('Add a health check'), 'claude --session-id')
+  assert.ok(bg, 'claude --session-id was not run')
   assert.equal(bg.cwd, folder)
   assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'sonnet'])
   assert.ok(bg.args.includes('plan'))
   assert.match(bg.args.at(-1), /Add a health check/)
   assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
-  assert.match(r.body.jobId, /^job-started-/)
+  assert.match(r.body.jobId, /^[0-9a-f]{8}$/)
   const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
   assert.equal(started.title, 'Add a health check', 'its prompt until Claude Code titles it, never the session file’s copy of it')
   assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
@@ -111,10 +111,9 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
 test('start an agent: one in its own worktree is told what to do before merging, one on its branch is not', async () => {
   const folder = join(w.root, 'projects', 'api')
   const started = async inWorktree => {
-    const before = w.calls('claude-calls').length
     assert.equal((await call('POST', '/v1/agents?wait=true', { folder, prompt: `Merge rule ${inWorktree}`, inWorktree })).body.isOk, true)
-    const { args } = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
-    return args[args.indexOf('--append-system-prompt') + 1] ?? ''
+    const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`Merge rule ${inWorktree}`), `Merge rule ${inWorktree}`)
+    return readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8')
   }
   assert.match(await started(true), /ask the user whether to merge it; never merge unasked/)
   assert.doesNotMatch(await started(false), /whether to merge/)
@@ -409,7 +408,7 @@ test('PRs from every host, and babysitting one', async () => {
   assert.equal(pr.monitorKey, null)
   const r = await call('POST', '/v1/monitors/pr?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
   assert.equal(r.body.isOk, true, r.body.message)
-  const bg = w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
+  const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dotfiles/pull/44'), 'pr-babysit')
   assert.match(bg.args.at(-1), /pr-babysit/)
   assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
@@ -442,7 +441,7 @@ test('pipelines, their gates, and watching one', async () => {
   assert.equal((await post('/v1/pipelines/nope/dismiss')).status, 404)
   const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
   assert.equal(watch.body.isOk, true, watch.body.message)
-  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dotfiles@main'), 'pipeline babysit')).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
   assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
   for (const target of ['main', 'https://github.com/jl/dotfiles/pull/3', 'github.com/jl/dotfiles@main\nrm -rf ~']) {
     assert.equal((await post('/v1/monitors/pipeline', { target })).status, 422, target)
@@ -513,7 +512,7 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   await call('POST', '/v1/tickets/refresh?wait=true')
   const start = await call('POST', '/v1/tickets/ENG-1/agents?wait=true', { role: 'work' })
   assert.equal(start.body.isOk, true, JSON.stringify(start.body))
-  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /ticket-work .*ENG-1/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-1'), 'ticket-work')).args.at(-1), /ticket-work .*ENG-1/)
   assert.match((await get('/v1/tickets')).body.links['ENG-1'].work.name, /^ENG-1: /)
   assert.equal((await call('POST', '/v1/tickets/refresh?wait=true&fresh=false')).body.isOk, true)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)
@@ -542,12 +541,11 @@ test('tickets: a rule starts its agent on a ticket moved into its column', async
   const rule = { id: 'r1', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'fix', scope: 'review', isOn: true, board: (await get('/v1/automations')).body.board.id }
   const saved = await put('/v1/automations/jira/column', { rules: [rule] })
   assert.deepEqual(saved.body.rules.filter(r => r.event === 'column'), [rule])
-  const before = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
   const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: '2' })
   assert.equal(moved.body.isOk, true, moved.body.message)
   const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
   assert.match(started.name, /^ENG-1: (?!.*reviewer)/)
-  assert.deepEqual(w.calls('claude-calls').filter(c => c.args[0] === '--bg').slice(before).map(c => c.args.at(-1).split('\n')[0].replace(/ \S+ /, ' <url> ')), ['/dominus:check <url> --review-only --fix'])
+  assert.deepEqual((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('/dominus:check'), 'review rule')).args.at(-1).split('\n')[0].replace(/ \S+ /, ' <url> '), '/dominus:check <url> --review-only --fix')
   assert.deepEqual((await put('/v1/automations/jira/column', { rules: [] })).body.rules.filter(r => r.event === 'column'), [])
 })
 
@@ -595,7 +593,7 @@ test('todos: hand one to an agent, file a message, retry', async () => {
   const folder = join(w.root, 'projects', 'api')
   const r = await call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['a1'], folder, inWorktree: false })
   assert.equal(r.status, 200)
-  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /release notes/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('release notes'), 'todo handoff')).args.at(-1), /release notes/)
   assert.equal((await post('/v1/todos/handoff', { todoIds: [], folder })).status, 422)
   assert.equal((await post('/v1/todos/handoff', { todoIds: ['zzz'], folder })).status, 404)
   const filed = await post('/v1/todos/file', { text: 'remember to rotate the keys', folder })
@@ -735,7 +733,7 @@ test('history: past agents are listed and searched, read, reopened in place, ref
 
   const r = await post('/v1/history/s-past/reopen?wait=true', { where: 'same' })
   assert.equal(r.body.isOk, true, r.body.message)
-  assert.ok(w.calls('claude-calls').some(c => c.args[0] === '--bg' && c.args[1] === '--resume' && c.args[2] === 's-past'))
+  assert.ok(await w.waitCall(c => c.args[0] === '--resume' && c.args[1] === 's-past', 'resume s-past'))
   await until('the reopened agent on the board', () => agentOf('s-past'))
   assert.equal((await post('/v1/history/s-past/reopen', {})).status, 409)
 })

@@ -421,6 +421,22 @@ Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
 - It uses about 1.1 GB of memory while in use, and lets go of it five minutes after the last dictation.
 - An agent's terminal has no mic: Claude Code has its own voice mode.
 
+### Other coding agents
+
+Dominus runs Claude Code, and can also show the [Antigravity CLI](https://antigravity.google/docs/cli/headless.md)
+sessions you start in a terminal. Install its plugin once, and again after an update:
+
+```sh
+agy plugin install ~/.local/share/dominus/current/plugins/antigravity
+```
+
+- Each session shows on the Board with its state, model, context and chat, and leaves when it closes.
+- A permission prompt shows as Working, because Antigravity has no hook for it. A question shows in
+  Needs you.
+- The session gets Dominus's MCP tools, and its commands, file edits and Jira calls are held to the
+  same guards as Claude Code's.
+- Dominus can't start, message or answer an Antigravity session yet.
+
 ### What's on disk
 
 ```text
@@ -462,6 +478,8 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, ticket-work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
+| [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which you run |
+| [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | the checks behind `npm run check`, and `release.sh`, which makes a release | |

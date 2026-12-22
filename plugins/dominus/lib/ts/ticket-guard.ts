@@ -135,10 +135,12 @@ function roleOf(text: unknown): Role | null {
   return hubHandoff(lines)
 }
 
-function transcriptRole(transcript: unknown): Role | null {
+type ReadEntries = (path: string) => Record<string, unknown>[]
+
+function transcriptRole(transcript: unknown, read: ReadEntries): Role | null {
   if (!truthy(transcript)) return null
   if (typeof transcript !== 'string') throw new TypeError('transcript_path is not a string')
-  for (const entry of entries(transcript)) {
+  for (const entry of read(transcript)) {
     if (get(entry, 'type') !== 'user' || truthy(get(entry, 'isMeta'))) continue
     const texts = blocks(entry)
       .filter(b => get(b, 'type') === 'text')
@@ -148,10 +150,10 @@ function transcriptRole(transcript: unknown): Role | null {
   return null
 }
 
-function sessionRole(event: Record<string, unknown>, env: NodeJS.ProcessEnv): Role | null {
+function sessionRole(event: Record<string, unknown>, env: NodeJS.ProcessEnv, read: ReadEntries): Role | null {
   const marked = MARKED.get(env.DOMINUS_TICKET_ROLE ?? '')
   if (marked) return marked
-  return transcriptRole(get(event, 'transcript_path'))
+  return transcriptRole(get(event, 'transcript_path'), read)
 }
 
 function setFields(args: Args): Set<string> {
@@ -202,13 +204,13 @@ function checkEdit(args: Args, role: Role, started: number): string | null {
   return null
 }
 
-function check(event: Record<string, unknown>, started: number, env: NodeJS.ProcessEnv = process.env): string | null {
+function check(event: Record<string, unknown>, started: number, env: NodeJS.ProcessEnv, read: ReadEntries): string | null {
   const tool = get(event, 'tool_name')
   const input = get(event, 'tool_input')
   if (typeof tool !== 'string' || !isDict(input)) throw new TypeError('tool_name or tool_input missing')
   const [name, args] = unwrap(tool, input)
   if (name !== MOVE && name !== EDIT && !COMMENTS.has(name)) return null
-  const role = sessionRole(event, env)
+  const role = sessionRole(event, env, read)
   if (!role) {
     LOG.debug('not a ticket session', { tool })
     return null
@@ -233,12 +235,12 @@ function check(event: Record<string, unknown>, started: number, env: NodeJS.Proc
   return checkEdit(args, role, started)
 }
 
-export function main(input: () => string, env: NodeJS.ProcessEnv = process.env): string | null {
+export function main(input: () => string, env: NodeJS.ProcessEnv = process.env, read: ReadEntries = entries): string | null {
   const started = performance.now()
   try {
     const event: unknown = JSON.parse(input())
     if (!isDict(event)) throw new TypeError('hook input is not an object')
-    return check(event, started, env)
+    return check(event, started, env, read)
   } catch (e) {
     LOG.warn('check failed', { err: e, ms: msSince(started) })
     return null

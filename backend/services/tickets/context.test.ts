@@ -90,6 +90,6 @@ test("a reviewer gets a chip that points at the worker's transcript, and the wor
   assert.deepEqual(rest, [])
   assert.equal(chip?.id, 'worker-session')
   assert.equal(chip?.label, 'Worker’s session')
-  assert.match(chip?.text ?? '', /^The worker's Claude session transcript is \/home\/me\/\.claude\/projects\/-work\/sess-9\.jsonl\. Read it/)
+  assert.match(chip?.text ?? '', /^The worker's session transcript is \/home\/me\/\.claude\/projects\/-work\/sess-9\.jsonl\. Read it/)
   assert.deepEqual(fx.chips('ENG-1', 'work'), [])
 })

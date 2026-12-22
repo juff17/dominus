@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
 
@@ -29,7 +30,7 @@ test('a ticket’s Start reviewer button starts the review in one click, with no
   assert.equal(await drawer.getByRole('button', { name: 'Start worker', exact: true }).evaluate(b => b.classList.contains('b-fill')), true)
   const before = w.calls('claude-calls').length
   await drawer.getByRole('button', { name: 'Start reviewer', exact: true }).click()
-  const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(review.args.at(-1), /^\/dominus:check \S+ENG-2 --fix\n/, 'it reviews and tests')
   assert.doesNotMatch(review.args.at(-1), /Context from the user/)
 })
@@ -172,9 +173,9 @@ test('the reviewer card makes an environment, picks it, drops it and picks it fr
   await picked.waitFor()
   const before = w.calls('claude-calls').length
   await card.getByRole('button', { name: 'Start reviewer', exact: true }).click()
-  const run = await until('the reviewer', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  const run = await until('the reviewer', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(run.args.at(-1), /^\/dominus:check \S+ --test-only --fix\n/)
-  assert.match(run.args[run.args.indexOf('--append-system-prompt') + 1], /You test on the QA environment/)
+  assert.match(readFileSync(run.args[run.args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /You test on the QA environment/)
   assert.doesNotMatch(run.args.join('\n'), /hunter2/)
   const worker = sheet.locator('[data-role=work]')
   await worker.getByRole('button', { name: 'Add an environment' }).click()
@@ -183,8 +184,8 @@ test('the reviewer card makes an environment, picks it, drops it and picks it fr
   await t.shot('environment-worker')
   const earlier = w.calls('claude-calls').length
   await worker.getByRole('button', { name: 'Start worker', exact: true }).click()
-  const work = await until('the worker', async () => w.calls('claude-calls').slice(earlier).find(c => c.args[0] === '--bg'))
-  assert.match(work.args[work.args.indexOf('--append-system-prompt') + 1], /You test on the QA environment/)
+  const work = await until('the worker', async () => w.calls('claude-calls').slice(earlier).find(c => c.args[0] === '--session-id'))
+  assert.match(readFileSync(work.args[work.args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /You test on the QA environment/)
 })
 
 test('Automations: turn a Jira column on, change its setting, turn it off, and Tickets has no Automation tab', async () => {

@@ -176,7 +176,7 @@ test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async
     await list.getByRole('button', { name: 'Monitors options' }).click()
     await list.getByRole('menuitem', { name: 'Add a monitor' }).click()
   }
-  const babysit = from => until('the babysitter', async () => w.calls('claude-calls').slice(from).find(c => c.args[0] === '--bg'))
+  const babysit = from => until('the babysitter', async () => w.calls('claude-calls').slice(from).find(c => c.args[0] === '--session-id'))
 
   await add()
   const pr = panel.locator('[data-pr="https://github.com/jl/dotfiles/pull/44"]')

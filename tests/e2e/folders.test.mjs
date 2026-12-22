@@ -10,6 +10,7 @@ let d
 
 before(async () => {
   w = await world()
+  writeFileSync(join(w.env.CLAUDE_CONFIG_DIR, '.claude.json'), '{}')
   d = await w.dominusd()
 })
 after(async () => {

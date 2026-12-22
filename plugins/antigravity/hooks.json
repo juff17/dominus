@@ -1,0 +1,73 @@
+{
+  "dominus-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "dominus-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task|read_file|view_file|grep_search|write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-hook $HOME/.local/share/dominus/current/plugins/shared/tool-guard.ts antigravity || echo '{\"decision\":\"deny\",\"reason\":\"The Dominus guard could not run, so this is refused. Ask the user to reinstall Dominus.\"}'",
+            "timeout": 45
+          }
+        ]
+      },
+      {
+        "matcher": "call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-hook $HOME/.local/share/dominus/current/plugins/shared/tool-guard.ts antigravity || echo '{}'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
