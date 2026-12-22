@@ -54,6 +54,7 @@ test('the Claude session is the nearest parent with a session file', () => {
   const parents: Record<number, number> = { 40: 30, 30: 20, 20: 1 }
   assert.deepEqual(claudeSession(40, claude, pid => parents[pid]), { session: 's-20', agent: 'fixer' })
   assert.deepEqual(claudeSession(30, join(ROOT, 'none'), pid => parents[pid]), {})
+  assert.deepEqual(claudeSession(40, join(ROOT, 'none'), pid => parents[pid], [{ sessionId: 'a-1', pid: 20, cwd: '/p' }]), { session: 'a-1', agent: '' })
 })
 
 const SHIM = fileURLToPath(new URL('../dominus-todo', import.meta.url))

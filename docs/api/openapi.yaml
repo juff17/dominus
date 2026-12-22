@@ -4048,7 +4048,7 @@ components:
       name: Dominus-Caller
       required: false
       description: |
-        The pid of the Claude Code process the MCP server serves. Required
+        The pid of the agent process the MCP server serves. Required
         with a caller-bound token, ignored with any other.
       schema: { type: integer, minimum: 1, example: 48211 }
     TodoId:

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { BIN, REPO } from '../harness.mjs'
@@ -12,6 +13,7 @@ const ID = '7b6801c5-720d-4bdb-8781-750c2dc577da'
 let w
 let d
 let agy
+let answers
 
 async function get(path) {
   const res = await d.call('GET', path)
@@ -27,7 +29,7 @@ async function agentWhen(what, is) {
     await sleep(100)
   }
 }
-const hook = event => agy.stdin.write(`${JSON.stringify({ conversationId: ID, rootConversationId: ID, workspacePaths: [join(w.root, 'projects', 'api')], ...event })}\n`)
+const hook = event => agy.stdin.write(`hook ${JSON.stringify({ conversationId: ID, rootConversationId: ID, workspacePaths: [join(w.root, 'projects', 'api')], ...event })}\n`)
 
 before(async () => {
   w = await world()
@@ -47,7 +49,8 @@ before(async () => {
   )
   w.env.DOMINUS_ANTIGRAVITY_DIR = home
   symlinkSync('/bin/bash', join(w.bin, 'agy'))
-  agy = spawn(join(w.bin, 'agy'), ['-c', `while IFS= read -r event; do "${join(BIN, 'dominus-session-hook')}" antigravity <<<"$event"; done`], { env: w.env, stdio: ['pipe', 'ignore', 'ignore'] })
+  agy = spawn(join(w.bin, 'agy'), ['-c', `while read -r kind line; do case $kind in hook) "${join(BIN, 'dominus-session-hook')}" antigravity <<<"$line" >/dev/null ;; mcp) "${join(BIN, 'dominus-mcp')}" <<<"$line" ;; esac; done`], { env: w.env, stdio: ['pipe', 'pipe', 'ignore'] })
+  answers = createInterface({ input: agy.stdout })[Symbol.asyncIterator]()
   d = await w.dominusd()
 })
 after(async () => {
@@ -61,6 +64,11 @@ test('an Antigravity session shows on the board from its hooks, works, rests, an
   assert.deepEqual([a.coder, a.state, a.title, a.cmd, a.repo, a.ctx, a.jobId], ['antigravity', 'working', 'Fix the export', 'Bash(npm test)', 'api', 1000, null])
   const { turns } = await get(`/v1/agents/${ID}/transcript`)
   assert.deepEqual(turns.map(x => [x.role, x.text]), [['tool', 'Bash(npm test)'], ['user', 'Fix the export']])
+  agy.stdin.write(`mcp ${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_note', arguments: { title: 'From Antigravity', message: 'The export works' } } })}\n`)
+  const { result } = JSON.parse((await answers.next()).value)
+  assert.equal(result.isError, false, JSON.stringify(result))
+  const note = (await get('/v1/snapshot')).notes.find(n => n.title === 'From Antigravity')
+  assert.equal(note?.session, ID, 'its MCP call is tied to its own session')
   hook({ hookEventName: 'Stop' })
   await agentWhen('the session to rest', x => x.state === 'idle')
   agy.stdin.end()

@@ -1,0 +1,64 @@
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import type { HookedCoder, ToolEvent } from '../../backend/agents/coders/coder.ts'
+import { hooked, isHooked } from '../../backend/agents/coders/hooked.ts'
+import { type JsonRecord, isRecord, rec } from '../../backend/core/json.ts'
+import { logger } from '../../backend/core/log.ts'
+import { CANT_READ_REASON, decide } from '../dominus/lib/ts/approval-guard.ts'
+import { main as ticketReason } from '../dominus/lib/ts/ticket-guard.ts'
+
+const LOG = logger('tool_guard')
+const FETCH = fileURLToPath(new URL('../dominus/hooks/fetch-before-worktree.sh', import.meta.url))
+const FETCH_MS = 35_000
+
+const entriesWith = (coder: HookedCoder) => (path: string): JsonRecord[] =>
+  readFileSync(path, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .flatMap(line => {
+      try {
+        return coder.entriesOf(line).filter(isRecord)
+      } catch (err) {
+        LOG.debug('transcript line skipped', { path, err })
+        return []
+      }
+    })
+
+function reasonFor(coder: HookedCoder, tool: ToolEvent, input: string): string | null {
+  if (!tool.name.startsWith('mcp__')) return decide(input)
+  return ticketReason(() => input, process.env, entriesWith(coder))
+}
+
+function fetchFirst(input: string): void {
+  const r = spawnSync(FETCH, { input, encoding: 'utf8', timeout: FETCH_MS })
+  if (r.error || r.stdout.trim()) LOG.warn('fetch before worktree failed', { err: r.error ?? r.stdout.trim() })
+}
+
+function answer(coder: HookedCoder, event: JsonRecord): JsonRecord {
+  const tool = coder.toolOf(event)
+  if (!tool) return coder.refusal(CANT_READ_REASON)
+  const input = JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    tool_name: tool.name,
+    tool_input: tool.input,
+    cwd: tool.cwd,
+    ...(tool.sessionId ? { transcript_path: coder.transcriptOf(tool.sessionId) } : {}),
+  })
+  const reason = reasonFor(coder, tool, input)
+  if (reason) return coder.refusal(reason)
+  if (tool.name === 'Bash' && String(tool.input.command).includes('worktree')) fetchFirst(input)
+  return {}
+}
+
+const id = process.argv[2]
+if (!isHooked(id)) throw new Error(`unknown coding agent: ${id ?? ''}`)
+const coder = hooked(id)
+let out: JsonRecord
+try {
+  out = answer(coder, rec(JSON.parse(readFileSync(0, 'utf8'))))
+} catch (err) {
+  LOG.error('guard failed', { id, err })
+  out = coder.refusal(CANT_READ_REASON)
+}
+process.stdout.write(`${JSON.stringify(out)}\n`)

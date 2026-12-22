@@ -49,7 +49,7 @@ function references() {
       .filter(f => f.endsWith('.md'))
       .map(f => [`dominus plugin skills/${f}`, join(REPO, 'plugins', 'dominus', 'skills', f)]),
   ]
-  for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/([\w./-]+[\w-])/g)) add(where, m[1])
+  for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/(?:current\/)?([\w./-]+[\w-])/g)) add(where, m[1])
   return refs
 }
 

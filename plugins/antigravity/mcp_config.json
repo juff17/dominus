@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "dominus": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.local/share/dominus/backend/bin/dominus-mcp\""
+      ]
+    }
+  }
+}

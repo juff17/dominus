@@ -9,6 +9,9 @@ export type SessionStatus = (typeof SessionStatus)[keyof typeof SessionStatus]
 
 export type HookedSession = { sessionId: string; cwd: string; status: SessionStatus }
 
+export type SharedTool = { name: string; input: JsonRecord }
+export type ToolEvent = SharedTool & { cwd: string; sessionId: string }
+
 export type HookedCoder = {
   id: HookedId
   program: string
@@ -16,6 +19,8 @@ export type HookedCoder = {
   transcriptOf: (sessionId: string) => string
   entriesOf: (line: string) => unknown[]
   sessionOf: (event: JsonRecord) => HookedSession | null
+  toolOf: (event: JsonRecord) => ToolEvent | null
+  refusal: (reason: string) => JsonRecord
 }
 
 export const isSessionId = (v: string): boolean => /^\w[\w-]*$/.test(v)

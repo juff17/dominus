@@ -1,17 +1,16 @@
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { type JsonRecord, isRecord, num, records, str } from '../../core/json.ts'
 import { ANTIGRAVITY_DIR } from '../../core/paths.ts'
-import { CoderId, type HookedCoder, type HookedSession, SessionStatus, isSessionId } from './coder.ts'
+import { CoderId, type HookedCoder, type HookedSession, SessionStatus, type SharedTool, type ToolEvent, isSessionId } from './coder.ts'
 
 const REQUEST = /^<USER_REQUEST>\n([\s\S]*)\n<\/USER_REQUEST>/
 const INTERRUPTED = '[Request interrupted by user]'
 const ASK = 'ask_question'
 
-type Shared = { name: string; input: JsonRecord }
-const onPath = (name: string) => (a: JsonRecord): Shared => ({ name, input: { file_path: a.Path ?? a.AbsolutePath ?? a.TargetFile } })
-const command = (a: JsonRecord): Shared => ({ name: 'Bash', input: { command: a.CommandLine } })
+const onPath = (name: string) => (a: JsonRecord): SharedTool => ({ name, input: { file_path: a.Path ?? a.AbsolutePath ?? a.TargetFile } })
+const command = (a: JsonRecord): SharedTool => ({ name: 'Bash', input: { command: a.CommandLine } })
 
-const TOOLS: Record<string, (args: JsonRecord) => Shared> = {
+const TOOLS: Record<string, (args: JsonRecord) => SharedTool> = {
   run_command: command,
   read_file: onPath('Read'),
   view_file: onPath('Read'),
@@ -20,6 +19,8 @@ const TOOLS: Record<string, (args: JsonRecord) => Shared> = {
   edit_file: onPath('Edit'),
   replace_file_content: onPath('Edit'),
   multi_replace_file_content: onPath('Edit'),
+  grep_search: a => ({ name: 'Grep', input: { pattern: a.Query, path: a.SearchPath } }),
+  manage_task: a => (a.Action === 'send_input' ? { name: 'Bash', input: { command: a.Input } } : { name: 'manage_task', input: a }),
   search_web: a => ({ name: 'WebSearch', input: { query: a.query } }),
   read_url_content: a => ({ name: 'WebFetch', input: { url: a.Url } }),
   invoke_subagent: a => ({ name: 'Agent', input: { description: a.Role ?? a.TypeName, prompt: a.Prompt } }),
@@ -27,7 +28,7 @@ const TOOLS: Record<string, (args: JsonRecord) => Shared> = {
   [ASK]: a => ({ name: 'AskUserQuestion', input: a }),
 }
 
-function sharedTool(name: string, args: JsonRecord): Shared {
+function sharedTool(name: string, args: JsonRecord): SharedTool {
   return Object.hasOwn(TOOLS, name) ? TOOLS[name](args) : { name, input: args }
 }
 
@@ -78,6 +79,18 @@ function sessionOf(event: JsonRecord): HookedSession | null {
   return { sessionId, cwd: folder || str(event.cwd), status: statusOf(event) }
 }
 
+const PATHS = ['file_path', 'path']
+
+function toolOf(event: JsonRecord): ToolEvent | null {
+  if (!isRecord(event.toolCall)) return null
+  const args = isRecord(event.toolCall.args) ? event.toolCall.args : {}
+  const cwd = str(args.Cwd) || str(event.cwd)
+  const { name, input } = sharedTool(str(event.toolCall.name), args)
+  const whole = Object.entries(input).map(([k, v]) => [k, PATHS.includes(k) && typeof v === 'string' && v && !isAbsolute(v) && !v.startsWith('~') ? join(cwd, v) : v])
+  const root = str(event.rootConversationId) || str(event.conversationId)
+  return { name, input: Object.fromEntries(whole), cwd, sessionId: isSessionId(root) ? root : '' }
+}
+
 export const antigravity: HookedCoder = {
   id: CoderId.Antigravity,
   program: 'agy',
@@ -85,4 +98,6 @@ export const antigravity: HookedCoder = {
   transcriptOf: id => join(ANTIGRAVITY_DIR, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl'),
   entriesOf,
   sessionOf,
+  toolOf,
+  refusal: reason => ({ decision: 'deny', reason }),
 }
