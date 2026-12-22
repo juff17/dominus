@@ -142,7 +142,7 @@ export function agentServices(w: AgentWorld): AgentServices {
       if (a.pane) return await press(a, w.tabs, a.pane.pane, allow, said)
       const host = w.host!
       const hostTabs: Tmux = (...args) => (args[0] === 'capture-pane' ? host.capture(a.jobId!) : args[0] === 'send-keys' ? host.answer(a.jobId!, args.at(-1) ?? '') : Promise.resolve({ ok: false, out: '', err: 'unsupported', exit: 1 }))
-      return await press(a, hostTabs, `=${a.jobId}`, allow, said)
+      return await press(a, hostTabs, `${a.jobId}:`, allow, said)
     } finally {
       answering.delete(a.id)
     }

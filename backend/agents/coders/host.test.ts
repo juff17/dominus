@@ -95,7 +95,7 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
 
   const sent = await host.send(id, 'continue')
   assert.equal(sent.ok, true)
-  assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `=${id}`, '-l', '--', 'continue'], ['send-keys', '-t', `=${id}`, 'Enter']])
+  assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `${id}:`, '-l', '--', 'continue'], ['send-keys', '-t', `${id}:`, 'Enter']])
 
   await host.stop(id)
   paneOut = ''
