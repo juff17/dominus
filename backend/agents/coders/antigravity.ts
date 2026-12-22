@@ -88,7 +88,8 @@ function toolOf(event: JsonRecord): ToolEvent | null {
   const { name, input } = sharedTool(str(event.toolCall.name), args)
   const whole = Object.entries(input).map(([k, v]) => [k, PATHS.includes(k) && typeof v === 'string' && v && !isAbsolute(v) && !v.startsWith('~') ? join(cwd, v) : v])
   const root = str(event.rootConversationId) || str(event.conversationId)
-  return { name, input: Object.fromEntries(whole), cwd, sessionId: isSessionId(root) ? root : '' }
+  if (root && !isSessionId(root)) return null
+  return { name, input: Object.fromEntries(whole), cwd, sessionId: root }
 }
 
 const MODE_MAP: Record<string, string> = {

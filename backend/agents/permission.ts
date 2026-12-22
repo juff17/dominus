@@ -1,6 +1,7 @@
 import { basename, join } from 'node:path'
 
 import { isRecord, readJson } from '../core/json.ts'
+import { SESSIONS } from '../core/paths.ts'
 import { showsAntigravityPermission } from './coders/antigravity.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
 import type { RunResult } from '../core/proc.ts'
@@ -67,8 +68,8 @@ export function showsPermission(screen: string, cmd: string): boolean {
   return mark.within ? squash(dialog.join('')).includes(mark.mark) : linesShow(dialog, mark)
 }
 
-export function sessionWaiting(claudeDir: string, a: { id: string; pid: number }, log: Pick<Logger, 'warn'>): boolean {
-  const path = join(claudeDir, 'sessions', `${a.pid}.json`)
+export function sessionWaiting(claudeDir: string, a: { id: string; pid: number; coder?: string }, log: Pick<Logger, 'warn'>, hookedDir = SESSIONS): boolean {
+  const path = a.coder ? join(hookedDir, `${a.pid}.json`) : join(claudeDir, 'sessions', `${a.pid}.json`)
   const r = readJson(path)
   if (r.found && isRecord(r.value)) return r.value.status === 'waiting'
   log.warn('session file unreadable', { id: a.id, path, err: r.found ? 'not a session object' : errorMessage(r.err) })

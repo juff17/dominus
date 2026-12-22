@@ -12,8 +12,16 @@ const LOG = logger('tool_guard')
 const FETCH = fileURLToPath(new URL('../dominus/hooks/fetch-before-worktree.sh', import.meta.url))
 const FETCH_MS = 35_000
 
-const entriesWith = (coder: HookedCoder) => (path: string): JsonRecord[] =>
-  readFileSync(path, 'utf8')
+const entriesWith = (coder: HookedCoder) => (path: string): JsonRecord[] => {
+  let raw = ''
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return []
+    LOG.error('transcript unreadable', { path, err })
+    throw err
+  }
+  return raw
     .split('\n')
     .filter(Boolean)
     .flatMap(line => {
@@ -24,6 +32,7 @@ const entriesWith = (coder: HookedCoder) => (path: string): JsonRecord[] =>
         return []
       }
     })
+}
 
 function reasonFor(coder: HookedCoder, tool: ToolEvent, input: string): string | null {
   if (!tool.name.startsWith('mcp__')) return decide(input)
@@ -52,7 +61,10 @@ function answer(coder: HookedCoder, event: JsonRecord): JsonRecord {
 }
 
 const id = process.argv[2]
-if (!isHooked(id)) throw new Error(`unknown coding agent: ${id ?? ''}`)
+if (!isHooked(id)) {
+  LOG.error('unknown coding agent', { id })
+  throw new Error(`unknown coding agent: ${id ?? ''}`)
+}
 const coder = hooked(id)
 let out: JsonRecord
 try {
