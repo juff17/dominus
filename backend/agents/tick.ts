@@ -218,7 +218,7 @@ export function createAgentd({
       })
   }
 
-  function readJobs(text: string | null, hosted: Job[], live: Set<string>): void {
+  function readJobs(text: string | null, hosted: { ok: true; jobs: Job[] } | { ok: false; err: string }, live: Set<string>): void {
     let legacy: Job[] = []
     let parsed = false
     if (text !== null) {
@@ -234,8 +234,12 @@ export function createAgentd({
         warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       }
     }
-    if (!parsed && !hosted.length) return
-    const all = mergeJobs(hosted, legacy)
+    if (!hosted.ok) {
+      warnOnce(log, 'hosted jobs unreadable', new Error(hosted.err), { dir: jobsDir })
+      return
+    }
+    if (!parsed && !hosted.ok) return
+    const all = mergeJobs(hosted.jobs, legacy)
     const jobs = all.filter(j => !isFinished(j))
     jobsKnown = true
     try {

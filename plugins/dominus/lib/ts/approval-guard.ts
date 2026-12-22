@@ -25,7 +25,7 @@ const JOBS_REASON =
   "Dominus's hidden jobs tmux server is the hub's: an agent can't reach it, or it could control or answer another agent's prompts."
 
 const API_WORD = /(?:^|[/=:{,])agent-hub(?:\/\.?)*\/(?:api\.(?:sock|token)|mcp\.token)\b|\$\{?DOMINUS_(?:API_SOCKET|API_TOKEN_FILE|MCP_TOKEN_FILE)\b/
-const JOBS_WORD = /\bdominus-jobs\b|\$\{?DOMINUS_JOBS_(?:SOCKET|DIR)\b/
+const JOBS_WORD = /\bdominus-jobs\b|\bDOMINUS_JOBS_(?:SOCKET|DIR)\b/
 const SETTINGS_WORD = /agent-hub(?:\/\.?)*\/settings\.json\b|\bAGENT_HUB_SETTINGS\b/
 const SETTINGS_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/settings\.json(?=\n?$)/
 const STORE_WORD = /agent-hub(?:\/\.?)*\/api-tokens\.json\b/

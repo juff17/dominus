@@ -1,14 +1,16 @@
 import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
+import { CoderId } from '../../backend/agents/coders/coder.ts'
 import { problemWith, terminalApp } from '../../backend/settings/apps.ts'
 import type { Settings } from '../../backend/settings/catalog.ts'
 import { editorOf } from '../../backend/settings/editor.ts'
 import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
 import type { Found } from './terminal.ts'
 
-export type SelectChoice<V> = { value: V; name: string; description?: string }
+export type SelectChoice<V> = { value: V; name: string; description?: string; checked?: boolean }
 
 export type Prompts = {
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
+  checkbox: <V>(c: { message: string; choices: SelectChoice<V>[]; validate?: (v: readonly { value: V }[]) => true | string }) => Promise<V[]>
   confirm: (c: { message: string; default: boolean }) => Promise<boolean>
   input: (c: { message: string; default: string; validate?: (v: string) => true | string }) => Promise<string>
   password: (c: { message: string; validate?: (v: string) => true | string }) => Promise<string>
@@ -17,6 +19,7 @@ export type Prompts = {
 export type Screen = JiraScreen
 
 export type Current = {
+  coders: CoderId[]
   desktop: boolean
   editor: EditorPick
   editorCommand: string
@@ -40,19 +43,28 @@ export type Forges = (typeof Forges)[keyof typeof Forges]
 export type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
-export const PAGES = 8
+export const PAGES = 9
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
-  'Always installed: dominusd, the backend every part talks to, and the dominus Claude Code plugin',
-  'with the skills it runs on: pr-babysit, log-watcher, todo, ticket-work, check, run-app, review, test.',
+  'Always installed: dominusd, the backend every part talks to, and the Dominus plugin',
+  'for each coding agent you choose below. Dominus does not install Claude Code or AGY for you.',
 ]
 
 export async function runPages(ask: Prompts, screen: Screen, now: Current, check: Check): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
+  const coders = await ask.checkbox<CoderId>({
+    message: 'Which coding agents do you use? (space to toggle, pick one or both)',
+    choices: [
+      { value: CoderId.Claude, name: 'Claude Code', checked: now.coders.includes(CoderId.Claude) },
+      { value: CoderId.Antigravity, name: 'AGY (Antigravity)', checked: now.coders.includes(CoderId.Antigravity) },
+    ],
+    validate: picked => (picked.length > 0 ? true : 'Pick at least one coding agent'),
+  })
+  screen.page(2, PAGES)
   const desktop = await ask.confirm({ message: 'Install the desktop app?', default: now.desktop })
   const of = desktop ? PAGES : PAGES - 2
-  let n = 1
+  let n = 2
 
   let editor = now.editor
   let editorCommand = now.editorCommand
@@ -108,6 +120,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   const jira = await askJira(ask, screen, now.jira, check, ++n, of)
 
   return {
+    coders,
     desktop,
     editor,
     editorCommand,

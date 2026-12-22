@@ -8,6 +8,7 @@ import { loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Forges, type Prompts, type TerminalPick, defaultTerminal, forgeSwitches, forgesOf, runPages } from './pages.ts'
 
 const now: Current = {
+  coders: ['claude'],
   desktop: true,
   editor: 'code',
   editorCommand: '',
@@ -26,10 +27,11 @@ const now: Current = {
 
 const noCheck = async () => ({ ok: false as const, why: 'failed' as const, err: 'not asked' })
 
-type Fake = { desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; sandbox?: boolean; terminal?: TerminalPick; path?: string; args?: string; forges?: Forges }
+type Fake = { coders?: string[]; desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; sandbox?: boolean; terminal?: TerminalPick; path?: string; args?: string; forges?: Forges }
 function fake(answers: Fake) {
   const shown: { pages: string[]; desktop?: boolean; select?: unknown; terminal?: unknown; terminals?: string[]; argsDefault?: string; forges?: unknown; forgeChoices?: string[] } = { pages: [] }
   const ask: Prompts = {
+    checkbox: async c => (answers.coders ?? c.choices.filter(ch => ch.checked).map(ch => ch.value)) as never,
     select: async c => {
       if (/GitHub or GitLab/.test(c.message)) {
         shown.forges = c.default
@@ -81,7 +83,7 @@ function fake(answers: Fake) {
 test('eight pages with the desktop app, each saying where you are', async () => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
   await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(f.shown.pages, ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8'])
+  assert.deepEqual(f.shown.pages, ['1/9', '2/9', '3/9', '4/9', '5/9', '6/9', '7/9', '8/9', '9/9'])
   assert.equal(f.shown.select, 'code')
 })
 
@@ -94,7 +96,7 @@ test('the first page asks whether to install the desktop app, defaulting to the 
 test('without the desktop app there is no editor page, and the editor is left as it was', async () => {
   const f = fake({ desktop: false, editor: 'zed', restart: false, folder: 'enter' })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(f.shown.pages, ['1/8', '2/6', '3/6', '4/6', '5/6', '6/6'])
+  assert.deepEqual(f.shown.pages, ['1/9', '2/9', '3/7', '4/7', '5/7', '6/7', '7/7'])
   assert.equal(f.shown.select, undefined, 'never asked')
   assert.equal(f.shown.terminal, undefined, 'never asked')
   assert.equal(picked.desktop, false)
@@ -105,7 +107,7 @@ test('without the desktop app there is no editor page, and the editor is left as
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
   const f = fake({ desktop: true, editor: 'zed', restart: true, folder: 'enter', sandbox: true })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(picked, { desktop: true, editor: 'zed', editorCommand: '', terminal: 'ghostty', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', sandbox: true, jira: null })
+  assert.deepEqual(picked, { coders: ['claude'], desktop: true, editor: 'zed', editorCommand: '', terminal: 'ghostty', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', sandbox: true, jira: null })
 })
 
 test('the terminal install runs in is offered by name, and the default is Ghostty only when it is installed', async () => {
@@ -159,12 +161,12 @@ test('answers are saved outside the repo, and a broken file reads as none', () =
   const dir = mkdtempSync(join(tmpdir(), 'install-answers-'))
   try {
     const file = join(dir, 'dominus', 'install.json')
-    assert.deepEqual(loadAnswers(file), { asked: false, desktop: null })
-    saveAnswers({ asked: true, desktop: true }, file)
-    assert.deepEqual(loadAnswers(file), { asked: true, desktop: true })
+    assert.deepEqual(loadAnswers(file), { asked: false, desktop: null, coders: [] })
+    saveAnswers({ asked: true, desktop: true, coders: ['claude'] }, file)
+    assert.deepEqual(loadAnswers(file), { asked: true, desktop: true, coders: ['claude'] })
     assert.match(readFileSync(file, 'utf8'), /"version": 1/)
-    saveAnswers({ asked: true, desktop: false }, file)
-    assert.deepEqual(loadAnswers(file), { asked: true, desktop: false })
+    saveAnswers({ asked: true, desktop: false, coders: ['antigravity'] }, file)
+    assert.deepEqual(loadAnswers(file), { asked: true, desktop: false, coders: ['antigravity'] })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -175,7 +177,7 @@ test('answers saved before the desktop question read as not answered it', () => 
   try {
     const file = join(dir, 'install.json')
     writeFileSync(file, '{"version":1,"asked":true,"widget":true}\n')
-    assert.deepEqual(loadAnswers(file), { asked: true, desktop: null }, 'an old widget answer is ignored')
+    assert.deepEqual(loadAnswers(file), { asked: true, desktop: null, coders: [] }, 'an old widget answer is ignored')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -72,10 +72,10 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const waiting = what.isAuto ? held.waiting(key) : null
   if (waiting) return untrusted(waiting)
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
+  if (w.host && plan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) return untrusted(held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again }))
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
   const finalPlan = slot ? withEnv(plan, slot.env) : plan
   if (w.host) {
-    if (finalPlan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) return untrusted(held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again }))
     const program = finalPlan.coder === 'antigravity' ? 'agy' : w.claude
     const startedHost = await w.host.start({ cwd, program, argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
     if (!startedHost.ok) {

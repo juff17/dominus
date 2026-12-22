@@ -35,9 +35,10 @@ const theme = {
 }
 
 async function loadPrompts(): Promise<Prompts> {
-  const { confirm, input, password, select } = await import('@inquirer/prompts')
+  const { checkbox, confirm, input, password, select } = await import('@inquirer/prompts')
   return {
     select: c => select({ ...c, theme }),
+    checkbox: c => checkbox({ ...c, theme }),
     confirm: c => confirm({ ...c, theme }),
     input: c => input({ ...c, theme }),
     password: c => password({ ...c, mask: '*', theme }),
@@ -62,6 +63,7 @@ const envPath = (): string => process.env.ENV_DEST || envFile()
 function current(saved: Answers): Current {
   const s = load()
   return {
+    coders: saved.coders.length ? saved.coders : [s['general.coder']],
     desktop: saved.desktop ?? true,
     editor: s['editor.app'],
     editorCommand: s['editor.command'],
@@ -82,7 +84,10 @@ function current(saved: Answers): Current {
 const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox'] as const
 
 function savePicked(now: Current, picked: Picked): void {
+  const currentCoder = load()['general.coder']
+  const nextCoder = picked.coders.includes(currentCoder) ? currentCoder : (picked.coders[0] ?? 'claude')
   const changes: [string, unknown, unknown][] = [
+    ['general.coder', currentCoder, nextCoder],
     ['editor.command', now.editorCommand, picked.editorCommand],
     ['editor.app', now.editor, picked.editor],
     ['terminal.path', now.terminalPath, picked.terminalPath],
@@ -130,14 +135,14 @@ async function main(argv: string[]): Promise<number> {
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
     picked = await runPages(await loadPrompts(), screen, now, login => checkLogin(fetch, login))
     savePicked(now, picked)
-    saveAnswers({ asked: true, desktop: picked.desktop })
+    saveAnswers({ asked: true, desktop: picked.desktop, coders: picked.coders })
     answered = true
-    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, forges: picked.forges, sandbox: picked.sandbox, jira: !!picked.jira })
+    log.info('answers saved', { coders: picked.coders, desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, forges: picked.forges, sandbox: picked.sandbox, jira: !!picked.jira })
   }
 
-  const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
+  const choices = { desktop: picked.desktop, sandbox: picked.sandbox, coders: picked.coders }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: DesktopStep.Keep, electron: false, apparmor: false, bwrap: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, agyPlugin: false, missingCoders: [], plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: DesktopStep.Keep, electron: false, apparmor: false, bwrap: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }

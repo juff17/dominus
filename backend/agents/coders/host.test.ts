@@ -89,18 +89,20 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
 
   paneOut = `${id}\t%1\t42\t0\t\t${dir}`
   const running = await host.listJobs()
-  assert.equal(running[0]?.state, 'running')
-  assert.equal(running[0]?.live, true)
+  assert.equal(running.ok, true)
+  assert.equal(running.jobs[0]?.state, 'running')
+  assert.equal(running.jobs[0]?.live, true)
 
   const sent = await host.send(id, 'continue')
   assert.equal(sent.ok, true)
-  assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `=${id}`, '-l', 'continue'], ['send-keys', '-t', `=${id}`, 'Enter']])
+  assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `=${id}`, '-l', '--', 'continue'], ['send-keys', '-t', `=${id}`, 'Enter']])
 
   await host.stop(id)
   paneOut = ''
   const stopped = await host.listJobs()
-  assert.equal(stopped[0]?.state, 'stopped')
-  assert.equal(stopped[0]?.live, false)
+  assert.equal(stopped.ok, true)
+  assert.equal(stopped.jobs[0]?.state, 'stopped')
+  assert.equal(stopped.jobs[0]?.live, false)
 
   paneOut = `${id}\t%1\t42\t1\t143\t${dir}`
   await host.restart(id)

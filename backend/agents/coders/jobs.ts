@@ -37,10 +37,10 @@ function toHostJob(v: unknown): HostJob | null {
   if (!isRecord(v)) return null
   const id = str(v.id)
   const sessionId = str(v.sessionId)
-  const coder = v.coder === CoderId.Antigravity ? CoderId.Antigravity : CoderId.Claude
+  const coder = v.coder === CoderId.Antigravity ? CoderId.Antigravity : v.coder === CoderId.Claude ? CoderId.Claude : null
   const program = str(v.program)
   const cwd = str(v.cwd)
-  if (!id || !validJobId(id) || !sessionId || !isSessionId(sessionId) || !program || !cwd) return null
+  if (!coder || !id || !validJobId(id) || !sessionId || !isSessionId(sessionId) || !program || !cwd) return null
   const args = Array.isArray(v.args) ? v.args.filter((x): x is string => typeof x === 'string') : []
   return {
     id,
@@ -70,7 +70,12 @@ export function saveHostJob(dir: string, job: HostJob): void {
 
 export function readHostJob(dir: string, id: string, log: Pick<Logger, 'warn'>): HostJob | null {
   if (!validJobId(id)) return null
-  return toHostJob(readJsonFile(jobFile(dir, id), log, 'host job unreadable'))
+  const path = jobFile(dir, id)
+  const raw = readJsonFile(path, log, 'host job unreadable')
+  if (raw === undefined) return null
+  const job = toHostJob(raw)
+  if (!job) log.warn('host job invalid', { id, path })
+  return job
 }
 
 export function listHostJobs(dir: string, log: Pick<Logger, 'warn'>): HostJob[] {
@@ -90,7 +95,7 @@ export function listHostJobs(dir: string, log: Pick<Logger, 'warn'>): HostJob[] 
   return jobs
 }
 
-export function updateHostJob(dir: string, id: string, patch: Partial<HostJob>, log: Pick<Logger, 'warn'>): HostJob | null {
+export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser'>>, log: Pick<Logger, 'warn'>): HostJob | null {
   const current = readHostJob(dir, id, log)
   if (!current) return null
   const next: HostJob = { ...current, ...patch, id: current.id }
@@ -140,8 +145,12 @@ export function splitClaudeArgv(argv: readonly string[]): SplitClaudeArgv {
       sessionId = rest[++i]
       continue
     }
-    if (tok === '--resume' && i + 1 < rest.length) {
+    if ((tok === '--resume' || tok === '--conversation') && i + 1 < rest.length) {
       sessionId = rest[++i]
+      continue
+    }
+    if (tok === '-i' && i + 1 < rest.length) {
+      positional.push(rest[++i])
       continue
     }
     if (tok === '--name' && i + 1 < rest.length) {

@@ -125,7 +125,7 @@ export function antigravityLaunchArgs(spec: AntigravityLaunchSpec): string[] {
   return args
 }
 
-const AGY_PERMISSION = /(?:^|\n)\s*(?:❯|>)?\s*(?:1\.\s*)?(?:Allow|Approve)\b/i
+const AGY_PERMISSION = /(?:^|\n)\s*[❯>]\s*(?:1\.\s*)?(?:Allow|Approve)\b/i
 const AGY_DENY = /\b(?:Deny|Reject|Decline)\b/i
 
 export function showsAntigravityPermission(screen: string): boolean {
