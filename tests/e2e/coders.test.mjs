@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
@@ -85,4 +85,29 @@ test('the Antigravity plugin’s hooks run the session hook for every event it r
   const { 'dominus-session': hooks } = JSON.parse(readFileSync(join(REPO, 'plugins', 'antigravity', 'hooks.json'), 'utf8'))
   assert.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'PreInvocation', 'PreToolUse', 'SessionStart', 'Stop'])
   for (const h of Object.values(hooks).flat().flatMap(x => x.hooks ?? [x])) assert.match(h.command, /\/backend\/bin\/dominus-session-hook antigravity$/)
+})
+
+test('setting general.coder to antigravity swaps model labels and starts hosted agy agents on the board', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  const patched = await d.call('PATCH', '/v1/settings', { 'general.coder': 'antigravity' })
+  assert.equal(patched.status, 200)
+  const modelRow = patched.body.sections.flatMap(s => s.rows).find(r => r.key === 'newAgent.task.model')
+  assert.deepEqual(
+    modelRow.choices.map(c => c.label),
+    ['default', 'Gemini Neon (Fable)', 'Gemini Carbon (Opus)', 'Gemini Hydrogen (Sonnet)', 'Gemini Helium (Haiku)'],
+  )
+  rmSync(join(w.bin, 'agy'), { force: true })
+  writeFileSync(join(w.bin, 'agy'), `#!/bin/sh\nprintf '%s\\n' "$*" > "${join(w.root, 'agy-args')}"\nexec sleep 60\n`)
+  chmodSync(join(w.bin, 'agy'), 0o755)
+  const started = await d.call('POST', '/v1/agents?wait=true', { folder, prompt: 'Check agy launch', model: 'opus', effort: 'high', permissionMode: 'auto', inWorktree: false, isSandboxed: false })
+  assert.equal(started.body.isOk, true, started.body.message)
+  let found
+  for (let i = 0; i < 100 && !found; i++) {
+    found = (await get('/v1/snapshot')).agents.find(x => x.jobId === started.body.jobId)
+    if (!found) await sleep(100)
+  }
+  assert.ok(found, 'hosted agy agent did not appear on the board')
+  assert.equal(found.coder, 'antigravity')
+  assert.equal(found.title, 'Check agy launch')
+  assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /--model gemini-4-carbon-high --mode auto -i Check agy launch/)
 })
