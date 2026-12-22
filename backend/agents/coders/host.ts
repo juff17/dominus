@@ -112,7 +112,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
       removeHostJob(dir, id)
       return { ok: false, err: err instanceof Error ? err.message : String(err) }
     }
-    const made = await tmux('-f', '/dev/null', 'new-session', '-d', '-s', id, ...CLIENT_SIZE, '-c', spec.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${id}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', id, 'destroy-unattached', 'off')
+    const made = await tmux('-f', '/dev/null', 'new-session', '-d', '-s', id, ...CLIENT_SIZE, '-c', spec.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${id}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', id, 'destroy-unattached', 'off', ';', 'set-option', '-t', id, 'status', 'off')
     if (!made.ok) {
       removeHostJob(dir, id)
       return { ok: false, err: made.err || 'tmux new-session failed' }
@@ -173,7 +173,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     const existing = listed.panes.get(jobId)
     const r = existing
       ? await tmux('respawn-pane', '-k', '-t', `${jobId}:`, '--', '/bin/sh', script)
-      : await tmux('-f', '/dev/null', 'new-session', '-d', '-s', jobId, ...CLIENT_SIZE, '-c', job.worktreePath || job.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${jobId}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', jobId, 'destroy-unattached', 'off')
+      : await tmux('-f', '/dev/null', 'new-session', '-d', '-s', jobId, ...CLIENT_SIZE, '-c', job.worktreePath || job.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${jobId}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', jobId, 'destroy-unattached', 'off', ';', 'set-option', '-t', jobId, 'status', 'off')
     if (r.ok) {
       if (!updateHostJob(dir, jobId, { stoppedByUser: false, endedAt: undefined, exitCode: undefined }, log)) {
         log.warn('hosted job record missing on restart', { id: jobId })
