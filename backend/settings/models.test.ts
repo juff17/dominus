@@ -79,6 +79,8 @@ test('a model id reads as its family and version', () => {
     ['claude-opus-4-20250514', 'Opus 4'],
     ['claude-sonnet-5-5[1m]', 'Sonnet 5.5'],
     ['claude-3-5-sonnet-20241022', 'claude-3-5-sonnet-20241022'],
+    ['gemini-4-carbon-low', 'Gemini 4 Carbon'],
+    ['gemini-pro-orchestrator', 'Gemini Pro Orchestrator'],
     ['other', 'other'],
   ] as const)
     assert.equal(modelName(api), name)

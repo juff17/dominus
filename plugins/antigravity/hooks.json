@@ -1,0 +1,49 @@
+{
+  "dominus-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-session-hook antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

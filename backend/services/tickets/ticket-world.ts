@@ -78,7 +78,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   linksFile: join(ticketsDir(), 'links.json'),
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
-  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd }),
+  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder }),
   sandboxHost: sockets => sandboxHostRefusal(sockets),
 })
 

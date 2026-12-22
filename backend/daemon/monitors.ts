@@ -63,8 +63,8 @@ export function openMonitors(ctx: Context): Monitors {
     const a = authorOf(url, ctx.agents(), ctx.listedPrsOf)
     const handoffs = readHandoffs(url, handoffsFile(), log)
     if (!a) return handoffPart(handoffs, [])
-    const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd })
-    const said = transcript ? readTurns(transcript, a.cwd).flatMap(turn => (turn.role === 'user' ? [typedPart(turn.text)] : [])) : []
+    const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd, coder: a.coder })
+    const said = transcript ? readTurns(transcript, a.cwd, a.coder).flatMap(turn => (turn.role === 'user' ? [typedPart(turn.text)] : [])) : []
     return [authorLine(a, transcript), handoffPart(handoffs, said)].filter(Boolean).join('\n')
   }
   const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLinesOf)

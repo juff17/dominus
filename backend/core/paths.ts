@@ -16,6 +16,8 @@ export const FLAGS = join(STATE, 'flags')
 export const STOPPED = join(RUN, 'stopped')
 export const CLAUDE_DIR = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 export const CLAUDE_FILE = file('claude')
+export const ANTIGRAVITY_DIR = env.DOMINUS_ANTIGRAVITY_DIR || join(homedir(), '.gemini', 'antigravity-cli')
+export const SESSIONS = file('sessions')
 export const installRoot = (e: NodeJS.ProcessEnv = env): string => e.DOMINUS_HOME || join(e.HOME || homedir(), '.local', 'share', 'dominus')
 export const currentLink = (root: string): string => join(root, 'current')
 type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; runnable?: (path: string) => boolean }

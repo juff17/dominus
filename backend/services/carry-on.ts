@@ -17,7 +17,7 @@ export const WAITS_MS = [0, 15_000, 30_000, 60_000, 2 * 60_000]
 const AT_ONCE = 2
 
 type Tried = { tries: number; at: number }
-type Watched = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'title' | 'pane' | 'state' | 'stopped' | 'cut'>
+type Watched = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'title' | 'pane' | 'state' | 'stopped' | 'cut' | 'coder'>
 type Listed = Pick<Job, 'id' | 'sessionId' | 'cwd' | 'name' | 'live' | 'state'>
 
 export type CarryOnWorld = {

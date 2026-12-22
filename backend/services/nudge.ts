@@ -18,7 +18,7 @@ export type NudgeWorld = {
 export const Nudged = { Sent: 'sent', Busy: 'busy', Failed: 'failed', NoWay: 'no way' } as const
 export type Nudged = { how: (typeof Nudged)[keyof typeof Nudged]; err: string }
 
-type Reached = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'pane'>
+type Reached = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'pane' | 'coder'>
 
 const sent: Nudged = { how: Nudged.Sent, err: '' }
 const failed = (err: string): Nudged => ({ how: Nudged.Failed, err })
@@ -64,6 +64,7 @@ async function throughTab(w: NudgeWorld, a: Reached, pane: string, prompt: strin
 }
 
 export function nudge(w: NudgeWorld, a: Reached, prompt: string): Promise<Nudged> {
+  if (a.coder) return Promise.resolve({ how: Nudged.NoWay, err: '' })
   if (a.jobId) return throughClient(w, a, prompt)
   if (a.pane) return throughTab(w, a, a.pane.pane, prompt)
   return Promise.resolve({ how: Nudged.NoWay, err: '' })

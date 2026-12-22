@@ -9,6 +9,7 @@ import { firstLine, gist, plain, promptGist, promptLine, short } from './text.ts
 import { type Ended, type MonitorEvent, type Names, type ToolCall, type ToolInput, type Transcript, type TranscriptMonitor, Turn, runsOf } from './transcript.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { type AgentRole, roleOf } from './roles.ts'
+import type { HookedId } from './coders/coder.ts'
 
 export const AgentState = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
 export type AgentState = (typeof AgentState)[keyof typeof AgentState]
@@ -74,6 +75,7 @@ export type Agent = {
   toReview?: number
   last?: Last
   recap?: string
+  coder?: HookedId
 }
 
 type Last = { who: 'you' | 'agent'; text: string }
@@ -330,6 +332,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     watcher,
     draftWriter: startedToDraft(t.startPrompt?.text),
     ...(role ? { role } : {}),
+    ...(session.coder ? { coder: session.coder } : {}),
     monitors,
     ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),
     ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),

@@ -4317,6 +4317,7 @@ components:
         monitor: { type: boolean, description: A monitor of its own is running now }
         watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
         role: { type: string, enum: [worker, reviewer, writer, todo, new, monitor], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }
+        coder: { type: string, enum: [antigravity], description: "The coding agent it runs, when that isn't Claude Code; left out for Claude Code" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }

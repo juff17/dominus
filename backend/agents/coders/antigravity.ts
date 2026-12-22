@@ -1,0 +1,88 @@
+import { join } from 'node:path'
+import { type JsonRecord, isRecord, num, records, str } from '../../core/json.ts'
+import { ANTIGRAVITY_DIR } from '../../core/paths.ts'
+import { CoderId, type HookedCoder, type HookedSession, SessionStatus, isSessionId } from './coder.ts'
+
+const REQUEST = /^<USER_REQUEST>\n([\s\S]*)\n<\/USER_REQUEST>/
+const INTERRUPTED = '[Request interrupted by user]'
+const ASK = 'ask_question'
+
+type Shared = { name: string; input: JsonRecord }
+const onPath = (name: string) => (a: JsonRecord): Shared => ({ name, input: { file_path: a.Path ?? a.AbsolutePath ?? a.TargetFile } })
+const command = (a: JsonRecord): Shared => ({ name: 'Bash', input: { command: a.CommandLine } })
+
+const TOOLS: Record<string, (args: JsonRecord) => Shared> = {
+  run_command: command,
+  read_file: onPath('Read'),
+  view_file: onPath('Read'),
+  write_file: onPath('Write'),
+  write_to_file: onPath('Write'),
+  edit_file: onPath('Edit'),
+  replace_file_content: onPath('Edit'),
+  multi_replace_file_content: onPath('Edit'),
+  search_web: a => ({ name: 'WebSearch', input: { query: a.query } }),
+  read_url_content: a => ({ name: 'WebFetch', input: { url: a.Url } }),
+  invoke_subagent: a => ({ name: 'Agent', input: { description: a.Role ?? a.TypeName, prompt: a.Prompt } }),
+  call_mcp_tool: a => ({ name: `mcp__${str(a.ServerName)}__${str(a.ToolName)}`, input: isRecord(a.Arguments) ? a.Arguments : {} }),
+  [ASK]: a => ({ name: 'AskUserQuestion', input: a }),
+}
+
+function sharedTool(name: string, args: JsonRecord): Shared {
+  return Object.hasOwn(TOOLS, name) ? TOOLS[name](args) : { name, input: args }
+}
+
+const callId = (step: number): string => `step-${step}`
+
+function reply(e: JsonRecord, step: number): JsonRecord {
+  const calls = records(e.tool_calls)
+  const said = str(e.content)
+  return {
+    type: 'assistant',
+    timestamp: e.created_at,
+    message: {
+      model: str(e.model),
+      usage: { input_tokens: num(e.input_tokens), cache_read_input_tokens: num(e.cache_read_tokens) },
+      stop_reason: calls.length ? 'tool_use' : 'end_turn',
+      content: [
+        ...(said ? [{ type: 'text', text: said }] : []),
+        ...calls.map((c, i) => ({ type: 'tool_use', id: callId(step + 1 + i), ...sharedTool(str(c.name), isRecord(c.args) ? c.args : {}) })),
+      ],
+    },
+  }
+}
+
+function entriesOf(line: string): JsonRecord[] {
+  const e: unknown = JSON.parse(line)
+  if (!isRecord(e)) return []
+  const step = num(e.step_index)
+  const user = (content: unknown): JsonRecord => ({ type: 'user', timestamp: e.created_at, message: { content } })
+  if (e.type === 'USER_INPUT') return [user(str(e.content).match(REQUEST)?.[1] ?? str(e.content))]
+  if (e.type === 'PLANNER_RESPONSE') return [reply(e, step)]
+  if (e.source !== 'MODEL') return []
+  const result = user([{ type: 'tool_result', tool_use_id: callId(step), is_error: e.status === 'ERROR' }])
+  return e.status === 'CANCELED' ? [result, user(INTERRUPTED)] : [result]
+}
+
+function statusOf(event: JsonRecord): SessionStatus {
+  const tool = isRecord(event.toolCall) ? event.toolCall.name : ''
+  if (event.hookEventName === 'Stop') return SessionStatus.Idle
+  if (event.hookEventName === 'SessionStart') return str(event.lastUserInput) ? SessionStatus.Busy : SessionStatus.Idle
+  return event.hookEventName === 'PreToolUse' && tool === ASK ? SessionStatus.Waiting : SessionStatus.Busy
+}
+
+function sessionOf(event: JsonRecord): HookedSession | null {
+  const sessionId = str(event.conversationId)
+  const root = str(event.rootConversationId)
+  if (!isSessionId(sessionId) || (root && root !== sessionId)) return null
+  const folder = Array.isArray(event.workspacePaths) ? str(event.workspacePaths[0]) : ''
+  return { sessionId, cwd: folder || str(event.cwd), status: statusOf(event) }
+}
+
+export const antigravity: HookedCoder = {
+  id: CoderId.Antigravity,
+  program: 'agy',
+  isHeadless: argv => argv[1] === 'acp' || argv.some(a => /^--?(p|print|prompt)(=|$)/.test(a)),
+  transcriptOf: id => join(ANTIGRAVITY_DIR, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl'),
+  entriesOf,
+  sessionOf,
+}

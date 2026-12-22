@@ -8,7 +8,7 @@ import { load as settings } from '../settings/settings.ts'
 import { type Agent, AgentState, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
-import { type Session, isHeadless, launchPrompt, sessions } from './sessions.ts'
+import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { t } from '../core/text.ts'
 import { findTranscript, transcriptReader } from './tail.ts'
@@ -112,6 +112,7 @@ export function createAgentd({
   onJobs,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
+  const HOOKED = join(run, contract.files.sessions.path)
   const REVIEWED = join(state, 'reviewed')
   const VIEWED = join(state, 'viewed')
   const FLAGS = join(state, 'flags')
@@ -283,7 +284,8 @@ export function createAgentd({
 
   async function tick() {
     const at = now()
-    const list = sessions(SESSIONS)
+    const own = sessions(SESSIONS)
+    const list = [...own, ...hookedSessions(HOOKED, own)]
     if (!readOnly && (jobsKnown || at - startedAt >= JOBS_WAIT_MS)) {
       if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
       orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))

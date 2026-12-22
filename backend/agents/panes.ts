@@ -74,8 +74,8 @@ export function tabMarkArgs(agents: readonly MarkedAgent[], marked: Map<string, 
 }
 
 export function paneOf(s: Pick<Session, 'tmux' | 'pid'>, panes: Map<string, Pane>, parent = (pid: number) => parentPid(readStat(pid))): Pane | null {
-  const m = String(s.tmux ?? '').match(/^([^:]+):(@\d+)\.(%\d+)$/)
-  const p = m && panes.get(m[3])
+  const m = String(s.tmux ?? '').match(/^(?:[^:]+:@\d+\.)?(%\d+)$/)
+  const p = m && panes.get(m[1])
   if (!m || !p) return null
   let pid = s.pid
   for (let i = 0; i < 16 && pid > 1; i++) {

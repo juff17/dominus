@@ -61,6 +61,12 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/bin/dominus-term`: the lock fd is closed before anything that can start the tab server, or the server would hold the lock for its whole life. destroy-unattached is turned off in the same new-session command, because tmux.conf turns it on for every session and a detached one would die at once. Test: `tests/contract/term.test.mjs`.
 - `ghostty/bin/ghostty-surface`: reading and claiming a window number happen under one lock, so two new windows never take the same number. A layout session with a client belongs to a live window and is never killed.
 
+## Other coding agents
+
+- `backend/agents/coders/antigravity.ts`: a line of its transcript is turned into the entries Claude Code would have written, so everything after reads one format. A tool's answer names no call, but the calls of step n are answered by the steps right after it, in order. Test: `backend/agents/coders/antigravity.test.ts`.
+- `backend/agents/coders/record.ts`, `backend/agents/sessions.ts`: the session files sit in the runtime folder, which sandboxed agents can't write. A file counts only while its pid runs that agent's program, and never when it names a Claude session's id or pid, or one session could pass for another. Test: `backend/agents/coders/record.test.ts`.
+- `backend/bin/dominus-session-hook`: it always prints `{}` and exits 0, because Antigravity reads its stdout as a decision. Test: `tests/e2e/coders.test.mjs`.
+
 ## Claude Code quirks
 
 - `backend/agents/tick.ts`: only `claude agents --json --all` lists a job that died mid-turn.

@@ -10,6 +10,10 @@ export const procStart = (stat: string): string => statFields(stat)[19]
 export const parentPid = (stat: string): number => Number(statFields(stat)[1])
 
 export const readStat = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'stat'), 'utf8')
+export const programOf = (stat: string): string => stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
+export const argvOf = (pid: number | string, dir = '/proc'): string[] => readFileSync(join(dir, String(pid), 'cmdline'), 'utf8').split('\0')
+const TICKS_PER_S = 100
+export const startedAt = (stat: string, now: number, uptime = readFileSync('/proc/uptime', 'utf8')): number => Math.round(now - (Number.parseFloat(uptime) - Number(procStart(stat)) / TICKS_PER_S) * 1000)
 export const readCmdline = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'cmdline'), 'utf8').replaceAll('\0', ' ')
 
 const isGone = (err: unknown): boolean => errCode(err) === 'ENOENT' || errCode(err) === 'ESRCH'
