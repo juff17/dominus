@@ -51,7 +51,7 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, revi
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
-type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
+type LogsSpec = Pick<SpecBase, 'cwd' | 'coder' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
 
@@ -221,8 +221,15 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
 }
 
 function logsPlan(spec: LogsSpec): LaunchPlan {
+  const coder = spec.coder ?? settings()['general.coder']
   const rules = spec.role === LogsRole.Chat ? [LOGS_CHAT, instructions(PromptFile.Logs)] : [LOGS_WATCHER]
-  const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rules.filter(Boolean).join('\n\n'), '--settings', logsSettings(spec.role, spec)]
+  const rulesText = rules.filter(Boolean).join('\n\n')
+  const logSettings = logsSettings(spec.role, spec)
+  if (coder === CoderId.Antigravity) {
+    const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: 'plan', resume: spec.resume, prompt: spec.prompt })
+    return { cwd: spec.cwd, argv: ['agy', ...args, APPEND_SYSTEM, rulesText, SETTINGS, logSettings], name: spec.name, coder: CoderId.Antigravity }
+  }
+  const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rulesText, '--settings', logSettings]
   return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
 }
 
@@ -235,7 +242,17 @@ export function launch(spec: LaunchSpec): LaunchPlan {
     const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
     const refused = antigravityRefusal(spec)
     const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })
-    return { cwd: spec.cwd, argv: ['agy', ...args], name, coder: CoderId.Antigravity, ...(refused ? { refused } : {}) }
+    const rules = systemPrompt(standingRules(spec))
+    const env = launchEnv(spec)
+    const cfg = spec.kind === SpecKind.Draft ? writerSettings(env) : agentSettings(false, socketsOf(spec), spec.readOnly, spec.cwd, env)
+    return {
+      cwd: spec.cwd,
+      argv: ['agy', ...args, APPEND_SYSTEM, rules, SETTINGS, cfg],
+      name,
+      coder: CoderId.Antigravity,
+      ...(refused ? { refused } : {}),
+      ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}),
+    }
   }
   const opts = options(spec)
   if (spec.kind === SpecKind.Task && spec.resume) return promptless(spec, ['--resume', spec.resume, ...opts], spec.name || spec.resume)

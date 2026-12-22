@@ -109,5 +109,5 @@ test('setting general.coder to antigravity swaps model labels and starts hosted 
   assert.ok(found, 'hosted agy agent did not appear on the board')
   assert.equal(found.coder, 'antigravity')
   assert.equal(found.title, 'Check agy launch')
-  assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /--model gemini-4-carbon-high --mode auto -i Check agy launch/)
+  assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /--model gemini-4-carbon-high --mode auto --settings \S+\/settings\.json -i Check agy launch/)
 })
