@@ -121,6 +121,7 @@ test('shell: contract.sh and the libraries that source it resolve what the JSON 
       ...Object.keys(vars.dirs).map(n => `dirs.${n}=$${shName(n)}`),
       ...Object.keys(vars.files).map(n => `files.${n}=$${shName(n)}`),
       'sockets.tabs=$AH_TABS_SOCKET',
+      'sockets.jobs=$AH_JOBS_SOCKET',
       'users.cache=$AH_LAYOUT_CACHE',
     ]
     const script = `source "$DOMINUS_LIB" || exit 9

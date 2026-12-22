@@ -211,7 +211,7 @@ before(async () => {
   t = await launch()
   page = t.page
   page.setDefaultTimeout(5000)
-  const r = await t.d.call('POST', '/v1/agents?wait=true', { folder: join(t.w.root, 'projects', 'web'), prompt: LONG, inWorktree: false })
+  const r = await t.d.call('POST', '/v1/agents?wait=true', { folder: join(t.w.root, 'projects', 'web'), prompt: LONG, inWorktree: false, trustFolder: true })
   assert.equal(r.body.isOk, true, r.body.message)
   assert.equal((await t.d.call('POST', '/v1/todos', { title: LONG, folder: join(t.w.root, 'projects', 'web') })).status, 201)
   await until('the long-named agent', async () => (await t.d.get('/v1/agents')).body.agents.some(a => a.prompt.startsWith('Investigate')))

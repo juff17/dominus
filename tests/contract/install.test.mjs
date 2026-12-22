@@ -129,21 +129,13 @@ test('approved, it installs what is missing in order, with one sudo, then links 
   }
 })
 
-test('on a machine without Claude Code, its installer runs first and the plugin uses the claude it left', () => {
+test('on a machine without Claude Code, Dominus tells you to install it yourself and does not run its installer', () => {
   const { r, calls, box } = install(['--yes'], { claude: false })
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.match(r.stdout, /its own installer, from claude\.ai\/install\.sh/)
-    const after = changes(calls).slice(changes(calls).indexOf('curl -fsSL https://claude.ai/install.sh'))
-    assert.deepEqual(after, [
-      'curl -fsSL https://claude.ai/install.sh',
-      `claude plugin marketplace add ${MARKET(box)}`,
-      'claude plugin install dominus@dominus --scope user',
-      'npm ci --omit=dev --no-audit --no-fund',
-      'claude plugin install diagram-pane@dominus --scope user',
-      ...TOOLKITS,
-      ...ELECTRON_NPM,
-    ])
+    assert.match(r.stdout, /Install these coding agents yourself first \(Dominus does not install them\):.*Claude Code \(claude\)/)
+    assert.ok(!changes(calls).includes('curl -fsSL https://claude.ai/install.sh'))
+    assert.ok(!changes(calls).some(c => c.startsWith('claude plugin install ')))
   } finally {
     box.cleanup()
   }
