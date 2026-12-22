@@ -1,7 +1,6 @@
 import { Role } from '../../agents/launch.ts'
 import { type Scope, isTesting } from '../../core/scope.ts'
 import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
-import { restartPlaywright } from '../../agents/playwright.ts'
 import { type TestRun, openTestRun, setTestEnv } from '../../agents/test-env.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -10,6 +9,7 @@ import { Browser, SWITCHED, environmentLine } from '../../core/prompts/environme
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { fillEnvironment, listEnvironments } from '../../settings/environments.ts'
+import { Nudged, type Reached } from '../nudge.ts'
 import { type Result, bad } from '../result.ts'
 
 const log = logger('tickets')
@@ -51,10 +51,10 @@ export function pickEnvironment(key: string, role: Role, scope: Scope, id: strin
   }
 }
 
-type Caller = Pick<Agent, 'id' | 'jobId' | 'pid'>
-export type UseWorld = { list?: () => readonly { id: string; name: string }[]; environment?: typeof fillEnvironment; set?: typeof setTestEnv; restart?: (claude: number) => Promise<unknown> }
+type Caller = Reached & Pick<Agent, 'pid'>
+export type UseWorld = { reload: (a: Caller) => Promise<Nudged>; list?: () => readonly { id: string; name: string }[]; environment?: typeof fillEnvironment; set?: typeof setTestEnv }
 
-export async function useEnvironment(caller: Caller, asked: string, v: Settings, io: UseWorld = {}): Promise<{ line: string } | Result> {
+export async function useEnvironment(caller: Caller, asked: string, v: Settings, io: UseWorld): Promise<{ line: string } | Result> {
   if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxedChat'), 'sandboxed')
   const all = (io.list ?? (() => listEnvironments().environments))()
   const wanted = asked.trim().toLowerCase()
@@ -67,18 +67,22 @@ export async function useEnvironment(caller: Caller, asked: string, v: Settings,
     return bad(t('environments.cannotRead', { key: e.name, variable: e.missing, name: e.name }), 'unreadable')
   }
   const { id, hasSlot } = (io.set ?? setTestEnv)(caller, { name: e.name, values: e.values })
-  const browser = hasSlot && (await isBrowserReset(caller, io.restart ?? restartPlaywright)) ? Browser.Names : Browser.Script
+  const browser = hasSlot && (await isBrowserReloaded(caller, io.reload)) ? Browser.Names : Browser.Script
   log.info('environment set from chat', { id: caller.id, job: caller.jobId, env: found.id, browser })
   const command = `${tilde(bin('dominus-env'))}${hasSlot ? '' : ` --run ${id}`}`
   return { line: [environmentLine(e, command, browser), ...(browser === Browser.Names ? [SWITCHED] : [])].join(' ') }
 }
 
-async function isBrowserReset(caller: Caller, restart: (claude: number) => Promise<unknown>): Promise<boolean> {
+async function isBrowserReloaded(caller: Caller, reload: UseWorld['reload']): Promise<boolean> {
+  const started = performance.now()
+  const said = { id: caller.id, job: caller.jobId, pid: caller.pid }
   try {
-    await restart(caller.pid)
-    return true
+    const r = await reload(caller)
+    const ms = Math.round(performance.now() - started)
+    if (r.how === Nudged.Sent) return true
+    log.error('playwright not reloaded', { ...said, how: r.how, err: r.err, ms })
   } catch (err) {
-    log.error('playwright not restarted', { id: caller.id, pid: caller.pid, err: errorMessage(err) })
-    return false
+    log.error('playwright not reloaded', { ...said, err: errorMessage(err) })
   }
+  return false
 }
