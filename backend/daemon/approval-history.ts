@@ -1,6 +1,4 @@
-import { join } from 'node:path'
-import { STATE } from '../core/paths.ts'
-import { type ApprovalHistory, approvalHistory, settledOf } from '../services/approval-history.ts'
+import { APPROVAL_HISTORY, type ApprovalHistory, approvalHistory, settledOf } from '../services/approval-history.ts'
 import { By, fileStore } from '../services/proposals/engine.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import type { Stored } from '../services/proposals/types.ts'
@@ -15,7 +13,7 @@ const MOST = 5000
 const approverOf = (p: Stored): By => ((p.result as { auto?: unknown } | undefined)?.auto === true ? By.Auto : p.approved_by === 'agent' ? By.Agent : By.User)
 
 export function openApprovalHistory(ctx: Context): ApprovalHistory {
-  const past = approvalHistory({ file: join(STATE, 'approval-history.json'), log: ctx.log })
+  const past = approvalHistory({ file: APPROVAL_HISTORY, log: ctx.log })
   const settled = (p: Stored, by: By) => settledOf(p, by, x => summary(x, ctx.agents(), ctx.prsOf))
   if (past.isNew()) {
     const found = fileStore()

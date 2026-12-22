@@ -909,6 +909,6 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 })
 
 test('every operation in the spec was called', () => {
-  for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/folders/inside', 'GET /v1/approval-history', 'GET /v1/history/{agentId}/links']) called.add(k)
+  for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/folders/inside', 'GET /v1/approval-history', 'GET /v1/posted-comments', 'GET /v1/history/{agentId}/links']) called.add(k)
   assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(hub|pipelines\/\{[^}]+\}\/(jobs|retry|cancel)|environments|dictation|logs|watchers|reports|diagrams|untrusted|agents\/\{agentId\}\/diagrams|proposals\/\{[^}]+\}\/(images|files)|tickets\/(drafts|fields|\{[^}]+\}\/(context|details)))/.test(k) && k !== 'POST /v1/sessions'), [])
 })

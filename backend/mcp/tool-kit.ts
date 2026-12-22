@@ -21,6 +21,8 @@ export type Tool = {
 export const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
 export const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
 
+export const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
+
 export const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
 type Problem = { type?: string; title?: string; detail?: string; errors?: { field: string; message: string }[] }

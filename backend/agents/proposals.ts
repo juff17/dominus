@@ -75,7 +75,7 @@ export type Proposal = {
   result?: { message?: string; at?: number; isFinal?: boolean }
 }
 
-export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'jira', 'open'])
+export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'resolve', 'jira', 'open'])
 export const editable = (p: Pick<Proposal, 'kind'>): boolean => EDITABLE.has(p.kind)
 
 export const isFinal = (p: object): boolean => 'status' in p && p.status === ProposalStatus.Failed && 'result' in p && isRecordValue(p.result) && p.result.isFinal === true

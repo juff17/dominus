@@ -12,7 +12,7 @@ Traps in the code that no check can hold yet, each with its reason. Most rules o
 Sandboxed agents can write the cache and state folders, and dominusd runs outside the sandbox. Anything read or written there is treated as hostile.
 
 - `plugins/diagram-pane/render/draw.mjs`: diagrams draw in Dominus's own Electron through `~/.local/share/dominus/current`, never the system's Chrome, with Chromium's sandbox on, so Ubuntu needs the AppArmor profile even without the desktop app. Every request but data:, about: and devtools: is cancelled, and an SVG with a script, foreignObject, on* handler or outside link is refused before it loads. Test: `plugins/diagram-pane/hooks/register.test.tsx`.
-- `backend/services/approval-history.ts`: the approval history sits in the state folder, which agents can write, so it is only ever shown and nothing is approved, sent or run from it. Test: `backend/services/approval-history.test.ts`.
+- `backend/services/approval-history.ts`, `backend/services/proposals/retract.ts`: the approval history sits in the state folder, which agents can write, so nothing is approved, sent or run from it. It only narrows which PR comments an agent may propose to take back: the author, the text and the replies are read from the forge, and the user always approves. Test: `backend/services/approval-history.test.ts`.
 
 ## Logs
 

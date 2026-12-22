@@ -323,6 +323,9 @@ Approvals and the ticket board keep working:
   every test passes, and never with `--feedback`, it proposes its proof where Settings › Tickets ›
   Post test proof to says: a comment on the Jira ticket (the default), on the PR, or one of each.
   Each waits in Approvals on its own.
+- An agent that finds a line comment Dominus posted is wrong proposes deleting it, if nobody has
+  replied, reacted or resolved it. One that no longer applies gets a reply and its thread resolved.
+  Both always wait in Approvals.
   Screenshots, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
   GitLab and GitHub. GitHub takes them only from someone with write access to the repo, and never on
   Enterprise Server: there the comment is text only, and you see its screenshots in Approvals.

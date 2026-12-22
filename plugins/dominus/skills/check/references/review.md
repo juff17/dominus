@@ -84,7 +84,8 @@ Count the [nit] findings left in the summary, and leave it at that.
 With `--feedback`:
 
 1. Read the PR's existing comments and earlier proposals first, as
-   `approvals.md` says under "Read what's already there".
+   `approvals.md` says under "Read what's already there", and take back the
+   ones that no longer hold, as it says next.
 2. Write each new finding as a comment the way `peer-comments.md` says.
 3. Propose each one for approval, as `approvals.md` says under "Propose the
    comments". Don't wait for the user here: SKILL.md's step 5 does.
