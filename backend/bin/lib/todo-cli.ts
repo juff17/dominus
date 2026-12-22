@@ -11,7 +11,7 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR, TABS_SOCKET, claudeBin } from '../../core/paths.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { tmuxSyncOf } from '../../core/tmux.ts'
-import { fitEffort, model } from '../../settings/models.ts'
+import { fitEffort } from '../../settings/models.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import * as todo from '../../services/todos/store.ts'
 import { ItemBy } from '../../services/todos/store.ts'
@@ -128,7 +128,7 @@ function runFiler(item: todo.Item, cli: string): Promise<string> {
   }
   const settings = loadSettings()
   const filer = {
-    model: model(settings['todo.filing.model'])?.api ?? settings['todo.filing.model'],
+    model: settings['todo.filing.model'],
     effort: fitEffort(settings['todo.filing.model'], settings['todo.filing.effort']),
     limitMs: settings['todo.filing.limit'] * 60 * 1000,
   }
