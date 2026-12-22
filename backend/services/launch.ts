@@ -8,7 +8,7 @@ import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
 import { isUntrusted, untrustedOf } from '../agents/trust.ts'
 import { readJsonFile, rec } from '../core/json.ts'
 import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
-import { CLAUDE_DIR } from '../core/paths.ts'
+import { CLAUDE_DIR, agyBin } from '../core/paths.ts'
 import { brief } from '../core/plain.ts'
 
 const environments = logger('environments')
@@ -81,7 +81,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
       w.log.error(said.failed, { id: what.id, cmd, err: msg })
       return untrusted(msg)
     }
-    const program = finalPlan.coder === 'antigravity' ? 'agy' : w.claude
+    const program = finalPlan.coder === 'antigravity' ? agyBin() : w.claude
     const startedHost = await w.host.start({ cwd, program, argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
     if (!startedHost.ok) {
       slot?.drop()

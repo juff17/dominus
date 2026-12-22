@@ -115,10 +115,32 @@ export function antigravityRefusal(spec: Pick<AntigravityLaunchSpec, 'sandbox' |
   return null
 }
 
+const AGY_MODEL_FAMILY: Record<string, { id: string; label: string }> = {
+  fable: { id: 'gemini-4-neon', label: 'Gemini Neon (Fable)' },
+  opus: { id: 'gemini-4-carbon', label: 'Gemini Carbon (Opus)' },
+  sonnet: { id: 'gemini-4-hydrogen', label: 'Gemini Hydrogen (Sonnet)' },
+  haiku: { id: 'gemini-helium', label: 'Gemini Helium (Haiku)' },
+}
+
+export const AGY_MODEL_LABELS: Record<string, string> = Object.fromEntries(Object.entries(AGY_MODEL_FAMILY).map(([k, v]) => [k, v.label]))
+
+const AGY_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh'])
+
+export function antigravityModel(model: string | undefined, effort: string | undefined): { value: string; hasEffort: boolean } | null {
+  if (!model || model === 'default') return null
+  const family = AGY_MODEL_FAMILY[model]
+  if (!family) return { value: model, hasEffort: false }
+  const e = effort && effort !== 'default' ? effort : 'medium'
+  const suffix = e === 'max' ? 'xhigh' : AGY_EFFORTS.has(e) ? e : 'medium'
+  const capped = family.id === 'gemini-4-carbon' && suffix === 'xhigh' ? 'high' : suffix
+  return { value: `${family.id}-${capped}`, hasEffort: true }
+}
+
 export function antigravityLaunchArgs(spec: AntigravityLaunchSpec): string[] {
   const args: string[] = []
-  if (spec.model && spec.model !== 'default') args.push('--model', spec.model)
-  if (spec.effort && spec.effort !== 'default') args.push('--effort', spec.effort)
+  const model = antigravityModel(spec.model, spec.effort)
+  if (model) args.push('--model', model.value)
+  if (!model?.hasEffort && spec.effort && spec.effort !== 'default') args.push('--effort', spec.effort)
   const mode = spec.mode ? MODE_MAP[spec.mode] : undefined
   if (mode) args.push('--mode', mode)
   if (spec.resume) args.push('--conversation', spec.resume)

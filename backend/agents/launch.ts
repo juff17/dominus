@@ -228,7 +228,8 @@ function logsPlan(spec: LogsSpec): LaunchPlan {
 
 export function launch(spec: LaunchSpec): LaunchPlan {
   if (spec.kind === SpecKind.Logs) return logsPlan(spec)
-  if (spec.coder === CoderId.Antigravity) {
+  const coder = spec.coder ?? settings()['general.coder']
+  if (coder === CoderId.Antigravity) {
     const { prompt: told, name } = job(spec)
     const resume = spec.kind === SpecKind.Task || spec.kind === SpecKind.Draft ? spec.resume : undefined
     const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told

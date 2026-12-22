@@ -64,6 +64,13 @@ export function claudeBin({ env: e = env, read = p => readFileSync(p, 'utf8'), r
   return places.find(p => p && runnable(p)) ?? 'claude'
 }
 
+export function agyBin({ env: e = env, runnable = isRunnable }: Pick<ClaudeBinOptions, 'env' | 'runnable'> = {}): string {
+  if (e.DOMINUS_AGY) return e.DOMINUS_AGY
+  const home = e.HOME || homedir()
+  const places = [...inPath('agy', e.PATH), join(home, '.local/bin/agy'), '/usr/local/bin/agy']
+  return places.find(p => p && runnable(p)) ?? 'agy'
+}
+
 export const TABS_SOCKET = socket('tabs')
 export const JOBS_SOCKET = socket('jobs')
 
