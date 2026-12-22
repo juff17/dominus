@@ -7,6 +7,7 @@ import { errCode } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
+import { attach, hasFiles, uploaded } from './attachments.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
@@ -246,7 +247,7 @@ async function buildReply(req: Record<string, unknown>, who: Who, cx: ProposeCx)
   if (typeof threadId !== 'string' || !threadId || typeof body !== 'string' || !body) throw invalid('A reply needs threadId and body', typeof threadId !== 'string' || !threadId ? 'threadId' : 'body')
   if (briefing !== undefined && briefing !== null && typeof briefing !== 'string') throw invalid('briefing must be text', 'briefing')
   const thread = await fetchComment(cx, url, threadId)
-  const out: Record<string, unknown> = { thread, body }
+  const out: Record<string, unknown> = { thread, body, ...(await attach(cx, parseUrl(url).repo, body, req)) }
   if (briefing) out.briefing = briefing
   const subject = subjectOf(notes.branch || (await prBranch(cx, url)), pr)
   const head = headed({ subject, action: 'Reply', detail: `@${text(thread.author)}${thread.where ? ` on ${text(thread.where)}` : ''}` })
@@ -387,6 +388,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
 }
 
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
+  if (hasFiles(p)) return true
   const job = rec(p.job)
   if ((p.kind === 'manual' || p.kind === 'retry') && DEPLOYS.test(`${text(job.name)} ${text(job.stage)}`)) return true
   if (p.kind === 'manual' && p.pr.isPipeline) return true
@@ -409,13 +411,13 @@ export function handBack(p: Stored, drop: readonly string[]): HandBack | null {
   return null
 }
 
-async function runReply(p: Stored, cx: Sender): Promise<Ran> {
+async function runReply(p: Stored, cx: RunCx): Promise<Ran> {
   const { repo: f } = forgeOf(p)
   const t = rec(p.thread)
-  const body = str(p.body)
   const [kind, num] = partition(str(t.id), ':')
   const number = text(p.pr.number)
   if (f.kind === ForgeKind.Github) {
+    const body = await uploaded(p, cx, f)
     if (kind === 'rc') await send(cx, f, `repos/${f.project}/pulls/${number}/comments/${text(t.reply_to || num)}/replies`, 'POST', { body })
     else await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
   } else {
@@ -423,6 +425,7 @@ async function runReply(p: Stored, cx: Sender): Promise<Ran> {
       (Array.isArray(rec(d).notes) ? (rec(d).notes as unknown[]) : []).some(n => text(rec(n).id) === num),
     )
     if (!found) throw new Error(`The thread for note ${num} is gone`)
+    const body = await uploaded(p, cx, f)
     await send(cx, f, `${proj(f)}/merge_requests/${number}/discussions/${text(rec(found).id)}/notes`, 'POST', { body })
   }
   return { message: `Posted the reply to @${text(t.author)}` }
@@ -463,7 +466,7 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
 export const built = (build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Record<string, unknown>>): Kind['build'] =>
   (req, who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : typeof req.pipelineUrl === 'string' ? req.pipelineUrl : '', () => build(req, who, cx)) as ReturnType<Kind['build']>
 
-export const ran = (fn: (p: Stored, cx: Sender) => Promise<Ran>): Kind['run'] => (p: Stored, cx: RunCx) => running(p, () => fn(p, cx))
+export const ran = (fn: (p: Stored, cx: RunCx) => Promise<Ran>): Kind['run'] => (p: Stored, cx: RunCx) => running(p, () => fn(p, cx))
 
 export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(buildReply), mustAsk, run: ran(runReply) }
 

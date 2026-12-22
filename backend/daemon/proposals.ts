@@ -10,7 +10,7 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import { By, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
-import { shotOf } from '../services/proposals/pictures.ts'
+import { fileOf, shotOf } from '../services/proposals/pictures.ts'
 import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
 import { VIEWED } from '../core/paths.ts'
@@ -55,6 +55,8 @@ export function fullProposal(p: Proposal, ctx: Context) {
     notice: p.kind === 'notice' ? { category: p.category ?? '', cause: p.cause ?? '', fix: p.fix ?? '' } : null,
     onto: p.onto ?? null,
     images: p.images ?? [],
+    files: p.files ?? [],
+    isShownOnly: p.is_shown_only === true,
     noShots: p.no_shots ?? null,
   }
 }
@@ -138,15 +140,15 @@ async function pushReview<F extends { path: string }>(p: Proposal, id: string, f
 const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
 const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
   Object.entries({
-    reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing'],
+    reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files'],
     push: ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
     open: ['worktree', 'title', 'body', 'images', 'noShots', 'handoff', 'remote', 'forge', 'checks'],
     retry: JOB_FIELDS,
     manual: JOB_FIELDS,
     deploy: JOB_FIELDS,
     move: ['prUrl', 'onto'],
-    comment: ['prUrl', 'path', 'line', 'side', 'body', 'context'],
-    general: ['prUrl', 'body', 'context', 'images'],
+    comment: ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files'],
+    general: ['prUrl', 'body', 'context', 'images', 'files'],
     jira: ['ticket', 'body', 'images'],
     notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
   }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
@@ -227,6 +229,17 @@ export function proposalRoutes(ctx: Context): Route[] {
       return { status: 200, bytes: shot.bytes, type: shot.type }
     }),
 
+    route('GET', '/v1/proposals/{proposalId}/files/{n}', RouteScope.Read, req => {
+      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
+      if (!p) throw notFound(t('tray.act.approvalGone'))
+      const kept = fileOf(p, /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1)
+      if (!kept) {
+        ctx.log.warn('file refused', { id: p.id, n: req.params.n })
+        throw notFound(t('desktop.api.fileGone'))
+      }
+      return ok(kept)
+    }),
+
     route('PUT', '/v1/proposals/{proposalId}/viewed', RouteScope.Act, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
@@ -269,8 +282,9 @@ export function proposalRoutes(ctx: Context): Route[] {
       const always = bool(o, 'always') ?? false
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       const drop = strings(o, 'drop')
+      const images = strings(o, 'images')
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
-        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(drop?.length ? { drop } : {}) }).then(body),
+        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}) }).then(body),
       )
     }),
 

@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -16,13 +17,15 @@ const PICTURES = [
   [...Buffer.from('GIF87a')],
   [...Buffer.from('GIF89a')],
 ]
-const MAX_PICTURE = 20 * 1024 * 1024
+const MOST_MB = 20
+const MB = 1024 * 1024
+const MOST_SHOWN = 200_000
 
 const log = logger('approvals')
 
 class PictureError extends Error {}
 
-function realPath(p: string): string {
+export function realPath(p: string): string {
   try {
     return realpathSync(p)
   } catch (err) {
@@ -40,21 +43,30 @@ const startsWith = (data: Uint8Array, magic: readonly number[]): boolean => magi
 const isPicture = (data: Uint8Array): boolean =>
   PICTURES.some(m => startsWith(data, m)) || (startsWith(data, [...Buffer.from('RIFF')]) && startsWith(data.subarray(8), [...Buffer.from('WEBP')]))
 
-export function picture(path: string, env: Env): Buffer {
+const What = { Screenshot: 'screenshot', File: 'file' } as const
+type What = (typeof What)[keyof typeof What]
+
+export function attachment(path: string, env: Env, mostMb = MOST_MB, what: What = What.File): Buffer {
   const real = realPath(path)
   if (!pictureDirs(env).some(d => real === d || real.startsWith(d.endsWith(sep) ? d : `${d}${sep}`))) throw new PictureError(`Not in a test run’s folder, so not used: ${path}. Put it under ${runsDir(env)}`)
+  const tooBig = `${what === What.File ? 'File' : 'Screenshot'} over ${mostMb} MB: ${path}`
   let data: Buffer
   try {
     const st = statSync(path)
-    if (!st.isFile()) throw new PictureError(`No such screenshot: ${path}`)
-    if (st.size > MAX_PICTURE) throw new PictureError(`Screenshot over 20 MB: ${path}`)
+    if (!st.isFile()) throw new PictureError(`No such ${what}: ${path}`)
+    if (st.size > mostMb * MB) throw new PictureError(tooBig)
     data = readPlainBytes(path)
   } catch (e) {
     if (e instanceof PictureError) throw e
-    if (errCode(e) === 'ENOENT' || errCode(e) === 'ENOTDIR') throw new PictureError(`No such screenshot: ${path}`)
-    throw new PictureError(`Screenshot not read: ${path} (${errorMessage(e)})`)
+    if (errCode(e) === 'ENOENT' || errCode(e) === 'ENOTDIR') throw new PictureError(`No such ${what}: ${path}`)
+    throw new PictureError(`${what === What.File ? 'File' : 'Screenshot'} not read: ${path} (${errorMessage(e)})`)
   }
-  if (data.length > MAX_PICTURE) throw new PictureError(`Screenshot over 20 MB: ${path}`)
+  if (data.length > mostMb * MB) throw new PictureError(tooBig)
+  return data
+}
+
+export function picture(path: string, env: Env, mostMb = MOST_MB): Buffer {
+  const data = attachment(path, env, mostMb, What.Screenshot)
   if (!isPicture(data)) throw new PictureError(`Not a picture, so not used: ${path}`)
   return data
 }
@@ -63,23 +75,32 @@ export const lastPart = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 
 export const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
 
-export function shotOf(p: { images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
-  const images = Array.isArray(p.images) ? p.images : []
-  const path = Number.isInteger(n) && n >= 0 ? images[n] : undefined
+function copyOf(paths: unknown, n: number, env: Env): { bytes: Buffer; name: string } | null {
+  const path = Array.isArray(paths) && Number.isInteger(n) && n >= 0 ? paths[n] : undefined
   if (typeof path !== 'string' || !isAbsolute(path)) return null
   const store = realPath(join(file('images', env), 'proposals'))
   const real = realPath(path)
   const parts = real.startsWith(`${store}${sep}`) ? real.slice(store.length + 1).split(sep) : []
   if (parts.length !== 3) return null
-  let data: Buffer
   try {
-    data = readPlainBytes(real)
+    return { bytes: readPlainBytes(real), name: lastPart(real) }
   } catch (e) {
     if (['ENOENT', 'ENOTDIR', 'EFTYPE'].includes(String(errCode(e)))) return null
     throw e
   }
-  if (!isPicture(data)) return null
-  return { bytes: data, type: typeOf(data), name: lastPart(real) }
+}
+
+export function shotOf(p: { images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
+  const copy = copyOf(p.images, n, env)
+  return copy && isPicture(copy.bytes) ? { ...copy, type: typeOf(copy.bytes) } : null
+}
+
+export function fileOf(p: { files?: unknown }, n: number, env: Env = process.env): { name: string; bytes: number; text: string | null; isCut: boolean } | null {
+  const copy = copyOf(p.files, n, env)
+  if (!copy) return null
+  const { bytes, name } = copy
+  const isText = isUtf8(bytes) && !bytes.includes(0)
+  return { name, bytes: bytes.length, text: isText ? bytes.toString('utf8', 0, MOST_SHOWN) : null, isCut: isText && bytes.length > MOST_SHOWN }
 }
 
 function copyIn(env: Env, shots: readonly { real: string; data: Buffer }[]): string[] {
@@ -97,23 +118,36 @@ const expand = (p: string, env: Env): string => (p === '~' ? env.HOME || homedir
 
 export type Shots = { images: string[]; image_sources: string[] }
 
-const invalid = (message: string): ProposeError => new ProposeError(422, 'invalid', message, 'images')
+const Field = { Images: 'images', Files: 'files' } as const
+type Field = (typeof Field)[keyof typeof Field]
 
-export function keepShots(images: unknown, env: Env): Shots {
-  if (images !== undefined && images !== null && !(Array.isArray(images) && images.every(i => typeof i === 'string'))) throw invalid('images is a list of screenshot paths')
-  const shots: { real: string; data: Buffer }[] = []
-  for (const given of (images ?? []) as string[]) {
-    const path = expand(given, env)
-    if (!isAbsolute(path)) throw invalid(`A screenshot is named by its absolute path, not ${given}`)
+function keep(given: unknown, env: Env, field: Field, read: (path: string) => Buffer): { copies: string[]; sources: string[] } {
+  const what = field === Field.Files ? 'file' : 'screenshot'
+  const invalid = (message: string): ProposeError => new ProposeError(422, 'invalid', message, field)
+  if (given !== undefined && given !== null && !(Array.isArray(given) && given.every(i => typeof i === 'string'))) throw invalid(`${field} is a list of ${what} paths`)
+  const found: { real: string; data: Buffer }[] = []
+  for (const one of (given ?? []) as string[]) {
+    const path = expand(one, env)
+    if (!isAbsolute(path)) throw invalid(`A ${what} is named by its absolute path, not ${one}`)
     const real = realPath(resolve(path))
     try {
-      shots.push({ real, data: picture(real, env) })
+      found.push({ real, data: read(real) })
     } catch (e) {
       if (e instanceof PictureError) throw invalid(e.message)
       throw e
     }
   }
-  return { images: copyIn(env, shots), image_sources: shots.map(s => s.real) }
+  return { copies: copyIn(env, found), sources: found.map(s => s.real) }
+}
+
+export function keepShots(images: unknown, env: Env, mostMb?: number): Shots {
+  const { copies, sources } = keep(images, env, Field.Images, path => picture(path, env, mostMb))
+  return { images: copies, image_sources: sources }
+}
+
+export function keepFiles(files: unknown, env: Env): { files: string[]; file_sources: string[] } {
+  const { copies, sources } = keep(files, env, Field.Files, path => attachment(path, env))
+  return { files: copies, file_sources: sources }
 }
 
 export function names(paths: readonly string[]): Map<string, string> {
@@ -136,7 +170,7 @@ const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg'
 export function multipart(name: string, data: Uint8Array): { body: Uint8Array; type: string } {
   const boundary = randomBytes(16).toString('hex')
   const kind = MIME[extname(name).toLowerCase()] ?? 'application/octet-stream'
-  const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${kind}\r\n\r\n`)
+  const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name.replace(/["\r\n]/g, '_')}"\r\nContent-Type: ${kind}\r\n\r\n`)
   const body = Buffer.concat([head, data, Buffer.from(`\r\n--${boundary}--\r\n`)])
   return { body: new Uint8Array(body), type: `multipart/form-data; boundary=${boundary}` }
 }

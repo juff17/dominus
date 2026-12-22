@@ -43,14 +43,13 @@ backend/services/monitors/rows.ts 8
 backend/services/navigate.ts 1
 backend/services/notes.ts 1
 backend/services/proposals.ts 2
-backend/services/proposals/babysit.ts 6
+backend/services/proposals/babysit.ts 5
 backend/services/proposals/engine.ts 3
 backend/services/proposals/forge.ts 1
 backend/services/proposals/jira.ts 6
 backend/services/proposals/kinds.ts 2
 backend/services/proposals/notice.ts 1
 backend/services/proposals/open.ts 1
-backend/services/proposals/review.ts 1
 backend/services/proposals/types.ts 2
 backend/services/review.ts 1
 backend/services/snapshot.ts 3
@@ -79,7 +78,7 @@ desktop/src/renderer/diffrows.ts 4
 desktop/src/renderer/screens/jira.tsx 2
 desktop/src/renderer/screens/logins.tsx 4
 desktop/src/renderer/screens/todoform.tsx 1
-desktop/src/renderer/ui.tsx 2
+desktop/src/renderer/ui.tsx 1
 install/walkthrough/answers.ts 1
 install/walkthrough/jira.ts 3
 install/walkthrough/logins.ts 4

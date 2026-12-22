@@ -10,8 +10,10 @@ import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
-import { DOING, VERB, drafts, lookOfApproval, shotsLabel } from './approval-look.ts'
+import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
+import { DOING, VERB, drafts, lookOfApproval, shotsLabel, takesPaste } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
+import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
@@ -31,6 +33,8 @@ type Proposal = ProposalSummary & {
   notice: { category: string; cause: string; fix: string } | null
   onto: string | null
   images: string[]
+  files: string[]
+  isShownOnly: boolean
   noShots: string | null
 }
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
@@ -59,6 +63,9 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
     drafts.set(id, text)
     setBodyState(text)
   }
+  const bodyNow = useRef('')
+  bodyNow.current = body ?? ''
+  const pasting = usePaste(id, () => drafts.get(id) ?? bodyNow.current, setBody)
   const [drop, setDrop] = useState<Set<string>>(new Set())
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [settling, setSettling] = useState<Settling | null>(null)
@@ -131,11 +138,12 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
-    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
+    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(pasting.paths.length && takesPaste(p) ? { images: pasting.paths } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
   }
   const decide = (method: string, path: string) => settle(Settling.Decide, () => act(method, path))
   const next = () => {
     drafts.delete(id)
+    forgetPasted(id)
     marks.delete(id)
     if (!isShown(id)) return
     const after = list[i + 1] ?? list[i - 1]
@@ -211,15 +219,16 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.thread?.body && <Thread thread={p.thread} testId="thread-body" />}
-          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
           {p.open && (
             <div class="ap-part">
               <span class="lbl">{prWord(p.pr?.forge)} into {p.open.base}</span>
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p)} />}
+          {p.files.length > 0 && <Files paths={p.files} src={n => `/v1/proposals/${enc(id)}/files/${n}`} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>
@@ -310,7 +319,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
 type ContextLine = { old: number | null; new: number | null; kind: ContextLineKind; text: string; at?: boolean }
 type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
 
-function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment: Comment; cwd?: string; forge?: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
+function Place({ comment: c, cwd, forge, body, isEditable, setBody, paste }: { comment: Comment; cwd?: string; forge?: string; body: string; isEditable: boolean; setBody: (text: string) => void; paste?: Paste }) {
   const lines = c.around ?? []
   const at = lines.findIndex(l => l.at)
   const row = (l: ContextLine, i: number) => (
@@ -345,7 +354,8 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment:
             {lines.length ? `Your comment on line ${c.line}` : `Your comment on line ${c.line} (the diff around it wasn’t read)`}
             {isEditable ? ' · edit it before you post' : ''}
           </span>
-          <textarea class="textarea" aria-label="Body" rows={4} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
+          <textarea class="textarea" aria-label="Body" rows={4} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onPaste={paste?.onPaste} />
+          {paste?.view}
         </div>
         {lines.slice(at + 1).map((l, i) => row(l, at + 1 + i))}
       </div>

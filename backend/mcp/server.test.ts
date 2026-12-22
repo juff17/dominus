@@ -100,6 +100,8 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
   await callTool(api, 'propose_jira', { ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] })
   await callTool(api, 'propose_general_comment', { prUrl: pr, body: 'PASS 2/2', images: ['/tmp/a.png'] })
+  await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] })
+  await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] }] })
   await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' })
   assert.deepEqual(
     api.calls.map(c => c.body),
@@ -109,6 +111,8 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
       { kind: 'deploy', prUrl: pr, job: { id: 'run:4', name: 'prod', stage: 'deploy' } },
       { kind: 'jira', ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] },
       { kind: 'general', prUrl: pr, body: 'PASS 2/2', images: ['/tmp/a.png'] },
+      { kind: 'reply', prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
+      { kind: 'comment', prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
       { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' },
     ],
   )

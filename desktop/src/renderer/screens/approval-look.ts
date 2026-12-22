@@ -1,4 +1,3 @@
-import { isGitLab } from '../../../../backend/core/pr-label.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!', follow: '◉' }
@@ -10,8 +9,25 @@ export const lookOfApproval = (p: { kind: string; status: string }): Look => (p.
 
 export const drafts = new Map<string, string>()
 
-export function shotsLabel(p: { kind: string; pr: { forge?: string } | null }): string {
-  if (p.kind === 'jira') return 'Screenshots it will attach'
-  if (p.kind !== 'general') return 'Screenshots'
-  return isGitLab(p.pr?.forge) ? 'Screenshots it will attach' : 'Screenshots only you see, GitHub takes text only'
+const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+export function withPasted(body: string, [start, end]: readonly [number, number], paths: readonly string[]): string {
+  const refs = paths.map(p => `![](${fileName(p)})`).join('\n')
+  const gap = start > 0 && body[start - 1] !== '\n' ? '\n' : ''
+  return `${body.slice(0, start)}${gap}${refs}${body.slice(end)}`
+}
+
+export function withoutPasted(body: string, path: string): string {
+  const name = fileName(path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return body.replace(new RegExp(`!\\[[^\\]]*\\]\\(${name}\\)\\n?`, 'g'), '')
+}
+
+const PASTES = new Set(['comment', 'general', 'reply'])
+export const takesPaste = (p: { kind: string; isEditable: boolean; isShownOnly: boolean; status: string }): boolean => p.isEditable && PASTES.has(p.kind) && !p.isShownOnly && (p.status === 'pending' || p.status === 'failed')
+
+const POSTS_SHOTS = new Set(['jira', 'general', 'comment', 'reply'])
+
+export function shotsLabel(p: { kind: string; isShownOnly: boolean }): string {
+  if (!POSTS_SHOTS.has(p.kind)) return 'Screenshots'
+  return p.isShownOnly ? 'Screenshots only you see, GitHub takes none from you here' : 'Screenshots it will attach'
 }
