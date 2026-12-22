@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
-import { CLAUDE_DIR, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
 import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
@@ -19,6 +19,7 @@ import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, 
 import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
+import { createHost, mergeJobs } from './coders/host.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -62,6 +63,8 @@ export type AgentdOptions = {
   runner?: Runner
   now?: () => number
   claudeDir?: string
+  jobsDir?: string
+  jobsSocket?: string
   run?: string
   state?: string
   tabsSocket?: string
@@ -98,6 +101,8 @@ export function createAgentd({
   runner = runBig,
   now = Date.now,
   claudeDir = CLAUDE_DIR,
+  jobsDir = JOBS_DIR,
+  jobsSocket = JOBS_SOCKET,
   run = RUN,
   state = STATE,
   tabsSocket = TABS_SOCKET,
@@ -126,6 +131,9 @@ export function createAgentd({
   const roles: JobRoles = jobId => facts(jobId).role
   const resumedNames = new Map<string, Named | null>()
   const servers = tmuxOf({ log, run: timed(runner), socket: tabsSocket })
+  const hostServers = tmuxOf({ log, run: timed(runner), socket: jobsSocket })
+  const host = createHost({ dir: jobsDir, tmux: hostServers.tabs, log, now })
+  const restartJob: Restart = jobId => (host.has(jobId) ? respawnOnce(jobId, () => host.restart(jobId)) : restart(jobId))
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
     return r.ok ? r.out : null
@@ -202,28 +210,32 @@ export function createAgentd({
   function refreshStopped(live: Set<string>, at: number): void {
     if (listing || at - jobsAt < JOBS_SCAN_MS) return
     jobsAt = at
-    listing = listJobs()
-      .then(text => readJobs(text, live))
+    listing = Promise.all([listJobs(), host.listJobs()])
+      .then(([text, hosted]) => readJobs(text, hosted, live))
       .catch(err => warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] }))
       .finally(() => {
         listing = null
       })
   }
 
-  function readJobs(text: string | null, live: Set<string>): void {
-    if (text === null) return
-    let all: Job[] | null = null
-    try {
-      all = allJobs(JSON.parse(text))
-      if (all) all = place(all)
-    } catch (err) {
-      warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
-      return
+  function readJobs(text: string | null, hosted: Job[], live: Set<string>): void {
+    let legacy: Job[] = []
+    let parsed = false
+    if (text !== null) {
+      try {
+        const all = allJobs(JSON.parse(text))
+        if (all) {
+          legacy = place(all)
+          parsed = true
+        } else {
+          warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
+        }
+      } catch (err) {
+        warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
+      }
     }
-    if (!all) {
-      warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
-      return
-    }
+    if (!parsed && !hosted.length) return
+    const all = mergeJobs(hosted, legacy)
     const jobs = all.filter(j => !isFinished(j))
     jobsKnown = true
     try {
@@ -245,7 +257,7 @@ export function createAgentd({
   }
 
   async function restartAgain(a: Agent): Promise<AgainResult> {
-    const r = await restart(a.jobId!)
+    const r = await restartJob(a.jobId!)
     const untrusted = r.ok ? null : holdRestart(a, r.err, true, () => restartAgain(a))
     return { isOk: r.ok, message: r.ok ? t('hub.notes.restarted', { title: a.title }) : (untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: r.err })) }
   }
@@ -260,7 +272,7 @@ export function createAgentd({
       }
       const started = now()
       log.info('agent restarting', { id: a.jobId, title: a.title })
-      restart(a.jobId!)
+      restartJob(a.jobId!)
         .then(r => {
           const fields = { id: a.jobId, ms: now() - started }
           if (r.ok) log.info('agent restarted', fields)

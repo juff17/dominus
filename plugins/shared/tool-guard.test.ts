@@ -82,3 +82,10 @@ test('the remote is fetched before a worktree is added', t => {
   assert.deepEqual(ask('run_command', { CommandLine: 'git worktree add ../x' }), {})
   assert.equal(fetched(), true)
 })
+
+test('commands that touch the hidden dominus-jobs tmux server are denied', t => {
+  const { ask } = guard(t)
+  const r = ask('run_command', { CommandLine: 'tmux -L dominus-jobs send-keys -t =abc Enter' })
+  assert.equal(r.decision, 'deny')
+  assert.match(r.reason ?? '', /dominus-jobs|jobs tmux/i)
+})

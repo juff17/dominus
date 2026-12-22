@@ -1,6 +1,7 @@
 import { basename, join } from 'node:path'
 
 import { isRecord, readJson } from '../core/json.ts'
+import { showsAntigravityPermission } from './coders/antigravity.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
 import type { RunResult } from '../core/proc.ts'
 import * as text from '../core/text.ts'
@@ -84,12 +85,14 @@ export async function promptShown(
   cmd: string,
   waiting: boolean,
   allow = true,
+  coder?: string,
 ): Promise<{ screen: string; why: NotShown }> {
   const unseen = allow ? unseenCommand(cmd) : ''
   if (unseen) return { screen: '', why: unseen }
   const screen = await tabs('capture-pane', '-p', '-t', pane)
   if (!waiting) return { screen: screen.out, why: NotShown.NotWaiting }
-  return { screen: screen.out, why: showsPermission(screen.out, cmd) ? NotShown.None : NotShown.NoPromptOnScreen }
+  const shown = coder === 'antigravity' ? showsAntigravityPermission(screen.out) : showsPermission(screen.out, cmd)
+  return { screen: screen.out, why: shown ? NotShown.None : NotShown.NoPromptOnScreen }
 }
 
 export const answerKey = (allow: boolean): string => (allow ? '1' : 'Escape')

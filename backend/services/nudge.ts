@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../agents/classify.ts'
+import type { Host } from '../agents/coders/host.ts'
 import { brief } from '../core/plain.ts'
 import type { Tmux } from '../core/tmux.ts'
 
@@ -11,6 +12,7 @@ const CLIENT = ['-x', '160', '-y', '50']
 export type NudgeWorld = {
   tabs: Tmux
   hidden: Tmux
+  host?: Host
   claude: string
   isMoving: (id: string) => boolean
   sentMs?: number
@@ -63,8 +65,18 @@ async function throughTab(w: NudgeWorld, a: Reached, pane: string, prompt: strin
   return (await isSent(w, a.id)) ? sent : failed('Claude Code did not take the message')
 }
 
+async function throughHost(w: NudgeWorld, a: Reached, host: Host, jobId: string, prompt: string): Promise<Nudged> {
+  const screen = await host.capture(jobId)
+  if (!screen.ok) return failed(brief(screen.err))
+  if (!isPromptEmpty(screen.out)) return { how: Nudged.Busy, err: '' }
+  const sentRes = await host.send(jobId, prompt)
+  if (!sentRes.ok) return failed(brief(sentRes.err))
+  return (await isSent(w, a.id)) ? sent : failed('Claude Code did not take the message')
+}
+
 export function nudge(w: NudgeWorld, a: Reached, prompt: string): Promise<Nudged> {
   if (a.coder) return Promise.resolve({ how: Nudged.NoWay, err: '' })
+  if (a.jobId && w.host?.has(a.jobId)) return throughHost(w, a, w.host, a.jobId, prompt)
   if (a.jobId) return throughClient(w, a, prompt)
   if (a.pane) return throughTab(w, a, a.pane.pane, prompt)
   return Promise.resolve({ how: Nudged.NoWay, err: '' })

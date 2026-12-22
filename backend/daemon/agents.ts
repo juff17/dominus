@@ -5,9 +5,11 @@ import { markStopped } from '../agents/client.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
+import { CoderId } from '../agents/coders/coder.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
 import { foldersIn } from '../core/folders.ts'
-import { CLAUDE_DIR, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
+import { createHost } from '../agents/coders/host.ts'
 import { isDir } from '../core/repos.ts'
 import { type Runner, run as runProc, runSync } from '../core/proc.ts'
 import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
@@ -32,7 +34,9 @@ const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts
 
 export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
-  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
+  const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
+  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
 }
 
 const GIT_MS = 30_000
@@ -73,9 +77,11 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const cwd = expandHome(folder)
   if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   const worktree = bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree'
+  const coder = oneOf(o, 'coder', [CoderId.Claude, CoderId.Antigravity] as const) ?? v['general.coder']
   return {
     kind: 'task',
     cwd,
+    ...(coder !== CoderId.Claude ? { coder } : {}),
     prompt: str(o, 'prompt', { required: true, empty: false }) ?? '',
     name: str(o, 'name') || undefined,
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
@@ -93,10 +99,12 @@ export function sessionSpec(v: Settings = settings()): TaskSpec & { cwd: string 
   const cwd = expandHome(folder)
   if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   const notRepo = sandboxMode(v) === SandboxMode.Each && repoRoot(cwd) === null
+  const coder = v['general.coder']
   return {
     kind: 'task',
     blank: true,
     cwd,
+    ...(coder !== CoderId.Claude ? { coder } : {}),
     model: v['newAgent.task.model'],
     mode: v['newAgent.task.mode'],
     effort: v['newAgent.task.effort'],

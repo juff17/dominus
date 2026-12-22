@@ -59,7 +59,7 @@ const opts = <V extends string>(key: string, list: readonly Choosable<V>[]): Cho
 
 const MENU_FROM = 5
 const PICK_MOST = 9
-const MENU_KEY = /\.(model|mode|effort)$/
+const MENU_KEY = /\.(coder|model|mode|effort)$/
 export const choice = <K extends string, const V extends string>(key: K, choices: readonly Choosable<V>[], def: NoInfer<V>): ChoiceRow<K, V> => ({
   key,
   ...named(key),

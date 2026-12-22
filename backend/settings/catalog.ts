@@ -44,6 +44,7 @@ const CLOUD_ID = /^[\w-]{8,64}$/
 const DEFINED = [
   define('general', SectionGroup.App, [
     head('startup'),
+    choice('general.coder', [['claude', 'Claude'], ['antigravity', 'AGY']] as const, 'claude'),
     choice('general.homePage', PAGES.map(p => [p.id, p.label] as const), HOME),
     bool('general.tray', true),
     head('folders'),

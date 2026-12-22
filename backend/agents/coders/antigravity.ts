@@ -91,6 +91,48 @@ function toolOf(event: JsonRecord): ToolEvent | null {
   return { name, input: Object.fromEntries(whole), cwd, sessionId: isSessionId(root) ? root : '' }
 }
 
+const MODE_MAP: Record<string, string> = {
+  acceptEdits: 'accept-edits',
+  'accept-edits': 'accept-edits',
+  auto: 'auto',
+  plan: 'plan',
+}
+
+export type AntigravityLaunchSpec = {
+  model?: string
+  effort?: string
+  mode?: string
+  resume?: string
+  prompt?: string
+  sandbox?: boolean
+  readOnly?: readonly string[]
+}
+
+export function antigravityRefusal(spec: Pick<AntigravityLaunchSpec, 'sandbox' | 'readOnly'>): string | null {
+  if (spec.readOnly?.length) return 'Antigravity cannot run read-only until the shared sandbox lands.'
+  if (spec.sandbox) return 'Antigravity cannot run sandboxed until the shared sandbox lands.'
+  return null
+}
+
+export function antigravityLaunchArgs(spec: AntigravityLaunchSpec): string[] {
+  const args: string[] = []
+  if (spec.model && spec.model !== 'default') args.push('--model', spec.model)
+  if (spec.effort && spec.effort !== 'default') args.push('--effort', spec.effort)
+  const mode = spec.mode ? MODE_MAP[spec.mode] : undefined
+  if (mode) args.push('--mode', mode)
+  if (spec.resume) args.push('--conversation', spec.resume)
+  if (spec.prompt && !spec.resume) args.push('-i', spec.prompt)
+  return args
+}
+
+const AGY_PERMISSION = /(?:^|\n)\s*(?:❯|>)?\s*(?:1\.\s*)?(?:Allow|Approve)\b/i
+const AGY_DENY = /\b(?:Deny|Reject|Decline)\b/i
+
+export function showsAntigravityPermission(screen: string): boolean {
+  const tail = screen.split('\n').slice(-18).join('\n')
+  return AGY_PERMISSION.test(tail) && AGY_DENY.test(tail)
+}
+
 export const antigravity: HookedCoder = {
   id: CoderId.Antigravity,
   program: 'agy',

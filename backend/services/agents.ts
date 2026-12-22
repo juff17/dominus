@@ -2,6 +2,7 @@ import { type Agent, AgentState, MonitorState, Need } from '../agents/classify.t
 import { watches } from '../agents/board.ts'
 import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
+import type { Host } from '../agents/coders/host.ts'
 import { type Again, holdRestart } from '../agents/holds.ts'
 import { type BgSpawn, type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch } from '../agents/launch.ts'
 import { isCheckout } from '../agents/sandbox.ts'
@@ -22,6 +23,7 @@ import { type Check, type Result, bad, info, ok, warn } from './result.ts'
 export type AgentWorld = StopWorld & {
   run: Runner
   tabs: Tmux
+  host?: Host
   spawn: BgSpawn
   claude: string
   claudeDir: string
@@ -88,9 +90,9 @@ export function closeHolds(a: Agent, now: Agent | undefined, place: string, whil
   return { how: q.how }
 }
 
-export function answerRefused(a: Pick<Agent, 'need' | 'pane'>): Result | null {
+export function answerRefused(a: Pick<Agent, 'need' | 'pane' | 'jobId'>, hosted = false): Result | null {
   if (a.need !== Need.Permission) return info(t('hub.notes.answerKeys'), 'not-waiting')
-  if (!a.pane) return warn(t('hub.notes.openToAnswer'))
+  if (!a.pane && !hosted) return warn(t('hub.notes.openToAnswer'))
   return null
 }
 
@@ -125,8 +127,9 @@ export function agentServices(w: AgentWorld): AgentServices {
 
   async function answer(a: Agent, allow: boolean): Promise<Result> {
     const said = (fields: Fields) => w.log.info('permission answered', { id: a.id, allow, ...fields })
-    const refused = answerRefused(a)
-    if (refused || !a.pane) {
+    const hosted = Boolean(w.host && a.jobId && w.host.has(a.jobId))
+    const refused = answerRefused(a, hosted)
+    if (refused || (!a.pane && !hosted)) {
       said({ ok: false, reason: a.need !== Need.Permission ? 'not a permission prompt' : 'background agent' })
       return refused ?? info('')
     }
@@ -136,14 +139,17 @@ export function agentServices(w: AgentWorld): AgentServices {
     }
     answering.add(a.id)
     try {
-      return await press(a, a.pane.pane, allow, said)
+      if (a.pane) return await press(a, w.tabs, a.pane.pane, allow, said)
+      const host = w.host!
+      const hostTabs: Tmux = (...args) => (args[0] === 'capture-pane' ? host.capture(a.jobId!) : args[0] === 'send-keys' ? host.answer(a.jobId!, args.at(-1) ?? '') : Promise.resolve({ ok: false, out: '', err: 'unsupported', exit: 1 }))
+      return await press(a, hostTabs, `=${a.jobId}`, allow, said)
     } finally {
       answering.delete(a.id)
     }
   }
 
-  async function press(a: Agent, pane: string, allow: boolean, said: (fields: Fields) => void): Promise<Result> {
-    const { screen, why } = await promptShown(w.tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log), allow)
+  async function press(a: Agent, tabs: Tmux, pane: string, allow: boolean, said: (fields: Fields) => void): Promise<Result> {
+    const { screen, why } = await promptShown(tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log), allow, a.coder)
     if (why) {
       said({ ok: false, reason: why })
       return warn(t(why === NotShown.SeveralLines ? 'hub.notes.severalLines' : why === NotShown.Cut ? 'hub.notes.tooLong' : 'hub.notes.noPrompt', { title: a.title }))
@@ -153,7 +159,7 @@ export function agentServices(w: AgentWorld): AgentServices {
       said({ ok: false, reason: 'already answered' })
       return info('')
     }
-    const sent = await w.tabs('send-keys', '-t', pane, answerKey(allow))
+    const sent = await tabs('send-keys', '-t', pane, answerKey(allow))
     if (sent.ok) {
       for (const [id, x] of answered) if (w.now() - x.at >= ANSWER_SETTLE_MS) answered.delete(id)
       answered.set(a.id, { screen, at: w.now() })
@@ -176,7 +182,8 @@ export function agentServices(w: AgentWorld): AgentServices {
       return r.ok ? ok(what) : bad(t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }))
     }
     const words = { place, title: a.title, resume: `claude attach ${a.jobId}` }
-    const stopJob = () => w.run([w.claude, 'stop', a.jobId as string])
+    const jobId = a.jobId as string
+    const stopJob = () => (w.host?.has(jobId) ? w.host.stop(jobId) : w.run([w.claude, 'stop', jobId]))
     const killTab = () => closeTab(w, a.pane?.window ?? '')
     const dropTerm = async () => {
       const name = `term-${termAgent(a)}`
@@ -195,7 +202,7 @@ export function agentServices(w: AgentWorld): AgentServices {
       return done(r, t('hub.notes.closedTab', words))
     }
     if (a.failed) {
-      const rm = await w.run([w.claude, 'rm', a.jobId as string])
+      const rm = await (w.host?.has(jobId) ? w.host.remove(jobId) : w.run([w.claude, 'rm', jobId]))
       if (rm.ok) await dropTerm()
       return done(rm, t('hub.notes.removedJob', words))
     }
@@ -205,7 +212,8 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function respawn(a: Agent): Promise<RunResult> {
-    const r = await respawnOnce(a.jobId as string, () => w.run([w.claude, 'respawn', a.jobId as string], { timeout: RESPAWN_MS }))
+    const jobId = a.jobId as string
+    const r = await respawnOnce(jobId, () => (w.host?.has(jobId) ? w.host.restart(jobId) : w.run([w.claude, 'respawn', jobId], { timeout: RESPAWN_MS })))
     w.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
     return r
   }
@@ -247,7 +255,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function startPlan(plan: LaunchPlan, spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string; isHeld?: boolean }>> {
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
     if (r.refused) return { ...bad(r.refused), data: { ...data, ...(r.isHeld ? { isHeld: true } : {}) } }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }

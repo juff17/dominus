@@ -247,6 +247,10 @@
           "solarized-dark": "Solarized Dark"
         }
       },
+      "general.coder": {
+        "label": "Coding agent",
+        "sub": "Which coding agent Dominus starts by default"
+      },
       "general.homePage": {
         "label": "Home page",
         "sub": "The page the desktop app opens on"

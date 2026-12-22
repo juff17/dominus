@@ -21,8 +21,11 @@ export const SETTINGS_REASON =
   "Settings are the user's, and say which proposals approve themselves: an agent doesn't change " +
   'them. Ask the user to change it in Settings or the desktop app.'
 export const CANT_READ_REASON = "The approval guard couldn't read this command; write it more simply."
+const JOBS_REASON =
+  "Dominus's hidden jobs tmux server is the hub's: an agent can't reach it, or it could control or answer another agent's prompts."
 
 const API_WORD = /(?:^|[/=:{,])agent-hub(?:\/\.?)*\/(?:api\.(?:sock|token)|mcp\.token)\b|\$\{?DOMINUS_(?:API_SOCKET|API_TOKEN_FILE|MCP_TOKEN_FILE)\b/
+const JOBS_WORD = /\bdominus-jobs\b|\$\{?DOMINUS_JOBS_(?:SOCKET|DIR)\b/
 const SETTINGS_WORD = /agent-hub(?:\/\.?)*\/settings\.json\b|\bAGENT_HUB_SETTINGS\b/
 const SETTINGS_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/settings\.json(?=\n?$)/
 const STORE_WORD = /agent-hub(?:\/\.?)*\/api-tokens\.json\b/
@@ -242,6 +245,10 @@ export function decide(input: string): string | null {
   if (touchesApi(command, cwd)) {
     LOG.info('api use denied', fields())
     return API_REASON
+  }
+  if (names(command, JOBS_WORD, cwd)) {
+    LOG.info('jobs server use denied', fields())
+    return JOBS_REASON
   }
   if (readsTestEnv(command, cwd)) {
     LOG.info('test environment read denied', fields())

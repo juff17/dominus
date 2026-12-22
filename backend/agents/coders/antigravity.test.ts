@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { describeTool } from '../classify.ts'
 import { readLines } from '../tail.ts'
 import { Turn, emptyTranscript } from '../transcript.ts'
-import { antigravity } from './antigravity.ts'
+import { antigravity, antigravityLaunchArgs, antigravityRefusal, showsAntigravityPermission } from './antigravity.ts'
 
 const line = (step: number, o: Record<string, unknown>) => JSON.stringify({ step_index: step, source: 'MODEL', status: 'DONE', created_at: `2026-12-21T10:00:${String(step).padStart(2, '0')}Z`, ...o })
 const asked = (step: number, text: string) => line(step, { source: 'USER_EXPLICIT', type: 'USER_INPUT', content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>` })
@@ -78,4 +78,22 @@ test('one-shot and editor runs are headless, a prompt that mentions -p is not', 
   assert.equal(antigravity.isHeadless(['agy', '--print=hi']), true)
   assert.equal(antigravity.isHeadless(['agy', 'acp']), true)
   assert.equal(antigravity.isHeadless(['agy', '-i', 'explain the -p flag']), false)
+})
+
+test('antigravityLaunchArgs maps model, effort, mode, resume and initial prompt', () => {
+  assert.deepEqual(antigravityLaunchArgs({ model: 'gemini-4-neon', effort: 'high', mode: 'acceptEdits', prompt: 'fix tests' }), ['--model', 'gemini-4-neon', '--effort', 'high', '--mode', 'accept-edits', '-i', 'fix tests'])
+  assert.deepEqual(antigravityLaunchArgs({ mode: 'auto', resume: 'conv-1', prompt: 'ignored' }), ['--mode', 'auto', '--conversation', 'conv-1'])
+  assert.deepEqual(antigravityLaunchArgs({ model: 'default', effort: 'default', mode: 'unknown' }), [])
+})
+
+test('antigravityRefusal refuses sandboxed and read-only starts until the shared sandbox lands', () => {
+  assert.equal(antigravityRefusal({}), null)
+  assert.match(antigravityRefusal({ sandbox: true }) ?? '', /sandboxed/i)
+  assert.match(antigravityRefusal({ readOnly: ['/repo'] }) ?? '', /read-only/i)
+})
+
+test('showsAntigravityPermission detects an on-screen Allow/Deny prompt only in the bottom lines', () => {
+  assert.equal(showsAntigravityPermission('Running command...\n❯ 1. Allow\n  2. Deny'), true)
+  assert.equal(showsAntigravityPermission('All done.\nNo prompts here.'), false)
+  assert.equal(showsAntigravityPermission(`❯ Allow\nDeny\n${'\n'.repeat(20)}idle`), false)
 })

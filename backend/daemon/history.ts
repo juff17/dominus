@@ -3,7 +3,9 @@ import { type History, type Past, history, matches, pastPage, projectsOf } from 
 import { jobRoles } from '../agents/roles.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { join } from 'node:path'
-import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, STATE, claudeBin } from '../core/paths.ts'
+import { createHost } from '../agents/coders/host.ts'
+import { tmuxOf } from '../core/tmux.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { ApprovalHistory } from '../services/approval-history.ts'
@@ -27,10 +29,13 @@ export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): 
 }
 
 export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
+  const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
   return {
     run: bounded,
     spawn: (cmd, args, opts) => spawn(cmd, args, opts),
     claude: claudeBin(),
+    host,
     claudeDir: CLAUDE_DIR,
     log: ctx.log,
     now: Date.now,

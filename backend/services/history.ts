@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
+import type { Host } from '../agents/coders/host.ts'
 import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { Starter, sandboxed } from '../agents/sandbox-policy.ts'
 import { headOf } from '../agents/stopped.ts'
@@ -22,6 +23,7 @@ export type ReopenWorld = {
   run: Runner
   spawn: BgSpawn
   claude: string
+  host?: Host
   claudeDir: string
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   now?: () => number
@@ -97,7 +99,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
 }
 
 async function startReopened(w: ReopenWorld, p: Past, where: Where, plan: LaunchPlan, cwd: string): Promise<Result<{ jobId: string }>> {
-  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
+  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
   const data = { jobId: r.jobId }
   if (r.refused) return { ...bad(r.refused), data }
   if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }
