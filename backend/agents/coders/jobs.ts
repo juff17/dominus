@@ -186,9 +186,16 @@ export function writeJobScript(dir: string, job: HostJob, resume: boolean, inclu
       envLines.push(`export DOMINUS_RULES_FILE=${shellQuote(rulesPath)}`)
     }
     if (job.settings !== undefined) {
-      const settingsPath = join(files, 'settings.json')
-      writeAtomic(settingsPath, job.settings)
-      args.push('--settings', settingsPath)
+      try {
+        const parsed = JSON.parse(job.settings)
+        if (isRecord(parsed) && isRecord(parsed.env)) {
+          for (const [k, v] of Object.entries(parsed.env)) {
+            if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string') envLines.push(`export ${k}=${shellQuote(v)}`)
+          }
+        }
+      } catch (err) {
+        throw new Error(`invalid settings json for ${job.id}: ${errorMessage(err)}`)
+      }
     }
     let promptLine = ''
     if (includePrompt && job.prompt !== undefined && job.prompt !== '') {
