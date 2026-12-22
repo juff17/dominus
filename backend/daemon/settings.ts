@@ -1,3 +1,5 @@
+import { AGY_MODEL_LABELS } from '../agents/coders/antigravity.ts'
+import { CoderId } from '../agents/coders/coder.ts'
 import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
 import { PROMPTS as PROMPT_IDS, type PromptFile, fileOf, resetPrompt, savePrompt, viewOf } from '../settings/prompts.ts'
@@ -17,6 +19,9 @@ function rowView(r: object, values: Record<string, unknown>, skills: () => Insta
   if ('key' in r && typeof r.key === 'string') out.value = values[r.key]
   const s = BY_KEY.get(String(out.key))
   if (s?.type === RowType.Skill) out.choices = skillChoices(s, String(out.value), skills())
+  if (s?.type === RowType.Choice && s.key.endsWith('.model') && values['general.coder'] === CoderId.Antigravity) {
+    out.choices = s.choices.map(c => ({ value: c.value, label: AGY_MODEL_LABELS[c.value] ?? c.label }))
+  }
   return out
 }
 

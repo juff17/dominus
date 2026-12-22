@@ -87,6 +87,7 @@ function agentd(opts: Fake = {}) {
     claudeDir: box.claude,
     run,
     state: run,
+    jobsDir: join(run, 'jobs'),
     tabsSocket: 'tabs-sock',
     scanProcs: () => procs.slice(),
     dismiss: async p => {

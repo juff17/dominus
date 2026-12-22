@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { describeTool } from '../classify.ts'
 import { readLines } from '../tail.ts'
 import { Turn, emptyTranscript } from '../transcript.ts'
-import { antigravity, antigravityLaunchArgs, antigravityRefusal, showsAntigravityPermission } from './antigravity.ts'
+import { antigravity, antigravityLaunchArgs, antigravityModel, antigravityRefusal, showsAntigravityPermission } from './antigravity.ts'
 
 const line = (step: number, o: Record<string, unknown>) => JSON.stringify({ step_index: step, source: 'MODEL', status: 'DONE', created_at: `2026-12-21T10:00:${String(step).padStart(2, '0')}Z`, ...o })
 const asked = (step: number, text: string) => line(step, { source: 'USER_EXPLICIT', type: 'USER_INPUT', content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>` })
@@ -82,8 +82,18 @@ test('one-shot and editor runs are headless, a prompt that mentions -p is not', 
 
 test('antigravityLaunchArgs maps model, effort, mode, resume and initial prompt', () => {
   assert.deepEqual(antigravityLaunchArgs({ model: 'gemini-4-neon', effort: 'high', mode: 'acceptEdits', prompt: 'fix tests' }), ['--model', 'gemini-4-neon', '--effort', 'high', '--mode', 'accept-edits', '-i', 'fix tests'])
+  assert.deepEqual(antigravityLaunchArgs({ model: 'opus', effort: 'high', mode: 'auto', prompt: 'go' }), ['--model', 'gemini-4-carbon-high', '--mode', 'auto', '-i', 'go'])
   assert.deepEqual(antigravityLaunchArgs({ mode: 'auto', resume: 'conv-1', prompt: 'ignored' }), ['--mode', 'auto', '--conversation', 'conv-1'])
   assert.deepEqual(antigravityLaunchArgs({ model: 'default', effort: 'default', mode: 'unknown' }), [])
+})
+
+test('antigravityModel maps Claude family IDs to agy model IDs and caps Carbon at high', () => {
+  assert.deepEqual(antigravityModel('fable', 'max'), { value: 'gemini-4-neon-xhigh', hasEffort: true })
+  assert.deepEqual(antigravityModel('opus', 'xhigh'), { value: 'gemini-4-carbon-high', hasEffort: true })
+  assert.deepEqual(antigravityModel('sonnet', 'medium'), { value: 'gemini-4-hydrogen-medium', hasEffort: true })
+  assert.deepEqual(antigravityModel('haiku', 'low'), { value: 'gemini-helium-low', hasEffort: true })
+  assert.equal(antigravityModel('default', 'high'), null)
+  assert.deepEqual(antigravityModel('gemini-4-neon-high', 'low'), { value: 'gemini-4-neon-high', hasEffort: false })
 })
 
 test('antigravityRefusal refuses sandboxed and read-only starts until the shared sandbox lands', () => {
