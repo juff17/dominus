@@ -172,7 +172,7 @@ export function splitClaudeArgv(argv: readonly string[]): SplitClaudeArgv {
   return { args, ...(prompt !== undefined ? { prompt } : {}), ...(rules !== undefined ? { rules } : {}), ...(settings !== undefined ? { settings } : {}), ...(sessionId ? { sessionId } : {}), ...(name ? { name } : {}) }
 }
 
-export function writeJobScript(dir: string, job: HostJob, resume: boolean): string {
+export function writeJobScript(dir: string, job: HostJob, resume: boolean, includePrompt = !resume): string {
   const files = jobFilesDir(dir, job.id)
   mkdirSync(files, { recursive: true })
   const args: string[] = []
@@ -191,7 +191,7 @@ export function writeJobScript(dir: string, job: HostJob, resume: boolean): stri
       args.push('--settings', settingsPath)
     }
     let promptLine = ''
-    if (!resume && job.prompt !== undefined && job.prompt !== '') {
+    if (includePrompt && job.prompt !== undefined && job.prompt !== '') {
       const promptPath = join(files, 'prompt.txt')
       writeAtomic(promptPath, job.prompt)
       promptLine = ` -i "$(cat ${shellQuote(promptPath)})"`
@@ -215,7 +215,7 @@ export function writeJobScript(dir: string, job: HostJob, resume: boolean): stri
     args.push('--settings', settingsPath)
   }
   let promptLine = ''
-  if (!resume && job.prompt !== undefined && job.prompt !== '') {
+  if (includePrompt && job.prompt !== undefined && job.prompt !== '') {
     const promptPath = join(files, 'prompt.txt')
     writeAtomic(promptPath, job.prompt)
     promptLine = ` "$(cat ${shellQuote(promptPath)})"`

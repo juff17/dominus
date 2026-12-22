@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -42,14 +43,13 @@ test('start a session: claude --bg with no prompt in the Default folder, on its 
   const folder = join(w.root, 'projects', 'api')
   await patch('/v1/settings', { 'general.folder': folder, 'newAgent.task.model': 'haiku', 'newAgent.task.branch': 'worktree' })
   try {
-    const before = w.calls('claude-calls').length
     const r = await call('POST', '/v1/sessions?wait=true', {})
     assert.equal(r.body.isOk, true, r.body.message)
-    const bg = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
-    assert.ok(bg, 'claude --bg was not run')
+    const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.cwd === folder, 'claude --session-id')
+    assert.ok(bg, 'claude --session-id was not run')
     assert.equal(bg.cwd, folder)
     assert.equal(bg.args.at(-2), '--settings', 'no prompt follows the options')
-    assert.match(bg.args[bg.args.indexOf('--append-system-prompt') + 1], /^Dominus, the user's agent hub, started this session\./)
+    assert.match(readFileSync(bg.args[bg.args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /^Dominus, the user's agent hub, started this session\./)
     assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'haiku'])
     assert.ok(!bg.args.includes('--name'))
     await until('the new session', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))

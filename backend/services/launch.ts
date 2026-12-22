@@ -5,7 +5,7 @@ import type { Host } from '../agents/coders/host.ts'
 import { type Again, type Holds, heldStarts } from '../agents/holds.ts'
 import { prepareSandbox } from '../agents/sandbox.ts'
 import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
-import { isUntrusted } from '../agents/trust.ts'
+import { isUntrusted, untrustedOf } from '../agents/trust.ts'
 import { readJsonFile, rec } from '../core/json.ts'
 import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
@@ -75,6 +75,12 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
   const finalPlan = slot ? withEnv(plan, slot.env) : plan
   if (w.host) {
+    if (finalPlan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) {
+      slot?.drop()
+      const msg = held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again })
+      w.log.error(said.failed, { id: what.id, cmd, err: msg })
+      return untrusted(msg)
+    }
     const program = finalPlan.coder === 'antigravity' ? 'agy' : w.claude
     const startedHost = await w.host.start({ cwd, program, argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
     if (!startedHost.ok) {

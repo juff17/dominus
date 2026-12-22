@@ -21,10 +21,10 @@ const jobsFile = join(W, 'jobs.json')
 const jobs = () => JSON.parse(readFileSync(jobsFile, 'utf8'))
 const claude = process.env.CLAUDE_CONFIG_DIR
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
-function session(id, job, cwd, name, prompt) {
+function session(id, job, cwd, name, prompt, pid = Number(process.env.E2E_AGENT_PID)) {
   mkdirSync(join(claude, 'sessions'), { recursive: true })
   const named = name ? { name, nameSource: 'peer' } : { name: prompt }
-  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid: Number(process.env.E2E_AGENT_PID), cwd, kind: 'bg', jobId: job, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
+  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid, cwd, kind: 'bg', ...(job ? { jobId: job } : {}), status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
   const dir = join(claude, 'projects', slug(cwd))
   mkdirSync(dir, { recursive: true })
   const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), ...(!prompt ? [] : [{ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }])]
@@ -82,6 +82,12 @@ if (args[0] === 'agents') {
   list.push({ kind: 'background', id: job, sessionId: id, name: name || prompt, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
   writeFileSync(jobsFile, JSON.stringify(list))
   process.stdout.write('backgrounded · ' + job + '\\n  claude attach ' + job + '    open in this terminal\\n')
+} else if (args[0] === '--session-id' || args[0] === '--resume') {
+  const id = args[1]
+  const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
+  const prompt = args[0] === '--resume' ? 'carry on' : args.at(-2) === '--settings' || args.at(-2) === '--append-system-prompt-file' ? '' : args.at(-1)
+  session(id, '', process.cwd(), name, prompt, process.pid)
+  setInterval(() => {}, 1000)
 } else process.stdout.write('ok\\n')
 `
 
@@ -330,6 +336,11 @@ export async function world({ pushesTo = '' } = {}) {
   const gad = join(root, 'projects', 'gad')
   const origin = join(root, 'remotes', 'gad.git')
   const shas = repo(gad, origin)
+  const trusted = { [join(root, 'projects')]: { hasTrustDialogAccepted: true }, [api]: { hasTrustDialogAccepted: true }, [web]: { hasTrustDialogAccepted: true }, [gad]: { hasTrustDialogAccepted: true } }
+  for (const name of ['dotfiles', 'gad-clone']) {
+    trusted[join(box.home, 'projects', name)] = { hasTrustDialogAccepted: true }
+  }
+  box.write(join(box.claude, '.claude.json'), { projects: trusted })
   const approvals = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
   mkdirSync(approvals, { recursive: true })
   const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
@@ -444,6 +455,15 @@ export async function world({ pushesTo = '' } = {}) {
     origin,
     monPid: monAgentProc.pid,
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
+    async waitCall(pred, what = 'claude call', ms = 5000) {
+      const end = Date.now() + ms
+      while (Date.now() < end) {
+        const hit = readText(join(root, 'claude-calls')).split('\n').filter(Boolean).map(l => JSON.parse(l)).findLast(pred)
+        if (hit) return hit
+        await sleep(25)
+      }
+      throw new Error(`timed out waiting for ${what}`)
+    },
     sock,
     close,
     async dominusd() {

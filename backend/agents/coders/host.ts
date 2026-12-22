@@ -105,7 +105,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
       ...(spec.worktreePath ? { worktreePath: spec.worktreePath } : {}),
       ...(spec.worktreeBranch ? { worktreeBranch: spec.worktreeBranch } : {}),
     }
-    const script = writeJobScript(dir, job, Boolean(split.sessionId))
+    const script = writeJobScript(dir, job, Boolean(split.sessionId), true)
     try {
       saveHostJob(dir, job)
     } catch (err) {
@@ -169,7 +169,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     if (!job) return { ok: false, out: '', err: `no hosted job ${jobId}`, exit: 1 }
     const listed = await listPanesRaw()
     if (!listed.ok) return { ok: false, out: '', err: listed.err || 'tmux list-panes failed', exit: 1 }
-    const script = writeJobScript(dir, job, true)
+    const script = writeJobScript(dir, job, true, false)
     const existing = listed.panes.get(jobId)
     const r = existing
       ? await tmux('respawn-pane', '-k', '-t', `${jobId}:`, '--', '/bin/sh', script)

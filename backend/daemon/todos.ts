@@ -41,7 +41,7 @@ export function todoView(i: Item, now = Date.now(), agentId: string | null = nul
 
 export const todoWorld = (): TodoServices => {
   const { tabs: hostTmux } = tmuxOf({ log, socket: JOBS_SOCKET })
-  const host = process.env.DOMINUS_HOST_JOBS === '1' ? createHost({ dir: JOBS_DIR, tmux: hostTmux, log }) : undefined
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log })
   return todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), host, node: process.execPath, todoCli: bin('dominus-todo'), sandboxHost: sockets => sandboxHostRefusal(sockets) })
 }
 

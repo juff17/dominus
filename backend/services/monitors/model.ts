@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
+import { type Host, createHost } from '../../agents/coders/host.ts'
 import { type BgSpawn, MonitorId, type MonitorSpec, launch } from '../../agents/launch.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
@@ -10,8 +11,9 @@ import { ForgeId, Why, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
-import { claudeBin } from '../../core/paths.ts'
+import { JOBS_DIR, JOBS_SOCKET, claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
+import { tmuxOf } from '../../core/tmux.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type PipeFrom, pipeFrom } from '../../settings/pipe-from.ts'
@@ -44,6 +46,7 @@ export type MonitorsWorld = {
   spawn: BgSpawn
   settings: () => Settings
   claude: () => string
+  host?: Host
   plugin: () => boolean
   cacheFile: string
   attachedFile: string
@@ -61,6 +64,7 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   spawn,
   settings: loadSettings,
   claude: () => claudeBin(),
+  host: createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }),
   plugin: pluginInstalled,
   cacheFile: join(monitorsDir(), 'cache.json'),
   attachedFile: attachedFile(),
@@ -238,7 +242,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     run: w.run,
     start: async (spec, id, again) => {
       if (!w.plugin()) return { err: pluginMissing(), jobId: '' }
-      const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, {
+      const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, now: w.now, home: w.home }, launch(spec), spec.cwd, {
         id,
         kind: BgWhatKind.Agent,
         title: spec.name,
@@ -260,7 +264,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       return pluginMissing()
     }
     const what = { id, kind: BgWhatKind.Monitor, title: o.title, isAuto: o.isAuto, again: o.again, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...o.fields } }
-    return (await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, what)).err
+    return (await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, now: w.now, home: w.home }, launch(spec), spec.cwd, what)).err
   }
 
   async function once(key: string, start: () => Promise<Result>): Promise<Result> {

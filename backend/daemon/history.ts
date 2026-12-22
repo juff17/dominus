@@ -30,7 +30,7 @@ export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): 
 
 export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
-  const host = process.env.DOMINUS_HOST_JOBS === '1' ? createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log }) : undefined
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
   return {
     run: bounded,
     spawn: (cmd, args, opts) => spawn(cmd, args, opts),

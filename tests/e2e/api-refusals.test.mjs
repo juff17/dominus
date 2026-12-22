@@ -79,7 +79,7 @@ test('a query value of the wrong type is refused before anything runs', async ()
   assert.equal((await call('POST', '/v1/todos/handoff?wait=1', { todoIds: ['b2'] })).status, 422)
   assert.notEqual((await call('POST', '/v1/todos/handoff', { todoIds: ['b2'] })).body.type, 'handing-off')
   await d.call('POST', '/v1/prs/refresh?wait=true')
-  const started = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
+  const started = w.calls('claude-calls').filter(c => c.args[0] === '--session-id').length
   allAre(
     await statuses([
       ['POST', '/v1/prs/refresh?wait=1'],
@@ -101,7 +101,7 @@ test('a query value of the wrong type is refused before anything runs', async ()
     ]),
     422,
   )
-  assert.equal(w.calls('claude-calls').filter(c => c.args[0] === '--bg').length, started)
+  assert.equal(w.calls('claude-calls').filter(c => c.args[0] === '--session-id').length, started)
   assert.equal((await call('GET', '/v1/todos')).body.todos.some(t => t.id === 'a1'), true)
 })
 

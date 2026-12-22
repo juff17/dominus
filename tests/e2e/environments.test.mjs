@@ -63,10 +63,10 @@ test('a reviewer started on an environment can use its secret through dominus-en
   assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', scope: 'all' })).status, 422)
   const started = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'review', scope: 'test', environmentId: id })
   assert.equal(started.body.isOk, true, JSON.stringify(started.body))
-  const { args } = w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-2'), 'environment reviewer')
   assert.ok(!args.join('\n').includes(SECRET))
-  assert.match(args[args.indexOf('--append-system-prompt') + 1], /You test on the QA environment, which I picked\. BASE_URL is https:\/\/qa\.acme\.example\./)
-  const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
+  assert.match(readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /You test on the QA environment, which I picked\. BASE_URL is https:\/\/qa\.acme\.example\./)
+  const { env } = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 'utf8'))
   const dir = env.DOMINUS_TEST_ENV
   assert.equal(statSync(dir).mode & 0o777, 0o700)
   assert.ok(existsSync(join(dir, 'job.json')), 'the folder knows whose it is')

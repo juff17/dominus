@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { createHost } from '../agents/coders/host.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
@@ -9,7 +10,8 @@ import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
 import { jsonCall } from '../core/forge.ts'
 import { run, runSync } from '../core/proc.ts'
-import { CLAUDE_DIR, RUN, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths.ts'
+import { tmuxOf } from '../core/tmux.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
@@ -112,13 +114,15 @@ export function openMonitors(ctx: Context): Monitors {
 
 function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
+  const { tabs: hostTmux } = tmuxOf({ log, run, socket: JOBS_SOCKET })
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log })
   const resume = async (id: string, s: Watching): Promise<string> => {
     const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
     const again = async (): Promise<AgainResult> => {
       const err = await resume(id, s)
       return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }
     }
-    return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
+    return (await startInBackground({ spawn, claude: claudeBin(), host, log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
   const resumer = monitorResumer({
     agents: () => ctx.state()?.agents ?? null,

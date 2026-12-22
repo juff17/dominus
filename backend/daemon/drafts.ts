@@ -67,13 +67,13 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
   const store = draftStore(join(ticketsDir(), 'drafts'))
   watchFiled(ctx, store)
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: args => run(args, { timeout: STOP_MS }), socket: JOBS_SOCKET })
-  const host = process.env.DOMINUS_HOST_JOBS === '1' ? createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log }) : undefined
+  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
   const drafts = draftsService({
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
     start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), host, log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
-    stop: jobId => (host?.has(jobId) ? host.stop(jobId) : run([claudeBin(), 'stop', jobId], { timeout: STOP_MS })),
+    stop: jobId => (host.has(jobId) ? host.stop(jobId) : run([claudeBin(), 'stop', jobId], { timeout: STOP_MS })),
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: () => k.svc.writer(),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),

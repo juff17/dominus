@@ -43,10 +43,10 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal(made.status, 201, JSON.stringify(made.body))
   const id = made.body.id
   assert.equal(made.body.state, 'writing')
-  const argv = w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args
+  const argv = (await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')).args
   assert.match(argv.at(-1), new RegExp(`^/dominus:ticket-write write draft ${id}\\n`))
   assert.match(argv.at(-1), /Asked: show how long a gate waited/)
-  const settings = JSON.parse(argv[argv.indexOf('--settings') + 1])
+  const settings = JSON.parse(readFileSync(argv[argv.indexOf('--settings') + 1], 'utf8'))
   assert.equal(settings.env.DOMINUS_READ_ONLY, '1')
   const listed = (await get('/v1/tickets/drafts')).body
   assert.deepEqual([listed.drafts.map(x => x.id), listed.unseen], [[id], 0])

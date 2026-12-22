@@ -71,6 +71,7 @@ export function sandbox(name = 'test') {
     CLAUDE_CONFIG_DIR: claude,
     AGENT_HUB_SETTINGS: join(state, 'agent-hub', 'settings.json'),
     AGENT_HUB_TABS_SOCKET: `test-tabs-${tag}`,
+    DOMINUS_JOBS_SOCKET: `test-jobs-${tag}`,
     GHOSTTY_TABS_SOCKET: `test-tabs-${tag}`,
     GHOSTTY_LAYOUT_SOCKET: `test-layout-${tag}`,
     GHOSTTY_LOG_DIR: join(state, 'ghostty-layout', 'logs'),
@@ -107,7 +108,7 @@ export function sandbox(name = 'test') {
       writeFileSync(env.AGENT_HUB_SETTINGS, `${JSON.stringify(values, null, 2)}\n`)
     },
     cleanup() {
-      for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.GHOSTTY_LAYOUT_SOCKET])
+      for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.DOMINUS_JOBS_SOCKET, env.GHOSTTY_LAYOUT_SOCKET])
         spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', env })
       rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     },

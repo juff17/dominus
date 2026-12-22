@@ -20,6 +20,7 @@ import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
+import { listHostJobs } from './coders/jobs.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -194,7 +195,9 @@ export function createAgentd({
     return named
   }
 
-  function agentOf({ session: s, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, at: number, byFiles: boolean): Agent {
+  function agentOf({ session: raw, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, hostIds: Map<string, string>, at: number, byFiles: boolean): Agent {
+    const jobId = raw.jobId || hostIds.get(raw.sessionId) || ''
+    const s = jobId && !raw.jobId ? { ...raw, jobId } : raw
     const t = transcripts.read(s)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId)
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
@@ -314,10 +317,11 @@ export function createAgentd({
     const seen = reviewed(live, at)
     const stoppedMonitors = stoppedTasks(STOPPED)
     const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
+    const hostIds = new Map(listHostJobs(jobsDir, log).map(j => [j.sessionId, j.id]))
     const agents = pairs.flatMap(p => {
       if (isHeadless(p.session)) return []
       try {
-        return [agentOf(p, listed.panes, seen, stoppedMonitors, at, byFiles)]
+        return [agentOf(p, listed.panes, seen, stoppedMonitors, hostIds, at, byFiles)]
       } catch (err) {
         warnOnce(log, 'session not read', err, { id: p.session.sessionId })
         return []

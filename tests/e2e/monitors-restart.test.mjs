@@ -43,11 +43,11 @@ test('a monitor that was running before a reboot is resumed in its own session a
   writeFileSync(join(w.root, 'jobs.json'), JSON.stringify(jobs))
 
   await w.dominusd()
-  const resumes = () => w.calls('claude-calls').filter(c => c.args[1] === '--resume')
+  const resumes = () => w.calls('claude-calls').filter(c => c.args[0] === '--resume')
   await until('the monitor is resumed', () => resumes().length > 0)
   await sleep(6000)
   assert.equal(resumes().length, 1)
-  const [, , id, prompt] = resumes()[0].args
+  const [, id, prompt] = resumes()[0].args
   assert.equal(id, 's-mon')
   assert.match(prompt, /PR #77 pipeline/)
   assert.ok(!w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-mon'), 'the monitor was respawned with nothing to arm it')
