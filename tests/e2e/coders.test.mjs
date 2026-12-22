@@ -97,7 +97,10 @@ test('setting general.coder to antigravity swaps model labels and starts hosted 
     ['default', 'Gemini Neon (Fable)', 'Gemini Carbon (Opus)', 'Gemini Hydrogen (Sonnet)', 'Gemini Helium (Haiku)'],
   )
   rmSync(join(w.bin, 'agy'), { force: true })
-  writeFileSync(join(w.bin, 'agy'), `#!/bin/sh\nprintf '%s\\n' "$*" > "${join(w.root, 'agy-args')}"\nexec sleep 60\n`)
+  writeFileSync(join(w.bin, 'agy'), `#!/bin/sh
+printf '%s\\t%s\\n' "$DOMINUS_ROLE" "$*" > "${join(w.root, 'agy-args')}"
+exec sleep 60
+`)
   chmodSync(join(w.bin, 'agy'), 0o755)
   const started = await d.call('POST', '/v1/agents?wait=true', { folder, prompt: 'Check agy launch', model: 'opus', effort: 'high', permissionMode: 'auto', inWorktree: false, isSandboxed: false })
   assert.equal(started.body.isOk, true, started.body.message)
@@ -109,5 +112,5 @@ test('setting general.coder to antigravity swaps model labels and starts hosted 
   assert.ok(found, 'hosted agy agent did not appear on the board')
   assert.equal(found.coder, 'antigravity')
   assert.equal(found.title, 'Check agy launch')
-  assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /--model gemini-4-carbon-high --mode auto --settings \S+\/settings\.json -i Check agy launch/)
+  assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /^new\t--model gemini-4-carbon-high --mode auto -i Check agy launch/)
 })
