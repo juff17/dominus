@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
 import { DRAFT_TOOLS } from './draft-tools.ts'
+import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
 import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
@@ -238,6 +239,7 @@ export const TOOLS: readonly Tool[] = [
   ...LOG_TOOLS,
   ...DRAFT_TOOLS,
   ...FLAG_TOOLS,
+  ...ENVIRONMENT_TOOLS,
   apiTool('list_todos', "The user's todo list, across every repo.", obj({ includeDone: { type: 'boolean', description: 'Also the finished ones (default true)' } }), OPS.listTodos, a => ({
     path: a.includeDone === false ? '/v1/todos?done=false' : '/v1/todos',
   })),

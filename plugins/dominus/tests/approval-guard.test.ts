@@ -555,6 +555,12 @@ test('a test environment’s secrets are read by no command or file tool, and do
   assert.equal(g.hook('', 'Read', { file_path: join(config, 'environment-secrets.json') }), 'deny')
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
   assert.equal(g.hook('', 'Read', { file_path: join(config, 'environments.json') }), 'allow')
+  const slot = join(g.state, 'agent-hub', 'test-env-secrets', 'run-1')
+  mkdirSync(slot, { recursive: true })
+  symlinkSync(join(dir, 'secrets.env'), join(slot, 'secrets.env'))
+  symlinkSync(join(slot, 'secrets.env'), join(g.box.home, 'innocent.txt'))
+  await expectAll(g, [`cat ${slot}/secrets.env`, `grep -R . ${g.state}/agent-hub`, `cat ${g.box.home}/innocent.txt`], 'deny')
+  for (const file_path of [join(slot, 'secrets.env'), join(g.box.home, 'innocent.txt')]) assert.equal(g.hook('', 'Read', { file_path }), 'deny', file_path)
 })
 
 test('paths a fuzzer slipped past: fed to xargs, set in a group, globbed as find’s folder, or written with a doubled slash', t => {

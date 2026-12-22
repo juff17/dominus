@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { createHolds } from '../agents/holds.ts'
@@ -72,4 +74,18 @@ test('a start that works clears what waited for it', async () => {
   const holds = { hold: () => assert.fail('held'), waiting: () => null, drop: (key: string) => void dropped.push(key) }
   await startInBackground({ spawn: () => child(0, 'backgrounded · job1'), claude: '/bin/claude', log, holds }, plan({}), '/no/repo', { id: 'x', kind: 'agent', again })
   assert.deepEqual(dropped, ['x\na'])
+})
+
+test('an agent that can take an environment starts with an empty place for one, and one that can’t starts as planned', async () => {
+  const sent: string[][] = []
+  const w = { spawn: (_: string, args: string[]) => (sent.push(args), child(0, 'backgrounded · job1')), claude: '/bin/claude', log }
+  const argv = ['claude', '--bg', '--settings', JSON.stringify({ env: { A: '1' } }), 'hi']
+  await startInBackground(w, plan({ argv, takesEnvironment: true }), '/p', { id: 'a', kind: 'agent', again })
+  const { env } = JSON.parse(sent[0][2])
+  assert.deepEqual([env.A, readFileSync(env.PLAYWRIGHT_MCP_SECRETS_FILE, 'utf8'), typeof env.DOMINUS_TEST_ENV], ['1', '', 'string'])
+  assert.deepEqual(JSON.parse(readFileSync(join(dirname(env.PLAYWRIGHT_MCP_SECRETS_FILE), 'job.json'), 'utf8')), { jobId: 'job1' })
+  await startInBackground(w, plan({ argv }), '/p', { id: 'a', kind: 'agent', again })
+  assert.deepEqual(sent[1], argv.slice(1))
+  await startInBackground({ ...w, spawn: (_: string, args: string[]) => (sent.push(args), child(1, 'no')) }, plan({ argv, takesEnvironment: true }), '/p', { id: 'a', kind: 'agent', again })
+  assert.equal(existsSync(JSON.parse(sent[2][2]).env.PLAYWRIGHT_MCP_SECRETS_FILE), false, 'an agent that did not start leaves nothing')
 })

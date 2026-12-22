@@ -49,7 +49,7 @@ test('every column of the board has a row; turning one on makes a rule on this b
   const fixes = change(on, 'jira', review, '2', { field: may, value: 'fix' })
   const off = change(fixes, 'jira', review, '2', { answer: 'off' })
   assert.deepEqual(shown(off, 'jira', review), ['To Do off both report ', 'Review off both fix '])
-  assert.deepEqual(shown(off, 'jira', topic('jira', 'column-work')), ['To Do off', 'Review off'])
+  assert.deepEqual(shown(off, 'jira', topic('jira', 'column-work')), ['To Do off ', 'Review off '])
 })
 
 test('another board’s rules stay out; a column that left this board stays listed and can be removed', () => {
@@ -133,11 +133,11 @@ test('the list says On or Off, or the answer for everyone else, and counts the r
   assert.equal(said(change(view(), 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Off')
 })
 
-test('a reviewer can take a test environment, and picking none takes it off the rule', () => {
+test('a reviewer or a worker can take a test environment, and picking none takes it off the rule', () => {
   const review = topic('jira', 'column-review')
   const env = review.fields.find(f => f.of === 'env')
   assert.deepEqual(env?.options, [{ value: '', label: 'No environment' }, { value: QA.id, label: 'QA' }])
-  assert.equal(topic('jira', 'column-work').fields.some(f => f.of === 'env'), false)
+  assert.deepEqual(topic('jira', 'column-work').fields.map(f => f.of), ['env'])
   const on = change(view(), 'jira', review, '2', { answer: 'on' })
   const picked = change(on, 'jira', review, '2', { field: env!, value: QA.id })
   assert.equal(picked.rules.find(r => r.id === 'new')?.env, QA.id)

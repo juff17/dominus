@@ -130,7 +130,7 @@ test('a click outside the Hub’s ticket panel closes it and keeps the details t
   await sheet.getByRole('button', { name: 'Remove details for the reviewer' }).click()
 })
 
-test('the reviewer card makes an environment, picks it, drops it and picks it from the list, and Escape closes only the list', async () => {
+test('the reviewer card makes an environment, picks it, drops it and picks it from the list, Escape closes only the list, and the worker takes it too', async () => {
   await nav('tickets')
   await page.locator('[data-ticket=ENG-1]').click()
   const sheet = page.locator('aside[aria-label=ENG-1]')
@@ -176,6 +176,15 @@ test('the reviewer card makes an environment, picks it, drops it and picks it fr
   assert.match(run.args.at(-1), /^\/dominus:check \S+ --test-only --fix\n/)
   assert.match(run.args[run.args.indexOf('--append-system-prompt') + 1], /You test on the QA environment/)
   assert.doesNotMatch(run.args.join('\n'), /hunter2/)
+  const worker = sheet.locator('[data-role=work]')
+  await worker.getByRole('button', { name: 'Add an environment' }).click()
+  await worker.getByRole('group', { name: 'Pick an environment' }).getByRole('button', { name: /^QA/ }).click()
+  await worker.locator('[data-environment=QA]').waitFor()
+  await t.shot('environment-worker')
+  const earlier = w.calls('claude-calls').length
+  await worker.getByRole('button', { name: 'Start worker', exact: true }).click()
+  const work = await until('the worker', async () => w.calls('claude-calls').slice(earlier).find(c => c.args[0] === '--bg'))
+  assert.match(work.args[work.args.indexOf('--append-system-prompt') + 1], /You test on the QA environment/)
 })
 
 test('Automations: turn a Jira column on, change its setting, turn it off, and Tickets has no Automation tab', async () => {

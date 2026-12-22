@@ -1773,7 +1773,7 @@ paths:
     get:
       operationId: listEnvironments
       x-scope: read
-      summary: The environments a reviewer that tests can be started on, without their secrets
+      summary: The environments an agent can use, without their secrets
       tags: [Tickets]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1805,6 +1805,49 @@ paths:
               schema: { $ref: '#/components/schemas/Environment' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/environments/use:
+    post:
+      operationId: useEnvironment
+      x-scope: propose
+      summary: Point the calling agent at an environment, by the name the user gave
+      description: |
+        Only the MCP server's token, which names an agent, can call this. The
+        agent's `dominus-env` command and its Playwright tools then use this
+        environment in place of any it had. Its browser is closed, so
+        Playwright starts again with the new secrets. No secret is in the
+        answer: `instructions` holds the plain values, the secrets' names and
+        how to use them. An unknown name is a 404 that lists the names there
+        are. With every agent set to run in the sandbox, or a secret that
+        can't be read, it's refused (409).
+      tags: [Tickets]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: "The environment's nickname, in any case", example: QA }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The agent uses it now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instructions]
+                properties:
+                  instructions: { type: string, description: How the agent uses the environment }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/environments/{environmentId}:
     parameters:
       - { in: path, name: environmentId, required: true, schema: { type: string } }
@@ -1815,7 +1858,7 @@ paths:
       description: >-
         The whole environment is sent. A secret sent without a value keeps the
         one it has, and from names the variable it was called before. A
-        variable left out is removed, its secret too. A reviewer already running
+        variable left out is removed, its secret too. An agent already using it
         keeps the values it started with.
       tags: [Tickets]
       requestBody:
@@ -2105,7 +2148,7 @@ paths:
                 isFix: { type: boolean, default: false, description: A reviewer fixes what it finds rather than only reporting }
                 scope: { $ref: '#/components/schemas/Scope' }
                 context: { type: string, maxLength: 2000, description: The user's own note for the agent, added to its prompt after the ticket's facts }
-                environmentId: { type: string, description: "The environment a reviewer tests on: its variables, by name for secrets, and its instructions. The reviewer then runs outside the sandbox. Refused when the reviewer only reviews" }
+                environmentId: { type: string, description: "The environment the agent uses: its variables, by name for secrets, and its instructions. The agent then runs outside the sandbox. Refused for a reviewer that only reviews" }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '413': { $ref: '#/components/responses/TooLarge' }
@@ -5578,8 +5621,8 @@ components:
       required: [id, name, instructions, variables]
       properties:
         id: { type: string }
-        name: { type: string, maxLength: 40, description: The nickname shown when a reviewer is started on it }
-        instructions: { type: string, maxLength: 4000, description: Added to the prompt of every reviewer started on it }
+        name: { type: string, maxLength: 40, description: The nickname shown when an agent is started on it, and the name an agent is told in its chat }
+        instructions: { type: string, maxLength: 4000, description: Given to every agent that uses it }
         variables:
           type: array
           items:
@@ -5770,7 +5813,7 @@ components:
         act: { type: string, example: fix }
         opt: { type: string, description: The action's option, when it has any }
         scope: { $ref: '#/components/schemas/Scope' }
-        env: { type: string, description: "The environment a reviewer tests on, by id" }
+        env: { type: string, description: "The environment a worker or a reviewer that tests uses, by id" }
         gate: { type: string, enum: [ask, agent, auto], description: 'Before it goes out: ask you, let the agent decide, or go at once. Only on an action that sends something' }
         isOn: { type: boolean, description: 'Always true on an event with a last row (`rest`), where off is an action' }
         board: { type: string, description: A Jira column's board }

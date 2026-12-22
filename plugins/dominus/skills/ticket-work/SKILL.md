@@ -136,7 +136,8 @@ In that worktree only:
 2. **For a bug, see it fail first.** Before you change the code, write the test
    that would have caught it, run it, and keep the output. It must fail for
    the reason the ticket gives. When no cheap test fits, reproduce the bug
-   another way, such as a script or the running app, and keep that output.
+   another way, such as a script, the running app or the environment the user
+   picked, and keep that output.
    Can't reproduce it at all: ask with AskUserQuestion before you fix a guess.
 3. **Build** it, following the repo's own style and its CLAUDE.md. Where the
    repo has no pattern of its own, follow

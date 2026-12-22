@@ -1,9 +1,16 @@
-import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg } from '../agents/launch.ts'
+import { join } from 'node:path'
+
+import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg, withEnv } from '../agents/launch.ts'
 import { type Again, type Holds, heldStarts } from '../agents/holds.ts'
 import { prepareSandbox } from '../agents/sandbox.ts'
+import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
 import { isUntrusted } from '../agents/trust.ts'
-import type { Fields, Logger } from '../core/log.ts'
+import { readJsonFile, rec } from '../core/json.ts'
+import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
+import { CLAUDE_DIR } from '../core/paths.ts'
 import { brief } from '../core/plain.ts'
+
+const environments = logger('environments')
 
 export type BgStart = {
   spawn: BgSpawn
@@ -26,6 +33,25 @@ const MESSAGES = {
   agent: { started: 'agent started', failed: 'agent not started' },
 } as const
 
+const hasOwnSecrets = (): boolean => Boolean(process.env[SECRETS_ENV] || rec(rec(readJsonFile(join(CLAUDE_DIR, 'settings.json'), environments, 'claude settings unreadable')).env)[SECRETS_ENV])
+
+function openSlot(id: string): TestRun | null {
+  try {
+    return hasOwnSecrets() ? null : openTestRun(null)
+  } catch (err) {
+    environments.warn('test environment slot not made', { id, err: errorMessage(err) })
+    return null
+  }
+}
+
+function claimSlot(slot: TestRun, id: string, jobId: string): void {
+  try {
+    slot.claim(jobId)
+  } catch (err) {
+    environments.warn('test environment slot not claimed', { id, job: jobId, err: errorMessage(err) })
+  }
+}
+
 const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
 
 export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what: BgWhat): Promise<BgStarted> {
@@ -44,7 +70,9 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const waiting = what.isAuto ? held.waiting(key) : null
   if (waiting) return untrusted(waiting)
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
-  const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)
+  const slot = plan.takesEnvironment ? openSlot(what.id) : null
+  const { exit, out, error } = await startBg(w.spawn, w.claude, slot ? withEnv(plan, slot.env) : plan, cwd)
+  if (exit) slot?.drop()
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })
     return { err: error.message, ran: false, out, name: plan.name, jobId: '' }
@@ -59,5 +87,6 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const jobId = jobIdOf(out)
   w.log.info(said.started, { id: what.id, name: plan.name, job: jobId, cwd, ...what.fields, ms: now() - started })
   if (!jobId) w.log.error('job id not printed', { id: what.id, out: first })
+  else if (slot) claimSlot(slot, what.id, jobId)
   return { err: '', ran: true, out, name: plan.name, jobId }
 }

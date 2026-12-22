@@ -1,13 +1,15 @@
 import { Role } from '../../agents/launch.ts'
 import { type Scope, isTesting } from '../../core/scope.ts'
 import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
-import { type TestRun, openTestRun } from '../../agents/test-env.ts'
+import { restartPlaywright } from '../../agents/playwright.ts'
+import { type TestRun, openTestRun, setTestEnv } from '../../agents/test-env.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { bin, tilde } from '../../core/paths.ts'
-import { environmentLine } from '../../core/prompts/environment.ts'
+import { Browser, SWITCHED, environmentLine } from '../../core/prompts/environment.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { fillEnvironment } from '../../settings/environments.ts'
+import { fillEnvironment, listEnvironments } from '../../settings/environments.ts'
 import { type Result, bad } from '../result.ts'
 
 const log = logger('tickets')
@@ -16,7 +18,7 @@ export type EnvironmentWorld = { environment?: typeof fillEnvironment; testRun?:
 type Picked = { line: string; open: () => Result | null; env: () => Record<string, string>; started: (jobId: string) => void; failed: () => void }
 
 export function pickEnvironment(key: string, role: Role, scope: Scope, id: string, v: Settings, io: EnvironmentWorld): Picked | Result {
-  if (role !== Role.Review || !isTesting(scope)) return bad(t('environments.reviewerOnly'), 'invalid')
+  if (role === Role.Review && !isTesting(scope)) return bad(t('environments.reviewOnly'), 'invalid')
   if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxed', { key }), 'sandboxed')
   const e = (io.environment ?? fillEnvironment)(id)
   if ('gone' in e) return bad(t('environments.gone'), 'not-found')
@@ -46,5 +48,37 @@ export function pickEnvironment(key: string, role: Role, scope: Scope, id: strin
       }
     },
     failed: () => run?.drop(),
+  }
+}
+
+type Caller = Pick<Agent, 'id' | 'jobId' | 'pid'>
+export type UseWorld = { list?: () => readonly { id: string; name: string }[]; environment?: typeof fillEnvironment; set?: typeof setTestEnv; restart?: (claude: number) => Promise<unknown> }
+
+export async function useEnvironment(caller: Caller, asked: string, v: Settings, io: UseWorld = {}): Promise<{ line: string } | Result> {
+  if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxedChat'), 'sandboxed')
+  const all = (io.list ?? (() => listEnvironments().environments))()
+  const wanted = asked.trim().toLowerCase()
+  const found = all.find(e => e.name.toLowerCase() === wanted)
+  if (!found) return bad(all.length ? t('environments.noneCalled', { name: asked.trim(), names: all.map(e => e.name).join(', ') }) : t('environments.noneYet'), 'not-found')
+  const e = (io.environment ?? fillEnvironment)(found.id)
+  if ('gone' in e) return bad(t('environments.gone'), 'not-found')
+  if ('missing' in e) {
+    log.error('environment secret unreadable', { id: caller.id, env: e.name, name: e.missing })
+    return bad(t('environments.cannotRead', { key: e.name, variable: e.missing, name: e.name }), 'unreadable')
+  }
+  const { id, hasSlot } = (io.set ?? setTestEnv)(caller, { name: e.name, values: e.values })
+  const browser = hasSlot && (await isBrowserReset(caller, io.restart ?? restartPlaywright)) ? Browser.Names : Browser.Script
+  log.info('environment set from chat', { id: caller.id, job: caller.jobId, env: found.id, browser })
+  const command = `${tilde(bin('dominus-env'))}${hasSlot ? '' : ` --run ${id}`}`
+  return { line: [environmentLine(e, command, browser), ...(browser === Browser.Names ? [SWITCHED] : [])].join(' ') }
+}
+
+async function isBrowserReset(caller: Caller, restart: (claude: number) => Promise<unknown>): Promise<boolean> {
+  try {
+    await restart(caller.pid)
+    return true
+  } catch (err) {
+    log.error('playwright not restarted', { id: caller.id, pid: caller.pid, err: errorMessage(err) })
+    return false
   }
 }

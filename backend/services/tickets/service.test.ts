@@ -756,7 +756,8 @@ test('a move into a column with a reviewer rule starts it with the rule’s half
   h.board = structuredClone(BOARD)
   h.board.unassigned[0].column = '2'
   await ticketsService(h, byHand.w).start(BOARD.unassigned[0], 'review', true, '', '', 'test')
-  assert.deepEqual(started[0], claudes(byHand.spawned)[0])
+  const withoutSlot = ({ args, ...run }: (typeof started)[number]) => ({ ...run, args: args.map(a => a.replaceAll(/\b[0-9a-f]{16}\b/g, 'slot')) })
+  assert.deepEqual(withoutSlot(started[0]), withoutSlot(claudes(byHand.spawned)[0]))
 })
 
 test('a rule that is off starts nothing', async t => {

@@ -20,6 +20,7 @@
     "mcpToken": { "dir": "run", "path": "mcp.token", "override": "DOMINUS_MCP_TOKEN_FILE" },
     "apiTokens": { "dir": "state", "path": "api-tokens.json" },
     "testEnvs": { "dir": "run", "path": "test-env-secrets" },
+    "testEnvSlots": { "dir": "state", "path": "test-env-secrets", "override": "DOMINUS_TEST_ENV_SLOTS" },
     "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
     "desktopPid": { "dir": "run", "path": "desktop.pid" },
     "claude": { "dir": "layoutCache", "path": "claude" }

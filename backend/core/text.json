@@ -178,7 +178,7 @@
       },
       "environments": {
         "name": "Environments",
-        "where": "Where reviewers can test, and the test accounts they use there",
+        "where": "Where agents can test, and the test accounts they use there",
         "pickers": {
           "environments": {
             "label": "Environments",
@@ -1150,9 +1150,12 @@
     "secretShort": "{name} needs at least {min} characters, or Dominus can’t hide it.",
     "secretSpace": "{name} starts or ends with a space. Remove it.",
     "secretQuotes": "{name} can’t hold all three kinds of quote.",
-    "reviewerOnly": "Only a reviewer that tests can be given an environment.",
+    "reviewOnly": "A reviewer that only reads the code can’t be given an environment.",
+    "noneCalled": "No environment is called {name}. There are: {names}.",
+    "noneYet": "There are no environments yet. The user adds them in Settings › Environments.",
     "cannotRead": "{key}: couldn’t read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
-    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the reviewer without one",
+    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the agent without one",
+    "sandboxedChat": "Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it.",
     "notWritten": "{key}: couldn’t prepare the environment: {err}"
   },
   "automations": {

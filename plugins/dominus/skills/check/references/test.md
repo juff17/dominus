@@ -61,6 +61,10 @@ ask with AskUserQuestion. Options: "It's deployed", "Test locally", "Stop".
 Fixes the review half committed aren't pushed, so a deployed environment
 doesn't have them: say so in the question.
 
+With `Role: worker`, the change isn't pushed yet, so a deployed environment
+can't run it. Don't ask: use the environment only to see how the app behaves
+without the change, test the change itself locally, and say so in the report.
+
 Otherwise check whether the app is already running, and whether it runs this
 worktree's latest code, the review half's fixes included. If it's stale,
 rebuild or restart it.

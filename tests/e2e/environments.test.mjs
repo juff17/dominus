@@ -60,7 +60,6 @@ test('a reviewer started on an environment can use its secret through dominus-en
   assert.equal((await call('PUT', '/v1/tickets/board?wait=true', { boardId: '42' })).status, 200)
   await call('POST', '/v1/tickets/refresh?wait=true')
   assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', scope: 'review', environmentId: id })).status, 422)
-  assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'work', environmentId: id })).status, 422)
   assert.equal((await call('POST', '/v1/tickets/ENG-2/agents', { role: 'review', scope: 'all' })).status, 422)
   const started = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'review', scope: 'test', environmentId: id })
   assert.equal(started.body.isOk, true, JSON.stringify(started.body))
@@ -74,6 +73,32 @@ test('a reviewer started on an environment can use its secret through dominus-en
   assert.equal(readFileSync(env.PLAYWRIGHT_MCP_SECRETS_FILE, 'utf8'), `PASSWORD='${SECRET}'\n`)
   const r = spawnSync(join(BIN, 'dominus-env'), ['--', 'bash', '-c', `[ "$PASSWORD" = ${SECRET} ] && echo "in as $PASSWORD"`], { env: { ...process.env, ...env }, encoding: 'utf8' })
   assert.deepEqual([r.stdout, r.status], ['in as <PASSWORD>\n', 0])
+})
+
+test('an agent is pointed at an environment by its name in the chat, and only an agent can ask', async () => {
+  const { id } = (await call('GET', '/v1/environments')).body.environments[0]
+  const token = readFileSync(join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
+  const mcp = { authorization: `Bearer ${token}`, 'dominus-caller': String(w.monPid) }
+  const use = async (body, /** @type {Record<string, string>} */ headers = mcp) => {
+    const res = await d.call('POST', '/v1/environments/use', body, headers)
+    called.add('POST /v1/environments/use')
+    assert.deepEqual(check('POST', '/v1/environments/use', res), [])
+    return res
+  }
+  assert.equal((await use({ name: 'QA' }, {})).body.type, 'unknown-caller')
+  const unknown = await use({ name: 'prod' })
+  assert.deepEqual([unknown.status, unknown.body.title], [404, 'No environment is called prod. There are: QA.'])
+  assert.equal((await use({})).status, 422)
+  const r = await use({ name: 'qa' })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.match(r.body.instructions, /^You test on the QA environment/)
+  assert.ok(!JSON.stringify(r.body).includes(SECRET))
+  const run = r.body.instructions.match(/dominus-env (--run [0-9a-f]{16}) --/)?.[1].split(' ')
+  assert.ok(run, 'a session with no place for an environment is given its run')
+  const ran = spawnSync(join(BIN, 'dominus-env'), [...run, '--', 'bash', '-c', `[ "$PASSWORD" = ${SECRET} ] && echo "in as $PASSWORD"`], { env: { ...process.env, ...w.env }, encoding: 'utf8' })
+  assert.deepEqual([ran.stdout, ran.status], ['in as <PASSWORD>\n', 0], ran.stderr)
+  const worker = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'work', environmentId: id })
+  assert.equal(worker.body.isOk, true, JSON.stringify(worker.body))
 })
 
 test('every environments operation in the spec was called', () => {

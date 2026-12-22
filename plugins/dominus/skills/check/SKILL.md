@@ -69,7 +69,9 @@ wants.
 The system prompt holds the hub's instructions for working with it, then the
 user's own. The user's come first: test accounts, URLs, what to skip. When
 the user picked an environment, it says "You test on the <name> environment"
-and how to use it.
+and how to use it. When the user names one later in the chat, as in "use QA",
+call the dominus tool `use_environment` with that name. Its answer takes the
+place of what the prompt says.
 
 Started on its own on a PR you're asked to review, or one a rule in
 Automations names, the prompt is the PR link with `--feedback`, and `--proof`
