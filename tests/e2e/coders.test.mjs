@@ -113,4 +113,16 @@ exec sleep 60
   assert.equal(found.coder, 'antigravity')
   assert.equal(found.title, 'Check agy launch')
   assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /^new\t--model gemini-4-carbon-high --mode auto -i Check agy launch/)
+
+  const mon = await d.call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
+  assert.equal(mon.body.isOk, true, mon.body.message)
+  let monAgent
+  for (let i = 0; i < 100 && !monAgent; i++) {
+    monAgent = (await get('/v1/snapshot')).agents.find(x => x.coder === 'antigravity' && x.watcher)
+    if (!monAgent) await sleep(100)
+  }
+  assert.ok(monAgent, 'hosted agy monitor did not classify as a watcher')
+  assert.equal(monAgent.monitor, true)
+  assert.equal(monAgent.monitors.length, 1)
+  assert.equal(monAgent.monitors[0].kind, 'pr-babysit')
 })

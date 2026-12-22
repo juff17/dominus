@@ -344,7 +344,7 @@ export function createAgentd({
     const stoppedMonitors = stoppedTasks(STOPPED)
     const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
     const hostIds = new Map(hosted.map(j => [j.sessionId, j.id]))
-    const hostPrompts = new Map(hosted.map(j => [j.id, j.name || j.prompt || '']))
+    const hostPrompts = new Map(hosted.map(j => [j.id, j.prompt || j.name || '']))
     const agents = pairs.flatMap(p => {
       if (isHeadless(p.session)) return []
       try {
