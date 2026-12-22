@@ -5,7 +5,7 @@ import type { Host } from '../agents/coders/host.ts'
 import { type Again, type Holds, heldStarts } from '../agents/holds.ts'
 import { prepareSandbox } from '../agents/sandbox.ts'
 import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
-import { isUntrusted, untrustedOf } from '../agents/trust.ts'
+import { isUntrusted } from '../agents/trust.ts'
 import { readJsonFile, rec } from '../core/json.ts'
 import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
@@ -72,7 +72,6 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const waiting = what.isAuto ? held.waiting(key) : null
   if (waiting) return untrusted(waiting)
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
-  if (w.host && plan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) return untrusted(held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again }))
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
   const finalPlan = slot ? withEnv(plan, slot.env) : plan
   if (w.host) {

@@ -75,7 +75,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   spawn,
   agents,
   claude: () => claudeBin(),
-  host: createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }),
+  host: process.env.DOMINUS_HOST_JOBS === '1' ? createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }) : undefined,
   plugin: pluginInstalled,
   skills: () => installedSkills(),
   cacheFile: join(ticketsDir(), 'cache.json'),
