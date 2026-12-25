@@ -33,7 +33,7 @@ const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '
 const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
 const sandboxedSettings = () => ({ 'sandbox.agents': 'all', 'worktree.fetch': false }) as unknown as Settings
 
-function world(gitOk: boolean) {
+function world(gitOk: boolean, over: object = {}) {
   const git: string[][] = []
   const spawned: { args: readonly string[]; cwd: string }[] = []
   const w = todoServices({
@@ -48,7 +48,8 @@ function world(gitOk: boolean) {
     },
     kill: () => assert.fail('nothing is killed'),
     isFiler: () => false,
-    settings: sandboxedSettings,
+    settings: () => ({ ...sandboxedSettings(), ...over }),
+    skills: { plugin: () => true, skills: () => [] },
     claude: () => 'claude',
     node: 'node',
     todoCli: 'dominus-todo',
@@ -91,4 +92,14 @@ test('a sandboxed hand-off on this branch in the checkout is still refused', asy
   assert.match(r.error ?? '', /Dominus itself/)
   assert.equal(git.length, 0)
   assert.equal(spawned.length, 0)
+})
+
+test('a hand-off loads the Work skill, and is refused when that skill is gone', async () => {
+  const works = world(true, { 'agents.skill': 'dominus:work' })
+  assert.equal((await works.w.handOffOne(item, here, { worktree: true, model: 'opus' })).error, undefined)
+  const { args } = works.spawned[0]
+  assert.match(args[args.indexOf('--append-system-prompt') + 1], /load the dominus:work skill/)
+  const gone = world(true, { 'agents.skill': 'my-work' })
+  assert.match((await gone.w.handOffOne(item, here, { worktree: true, model: 'opus' })).error ?? '', /my-work isn’t installed/)
+  assert.equal(gone.spawned.length, 0)
 })

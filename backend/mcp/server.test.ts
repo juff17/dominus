@@ -129,6 +129,7 @@ test('propose_open gives every PR body the same headings in order, unless the re
   assert.deepEqual(headings, ['Why', 'What changed', 'Tradeoffs', 'Blast radius', 'Verification'], 'any agent, with or without a skill, learns the headings only from this tool')
   assert.match(said, /follows the repo's PR template when it has one/)
   assert.match(said, /Leave out Tradeoffs when it's empty, never the others/)
+  assert.match(said, /left unfixed that isn't flagged with flag_review/, 'with review flags off, the body is where the user sees it')
 })
 
 test('opening a PR needs a handoff; a push may leave it out', () => {

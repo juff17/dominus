@@ -111,6 +111,7 @@
           "stopping": "Stopping",
           "stopped": "Stopped agents",
           "diagrams": "Diagrams",
+          "work": "Work",
           "everyAgent": "Every agent"
         }
       },
@@ -446,6 +447,10 @@
         "label": "Ask before stopping a background agent",
         "sub": "Stop in the desktop app asks first. Closing a tab always asks."
       },
+      "agents.skill": {
+        "label": "Work skill",
+        "sub": "How new agents, todos and ticket workers plan, build and check their work. Pick one of yours to use it in place of Dominus’s. New agent can pick another for one agent."
+      },
       "hub.restartStopped": {
         "label": "Carry on after an interruption",
         "sub": "Sleep, lost internet, a crash or a restart can cut an agent off in the middle of its work\n**On**: Dominus starts when you log in, restarts stopped background agents and monitors, and tells each agent that was cut off to carry on once the internet is back\n**Off**: agents stay where they stopped until you restart them or reply"
@@ -652,10 +657,6 @@
       "tickets.handoff.effort": {
         "label": "Effort"
       },
-      "tickets.handoff.skill": {
-        "label": "Skill",
-        "sub": "The skill the worker runs, given the ticket’s link and facts. Pick one of yours to run it in place of Dominus’s"
-      },
       "tickets.review.model": {
         "label": "Model",
         "sub": "The reviewer: reviews a ticket’s branch or PR, then starts the app and tests it. For a teammate’s work, or a second look at yours. The worker always reviews and tests its own change."
@@ -755,7 +756,7 @@
     "skills": {
       "dominus": "{name} (Dominus)",
       "missing": "{id} (not installed)",
-      "warn": "Your own skill will do this job in place of Dominus’s {name}. The hub still assigns and moves the ticket, sends the ticket facts and its own instructions, and guards the ticket, but how the work is planned, built and checked is up to your skill. Use it anyway?"
+      "warn": "Your own skill will do this job in place of Dominus’s {name}. Dominus still gives the agent its own instructions, and starts and guards tickets as before. How the work is planned, built and checked is up to your skill. Use it anyway?"
     }
   },
   "newAgent": {
@@ -780,6 +781,7 @@
     }
   },
   "agents": {
+    "skillGone": "The skill {skill} isn’t installed any more. Install it again, or pick another in Settings › Agents.",
     "cmd": {
       "allow": "Allow {tool}?",
       "waiting": "Waiting: {what}",

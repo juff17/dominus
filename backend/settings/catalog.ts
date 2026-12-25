@@ -3,7 +3,7 @@ import { MERGES, Merge } from '../core/prompts/merge.ts'
 import { Effort, FILER_MODELS, MODEL_IDS, ModelId } from './models.ts'
 import { LoginId, PickerId, type Section, SectionGroup, type SectionRow, type SectionWords, T, bool, choice, data, define, file, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, skill, textRow } from './rows.ts'
 import { type Person, type Rule, SEEDS, isPeople, isRules, peopleOf, rulesOf } from './automations.ts'
-import { HUB_PLUGIN } from '../core/hub-skills.ts'
+import { HUB_PLUGIN, WORK_SKILL } from '../core/hub-skills.ts'
 import { HOME, PAGES } from './pages.ts'
 import { PIPE_FROM, PIPE_FROM_DEFAULT } from './pipe-from.ts'
 import { PromptFile } from './prompts.ts'
@@ -79,6 +79,8 @@ const DEFINED = [
     bool('hub.restartStopped', false),
     head('diagrams'),
     bool('diagrams.removeOnClose', false),
+    head('work'),
+    skill('agents.skill', `${HUB_PLUGIN}:${WORK_SKILL}`),
     head('everyAgent'),
     prompt(PromptFile.General),
   ]),
@@ -122,7 +124,7 @@ const DEFINED = [
     head('task'),
     ...agent('newAgent.task', ModelChoice.Opus),
     choice('newAgent.task.branch', ['worktree', 'current'], 'worktree'),
-    choice('newAgent.task.merge', MERGES, Merge.Ask),
+    choice('newAgent.task.merge', MERGES, Merge.Pr),
     bool('newAgent.task.sandbox', false),
     bool('worktree.fetch', true),
     prompt(PromptFile.Task),
@@ -137,7 +139,7 @@ const DEFINED = [
     choice('todo.handoff.mode', MODE, Mode.Auto),
     choice('todo.handoff.effort', EFFORT, EffortChoice.Medium),
     choice('todo.handoff.branch', ['worktree', 'branch'], 'worktree'),
-    choice('todo.handoff.merge', MERGES, Merge.Ask),
+    choice('todo.handoff.merge', MERGES, Merge.Pr),
     bool('todo.handoff.sandbox', false),
     prompt(PromptFile.TodoHandoff),
     head('filing'),
@@ -161,7 +163,6 @@ const DEFINED = [
     choice('tickets.handoff.model', MODEL_IDS, ModelChoice.Opus),
     choice('tickets.handoff.mode', MODE, Mode.Auto),
     choice('tickets.handoff.effort', EFFORT, EffortChoice.Medium),
-    skill('tickets.handoff.skill', `${HUB_PLUGIN}:ticket-work`),
     prompt(PromptFile.Ticket),
     head('reviewer'),
     choice('tickets.review.model', MODEL_IDS, ModelChoice.Opus),

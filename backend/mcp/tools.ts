@@ -384,7 +384,7 @@ export const TOOLS: readonly Tool[] = [
   apiTool('get_proposal', 'One of your proposals whole, settled ones too.', obj({ id: ID }, ['id']), OPS.getProposal, a => ({ path: `/v1/proposals/${enc(String(a.id))}` })),
   {
     name: 'wait_for_proposal',
-    description: `Wait until one of your proposals is settled (done, rejected, failed or handed back to you) or gone, up to ${WAIT_MOST_S} s, and say how it went. Done: its message names the result, such as the PR's link. Rejected or gone: nothing was pushed, posted or opened, and local commits stay local. Failed: its message says why. Tell the user, and never do it some other way.`,
+    description: `Wait until one of your proposals is settled (done, rejected, failed or handed back to you) or gone, up to ${WAIT_MOST_S} s, and say how it went. Done: its message names the result, such as the PR's link. Rejected or gone: nothing was pushed, posted or opened, and local commits stay local. Failed: its message says why. Tell the user, and never do it some other way. When the user rejects a PR or a push, ask whether to go through the changes together or to stop, and propose it again only once they've said what to change.`,
     inputSchema: obj({ id: ID, timeoutSeconds: { type: 'integer', minimum: 1, maximum: WAIT_MOST_S, description: `How long to wait at most (default ${WAIT_MOST_S})` } }, ['id']),
     isReadOnly: true,
     op: OPS.getProposal,

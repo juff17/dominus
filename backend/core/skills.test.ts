@@ -60,8 +60,8 @@ test('a skill row offers the Dominus skill first, then the rest, and keeps a cho
   for (const bad of ['', '/acme:x', 'a b', 'a:b:c', 7]) assert.ok(!valid(r, bad), String(bad))
 })
 
-test('every ticket skill row warns about swapping out its own Dominus skill', () => {
-  for (const [key, name] of [['tickets.handoff.skill', 'ticket-work'], ['tickets.review.skill', 'check']] as const) {
+test('every skill row warns about swapping out its own Dominus skill', () => {
+  for (const [key, name] of [['agents.skill', 'work'], ['tickets.review.skill', 'check']] as const) {
     const r = row(key)
     assert.ok(r.type === 'skill' && r.warn.includes(`in place of Dominus’s ${name}.`), key)
     assert.ok(!r.warn.includes('{'), key)
