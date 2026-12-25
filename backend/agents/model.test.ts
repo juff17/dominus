@@ -683,7 +683,7 @@ test('launch: every task is a background agent, its options as claude --bg flags
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
   assert.equal(bw.argv.at(-1), 'write docs')
-  assert.match(systemOf(bw.argv), /\n\nBefore anything else, make your own worktree with the EnterWorktree tool /)
+  assert.match(systemOf(bw.argv), /\n\nBefore you change any file, make your own worktree with the EnterWorktree tool /)
   assert.match(systemOf(bw.argv), /starting with the ticket key/, 'a ticket names the worktree')
 })
 

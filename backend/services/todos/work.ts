@@ -6,6 +6,7 @@ import { t } from '../../core/text.ts'
 import { launch } from '../../agents/launch.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
+import { type SkillWorld, workSkill } from '../../agents/work-skill.ts'
 import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { type Runner, run as runProc } from '../../core/proc.ts'
@@ -30,6 +31,7 @@ export type TodoWorld = {
   sandboxHost?: (localSockets: boolean) => string | null
   run?: Runner
   home?: string
+  skills?: SkillWorld
 }
 
 export type HandoffHow = { worktree: boolean; model: string }
@@ -94,7 +96,9 @@ export function todoServices(w: TodoWorld): TodoServices {
     const values = w.settings()
     const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
     if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
-    let spec = { ...asked, sandbox: sandboxed(Starter.Todo, values) }
+    const { skill, refused } = workSkill(values, {}, w.skills)
+    if (refused) return { error: refused }
+    let spec = { ...asked, sandbox: sandboxed(Starter.Todo, values), ...(skill ? { skill } : {}) }
     let plan = launch(spec)
     if (plan.refused && spec.worktree && isCheckout(spec.cwd)) {
       const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, spec.cwd, plan.name, dir => `worktree-${dir}`)

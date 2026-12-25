@@ -4,6 +4,7 @@ import { basename } from 'node:path'
 
 import { isRecord, readJson, writeAtomic } from '../core/json.ts'
 import { file } from '../core/contract.ts'
+import { HUB_PLUGIN, WORK_SKILL } from '../core/hub-skills.ts'
 import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
@@ -93,7 +94,8 @@ export function readObject(file: string): Record<string, unknown> {
   }
 }
 
-const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder', 'general.codeColours': 'general.codeColors', 'tickets.handoff.sandbox': 'tickets.sandbox' }
+const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder', 'general.codeColours': 'general.codeColors', 'tickets.handoff.sandbox': 'tickets.sandbox', 'tickets.handoff.skill': 'agents.skill' }
+const RETIRED: Record<string, string> = { [`${HUB_PLUGIN}:ticket-work`]: `${HUB_PLUGIN}:${WORK_SKILL}` }
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
@@ -125,7 +127,8 @@ function readData(r: Extract<SettingRow, { type: 'data' }>, v: unknown): Setting
 }
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
-  const v = saved[r.key]
+  const kept = saved[r.key]
+  const v = r.type === RowType.Skill && typeof kept === 'string' ? (RETIRED[kept] ?? kept) : kept
   if (r.type === RowType.Data) return readData(r, v)
   return valid(r, v) ? v : r.default
 }

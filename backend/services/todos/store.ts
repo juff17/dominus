@@ -384,7 +384,7 @@ const handoffAbout = (item: Item): string => [`a ${item.cat} in ${item.repo}`, i
 
 export function handoffSpec(
   item: Item,
-  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = Merge.Ask }: HandoffOptions = {},
+  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = Merge.Pr }: HandoffOptions = {},
   exists: Exists = existsSync,
 ): HandoffSpec | undefined {
   const own = worktree && inGit(item, exists)

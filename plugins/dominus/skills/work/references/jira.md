@@ -35,15 +35,14 @@ named in words, and `atlassianUserInfo` says who the signed-in user is.
 |-----|----------|
 | `new` | To do |
 | `indeterminate` | In progress, in review, and other started states |
-| `done` | Done. Step 1 asks before going on |
+| `done` | Done |
 
 ## Writing
 
-The hub assigns and moves the ticket itself when it starts the worker, and
-posts the comments the user approves. The ticket-guard hook denies every
-move and comment in a ticket session, and any edit but the assignee. A
-denial is the rule working: don't retry it or go around it. If the user
-wants the ticket changed, they change it on the board or in the tracker.
+Never move, edit or comment on the ticket yourself. When the session's
+instructions name a tool that proposes a comment, use that. A denied move or
+edit is the rule working: don't retry it or go around it. If the user wants
+the ticket changed, they change it on their board or in the tracker.
 
 ## Links
 

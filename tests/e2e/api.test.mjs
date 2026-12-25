@@ -115,8 +115,8 @@ test('start an agent: one in its own worktree is told what to do before merging,
     const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`Merge rule ${inWorktree}`), `Merge rule ${inWorktree}`)
     return readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8')
   }
-  assert.match(await started(true), /ask the user whether to merge it; never merge unasked/)
-  assert.doesNotMatch(await started(false), /whether to merge/)
+  assert.match(await started(true), /load the dominus:work skill[\s\S]*propose opening a PR for its branch/)
+  assert.doesNotMatch(await started(false), /propose opening a PR for its branch/)
 })
 
 test('start an agent: what it refuses', async () => {
@@ -512,7 +512,7 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   await call('POST', '/v1/tickets/refresh?wait=true')
   const start = await call('POST', '/v1/tickets/ENG-1/agents?wait=true', { role: 'work' })
   assert.equal(start.body.isOk, true, JSON.stringify(start.body))
-  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-1'), 'ticket-work')).args.at(-1), /ticket-work .*ENG-1/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-1'), 'ticket-work')).args.at(-1), /dominus:work .*ENG-1/)
   assert.match((await get('/v1/tickets')).body.links['ENG-1'].work.name, /^ENG-1: /)
   assert.equal((await call('POST', '/v1/tickets/refresh?wait=true&fresh=false')).body.isOk, true)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)

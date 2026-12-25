@@ -1,10 +1,14 @@
 [
  {
-  "query": "/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nStatus: In Progress\nBoard: Payments, Sprint 42\nRole: worker\nFolder: ~/projects",
+  "query": "/dominus:work https://acme.atlassian.net/browse/ENG-412\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nStatus: In Progress\nBoard: Payments, Sprint 42\nRole: worker\nFolder: ~/projects",
   "should_trigger": true
  },
  {
-  "query": "/dominus:ticket-work https://acme.atlassian.net/browse/OPS-77\nTicket: OPS-77 (jira)\nLink: https://acme.atlassian.net/browse/OPS-77\nSite: https://acme.atlassian.net\nStatus: To Do\nBoard: Platform, Sprint 9\nRole: worker\nFolder: ~/work",
+  "query": "/dominus:work https://acme.atlassian.net/browse/OPS-77\nTicket: OPS-77 (jira)\nLink: https://acme.atlassian.net/browse/OPS-77\nSite: https://acme.atlassian.net\nStatus: To Do\nBoard: Platform, Sprint 9\nRole: worker\nFolder: ~/work",
+  "should_trigger": true
+ },
+ {
+  "query": "/dominus:work retry a payout that failed on a network error",
   "should_trigger": true
  },
  {

@@ -6,6 +6,7 @@ import { ImageFor, Pick, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { TrustNotice } from './trust.tsx'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
+import { CoderId } from '../../../../backend/agents/coders/coder.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
 type Choice = { value: string; label: string }
@@ -14,6 +15,9 @@ type SettingsView = { sections: { id: string; rows: Row[] }[] }
 const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', ...EFFORTS] }
 const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
   view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
+
+const NO_SKILL: Choice = { value: '', label: 'None' }
+const savedValue = (view: SettingsView | null, key: string): unknown => view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.value
 
 const Branch = { Worktree: 'worktree', Current: 'current' } as const
 type Branch = (typeof Branch)[keyof typeof Branch]
@@ -27,13 +31,16 @@ export function NewAgent() {
   const { images, paste, remove } = usePasted(ImageFor.Agent)
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
   const [branch, setBranch] = useState<Branch>(Branch.Worktree)
-  const picked = useRef<{ model?: string; mode?: string; effort?: string; sandbox?: boolean; branch?: Branch }>({})
+  const picked = useRef<{ model?: string; mode?: string; effort?: string; sandbox?: boolean; branch?: Branch; skill?: string }>({})
   const [model, setModel] = useState('default')
   const [mode, setMode] = useState('auto')
   const [effort, setEffort] = useState('medium')
+  const [skill, setSkill] = useState<string | null>(null)
   const models = choicesOf(settings.data, 'newAgent.task.model', FALLBACK.model)
   const modes = choicesOf(settings.data, 'newAgent.task.mode', FALLBACK.mode)
   const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
+  const skills = [...choicesOf(settings.data, 'agents.skill', []), NO_SKILL]
+  const hasSkills = savedValue(settings.data, 'general.coder') !== CoderId.Antigravity
   const [sandbox, setSandbox] = useState(false)
   const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
@@ -52,6 +59,7 @@ export function NewAgent() {
     setModel(startModel)
     setMode(mine.mode ?? v('newAgent.task.mode', 'auto'))
     setEffort(fitEffort(startModel, mine.effort ?? v('newAgent.task.effort', 'medium')))
+    setSkill(mine.skill ?? v<string | null>('agents.skill', null))
     const values = Object.fromEntries(rows)
     setSandbox(sandboxed(Starter.Task, values, mine.sandbox))
     setSandboxSetBy(sandboxMode(values))
@@ -82,6 +90,7 @@ export function NewAgent() {
       model,
       permissionMode: mode,
       effort,
+      ...(hasSkills && skill !== null ? { skill } : {}),
       isSandboxed: inSandbox,
       inWorktree: branch === Branch.Worktree,
       ...(untrusted ? { trustFolder: true } : {}),
@@ -177,6 +186,14 @@ export function NewAgent() {
           <div>
             <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
           </div>
+          {hasSkills && skill !== null && (
+            <>
+              <span class="lbl">Skill</span>
+              <div>
+                <Pick menu label="Skill" value={skill} options={skills.map(c => c.value)} names={Object.fromEntries(skills.map(c => [c.value, c.label]))} onChange={s => ((picked.current.skill = s), setSkill(s))} />
+              </div>
+            </>
+          )}
           <span class="lbl">Options</span>
           <div class="agent-switches">
             <Switch

@@ -48,7 +48,7 @@ test('launch gives every kind of agent its own instructions in the system prompt
   assert.match(systemOf(handoff.argv), /make your own worktree [\s\S]*todo's id, k2x[\s\S]*Never add code comments[\s\S]*\n\nHANDOFF RULES$/)
   assert.doesNotMatch(systemOf(handoff.argv), /TASK RULES/, 'a hand-off isn’t a task from New agent')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
-  assert.equal(ticket.argv.at(-1), '/dominus:ticket-work https://x/browse/A-1')
+  assert.equal(ticket.argv.at(-1), '/dominus:work https://x/browse/A-1')
   assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${GENERAL}\n\nTICKET RULES`)
   for (const [skill, target, prompt] of [['pr', 'https://x/pull/1', '/dominus:pr-babysit https://x/pull/1'], ['logs', 'docker logs api', '/dominus:log-watcher watch docker logs api']] as const) {
     const { argv } = launch({ kind: 'monitor', skill, cwd: '/p', target })

@@ -5171,6 +5171,7 @@ components:
         coder: { type: string, enum: [claude, antigravity] }
         isSandboxed: { type: boolean }
         inWorktree: { type: boolean }
+        skill: { type: string, description: "The installed skill it loads first, as Settings names it. Left out, the one in Settings; empty, none" }
         trustFolder: { type: boolean, description: "Trust the folder's repo for Claude Code first, then also start the agents that wait for it" }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
 
