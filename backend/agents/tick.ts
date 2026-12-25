@@ -5,7 +5,7 @@ import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, AgentState, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
+import { type Agent, AgentState, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked, repoOf } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
@@ -22,13 +22,14 @@ import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
-import { listHostJobs } from './coders/jobs.ts'
+import { type HostJob, listHostJobs, updateHostJob } from './coders/jobs.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
 const PRUNE_MS = 10 * 60 * 1000
 const JOBS_SCAN_MS = 5000
 const JOBS_WAIT_MS = 2 * 60 * 1000
+const STARTS_IN_MS = 20_000
 const LIST_TIMEOUT_MS = 5000
 const RESPAWN_TIMEOUT_MS = 60_000
 
@@ -157,6 +158,7 @@ export function createAgentd({
   let jobsKnown = false
   const startedAt = now()
   let stopping = false
+  const unseenSince = new Map<string, number>()
 
   const listPanes = () => out(servers.tabs, ['list-panes', '-a', '-F', PANE_FORMAT])
 
@@ -303,34 +305,63 @@ export function createAgentd({
     }
   }
 
+  function followed(job: HostJob, s: Session): HostJob {
+    const worktreePath = repoOf(s.cwd).worktree ? s.cwd : undefined
+    if (job.sessionId === s.sessionId && job.worktreePath === worktreePath) return job
+    const patch = { sessionId: s.sessionId, worktreePath }
+    if (!readOnly) {
+      if (job.sessionId !== s.sessionId) log.info('hosted agent changed session', { id: job.id, from: job.sessionId, to: s.sessionId })
+      updateHostJob(jobsDir, job.id, patch, log)
+    }
+    return { ...job, ...patch }
+  }
+
+  function starting(job: HostJob, pid: number, at: number): Session {
+    const since = unseenSince.get(job.id) ?? at
+    unseenSince.set(job.id, since)
+    const isAsking = !isHooked(job.coder) && at - since >= STARTS_IN_MS
+    return {
+      sessionId: job.sessionId,
+      pid,
+      cwd: job.worktreePath || job.cwd,
+      kind: 'bg',
+      jobId: job.id,
+      ...(isHooked(job.coder) ? { coder: job.coder } : {}),
+      status: isAsking ? SessionStatus.Waiting : SessionStatus.Busy,
+      ...(isAsking ? { waitingFor: t('agents.cmd.startQuestion') } : {}),
+      startedAt: job.startedAt,
+      statusUpdatedAt: isAsking ? since + STARTS_IN_MS : job.startedAt,
+      name: job.prompt || job.name || '',
+      ...(job.nameSource || job.prompt || job.name ? { nameSource: job.nameSource || 'user' } : {}),
+    }
+  }
+
+  async function withHosted(list: Session[], at: number): Promise<{ list: Session[]; hosted: HostJob[] }> {
+    const jobs = listHostJobs(jobsDir, log).filter(j => j.endedAt === undefined)
+    const bySession = new Map(list.map(s => [s.sessionId, s]))
+    const byPid = new Map(list.map(s => [s.pid, s]))
+    const panes = jobs.some(j => !bySession.has(j.sessionId)) ? await host.panes() : new Map<string, never>()
+    const added: Session[] = []
+    const unseen = new Set<string>()
+    const hosted = jobs.map(job => {
+      const pane = panes.get(job.id)
+      const pid = pane && !pane.dead ? pane.pid : 0
+      const session = bySession.get(job.sessionId) ?? (pid ? byPid.get(pid) : undefined)
+      if (session) return followed(job, session)
+      if (pid) {
+        unseen.add(job.id)
+        added.push(starting(job, pid, at))
+      }
+      return job
+    })
+    for (const id of unseenSince.keys()) if (!unseen.has(id)) unseenSince.delete(id)
+    return { list: [...list, ...added], hosted }
+  }
+
   async function tick() {
     const at = now()
     const own = sessions(SESSIONS)
-    const list = [...own, ...hookedSessions(HOOKED, own)]
-    const hosted = listHostJobs(jobsDir, log)
-    const seenIds = new Set(list.map(s => s.sessionId))
-    if (hosted.some(j => !seenIds.has(j.sessionId))) {
-      const hostPanes = await host.panes()
-      for (const job of hosted) {
-        if (seenIds.has(job.sessionId)) continue
-        const pane = hostPanes.get(job.id)
-        if (!pane || pane.dead || !pane.pid) continue
-        seenIds.add(job.sessionId)
-        list.push({
-          sessionId: job.sessionId,
-          pid: pane.pid,
-          cwd: job.worktreePath || job.cwd,
-          kind: 'bg',
-          jobId: job.id,
-          ...(isHooked(job.coder) ? { coder: job.coder } : {}),
-          status: SessionStatus.Busy,
-          startedAt: job.startedAt,
-          statusUpdatedAt: job.startedAt,
-          name: job.prompt || job.name || '',
-          ...(job.nameSource || job.prompt || job.name ? { nameSource: job.nameSource || 'user' } : {}),
-        })
-      }
-    }
+    const { list, hosted } = await withHosted([...own, ...hookedSessions(HOOKED, own)], at)
     if (!readOnly && (jobsKnown || at - startedAt >= JOBS_WAIT_MS)) {
       if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
       orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))

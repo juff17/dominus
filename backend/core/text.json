@@ -784,6 +784,7 @@
       "allow": "Allow {tool}?",
       "waiting": "Waiting: {what}",
       "inputNeeded": "input needed",
+      "startQuestion": "a question at startup, open its terminal to answer",
       "thinking": "Thinking…",
       "newSession": "New session",
       "stopped": "stopped, with no process"
@@ -871,7 +872,8 @@
     }
   },
   "shell": {
-    "attachFailed": "claude attach {id} failed (exit {exit}).\nPress any key to close."
+    "attachFailed": "claude attach {id} failed (exit {exit}).\nPress any key to close.",
+    "notRunning": "This agent isn’t running. Restart it on the Board, or reopen it from History.\nPress any key to close."
   },
   "todo": {
     "categories": {

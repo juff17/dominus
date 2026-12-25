@@ -48,7 +48,7 @@ test('the user’s API and MCP tokens stay unreadable at both places the runtime
 
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
   assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
-  for (const name of ['settings.json', 'monitors', 'tickets']) {
+  for (const name of ['settings.json', 'monitors', 'tickets', 'jobs']) {
     assert.ok(sandbox.filesystem.denyWrite.includes(`${STATE}/${name}`), `${name} is write-protected`)
   }
   assert.ok(!sandbox.filesystem.denyWrite.some((d: string) => d.endsWith('.lock')), 'no lock is denied')

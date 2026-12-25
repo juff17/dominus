@@ -33,7 +33,7 @@ test('writeJobScript puts rules, settings and prompt in files so tmux never hits
   const job = { id: 'job1', coder: 'claude' as const, sessionId: 'sess-1', cwd: dir, name: 'n', program: 'claude', args: ['--model', 'sonnet'], rules: 'long rules', settings: '{"a":1}', prompt: "user's prompt", startedAt: 100 }
   const script = writeJobScript(dir, job, false)
   const body = readFileSync(script, 'utf8')
-  assert.match(body, /^unset TMUX$/m)
+  assert.match(body, /^unset TMUX TMUX_PANE$/m)
   assert.ok(body.includes(`export DOMINUS_JOB_DIR='${join(dir, 'job1')}'`))
   assert.match(body, /'--session-id' 'sess-1'/)
   assert.match(body, /--append-system-prompt-file/)
@@ -96,6 +96,7 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
 
   const sent = await host.send(id, 'continue')
   assert.equal(sent.ok, true)
+  assert.equal(calls.at(-3)?.[0], 'if-shell', 'a scrolled-back pane would swallow the message')
   assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `${id}:`, '-l', '--', 'continue'], ['send-keys', '-t', `${id}:`, 'Enter']])
 
   await host.stop(id)
@@ -146,6 +147,38 @@ test('resuming an ended hosted session keeps its job id and the flags the resume
   assert.deepEqual([again.job.args, again.job.rules, again.job.settings, again.job.exitCode], [['--model', 'haiku', '--permission-mode', 'auto'], 'rules', '{"env":{}}', undefined])
   assert.equal(listHostJobs(dir, quietLog).length, 1)
   assert.ok(calls.some(c => c[0] === 'kill-session' && c[2] === id), 'the dead pane gives up its name first')
+}))
+
+test('the hidden server takes no keys of its own and passes copies, links and modified keys on', withDir(async dir => {
+  const calls: string[][] = []
+  const tmux = async (...args: string[]): Promise<RunResult> => (calls.push(args), ok())
+  const host = createHost({ dir, tmux, log: quietLog })
+  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  assert.ok(started.ok)
+  await host.restart(started.job.id)
+  const starts = calls.filter(c => c.includes('new-session')).map(c => c.join(' '))
+  assert.equal(starts.length, 2)
+  for (const s of starts) for (const want of ['prefix None', 'prefix2 None', 'set-clipboard on', 'extended-keys on', 'mouse on', 'hyperlinks']) assert.ok(s.includes(want), want)
+}))
+
+test('an ended job is kept two weeks from when it ended, and a job that only just died is never dropped for its age', withDir(async dir => {
+  const DAY = 24 * 3600_000
+  let clock = 0
+  const tmux = async (): Promise<RunResult> => ok()
+  const host = createHost({ dir, tmux, log: quietLog, now: () => clock })
+  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  assert.ok(started.ok)
+  const states = async () => {
+    const r = await host.listJobs()
+    return r.ok && r.jobs.map(j => j.state)
+  }
+  clock = 40 * DAY
+  assert.deepEqual(await states(), ['failed'])
+  clock += 13 * DAY
+  assert.deepEqual(await states(), ['failed'])
+  clock += 2 * DAY
+  assert.deepEqual(await states(), [])
+  assert.equal(listHostJobs(dir, quietLog).length, 0)
 }))
 
 test('mergeJobs prefers hosted jobs and keeps legacy jobs with other ids', () => {

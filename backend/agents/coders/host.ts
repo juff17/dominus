@@ -7,6 +7,24 @@ import { type HostJob, listHostJobs, newJobId, newSessionId, readHostJob, remove
 
 const HOST_PANE_FORMAT = '#{session_name}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_current_path}'
 const CLIENT_SIZE = ['-x', '160', '-y', '50']
+const SERVER_SETUP = [
+  ['set-option', '-g', 'prefix', 'None'],
+  ['set-option', '-g', 'prefix2', 'None'],
+  ['set-option', '-g', 'mouse', 'on'],
+  ['set-option', '-g', 'focus-events', 'on'],
+  ['set-option', '-s', 'extended-keys', 'on'],
+  ['set-option', '-s', 'set-clipboard', 'on'],
+  ['set-option', '-s', 'terminal-features[90]', 'xterm*:RGB:extkeys:clipboard:hyperlinks:usstyle:focus:sync'],
+  ['unbind-key', '-n', 'MouseDown3Pane'],
+  ['unbind-key', '-n', 'M-MouseDown3Pane'],
+]
+const STARTING_MS = 30_000
+const ENDED_KEEP_MS = 14 * 24 * 3600_000
+
+const newSession = (id: string, cwd: string, script: string): string[] => [
+  '-f', '/dev/null', 'new-session', '-d', '-s', id, ...CLIENT_SIZE, '-c', cwd, '--', '/bin/sh', script,
+  ...[['set-option', '-t', `${id}:`, 'remain-on-exit', 'on'], ['set-option', '-t', id, 'destroy-unattached', 'off'], ['set-option', '-t', id, 'status', 'off'], ...SERVER_SETUP].flatMap(c => [';', ...c]),
+]
 
 type HostPane = {
   jobId: string
@@ -134,7 +152,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
       undo()
       return { ok: false, err: err instanceof Error ? err.message : String(err) }
     }
-    const made = await tmux('-f', '/dev/null', 'new-session', '-d', '-s', id, ...CLIENT_SIZE, '-c', spec.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${id}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', id, 'destroy-unattached', 'off', ';', 'set-option', '-t', id, 'status', 'off')
+    const made = await tmux(...newSession(id, spec.cwd, script))
     if (!made.ok) {
       undo()
       return { ok: false, err: made.err || 'tmux new-session failed' }
@@ -161,7 +179,15 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
           current = fresh
         }
       }
+      if (p && !p.dead && r.endedAt !== undefined) current = updateHostJob(dir, r.id, { endedAt: undefined, exitCode: undefined }, log) ?? r
+      if (!p && r.endedAt === undefined && now() - r.startedAt >= STARTING_MS) current = updateHostJob(dir, r.id, { endedAt: now() }, log) ?? r
       const { state, live: isLive } = jobStateOf(current, p)
+      if (!isLive && current.endedAt !== undefined && now() - current.endedAt > ENDED_KEEP_MS) {
+        const gone = await remove(current.id)
+        if (gone.ok) log.info('ended job removed', { id: current.id, session: current.sessionId })
+        else log.warn('ended job not removed', { id: current.id, err: gone.err })
+        continue
+      }
       jobs.push({
         id: current.id,
         sessionId: current.sessionId,
@@ -195,7 +221,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     const existing = listed.panes.get(jobId)
     const r = existing
       ? await tmux('respawn-pane', '-k', '-t', `${jobId}:`, '--', '/bin/sh', script)
-      : await tmux('-f', '/dev/null', 'new-session', '-d', '-s', jobId, ...CLIENT_SIZE, '-c', job.worktreePath || job.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${jobId}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', jobId, 'destroy-unattached', 'off', ';', 'set-option', '-t', jobId, 'status', 'off')
+      : await tmux(...newSession(jobId, job.cwd, script))
     if (r.ok) {
       if (!updateHostJob(dir, jobId, { stoppedByUser: false, endedAt: undefined, exitCode: undefined }, log)) {
         log.warn('hosted job record missing on restart', { id: jobId })
@@ -212,7 +238,10 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     return r.ok ? r : okResult()
   }
 
+  const leaveScroll = (jobId: string): Promise<RunResult> => tmux('if-shell', '-F', '-t', `${jobId}:`, '#{pane_in_mode}', `send-keys -t ${jobId}: -X cancel`)
+
   async function send(jobId: string, text: string): Promise<RunResult> {
+    await leaveScroll(jobId)
     const typed = await tmux('send-keys', '-t', `${jobId}:`, '-l', '--', text)
     if (!typed.ok) return typed
     return tmux('send-keys', '-t', `${jobId}:`, 'Enter')
@@ -227,7 +256,10 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     remove,
     has: jobId => readHostJob(dir, jobId, log) !== null,
     send,
-    answer: (jobId, key) => tmux('send-keys', '-t', `${jobId}:`, key),
+    answer: async (jobId, key) => {
+      await leaveScroll(jobId)
+      return tmux('send-keys', '-t', `${jobId}:`, key)
+    },
     capture: jobId => tmux('capture-pane', '-p', '-t', `${jobId}:`),
     panes,
   }
