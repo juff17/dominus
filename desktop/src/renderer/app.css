@@ -156,7 +156,6 @@ select.field::picker-icon { display: none; }
 .menu .rule { flex-shrink: 0; height: 1px; margin: 6px 0; background: var(--raised); }
 .folder-field { anchor-scope: --folder-field; min-width: 0; }
 .folder-field .field { anchor-name: --folder-field; }
-.folder-field .field[aria-disabled=true] { opacity: .6; }
 .folder-typed { position: relative; flex: 1; min-width: 0; height: 20px; }
 .folder-typed input, .folder-rest { position: absolute; inset: 0; width: 100%; padding: 0; font: 400 var(--text-md)/20px var(--font-mono); }
 .folder-rest { overflow: hidden; white-space: pre; color: var(--muted); }

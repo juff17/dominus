@@ -261,7 +261,7 @@
       },
       "general.folder": {
         "label": "Default folder",
-        "sub": "Where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",
+        "sub": "Where an agent starts when nothing names a folder: New session, Logs, a pipeline with no clone, a todo with no repo",
         "empty": "~"
       },
       "newAgent.task.model": {
