@@ -25,7 +25,7 @@ const MOST_IDS = 50
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
 export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
-  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir) })
+  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir, JOBS_DIR) })
 }
 
 export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {

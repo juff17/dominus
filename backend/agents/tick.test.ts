@@ -521,6 +521,18 @@ test('a failed job leaves the board three days after its last write', async () =
   assert.ok(!(await listedTick(d)).some(a => a.id === 'mid-turn'))
 })
 
+test('a hosted Claude session, whose own file says interactive, is a background agent with its job and role', async t => {
+  const { d, run } = agentd()
+  const jobs = join(run, 'jobs')
+  mkdirSync(jobs, { recursive: true })
+  const file = join(box.claude, 'sessions', 'hosted-1.json')
+  t.after(() => rmSync(file, { force: true }))
+  writeFileSync(file, JSON.stringify({ sessionId: 'hosted-1', pid: process.pid, cwd: '/p/dominus', kind: 'interactive', status: 'busy', startedAt: BASE }))
+  writeFileSync(join(jobs, 'aa11bb22.json'), JSON.stringify({ id: 'aa11bb22', coder: 'claude', sessionId: 'hosted-1', cwd: '/p/dominus', name: 'QA logs', program: 'claude', args: [], startedAt: BASE, settings: '{"env":{"DOMINUS_ROLE":"logs"}}' }))
+  const a = (await d.tick()).find(x => x.id === 'hosted-1')
+  assert.deepEqual([a?.kind, a?.jobId, a?.role], ['bg', 'aa11bb22', 'logs'])
+})
+
 test('two processes on one session make one agent, the one in a tab', async () => {
   const { oneEach } = await import('./tick.ts')
   const a = (id: string, pane: unknown) => ({ id, pane }) as unknown as import('./classify.ts').Agent

@@ -85,22 +85,44 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     return r.ok ? r.panes : new Map()
   }
 
+  async function endedJobOf(session: string, coder: CoderId): Promise<{ ok: true; job?: HostJob } | { ok: false; err: string }> {
+    const had = listHostJobs(dir, log)
+      .filter(j => j.coder === coder && (j.sessionId === session || j.id === session))
+      .sort((a, b) => b.startedAt - a.startedAt)[0]
+    if (!had) return { ok: true }
+    const listed = await listPanesRaw()
+    if (!listed.ok) return listed
+    const pane = listed.panes.get(had.id)
+    if (!pane) return { ok: true, job: had }
+    if (!pane.dead) return { ok: false, err: `session ${had.sessionId} is already running` }
+    const killed = await tmux('kill-session', '-t', had.id)
+    return isGone(killed) ? { ok: true, job: had } : { ok: false, err: killed.err }
+  }
+
   async function start(spec: HostStartSpec): Promise<{ ok: true; job: HostJob } | { ok: false; err: string }> {
     const split = splitClaudeArgv(spec.argv)
-    const id = newJobId()
-    const sessionId = split.sessionId ?? newSessionId()
+    const coder = spec.coder ?? CoderId.Claude
+    const ended = split.sessionId ? await endedJobOf(split.sessionId, coder) : { ok: true as const, job: undefined }
+    if (!ended.ok) return ended
+    const had = ended.job
+    const id = had?.id ?? newJobId()
+    const sessionId = had?.sessionId ?? split.sessionId ?? newSessionId()
+    const args = split.args.length || !had ? split.args : had.args
+    const rules = split.rules ?? had?.rules
+    const settings = split.settings ?? had?.settings
+    const undo = () => (had ? saveHostJob(dir, had) : removeHostJob(dir, id))
     const job: HostJob = {
       id,
-      coder: spec.coder ?? CoderId.Claude,
+      coder,
       sessionId,
       cwd: spec.cwd,
       name: spec.name || split.name || '',
       ...(split.name ? { nameSource: 'user' } : {}),
       program: spec.program,
-      args: split.args,
+      args,
       ...(split.prompt !== undefined ? { prompt: split.prompt } : {}),
-      ...(split.rules !== undefined ? { rules: split.rules } : {}),
-      ...(split.settings !== undefined ? { settings: split.settings } : {}),
+      ...(rules !== undefined ? { rules } : {}),
+      ...(settings !== undefined ? { settings } : {}),
       startedAt: spec.now ?? now(),
       ...(spec.worktreePath ? { worktreePath: spec.worktreePath } : {}),
       ...(spec.worktreeBranch ? { worktreeBranch: spec.worktreeBranch } : {}),
@@ -109,12 +131,12 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     try {
       saveHostJob(dir, job)
     } catch (err) {
-      removeHostJob(dir, id)
+      undo()
       return { ok: false, err: err instanceof Error ? err.message : String(err) }
     }
     const made = await tmux('-f', '/dev/null', 'new-session', '-d', '-s', id, ...CLIENT_SIZE, '-c', spec.cwd, '--', '/bin/sh', script, ';', 'set-option', '-t', `${id}:`, 'remain-on-exit', 'on', ';', 'set-option', '-t', id, 'destroy-unattached', 'off', ';', 'set-option', '-t', id, 'status', 'off')
     if (!made.ok) {
-      removeHostJob(dir, id)
+      undo()
       return { ok: false, err: made.err || 'tmux new-session failed' }
     }
     log.info('hosted agent started', { id, session: sessionId, coder: job.coder, cwd: job.cwd })

@@ -130,7 +130,7 @@ export function createAgentd({
   const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const place = jobPlacer(claudeDir)
-  const facts = jobFacts(claudeDir)
+  const facts = jobFacts(claudeDir, jobsDir)
   const roles: JobRoles = jobId => facts(jobId).role
   const resumedNames = new Map<string, Named | null>()
   const servers = tmuxOf({ log, run: timed(runner), socket: tabsSocket })
@@ -198,8 +198,8 @@ export function createAgentd({
   }
 
   function agentOf({ session: raw, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, hostIds: Map<string, string>, hostPrompts: Map<string, string>, at: number, byFiles: boolean): Agent {
-    const jobId = raw.jobId || hostIds.get(raw.sessionId) || ''
-    const s = jobId && !raw.jobId ? { ...raw, jobId } : raw
+    const hostId = raw.jobId ? undefined : hostIds.get(raw.sessionId)
+    const s = hostId ? { ...raw, jobId: hostId, kind: 'bg' } : raw
     const t = transcripts.read(s)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId) || hostPrompts.get(s.jobId ?? '') || ''
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []

@@ -176,7 +176,7 @@ export function writeJobScript(dir: string, job: HostJob, resume: boolean, inclu
   const files = jobFilesDir(dir, job.id)
   mkdirSync(files, { recursive: true })
   const args: string[] = []
-  const envLines: string[] = ['unset TMUX']
+  const envLines: string[] = ['unset TMUX', `export DOMINUS_JOB_DIR=${shellQuote(files)}`]
   if (job.coder === CoderId.Antigravity) {
     if (resume) args.push('--conversation', job.sessionId)
     args.push(...job.args)

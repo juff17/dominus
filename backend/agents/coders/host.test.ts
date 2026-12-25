@@ -34,6 +34,7 @@ test('writeJobScript puts rules, settings and prompt in files so tmux never hits
   const script = writeJobScript(dir, job, false)
   const body = readFileSync(script, 'utf8')
   assert.match(body, /^unset TMUX$/m)
+  assert.ok(body.includes(`export DOMINUS_JOB_DIR='${join(dir, 'job1')}'`))
   assert.match(body, /'--session-id' 'sess-1'/)
   assert.match(body, /--append-system-prompt-file/)
   assert.match(body, /--settings/)
@@ -111,6 +112,40 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
 
   await host.remove(id)
   assert.equal(listHostJobs(dir, quietLog).length, 0)
+}))
+
+test('resuming an ended hosted session keeps its job id and the flags the resume leaves out', withDir(async dir => {
+  let paneOut = ''
+  let canStart = true
+  const calls: string[][] = []
+  const tmux = async (...args: string[]): Promise<RunResult> => {
+    calls.push(args)
+    if (args[0] === 'list-panes') return ok(paneOut)
+    if (args.includes('new-session') && !canStart) return { ok: false, out: '', err: 'no space', exit: 1 }
+    return ok()
+  }
+  const host = createHost({ dir, tmux, log: quietLog, now: () => 500 })
+  const first = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', '--model', 'haiku', '--permission-mode', 'auto', '--append-system-prompt', 'rules', '--settings', '{"env":{}}', 'watch it'], name: 'monitor #1' })
+  assert.ok(first.ok)
+  const { id, sessionId } = first.job
+  const resume = () => host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', '--resume', sessionId, 'arm it again'], name: 'monitor #1' })
+
+  paneOut = `${id}\t%1\t42\t0\t\t${dir}`
+  assert.equal((await resume()).ok, false, 'two processes must never share a session')
+
+  paneOut = `${id}\t%1\t42\t1\t0\t${dir}`
+  await host.listJobs()
+  canStart = false
+  assert.equal((await resume()).ok, false)
+  assert.equal(readHostJob(dir, id, quietLog)?.prompt, 'watch it', 'a failed resume leaves the job as it was')
+
+  canStart = true
+  const again = await resume()
+  assert.ok(again.ok)
+  assert.deepEqual([again.job.id, again.job.sessionId, again.job.prompt], [id, sessionId, 'arm it again'])
+  assert.deepEqual([again.job.args, again.job.rules, again.job.settings, again.job.exitCode], [['--model', 'haiku', '--permission-mode', 'auto'], 'rules', '{"env":{}}', undefined])
+  assert.equal(listHostJobs(dir, quietLog).length, 1)
+  assert.ok(calls.some(c => c[0] === 'kill-session' && c[2] === id), 'the dead pane gives up its name first')
 }))
 
 test('mergeJobs prefers hosted jobs and keeps legacy jobs with other ids', () => {
