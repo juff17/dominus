@@ -95,7 +95,7 @@ export function listHostJobs(dir: string, log: Pick<Logger, 'warn'>): HostJob[] 
   return jobs
 }
 
-export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser'>>, log: Pick<Logger, 'warn'>): HostJob | null {
+export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser' | 'sessionId' | 'worktreePath'>>, log: Pick<Logger, 'warn'>): HostJob | null {
   const current = readHostJob(dir, id, log)
   if (!current) return null
   const next: HostJob = { ...current, ...patch, id: current.id }
@@ -176,7 +176,7 @@ export function writeJobScript(dir: string, job: HostJob, resume: boolean, inclu
   const files = jobFilesDir(dir, job.id)
   mkdirSync(files, { recursive: true })
   const args: string[] = []
-  const envLines: string[] = ['unset TMUX']
+  const envLines: string[] = ['unset TMUX TMUX_PANE', `export DOMINUS_JOB_DIR=${shellQuote(files)}`]
   if (job.coder === CoderId.Antigravity) {
     if (resume) args.push('--conversation', job.sessionId)
     args.push(...job.args)

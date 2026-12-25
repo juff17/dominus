@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 import { isRecord, readJsonFile } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { readHostJob } from './coders/jobs.ts'
 
 const log = logger('watch')
 
@@ -74,15 +75,22 @@ export function resumedOfFlags(flags: unknown): string {
 export type JobFacts = { role: AgentRole | null; resumedFrom: string }
 const NO_FACTS: JobFacts = { role: null, resumedFrom: '' }
 
-export function jobFacts(claudeDir: string): (jobId: string | null | undefined) => JobFacts {
+function flagsOf(claudeDir: string, jobsDir: string, jobId: string): unknown[] | null {
+  const hosted = readHostJob(jobsDir, jobId, onceLogger(log))
+  if (hosted) return ['--settings', hosted.settings]
+  const job = readJsonFile(join(claudeDir, 'jobs', jobId, 'state.json'), onceLogger(log), 'job file unreadable')
+  return isRecord(job) ? (Array.isArray(job.respawnFlags) ? job.respawnFlags : []) : null
+}
+
+export function jobFacts(claudeDir: string, jobsDir: string): (jobId: string | null | undefined) => JobFacts {
   const known = new Map<string, JobFacts>()
   return jobId => {
     if (!jobId) return NO_FACTS
     const had = known.get(jobId)
     if (had) return had
-    const job = readJsonFile(join(claudeDir, 'jobs', jobId, 'state.json'), onceLogger(log), 'job file unreadable')
-    if (!isRecord(job)) return NO_FACTS
-    const facts = { role: roleOfFlags(job.respawnFlags), resumedFrom: resumedOfFlags(job.respawnFlags) }
+    const flags = flagsOf(claudeDir, jobsDir, jobId)
+    if (!flags) return NO_FACTS
+    const facts = { role: roleOfFlags(flags), resumedFrom: resumedOfFlags(flags) }
     known.set(jobId, facts)
     return facts
   }
@@ -90,8 +98,8 @@ export function jobFacts(claudeDir: string): (jobId: string | null | undefined) 
 
 export type JobRoles = (jobId: string | null | undefined) => AgentRole | null
 
-export function jobRoles(claudeDir: string): JobRoles {
-  const facts = jobFacts(claudeDir)
+export function jobRoles(claudeDir: string, jobsDir: string): JobRoles {
+  const facts = jobFacts(claudeDir, jobsDir)
   return jobId => facts(jobId).role
 }
 

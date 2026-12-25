@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -77,6 +78,25 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal((await post(`/v1/tickets/drafts/${id}/seen`)).status, 204)
   assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
   assert.equal((await get(`/v1/tickets/drafts/${id}`)).status, 404)
+})
+
+test('a hosted draft writer reads and saves its own draft', async () => {
+  const { id } = (await post('/v1/tickets/drafts', { ask: 'let the writer in' })).body
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
+  const end = Date.now() + 10_000
+  let writer
+  while (!writer && Date.now() < end) {
+    writer = (await d.get('/v1/snapshot')).body.agents.find(a => a.id === args[1] && a.jobId)
+    if (!writer) await sleep(100)
+  }
+  assert.equal(writer?.kind, 'bg')
+  const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
+  const session = JSON.parse(readFileSync(join(w.box.claude, 'sessions', `${args[1]}.json`), 'utf8'))
+  const mcp = { authorization: `Bearer ${token}`, 'dominus-caller': String(session.pid) }
+  assert.equal((await call('GET', `/v1/tickets/drafts/${id}`, undefined, mcp)).status, 200)
+  const saved = await call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Let the writer in', body: 'As a user' }, mcp)
+  assert.ok(saved.status < 300, JSON.stringify(saved.body))
+  assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
 })
 
 test('every ticket draft operation in the spec was called', () => {

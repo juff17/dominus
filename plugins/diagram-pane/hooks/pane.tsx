@@ -91,9 +91,25 @@ async function save($: EngineInterface) {
   await publish($)
 }
 
+async function jobDir($: EngineInterface) {
+  const dir = (await $.env.get('CLAUDE_JOB_DIR')) || (await $.env.get('DOMINUS_JOB_DIR'))
+  return dir ? dir.replace(/\/+$/, '') : undefined
+}
+
 async function jobId($: EngineInterface) {
-  const dir = await $.env.get('CLAUDE_JOB_DIR')
-  return dir ? dir.replace(/\/+$/, '').split('/').pop() || undefined : undefined
+  return (await jobDir($))?.split('/').pop() || undefined
+}
+
+async function jobFolders($: EngineInterface, own: string) {
+  const home = await $.env.get('HOME')
+  const claude = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
+  const state = (await $.env.get('XDG_STATE_HOME')) || `${home}/.local/state`
+  return [own.split('/').slice(0, -1).join('/'), `${claude}/jobs`, `${state}/agent-hub/jobs`]
+}
+
+async function hasJob($: EngineInterface, folders: string[], job: string) {
+  for (const folder of folders) if (await $.fs.exists(`${folder}/${job}`)) return true
+  return false
 }
 
 async function paneFile($: EngineInterface) {
@@ -266,13 +282,13 @@ export async function endSession($: EngineInterface, reason: string) {
 }
 
 async function pruneJobFiles($: EngineInterface) {
-  const dir = await $.env.get('CLAUDE_JOB_DIR')
+  const dir = await jobDir($)
   if (!dir) return
-  const jobs = dir.replace(/\/+$/, '').split('/').slice(0, -1).join('/')
+  const folders = await jobFolders($, dir)
   const panes = `${await cacheDir($)}/panes`
   for (const { name } of await $.fs.list(panes)) {
     const job = name.match(/^job-(.+)\.json$/)?.[1]
-    if (!job || (await $.fs.exists(`${jobs}/${job}`))) continue
+    if (!job || (await hasJob($, folders, job))) continue
     const why = await keep($, `${panes}/${name}`, endedFile(panes, `job-${job}`))
     if (why) log($, 'warn', 'job file not handed over', { path: `${panes}/${name}`, err: why })
     else await $.process.run(['rm', '-rf', closesDir(`${panes}/${name}`)])

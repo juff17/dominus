@@ -38,6 +38,7 @@ const fakeRenders = (
     exitCode = (_: string[]) => 0,
     tmux = false,
     job = false,
+    hosted = false,
     files = {},
     listed = [],
     closes = {},
@@ -53,6 +54,7 @@ const fakeRenders = (
     exitCode?: (argv: string[]) => number
     tmux?: boolean
     job?: boolean
+    hosted?: boolean
     files?: Record<string, string>
     listed?: string[]
     closes?: Record<string, string[]>
@@ -75,6 +77,7 @@ const fakeRenders = (
     HOME: '/home/test',
     ...(tmux ? { TMUX: '/tmp/tmux-1000/ghostty,123,0', TMUX_PANE: '%5' } : {}),
     ...(job ? { CLAUDE_JOB_DIR: '/home/test/.claude/jobs/ab12cd34' } : {}),
+    ...(hosted ? { DOMINUS_JOB_DIR: '/home/test/.local/state/agent-hub/jobs/ab12cd34' } : {}),
   })
   on('fs.list', (_, e) => {
     if (e.path.endsWith('.closed') && !(e.path in closes)) return { deny: 'ENOENT: no such file' }
@@ -419,6 +422,23 @@ test('a job hands over the files of jobs that are gone, and no tab files', async
   expect(ran.filter(argv => argv[0] === 'mv' && argv[2]?.includes('/job-'))).toEqual([['mv', '-fT', `${CACHE}/panes/job-old.json`, `${CACHE}/panes/ended-job-old.json`]])
   const removed = ran.filter(argv => argv[0] === 'rm' && argv[2] !== SCRATCH).map(argv => argv[2])
   expect(removed).toEqual([`${CACHE}/panes/job-old.closed`])
+})
+
+test('a job on Dominus’s own host writes its tabs to a file named for the job', async ($, on) => {
+  const { written } = fakeRenders(on, { tmux: false, hosted: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Loop')
+  expect(JSON.parse(written[JOB_FILE]!).diagrams.map((d: { title: string }) => d.title)).toEqual(['Loop'])
+})
+
+test('hosted jobs and Claude’s own never hand over each other’s files', async ($, on) => {
+  const listed = ['job-ab12cd34.json', 'job-host.json', 'job-claude.json', 'job-old.json']
+  const present = ['/home/test/.local/state/agent-hub/jobs/ab12cd34', '/home/test/.local/state/agent-hub/jobs/host', '/home/test/.claude/jobs/claude']
+  const { ran } = fakeRenders(on, { tmux: false, hosted: true, listed, present })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(ran.filter(argv => argv[0] === 'mv' && argv[2]?.includes('/job-')).map(argv => argv[2])).toEqual([`${CACHE}/panes/job-old.json`])
 })
 
 test('boxes are drawn without the neo look’s light drop shadow', async ($, on) => {

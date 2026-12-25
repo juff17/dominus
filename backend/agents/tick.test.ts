@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
@@ -32,9 +33,9 @@ claudeWorld(box, BASE, {
   goneCmd: `python3 -u /s/watch_logs.py gone-${process.pid}`,
 })
 
-type Fake = { fail?: boolean; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
+type Fake = { fail?: boolean; hosted?: () => string; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
 
-function fakeTmux({ fail = false }: Fake = {}) {
+function fakeTmux({ fail = false, hosted = () => '' }: Fake = {}) {
   const calls: string[][] = []
   const options = new Map<string, Map<string, string>>()
   const option = (win: string, name: string) => options.get(win)?.get(name) ?? ''
@@ -43,6 +44,7 @@ function fakeTmux({ fail = false }: Fake = {}) {
     calls.push([cmd, ...args])
     if (fail) return { ok: false, out: '', err: 'no server running', exit: 1 }
     const sub = args[2]
+    if (sub === 'list-panes' && args.at(-1)?.startsWith('#{session_name}')) return answer(hosted())
     if (sub === 'list-panes') {
       assert.equal(args.at(-1), PANE_FORMAT)
       const row = (pane: string, session: string, win: string, index = '0') =>
@@ -519,6 +521,73 @@ test('a failed job leaves the board three days after its last write', async () =
   assert.ok((await listedTick(d)).some(a => a.id === 'mid-turn'))
   tick(3 * DAY)
   assert.ok(!(await listedTick(d)).some(a => a.id === 'mid-turn'))
+})
+
+test('a hosted Claude session, whose own file says interactive, is a background agent with its job and role', async t => {
+  const { d, run } = agentd()
+  const jobs = join(run, 'jobs')
+  mkdirSync(jobs, { recursive: true })
+  const file = join(box.claude, 'sessions', 'hosted-1.json')
+  t.after(() => rmSync(file, { force: true }))
+  writeFileSync(file, JSON.stringify({ sessionId: 'hosted-1', pid: process.pid, cwd: '/p/dominus', kind: 'interactive', status: 'busy', startedAt: BASE }))
+  writeFileSync(join(jobs, 'aa11bb22.json'), JSON.stringify({ id: 'aa11bb22', coder: 'claude', sessionId: 'hosted-1', cwd: '/p/dominus', name: 'QA logs', program: 'claude', args: [], startedAt: BASE, settings: '{"env":{"DOMINUS_ROLE":"logs"}}' }))
+  const a = (await d.tick()).find(x => x.id === 'hosted-1')
+  assert.deepEqual([a?.kind, a?.jobId, a?.role], ['bg', 'aa11bb22', 'logs'])
+})
+
+type HostedWorld = { session: (over?: object) => void; job: (over?: object) => void; read: () => { sessionId: string; worktreePath?: string }; shown: () => Promise<unknown[][]>; tick: (ms: number) => void }
+function hostedWorld(t: { after: (fn: () => void) => void }): HostedWorld {
+  const child = spawn('sleep', ['60'], { stdio: 'ignore' })
+  t.after(() => child.kill())
+  const pid = child.pid ?? 0
+  const { d, run, tick } = agentd({ hosted: () => `aa11bb22\t%1\t${pid}\t0\t\t/p/dominus` })
+  const path = join(run, 'jobs', 'aa11bb22.json')
+  mkdirSync(join(run, 'jobs'), { recursive: true })
+  const file = join(box.claude, 'sessions', 'hosted-2.json')
+  t.after(() => rmSync(file, { force: true }))
+  return {
+    session: over => writeFileSync(file, JSON.stringify({ sessionId: 'hosted-2', pid, cwd: '/p/dominus', kind: 'interactive', status: 'idle', startedAt: BASE, ...over })),
+    job: over => writeFileSync(path, JSON.stringify({ id: 'aa11bb22', coder: 'claude', sessionId: 'hosted-2', cwd: '/p/dominus', name: 'fix', program: 'claude', args: [], startedAt: BASE, ...over })),
+    read: () => JSON.parse(readFileSync(path, 'utf8')),
+    shown: async () => (await d.tick()).filter(a => a.jobId === 'aa11bb22' || a.id.startsWith('hosted-') || a.id === 'cleared').map(a => [a.id, a.kind, a.jobId, a.state]),
+    tick,
+  }
+}
+
+test('a /clear in a hosted agent keeps it one agent with its job, and a restart then resumes the new session', async t => {
+  const w = hostedWorld(t)
+  w.job()
+  w.session({ sessionId: 'cleared' })
+  assert.deepEqual(await w.shown(), [['cleared', 'bg', 'aa11bb22', 'idle']])
+  assert.equal(w.read().sessionId, 'cleared')
+})
+
+test('a hosted agent’s job follows it into a worktree and back', async t => {
+  const w = hostedWorld(t)
+  w.job()
+  w.session({ cwd: '/p/dominus/.claude/worktrees/fix' })
+  await w.shown()
+  assert.equal(w.read().worktreePath, '/p/dominus/.claude/worktrees/fix')
+  w.session()
+  await w.shown()
+  assert.equal(w.read().worktreePath, undefined)
+})
+
+test('a hosted Claude that writes no session within 20 seconds needs the user, because it is asking something at startup', async t => {
+  const w = hostedWorld(t)
+  w.job()
+  assert.deepEqual(await w.shown(), [['hosted-2', 'bg', 'aa11bb22', 'working']])
+  w.tick(20_000)
+  assert.deepEqual(await w.shown(), [['hosted-2', 'bg', 'aa11bb22', 'needs']])
+  w.session()
+  assert.deepEqual(await w.shown(), [['hosted-2', 'bg', 'aa11bb22', 'idle']])
+})
+
+test('a session resumed by hand after its hosted job ended is not that job', async t => {
+  const w = hostedWorld(t)
+  w.job({ endedAt: BASE, stoppedByUser: true })
+  w.session()
+  assert.deepEqual(await w.shown(), [['hosted-2', 'term', null, 'idle']])
 })
 
 test('two processes on one session make one agent, the one in a tab', async () => {

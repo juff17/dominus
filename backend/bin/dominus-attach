@@ -7,7 +7,13 @@ if [[ -z $job ]]; then
   exit 2
 fi
 if [[ -f "$AH_JOBS/$job.json" ]]; then
-  unset TMUX
+  unset TMUX TMUX_PANE
+  if [[ $(tmux -L "$AH_JOBS_SOCKET" list-panes -t "$job:" -F '#{pane_dead}' 2>/dev/null) != 0 ]]; then
+    ah_log info attach "hosted agent not running" id "$job"
+    printf '\n%s' "$(words shell.notRunning)"
+    read -rsn1
+    exit 1
+  fi
   tmux -L "$AH_JOBS_SOCKET" set-option -q -t "$job" status off 2>/dev/null || true
   exec tmux -L "$AH_JOBS_SOCKET" attach-session -t "$job"
 fi

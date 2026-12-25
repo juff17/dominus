@@ -24,7 +24,7 @@ const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 function session(id, job, cwd, name, prompt, pid = Number(process.env.E2E_AGENT_PID)) {
   mkdirSync(join(claude, 'sessions'), { recursive: true })
   const named = name ? { name, nameSource: 'peer' } : { name: prompt }
-  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid, cwd, kind: 'bg', ...(job ? { jobId: job } : {}), status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
+  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid, cwd, ...(job ? { kind: 'bg', jobId: job } : { kind: 'interactive' }), status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
   const dir = join(claude, 'projects', slug(cwd))
   mkdirSync(dir, { recursive: true })
   const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), ...(!prompt ? [] : [{ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }])]

@@ -181,8 +181,8 @@ export function agentServices(w: AgentWorld): AgentServices {
       w.log.info('agent closed', { id: a.id, how: q.how, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
       return r.ok ? ok(what) : bad(t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }))
     }
-    const words = { place, title: a.title, resume: `claude attach ${a.jobId}` }
     const jobId = a.jobId as string
+    const words = { place, title: a.title, resume: w.host?.has(jobId) ? `claude --resume ${a.id}` : `claude attach ${jobId}` }
     const stopJob = () => (w.host?.has(jobId) ? w.host.stop(jobId) : w.run([w.claude, 'stop', jobId]))
     const killTab = () => closeTab(w, a.pane?.window ?? '')
     const dropTerm = async () => {
