@@ -22,7 +22,7 @@ function whyEmpty(d: Inside, q: string, files?: Files): string {
 
 const entries = (d: Inside | null): Entry[] => (d ? [...d.folders.map(f => ({ ...f, isFile: false })), ...(d.files ?? []).map(f => ({ name: f.name, isRepoRoot: false, hasFolders: false, isFile: true }))] : [])
 
-export function FolderField({ label, value, onChange, onDone, disabled, placeholder, files }: { label: string; value: string; onChange?: (path: string) => void; onDone?: (path: string) => void; disabled?: boolean; placeholder?: string; files?: Files }) {
+export function FolderField({ label, value, onChange, onDone, placeholder, files }: { label: string; value: string; onChange?: (path: string) => void; onDone?: (path: string) => void; placeholder?: string; files?: Files }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -32,7 +32,7 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
   const opened = useRef<string | null>(null)
   const latest = useRef(value)
   if (text === null) latest.current = value
-  const isOpen = text !== null && !disabled
+  const isOpen = text !== null
   const { dir, q } = typedPath(text ?? '')
   const { data, error } = useApi<Inside>(isOpen ? `/v1/folders/inside?path=${enc(dir)}${files ? `&files=${files}` : ''}` : null)
   const all = matching(entries(data), q)
@@ -111,7 +111,7 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
   const rest = isOpen && picked && q && picked.name.toLowerCase().startsWith(q.toLowerCase()) ? picked.name.slice(q.length) : ''
   return (
     <div class="folder-field">
-      <div class="field" aria-disabled={disabled || undefined}>
+      <div class="field">
         <Icon d={files === 'exec' ? ICON.terminal : files ? ICON.file : ICON.folder} size={15} color="var(--dim)" />
         <div class="folder-typed mono">
           <div aria-hidden="true" class="folder-rest">
@@ -128,7 +128,6 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
             aria-activedescendant={isOpen && picked ? `${id}-${hits.indexOf(picked)}` : undefined}
             autocomplete="off"
             spellcheck={false}
-            disabled={disabled}
             placeholder={placeholder}
             value={isOpen ? text : value}
             onFocus={open}
