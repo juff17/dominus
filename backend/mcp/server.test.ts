@@ -123,6 +123,14 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   )
 })
 
+test('propose_open gives every PR body the same headings in order, unless the repo has a template', () => {
+  const said = toolNamed('propose_open')?.description ?? ''
+  const headings = [...said.matchAll(/`## ([^`]+)`/g)].map(m => m[1])
+  assert.deepEqual(headings, ['Why', 'What changed', 'Tradeoffs', 'Blast radius', 'Verification'], 'any agent, with or without a skill, learns the headings only from this tool')
+  assert.match(said, /follows the repo's PR template when it has one/)
+  assert.match(said, /Leave out Tradeoffs when it's empty, never the others/)
+})
+
 test('opening a PR needs a handoff; a push may leave it out', () => {
   const open = toolNamed('propose_open')?.inputSchema ?? {}
   assert.equal(argsProblem(open, { worktree: '/w', title: 't', body: 'b' }), 'handoff is required')
