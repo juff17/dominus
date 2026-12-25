@@ -475,6 +475,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 |---|---|---|
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through (on `127.0.0.1:17377`; `DOMINUS_MCP_PORT` moves it, set for dominusd and Claude Code alike), the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
+| [`desktop/canvas/`](desktop/canvas) | the kit that captures every state of the app for the [design canvas](desktop/canvas/README.md) | nowhere, run it from a checkout |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, ticket-work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
@@ -552,7 +553,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 
 | Suite | Covers | Runner |
 |---|---|---|
-| `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
+| `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's, the desktop app's and the design canvas kit's own | `node --test`, nothing to install |
 | `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
 | `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
