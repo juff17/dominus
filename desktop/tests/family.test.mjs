@@ -20,6 +20,16 @@ const opened = (id, agentId, agent, over = {}) => ({
   ...over,
 })
 
+const KEPT = {
+  at: Date.now(),
+  prs: [
+    { url: 'https://github.com/jl/gad/pull/61', title: 'Cache the lookup', part: 'author', state: 'merged' },
+    { url: 'https://github.com/jl/gad/pull/58', title: 'Old try', part: 'author', state: 'closed' },
+  ],
+  tickets: ['ENG-7'],
+  monitors: [{ description: 'staging api logs', kind: 'log-watcher', url: '', startedAt: 1 }],
+}
+
 let page
 let shot
 let nav
@@ -30,6 +40,8 @@ before(async () => {
     prepare: w => {
       const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
       mkdirSync(state, { recursive: true })
+      mkdirSync(join(state, 'monitors'), { recursive: true })
+      writeFileSync(join(state, 'monitors', 'session-links.json'), JSON.stringify({ v: 1, sessions: { 's-stopped': KEPT, 's-past': KEPT } }))
       writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [opened('a1', 's-done', 'login-bug'), opened('a2', 's-past', 'login-retry'), opened('a3', 's-work', 'parser', { url: OTHER, work: { repo: 'dotfiles', forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' } })] }))
     },
   })
@@ -143,6 +155,24 @@ test('a PR in the PRs list shows its checks and reviews under it', async () => {
   await page.locator('aside[aria-label=Agents] [data-agent=s-work]').click()
   await titled('parser')
   await work().getByTestId('pr-facts').waitFor()
-  assert.match(await work().innerText(), /#44\s+Open/)
+  await until('its state', async () => /#44\s+Open/.test(await work().innerText()))
   await shot('family-facts')
+})
+
+test('a session keeps its merged and closed PRs, its ticket and its ended monitor, stopped or in Past', async () => {
+  const kept = [/ENG-7/, /#61\s+Merged/, /#58\s+Closed/, /staging api logs\s+ended/]
+  const showsAll = async () => {
+    const text = await work().innerText()
+    return kept.every(k => k.test(text))
+  }
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-stopped]').click()
+  await until('the links of the stopped session', showsAll)
+  assert.equal(await work().getByRole('button', { name: /Stop monitor/ }).count(), 0)
+  await shot('family-kept')
+  await page.locator('aside[aria-label=Agents]').getByRole('button', { name: /^Past/ }).click({ timeout: 5000 })
+  await page.locator('aside[aria-label=Agents] [data-past=s-past]').click({ timeout: 5000 })
+  await titled('login-retry')
+  await until('the links of the past session', showsAll)
+  await shot('family-kept-past')
 })

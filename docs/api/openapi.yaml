@@ -3953,12 +3953,14 @@ paths:
     get:
       operationId: getHistoryLinks
       x-scope: read
-      summary: The PRs and tickets a past agent was linked to
+      summary: The PRs, tickets and monitors a past agent was linked to
       description: |
         PRs: the open ones on its branch, the ones it opened or pushed to
         through Approvals, and the ones kept with the ticket it worked on, so
         a merged PR stays listed. Tickets: the one it was started on, then
-        the ones its PRs' branches name.
+        the others it was linked to. Monitors: the ones it ran that watched
+        something other than a PR. Dominus saves all three while the agent
+        runs, and reopening it brings them back.
       tags: [History]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
@@ -3971,9 +3973,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [prs, tickets]
+                required: [prs, tickets, monitors]
                 properties:
                   prs: { type: array, items: { $ref: '#/components/schemas/AgentPr' } }
+                  monitors: { type: array, items: { $ref: '#/components/schemas/PastMonitor' } }
                   tickets:
                     type: array
                     items:
@@ -4293,7 +4296,7 @@ components:
 
     Agent:
       type: object
-      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs, tickets]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs, tickets, pastMonitors]
       properties:
         id: { type: string }
         pid: { type: integer }
@@ -4345,8 +4348,12 @@ components:
           items: { $ref: '#/components/schemas/AgentPr' }
         tickets:
           type: array
-          description: "Its tickets' keys: the one it was started on, then those it opened PRs for through Approvals, once each"
+          description: "Its tickets' keys: the one it was started on, then those it opened PRs for through Approvals, then those it was linked to before it was reopened, once each"
           items: { type: string }
+        pastMonitors:
+          type: array
+          description: "Monitors it ran that have ended and watched something other than a PR, newest first, at most 5. Kept when the agent is stopped and reopened"
+          items: { $ref: '#/components/schemas/PastMonitor' }
 
     PrFamily:
       type: object
@@ -4358,7 +4365,7 @@ components:
         repo: { type: string }
         ref: { type: string, description: "#123 on GitHub, !45 on GitLab" }
         title: { type: string, description: Empty when no list has it }
-        state: { type: string, enum: [open, merged, closed, unknown], description: "open: in the PRs screen's last read. merged and closed: as its monitor last said. unknown: neither says" }
+        state: { type: string, enum: [open, merged, closed, unknown], description: "open: in the PRs screen's last read. merged and closed: as its monitor last said, or as the forge said once it left that read. unknown: none of them says" }
         ticket: { type: string, description: "The ticket it was opened for, else the only ticket of an agent that wrote or reviews it; empty when none" }
         agents:
           type: array
@@ -4372,6 +4379,7 @@ components:
               role: { type: [string, 'null'], enum: [worker, reviewer, writer, todo, new, monitor, logs, null] }
               part: { type: string, enum: [author, reviewer, watcher] }
               isLive: { type: boolean, description: "Still listed in agents. false: it opened the PR through Approvals and has ended; /v1/history may have it" }
+              isPast: { type: boolean, description: "true on a watcher whose monitor on this PR has ended, left out otherwise" }
 
     AgentPr:
       type: object
@@ -4384,6 +4392,16 @@ components:
         url: { type: string }
         title: { type: string }
         ref: { type: string, description: "#123 on GitHub, !45 on GitLab" }
+        state: { type: string, enum: [open, merged, closed, unknown], description: "Only in a past agent's links" }
+
+    PastMonitor:
+      type: object
+      required: [description, kind, url, startedAt]
+      properties:
+        description: { type: string }
+        kind: { type: string }
+        url: { type: string, description: Empty, since a monitor on a PR is listed as that PR }
+        startedAt: { type: number }
 
     Monitor:
       type: object

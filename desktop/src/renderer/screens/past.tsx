@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type AgentPr, type PastAgent, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
+import { type AgentPr, type PastAgent, type PastMonitor, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
@@ -97,7 +97,7 @@ export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]
 export function PastView({ p }: { p: PastAgent }) {
   const h = HOW[p.how]
-  const links = useApi<{ prs: AgentPr[]; tickets: TicketOf[] }>(`/v1/history/${enc(p.id)}/links`).data
+  const links = useApi<{ prs: AgentPr[]; tickets: TicketOf[]; monitors: PastMonitor[] }>(`/v1/history/${enc(p.id)}/links`).data
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const isNewOnly = !p.hasFolder && p.worktree !== ''
@@ -158,7 +158,7 @@ export function PastView({ p }: { p: PastAgent }) {
             </>
           )}
         </SessionFacts>
-        <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} />
+        <WorkTree id={p.id} tickets={(links?.tickets ?? []).map(x => x.key)} prs={links?.prs ?? []} ended={links?.monitors ?? []} />
       </Inspector>
     </>
   )

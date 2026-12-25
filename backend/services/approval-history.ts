@@ -159,12 +159,15 @@ function openersIn(all: readonly SettledApproval[]): Map<string, Opener[]> {
   return out
 }
 
-const linkedIn = (all: readonly SettledApproval[], session: string): LinkedPr[] =>
-  all.flatMap(e => {
-    if (e.agentId !== session || e.outcome !== Outcome.Done || (e.kind !== 'open' && e.kind !== 'push')) return []
+function linkedIn(all: readonly SettledApproval[]): Map<string, LinkedPr[]> {
+  const out = new Map<string, LinkedPr[]>()
+  for (const e of all) {
+    if (!e.agentId || e.outcome !== Outcome.Done || (e.kind !== 'open' && e.kind !== 'push')) continue
     const url = e.work.mr?.url || (e.kind === 'open' ? e.url : '')
-    return url ? [{ url, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }] : []
-  })
+    if (url) out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }])
+  }
+  return out
+}
 
 function prKey(url: string): string {
   const pr = parsePrUrl(url)
@@ -184,14 +187,14 @@ export type ApprovalHistory = {
   list: (q?: string, limit?: number, isWhole?: boolean) => { approvals: SettledApproval[]; total: number }
   openedBy: (session: string) => readonly Opened[]
   openersOf: (url: string) => readonly Opener[]
-  linkedTo: (session: string) => LinkedPr[]
+  linkedTo: (session: string) => readonly LinkedPr[]
   postedOn: (url: string) => ReadonlySet<string>
   version: () => string
 }
 
 export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
-  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]> } | null = null
+  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> } | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
     const since = now() - KEEP_MS
@@ -202,7 +205,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     const version = fileVersion(w.file)
     if (cached?.version !== version) {
       const all = readStateFile({ file: w.file, parse, log: w.log, unreadable: 'approval history unreadable' })
-      cached = { version, all, opened: openedIn(all), openers: openersIn(all) }
+      cached = { version, all, opened: openedIn(all), openers: openersIn(all), linked: linkedIn(all) }
     }
     return cached
   }
@@ -224,7 +227,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     },
     openedBy: session => current().opened.get(session) ?? [],
     openersOf: url => current().openers.get(sameUrl(url)) ?? [],
-    linkedTo: session => linkedIn(read(), session),
+    linkedTo: session => current().linked.get(session) ?? [],
     postedOn: url => postedIn(read(), url),
     version: () => fileVersion(w.file),
   }

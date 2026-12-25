@@ -70,6 +70,17 @@ test('what a member shows: proposals first, then what its session or monitor is 
   assert.deepEqual(say('author', null), { look: 'ended', text: 'Ended' })
 })
 
+test('a watcher whose monitor on the PR has ended shows its session, not another monitor it runs', () => {
+  const a = seen({ monitors: [mon('logs', 'watching', 'log-watcher')], state: 'working' })
+  assert.equal(memberState({ part: 'watcher', isPast: true }, a, 0, String).text, 'Working')
+  assert.equal(memberState({ part: 'watcher' }, a, 0, String).text, 'Watching')
+})
+
+test('a past session’s PR shows the state it was kept with', () => {
+  const pr = { forge: 'gh', host: 'github.com', repo: 'jl/app', number: 4, url: 'U4', title: 't', ref: '#4', state: 'merged' } as AgentPr
+  assert.equal(treeOf('gone', { tickets: [], prs: [pr] }, [], []).prs[0].family.state, 'merged')
+})
+
 test('the monitor a watcher is stopped by is its live PR one', () => {
   assert.equal(watchOf({ monitors: [mon('old', 'ended'), mon('other', 'watching', 'sleep'), mon('pr', 'watching')] })?.key, 'pr')
   assert.equal(watchOf({ monitors: [mon('old', 'ended')] }), undefined)

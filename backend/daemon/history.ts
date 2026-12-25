@@ -8,14 +8,12 @@ import { createHost } from '../agents/coders/host.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { t } from '../core/text.ts'
-import type { ApprovalHistory } from '../services/approval-history.ts'
-import type { HostResult } from '../services/monitors/forge.ts'
 import { pastLinks } from '../services/past-links.ts'
-import type { Links } from '../services/tickets/board.ts'
 import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
+import type { PastLinkReader } from './session-links.ts'
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from './auth.ts'
 
@@ -44,17 +42,12 @@ export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
   }
 }
 
-type LinkSources = {
-  approved: Pick<ApprovalHistory, 'linkedTo' | 'version'>
-  links: () => Readonly<Record<string, Links>>
-  hosts: () => readonly HostResult[]
-  ticketUrl: (key: string) => string
-}
+type LinkSources = PastLinkReader & { ticketUrl: (key: string) => string }
 
 export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx)): Route[] {
   const onBoard = () => new Set(ctx.agents().map(a => a.id))
   ctx.resource('/v1/history', () => [past.version(), [...onBoard()].sort().join(',')])
-  ctx.resource('/v1/history/*/links', () => [src.approved.version(), src.links(), src.hosts().flatMap(h => h.prs.map(p => [p.url, p.head, p.title]))])
+  ctx.resource('/v1/history/*/links', src.version)
 
   const need = (id: string): Past => {
     const p = past.find(id, onBoard())
@@ -81,7 +74,7 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
 
     route('GET', '/v1/history/{agentId}/links', RouteScope.Read, req => {
       const p = need(req.params.agentId)
-      return ok(pastLinks(p, { openPrs: ctx.prsOf(p), linked: src.approved.linkedTo(p.id), links: src.links(), ticketUrl: src.ticketUrl }))
+      return ok(pastLinks(src.of(p), src.ticketUrl))
     }),
 
     route('POST', '/v1/history/{agentId}/reopen', RouteScope.Spawn, async req => {

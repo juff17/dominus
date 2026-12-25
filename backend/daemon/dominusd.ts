@@ -48,6 +48,7 @@ import { logRoutes, openLogs } from './logs.ts'
 import { watcherRoutes } from './watchers.ts'
 import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
+import { openSessionLinks } from './session-links.ts'
 import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
@@ -73,6 +74,8 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const agents = servicesOf(ctx)
   const approved = openApprovalHistory(ctx)
   const logs = openLogs(ctx, agents, isCut)
+  const pastLinks = openSessionLinks(ctx, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts })
+  const reopening = { ...reopenWorld(ctx), onReopen: pastLinks.carry }
   return [
     route('POST', '/v1/tokens', RouteScope.Admin, async req => {
       const o = objectBody(await req.body())
@@ -105,7 +108,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...approvalHistoryRoutes(ctx, approved),
     ...monitorRoutes(ctx, monitors),
     ...draftRoutes(ctx, drafts),
-    ...ticketRoutes(ctx, tickets, ticketTrail, reopenWorld(ctx)),
+    ...ticketRoutes(ctx, tickets, ticketTrail, reopening),
     ...environmentRoutes(ctx),
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
@@ -118,7 +121,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...noteRoutes(ctx),
     ...logRoutes(ctx, logs),
     ...watcherRoutes(ctx, logs),
-    ...historyRoutes(ctx, past, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts, ticketUrl: tickets.svc.url }),
+    ...historyRoutes(ctx, past, { of: pastLinks.of, version: pastLinks.version, ticketUrl: tickets.svc.url }, reopening),
   ]
 }
 

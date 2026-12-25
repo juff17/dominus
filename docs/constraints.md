@@ -13,6 +13,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 - `plugins/diagram-pane/render/draw.mjs`: diagrams draw in Dominus's own Electron through `~/.local/share/dominus/current`, never the system's Chrome, with Chromium's sandbox on, so Ubuntu needs the AppArmor profile even without the desktop app. Every request but data:, about: and devtools: is cancelled, and an SVG with a script, foreignObject, on* handler or outside link is refused before it loads. Test: `plugins/diagram-pane/hooks/register.test.tsx`.
 - `backend/services/approval-history.ts`, `backend/services/proposals/retract.ts`: the approval history sits in the state folder, which agents can write, so nothing is approved, sent or run from it. It only narrows which PR comments an agent may propose to take back: the author, the text and the replies are read from the forge, and the user always approves. Test: `backend/services/approval-history.test.ts`.
+- `backend/services/session-links.ts`, `backend/daemon/session-links.ts`: the links saved for each session sit in the `monitors` state folder, which the sandbox closes to agents, because dominusd asks the forge about their PRs with the user's login. It only asks a host the PR list was just read from. Test: `backend/services/session-links.test.ts`.
 
 ## Logs
 

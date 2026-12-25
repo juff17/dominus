@@ -30,6 +30,7 @@ export type ReopenWorld = {
   home?: string
   fetchFirst?: () => boolean
   sandboxHost?: (localSockets: boolean) => string | null
+  onReopen?: (p: Past) => void
   values?: () => Readonly<Record<string, unknown>>
 }
 
@@ -94,6 +95,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     }
     cwd = made.path
   }
+  w.onReopen?.(p)
   const spec = reopenSpec(p, cwd, w.values?.() ?? settings(), ticketOf(w, p))
   return startReopened(w, p, where, launch(spec), cwd)
 }
