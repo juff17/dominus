@@ -14,7 +14,7 @@ if NODE=$(usable_node); then
 else
   node_missing test.sh >&2
 fi
-unset CLAUDE_CODE_SESSION_ID
+unset CLAUDE_CODE_SESSION_ID DOMINUS_TEST_ENV PLAYWRIGHT_MCP_SECRETS_FILE
 TIMEOUT=--test-timeout=60000
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR

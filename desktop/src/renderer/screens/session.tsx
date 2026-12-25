@@ -408,7 +408,7 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
           </>
         )}
       </SessionFacts>
-      <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} />
+      <WorkTree id={a.id} agent={a} tickets={a.tickets ?? []} prs={a.prs ?? []} ended={a.pastMonitors ?? []} />
     </>
   )
 }

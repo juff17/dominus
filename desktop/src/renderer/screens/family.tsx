@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, type AgentPr, D, MonitorState, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
+import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
 import { Pill } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
-import { type Facts, type Member, type PrNode, factsOf, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
+import { type Facts, type Member, type PrNode, factsOf, isWatching, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
 import type { Pr, PrList } from './monitors.tsx'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
@@ -63,7 +63,7 @@ function Stop({ m, owner }: { m: { key: string; description: string }; owner: st
 
 function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
   const { agent, glyph, color, text, isUrgent } = useMemberState()(m)
-  const watch = m.part === 'watcher' && agent ? watchOf(agent) : undefined
+  const watch = isWatching(m) && agent ? watchOf(agent) : undefined
   return (
     <div class="tree-member" data-member={m.id}>
       <button type="button" class={`link side-row line ${isHere ? 'sel' : ''}`} aria-current={isHere ? 'page' : undefined} title={m.title} onClick={() => openSession(m.id, agent)}>
@@ -122,16 +122,30 @@ function PrTree({ node: { family: f, agents }, id, facts }: { node: PrNode; id: 
   )
 }
 
-export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agent; tickets: readonly string[]; prs: readonly AgentPr[] }) {
+function MonitorNote({ description, state }: { description: string; state: MonitorState }) {
+  return (
+    <span class="tree-link grow" title={description}>
+      <span aria-hidden="true" class="tree-glyph" style={{ color: RUN_LOOK[state].color }}>
+        {RUN_LOOK[state].glyph}
+      </span>
+      <span class="ellipsis grow">{description}</span>
+      <span class="tree-note in-tone" data-tone={state === MonitorState.Action ? 'warn' : 'quiet'}>
+        {RUN_LOOK[state].name.toLowerCase()}
+      </span>
+    </span>
+  )
+}
+
+export function WorkTree({ id, agent, tickets, prs, ended }: { id: string; agent?: Agent; tickets: readonly string[]; prs: readonly AgentPr[]; ended: readonly PastMonitor[] }) {
   const { snapshot } = useLive()
   const facts = useFacts()
   const ticketOf = useTicketOf()
   const board = useApi<{ tickets?: { key: string; title: string }[] }>('/v1/tickets').data?.tickets
   const tree = treeOf(id, { tickets, prs }, snapshot?.families ?? [], snapshot?.agents ?? [])
-  const isWatcher = [...tree.prs, ...tree.tickets.flatMap(t => t.prs)].some(n => n.agents.some(m => m.id === id && m.part === 'watcher'))
+  const isWatcher = [...tree.prs, ...tree.tickets.flatMap(t => t.prs)].some(n => n.agents.some(m => m.id === id && isWatching(m)))
   const shown = agent && isWatcher ? watchOf(agent)?.key : undefined
   const others = agent ? liveMonitors(agent).filter(m => m.key !== shown) : []
-  if (!tree.tickets.length && !tree.prs.length && !others.length) return null
+  if (!tree.tickets.length && !tree.prs.length && !others.length && !ended.length) return null
   const branch = (node: PrNode) => <PrTree node={node} id={id} facts={facts(node.family.url)?.facts ?? null} />
   return (
     <section aria-label="Work" class="tree">
@@ -159,18 +173,15 @@ export function WorkTree({ id, agent, tickets, prs }: { id: string; agent?: Agen
       {agent &&
         others.map(m => (
           <div key={m.key} class="tree-member" data-own-monitor={m.key}>
-            <span class="tree-link grow" title={m.description}>
-              <span aria-hidden="true" class="tree-glyph" style={{ color: RUN_LOOK[m.state].color }}>
-                {RUN_LOOK[m.state].glyph}
-              </span>
-              <span class="ellipsis grow">{m.description}</span>
-              <span class="tree-note in-tone" data-tone={m.state === MonitorState.Action ? 'warn' : 'quiet'}>
-                {RUN_LOOK[m.state].name.toLowerCase()}
-              </span>
-            </span>
+            <MonitorNote description={m.description} state={m.state} />
             <Stop m={m} owner={nameOf(agent)} />
           </div>
         ))}
+      {ended.map(m => (
+        <div key={m.description} class="tree-member" data-ended-monitor={m.description}>
+          <MonitorNote description={m.description} state={MonitorState.Ended} />
+        </div>
+      ))}
     </section>
   )
 }

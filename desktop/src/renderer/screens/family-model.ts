@@ -18,7 +18,7 @@ const isOn = (f: PrFamily, id: string): boolean => f.agents.some(a => a.id === i
 
 function ownOnly(prs: readonly AgentPr[], families: readonly PrFamily[]): PrFamily[] {
   const keys = new Set(families.map(f => f.key))
-  return prs.filter(p => !keys.has(sameUrl(p.url))).map(p => ({ key: sameUrl(p.url), url: p.url, forge: p.forge, repo: p.repo, ref: p.ref, title: p.title, state: 'unknown', ticket: '', agents: [] }))
+  return prs.filter(p => !keys.has(sameUrl(p.url))).map(p => ({ key: sameUrl(p.url), url: p.url, forge: p.forge, repo: p.repo, ref: p.ref, title: p.title, state: p.state ?? 'unknown', ticket: '', agents: [] }))
 }
 
 export function treeOf(id: string, own: Own, families: readonly PrFamily[], agents: readonly Known[]): Tree {
@@ -60,12 +60,14 @@ export function watchOf(a: Pick<Agent, 'monitors'>): Monitor | undefined {
   return live.find(m => m.kind === 'pr-babysit') ?? live[0]
 }
 
-export function memberState(m: Pick<Member, 'part'>, a: Seen | undefined, waits: number, ago: (at: number) => string): { look: Look; text: string } {
+export const isWatching = (m: Pick<Member, 'part' | 'isPast'>): boolean => m.part === 'watcher' && !m.isPast
+
+export function memberState(m: Pick<Member, 'part' | 'isPast'>, a: Seen | undefined, waits: number, ago: (at: number) => string): { look: Look; text: string } {
   if (!a) return { look: 'ended', text: STATE.ended.name }
   if (waits) return { look: 'needs', text: `${waits} to approve` }
   if (a.isStopped) return { look: 'stopped', text: STATE.stopped.name }
   if (a.state === 'needs') return { look: 'needs', text: STATE.needs.name }
-  const watch = m.part === 'watcher' ? watchOf(a) : undefined
+  const watch = isWatching(m) ? watchOf(a) : undefined
   if (watch?.state === 'action') return { look: 'needs', text: STATE.needs.name }
   if (watch?.state === 'stale') return { look: 'stale', text: STATE.stale.name }
   if (watch) return { look: 'watching', text: STATE.watching.name }

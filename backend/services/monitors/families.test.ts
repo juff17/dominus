@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { AgentPr } from './agent-prs.ts'
-import { type FamilySources, type Opener, prFamilies, reviewUrl } from './families.ts'
+import { type FamilySources, type KeptPr, type Opener, prFamilies, reviewUrl } from './families.ts'
 
 const url = (n: number): string => `https://github.com/jl/app/pull/${n}`
 const pr = (n: number): AgentPr => ({ forge: 'gh', host: 'github.com', repo: 'jl/app', number: n, url: url(n), title: `PR ${n}`, ref: `#${n}` })
@@ -11,9 +11,10 @@ const agent = (id: string, o: Partial<Agent> = {}): Agent => ({ id, title: id, c
 const monitor = (n: number, o: Partial<Monitor> = {}): Monitor =>
   ({ key: `k${n}`, task: 't', description: `PR #${n}`, kind: 'pr-babysit', command: `dominus-watch-pr ${url(n)}`, state: 'watching', busy: false, event: null, startedAt: 1, ended: null, history: [], ...o }) as Monitor
 
-type World = { prs?: Record<string, number[]>; tickets?: Record<string, string[]>; openers?: Record<number, Opener[]>; open?: number[] }
+type World = { prs?: Record<string, number[]>; tickets?: Record<string, string[]>; openers?: Record<number, Opener[]>; open?: number[]; kept?: Record<string, KeptPr[]> }
 const from = (w: World): FamilySources => ({
   prsOf: a => (w.prs?.[a.id] ?? []).map(pr),
+  keptOf: id => w.kept?.[id] ?? [],
   ticketsOf: id => w.tickets?.[id] ?? [],
   openersOf: u => w.openers?.[Number(u.split('/').at(-1))] ?? [],
   prOf: u => (w.open ?? []).map(pr).find(p => p.url === u) ?? null,
@@ -63,6 +64,17 @@ test('the state is open while a list has the PR, else what its monitor last said
   assert.equal(state(ended('unwatched')), 'unknown')
   const after = { task: 't', startedAt: 1, ended: null, events: ['merged', 'after', 'stage'].map(tag => ({ line: '', tag, at: 1 })) }
   assert.equal(state(agent('s', { prompt: `/dominus:pr-babysit ${url(9)}`, monitors: [monitor(9, { event: { line: '', tag: 'stage', at: 1 }, history: [after] })] })), 'merged')
+})
+
+test('a PR kept for a session stays once it left every list, with the state and title it was kept with', () => {
+  const kept = (part: KeptPr['part'], state: KeptPr['state']): KeptPr => ({ ...pr(9), part, state })
+  const one = (a: Agent, k: KeptPr, open: number[] = []) => prFamilies([a], from({ kept: { [a.id]: [k] }, open }))[0]
+  const merged = one(agent('w'), kept('author', 'merged'))
+  assert.deepEqual([merged.ref, merged.title, merged.state, merged.agents[0].part, merged.agents[0].isPast], ['#9', 'PR 9', 'merged', 'author', undefined])
+  assert.equal(one(agent('w'), kept('author', 'merged'), [9]).state, 'open', 'a list that has it is newer')
+  assert.equal(one(agent('w'), kept('author', 'open')).state, 'unknown', 'no list has it, so it may have ended')
+  assert.equal(one(agent('w'), kept('watcher', 'closed')).agents[0].isPast, true)
+  assert.equal(one(agent('w', { monitors: [monitor(9)] }), kept('watcher', 'open')).agents[0].isPast, undefined, 'its monitor runs again')
 })
 
 test('a PR takes its author’s ticket only when there is one to take', () => {

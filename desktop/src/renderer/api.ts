@@ -38,7 +38,8 @@ export type MonitorRun = { task: string; startedAt: number; ended: { reason: str
 export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: MonitorState; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null; history?: MonitorRun[] }
 export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
 export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
-export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }
+export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string; state?: PrFamily['state'] }
+export type PastMonitor = { description: string; kind: string; url: string; startedAt: number }
 export const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
 export type Need = (typeof Need)[keyof typeof Need]
 export type Agent = {
@@ -72,6 +73,7 @@ export type Agent = {
   recap?: string
   prs?: AgentPr[]
   tickets?: string[]
+  pastMonitors?: PastMonitor[]
   role?: AgentRole
 }
 export type ProposalSummary = {
