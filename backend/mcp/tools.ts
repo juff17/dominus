@@ -7,7 +7,7 @@ import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
 import { type Args, type Op, POLL_MS, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
-import { POSTED_FILES, POSTED_IMAGES } from './posted.ts'
+import { POSTED_FILES, POSTED_IMAGES, PR_BODY } from './posted.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
@@ -286,12 +286,12 @@ export const TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'propose_open',
-    `Propose pushing a worktree's branch and opening a PR (GitHub or GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR is refused: propose_push to that one instead. Refused too, until you fix it and propose again: uncommitted changes, no commits past the default branch, or a remote branch with commits the worktree lacks. The body says what changed and how it was tested, links the ticket when there is one, and follows the repo's PR template when it has one.${PROPOSED}`,
+    `Propose pushing a worktree's branch and opening a PR (GitHub or GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR is refused: propose_push to that one instead. Refused too, until you fix it and propose again: uncommitted changes, no commits past the default branch, or a remote branch with commits the worktree lacks. ${PR_BODY}${PROPOSED}`,
     obj(
       {
         worktree: prop('Absolute path of the git worktree whose branch is pushed'),
         title: prop('The PR title, one line'),
-        body: prop('The PR description, in Markdown'),
+        body: prop("The PR description, in Markdown, under the headings this tool's description gives"),
         handoff: prop("For the agent that watches the PR and fixes its failures, conflicts and review comments, which knows nothing of this session: what the user asked for and decided, why it's built this way, what you ruled out and why, the risky spots, and what looks wrong but is on purpose and must not be changed. Facts that aren't in the diff or the body, in short bullets, with no secrets. It is never posted on the PR", { minLength: 1, maxLength: 4000 }),
         images: { type: 'array', maxItems: 20, items: { type: 'string' }, description: IMAGES },
         noShots: prop("Only when the change touches the UI's code but nothing looks different, or it can't be shown: why, in one sentence. The user reads it in place of screenshots", { minLength: 1, maxLength: 300 }),
