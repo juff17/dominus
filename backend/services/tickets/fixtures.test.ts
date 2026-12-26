@@ -51,7 +51,7 @@ export const SETTINGS = {
   'tickets.review.mode': 'auto',
   'tickets.review.effort': 'high',
   'tickets.review.scope': 'both',
-  'tickets.handoff.skill': 'dominus:ticket-work',
+  'agents.skill': 'dominus:work',
   'tickets.review.skill': 'dominus:check',
   'tickets.showDone': false,
   'general.folder': '',

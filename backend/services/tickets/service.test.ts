@@ -161,7 +161,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   assert.ok(bg.args.includes('opus') && bg.args.includes('medium') && bg.args.includes('auto'))
   const prompt = bg.args.at(-1) ?? ''
   assert.deepEqual(prompt.split('\n'), [
-    '/dominus:ticket-work https://acme.atlassian.net/browse/ENG-1',
+    '/dominus:work https://acme.atlassian.net/browse/ENG-1',
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
@@ -219,7 +219,7 @@ test('a role set to another installed skill runs it with the same link, mode and
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.review.skill': 'acme:deep-review', 'tickets.handoff.skill': 'my-work' }) as Settings
+  w.settings = () => ({ ...SETTINGS, 'tickets.review.skill': 'acme:deep-review', 'agents.skill': 'my-work' }) as Settings
   w.skills = () => [
     { id: 'acme:deep-review', name: 'deep-review', plugin: 'acme' },
     { id: 'my-work', name: 'my-work', plugin: '' },

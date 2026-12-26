@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
 
@@ -39,6 +40,26 @@ test('New agent keeps what was picked before the saved defaults load', async () 
   assert.equal(await mode.inputValue(), 'plan')
   assert.equal(await dialog.getByRole('radio', { name: 'Current branch' }).isChecked(), true)
   await t.escape()
+})
+
+test('New agent starts with the Work skill, and the Skill menu can turn it off for one agent', async () => {
+  const starts = () => t.w.calls('claude-calls').filter(c => c.args[0] === '--session-id')
+  const begin = async (prompt, pick) => {
+    const had = starts().length
+    await page.keyboard.press('Control+n')
+    const dialog = page.getByRole('dialog', { name: 'New agent' })
+    const menu = dialog.getByRole('combobox', { name: 'Skill' })
+    await until('the saved skill', async () => (await menu.inputValue()) === 'dominus:work')
+    if (pick !== undefined) await menu.selectOption(pick)
+    await dialog.getByRole('textbox', { name: 'Task' }).fill(prompt)
+    await dialog.getByRole('button', { name: /Start agent|Trust and start/ }).click()
+    await dialog.waitFor({ state: 'detached' })
+    const { args } = await until('the start', async () => starts()[had])
+    assert.equal(args.at(-1), prompt)
+    return readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8')
+  }
+  assert.match(await begin('tidy the page'), /load the dominus:work skill/)
+  assert.doesNotMatch(await begin('just chat', ''), /Skill tool/)
 })
 
 test('Escape closes an open dropdown first, and the dialog on the next press', async () => {

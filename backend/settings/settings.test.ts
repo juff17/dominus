@@ -260,6 +260,17 @@ test('a code color saved under its old British key carries over, and the old key
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'general.codeColors': 'nord', 'hub.askStopAgent': false })
 })
 
+test('the worker’s own skill carries over as the Work skill, and the old name of Dominus’s means the new one', () => {
+  const file = fresh()
+  assert.equal(load(file)['agents.skill'], 'dominus:work')
+  writeFileSync(file, JSON.stringify({ 'tickets.handoff.skill': 'acme:build' }))
+  assert.equal(load(file)['agents.skill'], 'acme:build')
+  set('hub.askStopAgent', false, file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'agents.skill': 'acme:build', 'hub.askStopAgent': false })
+  writeFileSync(file, JSON.stringify({ 'agents.skill': 'dominus:ticket-work' }))
+  assert.equal(load(file)['agents.skill'], 'dominus:work')
+})
+
 test('Default folder is General’s, first; Todo’s old Default repo carries over until it’s saved', () => {
   assert.equal(SECTIONS[0].id, 'general')
   const file = fresh()

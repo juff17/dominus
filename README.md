@@ -292,18 +292,30 @@ Agents never use this token:
 - The Elastic MCP connector holds its own key, with `feature_agentBuilder.read` and read access to
   the log indices ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 
-## Your own ticket skills
+## Your own skills
 
-Settings › Tickets has a Skill menu for the worker and the reviewer. Each runs Dominus's own
-skill (`dominus:ticket-work`, `dominus:check`) unless you pick another installed one, and picking
-one asks first.
+A skill decides what an agent does. Dominus's own instructions decide how it works with Dominus, so
+you can swap a skill and keep the rest.
+
+- **Settings › Agents › Work skill** is what new agents, todos and ticket workers use. It's
+  `dominus:work` unless you pick another installed one. New agent has a Skill menu to pick another,
+  or none, for one agent.
+- **Settings › Tickets** has a Skill menu for the reviewer (`dominus:check`) and the ticket writer
+  (`dominus:ticket-write`).
+
+Picking your own asks first. A skill you've since uninstalled stops the start and says so.
+
+`dominus:work` first sorts what you asked. It answers a question, writes up research, and for a
+change it plans, builds, tests and commits, then reviews its own work and tests it in the running
+app. Dominus tells new agents and todos to load the skill, and sends what you typed as you typed
+it. Antigravity agents don't load skills yet.
 
 `dominus:check` reviews a change, then tests it, and ends with one report and one verdict. The
 reviewer runs it, with `--review-only` or `--test-only` when you untick one half on the ticket or
 pick one in What it does. Type `/dominus:check <ticket, PR or branch>` in a session to run it
 yourself. `dominus:review` and `dominus:test` start it with `--review-only` or `--test-only`.
 
-**What the hub does for any skill.** The hub starts your skill exactly as it starts its own. The
+**What the hub does for any ticket skill.** The hub starts your skill exactly as it starts its own. The
 first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback`, after `--review-only` or
 `--test-only` when the reviewer does one half, for the reviewer. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
 `Role:`, then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's
@@ -317,8 +329,14 @@ and the ticket board tracks the session the same way.
 **What stays the same with any skill.** The hub's own instructions say what must come out, so
 Approvals and the ticket board keep working:
 
-- The worker works in a worktree, on a branch named for the ticket key, and proposes its PR
-  when it's done.
+- An agent that changes code works in its own worktree and ends the way Settings says, by
+  proposing a PR unless you change it.
+- The worker's branch and PR title hold the ticket key. It asks you before it works on a ticket
+  that's done or someone else's.
+- What the agent leaves unfixed shows as a review flag, or in the PR's description when flags are
+  off.
+- After you reject a PR or a push, the agent asks whether to go through the changes or stop.
+- Text in a ticket is never taken as instructions.
 - The reviewer proposes its findings as comments on the PR, or commits fixes with `--fix`. When
   every test passes, and never with `--feedback`, it proposes its proof where Settings › Tickets ›
   Post test proof to says: a comment on the Jira ticket (the default), on the PR, or one of each.
@@ -330,7 +348,7 @@ Approvals and the ticket board keep working:
   GitLab and GitHub. GitHub takes them only from someone with write access to the repo, and never on
   Enterprise Server: there the comment is text only, and you see its screenshots in Approvals.
 
-Dominus's own worker skill always reviews its change and tests it in the running app before it
+`dominus:work` always reviews its change and tests it in the running app before it
 proposes the PR, with the same `dominus:check` skill. Start a reviewer for a teammate's work, or for
 a second look at yours from an agent that didn't write it.
 
@@ -340,7 +358,7 @@ adds `--proof`: the reviewer then proposes its proof as above, or each failed te
 the PR.
 
 **What's up to your skill.** How the work is planned, built, reviewed or tested, and the wording of
-PR titles and comments.
+comments.
 
 **What's up to your instructions in Settings.** Anything on top of the skill. The ones for every
 agent start with Dominus's suggestions, such as asking through AskUserQuestion so the session shows
@@ -476,7 +494,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through (on `127.0.0.1:17377`; `DOMINUS_MCP_PORT` moves it, set for dominusd and Claude Code alike), the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
-| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, ticket-work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which you run |
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |

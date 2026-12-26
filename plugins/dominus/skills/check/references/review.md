@@ -75,7 +75,7 @@ left, do the first that fits:
 
 | The run | Do |
 | --- | --- |
-| `Role: worker` | Hand it to `ticket-work` with its file:line and why it was left. Its step 5 shows it to the user with the PR |
+| `Role: worker` | Hand it back with its file:line and why it was left. The agent that called you shows it to the user with the PR |
 | The branch has an open PR | Propose it as a comment on the PR, as with `--feedback` below. Its `context` starts with why you left it. Take its `line` from the PR's pushed head, since your fixes aren't there yet. After the test half, wait for the user as `approvals.md` says |
 | Neither | Name it in the summary, above the closing question |
 

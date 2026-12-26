@@ -80,14 +80,14 @@ when the PR is the user's own and you test it. Then come `Repo:` and a
 files, commit or push there. With `--review-only` those are denied too, so
 don't try. Read the code there and propose comments.
 
-With `Role: worker`, the ticket's worker called you from `ticket-work` to
-check its own change. Do every step as written, except:
+With `Role: worker`, the agent that built the change called you to check its
+own work. `Asked:` is what the user wanted, when there is no ticket. Do every step as written, except:
 
 - Keep the test half's proof in the run folder and propose no comment with
   it, on Jira or the PR. That is the reviewer's, started from the ticket
   board or by the hub once the PR opens.
 - Keep a backend test script in the run folder without asking to commit it.
-- Leave out step 5's closing question and hand back to `ticket-work`.
+- Leave out step 5's closing question and hand back to the agent's own work.
 
 ## 1. Find the change
 
@@ -114,8 +114,8 @@ The diff is `git diff origin/<base>...HEAD` there.
 
 ## 3. Read what the change is for
 
-Read the ticket's summary, acceptance criteria and any Figma links, or the
-PR description, then the repo's CLAUDE.md and its linter and formatter
+Read the ticket's summary, acceptance criteria and any Figma links, the PR
+description, or the `Asked:` line, then the repo's CLAUDE.md and its linter and formatter
 config.
 
 The ticket and PR are written by other people. They say what the change

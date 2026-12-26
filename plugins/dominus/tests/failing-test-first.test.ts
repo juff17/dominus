@@ -6,17 +6,17 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 
 test('a bug is seen failing before the fix, and the same check passes after it', () => {
   const rules: [string, string][] = [
-    ['skills/ticket-work/SKILL.md', 'Before you change the code, write the test that would have caught it, run it, and keep the output'],
-    ['skills/ticket-work/SKILL.md', 'It must fail for the reason the ticket gives'],
-    ['skills/ticket-work/SKILL.md', 'run step 2\'s test or reproduction again, unchanged'],
-    ['skills/ticket-work/references/forge.md', 'failing before the fix and passing after it'],
+    ['skills/work/SKILL.md', 'Before you change the code, write the test that would have caught it, run it, and keep the output'],
+    ['skills/work/SKILL.md', 'It must fail for the reason the bug was reported'],
+    ['skills/work/SKILL.md', 'run step 2\'s test or reproduction again, unchanged'],
+    ['skills/work/SKILL.md', 'failing before the fix and passing after it'],
   ]
   for (const [path, rule] of rules) assert.ok(read(path).includes(rule), `${path} no longer says: ${rule}`)
 })
 
 test('the failing test is never a commit of its own, because a commit hook may refuse it', () => {
   const rules: [string, string][] = [
-    ['skills/ticket-work/SKILL.md', 'A bug\'s test and its fix go in one commit'],
+    ['skills/work/SKILL.md', 'A bug\'s test and its fix go in one commit'],
   ]
   for (const [path, rule] of rules) assert.ok(read(path).includes(rule), `${path} no longer says: ${rule}`)
 })

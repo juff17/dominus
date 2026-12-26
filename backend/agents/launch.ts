@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
-import { skillCommand } from '../core/hub-skills.ts'
+import { WORK_SKILL, skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
@@ -34,7 +34,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: typeof SpecKind.Task; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string>; label?: AgentRole | null }
+export type TaskSpec = SpecBase & { kind: typeof SpecKind.Task; worktree?: boolean; skill?: string; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string>; label?: AgentRole | null }
 export type MonitorSpec = SpecBase & {
   kind: typeof SpecKind.Monitor
   skill: MonitorId
@@ -46,7 +46,8 @@ export type MonitorSpec = SpecBase & {
 export const Role = { Work: 'work', Review: 'review' } as const
 export type Role = (typeof Role)[keyof typeof Role]
 export const ROLES: readonly Role[] = Object.values(Role)
-export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'check' }
+export const ROLE_SKILL: Record<Role, string> = { work: WORK_SKILL, review: 'check' }
+const BEFORE_ROLE_FACT: Record<Role, string> = { work: 'ticket-work', review: 'check' }
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
@@ -66,7 +67,7 @@ export type TicketSession = { role: Role; key?: string }
 
 export function ticketSessionOf(said: string): TicketSession | null {
   const fact = said.match(ROLE_FACT)?.[1]
-  const role = ROLES.find(r => (fact ? ROLE_NAME[r] === fact : said.trimStart().split(/\s/)[0] === skillCommand(ROLE_SKILL[r])))
+  const role = ROLES.find(r => (fact ? ROLE_NAME[r] === fact : said.trimStart().split(/\s/)[0] === skillCommand(BEFORE_ROLE_FACT[r])))
   if (!role) return null
   const key = said.match(TICKET_FACT)?.[1]
   return key ? { role, key } : { role }
@@ -129,6 +130,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   const role = roleOf(spec)
   const own = role ? ROLE_PROMPT[role] : spec.kind === SpecKind.Task && spec.agent ? spec.agent : 'task'
   return [
+    spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
     spec.kind === SpecKind.Task && spec.worktree && OWN_WORKTREE,
     spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
     ...(spec.hub ?? []),

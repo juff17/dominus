@@ -7,8 +7,8 @@ reviewer stays the user's choice.
 
 ## The prompt to pass
 
-Give it the ticket's link, `--fix` and the facts you hold, so it has no repo
-or branch to ask about:
+Give it the ticket's link, or the branch when there is no ticket, then `--fix`
+and the facts you hold, so it has no repo or branch to ask about:
 
 ```
 https://acme.atlassian.net/browse/ENG-412 --fix
@@ -20,9 +20,21 @@ Repo: ~/projects/payments
 Worktree: ~/projects/payments/.claude/worktrees/ENG-412-retry-failed-payouts (existing branch ENG-412-retry-failed-payouts)
 ```
 
+Without a ticket:
+
+```
+retry-failed-payouts --fix
+Asked: retry a payout that failed on a network error, up to three times
+Role: worker
+Repo: ~/projects/payments
+Worktree: ~/projects/payments/.claude/worktrees/retry-failed-payouts (existing branch retry-failed-payouts)
+```
+
+- `Asked:` is what the user wants, in a sentence or two. The change is
+  reviewed and tested against it.
 - `Role: worker` tells the skill that you called it. It then leaves out its
   closing question and hands back to you.
-- `Worktree:` is the one you're in, also when you made it yourself in step 2.
+- `Worktree:` is the one you're in, also when you made it yourself.
 
 ## Review
 
@@ -38,7 +50,7 @@ The test half picks its tracks from the diff:
 
 | The diff changes | What it does |
 | --- | --- |
-| The frontend | Boots the app, logs in, clicks through the changed screens and controls in a browser against the acceptance criteria, and saves screenshots |
+| The frontend | Boots the app, logs in, clicks through the changed screens and controls in a browser against the acceptance criteria or what the user asked, and saves screenshots |
 | The backend | Makes real calls to the running service, checks status codes, responses and the logs, and saves the output |
 | An agent's prompts or tool schemas | Runs the agent track |
 
@@ -53,5 +65,5 @@ Markdown, is not such a change.
   `${CLAUDE_PLUGIN_ROOT}/references/standards.md`, then run the repo's own
   tests and lint once more.
 - A failure the user kept with "I'll look into it", a blocked run or a "Stop"
-  means no PR yet. Say what is left, with the branch, the worktree and the
+  means the work isn't finished yet, so no PR. Say what is left, with the branch, the worktree and the
   run folder's path, and stop.
