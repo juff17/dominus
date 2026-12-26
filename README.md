@@ -619,7 +619,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | Hook | Checks | Config |
 |---|---|---|
 | `pre-commit-hooks` | JSON, YAML and TOML parse; no merge markers, private keys or large files; trailing whitespace and final newlines (fixed in place) | |
-| `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py`, the one Python file | [`ruff.toml`](ruff.toml) |
+| `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py` and the test helpers | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `check` | `npm run check`: the types of `backend/`, `install/`, `desktop/` and the tests, and every check in [CI checks](#ci-checks) but the audit, side by side | [`scripts/check.sh`](scripts/check.sh) |
@@ -668,14 +668,27 @@ run fails if one printed the token or changed the settings. `-- --seed=N --secon
 or makes it longer. It runs for ten minutes every night (`.github/workflows/fuzz.yml`), and for 600
 commands in the `contract` suite.
 
-`npm run fuzz:api` sends generated requests to dominusd in the API tests' fake world, with no
-network. Every operation in `docs/api/openapi.yaml` is sent with no token, the MCP server's token
-and yours, with good and bad values and odd path spellings. It fails on a `5xx`, a crash, no answer
-in 20 seconds, a token in an answer, a token let through without its scope, an answer the spec
-doesn't have, or a `2xx` for a request the spec makes invalid. Each failure prints its request and
-the seed that repeats it, `-- --seed=N`. `-- --seconds=N` runs seed after seed for that long. A new
-route needs no change here, only its spec. It runs for ten minutes every night, and for a few
-seconds in the `api` suite. Pin what it finds in `tests/e2e/api-refusals.test.mjs`.
+`npm run fuzz:api` runs [Schemathesis](https://schemathesis.readthedocs.io) against dominusd in the
+API tests' fake world, over its Unix socket and with no network. It needs
+[uv](https://docs.astral.sh/uv) and, once per checkout, `npm run setup:fuzz`, which installs the
+version pinned in `tests/fuzz/uv.lock` to `tests/fuzz/.venv`.
+
+A round sends every operation in `docs/api/openapi.yaml` good and bad requests in four states, each
+in a world of its own: no token, the MCP server's token, that token from a caller that is no agent
+(only the routes it may call), and yours. A new route needs no change here, only its spec. The
+round fails on:
+
+- a `5xx`, a crash, no answer in 20 seconds, or an error dominusd only logged
+- a token in an answer, a token let through without its scope or route, or a good token or caller
+  turned away
+- an answer the spec doesn't have, or a `2xx` for a request the spec makes invalid
+
+A failure prints its request and the seed that repeats the round, `-- --seed=N`. `-- --seconds=N`
+runs seed after seed until that long has passed, and `-- --examples=N` sets how many requests each
+operation gets. The checks are in `tests/fuzz/hooks.py`. It runs for ten minutes every night, and as
+a small round in the `api` suite, which skips it when Schemathesis isn't installed, except on CI.
+Odd path spellings are a test of their own, `tests/e2e/api-spellings.test.mjs`. Pin what the fuzzer
+finds in `tests/e2e/api-refusals.test.mjs`.
 
 ### Merging
 

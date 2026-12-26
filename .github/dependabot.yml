@@ -16,6 +16,14 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: uv
+    directory: /tests/fuzz
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    assignees: [juff17]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

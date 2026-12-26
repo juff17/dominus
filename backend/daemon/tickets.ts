@@ -242,7 +242,8 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     route('PUT', '/v1/tickets/board', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const id = str(o, 'boardId', { required: true }) ?? ''
-      const board = found.get(id) ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
+      const given = { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
+      const board = found.get(id) ?? given
       return ctx.act(req, 'pick board', { id }, async () => actionBody(await k.svc.pick(board)))
     }),
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { SPELLINGS } from '../fuzz/api-cases.mjs'
+import { SPELLINGS } from '../fuzz/spellings.mjs'
 import { check, operationOf, resolve, spec } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -111,6 +111,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
   const made = await call('POST', '/v1/tickets/drafts', { ask: 'Limit the exports' })
   assert.equal(made.status, 201, JSON.stringify(made.body))
   const draft = made.body.id
+  assert.equal((await call('GET', '/v1/tickets/boards')).body.boards[0].id, '42')
   const pane = time => ({ panes: [{ place: 'local', time }] })
   allAre(
     await statuses([
@@ -126,6 +127,8 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['POST', '/v1/agents/s-perm/answer', { decision: 'allow', since: false }],
       ['POST', `/v1/tickets/drafts/${draft}/notes`, { text: 'x', quote: ['x'] }],
       ['POST', '/v1/monitors/pr', { prUrls: ['https://github.com/jl/gad/pull/77'], watch: [] }],
+      ['PUT', '/v1/tickets/board', { boardId: '42', project: {} }],
+      ['PUT', '/v1/tickets/board', { boardId: '42', name: 1 }],
       ['PUT', '/v1/jira', { token: null, constructor: [] }],
       ['PUT', '/v1/logs/chats/local/view', pane({ mode: 'live', from: [] })],
       ['PUT', '/v1/logs/chats/local/view', pane(1)],
