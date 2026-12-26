@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -46,7 +46,7 @@ function world({ on = true, projects = [] as string[] } = {}) {
       now: () => Date.parse('2026-12-26T12:00:00Z'),
       log: quiet,
     })
-  return { s, make }
+  return { s, make, file }
 }
 
 test('a run that fails on main is told once, with its failed jobs, also after a restart', async () => {
@@ -74,6 +74,37 @@ test('the note goes once main passes, and a later failure or a failed rerun is t
   assert.deepEqual([...s.notes.keys()], ['n3'])
 })
 
+test('rerunning the failed run doesn’t clear its note while it runs, whatever an older run says', async () => {
+  const { s, make } = world()
+  const m = make()
+  s.runs = [run(2, 'failure'), run(1, 'success')]
+  await m.look()
+  for (const again of [run(2, '', { run_attempt: 2 }), run(2, 'cancelled', { run_attempt: 2 })]) {
+    s.runs = [again, run(1, 'success')]
+    await m.look()
+    assert.deepEqual([...s.notes.keys()], ['n1'])
+  }
+  s.runs = [run(2, 'success', { run_attempt: 3 }), run(1, 'success')]
+  await m.look()
+  assert.equal(s.notes.size, 0)
+})
+
+test('a push run doesn’t clear a nightly failure, since it skips suites, but a full run clears both', async () => {
+  const { s, make } = world()
+  const m = make()
+  const nightly = run(2, 'failure', { event: 'schedule' })
+  s.runs = [run(3, 'success'), nightly]
+  await m.look()
+  assert.deepEqual([...s.notes.keys()], ['n1'])
+  s.runs = [run(4, 'failure'), run(3, 'success'), nightly]
+  await m.look()
+  assert.deepEqual([...s.notes.keys()], ['n1', 'n2'])
+  s.runs = [run(5, 'success', { event: 'workflow_dispatch' }), ...s.runs]
+  await m.look()
+  await m.look()
+  assert.deepEqual([s.notes.size, s.n], [0, 2])
+})
+
 test('a run still going or canceled says nothing about main, so the failure before it stands', () => {
   const runs = [run(5, ''), run(4, 'cancelled'), run(3, 'failure'), run(2, 'success'), run(6, 'failure', { event: 'pull_request' }), run(1, 'success', { name: 'fuzz' })]
   assert.deepEqual(newestSettled(ForgeId.Gh, { workflow_runs: runs }).map(r => [r.name, r.id, r.isRed]), [['tests', 3, true], ['fuzz', 1, false]])
@@ -89,6 +120,26 @@ test('only your own runs count, except in the repos listed in Settings', async (
   await listed.make().look()
   assert.doesNotMatch(listed.s.calls[1], /actor=/)
   assert.match(runsPath({ forge: ForgeId.Gl, project: 'g/app' }, 'main', 'me', 0), /^projects\/g%2Fapp\/pipelines\?ref=main&.*&username=me&/)
+})
+
+test('once told, anyone’s run can clear it, such as a teammate’s fix', async () => {
+  const { s, make } = world()
+  const m = make()
+  s.runs = [run(2, 'failure')]
+  await m.look()
+  s.calls = []
+  await m.look()
+  assert.equal(s.calls.length, 1)
+  assert.doesNotMatch(s.calls[0], /actor=/)
+})
+
+test('a note that can’t be recorded is taken back, so a look never piles up copies', async () => {
+  const { s, make, file } = world()
+  mkdirSync(join(file, 'in-the-way'), { recursive: true })
+  s.runs = [run(2, 'failure')]
+  await make().look()
+  await make().look()
+  assert.deepEqual([s.n, s.notes.size], [2, 0])
 })
 
 test('with the rule off nothing is read, and a host that is down keeps the note', async () => {

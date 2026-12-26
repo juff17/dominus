@@ -18,7 +18,7 @@ while IFS= read -r name; do
     *) unset "$name" 2>/dev/null ;;
   esac
 done < <(compgen -e)
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/home" "$WORK/logs"
 mkdir -m 700 "$WORK/run"
@@ -37,11 +37,12 @@ run_tests() {
 suite_unit() { run_tests "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
 suite_changed() {
   local tests
-  mapfile -t tests < <(node scripts/affected/run.ts "${changed[@]}")
-  if [ ${#tests[@]} -eq 0 ]; then
+  tests=$(node scripts/affected/run.ts "${changed[@]}") || return 1
+  if [[ -z $tests ]]; then
     echo "no unit test reaches the changed files"
     return
   fi
+  mapfile -t tests <<<"$tests"
   run_tests "${tests[@]}"
 }
 suite_contract() { run_tests --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }

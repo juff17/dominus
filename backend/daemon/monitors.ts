@@ -115,7 +115,7 @@ export function openMonitors(ctx: Context): Monitors {
     hosts: () => m.data.hosts,
     checkouts: () => m.data.checkouts,
     call: forgeCall(jsonCall(run, 30_000)),
-    note: (title, message, url) => writeNote(title, message, { session: '', pane: '', pid: process.pid }, { url }).file,
+    note: (title, message, url) => writeNote(title, message, { session: '', pane: '', pid: process.pid }, { url, isKept: true }).file,
     dropNote: id => void (readNotes().some(n => n.file === id) && dropNote(id)),
     file: join(monitorsDir(), 'red-main.json'),
     now: Date.now,

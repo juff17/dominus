@@ -11,10 +11,19 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^\d+$/.test(id)) {
 const gh = (...args: string[]): string => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
 const run = JSON.parse(gh('api', `repos/${repo}/actions/runs/${id}`)) as Run & { run_attempt: number; conclusion: string | null }
 
+function testsOf(job: Job): string[] {
+  try {
+    return failedTests(gh('api', `repos/${repo}/actions/jobs/${job.id}/logs`))
+  } catch (err) {
+    console.error(`couldn't read the log of ${job.name}: ${err instanceof Error ? err.message : String(err)}`)
+    return []
+  }
+}
+
 const flakes: Flake[] = []
 for (let attempt = 1; run.conclusion === 'success' && attempt < run.run_attempt; attempt++) {
   const pages = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`)) as { jobs: Job[] }[]
-  for (const job of failedJobs(pages.flatMap(p => p.jobs))) flakes.push({ attempt, job: job.name, tests: failedTests(gh('api', `repos/${repo}/actions/jobs/${job.id}/logs`)) })
+  for (const job of failedJobs(pages.flatMap(p => p.jobs))) flakes.push({ attempt, job: job.name, tests: testsOf(job) })
 }
 
 if (flakes.length === 0) {

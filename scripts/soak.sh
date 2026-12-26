@@ -52,6 +52,10 @@ for i in $(seq "$times"); do
     echo "soak: $suite failed on run $i of $times" >&2
     exit 1
   fi
+  if grep '^skip: ' "$out" >&2; then
+    echo "soak: $suite was skipped, so nothing was tested" >&2
+    exit 1
+  fi
   echo "soak: $suite run $i of $times passed in $((SECONDS - began)) s"
 done
 echo "soak: $suite passed $times times in a row"

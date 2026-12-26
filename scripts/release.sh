@@ -227,19 +227,26 @@ wait_for_tests() {
   die "the tests on $pr didn't finish in $((CI_WAIT / 60)) minutes: once they pass, run scripts/release.sh --resume $tag"
 }
 
-is_behind() {
-  [[ $(gh pr view "$1" --repo "$SLUG" --json mergeStateStatus --jq .mergeStateStatus) == BEHIND ]]
+behind_main() {
+  gh api "repos/$SLUG/compare/main...release-$1" --jq .behind_by || die "couldn't compare release-$1 with main on GitHub: run scripts/release.sh --resume $1"
 }
 
 test_on_newest_main() {
-  local pr=$1 tag=$2
+  local pr=$1 tag=$2 behind
   for _ in 1 2 3 4 5; do
-    if is_behind "$pr"; then
+    behind=$(behind_main "$tag") || exit 1
+    if ((behind > 0)); then
       say "Bringing $pr up to date with main"
       gh pr update-branch "$pr" --repo "$SLUG" || die "couldn't bring $pr up to date with main: fix what GitHub says, then run scripts/release.sh --resume $tag"
+      for _ in $(seq 20); do
+        behind=$(behind_main "$tag") || exit 1
+        ((behind > 0)) || break
+        sleep "$POLL"
+      done
     fi
     wait_for_tests "$pr" "$tag"
-    is_behind "$pr" || return 0
+    behind=$(behind_main "$tag") || exit 1
+    ((behind > 0)) || return 0
   done
   die "main keeps moving, so $pr is always behind it: stop merging, then run scripts/release.sh --resume $tag"
 }
