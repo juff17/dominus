@@ -139,11 +139,11 @@ const JIRA = {
   '/sprint?state=': { values: [{ id: 8, name: 'Sprint 42', state: 'active', startDate: '2026-11-18T00:00:00Z', endDate: '2026-12-16T00:00:00Z' }] },
   '/sprint/8/issue': {
     issues: [
-      ['ENG-1', '1', null, 'Add rate limits to the export API'],
-      ['ENG-2', '3', 'me-1', 'Retry failed webhook deliveries'],
+      ['ENG-1', '1', null, 'Add rate limits to the export API', 'Partner API'],
+      ['ENG-2', '3', 'me-1', 'Retry failed webhook deliveries', 'Webhooks that never lose an event, however long the partner is down'],
       ['ENG-3', '4', 'me-1', 'Show refunds on the invoice page'],
       ['ENG-4', '1', null, 'Fix the flaky checkout test'],
-    ].map(([key, status, who, summary]) => ({
+    ].map(([key, status, who, summary, parent]) => ({
       key,
       fields: {
         summary,
@@ -153,6 +153,7 @@ const JIRA = {
         updated: '2026-11-22T10:00:00Z',
         assignee: who ? { accountId: who, displayName: 'Me' } : null,
         customfield_10016: 3,
+        ...(parent && { parent: { key: 'ENG-90', fields: { summary: parent } } }),
       },
     })),
     isLast: true,

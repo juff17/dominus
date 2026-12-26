@@ -7,7 +7,7 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Banner, Pill } from '../parts.tsx'
+import { Banner, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Empty, ICON, Icon, Search, useClickAway } from '../ui.tsx'
@@ -173,6 +173,15 @@ function TicketOver({ close, children }: { close: () => void; children: Componen
   )
 }
 
+export const TicketParent = ({ name }: { name?: string }) =>
+  name ? (
+    <span class="ticket-parent">
+      <Tag title={`Parent: ${name}`}>
+        <span class="ellipsis">{name}</span>
+      </Tag>
+    </span>
+  ) : null
+
 function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
   const line = statusLine(t, lead)
   return (
@@ -184,15 +193,18 @@ function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead |
         {t.points !== undefined && <span class="sub">{t.points} pts</span>}
       </span>
       <span class="ticket-title">{t.title}</span>
-      <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
-        {isMoving ? 'moving in Jira…' : line.text}
-        {!isMoving && line.role && (
-          <>
-            {' '}
-            <RoleTag role={TICKET_ROLE[line.role]} />
-          </>
-        )}
-      </span>
+      <TicketParent name={t.parent} />
+      {(isMoving || line.text) && (
+        <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+          {isMoving ? 'moving in Jira…' : line.text}
+          {!isMoving && line.role && (
+            <>
+              {' '}
+              <RoleTag role={TICKET_ROLE[line.role]} />
+            </>
+          )}
+        </span>
+      )}
       {t.startFailed && !t.agents[t.startFailed.role] && (
         <span data-start-failed={t.startFailed.role} title={t.startFailed.message} class="clamp2 ticket-failed">
           {STATE.failed.glyph} {ROLE_NAME[t.startFailed.role]} didn’t start: {failedWhy(t)}
