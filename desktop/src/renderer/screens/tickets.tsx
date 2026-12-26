@@ -194,15 +194,17 @@ function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead |
       </span>
       <span class="ticket-title">{t.title}</span>
       <TicketParent name={t.parent} />
-      <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
-        {isMoving ? 'moving in Jira…' : line.text}
-        {!isMoving && line.role && (
-          <>
-            {' '}
-            <RoleTag role={TICKET_ROLE[line.role]} />
-          </>
-        )}
-      </span>
+      {(isMoving || line.text) && (
+        <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+          {isMoving ? 'moving in Jira…' : line.text}
+          {!isMoving && line.role && (
+            <>
+              {' '}
+              <RoleTag role={TICKET_ROLE[line.role]} />
+            </>
+          )}
+        </span>
+      )}
       {t.startFailed && !t.agents[t.startFailed.role] && (
         <span data-start-failed={t.startFailed.role} title={t.startFailed.message} class="clamp2 ticket-failed">
           {STATE.failed.glyph} {ROLE_NAME[t.startFailed.role]} didn’t start: {failedWhy(t)}

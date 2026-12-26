@@ -33,6 +33,9 @@ test('a ticket’s Start reviewer button starts the review in one click, with no
   const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(review.args.at(-1), /^\/dominus:check \S+ENG-2 --fix\n/, 'it reviews and tests')
   assert.doesNotMatch(review.args.at(-1), /Context from the user/)
+  const card = page.locator('main[aria-label=Tickets] [data-ticket=ENG-2]')
+  await card.locator('[data-status-line]').getByText('Reviewer').waitFor()
+  assert.equal(await card.getByTitle(/^Parent: /).count(), 1, 'the parent stays once an agent is on it')
 })
 
 test('a ticket’s sheet shows its text, checkboxes, links, comments and facts from Jira', async () => {
@@ -223,13 +226,16 @@ test('Automations: everyone’s answer changes, a name GitHub can’t have is re
   await panel.getByRole('dialog').waitFor({ state: 'detached' })
 })
 
-test('a board card names its ticket’s parent, also once an agent is on it, and a ticket without one leaves it out', async () => {
+test('a board card names its ticket’s parent, cuts a long name to fit, and leaves it out when there is none', async () => {
   await nav('tickets')
   const parent = key => page.locator(`main[aria-label=Tickets] [data-ticket=${key}]`).getByTitle(/^Parent: /)
   await parent('ENG-1').waitFor()
   assert.equal(await parent('ENG-1').innerText(), 'Partner API')
-  assert.match(await page.locator('[data-ticket=ENG-2] [data-status-line]').innerText(), /Worker|Reviewer/)
-  assert.match(await parent('ENG-2').innerText(), /^Webhooks that never lose an event/)
+  const long = await parent('ENG-2').evaluate(tag => {
+    const text = tag.querySelector('.ellipsis')
+    return { isCut: text.scrollWidth > text.clientWidth, isInside: tag.getBoundingClientRect().right <= tag.closest('.card').getBoundingClientRect().right }
+  })
+  assert.deepEqual(long, { isCut: true, isInside: true })
   assert.equal(await parent('ENG-3').count(), 0)
 })
 
