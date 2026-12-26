@@ -17,7 +17,7 @@ function servedBy(method, path) {
   }
 }
 
-test('however a route the MCP token may not call is spelled, that token and no token are refused', async () => {
+test('however a route the MCP token may not call is spelled, that token and no token are refused, and yours breaks nothing', async () => {
   const w = await world()
   try {
     const d = await w.dominusd()
@@ -35,6 +35,15 @@ test('however a route the MCP token may not call is spelled, that token and no t
         if (got.some(s => s !== 401 && s !== 403)) letThrough.push(`${o.method} ${path} (${name}): ${got.join(', ')}`)
       }
     assert.deepEqual(letThrough, [])
+    const broken = []
+    for (const o of operations.filter(x => x.method === 'GET' && !Object.keys(x.op.responses[200]?.content ?? {}).includes('text/event-stream')))
+      for (const [name, spell] of SPELLINGS) {
+        const path = spell(o.path.replace(/\{\w+\}/g, '1003-retry'))
+        if ((servedBy('GET', path) ?? o) !== o) continue
+        const { status } = await d.call('GET', path)
+        if (status >= 500) broken.push(`GET ${path} (${name}): ${status}`)
+      }
+    assert.deepEqual(broken, [], 'with the user’s token')
   } finally {
     await w.close()
   }

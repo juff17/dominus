@@ -683,7 +683,8 @@ round fails on:
   turned away
 - an answer the spec doesn't have, or a `2xx` for a request the spec makes invalid
 
-A failure prints its request and the seed that repeats the round, `-- --seed=N`. `-- --seconds=N`
+A failure prints its request and the seed that repeats the round, `-- --seed=N`. Ids and times that
+dominusd makes up differ each time, so a failure that hangs on one may need a few tries. `-- --seconds=N`
 runs seed after seed until that long has passed, and `-- --examples=N` sets how many requests each
 operation gets. The checks are in `tests/fuzz/hooks.py`. It runs for ten minutes every night, and as
 a small round in the `api` suite, which skips it when Schemathesis isn't installed, except on CI.

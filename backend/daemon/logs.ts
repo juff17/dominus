@@ -188,7 +188,7 @@ function panesOf(v: unknown): Pane[] {
     if (raw.time !== undefined && raw.time !== null && !isObj(raw.time)) throw invalid(`${at}.time`, 'time is an object')
     const time: Record<string, unknown> = isObj(raw.time) ? raw.time : { mode: 'live' }
     for (const k of ['from', 'to'])
-      if (time[k] !== undefined && time[k] !== null && typeof time[k] !== 'number') throw invalid(`${at}.time.${k}`, `${k} is a time in epoch milliseconds`)
+      if (time[k] !== undefined && time[k] !== null && !Number.isInteger(time[k])) throw invalid(`${at}.time.${k}`, `${k} is a time in epoch milliseconds`)
     const mode = oneOf(time, 'mode', [TimeMode.Live, TimeMode.Range, TimeMode.Previous] as const, true)
     if (mode !== TimeMode.Range) return { place, query, levels, time: { mode: mode ?? TimeMode.Live } }
     if (typeof time.from !== 'number') throw invalid(`${at}.time.from`, 'A range needs from')

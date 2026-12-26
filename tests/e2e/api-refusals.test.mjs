@@ -131,6 +131,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['PUT', '/v1/tickets/board', { boardId: '42', name: 1 }],
       ['PUT', '/v1/jira', { token: null, constructor: [] }],
       ['PUT', '/v1/logs/chats/local/view', pane({ mode: 'live', from: [] })],
+      ['PUT', '/v1/logs/chats/local/view', pane({ mode: 'live', to: 1.5 })],
       ['PUT', '/v1/logs/chats/local/view', pane(1)],
     ]),
     422,

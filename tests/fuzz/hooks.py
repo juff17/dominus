@@ -14,12 +14,15 @@ with open(os.environ["FUZZ_PLAN"], encoding="utf-8") as f:
     PLAN = json.load(f)
 
 STREAM_SECONDS = 0.2
-STRANGERS = ["0", "-1", "1", "x", "1e3", "99999999999"]
+STRANGERS = ["0", "-1", "1", "x", "1e3", "4194303", "99999999999"]
 REFUSED = (401, 403)
 NAMES_ONE = re.compile(r"^(id|key|name|file|ref)|(Id|Key)$")
+TAKES_ONE = re.compile(r"id|key|refs?|name|url|target|place|answering|selection", re.IGNORECASE)
+TAKES_PLACE = re.compile(r"folder|path|worktree|repo|root", re.IGNORECASE)
 IDS_KEPT = 60
 known_ids = {}
 open_socket = None
+strangers_sent = 0
 
 
 def refuse_network(event, args):
@@ -30,25 +33,37 @@ def refuse_network(event, args):
 sys.addaudithook(refuse_network)
 
 
-def connect_to_dominusd(connection):
+def open_dominusd(address=None, timeout=None, *args, **options):
     global open_socket
     open_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    open_socket.settimeout(connection.timeout)
+    open_socket.settimeout(timeout)
     open_socket.connect(PLAN["socket"])
     return open_socket
 
 
-urllib3.connection.HTTPConnection._new_conn = connect_to_dominusd
+socket.create_connection = open_dominusd
+urllib3.connection.HTTPConnection._new_conn = lambda connection: open_dominusd(timeout=connection.timeout)
 send_request = requests.adapters.HTTPAdapter.send
 
 
+def draw_of(*parts):
+    return crc32(repr(parts).encode(errors="replace"))
+
+
+def caller_to_send():
+    global strangers_sent
+    if PLAN["token"] != "stranger":
+        return PLAN["caller"]
+    strangers_sent += 1
+    return STRANGERS[draw_of(PLAN["seed"], strangers_sent) % len(STRANGERS)]
+
+
 def send_as_caller(self, request, **options):
-    body = request.body or b""
-    draw = crc32(f"{request.method} {request.url} ".encode() + (body if isinstance(body, bytes) else str(body).encode()))
+    request.headers["Connection"] = "close"
     if PLAN["bearer"]:
         request.headers["Authorization"] = f"Bearer {PLAN['bearer']}"
     if PLAN["caller"]:
-        request.headers["Dominus-Caller"] = STRANGERS[draw % len(STRANGERS)] if PLAN["token"] == "stranger" else PLAN["caller"]
+        request.headers["Dominus-Caller"] = caller_to_send()
     response = send_request(self, request, **options)
     if response.headers.get("Content-Type", "").startswith("text/event-stream"):
         open_socket.settimeout(STREAM_SECONDS)
@@ -129,20 +144,44 @@ def learn_ids(case, response):
             ids.append(found)
 
 
+def real_value(name, value):
+    draw = draw_of(name, value)
+    if draw % 10 >= 7:
+        return value
+    if TAKES_PLACE.search(name):
+        return PLAN["places"][draw // 10 % len(PLAN["places"])]
+    ids = [x for part in known_ids.values() for x in part]
+    return ids[draw // 10 % len(ids)] if ids and TAKES_ONE.search(name) else value
+
+
+def with_real_values(node, name=""):
+    if isinstance(node, dict):
+        return {k: with_real_values(v, k) if isinstance(k, str) else v for k, v in node.items()}
+    if isinstance(node, list):
+        return [with_real_values(x, name) for x in node]
+    return real_value(name, node) if type(node) is str else node
+
+
 @schemathesis.hook
 def before_call(context, case, kwargs):
     ids = known_ids.get(case.path.split("/")[2])
     for name, value in case.path_parameters.items():
-        draw = crc32(f"{case.operation.label} {name} {value!r} {case.query!r} {case.body!r}".encode(errors="replace"))
+        draw = draw_of(case.operation.label, name, value)
         if ids and isinstance(value, str) and draw % 10 < 7:
             case.path_parameters[name] = quote(ids[draw // 10 % len(ids)], safe="")
+    if isinstance(case.body, dict):
+        case.body = with_real_values(case.body)
+    for name, value in list((case.query or {}).items()):
+        if type(value) is str:
+            case.query[name] = real_value(name, value)
 
 
 @schemathesis.hook
 def after_call(context, case, response):
     learn_ids(case, response)
+    request = response.request
     with open(PLAN["sent"], "a", encoding="utf-8") as f:
-        f.write(json.dumps([case.operation.label, response.status_code]) + "\n")
+        f.write(json.dumps([case.operation.label, response.status_code, draw_of(request.method, request.url, request.body)]) + "\n")
 
 
 def scope_of(case):

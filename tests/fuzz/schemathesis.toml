@@ -1,6 +1,5 @@
 base-url = "http://dominusd"
 continue-on-failure = true
-request-timeout = 20
 max-stream-events = 3
 warnings = false
 

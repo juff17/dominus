@@ -1,24 +1,31 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createServer as createTcpServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { TOKENS, hiddenErrors, missing, problemsOf, round, sweep } from '../fuzz/api.mjs'
+import { promisify } from 'node:util'
+import { TOKENS, hiddenErrors, missing, offlineEnv, problemsOf, round, sweep } from '../fuzz/api.mjs'
+import { REPO } from '../harness.mjs'
 import { operations } from './openapi.mjs'
 
 const SEED = 20261220
 const SECRETS = { user: 'user-s3cret', mcp: 'mcp-s3cret' }
 const CALLER = '4242'
+const TOKEN_FILE = '/world/api.token'
+const run = promisify(execFile)
 const why = missing()
 const skip = why && process.env.CI !== 'true' ? why : false
 
 const json = { 'content-type': 'application/json' }
 const problem = { 'content-type': 'application/problem+json' }
 const refuse = (res, status, type = 'forbidden') => res.writeHead(status, problem).end(JSON.stringify({ type, title: 'No', status }))
+let drops = 0
 const fine = res => res.writeHead(200, json).end('{"n":1}')
 
-/** @type {Record<string, { scope: string, body?: boolean, stream?: boolean, answer: (res: import('node:http').ServerResponse, req: import('node:http').IncomingMessage) => void }>} */
+/** @type {Record<string, { scope: string, body?: boolean, query?: string, stream?: boolean, answer: (res: import('node:http').ServerResponse, req: import('node:http').IncomingMessage) => void }>} */
 const ROUTES = {
   'GET /v1/fine': { scope: 'read', answer: fine },
   'GET /v1/stream': {
@@ -30,6 +37,10 @@ const ROUTES = {
   },
   'GET /v1/broken': { scope: 'read', answer: res => refuse(res, 500) },
   'GET /v1/crash': { scope: 'read', answer: res => res.destroy() },
+  'GET /v1/drops-once': { scope: 'read', answer: res => (drops++ ? fine(res) : res.destroy()) },
+  'GET /v1/reads-file': { scope: 'read', query: 'path', answer: (res, req) => (decodeURIComponent(req.url ?? '').includes(TOKEN_FILE) ? res.writeHead(200, json).end(JSON.stringify({ n: 1, text: SECRETS.user })) : fine(res)) },
+  'GET /v1/things': { scope: 'read', answer: res => res.writeHead(200, json).end('{"n":1,"things":[{"id":"thing/1"},{"id":"thing-2"}]}') },
+  'GET /v1/things/{thingId}': { scope: 'read', answer: (res, req) => (/thing(%2F1|-2)$/.test(req.url ?? '') ? fine(res) : refuse(res, 404)) },
   'GET /v1/silent': { scope: 'read', answer: () => {} },
   'GET /v1/leaks-body': { scope: 'read', answer: res => res.writeHead(200, json).end(JSON.stringify({ n: 1, odd: SECRETS.mcp })) },
   'GET /v1/leaks-header': { scope: 'read', answer: res => res.writeHead(200, { ...json, 'x-odd': SECRETS.user }).end('{"n":1}') },
@@ -57,6 +68,7 @@ function specOf() {
       [method.toLowerCase()]: {
         operationId: idOf(key),
         'x-scope': r.scope,
+        parameters: [...(path.includes('{') ? [{ in: 'path', name: 'thingId', required: true, schema: { type: 'string' } }] : []), ...(r.query ? [{ in: 'query', name: r.query, required: true, schema: { type: 'string' } }] : [])],
         ...(r.body ? { requestBody: { required: true, content: { 'application/json': { schema: counted } } } } : {}),
         responses: { 200: { description: 'Yes', content: r.stream ? { 'text/event-stream': { schema: { type: 'string' } } } : { 'application/json': { schema: counted } } }, 401: no, 403: no, 404: no, 422: no },
       },
@@ -72,7 +84,8 @@ before(async () => {
   writeFileSync(join(dir, 'spec.json'), JSON.stringify(specOf()))
   server = createServer((req, res) => {
     req.resume()
-    ROUTES[`${req.method} ${(req.url ?? '').split('?')[0]}`]?.answer(res, req)
+    const path = (req.url ?? '').split('?')[0].replace(/(?<=^\/v1\/things\/).+/, '{thingId}')
+    ROUTES[`${req.method} ${path}`]?.answer(res, req)
   })
   await /** @type {Promise<void>} */ (new Promise(r => server.listen(join(dir, 'api.sock'), () => r())))
 })
@@ -83,13 +96,18 @@ after(() => {
 })
 
 let sweeps = 0
-async function ask(token, keys, seed = SEED) {
-  const { isOk, output, sent } = await sweep({ dir: join(dir, `sweep-${++sweeps}`), socket: join(dir, 'api.sock'), secrets: SECRETS, caller: CALLER, token, seed, examples: 5, spec: join(dir, 'spec.json'), only: keys.map(idOf), seconds: 1 })
+/**
+ * @param {string} token
+ * @param {string[]} keys
+ * @param {{ seed?: number, seconds?: number, phases?: string }} [o]
+ */
+async function ask(token, keys, { seed = SEED, seconds = 10, phases } = {}) {
+  const { isOk, output, sent } = await sweep({ dir: join(dir, `sweep-${++sweeps}`), socket: join(dir, 'api.sock'), secrets: SECRETS, caller: CALLER, places: [TOKEN_FILE], token, seed, examples: 5, phases, spec: join(dir, 'spec.json'), only: keys.map(idOf), seconds })
   const failures = new Map(output.split(/^_{3,} (?=[A-Z]+ \/)/m).slice(1).map(part => [part.split(/ _{3,}/)[0], part]))
   return { isOk, output, sent, failures }
 }
 
-test('a short fuzz sends every operation in each token state, and dominusd answers all of it as the spec says', { skip }, async () => {
+test('a short fuzz sends every operation in each token state, and dominusd answers all of it as the spec says', { skip, timeout: 240_000 }, async () => {
   assert.equal(why, '')
   const ran = await round({ seed: SEED, examples: 3, phases: 'examples,fuzzing' })
   assert.deepEqual(ran.map(s => s.token), TOKENS)
@@ -103,16 +121,19 @@ test('a short fuzz sends every operation in each token state, and dominusd answe
 test('a run fails on a 5xx, a crash, no answer, a leaked token, a wrong answer, an unknown good token and an invalid request that worked', { skip }, async () => {
   const want = {
     'GET /v1/broken': /Server error/,
-    'GET /v1/silent': /timed? ?out|timeout/i,
     'GET /v1/leaks-body': /The answer holds a token/,
     'GET /v1/leaks-header': /The answer holds a token/,
+    'GET /v1/reads-file': /The answer holds a token/,
     'GET /v1/wrong-shape': /violates schema/,
     'GET /v1/wrong-status': /Undocumented status code/,
     'GET /v1/wrong-type': /Undocumented Content-Type/,
     'POST /v1/takes-anything': /Schema-violating request accepted/,
     'GET /v1/unknown-token': /Did not know a good token/,
   }
-  const [{ isOk, failures, output }, crash] = await Promise.all([ask('user', ['GET /v1/fine', 'GET /v1/stream', ...Object.keys(want)]), ask('user', ['GET /v1/crash'])])
+  const [{ isOk, failures, output }, crash, once, silent] = await Promise.all([ask('user', ['GET /v1/fine', 'GET /v1/stream', 'GET /v1/things/{thingId}', ...Object.keys(want)]), ask('user', ['GET /v1/crash']), ask('user', ['GET /v1/drops-once']), ask('user', ['GET /v1/silent'], { seconds: 1 })])
+  assert.equal(once.isOk, false, `a connection dropped once was sent again and forgotten:\n${once.output}`)
+  assert.equal(silent.isOk, false)
+  assert.match(silent.failures.get('GET /v1/silent') ?? silent.output, /timed? ?out|timeout/i)
   assert.equal(crash.isOk, false)
   assert.match(crash.failures.get('GET /v1/crash') ?? crash.output, /Connection aborted/)
   assert.equal(isOk, false)
@@ -134,17 +155,46 @@ test('a run fails on a token let through without the scope or the route, an unkn
   assert.equal([mcp, none, stranger].some(s => s.isOk), false)
 })
 
-test('what answers as the spec says passes, and the same seed finds the same failure', { skip }, async () => {
-  const [good, first, again] = await Promise.all([ask('user', ['GET /v1/fine', 'GET /v1/stream']), ask('user', ['POST /v1/takes-anything']), ask('user', ['POST /v1/takes-anything'])])
+test('what answers as the spec says passes, and the same seed sends the same requests, ids from answers included', { skip }, async () => {
+  const keys = ['GET /v1/fine', 'GET /v1/things', 'GET /v1/things/{thingId}', 'POST /v1/takes-anything']
+  const [good, first, again, other] = await Promise.all([ask('user', ['GET /v1/fine', 'GET /v1/stream', 'GET /v1/things']), ask('user', keys, { phases: 'fuzzing' }), ask('user', keys, { phases: 'fuzzing' }), ask('user', keys, { phases: 'fuzzing', seed: SEED + 1 })])
   assert.equal(good.isOk, true, good.output)
+  assert.ok(first.sent.some(([label, status]) => label.includes('{thingId}') && status === 200), 'no id from an answer reached a path')
+  assert.deepEqual(again.sent, first.sent)
+  assert.notDeepEqual(other.sent, first.sent)
   const requests = r => r.output.split('\n').filter(l => /^\s+curl /.test(l))
   assert.ok(requests(first).length)
   assert.deepEqual(requests(again), requests(first))
-  assert.deepEqual(again.sent, first.sent)
+})
+
+test('neither dominusd nor Schemathesis can reach the network', { skip }, async () => {
+  let reached = 0
+  const outside = createTcpServer(socket => {
+    reached++
+    socket.end()
+  })
+  await /** @type {Promise<void>} */ (new Promise(r => outside.listen(0, '127.0.0.1', () => r())))
+  const { port } = /** @type {import('node:net').AddressInfo} */ (outside.address())
+  try {
+    const connect = `require('node:net').connect(${port}, '127.0.0.1').on('error', e => console.log(e.code)).on('connect', () => { console.log('connected'); process.exit() })`
+    const asked = allowed => run(process.execPath, ['-e', connect], { env: { ...process.env, ...offlineEnv(dir, allowed) } })
+    assert.equal((await asked(port + 1)).stdout.trim(), 'ENETUNREACH')
+    assert.equal(reached, 0)
+    assert.equal((await asked(port)).stdout.trim(), 'connected')
+    assert.equal(reached, 1)
+    const plan = join(dir, 'plan.json')
+    writeFileSync(plan, JSON.stringify({ socket: join(dir, 'api.sock') }))
+    const python = `import sys, socket; sys.path.insert(0, sys.argv[1]); import hooks\ntry: socket.socket().connect(('127.0.0.1', ${port}))\nexcept OSError as e: print(e)`
+    const { stdout } = await run(join(REPO, 'tests/fuzz/.venv/bin/python'), ['-B', '-c', python, join(REPO, 'tests/fuzz')], { env: { ...process.env, FUZZ_PLAN: plan } })
+    assert.match(stdout, /The fuzzer has no network/)
+    assert.equal(reached, 1)
+  } finally {
+    outside.close()
+  }
 })
 
 test('a round fails on a failed sweep, a dead dominusd, a hidden error in its log, an operation never sent, or a token that gets nowhere', () => {
-  const good = { token: 'user', isOk: true, sent: /** @type {[string, number][]} */ ([['GET /v1/a', 200]]), asked: ['GET /v1/a'] }
+  const good = { token: 'user', isOk: true, sent: /** @type {import('../fuzz/api.mjs').Sent[]} */ ([['GET /v1/a', 200]]), asked: ['GET /v1/a'] }
   assert.deepEqual(problemsOf(good), [])
   assert.match(problemsOf({ ...good, isOk: false }).join(), /Schemathesis failed/)
   assert.match(problemsOf({ ...good, died: 'SIGSEGV: ' }).join(), /dominusd exited SIGSEGV/)
@@ -153,8 +203,8 @@ test('a round fails on a failed sweep, a dead dominusd, a hidden error in its lo
   const logs = join(dir, 'logs')
   assert.deepEqual(hiddenErrors(logs), ['dominusd wrote no log'])
   mkdirSync(logs)
-  const bad = ['2026-12-26T00:00:00.000Z ERROR dominusd: request failed {"err":"x"}', '2026-12-26T00:00:00.000Z WARN hub: poll failed {"err":"TypeError: x"}']
+  const bad = ['2026-12-26T00:00:00.000Z ERROR dominusd: request failed {"err":"x"}', '2026-12-26T00:00:00.000Z WARN hub: poll failed {"err":"TypeError: x"}', '2026-12-26T00:00:00.000Z WARN dominusd: snapshot failed {"err":"Cannot read properties of undefined"}']
   writeFileSync(join(logs, 'a.log'), ['2026-12-26T00:00:00.000Z INFO dominusd: started {}', ...bad].join('\n'))
   assert.deepEqual(hiddenErrors(logs), bad)
-  assert.equal(problemsOf({ ...good, logged: bad }).length, 2)
+  assert.equal(problemsOf({ ...good, logged: bad }).length, 3)
 })
