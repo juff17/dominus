@@ -17,7 +17,7 @@ To start the app, or drive it from a script, follow `docs/run-app.md`.
 
 `npm run` lists every other command, and README › Development says what each does.
 
-Pre-commit runs the check and the changed tests again. CI runs everything. Don't wait on CI: open the PR and let its monitor report.
+Pre-commit runs the check and every unit and hub test. CI runs everything. Don't wait on CI: open the PR and let its monitor report.
 
 ## Where things go
 

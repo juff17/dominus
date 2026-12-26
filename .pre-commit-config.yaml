@@ -45,12 +45,13 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-      - id: test-changed
-        name: unit tests the changed files reach
-        entry: ./test.sh changed
+      - id: test-unit
+        name: every unit and hub test
+        entry: ./test.sh unit hub
         language: system
+        pass_filenames: false
         require_serial: true
-        files: ^(backend|theme|install|desktop/src|scripts|plugins/dominus|tests|changelog\.d)/
+        files: ^(backend|theme|install|desktop/src|scripts|plugins/(dominus|shared)|tests|changelog\.d)/
       - id: plugin-version
         name: plugin versions
         entry: tests/plugin-version.sh
