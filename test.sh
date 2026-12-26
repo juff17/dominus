@@ -2,11 +2,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
-mapfile -t git_vars < <(git rev-parse --local-env-vars)
-unset "${git_vars[@]}"
 ROOT=$PWD
-# shellcheck disable=SC2046
-unset $(git rev-parse --local-env-vars)
 # shellcheck source=backend/bin/lib/node.sh
 source "$ROOT/backend/bin/lib/node.sh"
 if NODE=$(usable_node); then
@@ -14,16 +10,31 @@ if NODE=$(usable_node); then
 else
   node_missing test.sh >&2
 fi
-unset CLAUDE_CODE_SESSION_ID DOMINUS_TEST_ENV PLAYWRIGHT_MCP_SECRETS_FILE
-TIMEOUT=--test-timeout=60000
-AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
-export AGENT_HUB_LOG_DIR
-export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
-export AGENT_HUB_SETTINGS=$AGENT_HUB_LOG_DIR/settings.json
-export DOMINUS_TEST_ENV_SLOTS=$AGENT_HUB_LOG_DIR/test-env-slots
-trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
-suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
+while IFS= read -r name; do
+  case $name in
+    PATH | USER | LOGNAME | SHELL | TERM | COLORTERM | COLUMNS | FORCE_COLOR | NO_COLOR | TMPDIR | CI | GITHUB_ACTIONS | SANDBOX_RUNTIME) ;;
+    DESKTOP_SHARD | DESKTOP_TEST_LOG | LAYOUT_SIZES | DOMINUS_PROPERTY_SEED | DOMINUS_PROPERTY_TIMES) ;;
+    *) unset "$name" 2>/dev/null ;;
+  esac
+done < <(compgen -e)
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/home" "$WORK/logs"
+mkdir -m 700 "$WORK/run"
+export LANG=C.UTF-8 TZ=UTC
+export HOME=$WORK/home XDG_RUNTIME_DIR=$WORK/run
+export AGENT_HUB_LOG_DIR=$WORK/logs
+export AGENT_HUB_PROMPTS=$WORK/prompts
+export AGENT_HUB_SETTINGS=$WORK/settings.json
+export DOMINUS_TEST_ENV_SLOTS=$WORK/test-env-slots
+export DOMINUS_FAILED_TESTS=$WORK/failed
+
+run_tests() {
+  node --test --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@"
+}
+suite_unit() { run_tests "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
 suite_changed() {
   local tests
   mapfile -t tests < <(node scripts/affected/run.ts "${changed[@]}")
@@ -31,10 +42,10 @@ suite_changed() {
     echo "no unit test reaches the changed files"
     return
   fi
-  node --test "$TIMEOUT" "${tests[@]}"
+  run_tests "${tests[@]}"
 }
-suite_contract() { node --test "$TIMEOUT" --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
-suite_api() { node --test "$TIMEOUT" "$ROOT"/tests/e2e/*.test.mjs; }
+suite_contract() { run_tests --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
+suite_api() { run_tests "$ROOT"/tests/e2e/*.test.mjs; }
 suite_desktop() {
   if [[ ! -d $ROOT/desktop/node_modules ]]; then
     echo "skip: desktop/node_modules missing (cd desktop && npm ci)"
@@ -43,9 +54,9 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
 }
-suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
-suite_fuzz() { node --test "$TIMEOUT" --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
-suite_property() { node --test --test-timeout=600000 "{backend,desktop/src,scripts,plugins/dominus}/**/*.property.test.ts"; }
+suite_hub() { run_tests "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
+suite_fuzz() { run_tests --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
+suite_property() { run_tests --test-timeout=600000 "{backend,desktop/src,scripts,plugins/dominus}/**/*.property.test.ts"; }
 suite_mods() {
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"
@@ -71,11 +82,16 @@ for suite in "${suites[@]}"; do
     *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods, fuzz, property)" >&2; exit 2 ;;
   esac
   echo "== $suite"
-  "suite_$suite" || failed+=("$suite")
+  : >"$DOMINUS_FAILED_TESTS"
+  if ! "suite_$suite"; then
+    failed+=("$suite")
+    cat "$DOMINUS_FAILED_TESTS" >>"$WORK/names"
+  fi
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
   echo "FAILED: ${failed[*]}" >&2
+  cat "$WORK/names" >&2
   exit 1
 fi
 echo "all passed: ${suites[*]}"

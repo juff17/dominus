@@ -148,7 +148,7 @@ test('events: up, each event whole even split across writes, then down when it d
   const seen: ApiEvent[] = []
   const stop = events(e => seen.push(e), sock, { ensure: answers(sock) })
   try {
-    assert.ok(await until(() => f.streams.length === 1))
+    assert.ok(await until(() => f.streams.length === 1 && seen.length > 0))
     assert.deepEqual(seen, [{ type: 'connection', data: { isUp: true } }])
     f.streams[0].write('event: snapshot\ndata: {"at":')
     f.streams[0].write('1}\n\nevent: actionResult\ndata: {"actionId":"a"}\n\n: beat\n\n')
@@ -161,8 +161,8 @@ test('events: up, each event whole even split across writes, then down when it d
     assert.ok(await until(() => seen.some(e => e.type === 'connection' && !(e.data as { isUp: boolean }).isUp)))
     f = fake(sock)
     await f.ready
-    assert.ok(await until(() => f.streams.length === 1, 5000), 'connected again')
-    assert.deepEqual(seen.at(-1), { type: 'connection', data: { isUp: true } })
+    const ups = () => seen.filter(e => e.type === 'connection' && (e.data as { isUp: boolean }).isUp).length
+    assert.ok(await until(() => ups() === 2, 5000), 'connected again')
   } finally {
     stop()
     await f.stop()

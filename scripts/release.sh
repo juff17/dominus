@@ -14,8 +14,9 @@ usage() {
 scripts/release.sh: make a Dominus release, or a local build of one.
 
   scripts/release.sh patch|minor|major|x.y.z
-      On main (or a release-* hotfix branch), clean and up to date with its
-      remote: bumps VERSION, the desktop app's and both plugins' versions,
+      On main (or a release-* hotfix branch), clean, up to date with its
+      remote, and with a full tests.yml run that passed on its newest commit:
+      bumps VERSION, the desktop app's and both plugins' versions,
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
       runs ./test.sh, and commits. On main it opens a release-vX.Y.Z PR, waits
       for its tests run to pass, and squash-merges it; then it tags vX.Y.Z on
@@ -58,15 +59,17 @@ const fs = require('node:fs')
 const parse = v => (/^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim()) || []).slice(1).map(Number)
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
 const now = parse(fs.readFileSync(`${root}/VERSION`, 'utf8'))
-const plugins = ['dominus', 'diagram-pane'].map(p => parse(JSON.parse(fs.readFileSync(`${root}/plugins/${p}/.claude-plugin/plugin.json`, 'utf8')).version))
+const plugins = ['dominus/.claude-plugin', 'diagram-pane/.claude-plugin', 'antigravity'].map(p => [`the ${p.split('/')[0]} plugin`, parse(JSON.parse(fs.readFileSync(`${root}/plugins/${p}/plugin.json`, 'utf8')).version)])
+const taken = [['VERSION', now], ...plugins].filter(([, v]) => v.length === 3)
+const top = taken.map(([, v]) => v).sort(cmp).at(-1) ?? now
 let next
-if (want === 'major') next = [now[0] + 1, 0, 0]
-else if (want === 'minor') next = [now[0], now[1] + 1, 0]
-else if (want === 'patch') next = [now[0], now[1], now[2] + 1]
+if (want === 'major') next = [top[0] + 1, 0, 0]
+else if (want === 'minor') next = [top[0], top[1] + 1, 0]
+else if (want === 'patch') next = [top[0], top[1], top[2] + 1]
 else next = parse(want.replace(/^v/, ''))
 if (next.length !== 3) { console.error(`not a version: ${want}`); process.exit(1) }
-for (const [name, v] of [['VERSION', now], ['the dominus plugin', plugins[0]], ['the diagram-pane plugin', plugins[1]]])
-  if (v.length === 3 && cmp(next, v) <= 0) { console.error(`${next.join('.')} isn't newer than ${name} (${v.join('.')}): Claude Code only updates a plugin to a new version`); process.exit(1) }
+for (const [name, v] of taken)
+  if (cmp(next, v) <= 0) { console.error(`${next.join('.')} isn't newer than ${name} (${v.join('.')}): Claude Code only updates a plugin to a new version`); process.exit(1) }
 console.log(next.join('.'))
 EOF
 }
@@ -111,12 +114,16 @@ check_branch() {
   [[ $(git -C "$ROOT" rev-parse HEAD) == $(git -C "$ROOT" rev-parse "origin/$branch" 2>/dev/null) ]] || die "$branch isn't the same as origin/$branch: pull or push first"
 }
 
-check_nightly() {
-  local last
-  last=$(gh run list --repo "$SLUG" --workflow tests.yml --branch "$branch" --limit 30 --json event,conclusion,status,url \
-    --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0] // empty | "\(.status) \(.conclusion) \(.url)"') || die "couldn't read the last full test run from GitHub"
-  [[ $last == "completed success "* ]] && return
-  die "the last full test run on $branch didn't pass (${last:-there is none}): start one with gh workflow run tests.yml --ref $branch, and release once it passes"
+check_tested() {
+  local head runs red start
+  head=$(git -C "$ROOT" rev-parse HEAD)
+  start="gh workflow run tests.yml --ref $branch"
+  runs=$(gh run list --repo "$SLUG" --workflow tests.yml --branch "$branch" --commit "$head" --limit 50 --json event,conclusion,status,url \
+    --jq '.[] | "\(.event) \(.status) \(.conclusion) \(.url)"') || die "couldn't read the test runs of ${head:0:12} from GitHub"
+  red=$(grep -E ' completed (failure|timed_out|startup_failure) ' <<<"$runs" | head -n 1) || true
+  [[ -z $red ]] || die "a test run on ${head:0:12} failed (${red##* }): fix it on $branch, or rerun its failed jobs if a test is flaky, and release once it passes"
+  grep -qE '^(schedule|workflow_dispatch) completed success ' <<<"$runs" && return
+  die "no full test run has passed on ${head:0:12}, the commit to release: start one with $start, and release once it passes"
 }
 
 fetch_node() {
@@ -220,6 +227,23 @@ wait_for_tests() {
   die "the tests on $pr didn't finish in $((CI_WAIT / 60)) minutes: once they pass, run scripts/release.sh --resume $tag"
 }
 
+is_behind() {
+  [[ $(gh pr view "$1" --repo "$SLUG" --json mergeStateStatus --jq .mergeStateStatus) == BEHIND ]]
+}
+
+test_on_newest_main() {
+  local pr=$1 tag=$2
+  for _ in 1 2 3 4 5; do
+    if is_behind "$pr"; then
+      say "Bringing $pr up to date with main"
+      gh pr update-branch "$pr" --repo "$SLUG" || die "couldn't bring $pr up to date with main: fix what GitHub says, then run scripts/release.sh --resume $tag"
+    fi
+    wait_for_tests "$pr" "$tag"
+    is_behind "$pr" || return 0
+  done
+  die "main keeps moving, so $pr is always behind it: stop merging, then run scripts/release.sh --resume $tag"
+}
+
 release_pr() {
   local tag=$1 pr_branch=release-$1 pr notes
   pr=$(gh pr list --repo "$SLUG" --base main --head "$pr_branch" --state all --json url,state --jq '[.[] | select(.state != "CLOSED")][0].url // empty') || die "couldn't read the PRs from GitHub: run scripts/release.sh --resume $tag"
@@ -243,7 +267,7 @@ ship() {
   say "The release PR for $tag"
   pr=$(release_pr "$tag") || exit 1
   if [[ $(gh pr view "$pr" --repo "$SLUG" --json state --jq .state) != MERGED ]]; then
-    wait_for_tests "$pr" "$tag"
+    test_on_newest_main "$pr" "$tag"
     say "Merging $pr"
     gh pr merge "$pr" --repo "$SLUG" --squash --delete-branch || die "couldn't merge $pr: fix what GitHub says, then run scripts/release.sh --resume $tag"
   fi
@@ -264,7 +288,7 @@ ship() {
 release() {
   local old v tag
   check_branch
-  check_nightly
+  check_tested
   old=$(cat "$ROOT/VERSION")
   v=$(next_version "$1") || exit 1
   tag=v$v
@@ -273,8 +297,8 @@ release() {
   set_version "$v"
   say "Tests"
   "$ROOT/test.sh" || {
-    git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json plugins/antigravity/plugin.json
-    die "the tests failed: nothing was committed"
+    git -C "$ROOT" checkout --quiet -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json plugins/antigravity/plugin.json
+    die "the tests above failed: nothing was committed"
   }
   [[ $branch != main ]] || git -C "$ROOT" checkout --quiet -b "release-$tag"
   git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json plugins/antigravity/plugin.json

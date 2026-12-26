@@ -584,6 +584,15 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
 runs both. The tray tests there need `python3-gi`, and are skipped without it except on CI.
 
+Tests never see your own setup. `test.sh` gives them an empty home folder and settings, `TZ=UTC` and
+only the variables it lists, so a test that needs another one adds it there. CI also runs them beside
+a checkout `.env` ([`tests/fixtures/checkout.env`](tests/fixtures/checkout.env)). A failing run ends
+with the name and file of each failing test.
+
+`scripts/soak.sh api 20 --load` runs a suite 20 times in a row while every CPU is busy, which brings
+out most flaky tests within minutes. `gh workflow run soak.yml` does the same on CI for `api` and
+`desktop`, without the load.
+
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 
@@ -685,7 +694,8 @@ CI runs more than pre-commit does. Every job has a time limit, a new push to a P
 before it, and actions are pinned by commit.
 
 - **`ci-ok`** runs last and passes when every other job passed or was skipped. It is the one check
-  `main` should require, so adding or splitting a job never changes the branch rule.
+  `main` should require, so adding or splitting a job never changes the branch rule. Require branches
+  to be up to date too, or two PRs that pass apart can break `main` together.
 - **`desktop`** runs when a PR touches `desktop/`, the files its tests run on, or a backend file the
   app is built from ([`scripts/ci-app-files.mjs`](scripts/ci-app-files.mjs) lists them). It is split
   into four jobs, named in [`desktop/tests/run.mjs`](desktop/tests/run.mjs). A new test file lands in
@@ -693,7 +703,12 @@ before it, and actions are pinned by commit.
 - **PRs run on Node 26.** Every night, and when you start it with `gh workflow run tests.yml`, the
   same workflow also runs on the oldest Node Dominus supports and runs every window test. A PR runs
   the window tests only when it touches the windows' own code.
-- **Flaky tests** get fixed at the cause. Don't add a retry: the last ones were real bugs.
+- **Flaky tests** get fixed at the cause. Don't add a retry: the last ones were real bugs. When a job
+  passes on a rerun, [`flakes.yml`](.github/workflows/flakes.yml) names the tests that failed in the
+  open issue labeled `flaky-test`, and opens one if there is none.
+- **Every commit on `main` gets its own run**, even when several PRs merge within a minute.
+- **A red `main`** shows in Dominus as a note with the failed jobs, from Automations › GitHub › Tell
+  me when main fails.
 
 `npm run check` runs all of these but the audit:
 
@@ -792,7 +807,10 @@ to date:
 scripts/release.sh minor      # or patch, major, 0.3.0
 ```
 
-It starts only when the last nightly or hand-started run of `tests.yml` on the branch passed.
+It starts only when the newest commit has a full run of `tests.yml` that passed, a nightly or a
+hand-started one, and no failed run. Start one with `gh workflow run tests.yml --ref main`. A push
+run isn't enough, because it skips the suites its commit doesn't reach. `patch`, `minor` and `major`
+count from the highest of `VERSION` and the plugins' versions.
 
 What it does, in order:
 
@@ -800,8 +818,8 @@ What it does, in order:
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, and commits. On `main`, it opens a `release-vX.Y.Z` PR,
-   waits for its `tests` run to pass, and squash-merges it before tagging `vX.Y.Z` on the merged
-   commit.
+   brings it up to date if `main` moved, waits for its `tests` run to pass, and squash-merges it
+   before tagging `vX.Y.Z` on the merged commit.
 4. Builds the release from the tag, Node 24.24 and Electron included.
 5. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
    publishes it last, so nobody sees a half-uploaded one.

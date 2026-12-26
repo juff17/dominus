@@ -25,6 +25,7 @@ else if (did === 'pr create') {
   console.log(w.pr.url)
 } else if (did === 'pr view') jq(w.pr)
 else if (did === 'run list') jq(w.runs.length > 1 ? w.runs.shift() : w.runs[0])
+else if (did === 'pr update-branch') Object.assign(w.pr, { mergeStateStatus: 'CLEAN', headRefOid: 'def' })
 else if (did === 'pr merge') Object.assign(w.pr, { state: 'MERGED', mergeCommit: { oid: w.squash } })
 else if (did === 'release view' && w.release) jq(w.release)
 else process.exitCode = 1
@@ -107,6 +108,14 @@ test('failed tests stop a release before it is merged or tagged, and say how to 
   assert.match(said, /failure https:\/\/run\/1.*scripts\/release\.sh --resume v1\.1\.0/)
   assert.equal(did(world, 'pr merge'), 0)
   assert.deepEqual(r.tags(), { here: '', pushed: '' })
+})
+
+test('a release PR that fell behind main is brought up to date and tested again before it merges', () => {
+  const r = repo({ pr: { url: 'https://pr/1', state: 'OPEN', headRefOid: 'abc', mergeCommit: null, mergeStateStatus: 'BEHIND' } })
+  const { said, world } = r.release('--resume', 'v1.1.0')
+  const order = world.calls.map(c => c.split(' ').slice(0, 2).join(' ')).filter(c => ['pr update-branch', 'run list', 'pr merge'].includes(c))
+  assert.deepEqual(order, ['pr update-branch', 'run list', 'pr merge'], said)
+  assert.match(world.calls.find(c => c.startsWith('run list')), /--commit def /)
 })
 
 test('a tag on another commit than the merged one stops the release', () => {

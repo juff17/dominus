@@ -26,6 +26,7 @@ test('the starting rules are the old settings’ defaults', () => {
     'pushed local move ask',
     'run me watch ',
     'fails monitored fix ask',
+    'red main tell ',
     'flaky pr retry ask',
     'flaky pipeline retry auto',
     'deploy rest approve ask',
@@ -54,6 +55,13 @@ test('the starting rules are valid, each id once, and survive a save and a read'
   assert.ok(isRules(SEEDS))
   assert.equal(new Set(SEEDS.map(r => r.id)).size, SEEDS.length)
   assert.deepEqual(rulesOf(JSON.parse(JSON.stringify(SEEDS))), SEEDS)
+})
+
+test('a rule added since the settings were saved starts on, and stays off once turned off', () => {
+  const red = SEEDS.find(r => r.id === 'github-red-main-tell')!
+  assert.deepEqual(rulesOf(SEEDS.filter(r => r.event !== 'red')), SEEDS)
+  const off = SEEDS.map(r => (r === red ? { ...r, isOn: false } : r))
+  assert.deepEqual(rulesOf(off), off)
 })
 
 test('every event is in a group, and each of its rules has its words', () => {

@@ -1,0 +1,57 @@
+name: soak
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/soak.yml
+      - scripts/soak.sh
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - run: npm ci
+      - run: ./scripts/soak.sh api 10
+
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [layout, logs, app, rest]
+        batch: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y xvfb x11-utils tmux
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: node node_modules/electron/install.js
+        working-directory: desktop
+      - run: ./scripts/soak.sh desktop 5
+        env:
+          DESKTOP_SHARD: ${{ matrix.shard }}

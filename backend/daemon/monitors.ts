@@ -28,7 +28,8 @@ import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
 import { attachDefaults, effortChoices } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
-import { writeNote } from '../services/notes.ts'
+import { dropNote, readNotes, writeNote } from '../services/notes.ts'
+import { redMain } from '../services/monitors/red-main.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { authorLine, authorOf } from '../services/monitors/links.ts'
@@ -106,6 +107,17 @@ export function openMonitors(ctx: Context): Monitors {
     call: forgeCall(jsonCall(run, 30_000)),
     watch: url => m.watchPipe(url, { auto: true }),
     file: join(monitorsDir(), 'autowatch.json'),
+    now: Date.now,
+    log,
+  }).start()
+  redMain({
+    settings,
+    hosts: () => m.data.hosts,
+    checkouts: () => m.data.checkouts,
+    call: forgeCall(jsonCall(run, 30_000)),
+    note: (title, message, url) => writeNote(title, message, { session: '', pane: '', pid: process.pid }, { url }).file,
+    dropNote: id => void (readNotes().some(n => n.file === id) && dropNote(id)),
+    file: join(monitorsDir(), 'red-main.json'),
     now: Date.now,
     log,
   }).start()
