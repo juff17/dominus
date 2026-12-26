@@ -532,7 +532,7 @@ button.card:hover { background: var(--hover); }
 .split-pane.bottom { min-height: 140px; background: var(--sunken); }
 .split-pane > header { flex-shrink: 0; height: 34px; padding: 0 4px 0 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--hairline); background: var(--panel); }
 .split-pane > header h2 { font-size: var(--text-md); }
-.split-pane .term { box-sizing: content-box; margin: 0; border: 0; border-radius: 0; padding: 8px 12px; }
+.split-pane .term { margin: 0; border: 0; border-radius: 0; padding: 8px 12px; }
 .split-text { flex: 1; min-height: 0; margin: 0; padding: 10px 14px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-monitor > .transcript { margin: 0; }
 .split-rows { flex: 1; min-height: 0; overflow: hidden; }
@@ -712,7 +712,7 @@ table.grid th { font-weight: 500; color: var(--sub); font-size: var(--text-sm); 
 table.grid td { padding: 9px 10px; border-bottom: 1px solid var(--hairline); white-space: nowrap; vertical-align: middle; }
 table.grid tbody tr:hover { background: var(--hover); }
 .term { flex: 1; min-height: 0; margin: 12px 18px 18px; border-radius: var(--radius-lg); background: var(--sunken); border: 1px solid var(--border); padding: 10px 12px; overflow: hidden; }
-.term { isolation: isolate; }
+.term { box-sizing: content-box; isolation: isolate; }
 .term .xterm-viewport { background-color: transparent; }
 .term:focus-within { border-color: var(--accent); }
 .term .xterm { height: 100%; }

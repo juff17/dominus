@@ -20,6 +20,7 @@ import { ReleaseNotes } from './screens/releasenotes.tsx'
 import { PopPage, PopSession } from './screens/popout.tsx'
 import { Session } from './screens/session.tsx'
 import { Settings } from './screens/settings.tsx'
+import { useTerminalTextSize } from './screens/terminal.tsx'
 import { TermPanel } from './screens/termpanel.tsx'
 import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
@@ -126,6 +127,7 @@ function PopOut({ at }: { at: PopAddress }) {
   const { dialog } = useNav()
   const question = useQuestion()
   useCodeColors()
+  useTerminalTextSize()
   const Screen = at.kind === PopKind.Page ? SCREENS[at.page] : null
   return (
     <>
@@ -145,6 +147,7 @@ function PopOut({ at }: { at: PopAddress }) {
 function App() {
   const { route, dialog } = useNav()
   useCodeColors()
+  useTerminalTextSize()
   const question = useQuestion()
   const { update, warning } = useNotices()
   useEffect(() => {
