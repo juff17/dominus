@@ -184,8 +184,10 @@ test('zooming a terminal is saved and changes the ones in other windows, and Ctr
   for (const _ of [1, 2, 3, 4]) await pop.keyboard.press('Control+Equal')
   await until('the size saved', async () => (await size()) === 17)
   await until('bigger text in the main window', async () => (await rowsOf(here)) < before)
-  await pop.keyboard.press('Control+Digit0')
-  await until('the size back', async () => (await size()) === 13 && (await rowsOf(here)) === before)
+  const zoomed = await rowsOf(there)
+  await here.click()
+  await main.keyboard.press('Control+Digit0')
+  await until('the size back, in the pop-out too', async () => (await size()) === 13 && (await rowsOf(here)) === before && (await rowsOf(there)) > zoomed)
   await main.keyboard.press('Control+Backquote')
 })
 
