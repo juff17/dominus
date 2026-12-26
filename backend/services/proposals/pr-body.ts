@@ -4,13 +4,17 @@ import { type Caller, git, lines } from './forge.ts'
 import { ProposeError } from './types.ts'
 
 const TEMPLATE = /^(?:(?:\.github\/|docs\/)?pull_request_template(?:\.(?:md|txt))?|\.gitlab\/merge_request_templates)$/i
-const NOT_PROSE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g
+const FENCED = /^ {0,3}(```|~~~)[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm
+const INLINE_CODE = /`([^`\n]*)`/g
+const COMMENT = /<!--[\s\S]*?(?:-->|$)/g
 const HEADING = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/
 
 const plain = (heading: string): string => heading.replace(/[*_`:]/g, '').trim().toLowerCase()
 
+const prose = (body: string): string => body.replace(FENCED, '').replace(INLINE_CODE, (_, code: string) => code.replaceAll('<!--', '')).replace(COMMENT, '')
+
 function missingHeadings(body: string): string[] {
-  const has = new Set(lines(body.replace(NOT_PROSE, '')).flatMap(l => HEADING.exec(l)?.[1] ?? []).map(plain))
+  const has = new Set(lines(prose(body)).flatMap(l => HEADING.exec(l)?.[1] ?? []).map(plain))
   return PR_HEADINGS.filter(h => h.isRequired && !has.has(plain(h.name))).map(h => h.name)
 }
 

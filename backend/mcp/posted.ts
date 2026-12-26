@@ -14,7 +14,7 @@ export const POSTED_FILES = {
 
 const SHOTS = "Absolute paths of screenshots that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals beside the diff and can leave them out. Needed when the repo's package.json lists the changed files under dominus.shots. On GitHub they need write access to the repo and are up to 10 MB each; without that access, or on GitHub Enterprise Server, only the user sees them"
 export const OPEN_IMAGES = `${SHOTS}, and a body that places one is refused. Approving uploads them into the description: place each in the body as ![caption](file name), saying which is before and which is after, and the rest go at its end. Never push them to the repo`
-export const PUSH_IMAGES = `${SHOTS}. Approving posts them in one comment on the PR, each under its file name, so name them for what they show. Never push them to the repo`
+export const PUSH_IMAGES = `${SHOTS}. Approving posts them in one comment on the PR, each under its file name, so name them for what they show. A push that runs without the user's own approval posts none. Never push them to the repo`
 
 const HEADINGS = PR_HEADINGS.map(h => `\`## ${h.name}\` (${h.holds})`).join(', ')
 const OPTIONAL = PR_HEADINGS.filter(h => !h.isRequired).map(h => h.name).join(' and ')

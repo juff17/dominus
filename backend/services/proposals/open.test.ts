@@ -233,6 +233,8 @@ test('a description without a required heading is refused, naming each one, and 
   await assert.rejects(b.propose({ body: PARTIAL }), refusedHeadings, 'a heading in a code block or a comment isn’t one')
   await assert.rejects(b.propose({ body: HEADED.replace('## Why', 'Why') }), refused(/lacks ## Why\. Add it/))
   assert.equal((await b.propose({ body: HEADED })).body, HEADED)
+  const odd = HEADED.replace('They failed.', 'A `<!--` and a ``` in a sentence hid the rest.')
+  assert.equal((await b.propose({ body: odd })).body, odd)
 })
 
 test('a repo with its own PR template is not held to Dominus’s headings, but a template the branch adds changes nothing', async t => {

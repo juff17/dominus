@@ -442,10 +442,13 @@ export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void>
   await git(cx, wt, 'lfs', 'push', '--end-of-options', str(p.remote), str(p.head))
 }
 
+const AFTER_PUSH_S = 30
+
 async function postShots(p: Stored, cx: RunCx, body: string): Promise<string> {
   const { repo: f, number } = forgeOf(p)
+  const own = { exec: cx.exec, clock: { left: () => AFTER_PUSH_S, inTime: () => {} } }
   try {
-    await send(cx, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+    await send(own, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
     return ' and posted its screenshots'
   } catch (err) {
     log.error('screenshots not posted after the push', { id: p.id, err })
@@ -472,7 +475,7 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
   await git(cx, wt, ...pushArgs(p))
-  const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : shots?.isRefused ? ' without its screenshots, which GitHub refused' : ''
+  const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : (shots?.refused ?? '')
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   return { message: `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}${after}`, extra: { head } }
 }

@@ -7,11 +7,11 @@ import { type TestContext, test } from 'node:test'
 import { execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { push } from './babysit.ts'
-import { type Approval, engine, fileStore, realClock } from './engine.ts'
+import { type Approval, By, engine, fileStore, realClock } from './engine.ts'
 import { SAFE_GIT } from './forge.ts'
 import { open } from './open.ts'
 import { comment } from './review.ts'
-import type { Exec, Fetch } from './types.ts'
+import type { Clock, Exec, Fetch } from './types.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-posted-shots-'))
 
@@ -37,7 +37,9 @@ const noFetch: Fetch = async () => {
   throw new Error('nothing here fetches')
 }
 
-function box(t: TestContext, { routes = {}, url = 'git@github.com:u/gad.git' }: { routes?: Record<string, unknown>; url?: string } = {}) {
+type Setup = { routes?: Record<string, unknown>; url?: string; onPush?: () => void; clock?: () => Clock }
+
+function box(t: TestContext, { routes = {}, url = 'git@github.com:u/gad.git', onPush, clock }: Setup = {}) {
   const root = mkdtempSync(join(tmpdir(), 'posted-shots-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const { clone, remote, lease } = gitRepo(root, 'pay')
@@ -55,13 +57,14 @@ function box(t: TestContext, { routes = {}, url = 'git@github.com:u/gad.git' }: 
   const exec: Exec = async (args, opts) => {
     const at = SAFE_GIT.length + 3
     if (args[0] === 'git' && args[at] === 'remote' && args[at + 1] === 'get-url') return { ok: true, out: `${url}\n`, err: '', exit: 0 }
+    if (args[0] === 'git' && args[at] === 'push') onPush?.()
     const input = args.indexOf('--input')
     if (input < 0) return real(args, opts)
     const r = await real(args.toSpliced(input, 2), opts)
     return !r.ok || r.out ? r : { ...r, out: JSON.stringify({ url: args.some(a => a.endsWith('/uploads')) ? '/uploads/abc/a.png' : ASSET }) }
   }
   const kinds = [open, push, comment]
-  const e = engine({ store: fileStore(join(root, 'approvals')), kind: name => kinds.find(k => k.kinds.includes(name)), exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env, now: () => 1000, clock: s => realClock(s) })
+  const e = engine({ store: fileStore(join(root, 'approvals')), kind: name => kinds.find(k => k.kinds.includes(name)), exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env, now: () => 1000, clock: clock ?? (s => realClock(s)) })
   const propose = async (req: Record<string, unknown>) => (await e.propose({ worktree: clone, ...req }, who)).p
   const opening = (body: string, images: string[]) => propose({ kind: 'open', title: 'Retry payouts', body, images })
   const approve = (id: string, a?: Approval) => e.approve(id, a)
@@ -94,18 +97,67 @@ test('a picture GitHub refuses at the last moment leaves no broken link, and the
   const b = box(t, { routes: { [`POST ${upload('b.png')}`]: REFUSED } })
   const p = await b.opening(`Board fits. ![Before](a.png)${HEADED}`, [b.shot('a.png'), b.shot('b.png')])
   const r = await b.approve(p.id)
-  assert.match(r.message, /opened https:\/\/github\.com\/u\/gad\/pull\/7 without its screenshots, which GitHub refused$/)
+  assert.match(r.message, /opened https:\/\/github\.com\/u\/gad\/pull\/7 without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to u\/gad\)$/)
   assert.equal(b.last()?.fields.body, `Board fits. ${HEADED}`)
+  const web = '![Design](https://x.dev/a.png)'
+  const c = box(t, { routes: { [`POST ${upload('a.png')}`]: REFUSED } })
+  await c.approve((await c.opening(`${web}${HEADED}`, [c.shot('a.png')])).id)
+  assert.equal(c.last()?.fields.body, `${web}${HEADED}`, 'a web picture that shares a screenshot’s name stays')
 })
 
 test('any other failed upload stops before the push, and trying again sends each picture once', async t => {
   const b = box(t, { routes: { [`POST ${upload('b.png')}`]: { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } } })
   const p = await b.opening(`Board fits.${HEADED}`, [b.shot('a.png'), b.shot('b.png')])
-  assert.equal((await b.approve(p.id)).ok, false)
+  const r = await b.approve(p.id)
+  assert.match(r.message, /nothing was pushed \(.*502.*\)\. Try again, or untick/)
   assert.throws(() => git(b.remote, 'rev-parse', '--verify', '--quiet', 'refs/heads/pay'))
   b.forge.serve({ [`POST ${upload('b.png')}`]: { url: ASSET } })
   assert.equal((await b.approve(p.id)).ok, true)
   assert.equal(b.forge.posts().filter(c => c.path === upload('a.png')).length, 1)
+})
+
+test('only a refusal sends the text alone: a rate limit or a lost login stops before the push', async t => {
+  for (const [stderr, ok] of [['HTTP 403: Forbidden', true], ['HTTP 422: Unprocessable', true], ['gh: Not Found (HTTP 404)\nThis API operation needs the "repo" scope.', true], ['HTTP 403: API rate limit exceeded', false], ['HTTP 429: Too Many Requests', false], ['HTTP 401: Bad credentials', false]] as const) {
+    const b = box(t, { routes: { [`POST ${upload('a.png')}`]: { _exit: 1, _stderr: stderr } } })
+    const p = await b.opening(`Board fits.${HEADED}`, [b.shot('a.png')])
+    assert.equal((await b.approve(p.id)).ok, ok, stderr)
+  }
+})
+
+test('a push whose pictures GitHub won’t take still goes out, with no empty comment', async t => {
+  for (const [routes, said] of [[NO_ACCESS, /now at [0-9a-f]{7}$/], [{ [`POST ${upload('a.png')}`]: REFUSED }, /without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to u\/gad\)$/]] as const) {
+    const b = box(t, { routes })
+    const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+    assert.match((await b.approve(p.id)).message, said)
+    assert.equal(b.forge.posts().some(c => c.path.endsWith('/comments')), false)
+    assert.equal(git(b.remote, 'rev-parse', 'feat'), p.head)
+  }
+})
+
+test('a push you didn’t approve yourself posts no comment, because comments have a rule of their own', async t => {
+  for (const by of [By.Auto, By.Agent]) {
+    const b = box(t)
+    const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+    assert.equal((await b.approve(p.id, { by })).ok, true)
+    assert.deepEqual(b.forge.posts(), [], by)
+  }
+})
+
+test('a push slow enough to use up its time still posts its screenshots', async t => {
+  let left = 170
+  const b = box(t, { onPush: () => (left = 20), clock: () => ({ left: () => left, inTime: () => assert.ok(left > 90) }) })
+  const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+  assert.match((await b.approve(p.id)).message, /and posted its screenshots$/)
+})
+
+test('trying again takes your newest choice about the screenshots', async t => {
+  const b = box(t, { routes: { 'POST repos/u/gad/pulls': { _exit: 1, _stderr: 'HTTP 502' } } })
+  const p = await b.opening(`Board fits.${HEADED}`, [b.shot('a.png')])
+  assert.equal((await b.approve(p.id, { skipImages: true })).ok, false)
+  assert.equal(b.uploads(), 0)
+  b.forge.serve({ 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/7' } })
+  assert.equal((await b.approve(p.id, { skipImages: false })).ok, true)
+  assert.equal(b.uploads(), 1)
 })
 
 test('you can leave the screenshots out, and the text loses the places that named them', async t => {

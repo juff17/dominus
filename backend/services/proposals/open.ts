@@ -176,7 +176,7 @@ async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
   const theirs = await remoteHead(cx, wt, remote, branch)
   const isPushed = theirs === head
   if (!isPushed && theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
-  const { body, isRefused } = await illustrated(p, cx, f, str(p.body), '## Screenshots')
+  const { body, refused } = await illustrated(p, cx, f, str(p.body), '## Screenshots')
   if (!isPushed) {
     await lfsFirst(cx, wt, p)
     cx.clock.inTime('the push')
@@ -189,7 +189,7 @@ async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
     throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn’t opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
-  return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}${isRefused ? ' without its screenshots, which GitHub refused' : ''}`, extra: { url, head } }
+  return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}${refused}`, extra: { url, head } }
 }
 
 export const open: Kind = {

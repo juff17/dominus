@@ -1,4 +1,4 @@
-import { ForgeKind, type Repo, api } from '../../core/forge.ts'
+import { ApiError, ForgeKind, type Repo, api } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { type Caller, PictureRefused, call, log, uploadFile, uploadGithubPicture } from './forge.ts'
 import { join, sep } from 'node:path'
@@ -34,8 +34,10 @@ type Sent = { url: string; isPicture: boolean }
 
 function withoutPictures(body: string, places: Places): string {
   return body.replace(REFS, (all: string, _code: string | undefined, _alt: string | undefined, src: string | undefined, label: string | undefined, href: string | undefined) => {
-    if (src !== undefined) return placeOf(places, targetOf(src)) ? '' : all
-    return href !== undefined && places.has(targetOf(href)) ? (label ?? '') : all
+    const ref = targetOf(src ?? href ?? '')
+    if (!ref || IS_WEB.test(ref)) return all
+    if (src !== undefined) return placeOf(places, ref) ? '' : all
+    return places.has(ref) ? (label ?? '') : all
   })
 }
 
@@ -80,6 +82,7 @@ export async function attach(cx: Pick<ProposeCx, 'exec' | 'env'>, f: Repo, body:
 }
 
 const MAY_SKIP: ReadonlySet<string> = new Set(['open', 'push'])
+export const needsYouToPost = (p: Stored): boolean => p.kind === 'push'
 export const maySkipImages = (p: Stored): boolean => MAY_SKIP.has(p.kind)
 
 const TAKES_PASTE = new Set(['comment', 'reply', 'general'])
@@ -138,7 +141,7 @@ export async function uploaded(p: Stored, cx: RunCx, f: Repo, body = str(p.body)
   return withUploads(body, places, sent, heading)
 }
 
-export type Illustrated = { body: string; hasPictures: boolean; isRefused: boolean }
+export type Illustrated = { body: string; hasPictures: boolean; refused: string }
 
 export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, heading = ''): Promise<Illustrated> {
   const { images, places } = attachedTo(p)
@@ -146,13 +149,14 @@ export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, h
     const text = withoutPictures(body, places)
     const dead = deadPicture(text, new Map(), f.kind, false)
     if (dead) throw new Error(dead)
-    return { body: text, hasPictures: false, isRefused: false }
+    return { body: text, hasPictures: false, refused: '' }
   }
   try {
-    return { body: await uploaded(p, cx, f, body, heading), hasPictures: images.length > 0 && p.is_shown_only !== true, isRefused: false }
+    return { body: await uploaded(p, cx, f, body, heading), hasPictures: images.length > 0 && p.is_shown_only !== true, refused: '' }
   } catch (err) {
+    if (err instanceof ApiError) throw new Error(`The screenshots weren’t uploaded, so nothing was pushed (${err.message}). Try again, or untick posting them to go without`)
     if (!(err instanceof PictureRefused)) throw err
     log.warn('screenshots refused, so only the text goes out', { id: p.id, kind: p.kind, err })
-    return { body: withoutPictures(body, places), hasPictures: false, isRefused: true }
+    return { body: withoutPictures(body, places), hasPictures: false, refused: ` without its screenshots: ${err.said}` }
   }
 }

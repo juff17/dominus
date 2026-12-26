@@ -4612,7 +4612,7 @@ components:
         images:
           type: array
           maxItems: 20
-          description: "Absolute paths of screenshots that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`"
+          description: "Absolute paths of screenshots that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`"
           items: { type: string }
         noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
 
