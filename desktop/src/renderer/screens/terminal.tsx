@@ -2,9 +2,10 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
 import { P } from '../../../../backend/core/palette.ts'
-import { D, opened } from '../api.ts'
+import { D, call, messageOf, opened, say, useSetting } from '../api.ts'
 import { copyAsked } from '../copyasked.ts'
 import { mouseSteadier } from '../mouse.ts'
+import { termSize, zoomOf } from '../termsize.ts'
 
 const THEME = {
   background: P.crust,
@@ -28,6 +29,20 @@ const THEME = {
   brightMagenta: P.rose,
   brightCyan: P.patina,
   brightWhite: P.subtext0,
+}
+
+const SIZE = 'general.terminalTextSize'
+const textSize = termSize(
+  async size => {
+    const r = messageOf(await call('PATCH', '/v1/settings', { [SIZE]: size }))
+    return r.isOk ? '' : r.message
+  },
+  why => say({ isOk: false, message: `Couldn’t save the terminal text size: ${why}` }),
+)
+
+export function useTerminalTextSize(): void {
+  const saved = useSetting(SIZE)
+  useEffect(() => textSize.heard(saved), [saved])
 }
 
 const PAGE = Math.random().toString(36).slice(2, 8)
@@ -59,11 +74,17 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
     if (!el) return
     const id = `t${PAGE}-${++next}`
     const linkHandler = { activate: (_e: MouseEvent, uri: string) => void D().open.url(uri).then(opened) }
-    const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000, linkHandler })
+    const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: textSize.now(), lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000, linkHandler })
     const fit = new FitAddon()
     term.loadAddon(fit)
     const osc = term.parser.registerOscHandler(52, copyAsked(text => D().clipboard.write(text), opened))
     term.attachCustomKeyEventHandler(e => {
+      const zoom = zoomOf(e)
+      if (zoom) {
+        e.preventDefault()
+        if (e.type === 'keydown') textSize.zoom(zoom)
+        return false
+      }
       if (e.type === 'keydown' && e.ctrlKey && e.shiftKey && e.code === 'KeyC' && term.hasSelection()) {
         D().clipboard.write(term.getSelection())
         return false
@@ -101,17 +122,23 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
     const input = term.onData(d => D().pty.write(id, d))
     const title = term.onTitleChange(t => titled.current?.(t))
     void D().pty.open(id, argv, cwd, term.cols, term.rows)
-    const ro = new ResizeObserver(() => {
+    const refit = () => {
       fit.fit()
       D().pty.resize(id, term.cols, term.rows)
-    })
+    }
+    const ro = new ResizeObserver(refit)
     ro.observe(el)
+    const unfollow = textSize.follow(size => {
+      term.options.fontSize = size
+      refit()
+    })
     if (shown.current && !document.querySelector('.scrim') && !(keepsTyping && isTyping())) term.focus()
     return () => {
       ended = true
       live.current = null
       onTyper?.(null)
       ro.disconnect()
+      unfollow()
       osc.dispose()
       input.dispose()
       title.dispose()
