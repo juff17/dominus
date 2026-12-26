@@ -1,0 +1,404 @@
+{
+ "branch": {
+  "changes": {
+   "root": "/home/dev/projects/api/.claude/worktrees/ENG-431-retry-webhooks",
+   "branch": "ENG-431-retry-webhooks",
+   "main": "main",
+   "base": "branch",
+   "files": [
+    {
+     "path": "db/migrations/0042_job_run_at.sql",
+     "status": "A",
+     "untracked": false,
+     "add": 4,
+     "del": 0,
+     "binary": false
+    },
+    {
+     "path": "docs/retry-flow.png",
+     "status": "M",
+     "untracked": false,
+     "add": 0,
+     "del": 0,
+     "binary": true
+    },
+    {
+     "path": "docs/webhooks.md",
+     "status": "A",
+     "untracked": true,
+     "add": 4,
+     "del": 0,
+     "binary": false
+    },
+    {
+     "path": "src/jobs/queue.ts",
+     "old": "src/queue.ts",
+     "status": "R",
+     "untracked": false,
+     "add": 4,
+     "del": 4,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/backoff.ts",
+     "status": "A",
+     "untracked": false,
+     "add": 10,
+     "del": 0,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/deliver.ts",
+     "status": "M",
+     "untracked": false,
+     "add": 20,
+     "del": 9,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/events.ts",
+     "old": "src/webhooks/event-names.ts",
+     "status": "R",
+     "untracked": false,
+     "add": 0,
+     "del": 0,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/notify.ts",
+     "status": "D",
+     "untracked": false,
+     "add": 0,
+     "del": 12,
+     "binary": false
+    },
+    {
+     "path": "test/webhooks/deliver.test.ts",
+     "status": "M",
+     "untracked": false,
+     "add": 14,
+     "del": 2,
+     "binary": false
+    }
+   ],
+   "counts": {
+    "work": 2,
+    "branch": 9
+   },
+   "commits": [
+    {
+     "sha": "fd8b80c",
+     "subject": "Retry a webhook that timed out or got a 5xx",
+     "at": 1797709500000
+    },
+    {
+     "sha": "9bfb5fc",
+     "subject": "Let a job wait until its run time",
+     "at": 1797708180000
+    },
+    {
+     "sha": "45f608a",
+     "subject": "Work out the wait between webhook tries",
+     "at": 1797706800000
+    }
+   ]
+  },
+  "diffs": {
+   "db/migrations/0042_job_run_at.sql": {
+    "part": {
+     "path": "db/migrations/0042_job_run_at.sql",
+     "diff": "diff --git a/db/migrations/0042_job_run_at.sql b/db/migrations/0042_job_run_at.sql\nnew file mode 100644\nindex 0000000..6971c10\n--- /dev/null\n+++ b/db/migrations/0042_job_run_at.sql\n@@ -0,0 +1,4 @@\n+ALTER TABLE job ADD COLUMN run_at timestamptz NOT NULL DEFAULT now();\n+ALTER TABLE delivery ADD COLUMN attempts integer NOT NULL DEFAULT 0;\n+\n+CREATE INDEX job_waiting_run_at ON job (run_at) WHERE state = 'waiting';\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "db/migrations/0042_job_run_at.sql",
+     "diff": "diff --git a/db/migrations/0042_job_run_at.sql b/db/migrations/0042_job_run_at.sql\nnew file mode 100644\nindex 0000000..6971c10\n--- /dev/null\n+++ b/db/migrations/0042_job_run_at.sql\n@@ -0,0 +1,4 @@\n+ALTER TABLE job ADD COLUMN run_at timestamptz NOT NULL DEFAULT now();\n+ALTER TABLE delivery ADD COLUMN attempts integer NOT NULL DEFAULT 0;\n+\n+CREATE INDEX job_waiting_run_at ON job (run_at) WHERE state = 'waiting';\n",
+     "isCut": false
+    }
+   },
+   "docs/retry-flow.png": {
+    "part": {
+     "path": "docs/retry-flow.png",
+     "diff": "diff --git a/docs/retry-flow.png b/docs/retry-flow.png\nindex b955dcd..7e0b211 100644\nBinary files a/docs/retry-flow.png and b/docs/retry-flow.png differ\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "docs/retry-flow.png",
+     "diff": "diff --git a/docs/retry-flow.png b/docs/retry-flow.png\nindex b955dcd..7e0b211 100644\nBinary files a/docs/retry-flow.png and b/docs/retry-flow.png differ\n",
+     "isCut": false
+    }
+   },
+   "docs/webhooks.md": {
+    "part": {
+     "path": "docs/webhooks.md",
+     "diff": "diff --git a/docs/webhooks.md b/docs/webhooks.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/webhooks.md\n@@ -0,0 +1,4 @@\n+# Webhook retries\n+\n+A delivery that times out or gets a 5xx is tried again, up to 6 times.\n+The wait starts at 30 seconds and grows 4 times with each try, up to 6 hours.\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "docs/webhooks.md",
+     "diff": "diff --git a/docs/webhooks.md b/docs/webhooks.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/webhooks.md\n@@ -0,0 +1,4 @@\n+# Webhook retries\n+\n+A delivery that times out or gets a 5xx is tried again, up to 6 times.\n+The wait starts at 30 seconds and grows 4 times with each try, up to 6 hours.\n",
+     "isCut": false
+    }
+   },
+   "src/jobs/queue.ts": {
+    "part": {
+     "path": "src/jobs/queue.ts",
+     "diff": "diff --git a/src/queue.ts b/src/jobs/queue.ts\nsimilarity index 63%\nrename from src/queue.ts\nrename to src/jobs/queue.ts\nindex 1d90e7c..967812b 100644\n--- a/src/queue.ts\n+++ b/src/jobs/queue.ts\n@@ -1,14 +1,14 @@\n import { db } from '../db/client.ts'\n \n-export type JobName = 'invoice.send' | 'report.build'\n+export type JobName = 'invoice.send' | 'report.build' | 'webhook.deliver'\n \n export const queue = {\n-  async add(name: JobName, data: object): Promise<void> {\n-    await db.job.create({ data: { name, data } })\n+  async add(name: JobName, data: object, { runAt = new Date() }: { runAt?: Date } = {}): Promise<void> {\n+    await db.job.create({ data: { name, data, runAt } })\n   },\n \n   async next(): Promise<{ id: string; name: JobName; data: object } | null> {\n-    return db.job.claimFirst({ where: { state: 'waiting' }, orderBy: { createdAt: 'asc' } })\n+    return db.job.claimFirst({ where: { state: 'waiting', runAt: { lte: new Date() } }, orderBy: { runAt: 'asc' } })\n   },\n \n   async done(id: string): Promise<void> {\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/jobs/queue.ts",
+     "diff": "diff --git a/src/queue.ts b/src/jobs/queue.ts\nsimilarity index 63%\nrename from src/queue.ts\nrename to src/jobs/queue.ts\nindex 1d90e7c..967812b 100644\n--- a/src/queue.ts\n+++ b/src/jobs/queue.ts\n@@ -1,29 +1,29 @@\n import { db } from '../db/client.ts'\n \n-export type JobName = 'invoice.send' | 'report.build'\n+export type JobName = 'invoice.send' | 'report.build' | 'webhook.deliver'\n \n export const queue = {\n-  async add(name: JobName, data: object): Promise<void> {\n-    await db.job.create({ data: { name, data } })\n+  async add(name: JobName, data: object, { runAt = new Date() }: { runAt?: Date } = {}): Promise<void> {\n+    await db.job.create({ data: { name, data, runAt } })\n   },\n \n   async next(): Promise<{ id: string; name: JobName; data: object } | null> {\n-    return db.job.claimFirst({ where: { state: 'waiting' }, orderBy: { createdAt: 'asc' } })\n+    return db.job.claimFirst({ where: { state: 'waiting', runAt: { lte: new Date() } }, orderBy: { runAt: 'asc' } })\n   },\n \n   async done(id: string): Promise<void> {\n     await db.job.update({ where: { id }, data: { state: 'done' } })\n   },\n \n   async failed(id: string, why: string): Promise<void> {\n     await db.job.update({ where: { id }, data: { state: 'failed', why } })\n   },\n \n   async waiting(name: JobName): Promise<number> {\n     return db.job.count({ where: { name, state: 'waiting' } })\n   },\n \n   async drop(id: string): Promise<void> {\n     await db.job.delete({ where: { id } })\n   },\n }\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/backoff.ts": {
+    "part": {
+     "path": "src/webhooks/backoff.ts",
+     "diff": "diff --git a/src/webhooks/backoff.ts b/src/webhooks/backoff.ts\nnew file mode 100644\nindex 0000000..3d38dbb\n--- /dev/null\n+++ b/src/webhooks/backoff.ts\n@@ -0,0 +1,10 @@\n+export const MAX_ATTEMPTS = 6\n+const FIRST_MS = 30_000\n+const LONGEST_MS = 6 * 3_600_000\n+\n+export function backoffMs(attempt: number, random = Math.random): number {\n+  const wait = Math.min(LONGEST_MS, FIRST_MS * 4 ** (attempt - 1))\n+  return Math.round(wait * (0.8 + random() * 0.4))\n+}\n+\n+export const isRetryable = (status: number): boolean => status === 0 || status === 408 || status === 429 || status >= 500\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/backoff.ts",
+     "diff": "diff --git a/src/webhooks/backoff.ts b/src/webhooks/backoff.ts\nnew file mode 100644\nindex 0000000..3d38dbb\n--- /dev/null\n+++ b/src/webhooks/backoff.ts\n@@ -0,0 +1,10 @@\n+export const MAX_ATTEMPTS = 6\n+const FIRST_MS = 30_000\n+const LONGEST_MS = 6 * 3_600_000\n+\n+export function backoffMs(attempt: number, random = Math.random): number {\n+  const wait = Math.min(LONGEST_MS, FIRST_MS * 4 ** (attempt - 1))\n+  return Math.round(wait * (0.8 + random() * 0.4))\n+}\n+\n+export const isRetryable = (status: number): boolean => status === 0 || status === 408 || status === 429 || status >= 500\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/deliver.ts": {
+    "part": {
+     "path": "src/webhooks/deliver.ts",
+     "diff": "diff --git a/src/webhooks/deliver.ts b/src/webhooks/deliver.ts\nindex 713e1de..8d029e8 100644\n--- a/src/webhooks/deliver.ts\n+++ b/src/webhooks/deliver.ts\n@@ -1,12 +1,14 @@\n import { createHmac } from 'node:crypto'\n import { db } from '../db/client.ts'\n+import { queue } from '../jobs/queue.ts'\n import { logger } from '../log.ts'\n+import { MAX_ATTEMPTS, backoffMs, isRetryable } from './backoff.ts'\n import type { Endpoint, WebhookEvent } from './types.ts'\n \n const log = logger('webhooks')\n-const TIMEOUT_MS = 5000\n+const TIMEOUT_MS = 10_000\n \n-export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent }\n+export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent; attempt: number }\n \n export function sign(body: string, secret: string): string {\n   return createHmac('sha256', secret).update(body).digest('hex')\n@@ -33,20 +35,29 @@ export function bodyOf(event: WebhookEvent): string {\n   return JSON.stringify({ id: event.id, type: event.type, createdAt: event.createdAt, data: event.data })\n }\n \n-export async function deliver({ id, endpoint, event }: Delivery): Promise<void> {\n+export async function deliver({ id, endpoint, event, attempt }: Delivery): Promise<void> {\n   const body = bodyOf(event)\n-  const response = await post(endpoint.url, body, headersFor(body, endpoint))\n-  if (!response.ok) {\n-    log.error('webhook failed', { id, status: response.status })\n-    await db.delivery.update({ where: { id }, data: { state: 'failed' } })\n+  const status = await post(endpoint.url, body, headersFor(body, endpoint)).then(\n+    response => response.status,\n+    () => 0,\n+  )\n+  if (status >= 200 && status < 300) {\n+    await db.delivery.update({ where: { id }, data: { state: 'sent', attempts: attempt } })\n     return\n   }\n-  await db.delivery.update({ where: { id }, data: { state: 'sent' } })\n+  if (!isRetryable(status) || attempt >= MAX_ATTEMPTS) {\n+    log.error('webhook failed', { id, status, attempt })\n+    await db.delivery.update({ where: { id }, data: { state: 'failed', attempts: attempt } })\n+    return\n+  }\n+  const runAt = new Date(Date.now() + backoffMs(attempt))\n+  log.warn('webhook will retry', { id, status, attempt, runAt })\n+  await queue.add('webhook.deliver', { id, attempt: attempt + 1 }, { runAt })\n }\n \n export async function deliverAll(event: WebhookEvent): Promise<void> {\n   for (const endpoint of await endpointsFor(event)) {\n     const { id } = await db.delivery.create({ data: { endpointId: endpoint.id, eventId: event.id } })\n-    await deliver({ id, endpoint, event })\n+    await deliver({ id, endpoint, event, attempt: 1 })\n   }\n }\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/deliver.ts",
+     "diff": "diff --git a/src/webhooks/deliver.ts b/src/webhooks/deliver.ts\nindex 713e1de..8d029e8 100644\n--- a/src/webhooks/deliver.ts\n+++ b/src/webhooks/deliver.ts\n@@ -1,52 +1,63 @@\n import { createHmac } from 'node:crypto'\n import { db } from '../db/client.ts'\n+import { queue } from '../jobs/queue.ts'\n import { logger } from '../log.ts'\n+import { MAX_ATTEMPTS, backoffMs, isRetryable } from './backoff.ts'\n import type { Endpoint, WebhookEvent } from './types.ts'\n \n const log = logger('webhooks')\n-const TIMEOUT_MS = 5000\n+const TIMEOUT_MS = 10_000\n \n-export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent }\n+export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent; attempt: number }\n \n export function sign(body: string, secret: string): string {\n   return createHmac('sha256', secret).update(body).digest('hex')\n }\n \n export function headersFor(body: string, endpoint: Endpoint): Record<string, string> {\n   return {\n     'content-type': 'application/json',\n     'user-agent': 'acme-webhooks/1',\n     'x-acme-signature': sign(body, endpoint.secret),\n   }\n }\n \n async function post(url: string, body: string, headers: Record<string, string>): Promise<Response> {\n   return fetch(url, { method: 'POST', body, headers, signal: AbortSignal.timeout(TIMEOUT_MS) })\n }\n \n export async function endpointsFor(event: WebhookEvent): Promise<Endpoint[]> {\n   const rows = await db.endpoint.findMany({ where: { accountId: event.accountId, isEnabled: true } })\n   return rows.filter(row => row.events.includes(event.type))\n }\n \n export function bodyOf(event: WebhookEvent): string {\n   return JSON.stringify({ id: event.id, type: event.type, createdAt: event.createdAt, data: event.data })\n }\n \n-export async function deliver({ id, endpoint, event }: Delivery): Promise<void> {\n+export async function deliver({ id, endpoint, event, attempt }: Delivery): Promise<void> {\n   const body = bodyOf(event)\n-  const response = await post(endpoint.url, body, headersFor(body, endpoint))\n-  if (!response.ok) {\n-    log.error('webhook failed', { id, status: response.status })\n-    await db.delivery.update({ where: { id }, data: { state: 'failed' } })\n+  const status = await post(endpoint.url, body, headersFor(body, endpoint)).then(\n+    response => response.status,\n+    () => 0,\n+  )\n+  if (status >= 200 && status < 300) {\n+    await db.delivery.update({ where: { id }, data: { state: 'sent', attempts: attempt } })\n     return\n   }\n-  await db.delivery.update({ where: { id }, data: { state: 'sent' } })\n+  if (!isRetryable(status) || attempt >= MAX_ATTEMPTS) {\n+    log.error('webhook failed', { id, status, attempt })\n+    await db.delivery.update({ where: { id }, data: { state: 'failed', attempts: attempt } })\n+    return\n+  }\n+  const runAt = new Date(Date.now() + backoffMs(attempt))\n+  log.warn('webhook will retry', { id, status, attempt, runAt })\n+  await queue.add('webhook.deliver', { id, attempt: attempt + 1 }, { runAt })\n }\n \n export async function deliverAll(event: WebhookEvent): Promise<void> {\n   for (const endpoint of await endpointsFor(event)) {\n     const { id } = await db.delivery.create({ data: { endpointId: endpoint.id, eventId: event.id } })\n-    await deliver({ id, endpoint, event })\n+    await deliver({ id, endpoint, event, attempt: 1 })\n   }\n }\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/events.ts": {
+    "part": {
+     "path": "src/webhooks/events.ts",
+     "diff": "diff --git a/src/webhooks/event-names.ts b/src/webhooks/events.ts\nsimilarity index 100%\nrename from src/webhooks/event-names.ts\nrename to src/webhooks/events.ts\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/events.ts",
+     "diff": "diff --git a/src/webhooks/event-names.ts b/src/webhooks/events.ts\nsimilarity index 100%\nrename from src/webhooks/event-names.ts\nrename to src/webhooks/events.ts\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/notify.ts": {
+    "part": {
+     "path": "src/webhooks/notify.ts",
+     "diff": "diff --git a/src/webhooks/notify.ts b/src/webhooks/notify.ts\ndeleted file mode 100644\nindex e772a83..0000000\n--- a/src/webhooks/notify.ts\n+++ /dev/null\n@@ -1,12 +0,0 @@\n-import { request } from 'node:http'\n-\n-export function notify(url: string, payload: object): void {\n-  const body = JSON.stringify(payload)\n-  const call = request(url, { method: 'POST' })\n-  call.on('error', () => {})\n-  call.end(body)\n-}\n-\n-export function notifyAll(urls: string[], payload: object): void {\n-  for (const url of urls) notify(url, payload)\n-}\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/notify.ts",
+     "diff": "diff --git a/src/webhooks/notify.ts b/src/webhooks/notify.ts\ndeleted file mode 100644\nindex e772a83..0000000\n--- a/src/webhooks/notify.ts\n+++ /dev/null\n@@ -1,12 +0,0 @@\n-import { request } from 'node:http'\n-\n-export function notify(url: string, payload: object): void {\n-  const body = JSON.stringify(payload)\n-  const call = request(url, { method: 'POST' })\n-  call.on('error', () => {})\n-  call.end(body)\n-}\n-\n-export function notifyAll(urls: string[], payload: object): void {\n-  for (const url of urls) notify(url, payload)\n-}\n",
+     "isCut": false
+    }
+   },
+   "test/webhooks/deliver.test.ts": {
+    "part": {
+     "path": "test/webhooks/deliver.test.ts",
+     "diff": "diff --git a/test/webhooks/deliver.test.ts b/test/webhooks/deliver.test.ts\nindex 75e319a..588fd00 100644\n--- a/test/webhooks/deliver.test.ts\n+++ b/test/webhooks/deliver.test.ts\n@@ -1,7 +1,7 @@\n import assert from 'node:assert/strict'\n import { test } from 'node:test'\n import { deliver, sign } from '../../src/webhooks/deliver.ts'\n-import { endpoint, event, server } from '../helpers.ts'\n+import { endpoint, event, queued, server } from '../helpers.ts'\n \n test('signs the body with the endpoint secret', () => {\n   assert.equal(sign('{}', 'shh').length, 64)\n@@ -9,6 +9,18 @@ test('signs the body with the endpoint secret', () => {\n \n test('marks a delivery sent', async () => {\n   const s = await server(200)\n-  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event() })\n+  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n   assert.equal(s.calls.length, 1)\n })\n+\n+test('queues another try after a 503', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd2', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n+  assert.deepEqual(await queued('webhook.deliver'), [{ id: 'd2', attempt: 2 }])\n+})\n+\n+test('gives up after the last attempt', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd3', endpoint: endpoint(s.url), event: event(), attempt: 6 })\n+  assert.deepEqual(await queued('webhook.deliver'), [])\n+})\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "test/webhooks/deliver.test.ts",
+     "diff": "diff --git a/test/webhooks/deliver.test.ts b/test/webhooks/deliver.test.ts\nindex 75e319a..588fd00 100644\n--- a/test/webhooks/deliver.test.ts\n+++ b/test/webhooks/deliver.test.ts\n@@ -1,14 +1,26 @@\n import assert from 'node:assert/strict'\n import { test } from 'node:test'\n import { deliver, sign } from '../../src/webhooks/deliver.ts'\n-import { endpoint, event, server } from '../helpers.ts'\n+import { endpoint, event, queued, server } from '../helpers.ts'\n \n test('signs the body with the endpoint secret', () => {\n   assert.equal(sign('{}', 'shh').length, 64)\n })\n \n test('marks a delivery sent', async () => {\n   const s = await server(200)\n-  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event() })\n+  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n   assert.equal(s.calls.length, 1)\n })\n+\n+test('queues another try after a 503', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd2', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n+  assert.deepEqual(await queued('webhook.deliver'), [{ id: 'd2', attempt: 2 }])\n+})\n+\n+test('gives up after the last attempt', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd3', endpoint: endpoint(s.url), event: event(), attempt: 6 })\n+  assert.deepEqual(await queued('webhook.deliver'), [])\n+})\n",
+     "isCut": false
+    }
+   }
+  }
+ },
+ "work": {
+  "changes": {
+   "root": "/home/dev/projects/api/.claude/worktrees/ENG-431-retry-webhooks",
+   "branch": "ENG-431-retry-webhooks",
+   "main": "main",
+   "base": "work",
+   "files": [
+    {
+     "path": "docs/retry-flow.png",
+     "status": "M",
+     "untracked": false,
+     "add": 0,
+     "del": 0,
+     "binary": true
+    },
+    {
+     "path": "docs/webhooks.md",
+     "status": "A",
+     "untracked": true,
+     "add": 4,
+     "del": 0,
+     "binary": false
+    }
+   ],
+   "counts": {
+    "work": 2,
+    "branch": 9
+   },
+   "commits": [
+    {
+     "sha": "fd8b80c",
+     "subject": "Retry a webhook that timed out or got a 5xx",
+     "at": 1797709500000
+    },
+    {
+     "sha": "9bfb5fc",
+     "subject": "Let a job wait until its run time",
+     "at": 1797708180000
+    },
+    {
+     "sha": "45f608a",
+     "subject": "Work out the wait between webhook tries",
+     "at": 1797706800000
+    }
+   ]
+  },
+  "diffs": {
+   "docs/retry-flow.png": {
+    "part": {
+     "path": "docs/retry-flow.png",
+     "diff": "diff --git a/docs/retry-flow.png b/docs/retry-flow.png\nindex b955dcd..7e0b211 100644\nBinary files a/docs/retry-flow.png and b/docs/retry-flow.png differ\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "docs/retry-flow.png",
+     "diff": "diff --git a/docs/retry-flow.png b/docs/retry-flow.png\nindex b955dcd..7e0b211 100644\nBinary files a/docs/retry-flow.png and b/docs/retry-flow.png differ\n",
+     "isCut": false
+    }
+   },
+   "docs/webhooks.md": {
+    "part": {
+     "path": "docs/webhooks.md",
+     "diff": "diff --git a/docs/webhooks.md b/docs/webhooks.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/webhooks.md\n@@ -0,0 +1,4 @@\n+# Webhook retries\n+\n+A delivery that times out or gets a 5xx is tried again, up to 6 times.\n+The wait starts at 30 seconds and grows 4 times with each try, up to 6 hours.\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "docs/webhooks.md",
+     "diff": "diff --git a/docs/webhooks.md b/docs/webhooks.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/webhooks.md\n@@ -0,0 +1,4 @@\n+# Webhook retries\n+\n+A delivery that times out or gets a 5xx is tried again, up to 6 times.\n+The wait starts at 30 seconds and grows 4 times with each try, up to 6 hours.\n",
+     "isCut": false
+    }
+   }
+  }
+ },
+ "commit": {
+  "changes": {
+   "root": "/home/dev/projects/api/.claude/worktrees/ENG-431-retry-webhooks",
+   "branch": "ENG-431-retry-webhooks",
+   "main": "main",
+   "base": "fd8b80c",
+   "files": [
+    {
+     "path": "src/webhooks/deliver.ts",
+     "status": "M",
+     "untracked": false,
+     "add": 20,
+     "del": 9,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/events.ts",
+     "old": "src/webhooks/event-names.ts",
+     "status": "R",
+     "untracked": false,
+     "add": 0,
+     "del": 0,
+     "binary": false
+    },
+    {
+     "path": "src/webhooks/notify.ts",
+     "status": "D",
+     "untracked": false,
+     "add": 0,
+     "del": 12,
+     "binary": false
+    },
+    {
+     "path": "test/webhooks/deliver.test.ts",
+     "status": "M",
+     "untracked": false,
+     "add": 14,
+     "del": 2,
+     "binary": false
+    }
+   ],
+   "counts": {
+    "work": 2,
+    "branch": 9
+   },
+   "commits": [
+    {
+     "sha": "fd8b80c",
+     "subject": "Retry a webhook that timed out or got a 5xx",
+     "at": 1797709500000
+    },
+    {
+     "sha": "9bfb5fc",
+     "subject": "Let a job wait until its run time",
+     "at": 1797708180000
+    },
+    {
+     "sha": "45f608a",
+     "subject": "Work out the wait between webhook tries",
+     "at": 1797706800000
+    }
+   ]
+  },
+  "diffs": {
+   "src/webhooks/deliver.ts": {
+    "part": {
+     "path": "src/webhooks/deliver.ts",
+     "diff": "diff --git a/src/webhooks/deliver.ts b/src/webhooks/deliver.ts\nindex 713e1de..8d029e8 100644\n--- a/src/webhooks/deliver.ts\n+++ b/src/webhooks/deliver.ts\n@@ -1,12 +1,14 @@\n import { createHmac } from 'node:crypto'\n import { db } from '../db/client.ts'\n+import { queue } from '../jobs/queue.ts'\n import { logger } from '../log.ts'\n+import { MAX_ATTEMPTS, backoffMs, isRetryable } from './backoff.ts'\n import type { Endpoint, WebhookEvent } from './types.ts'\n \n const log = logger('webhooks')\n-const TIMEOUT_MS = 5000\n+const TIMEOUT_MS = 10_000\n \n-export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent }\n+export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent; attempt: number }\n \n export function sign(body: string, secret: string): string {\n   return createHmac('sha256', secret).update(body).digest('hex')\n@@ -33,20 +35,29 @@ export function bodyOf(event: WebhookEvent): string {\n   return JSON.stringify({ id: event.id, type: event.type, createdAt: event.createdAt, data: event.data })\n }\n \n-export async function deliver({ id, endpoint, event }: Delivery): Promise<void> {\n+export async function deliver({ id, endpoint, event, attempt }: Delivery): Promise<void> {\n   const body = bodyOf(event)\n-  const response = await post(endpoint.url, body, headersFor(body, endpoint))\n-  if (!response.ok) {\n-    log.error('webhook failed', { id, status: response.status })\n-    await db.delivery.update({ where: { id }, data: { state: 'failed' } })\n+  const status = await post(endpoint.url, body, headersFor(body, endpoint)).then(\n+    response => response.status,\n+    () => 0,\n+  )\n+  if (status >= 200 && status < 300) {\n+    await db.delivery.update({ where: { id }, data: { state: 'sent', attempts: attempt } })\n     return\n   }\n-  await db.delivery.update({ where: { id }, data: { state: 'sent' } })\n+  if (!isRetryable(status) || attempt >= MAX_ATTEMPTS) {\n+    log.error('webhook failed', { id, status, attempt })\n+    await db.delivery.update({ where: { id }, data: { state: 'failed', attempts: attempt } })\n+    return\n+  }\n+  const runAt = new Date(Date.now() + backoffMs(attempt))\n+  log.warn('webhook will retry', { id, status, attempt, runAt })\n+  await queue.add('webhook.deliver', { id, attempt: attempt + 1 }, { runAt })\n }\n \n export async function deliverAll(event: WebhookEvent): Promise<void> {\n   for (const endpoint of await endpointsFor(event)) {\n     const { id } = await db.delivery.create({ data: { endpointId: endpoint.id, eventId: event.id } })\n-    await deliver({ id, endpoint, event })\n+    await deliver({ id, endpoint, event, attempt: 1 })\n   }\n }\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/deliver.ts",
+     "diff": "diff --git a/src/webhooks/deliver.ts b/src/webhooks/deliver.ts\nindex 713e1de..8d029e8 100644\n--- a/src/webhooks/deliver.ts\n+++ b/src/webhooks/deliver.ts\n@@ -1,52 +1,63 @@\n import { createHmac } from 'node:crypto'\n import { db } from '../db/client.ts'\n+import { queue } from '../jobs/queue.ts'\n import { logger } from '../log.ts'\n+import { MAX_ATTEMPTS, backoffMs, isRetryable } from './backoff.ts'\n import type { Endpoint, WebhookEvent } from './types.ts'\n \n const log = logger('webhooks')\n-const TIMEOUT_MS = 5000\n+const TIMEOUT_MS = 10_000\n \n-export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent }\n+export type Delivery = { id: string; endpoint: Endpoint; event: WebhookEvent; attempt: number }\n \n export function sign(body: string, secret: string): string {\n   return createHmac('sha256', secret).update(body).digest('hex')\n }\n \n export function headersFor(body: string, endpoint: Endpoint): Record<string, string> {\n   return {\n     'content-type': 'application/json',\n     'user-agent': 'acme-webhooks/1',\n     'x-acme-signature': sign(body, endpoint.secret),\n   }\n }\n \n async function post(url: string, body: string, headers: Record<string, string>): Promise<Response> {\n   return fetch(url, { method: 'POST', body, headers, signal: AbortSignal.timeout(TIMEOUT_MS) })\n }\n \n export async function endpointsFor(event: WebhookEvent): Promise<Endpoint[]> {\n   const rows = await db.endpoint.findMany({ where: { accountId: event.accountId, isEnabled: true } })\n   return rows.filter(row => row.events.includes(event.type))\n }\n \n export function bodyOf(event: WebhookEvent): string {\n   return JSON.stringify({ id: event.id, type: event.type, createdAt: event.createdAt, data: event.data })\n }\n \n-export async function deliver({ id, endpoint, event }: Delivery): Promise<void> {\n+export async function deliver({ id, endpoint, event, attempt }: Delivery): Promise<void> {\n   const body = bodyOf(event)\n-  const response = await post(endpoint.url, body, headersFor(body, endpoint))\n-  if (!response.ok) {\n-    log.error('webhook failed', { id, status: response.status })\n-    await db.delivery.update({ where: { id }, data: { state: 'failed' } })\n+  const status = await post(endpoint.url, body, headersFor(body, endpoint)).then(\n+    response => response.status,\n+    () => 0,\n+  )\n+  if (status >= 200 && status < 300) {\n+    await db.delivery.update({ where: { id }, data: { state: 'sent', attempts: attempt } })\n     return\n   }\n-  await db.delivery.update({ where: { id }, data: { state: 'sent' } })\n+  if (!isRetryable(status) || attempt >= MAX_ATTEMPTS) {\n+    log.error('webhook failed', { id, status, attempt })\n+    await db.delivery.update({ where: { id }, data: { state: 'failed', attempts: attempt } })\n+    return\n+  }\n+  const runAt = new Date(Date.now() + backoffMs(attempt))\n+  log.warn('webhook will retry', { id, status, attempt, runAt })\n+  await queue.add('webhook.deliver', { id, attempt: attempt + 1 }, { runAt })\n }\n \n export async function deliverAll(event: WebhookEvent): Promise<void> {\n   for (const endpoint of await endpointsFor(event)) {\n     const { id } = await db.delivery.create({ data: { endpointId: endpoint.id, eventId: event.id } })\n-    await deliver({ id, endpoint, event })\n+    await deliver({ id, endpoint, event, attempt: 1 })\n   }\n }\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/events.ts": {
+    "part": {
+     "path": "src/webhooks/events.ts",
+     "diff": "diff --git a/src/webhooks/event-names.ts b/src/webhooks/events.ts\nsimilarity index 100%\nrename from src/webhooks/event-names.ts\nrename to src/webhooks/events.ts\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/events.ts",
+     "diff": "diff --git a/src/webhooks/event-names.ts b/src/webhooks/events.ts\nsimilarity index 100%\nrename from src/webhooks/event-names.ts\nrename to src/webhooks/events.ts\n",
+     "isCut": false
+    }
+   },
+   "src/webhooks/notify.ts": {
+    "part": {
+     "path": "src/webhooks/notify.ts",
+     "diff": "diff --git a/src/webhooks/notify.ts b/src/webhooks/notify.ts\ndeleted file mode 100644\nindex e772a83..0000000\n--- a/src/webhooks/notify.ts\n+++ /dev/null\n@@ -1,12 +0,0 @@\n-import { request } from 'node:http'\n-\n-export function notify(url: string, payload: object): void {\n-  const body = JSON.stringify(payload)\n-  const call = request(url, { method: 'POST' })\n-  call.on('error', () => {})\n-  call.end(body)\n-}\n-\n-export function notifyAll(urls: string[], payload: object): void {\n-  for (const url of urls) notify(url, payload)\n-}\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "src/webhooks/notify.ts",
+     "diff": "diff --git a/src/webhooks/notify.ts b/src/webhooks/notify.ts\ndeleted file mode 100644\nindex e772a83..0000000\n--- a/src/webhooks/notify.ts\n+++ /dev/null\n@@ -1,12 +0,0 @@\n-import { request } from 'node:http'\n-\n-export function notify(url: string, payload: object): void {\n-  const body = JSON.stringify(payload)\n-  const call = request(url, { method: 'POST' })\n-  call.on('error', () => {})\n-  call.end(body)\n-}\n-\n-export function notifyAll(urls: string[], payload: object): void {\n-  for (const url of urls) notify(url, payload)\n-}\n",
+     "isCut": false
+    }
+   },
+   "test/webhooks/deliver.test.ts": {
+    "part": {
+     "path": "test/webhooks/deliver.test.ts",
+     "diff": "diff --git a/test/webhooks/deliver.test.ts b/test/webhooks/deliver.test.ts\nindex 75e319a..588fd00 100644\n--- a/test/webhooks/deliver.test.ts\n+++ b/test/webhooks/deliver.test.ts\n@@ -1,7 +1,7 @@\n import assert from 'node:assert/strict'\n import { test } from 'node:test'\n import { deliver, sign } from '../../src/webhooks/deliver.ts'\n-import { endpoint, event, server } from '../helpers.ts'\n+import { endpoint, event, queued, server } from '../helpers.ts'\n \n test('signs the body with the endpoint secret', () => {\n   assert.equal(sign('{}', 'shh').length, 64)\n@@ -9,6 +9,18 @@ test('signs the body with the endpoint secret', () => {\n \n test('marks a delivery sent', async () => {\n   const s = await server(200)\n-  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event() })\n+  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n   assert.equal(s.calls.length, 1)\n })\n+\n+test('queues another try after a 503', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd2', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n+  assert.deepEqual(await queued('webhook.deliver'), [{ id: 'd2', attempt: 2 }])\n+})\n+\n+test('gives up after the last attempt', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd3', endpoint: endpoint(s.url), event: event(), attempt: 6 })\n+  assert.deepEqual(await queued('webhook.deliver'), [])\n+})\n",
+     "isCut": false
+    },
+    "full": {
+     "path": "test/webhooks/deliver.test.ts",
+     "diff": "diff --git a/test/webhooks/deliver.test.ts b/test/webhooks/deliver.test.ts\nindex 75e319a..588fd00 100644\n--- a/test/webhooks/deliver.test.ts\n+++ b/test/webhooks/deliver.test.ts\n@@ -1,14 +1,26 @@\n import assert from 'node:assert/strict'\n import { test } from 'node:test'\n import { deliver, sign } from '../../src/webhooks/deliver.ts'\n-import { endpoint, event, server } from '../helpers.ts'\n+import { endpoint, event, queued, server } from '../helpers.ts'\n \n test('signs the body with the endpoint secret', () => {\n   assert.equal(sign('{}', 'shh').length, 64)\n })\n \n test('marks a delivery sent', async () => {\n   const s = await server(200)\n-  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event() })\n+  await deliver({ id: 'd1', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n   assert.equal(s.calls.length, 1)\n })\n+\n+test('queues another try after a 503', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd2', endpoint: endpoint(s.url), event: event(), attempt: 1 })\n+  assert.deepEqual(await queued('webhook.deliver'), [{ id: 'd2', attempt: 2 }])\n+})\n+\n+test('gives up after the last attempt', async () => {\n+  const s = await server(503)\n+  await deliver({ id: 'd3', endpoint: endpoint(s.url), event: event(), attempt: 6 })\n+  assert.deepEqual(await queued('webhook.deliver'), [])\n+})\n",
+     "isCut": false
+    }
+   }
+  }
+ }
+}

@@ -50,7 +50,7 @@ repos:
         entry: ./test.sh changed
         language: system
         require_serial: true
-        files: ^(backend|theme|install|desktop/src|scripts|plugins/dominus|tests|changelog\.d)/
+        files: ^(backend|theme|install|desktop/(src|canvas)|scripts|plugins/dominus|tests|changelog\.d)/
       - id: plugin-version
         name: plugin versions
         entry: tests/plugin-version.sh

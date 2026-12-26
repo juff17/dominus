@@ -1,0 +1,1 @@
+export const gallery = (id, name, prefix, sections) => ({ id, name, prefix, entry: 'gallery.html', size: [1440, 1600], isShut: true, sections: sections.map(s => ({ ...s, boards: s.boards.map(b => ({ clip: '.gal', pad: 0, bg: 'var(--base)', ...b })) })) })

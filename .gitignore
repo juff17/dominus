@@ -18,3 +18,4 @@ backend/dist/
 desktop/dist/
 desktop/test-results/
 dist/
+desktop/canvas/out/
