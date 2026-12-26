@@ -171,6 +171,26 @@ test('the windows menu lists every pop-out and closes them all', async () => {
   await main.getByRole('button', { name: /open windows?$/ }).waitFor({ state: 'detached' })
 })
 
+test('zooming a terminal is saved and changes the ones in other windows, and Ctrl+0 puts it back', async () => {
+  const size = async () => (await t.d.get('/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === 'general.terminalTextSize')?.value
+  const rowsOf = async term => (await term.isVisible()) && term.locator('.xterm-rows > div').count()
+  await main.evaluate(() => window.dominus.win.popOut({ kind: 'agent', id: 's-work', tab: 'terminal' }))
+  const pop = await popAt('agent/s-work/terminal')
+  const there = pop.getByTestId('terminal')
+  await main.keyboard.press('Control+Backquote')
+  const here = main.getByTestId('panel-terminal')
+  const before = await until('both terminals', async () => (await rowsOf(there)) && (await rowsOf(here)))
+  await there.click()
+  for (const _ of [1, 2, 3, 4]) await pop.keyboard.press('Control+Equal')
+  await until('the size saved', async () => (await size()) === 17)
+  await until('bigger text in the main window', async () => (await rowsOf(here)) < before)
+  const zoomed = await rowsOf(there)
+  await here.click()
+  await main.keyboard.press('Control+Digit0')
+  await until('the size back, in the pop-out too', async () => (await size()) === 13 && (await rowsOf(here)) === before && (await rowsOf(there)) > zoomed)
+  await main.keyboard.press('Control+Backquote')
+})
+
 test('a pop-out reloads into the same session', async () => {
   await session('s-work', 'parser')
   await popButton(main, 'parser').click()
