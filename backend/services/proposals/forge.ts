@@ -142,6 +142,10 @@ export async function uploadFile(cx: Sender, f: Repo, name: string, data: Uint8A
   return url
 }
 
+export class PictureRefused extends Error {}
+
+const TURNED_DOWN = /HTTP 4(?!08|29)\d\d/
+
 export async function uploadGithubPicture(cx: Sender, f: Repo, repoId: unknown, name: string, data: Uint8Array): Promise<string> {
   cx.clock.inTime('uploading the attachments')
   if (typeof repoId !== 'number') throw new Error(`GitHub gave no id for ${f.project}, so nothing was posted`)
@@ -150,7 +154,8 @@ export async function uploadGithubPicture(cx: Sender, f: Repo, repoId: unknown, 
   try {
     sent = await sendBody(cx, f, `https://uploads.${f.host}/user-attachments/assets?${query}`, data, 'application/octet-stream', 'POST')
   } catch (e) {
-    if (e instanceof ApiError && e.message.includes('HTTP 404')) throw new Error(`GitHub refused ${name}, so nothing was posted: a picture needs write access to ${f.project}`)
+    if (e instanceof ApiError && e.why !== Why.Limited && TURNED_DOWN.test(e.message))
+      throw new PictureRefused(`GitHub refused ${name}, so nothing was posted: ${e.message.includes('HTTP 404') ? `a picture needs write access to ${f.project}` : e.message}`)
     throw e
   }
   const url = rec(sent).url

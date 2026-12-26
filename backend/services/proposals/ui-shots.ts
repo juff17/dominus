@@ -1,15 +1,18 @@
 import { matchesGlob } from 'node:path'
 
+import type { Repo } from '../../core/forge.ts'
 import { rec } from '../../core/json.ts'
+import { type Kept, attach } from './attachments.ts'
 import { type Caller, GitError, git, log } from './forge.ts'
-import { type Shots, keepShots, runsDir } from './pictures.ts'
+import { runsDir } from './pictures.ts'
 import { ProposeError } from './types.ts'
 
 const REASON_MOST = 300
 const TEST = /\.test\.[^/]+$/
 
-export type UiShots = Shots & { no_shots?: string }
+export type UiShots = Kept & { no_shots?: string }
 type Range = { from: string; head: string }
+type Target = { repo: Repo; body: string }
 
 async function uiGlobs(cx: Caller, wt: string, from: string): Promise<string[]> {
   let text: string
@@ -35,13 +38,14 @@ async function uiChanges(cx: Caller, wt: string, { from, head }: Range): Promise
   return changed.filter(p => !TEST.test(p) && globs.some(g => matchesGlob(p, g)))
 }
 
-export async function uiShots(cx: Caller & { env: Record<string, string | undefined> }, wt: string, range: Range | null, req: { images?: unknown; noShots?: unknown }): Promise<UiShots> {
+export async function uiShots(cx: Caller & { env: Record<string, string | undefined> }, wt: string, range: Range | null, req: { images?: unknown; noShots?: unknown }, to: Target): Promise<UiShots> {
   const { noShots } = req
   if (noShots !== undefined && noShots !== null && (typeof noShots !== 'string' || !noShots.trim() || noShots.length > REASON_MOST)) throw new ProposeError(422, 'invalid', `noShots is one sentence of at most ${REASON_MOST} characters`, 'noShots')
+  const keep = () => attach(cx, to.repo, to.body, { images: req.images })
   const hasImages = Array.isArray(req.images) && req.images.length > 0
-  if (hasImages || noShots) return { ...keepShots(req.images, cx.env), ...(!hasImages && noShots ? { no_shots: noShots.trim() } : {}) }
+  if (hasImages || noShots) return { ...(await keep()), ...(!hasImages && noShots ? { no_shots: noShots.trim() } : {}) }
   const ui = range ? await uiChanges(cx, wt, range) : []
-  if (!ui.length) return keepShots(req.images, cx.env)
+  if (!ui.length) return keep()
   const list = ui.slice(0, 5).join(', ') + (ui.length > 5 ? ` and ${ui.length - 5} more` : '')
   throw new ProposeError(422, 'invalid', `This changes what the user sees (${list}), so it needs screenshots from before and after. Take them the way the repo’s docs say, save them under ${runsDir(cx.env)} and pass their paths as images. If nothing looks different, pass noShots with the reason: the user reads it in Approvals`, 'images')
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git } from '../../../tests/fixtures/proposals/fake-forge.ts'
@@ -22,6 +22,8 @@ const GL_ROUTES = {
   [`${GL_PROJ}/merge_requests?state=opened&source_branch=${BRANCH}`]: [],
   [`POST ${GL_PROJ}/merge_requests`]: { web_url: 'https://gitlab.com/grp/sub/gad/-/merge_requests/9' },
 }
+const HEADED = ['## Why', 'They failed.', '## What changed', 'Retries.', '## Blast radius', 'Nothing.', '## Verification', 'Unit tests.'].join('\n\n')
+const BODY = `Retries payouts.\n\n${HEADED}`
 const who = { session: 's1', pane: '', tmux: '' }
 
 const noFetch: Fetch = async () => {
@@ -60,7 +62,7 @@ function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = 
   }
   const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env: {} }
   const propose = async (req: Record<string, unknown>): Promise<Stored> => {
-    const built = await open.build({ kind: 'open', worktree: wt, title: 'ENG-412: Retry failed payouts', body: 'Retries payouts.', ...req }, who, cx)
+    const built = await open.build({ kind: 'open', worktree: wt, title: 'ENG-412: Retry failed payouts', body: BODY, ...req }, who, cx)
     return { ...built, id: 'p1', status: 'pending', at: 1, session: 's1' } as Stored
   }
   const runCx: RunCx = { exec, fetch: noFetch, clock: clock(), env: {} }
@@ -97,7 +99,7 @@ test('it lists the branch’s commits, then pushes them and opens the PR with th
     '',
     head,
     'ENG-412: Retry failed payouts',
-    'Retries payouts.',
+    BODY,
   ])
   assert.deepEqual((p.commits as { subject: string }[]).map(c => c.subject), ['step 0', 'step 1'])
   assert.equal(p.from, git(b.wt, 'rev-parse', 'origin/main'))
@@ -120,7 +122,7 @@ test('on GitLab it opens an MR against the default branch', async t => {
   assert.match((await b.approve(p)).message, /opened https:\/\/gitlab\.com\/grp\/sub\/gad\/-\/merge_requests\/9$/)
   assert.deepEqual(
     b.forge.posts().map(c => [c.cli, c.path, c.fields]),
-    [['glab', `${GL_PROJ}/merge_requests`, { title: 'ENG-412: Retry failed payouts', source_branch: BRANCH, target_branch: 'main', description: 'Retries payouts.' }]],
+    [['glab', `${GL_PROJ}/merge_requests`, { title: 'ENG-412: Retry failed payouts', source_branch: BRANCH, target_branch: 'main', description: BODY }]],
   )
 })
 
@@ -212,7 +214,7 @@ test('a branch that moved since the proposal, or a command changed in the file, 
 test('its handoff is kept apart from the body it posts, and may be left out', async t => {
   const b = box(t)
   const p = await b.propose({ handoff: '  Retries stay at 7.\n' })
-  assert.deepEqual([p.handoff, p.body], ['Retries stay at 7.', 'Retries payouts.'])
+  assert.deepEqual([p.handoff, p.body], ['Retries stay at 7.', BODY])
   await b.approve(p)
   const sent = JSON.stringify(b.forge.calls)
   assert.match(sent, /Retries payouts/)
@@ -221,4 +223,39 @@ test('its handoff is kept apart from the body it posts, and may be left out', as
   assert.equal('handoff' in (await c.propose({})), false)
   await assert.rejects(c.propose({ handoff: 'x'.repeat(4001) }), refused(/4001 characters, 4000 at most/))
   await assert.rejects(c.propose({ handoff: 4 }), refused(/handoff must be text/))
+})
+
+const refusedHeadings = refused(/lacks ## Blast radius, ## Verification\. Add them/)
+const PARTIAL = 'Retries payouts.\n\n## Why\n\n### What changed:\n\n```\n## Blast radius\n```\n<!-- ## Verification -->'
+
+test('a description without a required heading is refused, naming each one, and Tradeoffs is never asked for', async t => {
+  const b = box(t)
+  await assert.rejects(b.propose({ body: PARTIAL }), refusedHeadings, 'a heading in a code block or a comment isn’t one')
+  await assert.rejects(b.propose({ body: HEADED.replace('## Why', 'Why') }), refused(/lacks ## Why\. Add it/))
+  assert.equal((await b.propose({ body: HEADED })).body, HEADED)
+})
+
+test('a repo with its own PR template is not held to Dominus’s headings, but a template the branch adds changes nothing', async t => {
+  for (const path of ['.github/PULL_REQUEST_TEMPLATE.md', 'pull_request_template.md', 'docs/pull_request_template.txt', '.github/PULL_REQUEST_TEMPLATE/fix.md', '.gitlab/merge_request_templates/Default.md']) {
+    const b = box(t)
+    git(b.wt, 'checkout', '-q', 'main')
+    mkdirSync(dirname(join(b.wt, path)), { recursive: true })
+    writeFileSync(join(b.wt, path), '## Summary\n')
+    git(b.wt, 'add', '.')
+    git(b.wt, 'commit', '-qm', 'template')
+    git(b.wt, 'push', '-q', 'origin', 'HEAD:main')
+    git(b.wt, 'fetch', '-q', 'origin')
+    git(b.wt, 'checkout', '-q', BRANCH)
+    git(b.wt, 'rebase', '-q', 'origin/main')
+    assert.equal((await b.propose({ body: PARTIAL })).body, PARTIAL, path)
+  }
+  const c = box(t)
+  writeFileSync(join(c.wt, 'pull_request_template.md'), 'x')
+  git(c.wt, 'add', '.')
+  git(c.wt, 'commit', '-qm', 'template')
+  await assert.rejects(c.propose({ body: PARTIAL }), refusedHeadings)
+  const url = 'https://gitlab.com/grp/sub/gad.git'
+  await assert.rejects(box(t, GL_ROUTES, url).propose({ body: PARTIAL }), refusedHeadings)
+  const d = box(t, { ...GL_ROUTES, [GL_PROJ]: { default_branch: 'main', merge_requests_template: '## Summary' } }, url)
+  assert.equal((await d.propose({ body: PARTIAL })).body, PARTIAL, 'the template in a GitLab project’s settings counts')
 })

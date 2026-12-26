@@ -1,3 +1,5 @@
+import { PR_HEADINGS } from '../core/pr-headings.ts'
+
 export const POSTED_IMAGES = {
   type: 'array',
   items: { type: 'string' },
@@ -10,5 +12,11 @@ export const POSTED_FILES = {
   description: 'GitLab only, because GitHub takes only pictures: absolute paths of other files to attach, such as a log, each under ~/.local/state/agent-hub/runs/ and up to 20 MB, with no secrets in them. Link one in the body as [words](file name), and the rest are linked at its end. A comment with a file always waits for the user',
 }
 
-export const PR_BODY =
-  "The body follows the repo's PR template when it has one. Otherwise it uses these headings in this order, under 40 lines, short enough to read in a minute: `## Why` (the problem, and the ticket's link when there is one), `## What changed` (what is different for a user or a caller, not a list of files), `## Tradeoffs` (only an option you turned down that a reviewer would ask about), `## Blast radius` (what else uses the changed code and could break, and why it doesn't; \"Nothing outside this screen\" is an answer), `## Verification` (what was reviewed and tested and how, then what wasn't, then each problem you found and left unfixed that isn't flagged with flag_review). Leave out Tradeoffs when it's empty, never the others."
+const SHOTS = "Absolute paths of screenshots that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals beside the diff and can leave them out. Needed when the repo's package.json lists the changed files under dominus.shots. On GitHub they need write access to the repo and are up to 10 MB each; without that access, or on GitHub Enterprise Server, only the user sees them"
+export const OPEN_IMAGES = `${SHOTS}, and a body that places one is refused. Approving uploads them into the description: place each in the body as ![caption](file name), saying which is before and which is after, and the rest go at its end. Never push them to the repo`
+export const PUSH_IMAGES = `${SHOTS}. Approving posts them in one comment on the PR, each under its file name, so name them for what they show. Never push them to the repo`
+
+const HEADINGS = PR_HEADINGS.map(h => `\`## ${h.name}\` (${h.holds})`).join(', ')
+const OPTIONAL = PR_HEADINGS.filter(h => !h.isRequired).map(h => h.name).join(' and ')
+
+export const PR_BODY = `The body opens with one sentence that gives the result, above the first heading. Then it follows the repo's PR template when it has one. Otherwise it uses these headings in this order, under 40 lines, short enough to read in a minute: ${HEADINGS}. Leave out ${OPTIONAL} when it's empty, never the others: a body that lacks one is refused.`

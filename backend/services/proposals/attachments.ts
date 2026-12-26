@@ -1,6 +1,6 @@
 import { ForgeKind, type Repo, api } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
-import { type Caller, call, log, uploadFile, uploadGithubPicture } from './forge.ts'
+import { type Caller, PictureRefused, call, log, uploadFile, uploadGithubPicture } from './forge.ts'
 import { join, sep } from 'node:path'
 
 import { file } from '../../core/contract.ts'
@@ -24,15 +24,22 @@ function deadPicture(body: string, places: Places, forge: string, isShownOnly: b
     if (inside === undefined) continue
     const ref = targetOf(inside)
     if (IS_WEB.test(ref) || (forge === ForgeKind.Gitlab && ref.startsWith('/uploads/'))) continue
-    if (isShownOnly) return `GitHub takes no pictures from you on this repo, so it can’t show ${ref}: take it out of the comment`
-    if (!placeOf(places, ref)) return `${ref} isn’t one of the comment’s screenshots, or two share its name: name one by its file name or full path, or take it out`
+    if (isShownOnly) return `GitHub takes no pictures from you on this repo, so it can’t show ${ref}: take it out of the text`
+    if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots given, or two share its name: name one by its file name or full path, or take it out`
   }
   return ''
 }
 
 type Sent = { url: string; isPicture: boolean }
 
-function withUploads(body: string, places: Places, sent: ReadonlyMap<string, Sent>): string {
+function withoutPictures(body: string, places: Places): string {
+  return body.replace(REFS, (all: string, _code: string | undefined, _alt: string | undefined, src: string | undefined, label: string | undefined, href: string | undefined) => {
+    if (src !== undefined) return placeOf(places, targetOf(src)) ? '' : all
+    return href !== undefined && places.has(targetOf(href)) ? (label ?? '') : all
+  })
+}
+
+function withUploads(body: string, places: Places, sent: ReadonlyMap<string, Sent>, heading: string): string {
   const used = new Set<string>()
   const text = body.replace(REFS, (all: string, _code: string | undefined, alt: string | undefined, src: string | undefined, label: string | undefined, href: string | undefined) => {
     const ref = targetOf(src ?? href ?? '')
@@ -44,7 +51,7 @@ function withUploads(body: string, places: Places, sent: ReadonlyMap<string, Sen
     return `${src !== undefined && file.isPicture ? '!' : ''}[${alt ?? label ?? ''}](${file.url})`
   })
   const rest = [...sent].filter(([name]) => !used.has(name)).map(([name, file]) => `${file.isPicture ? '!' : ''}[${escaped(name)}](${file.url})`)
-  return [text, ...rest].join('\n\n')
+  return [text, ...(heading && rest.length ? [heading] : []), ...rest].filter(Boolean).join('\n\n')
 }
 
 const takesPictures = (host: string): boolean => host === 'github.com' || host.endsWith('.ghe.com')
@@ -72,6 +79,9 @@ export async function attach(cx: Pick<ProposeCx, 'exec' | 'env'>, f: Repo, body:
   return { ...(shots.images.length ? shots : {}), ...(kept.files.length ? kept : {}), ...(isShownOnly ? { is_shown_only: true } : {}) }
 }
 
+const MAY_SKIP: ReadonlySet<string> = new Set(['open', 'push'])
+export const maySkipImages = (p: Stored): boolean => MAY_SKIP.has(p.kind)
+
 const TAKES_PASTE = new Set(['comment', 'reply', 'general'])
 
 export function pasteRefused(p: Stored): string {
@@ -95,13 +105,16 @@ export function pasteInto(p: Stored, paths: readonly string[], env: Record<strin
 
 export const hasFiles = (p: Stored): boolean => Array.isArray(p.files) && p.files.length > 0
 
-export async function uploaded(p: Stored, cx: RunCx, f: Repo): Promise<string> {
-  const body = str(p.body)
+function attachedTo(p: Stored) {
   const images = texts(p.images)
   const files = texts(p.files)
   const paths = [...images, ...files]
   const named = names(paths)
-  const places = placesOf(named, paths, [...texts(p.image_sources), ...texts(p.file_sources)])
+  return { images, files, paths, named, places: placesOf(named, paths, [...texts(p.image_sources), ...texts(p.file_sources)]) }
+}
+
+export async function uploaded(p: Stored, cx: RunCx, f: Repo, body = str(p.body), heading = ''): Promise<string> {
+  const { images, files, paths, named, places } = attachedTo(p)
   const isShownOnly = p.is_shown_only === true
   const dead = deadPicture(body, places, f.kind, isShownOnly)
   if (dead) throw new Error(dead)
@@ -122,5 +135,24 @@ export async function uploaded(p: Stored, cx: RunCx, f: Repo): Promise<string> {
     p.uploads = { ...rec(p.uploads), [name]: url }
     if (typeof had !== 'string') log.info('attachment uploaded', { id: p.id, path, bytes: data.length })
   }
-  return withUploads(body, places, sent)
+  return withUploads(body, places, sent, heading)
+}
+
+export type Illustrated = { body: string; hasPictures: boolean; isRefused: boolean }
+
+export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, heading = ''): Promise<Illustrated> {
+  const { images, places } = attachedTo(p)
+  if (p.skip_images === true) {
+    const text = withoutPictures(body, places)
+    const dead = deadPicture(text, new Map(), f.kind, false)
+    if (dead) throw new Error(dead)
+    return { body: text, hasPictures: false, isRefused: false }
+  }
+  try {
+    return { body: await uploaded(p, cx, f, body, heading), hasPictures: images.length > 0 && p.is_shown_only !== true, isRefused: false }
+  } catch (err) {
+    if (!(err instanceof PictureRefused)) throw err
+    log.warn('screenshots refused, so only the text goes out', { id: p.id, kind: p.kind, err })
+    return { body: withoutPictures(body, places), hasPictures: false, isRefused: true }
+  }
 }

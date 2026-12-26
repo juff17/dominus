@@ -25,9 +25,10 @@ export function withoutPasted(body: string, path: string): string {
 const PASTES = new Set(['comment', 'general', 'reply'])
 export const takesPaste = (p: { kind: string; isEditable: boolean; isShownOnly: boolean; status: string }): boolean => p.isEditable && PASTES.has(p.kind) && !p.isShownOnly && (p.status === 'pending' || p.status === 'failed')
 
-const POSTS_SHOTS = new Set(['jira', 'general', 'comment', 'reply'])
+const SKIPS_SHOTS = new Set(['open', 'push'])
+export const maySkipShots = (p: { kind: string; isShownOnly: boolean; images: readonly string[]; status: string }): boolean => SKIPS_SHOTS.has(p.kind) && p.images.length > 0 && !p.isShownOnly && (p.status === 'pending' || p.status === 'failed')
 
-export function shotsLabel(p: { kind: string; isShownOnly: boolean }): string {
-  if (!POSTS_SHOTS.has(p.kind)) return 'Screenshots'
+export function shotsLabel(p: { isShownOnly: boolean }, isSkipping = false): string {
+  if (isSkipping) return 'Screenshots only you see'
   return p.isShownOnly ? 'Screenshots only you see, GitHub takes none from you here' : 'Screenshots it will attach'
 }
