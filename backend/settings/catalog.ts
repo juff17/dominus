@@ -8,6 +8,7 @@ import { HOME, PAGES } from './pages.ts'
 import { PIPE_FROM, PIPE_FROM_DEFAULT } from './pipe-from.ts'
 import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
+import { TERMINAL_TEXT } from './terminal-size.ts'
 import { SandboxMode } from './sandbox-mode.ts'
 import { REPLACEMENT, STANDARD_WORDS } from './dictation.ts'
 import { SCOPES, Scope } from '../core/scope.ts'
@@ -54,6 +55,7 @@ const DEFINED = [
     bool('sandbox.localSockets', false),
     head('appearance'),
     choice('general.codeColors', CODE_COLORS, CodeColor.Dominus),
+    number('general.terminalTextSize', TERMINAL_TEXT.start, { min: TERMINAL_TEXT.min, max: TERMINAL_TEXT.max }),
   ]),
   define('editor', SectionGroup.App, [
     head('opening'),

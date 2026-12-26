@@ -252,6 +252,11 @@
         "label": "Coding agent",
         "sub": "Which coding agent Dominus starts by default"
       },
+      "general.terminalTextSize": {
+        "label": "Terminal text size",
+        "sub": "From 8 to 32, in every terminal in the desktop app. In a terminal, Ctrl and + or - changes it, and Ctrl+0 puts it back to 13",
+        "unit": "px"
+      },
       "general.homePage": {
         "label": "Home page",
         "sub": "The page the desktop app opens on"
