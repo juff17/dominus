@@ -8,7 +8,7 @@ import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
 import { statusLine } from '../ticket-pr.tsx'
 import { failedWhy } from '../ticket-sheet.tsx'
-import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
+import { FetchState, Lane, type Ticket, TicketParent, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
 import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 
@@ -65,6 +65,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         <span class="clamp2 hw-name" title={t.title}>
           {t.title}
         </span>
+        <TicketParent name={t.parent} />
         {status && (
           <span class="ellipsis hw-aside" title={status} style={{ color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
             {status}

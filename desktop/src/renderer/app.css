@@ -400,6 +400,8 @@ button.card:hover { background: var(--hover); }
 .ticket-board > section[aria-label=Mine] { flex-grow: 1.2; }
 .ticket-lanes { display: grid; gap: 10px; }
 .ticket-lanes h3 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ticket-parent { display: flex; min-width: 0; }
+.ticket-parent > .tag { flex-shrink: 1; min-width: 0; }
 .ticket-card { cursor: grab; }
 .ticket-card[data-moving] { opacity: .6; cursor: progress; }
 .ticket-line { color: var(--sub); font-size: var(--text-sm); }

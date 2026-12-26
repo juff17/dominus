@@ -6,7 +6,7 @@ import { ICON, Icon } from '../ui.tsx'
 import type { Role } from './ticket-model.ts'
 import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 
-type Shown = { priority?: string; parent?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+type Shown = { priority?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 
 export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | undefined): Line {
   const a = lead?.[1]
@@ -16,7 +16,7 @@ export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | 
   if (lead && a) return agentLine(lead[0], a)
   const ended = lastEnded(t.ended ?? {})
   if (ended) return endedLine(ended[0], ended[1], ago)
-  return { text: [t.priority, t.parent].filter(Boolean).join(' · '), color: 'var(--sub)' }
+  return { text: t.priority ?? '', color: 'var(--sub)' }
 }
 
 export function endedText(e: Ended): string {

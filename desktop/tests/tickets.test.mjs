@@ -223,6 +223,16 @@ test('Automations: everyone’s answer changes, a name GitHub can’t have is re
   await panel.getByRole('dialog').waitFor({ state: 'detached' })
 })
 
+test('a board card names its ticket’s parent, also once an agent is on it, and a ticket without one leaves it out', async () => {
+  await nav('tickets')
+  const parent = key => page.locator(`main[aria-label=Tickets] [data-ticket=${key}]`).getByTitle(/^Parent: /)
+  await parent('ENG-1').waitFor()
+  assert.equal(await parent('ENG-1').innerText(), 'Partner API')
+  assert.match(await page.locator('[data-ticket=ENG-2] [data-status-line]').innerText(), /Worker|Reviewer/)
+  assert.match(await parent('ENG-2').innerText(), /^Webhooks that never lose an event/)
+  assert.equal(await parent('ENG-3').count(), 0)
+})
+
 test('the Tickets board filter narrows the cards, names a query with no match, and is not on Drafts', async () => {
   await nav('tickets')
   const cards = page.locator('[data-ticket]')
@@ -339,6 +349,8 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   const card = board.locator('[data-ticket=ENG-1]')
   await card.waitFor()
   await t.shot('hub-ticket-board')
+  assert.equal(await card.getByTitle('Parent: Partner API').innerText(), 'Partner API')
+  assert.equal(await board.locator('[data-ticket=ENG-3]').getByTitle(/^Parent: /).count(), 0)
   assert.deepEqual(await board.getByRole('heading', { level: 3 }).locator('span:first-child').allInnerTexts(), columns)
 
   await card.click()

@@ -48,7 +48,7 @@ const issue = (key: string, status: string, assignee?: string, extra: Record<str
     ...extra,
   },
 })
-const ISSUES = [issue('ENG-1', '1'), issue('ENG-2', '3', 'me-1'), issue('ENG-3', '9'), issue('ENG-4', '4', 'someone-else')]
+const ISSUES = [issue('ENG-1', '1'), issue('ENG-2', '3', 'me-1', { parent: { key: 'ENG-90', fields: { summary: 'Payouts v2' } } }), issue('ENG-3', '9'), issue('ENG-4', '4', 'someone-else')]
 
 type Call = { url: string; auth: boolean; method?: string; body?: string }
 function fakeFetch(answers: Record<string, unknown>, opts: { status?: Record<string, number>; headers?: Record<string, string> } = {}) {
@@ -123,6 +123,8 @@ test('the board copies the columns, picks the newest active sprint and splits un
   const mine = b.mine[0]
   assert.equal(mine.url, 'https://acme.atlassian.net/browse/ENG-2')
   assert.equal(mine.points, 3)
+  assert.equal(mine.parent, 'Payouts v2')
+  assert.equal(b.unassigned[0]?.parent, undefined)
   assert.equal(mine.type, 'story')
   assert.equal(mine.column, '1')
 })
