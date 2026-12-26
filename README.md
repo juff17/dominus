@@ -558,7 +558,7 @@ backend. To try a worktree's:
 ### Tests
 
 While you work, run what the change reaches. CI runs every suite, and `desktop` takes minutes, so
-there's no need to run them all before each commit:
+there's no need to run them all before each commit. Pre-commit runs `unit` and `hub` for you:
 
 ```bash
 npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
@@ -607,8 +607,8 @@ them beside the diff. Any repo can ask for the same with that field in its own r
 
 ### Pre-commit
 
-[pre-commit](https://pre-commit.com) lints the staged files, runs `npm run check`, then the unit
-tests the staged files reach. Set it up once per clone, after `npm run setup`:
+[pre-commit](https://pre-commit.com) lints the staged files, runs `npm run check`, then every unit
+and hub test. Set it up once per clone, after `npm run setup`:
 
 ```bash
 uv tool install pre-commit
@@ -623,7 +623,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `check` | `npm run check`: the types of `backend/`, `install/`, `desktop/` and the tests, and every check in [CI checks](#ci-checks) but the audit, side by side | [`scripts/check.sh`](scripts/check.sh) |
-| `test-changed` | `./test.sh changed` with the staged files. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
+| `test-unit` | `./test.sh unit hub`: every unit and hub test, about 30 seconds. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
 | `plugin-version` | a change in `plugins/` comes with a new plugin version | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
