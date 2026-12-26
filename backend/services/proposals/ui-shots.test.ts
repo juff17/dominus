@@ -5,11 +5,14 @@ import { dirname, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { execWith, fakeForge, git } from '../../../tests/fixtures/proposals/fake-forge.ts'
+import { ForgeKind, repoAt } from '../../core/forge.ts'
 import { shotOf } from './pictures.ts'
 import { ProposeError } from './types.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'ui-shots-log-'))
 const { uiShots } = await import('./ui-shots.ts')
+
+const TO = { repo: repoAt(ForgeKind.Gitlab, 'gitlab.com', 'g/gad'), body: '' }
 
 const PNG = Buffer.from('89504e470d0a1a0a00', 'hex')
 
@@ -34,7 +37,7 @@ function box(t: TestContext, pkg: unknown) {
   git(wt, 'init', '-q', '-b', 'main')
   const from = commit('package.json', typeof pkg === 'string' ? pkg : JSON.stringify(pkg))
   const cx = { exec: execWith(fakeForge({})), env }
-  const ask = (head: string, req: Parameters<typeof uiShots>[3] = {}) => uiShots(cx, wt, { from, head }, req)
+  const ask = (head: string, req: Parameters<typeof uiShots>[3] = {}) => uiShots(cx, wt, { from, head }, req, TO)
   const shot = write(join(root, 'state', 'agent-hub', 'runs', 'look', 'board.png'), PNG)
   return { root, wt, cx, env, commit, write, ask, shot }
 }
@@ -56,7 +59,7 @@ test('a change to the UI is refused without screenshots, and says which files an
 
 test('with screenshots it goes through, and Dominus keeps its own copies', async t => {
   const b = box(t, UI)
-  const { images, no_shots } = await b.ask(b.commit('app/board.tsx', 'x'), { images: [b.shot] })
+  const { images = [], no_shots } = await b.ask(b.commit('app/board.tsx', 'x'), { images: [b.shot] })
   assert.equal(images.length, 1)
   assert.notEqual(images[0], b.shot)
   assert.ok(existsSync(images[0] as string))
@@ -74,11 +77,11 @@ test('a reason stands in for screenshots, and an empty or long one is refused', 
 
 test('nothing is asked of other files, tests, a rebase, or a repo that does not ask for them', async t => {
   const b = box(t, UI)
-  const none = { images: [], image_sources: [] }
+  const none = {}
   assert.deepEqual(await b.ask(b.commit('server/api.ts', 'x')), none)
   assert.deepEqual(await b.ask(b.commit('app/board.test.tsx', 'x')), none)
   b.commit('app/board.tsx', 'x')
-  assert.deepEqual(await uiShots(b.cx, b.wt, null, {}), none)
+  assert.deepEqual(await uiShots(b.cx, b.wt, null, {}, TO), none)
   for (const pkg of [{}, '{ not json', { dominus: { shots: 'app' } }]) {
     const c = box(t, pkg)
     assert.deepEqual(await c.ask(c.commit('app/board.tsx', 'x')), none)

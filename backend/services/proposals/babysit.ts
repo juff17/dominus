@@ -3,11 +3,11 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
-import { errCode } from '../../core/log.ts'
+import { errCode, errorMessage } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
-import { attach, hasFiles, uploaded } from './attachments.ts'
+import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
@@ -384,7 +384,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === RebaseKind.Conflict })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, ...(await uiShots(cx, wt, rebase ? null : { from: lease, head }, req)), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, ...(await uiShots(cx, wt, rebase ? null : { from: lease, head }, req, { repo: parseUrl(url).repo, body: '' })), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
@@ -442,7 +442,21 @@ export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void>
   await git(cx, wt, 'lfs', 'push', '--end-of-options', str(p.remote), str(p.head))
 }
 
-async function runPush(p: Stored, cx: Sender): Promise<Ran> {
+const AFTER_PUSH_S = 30
+
+async function postShots(p: Stored, cx: RunCx, body: string): Promise<string> {
+  const { repo: f, number } = forgeOf(p)
+  const own = { exec: cx.exec, clock: { left: () => AFTER_PUSH_S, inTime: () => {} } }
+  try {
+    await send(own, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+    return ' and posted its screenshots'
+  } catch (err) {
+    log.error('screenshots not posted after the push', { id: p.id, err })
+    return `, but its screenshots weren’t posted (${errorMessage(err)})`
+  }
+}
+
+async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   const wt = str(p.worktree)
   const head = str(p.head)
   const lease = str(p.lease)
@@ -456,11 +470,14 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   const { removes } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, { base: str(p.base), base_remote: str(p.base_remote) }))
   const shown = (Array.isArray(p.removes) ? p.removes : []).map(c => str(rec(c).sha))
   if (removes.length !== shown.length || removes.some((sha, i) => sha !== shown[i])) throw new Error('The commits this push would take off the branch changed; propose it again')
+  const hasShots = Array.isArray(p.images) && p.images.length > 0
+  const shots = hasShots ? await illustrated(p, cx, forgeOf(p).repo, `Screenshots of ${head.slice(0, 7)}:`) : null
   await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
   await git(cx, wt, ...pushArgs(p))
+  const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : (shots?.refused ?? '')
   const n = Array.isArray(p.commits) ? p.commits.length : 0
-  return { message: `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}`, extra: { head } }
+  return { message: `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}${after}`, extra: { head } }
 }
 
 export const built = (build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Record<string, unknown>>): Kind['build'] =>

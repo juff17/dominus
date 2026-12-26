@@ -58,6 +58,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     images: p.images ?? [],
     files: p.files ?? [],
     isShownOnly: p.is_shown_only === true,
+    isSkippingImages: p.skip_images === true,
     noShots: p.no_shots ?? null,
   }
 }
@@ -294,8 +295,9 @@ export function proposalRoutes(ctx: Context): Route[] {
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       const drop = strings(o, 'drop')
       const images = strings(o, 'images')
+      const skipImages = bool(o, 'skipImages')
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
-        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}) }).then(body),
+        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),
       )
     }),
 

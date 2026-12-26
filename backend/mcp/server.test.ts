@@ -127,6 +127,7 @@ test('propose_open gives every PR body the same headings in order, unless the re
   const said = toolNamed('propose_open')?.description ?? ''
   const headings = [...said.matchAll(/`## ([^`]+)`/g)].map(m => m[1])
   assert.deepEqual(headings, ['Why', 'What changed', 'Tradeoffs', 'Blast radius', 'Verification'], 'any agent, with or without a skill, learns the headings only from this tool')
+  assert.match(said, /opens with one sentence that gives the result, above the first heading/)
   assert.match(said, /follows the repo's PR template when it has one/)
   assert.match(said, /Leave out Tradeoffs when it's empty, never the others/)
   assert.match(said, /left unfixed that isn't flagged with flag_review/, 'with review flags off, the body is where the user sees it')

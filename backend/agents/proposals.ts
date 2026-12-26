@@ -44,6 +44,7 @@ export type Proposal = {
   images?: string[]
   files?: string[]
   is_shown_only?: boolean
+  skip_images?: boolean
   no_shots?: string
   briefing?: string
   category?: string

@@ -603,7 +603,7 @@ isn't in it.
 
 An agent whose diff touches a file listed under `dominus.shots` in `package.json` has to pass
 screenshots to `propose_open` or `propose_push`, or say why nothing looks different. Approvals shows
-them beside the diff. Any repo can ask for the same with that field in its own root `package.json`.
+them beside the diff, and approving posts them on the PR unless you untick that. Any repo can ask for the same with that field in its own root `package.json`.
 
 ### Pre-commit
 

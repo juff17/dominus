@@ -34,7 +34,7 @@ export const proposalWorld = (): ProposalWorld => ({
   engine: sharedEngine(),
 })
 
-export type Approval = { body?: string; images?: readonly string[]; always?: boolean; drop?: readonly string[] }
+export type Approval = { body?: string; images?: readonly string[]; always?: boolean; drop?: readonly string[]; skipImages?: boolean }
 
 export type ProposalServices = {
   approve(p: Proposal, a?: Approval): Promise<Result>
@@ -65,7 +65,7 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
 
   async function approve(p: Proposal, a: Approval = {}): Promise<Result> {
     const unsaved = a.always ? saveAlways(p) : ''
-    return said(await w.engine.approve(p.id, { ...(a.body !== undefined ? { body: a.body } : {}), ...(a.images?.length ? { images: a.images } : {}), drop: a.drop ?? [], by: By.User }), unsaved)
+    return said(await w.engine.approve(p.id, { ...(a.body !== undefined ? { body: a.body } : {}), ...(a.images?.length ? { images: a.images } : {}), ...(a.skipImages !== undefined ? { skipImages: a.skipImages } : {}), drop: a.drop ?? [], by: By.User }), unsaved)
   }
 
   return {
