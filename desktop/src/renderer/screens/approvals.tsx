@@ -4,14 +4,14 @@ import { ContextLineKind, D, type ProposalSummary, Screen, act, ago, ask, call, 
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
 import { splitPath, useBarHeight } from '../diffview.tsx'
 import type { FileReview, Review } from '../flags.ts'
-import { Banner, GlyphBox, Stepper } from '../parts.tsx'
+import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { ProposalBody } from './approval-body.tsx'
 import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
-import { DOING, VERB, drafts, lookOfApproval, shotsLabel, takesPaste } from './approval-look.ts'
+import { DOING, VERB, drafts, lookOfApproval, maySkipShots, shotsLabel, takesPaste } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
@@ -35,6 +35,7 @@ type Proposal = ProposalSummary & {
   images: string[]
   files: string[]
   isShownOnly: boolean
+  isSkippingImages: boolean
   noShots: string | null
 }
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
@@ -67,6 +68,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   bodyNow.current = body ?? ''
   const pasting = usePaste(id, () => drafts.get(id) ?? bodyNow.current, setBody)
   const [drop, setDrop] = useState<Set<string>>(new Set())
+  const [skipping, setSkipping] = useState<boolean | null>(null)
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [settling, setSettling] = useState<Settling | null>(null)
   const sending = useRef(false)
@@ -121,6 +123,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const p = now ? { ...fetched, isRunning: now.isRunning, status: now.status } : fetched
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
+  const isSkipping = maySkipShots(p) && (skipping ?? p.isSkippingImages)
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const canApprove = allViewed || !mustView
   const failed = p.status === 'failed'
@@ -138,7 +141,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
-    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(pasting.paths.length && takesPaste(p) ? { images: pasting.paths } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
+    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(pasting.paths.length && takesPaste(p) ? { images: pasting.paths } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
   }
   const decide = (method: string, path: string) => settle(Settling.Decide, () => act(method, path))
   const next = () => {
@@ -227,7 +230,12 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
-          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p)} />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p, isSkipping)} />}
+          {maySkipShots(p) && (
+            <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>
+              Post them on the {prWord(p.pr?.forge)}
+            </Check>
+          )}
           {p.files.length > 0 && <Files paths={p.files} src={n => `/v1/proposals/${enc(id)}/files/${n}`} />}
           {p.noShots && (
             <div class="ap-part">

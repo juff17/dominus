@@ -5,8 +5,10 @@ import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../c
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
+import { illustrated } from './attachments.ts'
 import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
+import { checkHeadings } from './pr-body.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -30,11 +32,11 @@ async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): P
   return repoAt(kind, host, project)
 }
 
-async function defaultBranch(cx: Caller, f: Repo): Promise<string> {
-  const v = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}` : proj(f)))
-  const base = str(v.default_branch)
+async function projectOf(cx: Caller, f: Repo): Promise<{ project: Record<string, unknown>; base: string }> {
+  const project = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}` : proj(f)))
+  const base = str(project.default_branch)
   if (!base) throw invalid(`${f.cli} named no default branch for ${f.project}`)
-  return base
+  return { project, base }
 }
 
 export async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
@@ -80,7 +82,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const f = await repoOf(cx, wt, remote, req.forge)
   const branch = await git(cx, wt, 'branch', '--show-current')
   if (!branch || (await midRebase(cx, wt))) throw invalid('The worktree is in the middle of a rebase, or on no branch: finish it or abort it first', 'worktree')
-  const base = await defaultBranch(cx, f)
+  const { project, base } = await projectOf(cx, f)
   if (branch === base) throw invalid(`${branch} is the default branch: commit on the ticket’s own branch`, 'worktree')
   const open = await openFor(cx, f, branch)
   if (open) throw invalid(`${open} is already open for ${branch}: propose a push to it with propose_push`, 'worktree')
@@ -98,6 +100,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const commits: CommitInfo[] = []
   for (const sha of shas) commits.push(await commitInfo(cx, wt, sha))
   const from = await git(cx, wt, 'merge-base', baseRef, head)
+  await checkHeadings(cx, wt, from, project, body)
   const lease = await remoteHead(cx, wt, remote, branch)
   if (lease && lease !== head) {
     try {
@@ -121,7 +124,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
     pushes_to: await pushesTo(cx, wt, remote),
     body,
     ...handoff,
-    ...(await uiShots(cx, wt, { from, head }, req)),
+    ...(await uiShots(cx, wt, { from, head }, req, { repo: f, body })),
     command: pushCommand(plan),
     where: `${prOf(f, branch).repo} ${branch} → ${base}`,
   }
@@ -146,9 +149,8 @@ const repoFrom = (p: Stored): Repo => {
   return repoAt(pr.forge, pr.host, pr.project)
 }
 
-async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
+async function create(cx: Sender, f: Repo, p: Stored, body: string): Promise<string> {
   const title = str(p.pr_title)
-  const body = str(p.body)
   const branch = str(p.branch)
   const base = str(p.base)
   const made =
@@ -160,7 +162,7 @@ async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
   return url
 }
 
-async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
+async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
   const f = repoFrom(p)
   const wt = str(p.worktree)
   const head = str(p.head)
@@ -172,20 +174,22 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   const open = await openFor(cx, f, branch)
   if (open) throw new Error(`${open} is already open for ${branch}; nothing was pushed`)
   const theirs = await remoteHead(cx, wt, remote, branch)
-  if (theirs !== head) {
-    if (theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
+  const isPushed = theirs === head
+  if (!isPushed && theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
+  const { body, refused } = await illustrated(p, cx, f, str(p.body), '## Screenshots')
+  if (!isPushed) {
     await lfsFirst(cx, wt, p)
     cx.clock.inTime('the push')
     await git(cx, wt, ...pushArgs(p))
   }
   let url: string
   try {
-    url = await create(cx, f, p)
+    url = await create(cx, f, p, body)
   } catch (e) {
     throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn’t opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
-  return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}`, extra: { url, head } }
+  return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}${refused}`, extra: { url, head } }
 }
 
 export const open: Kind = {

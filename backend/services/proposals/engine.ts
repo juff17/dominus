@@ -9,7 +9,7 @@ import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
-import { pasteInto, pasteRefused } from './attachments.ts'
+import { maySkipImages, needsYouToPost, pasteInto, pasteRefused } from './attachments.ts'
 import { JobKind } from './babysit-kinds.ts'
 import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
@@ -24,7 +24,7 @@ export const SEND_S = 90
 export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
-export type Approval = { body?: string; images?: readonly string[]; drop?: readonly string[]; by?: By; isDue?: boolean }
+export type Approval = { body?: string; images?: readonly string[]; drop?: readonly string[]; skipImages?: boolean; by?: By; isDue?: boolean }
 export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -284,6 +284,10 @@ export function engine(w: World): Engine {
         return { ok: false, message: errorMessage(err), id }
       }
     }
+    if (a.skipImages !== undefined) {
+      if (!maySkipImages(p)) return { ok: false, message: 'Only a new PR or a push can leave its screenshots out', id }
+      p.skip_images = a.skipImages
+    } else if (a.by !== undefined && a.by !== By.User && needsYouToPost(p)) p.skip_images = true
     const handed = kind.handBack?.(p, a.drop ?? []) ?? null
     const wasCutOff = !handed && Boolean(p.running)
     if (wasCutOff) log.warn('approval was cut off', { id, started: (p.running as { at?: unknown }).at })

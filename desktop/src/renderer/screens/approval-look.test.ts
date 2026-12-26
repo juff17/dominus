@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
+import { maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
 
 test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {
-  for (const kind of ['general', 'comment', 'reply', 'jira']) assert.equal(shotsLabel({ kind, isShownOnly: false }), 'Screenshots it will attach', kind)
-  assert.equal(shotsLabel({ kind: 'comment', isShownOnly: true }), 'Screenshots only you see, GitHub takes none from you here')
-  assert.equal(shotsLabel({ kind: 'push', isShownOnly: false }), 'Screenshots')
+  assert.equal(shotsLabel({ isShownOnly: false }), 'Screenshots it will attach')
+  assert.equal(shotsLabel({ isShownOnly: true }), 'Screenshots only you see, GitHub takes none from you here')
+  assert.equal(shotsLabel({ isShownOnly: false }, true), 'Screenshots only you see')
+})
+
+test('only a push or a new PR that would post screenshots lets you leave them out', () => {
+  const p = { kind: 'open', isShownOnly: false, images: ['/s/a.png'], status: 'pending' }
+  for (const more of [{}, { kind: 'push' }, { status: 'failed' }]) assert.equal(maySkipShots({ ...p, ...more }), true, JSON.stringify(more))
+  for (const more of [{ kind: 'comment' }, { isShownOnly: true }, { images: [] }, { status: 'done' }]) assert.equal(maySkipShots({ ...p, ...more }), false, JSON.stringify(more))
 })
 
 test('a pasted picture goes where the cursor was, and removing it takes out each mention of it', () => {

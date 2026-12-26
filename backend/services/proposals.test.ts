@@ -30,9 +30,9 @@ function world(answer: { ok: boolean; message: string } = { ok: true, message: '
 
 test('approve hands the engine the edited text and the commits left out, as you', async () => {
   const { w, calls } = world()
-  const r = await proposalServices(w).approve(push, { body: 'Fixed', drop: ['bbb'] })
+  const r = await proposalServices(w).approve(push, { body: 'Fixed', drop: ['bbb'], skipImages: true })
   assert.deepEqual([r.isOk, r.message], [true, 'Pushed'])
-  assert.deepEqual(calls, [['approve', 'p1', { body: 'Fixed', drop: ['bbb'], by: 'user' }]])
+  assert.deepEqual(calls, [['approve', 'p1', { body: 'Fixed', skipImages: true, drop: ['bbb'], by: 'user' }]])
 })
 
 test('reject and dismiss ask the engine, and its silence reads as done or failed', async () => {

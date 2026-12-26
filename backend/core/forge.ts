@@ -29,12 +29,14 @@ export class CallFailed extends Error {
   readonly cmd: string[]
   readonly exit: number | null
   readonly out: string
-  constructor(message: string, why: Why, cmd: string[], exit: number | null, out = '') {
+  readonly http: number
+  constructor(message: string, why: Why, cmd: string[], exit: number | null, out = '', http = 0) {
     super(message)
     this.why = why
     this.cmd = cmd
     this.exit = exit
     this.out = out
+    this.http = http
   }
 }
 export class AuthError extends CallFailed {}
@@ -54,7 +56,8 @@ export function callFailed(r: RunResult, cmd: string[], timeoutMs?: number): Cal
     ? `no answer in ${Math.round((timeoutMs ?? 0) / 1000)} s`
     : lastLine(said).slice(0, 500) || (r.exit === null ? 'no answer in time' : `exit ${r.exit}`)
   const why = timedOut ? 'failed' : whyFailed(r)
-  return why === Why.Auth ? new AuthError(message, why, cmd, r.exit, r.out) : new ApiError(message, why, cmd, r.exit, r.out)
+  const http = Number(/\bHTTP (\d{3})\b/.exec(said)?.[1] ?? 0)
+  return why === Why.Auth ? new AuthError(message, why, cmd, r.exit, r.out, http) : new ApiError(message, why, cmd, r.exit, r.out, http)
 }
 
 export function jsonCall(run: Runner, timeoutMs: number): (cmd: string[]) => Promise<unknown> {

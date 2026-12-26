@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const nav = screen => async t => {
@@ -22,6 +22,21 @@ const githubProof = async t => {
   const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
   const body = 'PASS 2/2, tested on `abc1234def56`.\n\n- Saving shows the toast: passed\n- A failed save shows the error: passed'
   writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gad #77' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').locator('img').waitFor()
+}
+
+const openedWithShots = async t => {
+  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const id = '1012-open-gad'
+  const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '4-open', '0')
+  mkdirSync(kept, { recursive: true })
+  const image = join(kept, 'after.png')
+  writeFileSync(image, await t.page.screenshot())
+  const approvals = join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const push = JSON.parse(readFileSync(join(approvals, '1001-push-gad.json'), 'utf8'))
+  const body = 'The board fits a narrow window.\n\n![After](after.png)\n\n## Why\n\nCards were cut off.'
+  writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, kind: 'open', key: 'open', title: 'Open PR: Fit the board', pr_title: 'Fit the board', base: 'main', from: push.lease, at: Date.now() - 60_000, body, images: [image], image_sources: [image] }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
@@ -125,7 +140,7 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
-    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments },
+    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots },
   },
   {
     id: 'tickets',
