@@ -3,6 +3,7 @@ import type { Tally } from '../../../../backend/services/monitors/tally.ts'
 import { act as send, useOnce } from '../api.ts'
 import { Tone } from '../states.ts'
 import type { Pipeline } from './monitors.tsx'
+import { Ink } from '../parts.tsx'
 import { type Act, actOf, callsOf, saidOf } from './pipe-act-model.ts'
 
 type Props = { tally: Tally; pipes: readonly Pipeline[] }
@@ -11,9 +12,9 @@ const NAME: Record<Act['kind'], string> = { retry: 'Retry', undo: 'Undo', run: '
 export function PipeText({ tally, pipes }: Props) {
   const { text, color } = saidOf(tally, pipes)
   return (
-    <span class="ellipsis" title={text} style={{ color }}>
+    <Ink class="ellipsis" title={text} color={color}>
       {text}
-    </span>
+    </Ink>
   )
 }
 

@@ -45,7 +45,7 @@ export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { 
   return trimUrl(/(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? promptPrUrl(m.agent.prompt))
 }
 
-export const words = (query: string): string[] => query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+const words = (query: string): string[] => query.toLowerCase().trim().split(/\s+/).filter(Boolean)
 
 export function hitsIn(text: string, ws: readonly string[]): number[] {
   const low = text.toLowerCase()
@@ -59,13 +59,11 @@ export function hitsIn(text: string, ws: readonly string[]): number[] {
   return [...at].sort((a, b) => a - b)
 }
 
-export const matches = (fields: readonly string[], ws: readonly string[]): boolean => ws.every(w => fields.some(f => f.toLowerCase().includes(w)))
-
-export const filtering = (query: string): boolean => words(query).length > 0
+const matches = (fields: readonly string[], ws: readonly string[]): boolean => ws.every(w => fields.some(f => f.toLowerCase().includes(w)))
 
 export const RunGroup = { Needs: 'needs', Watching: 'watching', Ended: 'ended' } as const
 export type RunGroup = (typeof RunGroup)[keyof typeof RunGroup]
-export const RUN_GROUPS: readonly RunGroup[] = [RunGroup.Needs, RunGroup.Watching, RunGroup.Ended]
+const RUN_GROUPS: readonly RunGroup[] = [RunGroup.Needs, RunGroup.Watching, RunGroup.Ended]
 export const MonitorKind = { Pr: 'pr', Pipe: 'pipe', Logs: 'logs', Other: 'other' } as const
 export type MonitorKind = (typeof MonitorKind)[keyof typeof MonitorKind]
 
@@ -107,12 +105,12 @@ export function kindOf(m: Kinded): MonitorKind {
   return kind === MonitorKind.Pr && pipeTargetOf(m.agent.prompt, m.command) ? MonitorKind.Pipe : kind
 }
 
-export const matchUrl = (url: string): string => sameUrl(url)
-export const matchTarget = (target: string): string => `target:${target.trim().toLowerCase()}`
-export const matchName = (name: string): string => `name:${name}`
+const matchUrl = (url: string): string => sameUrl(url)
+const matchTarget = (target: string): string => `target:${target.trim().toLowerCase()}`
+const matchName = (name: string): string => `name:${name}`
 const RANK: Record<MonitorState, number> = { action: 0, watching: 1, stale: 2, ended: 3 }
 
-export function prIndex(hosts: readonly HostResult[]): Map<string, { pr: Pr; me: string }> {
+function prIndex(hosts: readonly HostResult[]): Map<string, { pr: Pr; me: string }> {
   return new Map(hosts.flatMap(h => h.prs.map(pr => [sameUrl(pr.url), { pr, me: h.me }] as const)))
 }
 

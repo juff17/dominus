@@ -39,7 +39,7 @@ async function projectOf(cx: Caller, f: Repo): Promise<{ project: Record<string,
   return { project, base }
 }
 
-export async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
+async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
   const b = encodeURIComponent(branch)
   const path =
     f.kind === ForgeKind.Github

@@ -97,8 +97,7 @@ test('change markers: committed, uncommitted and untracked log calls; a repo fil
     writeFileSync(join(dir, 'app.py'), 'def pay(order):\n    logger.info(f"starting payment for order {order.id}")\n    return charge(order)\n')
     git(dir, 'commit', '-qam', 'log it')
     writeFileSync(join(dir, 'app.py'), 'def pay(order):\n    logger.info(f"starting payment for order {order.id}")\n    log.warn("charge is taking longer than usual")\n    return charge(order)\n')
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a JavaScript source line, written as it is
-    writeFileSync(join(dir, 'new.js'), 'console.error(`upload ${id} rejected by storage backend`)\n')
+    writeFileSync(join(dir, 'new.js'), `console.error(\`upload \${id} rejected by storage backend\`)\n`)
     writeFileSync(join(dir, '.gitattributes'), '*.py filter=evil\n')
     const ran = join(dir, 'filter-ran')
     git(dir, 'config', 'filter.evil.clean', `sh -c 'touch ${ran}; cat'`)

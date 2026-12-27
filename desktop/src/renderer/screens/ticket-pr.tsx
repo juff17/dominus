@@ -1,6 +1,6 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
-import { Pill } from '../parts.tsx'
+import { Ink, Pill } from '../parts.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import type { Role } from './ticket-model.ts'
@@ -72,9 +72,9 @@ export function PrSection({ pr }: { pr: TicketPr }) {
             {rows.map(([label, l]) => (
               <div key={label} data-pr-row={label}>
                 <dt class="sub">{label}</dt>
-                <dd class="ellipsis" style={{ color: l.color }} title={l.text}>
+                <Ink as="dd" class="ellipsis" color={l.color} title={l.text}>
                   {l.text}
-                </dd>
+                </Ink>
               </div>
             ))}
             {pr.monitors.length > 0 && (

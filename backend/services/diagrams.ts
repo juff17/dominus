@@ -1,11 +1,14 @@
 import { closeSync, constants, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { errCode } from '../core/log.ts'
+import { errCode, logger, warnOnce } from '../core/log.ts'
+import { decodePart } from '../core/parse.ts'
+
+const log = logger('dominusd')
 
 export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env.XDG_CACHE_HOME || `${homedir()}/.cache`}/claude-diagram-pane/panes`
 
-export type Image = { width: number; height: number }
+type Image = { width: number; height: number }
 export type Diagram = Image & { title: string; file: string }
 export const DiagramKind = { Mermaid: 'mermaid', Svg: 'svg' } as const
 export type DiagramKind = (typeof DiagramKind)[keyof typeof DiagramKind]
@@ -63,11 +66,10 @@ export function closing(paneFile: string): Set<string> {
   }
   return new Set(
     names.flatMap(n => {
-      try {
-        return [decodeURIComponent(n)]
-      } catch {
-        return []
-      }
+      const id = decodePart(n)
+      if (id.ok) return [id.value]
+      warnOnce(log, 'diagram close unreadable', id.err, { path: join(closesDir(paneFile), n) })
+      return []
     }),
   )
 }

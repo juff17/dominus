@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { errCode } from '../core/log.ts'
 import { currentLink } from '../core/paths.ts'
@@ -7,13 +6,10 @@ import { currentLink } from '../core/paths.ts'
 type Env = Record<string, string | undefined>
 
 export const DEV = 'dev'
-export const LATEST_URL = 'https://github.com/juff17/dominus/releases/latest/download/latest.json'
-
-const home = (env: Env): string => env.HOME || homedir()
+const LATEST_URL = 'https://github.com/juff17/dominus/releases/latest/download/latest.json'
 
 export const versionsDir = (root: string): string => join(root, 'versions')
 export const versionDir = (root: string, name: string): string => join(versionsDir(root), name)
-export const binLink = (env: Env = process.env): string => join(home(env), '.local', 'bin', 'dominus')
 export const changelogUrl = (version: string): string => `https://raw.githubusercontent.com/juff17/dominus/v${version}/CHANGELOG.md`
 export const latestUrl = (env: Env = process.env): string => env.DOMINUS_LATEST_URL || LATEST_URL
 

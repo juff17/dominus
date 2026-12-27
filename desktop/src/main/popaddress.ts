@@ -1,3 +1,4 @@
+import { decodePart, parseJson } from '../../../backend/core/parse.ts'
 import { PAGES, PageId } from '../../../backend/settings/pages.ts'
 
 export const PopKind = { Agent: 'agent', Page: 'page' } as const
@@ -25,11 +26,8 @@ export function popAddress(raw: unknown): PopAddress | null {
 export const popHash = (a: PopAddress): string => ['pop', a.kind, ...(a.kind === PopKind.Page ? [a.page] : [encodeURIComponent(a.id), ...(a.tab ? [a.tab] : [])])].join('/')
 
 const decoded = (text: string): string => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return ''
-  }
+  const part = decodePart(text)
+  return part.ok ? part.value : ''
 }
 
 export function popOfHash(hash: string): PopAddress | null {
@@ -58,9 +56,6 @@ export const routeHash = (r: MainRoute): string => `go/${encodeURIComponent(JSON
 export function routeOfHash(hash: string): MainRoute | null {
   const text = hash.replace(/^#/, '')
   if (!text.startsWith('go/')) return null
-  try {
-    return mainRoute(JSON.parse(decodeURIComponent(text.slice(3))))
-  } catch {
-    return null
-  }
+  const route = parseJson(decoded(text.slice(3)))
+  return route.ok ? mainRoute(route.value) : null
 }

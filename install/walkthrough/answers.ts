@@ -12,7 +12,7 @@ export type Answers = {
 
 const isCoder = (v: unknown): v is CoderId => v === CoderId.Claude || v === CoderId.Antigravity
 
-export const answersFile = (): string =>
+const answersFile = (): string =>
   process.env.DOMINUS_ANSWERS || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dominus', 'install.json')
 
 export function loadAnswers(file = answersFile()): Answers {

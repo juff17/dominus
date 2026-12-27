@@ -17,7 +17,7 @@ import { OutdatedError, ProposeError } from './types.ts'
 
 const log = logger('approvals')
 
-export const RUNNING = 'Already running'
+const RUNNING = 'Already running'
 export const DEADLINE_S = 170
 export const SEND_S = 90
 
@@ -25,7 +25,7 @@ export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
 export type Approval = { body?: string; images?: readonly string[]; drop?: readonly string[]; skipImages?: boolean; by?: By; isDue?: boolean }
-export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
+type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
 

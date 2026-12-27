@@ -69,12 +69,12 @@ export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, L
   return out
 }
 
-export type RolePrefs = { model: string; effort: string }
+type RolePrefs = { model: string; effort: string }
 export type Prefs = { showDone: boolean; folder: string; roles: Record<Role, RolePrefs> }
 
 export const STARTING_MS = 30_000
 
-export type StartFailure = { role: Role; message: string; at: number }
+type StartFailure = { role: Role; message: string; at: number }
 
 export type TicketsModel = {
   setup: Setup

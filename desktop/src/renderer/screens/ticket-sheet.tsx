@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
-import { Banner, Check, CloseButton, Pill, Tag } from '../parts.tsx'
+import { Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -187,11 +187,11 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   return (
     <div data-role={role} class="card" data-tone={needsYou ? Tone.Warn : undefined}>
       <div class="ticket-row ticket-role-head">
-        <span class="ticket-glyph" style={{ color: s?.color ?? h?.color }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
+        <Ink class="ticket-glyph" color={s?.color ?? h?.color}>{s?.glyph ?? h?.glyph ?? '○'}</Ink>
         <RoleTag role={TICKET_ROLE[role]} />
-        <span class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} style={{ color: s?.color ?? h?.color }}>
+        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} color={s?.color ?? h?.color}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
-        </span>
+        </Ink>
         {a ? (
           <button type="button" class={`b b-small ${needsYou ? 'b-warn' : 'b-line'}`} aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>
             Go to session

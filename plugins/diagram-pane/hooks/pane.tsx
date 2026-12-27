@@ -77,7 +77,8 @@ async function pruneSessions($: EngineInterface) {
 let saving: Promise<void> = Promise.resolve()
 
 function persist($: EngineInterface) {
-  saving = saving.catch(() => undefined).then(() => save($))
+  const next = () => save($)
+  saving = saving.then(next, next)
   return saving
 }
 
@@ -211,7 +212,8 @@ async function takeCloses($: EngineInterface, file: string) {
     names.flatMap(n => {
       try {
         return [decodeURIComponent(n)]
-      } catch {
+      } catch (error) {
+        log($, 'warn', 'viewer close unreadable', { path: `${dir}/${n}`, err: describe(error) })
         return []
       }
     }),

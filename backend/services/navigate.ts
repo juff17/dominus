@@ -14,7 +14,7 @@ export type Shown = { ok: boolean; message: string; raise?: boolean; layout?: st
 export type Reachable = Pick<Agent, 'id' | 'title' | 'pane' | 'jobId'>
 
 type Started = { on(event: 'spawn', fn: () => void): unknown; on(event: 'error', fn: (err: Error) => void): unknown; unref(): void }
-export type TerminalSpawn = (cmd: string, args: string[], opts: { cwd: string; detached: true; stdio: 'ignore' }) => Started
+type TerminalSpawn = (cmd: string, args: string[], opts: { cwd: string; detached: true; stdio: 'ignore' }) => Started
 
 export type ShowOptions = {
   argv: string[] | null

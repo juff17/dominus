@@ -25,7 +25,7 @@ function rowView(r: object, values: Record<string, unknown>, skills: () => Insta
   return out
 }
 
-export function settingsView(found: () => InstalledSkill[] = installedSkills) {
+function settingsView(found: () => InstalledSkill[] = installedSkills) {
   const values = load()
   let listed: InstalledSkill[] | undefined
   const skills = () => (listed ??= found())

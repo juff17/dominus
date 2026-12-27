@@ -1,5 +1,6 @@
 import { P, PODS } from '../../../../../backend/core/palette.ts'
 import { type FieldValue, type Level, type LogLine, type Query, QueryError, TermKind, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
+import { decodePart } from '../../../../../backend/core/parse.ts'
 
 export type { Level, LogLine }
 export const RowKind = { Line: 'line', Event: 'event', Note: 'note', Draft: 'draft', Pair: 'pair' } as const
@@ -226,11 +227,8 @@ export function moment(ms: number, now = Date.now()): string {
 }
 
 const decoded = (seg: string): string => {
-  try {
-    return decodeURIComponent(seg)
-  } catch {
-    return seg
-  }
+  const part = decodePart(seg)
+  return part.ok ? part.value : seg
 }
 export const envOfLine = (line: Pick<LogLine, 'place'>): string => decoded(line.place.split('/')[0] ?? '')
 export const pathOf = (place: string): string[] => place.split('/').filter(Boolean).map(decoded)

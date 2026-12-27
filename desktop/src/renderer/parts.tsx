@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, HTMLAttributes } from 'preact'
 import { ICON, Icon, Scrim, autoFocus } from './ui.tsx'
 import type { Look, Tone } from './states.ts'
 
@@ -25,6 +25,14 @@ export const Tag = ({ tone, title, children }: { tone?: Tone; title?: string; ch
     {children}
   </span>
 )
+
+type InkProps = Omit<HTMLAttributes<HTMLElement>, 'style'> & { color: string | undefined; as?: 'span' | 'b' | 'td' | 'dd' }
+export function Ink({ color, as = 'span', ...rest }: InkProps) {
+  const Text = as as 'span'
+  return <Text {...rest} style={{ color }} />
+}
+
+export const Dot = ({ color, size = 7, title }: { color: string; size?: 7 | 8; title?: string }) => <Ink class={`dot${size} inked`} title={title} color={color} />
 
 export const GlyphBox = ({ look, isBig }: { look: Pick<Look, 'glyph' | 'tone'>; isBig?: boolean }) => (
   <span class={`glyph-box${isBig ? ' big' : ''}`} data-tone={look.tone} aria-hidden="true">
@@ -74,12 +82,12 @@ export const Banner = ({ tone, isFlat, isSmall, role, testId, children }: { tone
   </div>
 )
 
-type DialogProps = { label: string; title?: ComponentChildren; close: () => void; width: string; isHigh?: boolean; aside?: ComponentChildren; footer?: ComponentChildren; children: ComponentChildren; testId?: string; isCloseFocused?: boolean; onKeyDown?: (e: KeyboardEvent) => void }
+type DialogProps = { label: string; title?: ComponentChildren; close: () => void; width: 'small' | 'medium' | 'large' | 'wide' | 'auto'; isHigh?: boolean; aside?: ComponentChildren; footer?: ComponentChildren; children: ComponentChildren; testId?: string; isCloseFocused?: boolean; onKeyDown?: (e: KeyboardEvent) => void }
 export function Dialog({ label, title = label, close, width, isHigh, aside, footer, children, testId, isCloseFocused, onKeyDown }: DialogProps) {
   return (
     <>
       <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label={label} class={`dialog ${isHigh ? 'high' : 'centered'}`} style={{ width }} data-testid={testId} onKeyDown={onKeyDown}>
+      <div role="dialog" aria-modal="true" aria-label={label} class={`dialog ${isHigh ? 'high' : 'centered'} w-${width}`} data-testid={testId} onKeyDown={onKeyDown}>
         <header>
           <h2 class="grow">{title}</h2>
           {aside}

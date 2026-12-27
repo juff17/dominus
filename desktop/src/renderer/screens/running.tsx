@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
-import { GlyphBox, Pill, Tag } from '../parts.tsx'
+import { GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { ageOf } from './board.tsx'
@@ -78,9 +78,9 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
     <article aria-label={`${f.repo} ${f.ref}`} data-family={f.key}>
       <header class="run-head">
         <span class="run-title">
-          <span aria-hidden="true" class="run-glyph" style={{ color: look.color }}>
+          <Ink aria-hidden="true" class="run-glyph" color={look.color}>
             {look.glyph}
-          </span>
+          </Ink>
           <h3 class="ellipsis grow" title={title}>
             {title}
           </h3>
@@ -98,7 +98,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
             {w.row.target}
           </span>
           <span class="grow" />
-          {brief && <span class="ellipsis run-brief" style={{ color: brief.color }} title={brief.text}>{brief.text}</span>}
+          {brief && <Ink class="ellipsis run-brief" color={brief.color} title={brief.text}>{brief.text}</Ink>}
           <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
         </span>
       </header>
@@ -126,9 +126,9 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
   const at = row ? lastAt(row) : look.agent && ageOf(look.agent)
   return (
     <button type="button" class={`link side-row run-kid ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} {...(row ? { 'data-monitor': row.key } : { 'data-member': k.member.id })} title={k.member.title} onClick={() => show(k.id)}>
-      <span aria-hidden="true" class="tree-glyph" style={{ color: glyph.color }}>
+      <Ink aria-hidden="true" class="tree-glyph" color={glyph.color}>
         {glyph.glyph}
-      </span>
+      </Ink>
       <b class="ellipsis">{memberLabel(k.member)}</b>
       <span class="ellipsis tree-note in-tone" data-tone={!row && look.isUrgent ? Tone.Warn : Tone.Quiet}>
         {text}
@@ -144,7 +144,7 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
   return (
     <div>
       <button type="button" class={`link side-row run-one ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)}>
-        <span style={{ color }}>{glyph}</span>
+        <Ink color={color}>{glyph}</Ink>
         <span>
           <Tag>{KIND[m.kind]}</Tag>
         </span>
@@ -185,7 +185,7 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
   const waits = (snapshot?.proposals ?? []).filter(p => p.agentId === m.id)
   return (
     <AgentPanes id={m.id} agent={agent}>
-      <PaneHead kind={memberLabel(m)} target={work.row.target} state={<span style={{ color, whiteSpace: 'nowrap' }}>{text}</span>} title={m.title || 'This agent has ended'} agent={agent}>
+      <PaneHead kind={memberLabel(m)} target={work.row.target} state={<Ink class="nowrap" color={color}>{text}</Ink>} title={m.title || 'This agent has ended'} agent={agent}>
         <button type="button" class="b b-accent" onClick={() => openSession(m.id, agent)}>
           {agent ? 'Go to session' : 'Open from Past'}
         </button>

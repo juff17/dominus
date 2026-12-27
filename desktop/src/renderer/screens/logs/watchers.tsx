@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Agent, Dialog, Screen, act, ago, call, go, openDialog, useLive, useSetting } from '../../api.ts'
 import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
-import { Banner, Pill } from '../../parts.tsx'
+import { Banner, Dot, Ink, Pill } from '../../parts.tsx'
 import { Tone, colorOf } from '../../states.ts'
 import { Chevron, Empty, ICON, Icon } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -130,7 +130,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
   return (
     <div class={`x-row${canStop ? ' has-x' : ''}`}>
       <button type="button" class="link side-row log-item" aria-current={isOn ? 'page' : undefined} onClick={() => open(w.id)} title={`${w.name}: ${last}`}>
-        <span class="dot8" style={{ background: w.problems.length ? 'var(--danger)' : MOOD[w.mood] }} />
+        <Dot size={8} color={w.problems.length ? 'var(--danger)' : MOOD[w.mood]} />
         <span class="log-itemtext">
           <b class="ellipsis">{w.name}</b>
           <span class="ellipsis small in-tone" data-tone={w.problems.length ? Tone.Danger : w.mood === Mood.Needs ? Tone.Warn : Tone.Quiet}>
@@ -296,7 +296,7 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
           onToggle()
         }}
       >
-        <span class="dot8" style={{ background: KIND[r.kind] }} />
+        <Dot size={8} color={KIND[r.kind]} />
         <span class="log-reporttext">
           <span class={`title${r.isSeen ? '' : ' new'}`}>{r.title}</span>
           <span class="why">{r.why}</span>
@@ -369,7 +369,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {w.name}
           </h1>
           <span class="ellipsis sub small">
-            {places} · <span style={{ color: MOOD[w.mood] }}>{w.say}</span> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
+            {places} · <Ink color={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
         <button type="button" class="b b-line" aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>

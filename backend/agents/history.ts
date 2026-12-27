@@ -14,7 +14,7 @@ export type How = (typeof How)[keyof typeof How]
 export const PastKind = { Agent: 'agent', Monitor: 'monitor', Drafter: 'drafter' } as const
 export type PastKind = (typeof PastKind)[keyof typeof PastKind]
 
-export type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; isHidden?: boolean }
+type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; isHidden?: boolean }
 
 export type Past = {
   id: string
@@ -180,7 +180,7 @@ export function history(w: HistoryWorld): History {
   return { record, list, among, find, hide, version }
 }
 
-export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
+function toPast(k: Kept, head: Head | null, endedAt: number): Past {
   const { repo, worktree } = repoOf(k.cwd)
   const branch = k.branch || head?.branch || ''
   return {

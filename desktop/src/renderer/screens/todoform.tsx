@@ -10,7 +10,7 @@ type Repo = { repo: string; root: string }
 export const typeName = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 const namesOf = (all: readonly string[]): Record<string, string> => Object.fromEntries(all.map(x => [x, typeName(x)]))
 
-export type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
+type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
 
 type Props = { categories: readonly string[]; types: readonly string[]; close: () => void; saved: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
 
@@ -48,7 +48,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
     <Dialog
       label={label}
       close={close}
-      width="min(640px, 92vw)"
+      width="medium"
       onKeyDown={e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) {
           e.preventDefault()

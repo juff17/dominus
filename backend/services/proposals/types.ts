@@ -1,9 +1,9 @@
 import type { RunResult } from '../../core/proc.ts'
 import type { FetchLike } from '../tickets/jira.ts'
 
-export type StoredCore = { id: string; kind: string; status: string; at: number; title: string; key: string; session: string; pr: PrInfo }
+type StoredCore = { id: string; kind: string; status: string; at: number; title: string; key: string; session: string; pr: PrInfo }
 export type Stored = StoredCore & Record<string, unknown>
-export type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Record<string, unknown>
+type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Record<string, unknown>
 
 export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string; isPipeline?: boolean }
 

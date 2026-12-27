@@ -28,13 +28,13 @@ export type ProposalWorld = {
   engine: Engine
 }
 
-export const proposalWorld = (): ProposalWorld => ({
+const proposalWorld = (): ProposalWorld => ({
   rules: rulesNow,
   saveRules: rules => void setSetting('automations', rules),
   engine: sharedEngine(),
 })
 
-export type Approval = { body?: string; images?: readonly string[]; always?: boolean; drop?: readonly string[]; skipImages?: boolean }
+type Approval = { body?: string; images?: readonly string[]; always?: boolean; drop?: readonly string[]; skipImages?: boolean }
 
 export type ProposalServices = {
   approve(p: Proposal, a?: Approval): Promise<Result>

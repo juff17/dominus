@@ -5,6 +5,7 @@ import type { OpenWindow } from '../../main/windows.ts'
 import { type Agent, D, Screen, State, popped, useLive, useNav } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { STATE } from '../states.ts'
+import { Ink } from '../parts.tsx'
 import { Empty, ICON, Icon, useEscape } from '../ui.tsx'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
 import { Agentview } from './session.tsx'
@@ -79,9 +80,9 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
     <>
       <PopBar
         glyph={
-          <span aria-hidden="true" style={{ color: look?.color, fontSize: 'var(--text-xs)' }}>
+          <Ink aria-hidden="true" class="pop-glyph" color={look?.color}>
             {look?.glyph}
-          </span>
+          </Ink>
         }
         title={title}
         back={() => goBack({ screen: Screen.Session, agentId: id, tab })}
@@ -172,9 +173,9 @@ export function WindowsMenu() {
     const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Terminal]}${needs}` : 'Ended'
     return (
       <button type="button" key={id} class="menu-opt" role="menuitem" onClick={pick(() => D().win.show(id))}>
-        <span aria-hidden="true" class="windows-mark" style={{ color: address.kind === PopKind.Page ? 'var(--dim)' : look.color }}>
+        <Ink aria-hidden="true" class="windows-mark" color={address.kind === PopKind.Page ? 'var(--dim)' : look.color}>
           {address.kind === PopKind.Page ? <Icon d={ICON[address.page]} size={14} width={2} /> : look.glyph}
-        </span>
+        </Ink>
         <span class="menu-two">
           <span class="ellipsis">{address.kind === PopKind.Page ? pageName(address.page) : (a?.title ?? 'Session')}</span>
           <span class="sub ellipsis">{sub}</span>

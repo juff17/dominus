@@ -2,7 +2,7 @@ import { Component, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../../../backend/services/hub/layout.ts'
 import { D, ago, useApi } from '../../api.ts'
-import { Pill } from '../../parts.tsx'
+import { Ink, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -75,14 +75,14 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
           {!bare && optNow && <span class="ellipsis sub hw-aside">{optNow}</span>}
           <span class="grow" />
           {c.editing && (
-            <span class="mono hw-size" style={{ color: c.isSmallest ? 'var(--warn)' : 'var(--sub)' }}>
+            <Ink class="mono hw-size" color={c.isSmallest ? 'var(--warn)' : 'var(--sub)'}>
               {c.size}
-            </span>
+            </Ink>
           )}
           {!c.editing && hot?.text && (
-            <span class="ellipsis hw-aside" style={{ color: hot.color }}>
+            <Ink class="ellipsis hw-aside" color={hot.color}>
               {hot.text}
-            </span>
+            </Ink>
           )}
           <button type="button" class="icon-btn small hw-dots" aria-label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop}>
             <Icon d={ICON.more} size={14} width={4} />

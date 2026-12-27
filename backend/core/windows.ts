@@ -166,12 +166,8 @@ export function folderTarget(path: string, manager: string, home = homedir()): T
 }
 
 export function pageHints(url: string): string[] {
-  let u: URL
-  try {
-    u = new URL(url)
-  } catch {
-    return []
-  }
+  const u = URL.parse(url)
+  if (!u) return []
   const p = u.pathname
   const jira = p.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/)?.[1] ?? u.searchParams.get('selectedIssue')
   if (jira) return [`[${jira}]`]

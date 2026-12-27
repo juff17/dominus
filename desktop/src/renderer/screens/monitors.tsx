@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Check, Pill, Tag } from '../parts.tsx'
+import { Check, Ink, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon, Search, Seg, useEscape } from '../ui.tsx'
@@ -169,9 +169,9 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
                       </span>
                       <span>{p.title}</span>
                       {p.reviewAgent && (
-                        <span class="pr-note" style={{ color: p.reviewAgent.state === ReviewAgentState.Started ? 'var(--sub)' : 'var(--warn)' }}>
+                        <Ink class="pr-note" color={p.reviewAgent.state === ReviewAgentState.Started ? 'var(--sub)' : 'var(--warn)'}>
                           {p.reviewAgent.note}
-                        </span>
+                        </Ink>
                       )}
                     </td>
                     <td>
@@ -180,7 +180,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
                     <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
-                    <td style={{ color: p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)' }}>{branchText(p.branch)}</td>
+                    <Ink as="td" color={p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)'}>{branchText(p.branch)}</Ink>
                     <td>
                       {mon ? (
                         <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />

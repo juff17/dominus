@@ -17,7 +17,7 @@ import { RouteScope } from './auth.ts'
 
 const log = logger('todo')
 
-export function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
+function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
   return {
     id: i.id,
     title: i.title,
@@ -39,7 +39,7 @@ export function todoView(i: Item, now = Date.now(), agentId: string | null = nul
   }
 }
 
-export const todoWorld = (): TodoServices => {
+const todoWorld = (): TodoServices => {
   const { tabs: hostTmux } = tmuxOf({ log, socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log })
   return todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), host, node: process.execPath, todoCli: bin('dominus-todo'), sandboxHost: sockets => sandboxHostRefusal(sockets) })

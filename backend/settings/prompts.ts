@@ -21,7 +21,7 @@ export const PROMPTS: readonly PromptFile[] = Object.values(PromptFile)
 
 export const fileOf = (id: PromptFile): string => join(promptsDir(), `${id}.md`)
 
-export const defaultOf = (id: PromptFile): string => (id === PromptFile.General ? GENERAL : id === PromptFile.Flags ? FLAG_CRITERIA : '')
+const defaultOf = (id: PromptFile): string => (id === PromptFile.General ? GENERAL : id === PromptFile.Flags ? FLAG_CRITERIA : '')
 
 export const bodyOf = (id: PromptFile): string => readTextFile(fileOf(id), log, 'prompt file unreadable') ?? defaultOf(id)
 

@@ -4,16 +4,17 @@ import { test } from 'node:test'
 
 import { CONF } from '../harness.mjs'
 
-const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'services/monitors/pipelines.ts'))
+const { gitlabJobState, githubJobState, stageOf } = await import('../../backend/services/monitors/pipelines.ts')
 const { GitHub, stages } = await import(join(CONF, 'services/watchers/forge.ts'))
 
+/** @type {[string, string | null][]} */
 const GITHUB = [
   ['queued', null],
   ['requested', null],
   ['pending', null],
   ['waiting', null],
   ['in_progress', null],
-  ...['success', 'neutral', 'skipped', 'cancelled', 'stale', 'action_required', 'failure', 'timed_out', 'startup_failure', null, 'something_new'].map(c => ['completed', c]),
+  ...['success', 'neutral', 'skipped', 'cancelled', 'stale', 'action_required', 'failure', 'timed_out', 'startup_failure', null, 'something_new'].map(c => /** @type {[string, string | null]} */ (['completed', c])),
 ]
 /** @type {[string, [string, boolean][]][]} */
 const STAGES = [
@@ -48,6 +49,7 @@ test('the watchers and Monitors give each GitLab stage the same state', () => {
     const alt = stageOf(jobs.map(([s, o]) => ({ state: gitlabJobState(s), optional: o })))
     assert.equal(watcher(name), alt === 'skipped' ? null : alt, name)
   }
+  /** @type {[string, boolean][]} */
   const skipped = [['skipped', false], ['skipped', false]]
   assert.equal(stages(skipped.map(([s, o], i) => ({ id: i, name: 'j', group: 'all-skipped', job: 'j', status: gitlabJobState(s), url: '', waited: 0, allow_failure: o }))).length, 0)
   assert.equal(stageOf(skipped.map(([s, o]) => ({ state: gitlabJobState(s), optional: o }))), 'skipped')

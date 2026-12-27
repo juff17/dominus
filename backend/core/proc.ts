@@ -23,9 +23,6 @@ export const runSync: SyncRunner = ([cmd = '', ...args], { maxBuffer, timeout } 
   }
 }
 
-type Detachable = { on(event: 'error', fn: (err: Error) => void): unknown; unref(): void }
-export type DetachedSpawn = (cmd: string, args: string[], opts: { detached: true; stdio: 'ignore' }) => Detachable
-
 export async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let next = 0

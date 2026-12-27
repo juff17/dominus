@@ -22,19 +22,19 @@ export type JiraScreen = { page: (n: number, of: number, notes?: string[]) => vo
 
 export type Check = (login: JiraLogin) => Promise<LoginCheck>
 
-export const JIRA_INTRO = [
+const JIRA_INTRO = [
   'Optional: Tickets, your sprint board. Skip it now and set it any time in Settings › Jira.',
   'Tickets reads the board with a Jira API token, kept in your system keyring (or .env, only you can read it, when there is none) and never shown again.',
 ]
 
-export const tokenNotes = (): string[] => [
+const tokenNotes = (): string[] => [
   `Make the token at ${JIRA_TOKEN_PAGE}`,
   'as a token with scopes, and tick these:',
   ...jiraScopeLines().map(l => `  ${l}`),
   JIRA_CLASSIC,
 ]
 
-export const isSet = (now: JiraNow): boolean => !!(now.site && now.email && now.isTokenSet)
+const isSet = (now: JiraNow): boolean => !!(now.site && now.email && now.isTokenSet)
 
 const needed = (what: string) => (v: string): true | string => (v.trim() ? true : `${what} is needed`)
 

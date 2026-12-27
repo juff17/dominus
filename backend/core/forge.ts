@@ -1,8 +1,11 @@
 import { loginCommand } from './cli.ts'
-import { type Fields, Level, type Logger, errorMessage } from './log.ts'
+import { type Fields, Level, type Logger, errorMessage, logger, warnOnce } from './log.ts'
+import { decodePart } from './parse.ts'
 import { inPath, isRunnable } from './paths.ts'
 import { LONGEST_LINK, isProject } from './pr-label.ts'
 import type { RunResult, Runner } from './proc.ts'
+
+const log = logger('forge')
 
 export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
 export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
@@ -80,27 +83,19 @@ export function failure(err: unknown): { why: Why; err: string; fields: Fields }
 
 export const ForgeKind = { Github: 'github', Gitlab: 'gitlab' } as const
 export type ForgeKind = (typeof ForgeKind)[keyof typeof ForgeKind]
-export const KIND_CLI = { github: 'gh', gitlab: 'glab' } as const satisfies Record<ForgeKind, string>
+const KIND_CLI = { github: 'gh', gitlab: 'glab' } as const satisfies Record<ForgeKind, string>
 
 export type Repo = { kind: ForgeKind; cli: 'gh' | 'glab'; host: string; project: string }
 export const repoAt = (kind: ForgeKind, host: string, project: string): Repo => ({ kind, cli: KIND_CLI[kind], host, project })
 
 export function splitUrl(url: string): [string, string] | null {
   if (url.length > LONGEST_LINK) return null
-  let u: URL
-  try {
-    u = new URL(url.trim())
-  } catch {
-    return null
-  }
-  if (!u.hostname) return null
+  const u = URL.parse(url.trim())
+  if (!u?.hostname) return null
   const host = u.port ? `${u.hostname}:${u.port}` : u.hostname
-  let path = u.pathname
-  try {
-    path = decodeURIComponent(path)
-  } catch {
-  }
-  return [host, path.replace(/^\/+|\/+$/g, '')]
+  const path = decodePart(u.pathname)
+  if (!path.ok) warnOnce(log, 'link not decoded', path.err, { host })
+  return [host, (path.ok ? path.value : u.pathname).replace(/^\/+|\/+$/g, '')]
 }
 
 export function forHost(host: string): ForgeKind | null {

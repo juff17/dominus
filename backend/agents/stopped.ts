@@ -12,8 +12,8 @@ import { type Names, emptyTranscript } from './transcript.ts'
 const log = logger('watch')
 const CHUNK_BYTES = 256 * 1024
 const TAIL_BYTES = 128 * 1024
-export const FAILED_KEEP_MS = 3 * 24 * 3600_000
-export const STARTING_MS = 30_000
+const FAILED_KEEP_MS = 3 * 24 * 3600_000
+const STARTING_MS = 30_000
 const FINISHED = new Set(['done', 'stopped'])
 
 export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string }

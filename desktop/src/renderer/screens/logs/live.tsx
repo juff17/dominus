@@ -342,7 +342,7 @@ export function Live() {
             {([0, 1] as const).map(i => {
               const st = i ? b : a
               return (
-                <div key={i} class="log-cellhead" style={{ gridColumn: i ? 3 : 1 }}>
+                <div key={i} class="log-cellhead">
                   {path(i, st.status)}
                   {st.status && (
                     <span class="ellipsis small in-tone" data-tone={st.status.tone === Tone.Ok ? Look.Quiet : LOOK[st.status.tone]}>

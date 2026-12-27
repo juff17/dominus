@@ -6,7 +6,7 @@ import { JobState, githubJobState, gitlabJobState } from '../monitors/pipelines.
 export { JobState }
 import { apiTime, filled, items, need, opt, show } from './reply.ts'
 
-export const CALL_S = 90
+const CALL_S = 90
 
 export const callFor = (log: Logger): Call =>
   cliCall((args, o) => runProgram(args, { timeout: o.timeoutMs, maxBuffer: 64 * 1024 * 1024, ...(o.cwd ? { cwd: o.cwd } : {}) }), log, () => CALL_S * 1000)

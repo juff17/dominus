@@ -23,7 +23,7 @@ export type LoginView = HostLogin & { argv: string[]; command: string; scopesArg
 
 type Block = { isOk: boolean; account: string; where: string; isActive: boolean; scopes: string[] | null; said: string }
 
-export const NEEDED_SCOPES: Record<Cli, readonly string[]> = { gh: ['repo', 'read:org'], glab: [] }
+const NEEDED_SCOPES: Record<Cli, readonly string[]> = { gh: ['repo', 'read:org'], glab: [] }
 
 const ENV_TOKEN = /\b(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GITLAB_TOKEN|GLAB_TOKEN|GITLAB_ACCESS_TOKEN|OAUTH_TOKEN)\b/
 const MARK = /^(?:[^\w(]|[Xx](?=\s))+/

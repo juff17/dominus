@@ -6,7 +6,7 @@ import { sigOf, viewedAt, viewedOf } from './viewed.ts'
 
 const log = logger('watch')
 
-export const REVIEW_EVERY_MS = 10_000
+const REVIEW_EVERY_MS = 10_000
 
 type Entry = { review: Review | null; checked: number; marksAt: number; since: number }
 

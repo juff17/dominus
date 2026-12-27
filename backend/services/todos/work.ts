@@ -36,7 +36,7 @@ export type TodoWorld = {
 
 export type HandoffHow = { worktree: boolean; model: string }
 
-export type HandedOff = { error: string } | { error?: undefined; name: string; storeError?: unknown }
+type HandedOff = { error: string } | { error?: undefined; name: string; storeError?: unknown }
 
 export type TodoServices = {
   file(folder: string, text: string, images?: readonly Image[], later?: (r: Result) => void): Result

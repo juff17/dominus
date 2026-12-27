@@ -84,7 +84,7 @@ type Last = { who: 'you' | 'agent'; text: string }
 
 export type Alive = (command: string, since: number) => boolean | null
 
-export const MORE_LINES = '⏎+'
+const MORE_LINES = '⏎+'
 const ARG_MOST = 120
 
 const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unknown> = {
@@ -173,11 +173,11 @@ function nameOf(session: Session, t: Transcript, resumed: Named | null): string 
   return titleOf(t.names, promptLine(t.prompt?.text), given)
 }
 
-export type Asked = { tool: ToolCall; via: string }
+type Asked = { tool: ToolCall; via: string }
 
 const isAgentCall = (c: ToolCall): boolean => c.name === 'Agent' || c.name === 'Task'
 
-export function askingAbout(t: Transcript, subs: Subagent[] = [], started = 0): Asked | null {
+function askingAbout(t: Transcript, subs: Subagent[] = [], started = 0): Asked | null {
   const live = (c: ToolCall): boolean => c.at >= started
   const calls: Asked[] = [
     ...t.tools.filter(c => live(c) && !isAgentCall(c)).map(tool => ({ tool, via: '' })),

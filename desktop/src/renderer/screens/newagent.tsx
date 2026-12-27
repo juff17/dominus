@@ -110,7 +110,7 @@ export function NewAgent() {
     <Frame
       label="New agent"
       close={close}
-      width="min(720px, 92vw)"
+      width="large"
       onKeyDown={e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void start()
       }}

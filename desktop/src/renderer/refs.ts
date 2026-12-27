@@ -4,12 +4,8 @@ type Pr = { url?: string; project?: string; forge?: string }
 
 export function codeUrl(pr: Pr | null, sha: string | undefined, path: string, start: number, end?: number): string | null {
   if (!pr?.url || !pr.project || !sha) return null
-  let origin: string
-  try {
-    origin = new URL(pr.url).origin
-  } catch {
-    return null
-  }
+  const origin = URL.parse(pr.url)?.origin
+  if (!origin) return null
   const file = path.replace(/^\.?\//, '').split('/').map(encodeURIComponent).join('/')
   const gitlab = pr.forge === 'gitlab' || pr.forge === 'gl'
   const span = end && end > start ? (gitlab ? `#L${start}-${end}` : `#L${start}-L${end}`) : `#L${start}`
@@ -53,7 +49,6 @@ export function pieces(text: string, toCode: (path: string, start: number, end?:
   return out
 }
 
-// Only the bare URLs in a line, as links: a toast's message.
 export function links(text: string): Piece[] {
   const out: Piece[] = []
   let at = 0

@@ -34,15 +34,12 @@ function world(t: TestContext) {
     return r.stdout
   }
   const fetched = () => git(repo, 'rev-parse', 'origin/main') === git(up, 'rev-parse', 'main')
-  // What the hook must not touch: the local branch, the index and the files.
   const checkout = () => ({
     head: git(repo, 'rev-parse', 'HEAD'),
     branch: git(repo, 'rev-parse', '--abbrev-ref', 'HEAD'),
     status: git(repo, 'status', '--porcelain'),
     notes: readFileSync(join(repo, 'notes.txt'), 'utf8'),
   })
-  // A worktree made the way EnterWorktree makes one, from origin/main, after
-  // the hook: it must start at upstream's tip with nothing of the checkout's.
   const assertNewWorktreeStartsClean = () => {
     const wt = join(tmp, 'wt')
     git(repo, 'worktree', 'add', '-q', '-b', 'wt', wt, 'origin/main')

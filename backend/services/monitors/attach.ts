@@ -45,7 +45,7 @@ export function attachLine(o: Pick<AttachOptions, 'watch' | 'until'>): string {
   return `Attach options: ${parts.join('; ')}.`
 }
 
-export type AttachRecord = AttachOptions & { at: number }
+type AttachRecord = AttachOptions & { at: number }
 export type Attached = Record<string, AttachRecord>
 
 export const monitorsDir = (): string => join(dirname(settingsFile()), 'monitors')

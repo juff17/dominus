@@ -15,9 +15,9 @@ import { worktree } from './worktree.ts'
 let past: ApprovalHistory | null = null
 export const postedOn: PostedOn = url => (past ??= approvalHistory({ file: APPROVAL_HISTORY, log: logger('approvals') })).postedOn(url)
 
-export const KINDS: readonly Kind[] = [...BABYSIT_KINDS, follow, job, open, comment, general, ...retractKinds(postedOn), jira, notice, worktree]
+const KINDS: readonly Kind[] = [...BABYSIT_KINDS, follow, job, open, comment, general, ...retractKinds(postedOn), jira, notice, worktree]
 
-export const kindNamed = (name: string): Kind | undefined => KINDS.find(k => k.kinds.includes(name))
+const kindNamed = (name: string): Kind | undefined => KINDS.find(k => k.kinds.includes(name))
 
 let shared: Engine | null = null
 export const sharedEngine = (): Engine => (shared ??= engine(realWorld(kindNamed)))

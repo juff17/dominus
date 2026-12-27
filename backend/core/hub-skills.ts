@@ -8,7 +8,7 @@ import { t } from './text.ts'
 const log = logger('hub-skills')
 
 export const HUB_PLUGIN = 'dominus'
-export const HUB_PLUGIN_ID = `${HUB_PLUGIN}@${HUB_PLUGIN}`
+const HUB_PLUGIN_ID = `${HUB_PLUGIN}@${HUB_PLUGIN}`
 export const WORK_SKILL = 'work'
 
 type Read = { missing: true } | { missing: false; value?: unknown }

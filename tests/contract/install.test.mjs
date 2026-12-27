@@ -18,7 +18,7 @@ const STUBS = {
   npm: 'echo "npm ran in $(pwd)" >> "$LOG"',
 }
 
-const { ELECTRON, electronGlob, needsProfile, packagesCurrent } = await import(join(REPO, 'install', 'walkthrough', 'probe.ts'))
+const { ELECTRON, electronGlob, needsProfile, packagesCurrent } = await import('../../install/walkthrough/probe.ts')
 const { appCommand } = await import(join(REPO, 'backend', 'release', 'layout.ts'))
 const { nestedUsernsBlocked } = await import(join(REPO, 'backend', 'agents', 'sandbox-host.ts'))
 const ELECTRON_NPM = [

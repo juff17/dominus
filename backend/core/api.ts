@@ -19,7 +19,7 @@ const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includ
 
 export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
-export const CALL_MS = 30_000
+const CALL_MS = 30_000
 
 export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS, key, headers = authHeader }: CallOptions = {}): Promise<ApiReply> {
   return new Promise((resolve, reject) => {
@@ -70,7 +70,7 @@ const answers = async (socketPath: string): Promise<boolean> => {
   }
 }
 
-export const RETRY_START_MS = 10_000
+const RETRY_START_MS = 10_000
 const MAX_RETRY_MS = 60_000
 type Failed = { n: number; at: number }
 export const failedFile = (socketPath: string): string => `${socketPath}.failed`
@@ -243,7 +243,8 @@ function problemOf(status: number, text: string): string {
     const b = JSON.parse(text) as { title?: unknown; detail?: unknown }
     const said = [b.title, b.detail].filter(x => typeof x === 'string' && x).join(': ')
     if (said) return said
-  } catch {
+  } catch (err) {
+    log.warn('error reply not json', { status, err })
   }
   return `dominusd answered ${status}`
 }

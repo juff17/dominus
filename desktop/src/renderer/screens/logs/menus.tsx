@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { Banner, CloseButton } from '../../parts.tsx'
+import { Banner, CloseButton, Dot } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { Chevron, Empty, ICON, Icon, Search } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -102,7 +102,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
             <div key={g.id} class="log-list">
               <button type="button" class="menu-opt" aria-expanded={isOn} onClick={() => setOpen(isOn ? '' : g.id)}>
                 <Chevron isShut={!isOn} size={12} />
-                <span class="dot7" style={{ background: TONE[g.tone] }} />
+                <Dot color={TONE[g.tone]} />
                 <span class="grow">{g.name}</span>
                 <span class="sub">{g.count.toLocaleString('en-US')}</span>
               </button>
@@ -176,8 +176,8 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
   const node = (n: FieldNode, depth: number) => {
     const isOn = open.has(n.path)
     return (
-      <div key={n.path} class="log-list">
-        <button type="button" class="menu-opt thin" aria-expanded={isOn} title={n.path} onClick={() => toggle(n.path)} style={{ paddingLeft: 6 + depth * 14 }}>
+      <div key={n.path} class="log-list" style={{ '--depth': depth }}>
+        <button type="button" class="menu-opt thin" aria-expanded={isOn} title={n.path} onClick={() => toggle(n.path)}>
           <Chevron isShut={!isOn} size={12} />
           <span class="ellipsis log-fieldname">{n.name}</span>
           <span class="ellipsis grow sub log-fieldsays">{sayField(n)}</span>
@@ -185,7 +185,7 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
         {isOn && n.children.map(c => node(c, depth + 1))}
         {isOn &&
           n.values.map(v => (
-            <button type="button" key={v.value} class="menu-opt thin log-value" title={`Show only ${n.path} ${v.value}`} onClick={() => onPick(n.path, v.value)} style={{ paddingLeft: 24 + depth * 14 }}>
+            <button type="button" key={v.value} class="menu-opt thin log-value" title={`Show only ${n.path} ${v.value}`} onClick={() => onPick(n.path, v.value)}>
               <span class="ellipsis grow">{v.value || '(empty)'}</span>
               <span class="sub">{v.count}</span>
             </button>
@@ -198,7 +198,7 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
       <fieldset aria-label="Levels" class="log-levels">
         {NAMES.map(([id, name]) => (
           <button type="button" key={id} class="toggle-pill" aria-pressed={!off.has(id)} onClick={() => onOff(id)}>
-            <span class="dot7" style={{ background: DOT[id] }} />
+            <Dot color={DOT[id]} />
             {name}
           </button>
         ))}

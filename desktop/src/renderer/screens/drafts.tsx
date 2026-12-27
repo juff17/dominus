@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
-import { Dialog, Pill, Tag } from '../parts.tsx'
+import { Dialog, Ink, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
 import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
@@ -115,9 +115,9 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
 
 const StateOf = ({ d }: { d: Draft }) => (
   <span class="draft-state">
-    <span style={{ color: STATE[d.state].color }}>
+    <Ink color={STATE[d.state].color}>
       {STATE[d.state].glyph} {STATE[d.state].name}
-    </span>
+    </Ink>
     {d.isUnseen && <Pill>New</Pill>}
   </span>
 )
@@ -199,7 +199,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
 
 export function CreateTicket({ close }: { close: () => void }) {
   return (
-    <Dialog label="Create ticket" close={close} width="min(640px, 92vw)">
+    <Dialog label="Create ticket" close={close} width="medium">
       <TicketForm
         close={close}
         onWritten={() => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, useOnce, usePinned, useSetting } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Pill } from '../parts.tsx'
+import { Ink, Pill } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, ICON, Icon, Search, useEscape } from '../ui.tsx'
 import { AgentName, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
@@ -117,7 +117,7 @@ function AgentGroup({ state, rows, selected, isSearching, stop, max }: { state: 
         <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
           <button type="button" class={`link side-row agent-row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))}>
             <span class="agent-top">
-              <span style={{ color: s.color }}>{(r.isStopped ? STATE.stopped : s).glyph}</span>
+              <Ink color={s.color}>{(r.isStopped ? STATE.stopped : s).glyph}</Ink>
               <b class="ellipsis grow">
                 <AgentName a={r} />
               </b>

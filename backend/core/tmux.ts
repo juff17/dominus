@@ -39,7 +39,7 @@ export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, now = Date.no
   }
 }
 
-export type TmuxSync = (...args: string[]) => RunResult
+type TmuxSync = (...args: string[]) => RunResult
 export type HubTmuxSync = { tabs: TmuxSync; at: (socketPath: string) => TmuxSync }
 export type TmuxSyncOptions = { run?: SyncRunner; socket?: string; opts?: SyncOptions }
 

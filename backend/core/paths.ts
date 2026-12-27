@@ -36,7 +36,8 @@ export const isRunnable = (path: string): boolean => {
   try {
     accessSync(path, constants.X_OK)
     return true
-  } catch {
+  } catch (err) {
+    log.debug('path not runnable', { path, err })
     return false
   }
 }

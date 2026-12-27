@@ -1,4 +1,4 @@
-import { popped } from '../../api.ts'
+import { popped, say } from '../../api.ts'
 import { changes } from '../../effects.ts'
 import type { Level, LogLine } from './model.ts'
 import type { PaneTime } from './stream.ts'
@@ -15,7 +15,8 @@ function saved(): LiveState {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<LiveState>
     const paths = Array.isArray(v.paths) && v.paths.length && v.paths.length <= 2 && v.paths.every(isPath) ? v.paths : FRESH.paths
     return { ...FRESH, paths, isSplit: v.isSplit === true && paths.length === 2, looks: { ...FRESH.looks, ...v.looks }, isChatOpen: v.isChatOpen === true }
-  } catch {
+  } catch (err) {
+    queueMicrotask(() => say({ isOk: false, message: `Couldn’t read your saved Logs view, so it starts fresh: ${err instanceof Error ? err.message : String(err)}` }))
     return FRESH
   }
 }

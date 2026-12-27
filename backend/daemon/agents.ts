@@ -120,7 +120,7 @@ export function sessionSpec(v: Settings = settings(), w?: SkillWorld): TaskSpec 
   }
 }
 
-export function terminalArgv(a: Agent, name: string): string[] | null {
+function terminalArgv(a: Agent, name: string): string[] | null {
   if (a.pane && a.pane.session) {
     return ['tmux', '-L', TABS_SOCKET, 'new-session', '-t', a.pane.session, '-s', name, ';', 'set', 'destroy-unattached', 'on', ';', 'set', 'status', 'off', ';', 'select-window', '-t', `${name}:${a.pane.window}`]
   }
@@ -128,7 +128,7 @@ export function terminalArgv(a: Agent, name: string): string[] | null {
   return null
 }
 
-export function shellArgv(a: Agent, name: string): string[] | null {
+function shellArgv(a: Agent, name: string): string[] | null {
   const key = termAgent(a)
   if (!key) return null
   return [bin('dominus-term'), key, a.cwd || homedir(), name]

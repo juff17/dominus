@@ -15,7 +15,7 @@ export type Kind = (typeof Kind)[keyof typeof Kind]
 
 export const imagesDir = (kind: Kind): string => join(file('images'), kind)
 
-export const PLACEHOLDERS = /\[Image #\d+\]/g
+const PLACEHOLDERS = /\[Image #\d+\]/g
 const placeholder = (n: number): string => `[Image #${n}]`
 
 export const withoutImages = (text: string): string => text.replace(PLACEHOLDERS, ' ').replace(/\s+/g, ' ').trim()
@@ -54,7 +54,7 @@ export function saveImage(data: Buffer, ext: string, dir: string, now = Date.now
   return path
 }
 
-export function copyImage(from: string, dir: string, now = Date.now()): string {
+function copyImage(from: string, dir: string, now = Date.now()): string {
   mkdirSync(dir, { recursive: true })
   const ext = extname(from).slice(1).toLowerCase() || 'img'
   const path = join(dir, fileName(ext, now))

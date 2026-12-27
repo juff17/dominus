@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
-import { Pill } from '../parts.tsx'
+import { Ink, Pill } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { lookOfApproval } from './approval-look.ts'
@@ -104,9 +104,9 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
   return (
     <div class="tree-member" data-member={m.id}>
       <button type="button" class={`link side-row line ${isHere ? 'sel' : ''}`} aria-current={isHere ? 'page' : undefined} title={m.title} onClick={() => openSession(m.id, agent)}>
-        <span aria-hidden="true" class="tree-glyph" style={{ color }}>
+        <Ink aria-hidden="true" class="tree-glyph" color={color}>
           {glyph}
-        </span>
+        </Ink>
         <b class="ellipsis grow">{memberLabel(m)}</b>
         <span class="tree-note in-tone" data-tone={isUrgent ? 'warn' : 'quiet'}>
           {text}
@@ -137,13 +137,13 @@ function PrTree({ node: { family: f, agents }, id, facts, under }: { node: PrNod
         <div class="tree-kids">
           {rest && facts && (
             <div class="tree-facts" data-testid="pr-facts">
-              <span style={{ color: facts.checks.color }}>{facts.checks.text}</span>
+              <Ink color={facts.checks.color}>{facts.checks.text}</Ink>
               <span class="sub">
                 {rest.map((l, i) => (
-                  <span key={l.text} style={{ color: l.color }}>
+                  <Ink key={l.text} color={l.color}>
                     {i > 0 && ' · '}
                     {l.text}
-                  </span>
+                  </Ink>
                 ))}
               </span>
             </div>
@@ -162,9 +162,9 @@ function PrTree({ node: { family: f, agents }, id, facts, under }: { node: PrNod
 function MonitorNote({ description, state }: { description: string; state: MonitorState }) {
   return (
     <span class="tree-link grow" title={description}>
-      <span aria-hidden="true" class="tree-glyph" style={{ color: RUN_LOOK[state].color }}>
+      <Ink aria-hidden="true" class="tree-glyph" color={RUN_LOOK[state].color}>
         {RUN_LOOK[state].glyph}
-      </span>
+      </Ink>
       <span class="ellipsis grow">{description}</span>
       <span class="tree-note in-tone" data-tone={state === MonitorState.Action ? 'warn' : 'quiet'}>
         {RUN_LOOK[state].name.toLowerCase()}

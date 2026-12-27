@@ -1,5 +1,6 @@
 .log-screen { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 .dot7, .dot8 { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: var(--radius-pill); }
+.inked { background: currentColor; }
 .dot8 { width: 8px; height: 8px; }
 
 .log-head { position: relative; z-index: var(--layer-bar); flex-shrink: 0; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--raised); }
@@ -61,10 +62,10 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--raised); 
 .log-levels { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 2px 0 6px; border: 0; }
 .log-levels .toggle-pill { flex: 1; min-width: 0; padding: 0 4px; justify-content: center; }
 .log-levels [aria-pressed=false] .dot7 { opacity: .35; }
-.log-fields .menu-opt { font: var(--text-sm)/18px var(--font-mono); }
+.log-fields .menu-opt { padding-left: calc(6px + var(--depth, 0) * 14px); font: var(--text-sm)/18px var(--font-mono); }
 .log-fieldname { flex-shrink: 0; max-width: 50%; }
 .log-fieldsays { text-align: right; }
-.log-fields .log-value { color: var(--info-soft); }
+.log-fields .log-value { padding-left: calc(24px + var(--depth, 0) * 14px); color: var(--info-soft); }
 
 .log-times { display: grid; gap: 8px; padding: 4px 10px 8px; }
 .log-times label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -108,6 +109,7 @@ button.log-seg:hover, .log-seg[aria-expanded=true] { background: var(--raised); 
 
 .log-splithead { position: relative; z-index: calc(var(--layer-sticky) + 1); flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); border-bottom: 1px solid var(--raised); background: var(--panel); }
 .log-cellhead { min-width: 0; height: 38px; padding: 0 8px 0 5px; display: flex; align-items: center; gap: 8px; }
+.log-cellhead ~ .log-cellhead { grid-column: 3; }
 .log-cellhead > .ellipsis { flex: 0 1 auto; }
 .log-pair { display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); align-items: start; min-height: 20px; }
 .log-cell { min-width: 0; }

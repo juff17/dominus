@@ -15,7 +15,7 @@ export function permissionTool(cmd: string | null | undefined): string {
 
 const Unseen = { None: '', SeveralLines: 'several lines', Cut: 'cut' } as const
 type Unseen = (typeof Unseen)[keyof typeof Unseen]
-export function unseenCommand(cmd: string): Unseen {
+function unseenCommand(cmd: string): Unseen {
   const tool = permissionTool(cmd)
   if (/^Bash\(.*⏎\+\d+\)$/s.test(tool)) return Unseen.SeveralLines
   if (/^Bash\(.*…\)$/s.test(tool)) return Unseen.Cut

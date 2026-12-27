@@ -10,14 +10,14 @@ import { type AptInfo, Kind, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } 
 
 const log = logger('install')
 
-export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
+const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DIAGRAM_DIR = join(REPO, 'plugins', 'diagram-pane')
 const DESKTOP_DIR = join(REPO, 'desktop')
 export const ELECTRON = join(DESKTOP_DIR, 'node_modules', 'electron', 'dist', 'electron')
-export const RELEASE_ELECTRON = join(DESKTOP_DIR, 'electron', 'electron')
-export const dominusBin = (): string => join(homedir(), '.local', 'bin', 'dominus')
-export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
+const RELEASE_ELECTRON = join(DESKTOP_DIR, 'electron', 'electron')
+const dominusBin = (): string => join(homedir(), '.local', 'bin', 'dominus')
+const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
 export const electronGlob = (kind: Kind): string => (kind === Kind.Dev ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
 const profileOf = (kind: Kind): string => (kind === Kind.Dev ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
 
@@ -31,7 +31,7 @@ export const onPath = (cmd: string): boolean => run('sh', ['-c', 'command -v "$1
 export const loggedIn = (cli: 'gh' | 'glab', host: string): boolean =>
   spawnSync(cli, ['auth', 'status', '--hostname', host], { timeout: 20_000, stdio: 'ignore' }).status === 0
 
-export function claudeCommand(): string | null {
+function claudeCommand(): string | null {
   if (onPath('claude')) return 'claude'
   const local = join(homedir(), '.local', 'bin', 'claude')
   return existsSync(local) ? local : null
@@ -43,12 +43,12 @@ function agyCommand(): string | null {
   return existsSync(local) ? local : null
 }
 
-export function installed(pkgs: string[]): Set<string> {
+function installed(pkgs: string[]): Set<string> {
   const r = run('dpkg-query', ['-W', '-f', '${Package} ${db:Status-Status}\\n', ...pkgs])
   return new Set(r.out.split('\n').flatMap(l => (/^(\S+) installed$/.exec(l.trim()) ? [l.split(' ')[0]] : [])))
 }
 
-export function aptInfo(pkg: string): AptInfo | undefined {
+function aptInfo(pkg: string): AptInfo | undefined {
   const r = run('apt-cache', ['show', '--no-all-versions', pkg])
   return r.ok ? (parseAptShow(r.out) ?? undefined) : undefined
 }
@@ -84,9 +84,9 @@ const read = (file: string): string => {
   }
 }
 
-export const electronReady = (kind: Kind): boolean => (kind === Kind.Dev ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON))
+const electronReady = (kind: Kind): boolean => (kind === Kind.Dev ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON))
 
-export const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launcherFile()).includes(`"${dominusBin()}"`)
+const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launcherFile()).includes(`"${dominusBin()}"`)
 
 export const needsProfile = (kind: Kind): boolean =>
   read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
@@ -100,7 +100,7 @@ const bytesOf = (file: string): Buffer | null => {
   }
 }
 
-export function needsBwrapProfile(): boolean {
+function needsBwrapProfile(): boolean {
   const host = realHost()
   if (!nestedUsernsBlocked(host)) return false
   const system = run('sh', ['-c', 'command -v bwrap']).out.trim()

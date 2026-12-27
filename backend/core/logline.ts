@@ -1,3 +1,5 @@
+import { parseJson } from './parse.ts'
+
 export const Level = { Error: 'error', Warn: 'warn', Info: 'info', Debug: 'debug' } as const
 export type Level = (typeof Level)[keyof typeof Level]
 export const LEVELS: readonly Level[] = Object.values(Level)
@@ -94,12 +96,8 @@ const plainValue = (raw: string): FieldValue => {
 export function jsonOf(text: string): Record<string, unknown> | null {
   const at = text.indexOf('{')
   if (at < 0 || !text.trimEnd().endsWith('}') || (at > 0 && text.slice(0, at).trimEnd().endsWith('='))) return null
-  try {
-    const v: unknown = JSON.parse(text.slice(at))
-    return isObject(v) ? v : null
-  } catch {
-    return null
-  }
+  const v = parseJson(text.slice(at))
+  return v.ok && isObject(v.value) ? v.value : null
 }
 
 export function parseFields(text: string): Fields {

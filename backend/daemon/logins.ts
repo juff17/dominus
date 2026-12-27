@@ -12,7 +12,7 @@ import { RouteScope } from './auth.ts'
 
 const log = logger('logins')
 
-export function loginTargets(): LoginTarget[] {
+function loginTargets(): LoginTarget[] {
   const v = settings()
   return [
     ...(v['monitors.github'] ? v['monitors.githubHosts'].map(host => ({ cli: Cli.Gh, host })) : []),
@@ -24,7 +24,7 @@ export function openLogins(ctx: Context): Logins {
   return logins({ run, targets: loginTargets, log, changed: () => ctx.publish() })
 }
 
-export function loginMessage(l: LoginView): { isOk: boolean; message: string } {
+function loginMessage(l: LoginView): { isOk: boolean; message: string } {
   const words = { cli: l.cli, host: l.host, account: l.account, err: l.err }
   if (l.state === LoginState.In) return { isOk: true, message: t(l.account ? 'desktop.api.loginIn' : 'desktop.api.loginInNoName', words) }
   if (l.state === LoginState.Missing) return { isOk: false, message: t('desktop.api.loginMissing', words) }

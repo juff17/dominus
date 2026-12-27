@@ -76,8 +76,8 @@ export function paramsAt(route: Route, path: string): Params {
   return Object.fromEntries(route.keys.map((k, i) => [k, decoded(m[i + 1] ?? '')]))
 }
 
-export const MAX_JSON = 1 << 20
-export const MAX_BYTES = 20 << 20
+const MAX_JSON = 1 << 20
+const MAX_BYTES = 20 << 20
 
 function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {

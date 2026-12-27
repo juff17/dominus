@@ -3,6 +3,7 @@ import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } f
 import { useAdjust, useSync } from '../effects.ts'
 import { ReadError } from '../readerror.tsx'
 import { stageOf } from '../stage-look.ts'
+import { Ink } from '../parts.tsx'
 import { ICON, Icon } from '../ui.tsx'
 import type { Pipeline } from './monitors.tsx'
 import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
@@ -88,9 +89,9 @@ function LogPane({ p, job }: { p: Pipeline; job: Job }) {
           const [g, color] = stageOf(s.state)
           return (
             <div key={i} class="pj-line">
-              <span aria-hidden="true" style={{ color }}>
+              <Ink aria-hidden="true" color={color}>
                 {g}
-              </span>
+              </Ink>
               <span>{s.name}</span>
             </div>
           )
@@ -110,9 +111,9 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
   return (
     <div class={`side-row line pj-job${isOn ? ' sel' : ''}`} data-job={job.name}>
       <button type="button" class="link pj-hit" aria-pressed={isOn} aria-label={`${job.name}, ${wordOf(job)}`} onClick={pick}>
-        <span aria-hidden="true" class="pj-glyph" style={{ color }}>
+        <Ink aria-hidden="true" class="pj-glyph" color={color}>
           {g}
-        </span>
+        </Ink>
         <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--sub)' } : undefined}>
           {job.name}
         </span>
@@ -139,15 +140,15 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
   return (
     <section aria-label={job.name} class="pj-pane">
       <header>
-        <span aria-hidden="true" class="pj-glyph" style={{ color }}>
+        <Ink aria-hidden="true" class="pj-glyph" color={color}>
           {g}
-        </span>
+        </Ink>
         <h3 class="sect ellipsis" title={job.name}>
           {job.name}
         </h3>
-        <span class="pj-word" style={{ color }}>
+        <Ink class="pj-word" color={color}>
           {wordOf(job)}
-        </span>
+        </Ink>
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />
         {job.url && (

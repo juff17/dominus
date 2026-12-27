@@ -65,11 +65,14 @@ function truthy(v: unknown): boolean {
 
 const or = (...values: unknown[]): unknown => values.find(truthy) ?? values.at(-1)
 
+const kindOf = (err: unknown): string => (err instanceof Error ? err.name : String(err))
+
 function parsed(value: unknown): unknown {
   if (typeof value !== 'string') return value
   try {
     return JSON.parse(value)
-  } catch {
+  } catch (err) {
+    LOG.debug('argument kept as text', { err: kindOf(err) })
     return value
   }
 }
@@ -92,7 +95,8 @@ function entries(path: string): Record<string, unknown>[] {
     let entry: unknown
     try {
       entry = JSON.parse(line)
-    } catch {
+    } catch (err) {
+      LOG.debug('transcript line skipped', { path, err: kindOf(err) })
       continue
     }
     if (isDict(entry)) out.push(entry)

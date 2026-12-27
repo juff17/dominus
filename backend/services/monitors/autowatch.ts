@@ -13,7 +13,7 @@ import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath 
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
 import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
-export const EVERY_MS = 2 * 60_000
+const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
 export const UNLISTED_MS = 5 * 60_000
 export const MOST_PER_LOOK = 5

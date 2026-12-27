@@ -25,6 +25,6 @@ export function sharedMark(hosts: readonly HostResult[], where: Where, v: Pick<S
   return pr.mark ? { mark: pr.mark } : { why: NoMark.Unread }
 }
 
-export const cacheFile = (): string => join(monitorsDir(), 'cache.json')
+const cacheFile = (): string => join(monitorsDir(), 'cache.json')
 
 export const cachedHosts = (file = cacheFile()): HostResult[] => readCache(file).prs

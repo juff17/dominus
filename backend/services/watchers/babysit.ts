@@ -10,12 +10,12 @@ import type { Forge } from './forge.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
 import { cacheBase, errFields, isSystemError, stampSession } from './shared.ts'
 
-export const LOG = logger('approval')
+const LOG = logger('approval')
 
 export const prKey = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => `${forge.host}/${forge.project}#${n}`
 export const prBase = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => cacheBase('pr-babysit', `${forge.host}_${forge.project}_${n}`)
 
-export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows'] as const
+const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows'] as const
 export type Notes = Record<string, string>
 
 export const notesPath = (base: string, session: string): string => `${base}.${session}.notes.json`
@@ -63,7 +63,7 @@ export const showNotes = (notes: Notes): string =>
 
 export const approvalsDir = (): string => file('approvals')
 
-export class BadId extends Error {}
+class BadId extends Error {}
 
 function pathOf(pid: unknown): string {
   if (typeof pid !== 'string' || !/^[A-Za-z0-9_-]+$/.test(pid)) throw new BadId(`Not an approval id: ${JSON.stringify(pid ?? null)}`)
@@ -167,7 +167,7 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
   return events
 }
 
-export function outcome(p: Dict, tell?: Tell): Outcome | null {
+function outcome(p: Dict, tell?: Tell): Outcome | null {
   if (p.status === 'scheduled') {
     if (filled(p.reported)) return null
     const r = filled(p.result) ? p.result : {}

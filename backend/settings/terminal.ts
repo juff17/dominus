@@ -7,7 +7,6 @@ import type { Settings } from './catalog.ts'
 
 export const TerminalChoice = { Ghostty: 'ghostty', Installer: 'installer', Other: 'other' } as const
 export type TerminalChoice = (typeof TerminalChoice)[keyof typeof TerminalChoice]
-export const TERMINAL_CHOICES: readonly TerminalChoice[] = Object.values(TerminalChoice)
 
 export const terminalName = (path: string): string => terminalApp(path)?.name ?? (basename(path) || t('settings.terminal.unnamed'))
 

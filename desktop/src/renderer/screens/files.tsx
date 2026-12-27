@@ -28,7 +28,7 @@ export function Files({ paths, src }: { paths: string[]; src: (n: number) => str
 function FileView({ src, name, close }: { src: string; name: string; close: () => void }) {
   const { data, error } = useApi<Kept>(src)
   return createPortal(
-    <Dialog label={`File ${name}`} title={<span class="mono shot-name">{name}</span>} close={close} width="min(960px, 92vw)" isCloseFocused>
+    <Dialog label={`File ${name}`} title={<span class="mono shot-name">{name}</span>} close={close} width="wide" isCloseFocused>
       {data?.text != null ? (
         <>
           {data.isCut && <Empty isSmall>This shows the start of the file. All of it is attached.</Empty>}
