@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { run } from '../../core/proc.ts'
+import { type Runner, run } from '../../core/proc.ts'
 import { type Pipe, gitlabPipe, githubPipe, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { type Found, branchKey, newestPerPr, onOpenPr, refMatches } from './pipe-sources.ts'
 import { GITLAB_HOST, LOGIN, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
@@ -160,6 +160,23 @@ test('a waiting pipeline whose updated_at moved is read again: one played gate c
   await client.fetch(q, { ...first, pipes: first.pipes.map(p => (p.id === manual.id ? { ...p, updated: '2026-11-20T09:00:00Z' } : p)) })
   const asked = calls().slice(from).map(c => String(c.at(-1)).split('?')[0])
   assert.ok(asked.includes(`projects/platform%2Fapi/pipelines/${manual.id}/jobs`), 'its jobs again')
+})
+
+test('a pipeline GitLab is canceling has its jobs read again, since they still end one by one', async () => {
+  const reads: string[] = []
+  const answering: Runner = async ([, ...args]) => {
+    const path = String(args.at(-1))
+    reads.push(path)
+    const raw = { id: 5, ref: 'main', sha: 'a', status: 'canceling', web_url: 'u', updated_at: '2026-11-20T10:00:00Z' }
+    const body = /\/jobs\?/.test(path) ? [{ id: 1, name: 'build', stage: 'build', status: 'running' }] : /\/pipelines\?/.test(path) ? [raw] : { default_branch: 'main' }
+    return { ok: true, out: JSON.stringify(body), err: '', exit: 0 }
+  }
+  const c = pipelinesClient({ run: answering, log: { debug() {}, info() {}, warn() {}, error() {} } })
+  const q = { forge: 'gl' as const, host: GITLAB_HOST, me: LOGIN, started: [], projects: [TEAM_PROJECT], refs: ['default branch'], prs: [] }
+  const first = await c.fetch(q)
+  assert.equal(first.pipes[0].state, 'canceled')
+  await c.fetch(q, first)
+  assert.equal(reads.filter(p => /\/jobs\?/.test(p)).length, 2)
 })
 
 test("a project that fails to read keeps the pipelines it had, so a gate waiting there doesn't vanish", async () => {

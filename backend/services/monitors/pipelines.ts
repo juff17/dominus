@@ -352,7 +352,7 @@ function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
   const x = f.raw
   if (!x) return true
   if (!had.tally || had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
-  if (forge === ForgeId.Gl) return own(GL_STATE, str(x.status)) === had.state
+  if (forge === ForgeId.Gl) return str(x.status) !== 'canceling' && own(GL_STATE, str(x.status)) === had.state
   return str(x.status) === 'completed' && githubState(x) === had.state
 }
 

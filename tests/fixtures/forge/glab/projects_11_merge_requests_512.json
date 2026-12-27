@@ -19,5 +19,10 @@
   "source_project_id": 11,
   "target_project_id": 11,
   "merge_commit_sha": null,
-  "squash_commit_sha": null
+  "squash_commit_sha": null,
+  "diff_refs": {
+    "base_sha": "6cfadbadfe7ecc327fab063e0c4850ae18506c91",
+    "head_sha": "7722f51a7ee0c3a406e0c66ed9d216c0623d82ba",
+    "start_sha": "6cfadbadfe7ecc327fab063e0c4850ae18506c91"
+  }
 }

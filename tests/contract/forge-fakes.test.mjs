@@ -7,11 +7,13 @@ import { test } from 'node:test'
 import { CONF, REPO, failure } from '../harness.mjs'
 
 const { differences, fieldPaths, loadReal, loadShapes, queryFields } = await import(join(REPO, 'scripts', 'fakes', 'shape.ts'))
-const { githubArgs, BranchState } = await import(join(CONF, 'services', 'monitors', 'forge.ts'))
+const { githubArgs, gitlabPr, parseGithub } = await import(join(CONF, 'services', 'monitors', 'forge.ts'))
 const { gitlabPipeline } = await import(join(CONF, 'services', 'monitors', 'checks.ts'))
 const { JobState, githubJobState, gitlabJobState, gitlabPipe } = await import(join(CONF, 'services', 'monitors', 'pipelines.ts'))
+const { gitlabMine } = await import(join(CONF, 'services', 'monitors', 'autowatch.ts'))
+const { FLAGS } = await import(join(REPO, 'tests', 'fixtures', 'forge', 'writes.ts'))
 const { Why, callFailed } = await import(join(CONF, 'core', 'forge.ts'))
-const { PrGitHub } = await import(join(CONF, 'services', 'watchers', 'pr-forge.ts'))
+const { PrGitHub, PrGitLab } = await import(join(CONF, 'services', 'watchers', 'pr-forge.ts'))
 
 const FAKES = join(REPO, 'tests', 'fixtures', 'forge')
 const FAKE = join(FAKES, 'fake-forge.mjs')
@@ -71,12 +73,44 @@ test('every job status and conclusion of the real forges has the state it should
   for (const [status, state] of Object.entries(statuses)) if (state) assert.equal(githubJobState(status.toLowerCase(), ''), state, status)
 })
 
-test('the merge states Dominus acts on are words the real forges use', () => {
+test('every merge state of the real forges says whether a PR conflicts or is behind, in the PR list and to its watcher', async () => {
   const { MergeStateStatus, MergeableState } = real.enums.github
-  assert.deepEqual(['DIRTY', 'BEHIND'].filter(s => !MergeStateStatus.includes(s)), [])
-  assert.deepEqual(['CONFLICTING', 'MERGEABLE'].filter(s => !MergeableState.includes(s)), [])
-  assert.deepEqual(['CONFLICT', 'NEED_REBASE', 'MERGEABLE', 'REQUESTED_CHANGES', 'CHECKING', 'UNCHECKED', 'PREPARING', 'APPROVALS_SYNCING'].filter(s => !real.enums.gitlab.DetailedMergeStatus.includes(s)), [])
-  assert.deepEqual(Object.values(BranchState).sort(), ['behind', 'conflict', 'ok', 'unknown'])
+  const node = JSON.parse(readFileSync(join(FAKES, 'gh-graphql.json'), 'utf8')).data.mine.nodes[0]
+  const stateOf = more => parseGithub({ data: { viewer: { login: 'jd' }, mine: { nodes: [{ ...node, ...more }] } } }, 'github.com').prs[0].branch.state
+  const github = { DIRTY: 'conflict', BEHIND: 'behind' }
+  for (const s of MergeStateStatus) assert.equal(stateOf({ mergeable: 'MERGEABLE', mergeStateStatus: s }), github[s] ?? 'ok', s)
+  for (const s of MergeableState) assert.equal(stateOf({ mergeable: s, mergeStateStatus: 'UNKNOWN' }), { CONFLICTING: 'conflict', MERGEABLE: 'ok' }[s] ?? 'unknown', s)
+  const [mr] = JSON.parse(readFileSync(join(FAKES, 'glab', 'merge_requests_mine.json'), 'utf8')).slice(1)
+  const gitlab = { CONFLICT: 'conflict', NEED_REBASE: 'behind', MERGEABLE: 'ok' }
+  for (const s of real.enums.gitlab.DetailedMergeStatus) {
+    const shown = gitlabPr({ ...mr, detailed_merge_status: s.toLowerCase() }, { mr: null, approvals: null, discussions: null, jobs: null }, 'gitlab.example.com')
+    assert.deepEqual([shown.branch.state, shown.reviews.changes], [gitlab[s] ?? 'unknown', s === 'REQUESTED_CHANGES'], s)
+  }
+  const log = { debug() {}, warn() {}, info() {}, error() {}, enabled: () => false }
+  const sha = 'a'.repeat(40)
+  const watched = async (forge, answers) => {
+    const found = await new forge('host', 'jd/gizmo', log, async cmd => JSON.stringify(cmd.includes('graphql') ? { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] } } } } } : (Object.entries(answers).find(([path]) => cmd.at(-1).includes(path))?.[1] ?? []))).snapshot(1)
+    return [found.conflict, found.needs_rebase]
+  }
+  const repo = { full_name: 'jd/gizmo' }
+  for (const s of MergeStateStatus) {
+    const pull = { state: 'open', merged: false, html_url: 'u', title: 't', mergeable: true, mergeable_state: s.toLowerCase(), head: { ref: 'x', sha, repo }, base: { ref: 'main', repo } }
+    const answers = { '/pulls/1/reviews': [], '/pulls/1': pull, '/compare/': { behind_by: 0 }, '/check-runs': { check_runs: [] }, '/status': { total_count: 0, statuses: [] }, '/actions/runs': { workflow_runs: [] } }
+    assert.deepEqual(await watched(PrGitHub, answers), s === 'UNKNOWN' ? [null, null] : [s === 'DIRTY', s === 'BEHIND'], `the watcher, ${s}`)
+  }
+  const unsettled = ['CHECKING', 'UNCHECKED', 'PREPARING', 'APPROVALS_SYNCING']
+  for (const s of real.enums.gitlab.DetailedMergeStatus) {
+    const answers = { '/approvals': { approved_by: [] }, '/discussions': [], '/merge_requests/1': { ...mr, source_project_id: 1, target_project_id: 1, diverged_commits_count: 0, head_pipeline: null, detailed_merge_status: s.toLowerCase() } }
+    assert.deepEqual(await watched(PrGitLab, answers), unsettled.includes(s) ? [null, null] : [s === 'CONFLICT', s === 'NEED_REBASE'], `the watcher, ${s}`)
+  }
+})
+
+test('a pipeline GitLab still works on is watched when you started it, and one it is canceling is not', () => {
+  const ended = ['SUCCESS', 'FAILED', 'CANCELED', 'CANCELING', 'SKIPPED']
+  for (const s of real.enums.gitlab.PipelineStatusEnum) {
+    const [mine] = gitlabMine([{ id: 1, web_url: 'u', status: s.toLowerCase(), source: 'push', user: { username: 'jd' } }], 'gitlab.example.com', 'a/b', 'jd')
+    assert.equal(mine.isLive, !ended.includes(s), s)
+  }
 })
 
 test('Dominus reads the real commands’ errors for what they are, and the fakes fail the same way', () => {
@@ -96,14 +130,16 @@ test('Dominus reads the real commands’ errors for what they are, and the fakes
   }
 })
 
-test('the fakes take only flags the real command has, and refuse any other', () => {
-  const [, known] = /^const KNOWN = (\[.*\])$/m.exec(readFileSync(FAKE, 'utf8')) ?? []
-  assert.ok(known, 'fake-forge.mjs lists the flags it takes in KNOWN')
+test('the fakes take only flags the real command has, and refuse any other flag and any write Dominus should not send', () => {
   for (const cli of ['gh', 'glab']) {
-    assert.deepEqual(JSON.parse(known.replaceAll("'", '"')).filter(f => !real.flags[`${cli} api`].includes(f)), [], `${cli} api has no such flag`)
+    assert.deepEqual(FLAGS.filter(f => !real.flags[`${cli} api`].includes(f)), [], `${cli} api has no such flag`)
     assert.ok(real.flags[`${cli} auth status`].includes('--hostname'))
     const { status, stderr } = run([cli, 'api', '--host-name', 'github.com', 'user'])
     assert.equal(status, 1)
     assert.match(stderr, /unknown flag: --host-name/)
   }
+  const reply = path => run(['gh', 'api', '--hostname', 'github.com', '-X', 'POST', path, '-f', 'body=hi'])
+  assert.equal(reply('repos/jd/gizmo/issues/77/comments').status, 0)
+  assert.match(reply('repos/jd/gizmo/issues/77/comment').stderr, /is no write in/)
+  assert.match(reply('repos/jd/gizmo/pulls/77/comments').stderr, /no commit_id/)
 })

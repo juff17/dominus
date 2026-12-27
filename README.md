@@ -600,8 +600,8 @@ behaviour, add or update the test that pins it in the same commit.
 Tests run Dominus against fakes, and a fake that answers differently from the real command lets a
 test pass while the app fails. Three files hold them to the real ones:
 
-- [`shapes.json`](tests/fixtures/forge/shapes.json) lists each field Dominus reads from `gh` and
-  `glab`, with its type. You change it by hand.
+- [`shapes.json`](tests/fixtures/forge/shapes.json) lists the fields Dominus reads from `gh` and
+  `glab`, with their types, and each write it may send. You change it by hand.
 - [`real.json`](tests/fixtures/forge/real.json) holds the flags, statuses and errors the real
   commands gave, with their versions and the date. Only the command below writes it.
 - The fake answers are in [`tests/fixtures/forge`](tests/fixtures/forge) and
@@ -618,7 +618,8 @@ npm run fakes -- --write   # the same, and writes real.json
 
 It only reads, from public projects on github.com and gitlab.com, and needs `gh` logged in, `glab`,
 `docker` and `kubectl`. GitLab answers a few of the reads only when `glab` is logged in to
-gitlab.com. Without that they are listed as skipped. Run it when Dominus reads a new field, and
+gitlab.com. Without that they are listed as skipped. It never sends the writes, and doesn't compare
+kubectl's answers, only its flags. CI doesn't run it, so run it when Dominus reads a new field, and
 after you update one of the commands.
 
 ### Property-based tests

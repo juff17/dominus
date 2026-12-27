@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { type RunResult, run } from '../../../backend/core/proc.ts'
 import type { Clock, Exec } from '../../../backend/services/proposals/types.ts'
 
+import { FLAGS, writeProblem } from '../forge/writes.ts'
+
 export type Call = { cli: string; method: string; path: string; argv: string[]; fields: Record<string, string>; json?: unknown }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -22,6 +24,7 @@ export function fakeForge(routes: Record<string, unknown> = {}) {
     let json: unknown
     for (let i = 0; i < rest.length; i++) {
       const a = rest[i]
+      if (a.startsWith('-') && !FLAGS.includes(a)) return failed(1, `unknown flag: ${a}`)
       if (a === '--input') {
         json = JSON.parse(readFileSync(rest[i + 1], 'utf8'))
         i++
@@ -50,6 +53,10 @@ export function fakeForge(routes: Record<string, unknown> = {}) {
         if (Object.hasOwn(routes, `${method} ${m[1]}`)) r = routes[`${method} ${m[1]}`]
         else if (Object.hasOwn(routes, m[1])) r = routes[m[1]]
       } else if (m) r = []
+    }
+    if (method !== 'GET') {
+      const problem = writeProblem(cli, method, path ?? '', [...new Set([...Object.keys(fields), ...(isObject(json) ? Object.keys(json) : [])])])
+      if (problem) throw new Error(problem)
     }
     if (r === MISSING) return method === 'GET' ? failed(1, `HTTP 404: Not Found (fake: no route for ${path})`) : ok('')
     if (isObject(r) && '_exit' in r) return failed(Number(r._exit), String(r._stderr ?? ''))

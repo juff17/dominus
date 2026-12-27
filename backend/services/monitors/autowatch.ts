@@ -21,7 +21,7 @@ const KEEP_MS = 3 * 24 * 3600_000
 
 export type Mine = { forge: ForgeId; host: string; project: string; id: number; url: string; ref: string; sha: string; isLive: boolean; at: number; pr: number }
 
-const GL_LIVE = new Set(['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'])
+const GL_LIVE = new Set(['created', 'waiting_for_resource', 'waiting_for_callback', 'preparing', 'pending', 'running', 'manual', 'scheduled'])
 
 export function gitlabMine(list: unknown, host: string, project: string, me: string): Mine[] {
   return gitlabStarted(list, me)

@@ -3,10 +3,10 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT, pullUrl } from '../names.ts'
+import { FLAGS, writeProblem } from './writes.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const [cli, ...args] = process.argv.slice(2)
-const KNOWN = ['--hostname', '-X', '-f', '-F', '-H', '--input']
 const { errors } = JSON.parse(readFileSync(join(HERE, 'real.json'), 'utf8'))
 const fail = what => {
   const { exit, out, err } = errors[`${cli} ${what}`]
@@ -30,7 +30,7 @@ if (args[0] === 'auth' && args[1] === 'status') {
 
 for (let i = 1; i < args.length; i++) {
   if (!args[i].startsWith('-')) continue
-  if (!KNOWN.includes(args[i])) {
+  if (!FLAGS.includes(args[i])) {
     process.stderr.write(`unknown flag: ${args[i]}\n`)
     process.exit(1)
   }
@@ -57,6 +57,16 @@ if (existsSync(`${said}.err`)) {
   process.exit(1)
 }
 if (args.includes('-X')) {
+  const valuesOf = (...flags) => args.filter((_, i) => flags.includes(args[i - 1]))
+  const [method] = valuesOf('-X')
+  const path = args.find((a, i) => i > 0 && !a.startsWith('-') && !FLAGS.includes(args[i - 1])) ?? ''
+  const [input] = valuesOf('--input')
+  const isJson = valuesOf('-H').some(h => h.includes('application/json'))
+  const problem = writeProblem(cli, method, path, isJson ? Object.keys(JSON.parse(readFileSync(input, 'utf8'))) : [...new Set(valuesOf('-f', '-F').map(f => f.slice(0, f.indexOf('='))))])
+  if (problem) {
+    process.stderr.write(`${cli}: ${problem} (HTTP 404)\n`)
+    process.exit(1)
+  }
   process.stdout.write('{}')
   process.exit(0)
 }

@@ -111,6 +111,7 @@
           "state": "string",
           "web_url": "string",
           "draft": "boolean",
+          "work_in_progress": "boolean",
           "sha": "string|null",
           "source_branch": "string",
           "target_branch": "string",
@@ -141,6 +142,7 @@
         "merge_commit_sha": "string|null",
         "squash_commit_sha": "string|null",
         "diverged_commits_count": "number",
+        "diff_refs": { "base_sha": "string", "head_sha": "string", "start_sha": "string", "$": "null" },
         "has_conflicts": "boolean",
         "detailed_merge_status": "word:gitlab.DetailedMergeStatus",
         "head_pipeline": { "id": "number", "ref": "string", "sha": "string", "status": "word:gitlab.PipelineStatusEnum", "updated_at": "time", "$": "null" }
@@ -184,6 +186,30 @@
     },
     "commit": { "read": "projects/{project}/repository/commits/{sha}", "shape": { "id": "string", "parent_ids": ["string"] } }
   },
+  "writes": {
+    "gh": [
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls$", "fields": ["title", "head", "base", "body"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments$", "fields": ["body", "commit_id", "path", "side", "line"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments/\\d+/replies$", "fields": ["body"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/issues/\\d+/comments$", "fields": ["body"] },
+      { "method": "DELETE", "path": "^repos/[^/]+/[^/]+/pulls/comments/\\d+$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/jobs/\\d+/rerun$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/runs/\\d+/(approve|cancel|rerun-failed-jobs)$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/runs/\\d+/pending_deployments$", "fields": ["environment_ids[]", "state", "comment"] },
+      { "method": "POST", "path": "^https://uploads\\.[^/]+/user-attachments/assets\\?", "fields": [] }
+    ],
+    "glab": [
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests$", "fields": ["title", "source_branch", "target_branch", "description"] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/notes$", "fields": ["body"] },
+      { "method": "DELETE", "path": "^projects/[^/]+/merge_requests/\\d+/notes/\\d+$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions$", "fields": ["body", "position"] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+/notes$", "fields": ["body"] },
+      { "method": "PUT", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+$", "fields": ["resolved"] },
+      { "method": "POST", "path": "^projects/[^/]+/uploads$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/jobs/\\d+/(play|retry|cancel)$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/pipelines/\\d+/(retry|cancel)$", "fields": [] }
+    ]
+  },
   "parts": {
     "page": { "hasNextPage": "boolean", "endCursor": "string|null" },
     "bucket": { "limit": "number", "remaining": "number", "reset": "number" },
@@ -208,6 +234,7 @@
     },
     "pipeline": {
       "id": "number",
+      "name": "string|null|absent",
       "ref": "string",
       "sha": "string",
       "status": "word:gitlab.PipelineStatusEnum",

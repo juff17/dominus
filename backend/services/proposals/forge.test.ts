@@ -67,8 +67,8 @@ test('every call is bounded by the approval’s deadline, and by 120 s outside o
 test('a send starts only with the time to finish, fields as -f and numbers as -F', async () => {
   const forge = fakeForge()
   const exec = execWith(forge)
-  await send({ exec, clock: clock() }, GH, 'repos/jd/gizmo/pulls/91/comments', 'POST', { body: 'Hi', side: 'RIGHT' }, { line: 42 })
-  assert.deepEqual(forge.calls[0].argv, ['api', '--hostname', 'github.com', '-X', 'POST', 'repos/jd/gizmo/pulls/91/comments', '-f', 'body=Hi', '-f', 'side=RIGHT', '-F', 'line=42'])
+  await send({ exec, clock: clock() }, GH, 'repos/jd/gizmo/pulls/91/comments', 'POST', { body: 'Hi', commit_id: 'abc', path: 'a.ts', side: 'RIGHT' }, { line: 42 })
+  assert.deepEqual(forge.calls[0].argv, ['api', '--hostname', 'github.com', '-X', 'POST', 'repos/jd/gizmo/pulls/91/comments', '-f', 'body=Hi', '-f', 'commit_id=abc', '-f', 'path=a.ts', '-f', 'side=RIGHT', '-F', 'line=42'])
   await assert.rejects(send({ exec, clock: clock(89) }, GH, 'x', 'POST'), /^Error: Ran out of time before sending it; nothing was sent$/)
   assert.equal(forge.calls.length, 1, 'nothing sent')
 })
