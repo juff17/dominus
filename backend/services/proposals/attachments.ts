@@ -19,11 +19,11 @@ const escaped = (name: string): string => name.replace(/[[\]\\]/g, '\\$&')
 type Places = ReadonlyMap<string, string>
 const placeOf = (places: Places, ref: string): string | undefined => places.get(ref) ?? places.get(lastPart(ref))
 
+export const localPictures = (body: string, forge: string): string[] =>
+  [...body.matchAll(REFS)].flatMap(([, , , inside]) => (inside === undefined ? [] : [targetOf(inside)])).filter(ref => !IS_WEB.test(ref) && !(forge === ForgeKind.Gitlab && ref.startsWith('/uploads/')))
+
 function deadPicture(body: string, places: Places, forge: string, isShownOnly: boolean): string {
-  for (const [, , , inside] of body.matchAll(REFS)) {
-    if (inside === undefined) continue
-    const ref = targetOf(inside)
-    if (IS_WEB.test(ref) || (forge === ForgeKind.Gitlab && ref.startsWith('/uploads/'))) continue
+  for (const ref of localPictures(body, forge)) {
     if (isShownOnly) return `GitHub takes no pictures from you on this repo, so it can’t show ${ref}: take it out of the text`
     if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots given, or two share its name: name one by its file name or full path, or take it out`
   }

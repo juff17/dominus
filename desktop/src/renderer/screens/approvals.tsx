@@ -228,7 +228,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
+          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isUpdate={!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
             <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>
@@ -282,7 +282,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               </span>
             </div>
           )}
-          {p.push && (
+          {p.push && (p.push.commits.length > 0 || files.length > 0 || !diff.data) && (
             <>
               {p.push.removes.length > 0 && (
                 <section aria-label="Commits it removes" class="ap-part">

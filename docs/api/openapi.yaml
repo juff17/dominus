@@ -4575,6 +4575,7 @@ components:
         kind: { const: push }
         prUrl: { $ref: '#/components/schemas/PrLink' }
         worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
+        body: { type: string, minLength: 1, description: "The PR's whole new description, in Markdown, set just before the push, also when a rule approves the push. Nothing is pushed when someone edited the description since the proposal. With no commits to push, it alone is updated. Left out, the description stays" }
         checks:
           type: array
           description: Local checks the agent ran, shown in the push review

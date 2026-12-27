@@ -6,13 +6,12 @@ import { DRAFT_TOOLS } from './draft-tools.ts'
 import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
-import { type Args, type Op, POLL_MS, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
-import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_IMAGES } from './posted.ts'
+import { type Args, type Op, PIPELINE_URL, POLL_MS, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
-const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
 
@@ -266,11 +265,12 @@ export const TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'propose_push',
-    `Propose pushing a worktree's branch to its PR, with a lease, so nothing pushed since is overwritten.${PROPOSED}`,
+    `Propose pushing a worktree's branch to its PR, with a lease, so nothing pushed since is overwritten. The PR's description doesn't follow the commits by itself: pass body when they make it out of date. With nothing left to push, body alone updates the description. A newer push proposal replaces one still waiting, so give body again.${PROPOSED}`,
     obj(
       {
         prUrl: PR_URL,
         worktree: prop('Absolute path of the git worktree whose branch is pushed'),
+        body: prop(PUSH_BODY, { minLength: 1 }),
         checks: { type: 'array', description: 'Local checks you ran, shown in the push review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
         commitNotes: { type: 'array', description: 'A line per commit, shown next to it', items: obj({ sha: prop('The commit', SHA), note: prop('The line') }, ['sha', 'note']) },
         reason: { type: 'string', enum: ['ci', 'review', 'work'], description: "Why it pushes, shown in its title: ci (fixes a failing pipeline), review (addresses review comments), work (anything else, the default). A rebase is told from git; don't name it" },
@@ -282,7 +282,7 @@ export const TOOLS: readonly Tool[] = [
       ['prUrl', 'worktree'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots']) } }),
+    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots']) } }),
   ),
   apiTool(
     'propose_open',

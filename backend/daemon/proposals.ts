@@ -146,7 +146,7 @@ const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
 const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
   Object.entries({
     reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files'],
-    push: ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
+    push: ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
     open: ['worktree', 'title', 'body', 'images', 'noShots', 'handoff', 'remote', 'forge', 'checks'],
     retry: JOB_FIELDS,
     manual: JOB_FIELDS,
