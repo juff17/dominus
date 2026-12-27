@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
+import { GROUP_PROJECT, mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 import type { Stored } from '../proposals/types.ts'
 import { openedPr } from './opened.ts'
 
@@ -18,8 +18,8 @@ const settled = (more: Record<string, unknown> = {}): Stored => ({
 })
 
 test('an opened PR is named by the link its result holds, since the proposal was made before there was one', () => {
-  assert.deepEqual(openedPr(settled()), { forge: 'gh', url: pullUrl(77) })
-  assert.deepEqual(openedPr(settled({ result: { ok: true, url: mrUrl(12) } })), { forge: 'gl', url: mrUrl(12) })
+  assert.deepEqual(openedPr(settled()), { forge: 'gh', host: 'github.com', repo: PROJECT, number: 77, url: pullUrl(77) })
+  assert.deepEqual(openedPr(settled({ result: { ok: true, url: mrUrl(12) } })), { forge: 'gl', host: 'gitlab.com', repo: GROUP_PROJECT, number: 12, url: mrUrl(12) })
 })
 
 test('anything but an opened PR is none: a push, a failed open, or one with no link', () => {

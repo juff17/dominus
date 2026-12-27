@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 
 import type { Agent } from '../../agents/classify.ts'
 import { type Host, createHost } from '../../agents/coders/host.ts'
@@ -33,7 +32,7 @@ import type { Watching } from './watching.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipeKey, pipelinesClient, targetLabel } from './pipelines.ts'
 import { type JobLog, type JobsClient, type PipeJob, type PipeRead, jobsClient } from './jobs.ts'
-import { readOpened } from './opened.ts'
+import { type AutoPr, type OpenedPr, unlisted } from './opened.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows, sameUrl } from './rows.ts'
 
@@ -57,7 +56,6 @@ export type MonitorsWorld = {
   known: () => string[]
   home: string
   now: () => number
-  sleep: (ms: number) => Promise<void>
 }
 
 export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
@@ -76,7 +74,6 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   known: () => savedRecents(),
   home: homedir(),
   now: Date.now,
-  sleep: ms => sleep(ms, undefined, { ref: false }),
 })
 
 export type MonitorsData = {
@@ -99,7 +96,7 @@ export type Monitors = {
   refreshPipes: () => Promise<void>
   arePipesBehind: () => boolean
   refreshForge: (forge: ForgeId) => Promise<void>
-  readOpened: (forge: ForgeId, url: string) => Promise<void>
+  startOpened: (pr: OpenedPr) => Promise<void>
   poll: () => void
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
   watchPipe: (target: string, o?: { auto?: boolean }) => Promise<Result>
@@ -285,7 +282,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     }
   }
 
-  function startPr(pr: Pr, o: AttachOptions, images: readonly Image[], auto: boolean): Promise<string> {
+  function startPr(pr: OpenedPr, o: AttachOptions, images: readonly Image[], auto: boolean): Promise<string> {
     const cwd = d.checkouts.get(repoKey(pr.host, pr.repo))
     if (!cwd) return Promise.resolve(t('monitors.notes.noCheckout', { repo: pr.repo }))
     const v = w.settings()
@@ -314,9 +311,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     )
   }
 
-  type Launched = { started: Pr[]; failed: { pr: Pr; err: string }[]; busy: number }
+  type Launched = { started: OpenedPr[]; failed: { pr: OpenedPr; err: string }[]; busy: number }
 
-  async function launchPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[], auto: boolean): Promise<Launched> {
+  async function launchPrs(all: readonly OpenedPr[], o: AttachOptions, images: readonly Image[], auto: boolean): Promise<Launched> {
     const prs = all.filter(pr => !starting.has(pr.url))
     const out: Launched = { started: [], failed: [], busy: all.length - prs.length }
     for (const pr of prs) starting.add(pr.url)
@@ -344,7 +341,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     }
   }
 
-  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = [], auto = false): Promise<Result> {
+  async function startPrs(all: readonly OpenedPr[], o: AttachOptions, images: readonly Image[] = [], auto = false): Promise<Result> {
     const { started, failed, busy } = await launchPrs(all, o, images, auto)
     if (busy === all.length) return { isOk: true, tone: Tone.Info, message: t('monitors.notes.starting', { n: all.length }) }
     const refs = started.map(p => prRef(p.forge, p.number)).join(', ')
@@ -355,8 +352,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   }
 
   const failedAt = new Map<string, number>()
+  const justOpened: AutoPr[] = []
 
-  function dueForMonitor(prs: readonly Pr[], v: Settings): Pr[] {
+  function dueForMonitor(prs: readonly AutoPr[], v: Settings): AutoPr[] {
     const had = new Set([
       ...running()
         .filter(r => r.pr && !r.standIn)
@@ -369,11 +367,12 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   async function autoStartPrs(): Promise<void> {
     const v = w.settings()
     const live = running().filter(r => r.kind === MonitorKind.Pr && !r.standIn && r.group !== RunGroup.Ended).length
-    const due = dueForMonitor(inUse(d.hosts, v).flatMap(h => h.prs), v)
+    const listed = inUse(d.hosts, v).flatMap(h => h.prs)
+    const due = dueForMonitor([...listed, ...unlisted(justOpened.splice(0), listed)], v)
     const waits = new Map<string, string>()
     if (due.length) {
       log.debug('monitors auto-starting', { n: due.length })
-      const hasClone = (pr: Pr): boolean => d.checkouts.has(repoKey(pr.host, pr.repo))
+      const hasClone = (pr: AutoPr): boolean => d.checkouts.has(repoKey(pr.host, pr.repo))
       const ready = due.filter(hasClone).sort((a, b) => (failedAt.get(a.url) ?? 0) - (failedAt.get(b.url) ?? 0))
       const now = [...ready.slice(0, Math.max(0, Math.min(MOST_STARTS, MOST_RUNNING - live))), ...due.filter(pr => !hasClone(pr))]
       if (live >= MOST_RUNNING) for (const pr of ready) waits.set(sameUrl(pr.url), t('monitors.notes.enoughRunning', { n: MOST_RUNNING }))
@@ -386,6 +385,13 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     d.autoWaits = waits
   }
   const autoStart = serial(autoStartPrs)
+
+  async function startOpened(pr: OpenedPr): Promise<void> {
+    if (!configuredHosts(w.settings()).some(h => sameHost(h, pr))) return
+    findClones()
+    justOpened.push({ ...pr, author: '', mine: true, createdAt: w.now() })
+    await autoStart()
+  }
 
   async function refreshForge(forge: ForgeId): Promise<void> {
     await refreshPrs([forge])
@@ -509,7 +515,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     refreshPipes,
     arePipesBehind,
     refreshForge,
-    readOpened: (forge, url) => readOpened({ hosts: () => d.hosts, isPaused: paused, read: refreshForge, sleep: w.sleep, now: w.now, log }, forge, url),
+    startOpened,
     poll,
     startPrs,
     watchPipe,

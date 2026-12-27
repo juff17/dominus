@@ -92,7 +92,11 @@ export function openMonitors(ctx: Context): Monitors {
     if (!opened) return
     const { forge, url } = opened
     log.info('prs read after open', { id: p.id, forge })
-    void m.readOpened(forge, url).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
+    void m
+      .startOpened(opened)
+      .catch(err => log.error('opened pr monitor not started', { id: url, err: errorMessage(err) }))
+      .then(() => m.refreshForge(forge))
+      .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
   resumeMonitors(ctx, log)

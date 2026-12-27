@@ -122,7 +122,6 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     known: () => [],
     home: dir,
     now: () => NOW,
-    sleep: async ms => void calls.push(['sleep', ms]),
     ...more,
   }
   return { w, calls, settings }
@@ -755,75 +754,39 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
   }
 })
 
-const listedFrom = (read: number, calls: unknown[][], more: Partial<HostResult> = {}): MonitorsWorld['forge'] => ({
-  fetch: async (forge, h) => {
-    calls.push(['fetch', forge, h])
-    return host(calls.filter(c => c[0] === 'fetch').length >= read ? [PR] : [], more)
-  },
-})
-const readsAndWaits = (calls: unknown[][]) => calls.flatMap(c => (c[0] === 'fetch' ? ['read'] : c[0] === 'sleep' ? [c[1]] : []))
+const OPENED = { forge: PR.forge, host: PR.host, repo: PR.repo, number: PR.number, url: PR.url }
 
-test('a PR just opened is read again until its forge lists it, then its monitor starts once', async () => {
+test('a PR just opened gets its monitor at once, with no read, and the reads that list it later start no second one', async () => {
   const { dir, done } = fresh()
   try {
     cloneOf(dir, REPO_NAME, CLONE_URL)
-    const { w, calls } = autoWorld(dir, [])
-    w.forge = listedFrom(3, calls)
+    const { w, calls } = autoWorld(dir, [PR])
+    const fetch = w.forge.fetch
+    w.forge = { fetch: async (...a) => (calls.push(['fetch']), fetch(...a)) }
     const m = monitors(w, () => [], () => [])
-    await m.readOpened('gh', PR.url)
-    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 3000, 'read'])
+    await Promise.all([m.startOpened(OPENED), m.startOpened(OPENED)])
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 0)
+    await m.refreshForge('gh')
     assert.deepEqual(spawnedFor(calls), [PR.url])
   } finally {
     done()
   }
 })
 
-test('a PR just opened that a read without auto-start listed during the wait still gets its monitor', async () => {
+test('a PR just opened gets no monitor with the rule off, on a host Settings leaves out, or with no clone', async () => {
   const { dir, done } = fresh()
   try {
+    const { w, calls, settings } = autoWorld(dir, [], false)
+    const m = monitors(w, () => [], () => [])
+    await m.startOpened(OPENED)
+    assert.deepEqual([spawnedFor(calls), m.data.autoWaits.size], [[], 0])
+    Object.assign(settings, { automations: rulesWith({ 'github-opened-me-monitor': { isOn: true } }) })
+    await m.startOpened(OPENED)
+    assert.deepEqual([spawnedFor(calls), m.data.autoWaits.size], [[], 1])
     cloneOf(dir, REPO_NAME, CLONE_URL)
-    const { w, calls } = autoWorld(dir, [])
-    w.forge = listedFrom(2, calls)
-    const m = monitors(w, () => [], () => [])
-    w.sleep = async ms => {
-      calls.push(['sleep', ms])
-      await m.refreshPrs()
-    }
-    await m.readOpened('gh', PR.url)
-    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 'read'])
-    assert.deepEqual(spawnedFor(calls), [PR.url])
-  } finally {
-    done()
-  }
-})
-
-test('a PR just opened that never gets listed is left to the usual reads', async () => {
-  const { dir, done } = fresh()
-  try {
-    const { w, calls } = autoWorld(dir, [])
-    w.forge = listedFrom(Infinity, calls)
-    const m = monitors(w, () => [], () => [])
-    await m.readOpened('gh', PR.url)
-    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 3000, 'read', 5000, 'read', 10_000, 'read', 15_000, 'read'])
+    await m.startOpened({ ...OPENED, host: 'ghe.example', url: PR.url.replace('github.com', 'ghe.example') })
     assert.deepEqual(spawnedFor(calls), [])
-  } finally {
-    done()
-  }
-})
-
-test('a PR just opened is not read again on a host that is rate limited or not in Settings', async () => {
-  const { dir, done } = fresh()
-  try {
-    const { w, calls } = autoWorld(dir, [])
-    w.forge = listedFrom(Infinity, calls, { ok: false, why: 'limited', err: 'API rate limit exceeded', until: NOW + 60_000 })
-    const m = monitors(w, () => [], () => [])
-    await m.readOpened('gh', PR.url)
-    assert.deepEqual(readsAndWaits(calls), ['read'])
-    w.forge = listedFrom(Infinity, calls)
-    m.data.hosts = []
-    calls.length = 0
-    await m.readOpened('gh', PR.url.replace('github.com', 'ghe.example'))
-    assert.deepEqual(readsAndWaits(calls), ['read'])
   } finally {
     done()
   }
