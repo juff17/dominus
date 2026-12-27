@@ -293,9 +293,25 @@ jobs:
       - run: claude plugin validate plugins/diagram-pane
       - run: ./test.sh mods
 
+  release:
+    needs: changes
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.tested != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - run: scripts/release.sh --local minor
+      - run: scripts/release-test.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   ci-ok:
     if: always()
-    needs: [changes, lint, secrets, typecheck, quality, audit, hub, unit, contract, api, desktop, windows, mods]
+    needs: [changes, lint, secrets, typecheck, quality, audit, hub, unit, contract, api, desktop, windows, mods, release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -500,7 +500,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
-| [`scripts/`](scripts) | the checks behind `npm run check`, and `release.sh`, which makes a release | |
+| [`scripts/`](scripts) | the checks behind `npm run check`, `release.sh`, which makes a release, and `release-test.sh`, which installs, upgrades and rolls one back | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries the logs agents' prompts on real Claude by hand (`node tests/evals/logs.mjs`) | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against, and what CI does after a clean rebase ([`docs/rebase-ci.md`](docs/rebase-ci.md)) | |
@@ -798,9 +798,9 @@ The `unit` suite fails on a file that breaks this format, and on an `## [Unrelea
 ### Releasing
 
 A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
-user until a release is made. Test it in a fresh VM first, as
+user until a release is made. Go through the steps that need a desktop or a login first, as
 [docs/release-testing.md](docs/release-testing.md) says. Then one command makes it, on main and up
-to date:
+to date, with Docker running:
 
 ```bash
 scripts/release.sh minor      # or patch, major, 0.3.0
@@ -820,13 +820,18 @@ What it does, in order:
    brings it up to date if `main` moved, waits for its `tests` run to pass, and squash-merges it
    before tagging `vX.Y.Z` on the merged commit.
 4. Builds the release from the tag, Node 24.24 and Electron included.
-5. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
+5. Runs `scripts/release-test.sh` on that build. In new Ubuntu containers it installs the build,
+   upgrades to it from the previous release and rolls back, and checks that settings, todos and
+   `.env` stay the same. If it fails, the tag isn't pushed and nothing is published.
+6. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
    publishes it last, so nobody sees a half-uploaded one.
 
 Other modes:
 
-- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub.
+- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub. `--local minor`
+  gives the build the next version, so the release test upgrades to it from the newest release.
   `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
+- `scripts/release-test.sh` runs step 5 on what is in `dist/`. The nightly `tests.yml` run does it too.
 - `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,
   such as when a test failed on the PR. It skips what is already done.
 - `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
