@@ -10,10 +10,12 @@ import {
   countUnusedExports,
   countSuppressions,
   doubleCasts,
+  effects,
   failed,
   fileSize,
   formatBaseline,
   inlineStyles,
+  layoutEffects,
   parseBaseline,
   prune,
   rawLooks,
@@ -177,4 +179,22 @@ test('the desktop app’s inline styles and hand-typed looks are counted, but no
   ])
   assert.deepEqual([...inlineStyles.collect(ctx(files))], [[at('screens/board.tsx'), 2]])
   assert.deepEqual([...rawLooks.collect(ctx(files))], [[at('screens/board.tsx'), 1], [at('app.css'), 3]])
+})
+
+test('direct effects are counted by hook, so useLayoutEffect is no way around useEffect', () => {
+  const at = (path: string) => `desktop/src/renderer/${path}`
+  const files = new Map([
+    [at('a.tsx'), "import { useEffect, useLayoutEffect } from 'preact/hooks'\nuseEffect(() => {}, [])\nuseEffect<void>(() => {}, [])\nuseLayoutEffect(() => {}, [])"],
+    [at('alias.ts'), "import { useEffect as run } from 'preact/hooks'\nconst later = useLayoutEffect\nrun(() => {})"],
+    [at('named.ts'), "import * as hooks from 'preact/hooks'\nhooks.useEffect(() => {})\nuseInsertionEffect(() => {})"],
+    [at('ok.tsx'), "import { useEffect } from 'preact/hooks'\nuseSync(() => null, [])\nuseDom(ref, el => el.focus(), [])"],
+    [at('a.test.ts'), 'useEffect(() => {})'],
+    ['desktop/src/main/a.ts', 'useEffect(() => {})'],
+  ])
+  assert.deepEqual([...effects.collect(ctx(files))], [[at('a.tsx'), 2], [at('alias.ts'), 1], [at('named.ts'), 1]])
+  assert.deepEqual([...layoutEffects.collect(ctx(files))], [[at('a.tsx'), 1], [at('alias.ts'), 1], [at('named.ts'), 1]])
+})
+
+test('the effect messages name what to use instead', () => {
+  for (const ratchet of [effects, layoutEffects]) for (const name of ['key=', 'useAdjust', 'changes()', 'useSync', 'useDom', 'effects.ts']) assert.ok(ratchet.fix.includes(name), `${ratchet.name} names ${name}`)
 })

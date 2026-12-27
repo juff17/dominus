@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { useAdjust } from '../../effects.ts'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
@@ -82,7 +83,7 @@ export function Live() {
   const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
 
   const shownPaths = useRef(s.paths)
-  useEffect(() => {
+  useAdjust(() => {
     const was = shownPaths.current.map(placeOf)
     shownPaths.current = s.paths
     const kept = [first, ...(s.isSplit ? [second] : [])].map(placeOf).filter(p => p && was.includes(p))
@@ -94,8 +95,8 @@ export function Live() {
     setDraft(d => (d && isKept(d.at) ? d : null))
     lastPick.current = null
     if (!kept.includes(placeOf(first))) setFollowing(s.target === null)
-  }, [placeKey])
-  useEffect(() => {
+  }, [placeKey], { isAtStart: true })
+  useAdjust(() => {
     if (s.time.mode === TimeMode.Live && s.target === null) setFollowing(true)
   }, [JSON.stringify(s.time)])
 

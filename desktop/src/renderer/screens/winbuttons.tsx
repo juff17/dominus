@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { D } from '../api.ts'
+import { useSync } from '../effects.ts'
 
 const MINIMIZE = 'M1 5.5h8'
 const MAXIMIZE = 'M1.5 1.5h7v7h-7z'
@@ -18,7 +19,7 @@ function WinButton({ label, d, onClick, isClose = false }: { label: string; d: s
 
 export function WinButtons() {
   const [isMaximized, setMaximized] = useState(false)
-  useEffect(() => {
+  useSync(() => {
     void D().win.isMaximized().then(setMaximized)
     return D().win.onMaximized(setMaximized)
   }, [])

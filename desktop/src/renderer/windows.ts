@@ -3,11 +3,12 @@ import type { Holder } from '../main/holds.ts'
 import { type PopAddress, PopKind, PopTab } from '../main/popaddress.ts'
 import type { OpenWindow } from '../main/windows.ts'
 import { type Agent, D, State, call, enc, opened, popped } from './api.ts'
+import { changes } from './effects.ts'
 import type { Typer } from './screens/terminal.tsx'
 
 type Desk = { me: number; open: OpenWindow[]; holders: Holder[] }
 let desk: Desk = { me: 0, open: [], holders: [] }
-const listeners = new Set<() => void>()
+const stateChanges = changes()
 const mounts = new Map<string, Map<symbol, boolean>>()
 const typers = new Map<string, Typer>()
 export const shellOf = (agentId: string): string => `shell:${agentId}`
@@ -16,7 +17,7 @@ let claims: string | null = popped?.kind === PopKind.Agent ? drawnOn(popped.id, 
 
 function set(next: Partial<Desk>): void {
   desk = { ...desk, ...next }
-  for (const l of listeners) l()
+  stateChanges.tell()
 }
 
 function sync(agentId: string, isForced = false): void {
@@ -74,15 +75,7 @@ export function startWindows(): void {
 }
 
 export function useDesk(): Desk {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const l = () => tick(n => n + 1)
-    listeners.add(l)
-    l()
-    return () => {
-      listeners.delete(l)
-    }
-  }, [])
+  stateChanges.useChanges()
   return desk
 }
 

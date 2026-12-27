@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
@@ -18,7 +19,7 @@ export function EnvironmentsPanel() {
   const saved = list.find(e => e.id === draft?.id) ?? null
   const isDirty = !!draft && isChanged(draft, saved)
 
-  useEffect(() => {
+  useAdjust(() => {
     if (data && !draft && list[0]) setDraft(draftOf(list[0]))
   }, [data])
   useEffect(() => {
@@ -193,7 +194,7 @@ export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isA
   const [made, setMade] = useState<Environment | null>(null)
   const mode = useSetting('sandbox.agents')
   const isSandboxed = useSetting('tickets.sandbox')
-  useEffect(() => setMade(null), [data])
+  useAdjust(() => setMade(null), [data])
   const saved = data?.environments ?? []
   const list = made && !saved.some(e => e.id === made.id) ? [...saved, made] : saved
   const add = (e: Environment) => {

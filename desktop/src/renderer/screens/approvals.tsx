@@ -3,6 +3,7 @@ import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
 import { ContextLineKind, D, type ProposalSummary, Screen, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useSetting } from '../api.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
 import { splitPath, useBarHeight } from '../diffview.tsx'
+import { useAdjust, useSync } from '../effects.ts'
 import type { FileReview, Review } from '../flags.ts'
 import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -76,6 +77,22 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const files = useMemo(() => diff.data?.files ?? [], [diff.data])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const head = fetched?.push?.head ?? ''
+  useAdjust(() => {
+    if (fetched && body === null) setBodyState(fetched.body ?? '')
+  }, [fetched])
+  useAdjust(() => {
+    const m = marks.get(id)
+    const kept = m && m.head === head ? m : null
+    setViewed(kept?.viewed ?? new Set())
+  }, [head])
+  const synced = useRef('')
+  useAdjust(() => {
+    if (!diff.data || diff.data.to !== head || synced.current === head) return
+    synced.current = head
+    const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
+    setViewed(v => new Set([...v, ...kept]))
+  }, [diff.data, head])
+  useAdjust(() => setDrop(new Set()), [fetched?.status])
   const setViewedPaths = (paths: string[], on: boolean) => {
     setViewed(v => (on ? new Set([...v, ...paths]) : new Set([...v].filter(x => !paths.includes(x)))))
     void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on }).then(r => {
@@ -86,37 +103,19 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: (path, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}`, deps: [head] }), [id, head, diff.data?.from])
   const [setDiffBar, barH] = useBarHeight()
   const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, marks: { of: `/v1/proposals/${enc(id)}`, reload: diff.reload }, scroller, review: diff.data?.review, isActive: true, barH })
-  useEffect(() => {
-    if (fetched && body === null) setBodyState(fetched.body ?? '')
-  }, [fetched])
   const readAgain = useRef(() => {})
   readAgain.current = () => {
     reload()
     diff.reload()
   }
-  useEffect(() => {
+  useSync(() => {
     const onFocus = () => readAgain.current()
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
   useEffect(() => {
-    const m = marks.get(id)
-    const kept = m && m.head === head ? m : null
-    setViewed(kept?.viewed ?? new Set())
-  }, [head])
-  useEffect(() => {
     if (head) marks.set(id, { head, viewed })
   }, [viewed])
-  const synced = useRef('')
-  useEffect(() => {
-    if (!diff.data || diff.data.to !== head || synced.current === head) return
-    synced.current = head
-    const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
-    setViewed(v => new Set([...v, ...kept]))
-  }, [diff.data, head])
-  useEffect(() => {
-    setDrop(new Set())
-  }, [fetched?.status])
   if (error) return <ReadError what="the proposal" why={error} />
   if (!fetched) return <Empty>Reading the proposal…</Empty>
   const now = list.find(x => x.id === id)

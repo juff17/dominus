@@ -168,7 +168,31 @@ export const doubleCasts: Ratchet = {
   fix: "A new 'as unknown as' appeared. It turns the type checker off for that value. Check the value's shape with a small function that returns the type, or give the parameter the type it really takes.",
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, doubleCasts]
+const usesOf = (hook: string): RegExp => new RegExp(`\\b${hook}\\b(?!\\s*[,}])`, 'g')
+
+const INSTEAD = `Use what fits:
+- State that follows a prop or loaded data: work it out while rendering, put key={id} on the component, or call useAdjust.
+- A store outside the component: changes(), which gives it tell and useChanges.
+- A listener, timer, observer, subscription or request: useSync, which returns the cleanup, or null when there is nothing to undo.
+- Focus, scrolling or measuring an element before it is drawn: useDom.
+- Something the user did: the event handler.
+All but the last are in desktop/src/renderer/effects.ts.`
+
+export const effects: Ratchet = {
+  name: 'effects',
+  baseline: 'scripts/ratchets/effects.txt',
+  collect: ctx => countIn(ctx.files, usesOf('useEffect')),
+  fix: `A direct useEffect appeared in the desktop app. ${INSTEAD}`,
+}
+
+export const layoutEffects: Ratchet = {
+  name: 'layout-effects',
+  baseline: 'scripts/ratchets/layout-effects.txt',
+  collect: ctx => countIn(ctx.files, usesOf('use(?:Layout|Insertion)Effect')),
+  fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
+}
+
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, doubleCasts, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

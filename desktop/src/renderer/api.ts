@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
 import type { Dominus } from '../preload.ts'
+import { changes } from './effects.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
@@ -118,10 +119,10 @@ export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }
 let live: Live = { snapshot: null, isUp: false, isDown: false, result: null, tick: 0 }
-const listeners = new Set<() => void>()
+const liveChanges = changes()
 const emit = (next: Partial<Live>) => {
   live = { ...live, ...next, tick: live.tick + 1 }
-  for (const l of listeners) l()
+  liveChanges.tell()
 }
 
 export function startLive(): void {
@@ -153,15 +154,7 @@ export function startLive(): void {
 }
 
 export function useLive(): Live {
-  const [tick, set] = useState(live.tick)
-  useEffect(() => {
-    const l = () => set(live.tick)
-    listeners.add(l)
-    if (live.tick !== tick) set(live.tick)
-    return () => {
-      listeners.delete(l)
-    }
-  }, [])
+  liveChanges.useChanges()
   return live
 }
 
@@ -198,34 +191,22 @@ export const opened = (why: string): void => {
   if (why) say({ isOk: false, message: why })
 }
 
-const toastListeners = new Set<() => void>()
+const toastChanges = changes()
 const toastLife = toasts(() => {
-  for (const l of toastListeners) l()
+  toastChanges.tell()
 })
 export const say = toastLife.say
 export const holdToast = toastLife.hold
 export const closeToast = toastLife.close
 export function useToast(): Toast | null {
-  const [, set] = useState(0)
-  useEffect(() => {
-    const l = () => set(n => n + 1)
-    toastListeners.add(l)
-    return () => {
-      toastListeners.delete(l)
-    }
-  }, [])
+  toastChanges.useChanges()
   return toastLife.current()
 }
 
 let acts = 0
-const actWatchers = new Set<() => void>()
+const actChanges = changes()
 function useActs(): number {
-  const [, bump] = useState(0)
-  useEffect(() => {
-    const f = () => bump(x => x + 1)
-    actWatchers.add(f)
-    return () => void actWatchers.delete(f)
-  }, [])
+  actChanges.useChanges()
   return acts
 }
 
@@ -237,13 +218,13 @@ export async function act(method: string, path: string, body?: unknown, once?: I
   const res = messageOf(r)
   say(res)
   acts++
-  for (const f of actWatchers) f()
+  actChanges.tell()
   return { ...res, body: r.body }
 }
 
 export type Question = { text: string; yes: string; isDanger: boolean; skip?: string; answer: (yes: boolean, remember?: boolean) => void }
 let question: Question | null = null
-const questionListeners = new Set<() => void>()
+const questionChanges = changes()
 export function ask(text: string, yes: string, isDanger = false, skip?: string): Promise<boolean> {
   question?.answer(false)
   return new Promise(resolve => {
@@ -255,13 +236,13 @@ export function ask(text: string, yes: string, isDanger = false, skip?: string):
       answer: (v, remember) => {
         if (question !== q) return
         question = null
-        for (const l of questionListeners) l()
+        questionChanges.tell()
         if (v && remember && skip) void dontAsk(skip)
         resolve(v)
       },
     }
     question = q
-    for (const l of questionListeners) l()
+    questionChanges.tell()
   })
 }
 async function dontAsk(key: string): Promise<void> {
@@ -269,14 +250,7 @@ async function dontAsk(key: string): Promise<void> {
   if (!r.isOk) say({ isOk: false, message: `Couldn’t save “Don’t ask again”: ${r.message}` })
 }
 export function useQuestion(): Question | null {
-  const [, bump] = useState(0)
-  useEffect(() => {
-    const l = () => bump(n => n + 1)
-    questionListeners.add(l)
-    return () => {
-      questionListeners.delete(l)
-    }
-  }, [])
+  questionChanges.useChanges()
   return question
 }
 
@@ -334,23 +308,16 @@ function revOf(path: string | null, revs: Record<string, string> | undefined): s
 
 export type Failure = { path: string; message: string }
 const failures = new Map<symbol, Failure>()
-const failureListeners = new Set<() => void>()
+const failureChanges = changes()
 function setFailure(owner: symbol, f: Failure | null): void {
   const was = failures.get(owner)
   if (f ? was?.path === f.path && was.message === f.message : !was) return
   if (f) failures.set(owner, f)
   else failures.delete(owner)
-  for (const l of failureListeners) l()
+  failureChanges.tell()
 }
 export function useFailures(): Failure[] {
-  const [, set] = useState(0)
-  useEffect(() => {
-    const l = () => set(n => n + 1)
-    failureListeners.add(l)
-    return () => {
-      failureListeners.delete(l)
-    }
-  }, [])
+  failureChanges.useChanges()
   return [...new Map([...failures.values()].map(f => [f.path, f])).values()]
 }
 
@@ -418,16 +385,16 @@ export type Dialog = (typeof Dialog)[keyof typeof Dialog]
 type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; sidebar: Sidebar; opened: number; lastAgent: string | null; lastSession?: string }
 export const popped = popOfHash(globalThis.location?.hash ?? '')
 let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: Sidebar.Shut, opened: 0, lastAgent: null }
-const navListeners = new Set<() => void>()
+const navChanges = changes()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
-  for (const l of navListeners) l()
+  navChanges.tell()
 }
 type Leaving = (to: Route) => Promise<boolean>
 let leaving: Leaving | null = null
 export function guardLeaving(check: Leaving | null): void {
   leaving = check
-  for (const l of navListeners) l()
+  navChanges.tell()
 }
 function arrive(route: Route): void {
   const lastSession = sessionLeft(nav.route, nav.lastSession)
@@ -468,14 +435,7 @@ export function usePinned<T extends { id: string }>(items: readonly T[], key: 'i
 }
 
 export function useNav(): Nav {
-  const [, set] = useState(0)
-  useEffect(() => {
-    const l = () => set(n => n + 1)
-    navListeners.add(l)
-    return () => {
-      navListeners.delete(l)
-    }
-  }, [])
+  navChanges.useChanges()
   return nav
 }
 

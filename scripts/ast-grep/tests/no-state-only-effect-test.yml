@@ -1,0 +1,15 @@
+id: no-state-only-effect
+valid:
+  - "useAdjust(() => setText(value), [value])"
+  - "useSync(() => { const t = setTimeout(() => setLate(value), 200); return () => clearTimeout(t) }, [value])"
+  - "useEffect(() => { setNotes(null); void read().then(setNotes) }, [id])"
+  - "useEffect(() => () => setFailure(owner, null), [])"
+  - "useDom(box, el => setHeight(el.offsetHeight), [])"
+invalid:
+  - "useEffect(() => setText(value), [value])"
+  - "useEffect(() => { if (!data) return; setSite(data.site); setEmail(data.email) }, [data])"
+  - "useSync(() => { setPicked(null); return null }, [id])"
+  - "useLayoutEffect(() => { setPicked(null) }, [id])"
+  - "useEffect(() => isOk && setText(value), [value])"
+  - "useEffect(() => { setText(String(value)) }, [value])"
+  - "useSync(() => { setText(asText(value)); return null }, [value])"

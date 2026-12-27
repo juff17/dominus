@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
 import { popped } from '../../api.ts'
+import { changes } from '../../effects.ts'
 import type { Level, LogLine } from './model.ts'
 import type { PaneTime } from './stream.ts'
 
@@ -21,7 +21,7 @@ function saved(): LiveState {
 }
 
 let state: LiveState | null = null
-const listeners = new Set<() => void>()
+const stateChanges = changes()
 const now = (): LiveState => {
   state ??= saved()
   return state
@@ -31,18 +31,11 @@ export function setLive(o: Partial<LiveState>): void {
   state = { ...now(), ...o }
   const { paths, isSplit, looks, isChatOpen } = state
   if (!popped) localStorage.setItem(KEY, JSON.stringify({ paths, isSplit, looks, isChatOpen }))
-  for (const l of listeners) l()
+  stateChanges.tell()
 }
 
 export function useLiveState(): LiveState {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const l = () => tick(n => n + 1)
-    listeners.add(l)
-    return () => {
-      listeners.delete(l)
-    }
-  }, [])
+  stateChanges.useChanges()
   return now()
 }
 

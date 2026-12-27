@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, useOnce, usePinned, useSetting } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Pill } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, ICON, Icon, Search, useEscape } from '../ui.tsx'
@@ -190,7 +191,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
     setTabState(next)
     onTab?.(next)
   }
-  useEffect(() => {
+  useAdjust(() => {
     if (visit) setTabState(tabOf(first))
   }, [visit])
   useEffect(() => {
@@ -199,7 +200,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   }, [tab])
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
-  useEffect(() => setDetails(false), [tab])
+  useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
@@ -301,7 +302,7 @@ function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps)
       gone = true
     }
   }, [a.id, a.isStopped, where, n])
-  useEffect(() => {
+  useAdjust(() => {
     if (isUp && why) setN(x => x + 1)
   }, [isUp])
   if (why)

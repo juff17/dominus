@@ -1,5 +1,6 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
+import { useDom, useSync } from '../effects.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
 
@@ -29,9 +30,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
   const own = useRef<HTMLTextAreaElement>(null)
   const el = box ?? own
   const dictation = useDictation(el, onChange, isDisabled || isSending)
-  useLayoutEffect(() => {
-    if (isFocused) el.current?.focus()
-  }, [])
+  useDom(el, box => (isFocused ? box.focus() : undefined), [])
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && onCancel) {
       e.stopPropagation()
@@ -99,7 +98,7 @@ function Said({ d }: { d: Dictation }) {
 
 function Clock() {
   const [secs, setSecs] = useState(0)
-  useEffect(() => {
+  useSync(() => {
     const from = Date.now()
     const t = setInterval(() => setSecs(Math.floor((Date.now() - from) / 1000)), 250)
     return () => clearInterval(t)

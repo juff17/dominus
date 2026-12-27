@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { enc, useApi } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { bare, matching, startedOver, typedPath, under, upFrom } from '../folderpath.ts'
 import { Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
@@ -47,7 +48,7 @@ export function FolderField({ label, value, onChange, onDone, placeholder, files
     panel.current?.addEventListener('mousedown', e => e.preventDefault())
     panel.current?.showPopover()
   }, [isOpen])
-  useEffect(() => {
+  useAdjust(() => {
     if (isGuess.current && data && !data.exists) setText(value)
     if (data) isGuess.current = false
   }, [data])

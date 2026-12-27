@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, call, currentNav, enc, opened, useApi, useOnce } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, LineCount, Pill, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
@@ -57,7 +58,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next, pick, isDirty])
-  useEffect(() => setEdit(was => followed(was, d)), [d.version])
+  useAdjust(() => setEdit(was => followed(was, d)), [d.version])
   useEffect(() => {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])

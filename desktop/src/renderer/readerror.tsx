@@ -1,13 +1,14 @@
-import { useEffect, useId, useState } from 'preact/hooks'
+import { useEffect, useId } from 'preact/hooks'
+import { changes } from './effects.ts'
 import { Banner } from './parts.tsx'
 import { couldntRead } from './read-names.ts'
 import { Tone } from './states.ts'
 
 type Told = { name: string; why: string }
 const told = new Map<string, Told>()
-const listeners = new Set<() => void>()
+const stateChanges = changes()
 const changed = (): void => {
-  for (const l of listeners) l()
+  stateChanges.tell()
 }
 
 function useTell(name: string, why: string): void {
@@ -23,14 +24,7 @@ function useTell(name: string, why: string): void {
 }
 
 export function useTold(): (name: string, why: string) => boolean {
-  const [, set] = useState(0)
-  useEffect(() => {
-    const l = () => set(n => n + 1)
-    listeners.add(l)
-    return () => {
-      listeners.delete(l)
-    }
-  }, [])
+  stateChanges.useChanges()
   return (name, why) => [...told.values()].some(t => t.name === name && t.why === why)
 }
 
