@@ -35,6 +35,6 @@
       "ignoreDependencies": ["mermaid"]
     }
   },
-  "ignoreBinaries": ["jq", "gdbus"],
+  "ignoreBinaries": ["jq", "gdbus", "uv"],
   "ignoreDependencies": ["claude-code", "electron", "sherpa-onnx-node"]
 }

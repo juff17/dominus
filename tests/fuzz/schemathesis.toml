@@ -1,0 +1,20 @@
+base-url = "http://dominusd"
+continue-on-failure = true
+max-stream-events = 3
+warnings = false
+
+[output.truncation]
+enabled = true
+
+[generation]
+database = "none"
+with-security-parameters = false
+
+[phases.coverage]
+unexpected-methods = []
+
+[phases.stateful]
+enabled = false
+
+[phases.fuzzing.extra-data-sources]
+responses = false

@@ -58,7 +58,8 @@ info:
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
       this file, and fails when a route is missing from it. `npm run
-      fuzz:api` sends every operation generated requests, good and bad.
+      fuzz:api` has Schemathesis send every operation generated requests,
+      good and bad.
 servers:
   - url: http://localhost
     description: Over the Unix socket; the host name is ignored.
@@ -3267,7 +3268,7 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 120, example: 'acme/api !412' }
                 message: { type: string, minLength: 1, maxLength: 500, example: 'Pipeline failed on test:unit' }
                 detail: { type: string, maxLength: 500, description: 'More about it, shown when the note is open', example: 'failed "CI" on main at c0ffee00 in 8m, 1 of 2 jobs failed: Test / unit' }
-                url: { type: string, maxLength: 2000, pattern: '^https?://', description: 'A link the open note shows, such as the PR or pipeline', example: 'https://gitlab.com/acme/api/-/pipelines/900' }
+                url: { type: string, maxLength: 2000, pattern: '^(https?://|$)', description: 'A link the open note shows, such as the PR or pipeline. Empty counts as left out', example: 'https://gitlab.com/acme/api/-/pipelines/900' }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '413': { $ref: '#/components/responses/TooLarge' }

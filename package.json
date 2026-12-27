@@ -8,6 +8,7 @@
   },
   "scripts": {
     "setup": "npm ci && npm ci --prefix desktop && node desktop/node_modules/electron/install.js",
+    "setup:fuzz": "uv sync --frozen --project tests/fuzz",
     "check": "./scripts/check.sh",
     "constraints": "node scripts/constraints/run.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
