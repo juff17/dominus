@@ -81,5 +81,6 @@ test('read-only git leaves the index as it was, so an agent committing at the sa
 
 test('counts cut off in the middle of a renamed file name no file, and an odd count is 0', () => {
   assert.deepEqual([...parseNumstat('1\t2\ta.ts\x003\t4\t\0old')], [['a.ts', { add: 1, del: 2, binary: false }]])
+  assert.equal(parseNumstat(`${'9'.repeat(400)}\t1\ta.ts\0`).get('a.ts')?.add, 0)
   assert.deepEqual(parseNumstat('1e999\tx\ta.ts\0').get('a.ts'), { add: 1, del: 0, binary: false })
 })

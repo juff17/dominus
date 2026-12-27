@@ -1,3 +1,4 @@
+import { count } from '../core/coerce.ts'
 import { execFile } from 'node:child_process'
 
 export type DiffFile = {
@@ -30,7 +31,7 @@ export function parseNumstat(text: string): Map<string, Counts> {
     const [add, del, path] = parts[i].split('\t')
     if (del === undefined) continue
     const key = path || (i++, parts[++i])
-    if (key) counts.set(key, { add: Number.parseInt(add, 10) || 0, del: Number.parseInt(del, 10) || 0, binary: add === '-' })
+    if (key) counts.set(key, { add: count(add), del: count(del), binary: add === '-' })
   }
   return counts
 }

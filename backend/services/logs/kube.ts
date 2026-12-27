@@ -1,4 +1,4 @@
-import { text } from '../../core/coerce.ts'
+import { count, text } from '../../core/coerce.ts'
 import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
@@ -194,11 +194,11 @@ export function shortPod(pod: string, workload: string): string {
 export function readPods(out: string, name: string): Unit[] {
   return parseTable(out).map(r => {
     const pod = r.NAME ?? ''
-    const [up = 0, of = 1] = (r.READY ?? '').split('/').map(n => Number.parseInt(n, 10) || 0)
+    const [up = 0, of = 1] = (r.READY ?? '').split('/').map(n => count(n))
     const status = r.STATUS ?? ''
     const isRunning = status === 'Running'
     const [, group, groupName, tone] = GROUPS.find(([re]) => re.test(status)) ?? [null, ...(isRunning && up >= of ? (['ready', 'Ready', 'ok'] as const) : (['notready', 'Not ready', 'warn'] as const))]
-    const restarts = Number.parseInt(r.RESTARTS ?? '0', 10) || 0
+    const restarts = count(r.RESTARTS ?? '0')
     return {
       pod,
       short: shortPod(pod, name),
@@ -247,7 +247,7 @@ export async function lastEnd(w: World, context: string, namespace: string, pod:
   const out = await get(w, context, namespace, ['pod', pod, '--ignore-not-found', '-o', `jsonpath=${ENDED}`])
   const all = out.split('\n').filter(Boolean).map((l): Ended => {
     const [container = '', restarts = '', reason = '', exit = '', at = ''] = l.split('|')
-    return { container, restarts: Number.parseInt(restarts, 10) || 0, reason, exit: Number.parseInt(exit, 10) || 0, at: Date.parse(at) || 0 }
+    return { container, restarts: count(restarts), reason, exit: count(exit), at: Date.parse(at) || 0 }
   })
   return all.filter(e => e.at).sort((a, b) => b.at - a.at)[0] ?? null
 }

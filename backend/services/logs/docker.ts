@@ -1,3 +1,4 @@
+import { count } from '../../core/coerce.ts'
 import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
 import { type Place, LOOSE, PlaceError, placeText, sayPath } from './place.ts'
@@ -120,7 +121,7 @@ export async function inspect(w: Pick<LogWorld, 'run'>, ids: readonly string[]):
   if (!r.ok && !r.out.trim() && !/no such/i.test(r.err)) throw new LogProblem(`Docker: ${lastLine(r.err) || 'it can’t be reached'}`)
   for (const l of r.out.split('\n').filter(Boolean)) {
     const [id = '', status = '', startedAt = '', exit = '0', oom = '', restarts = '0'] = l.split('|')
-    out.set(id, { status, startedAt, exit: Number.parseInt(exit, 10) || 0, oom: oom === 'true', restarts: Number.parseInt(restarts, 10) || 0 })
+    out.set(id, { status, startedAt, exit: count(exit), oom: oom === 'true', restarts: count(restarts) })
   }
   return out
 }
