@@ -76,9 +76,11 @@ test('jobStateOf tells running, done, stopped by user and failed apart', () => {
 test('host starts, lists, stops, restarts and removes a hosted job', withDir(async dir => {
   const calls: string[][] = []
   let paneOut = ''
+  let killFails = false
   const tmux = async (...args: string[]): Promise<RunResult> => {
     calls.push(args)
     if (args[0] === 'list-panes') return ok(paneOut)
+    if (args[0] === 'kill-session' && killFails) return { ok: false, out: '', err: 'server busy', exit: 1 }
     return ok()
   }
   const host = createHost({ dir, tmux, log: quietLog, now: () => 500 })
@@ -100,6 +102,7 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
   assert.deepEqual(calls.slice(-2), [['send-keys', '-t', `${id}:`, '-l', '--', 'continue'], ['send-keys', '-t', `${id}:`, 'Enter']])
 
   await host.stop(id)
+  assert.deepEqual(calls.at(-1), ['kill-session', '-t', id])
   paneOut = ''
   const stopped = await host.listJobs()
   assert.equal(stopped.ok, true)
@@ -111,7 +114,12 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
   assert.equal(calls.at(-1)?.[0], 'respawn-pane')
   assert.equal(readHostJob(dir, id, quietLog)?.stoppedByUser, undefined)
 
+  killFails = true
+  assert.equal((await host.remove(id)).ok, false)
+  assert.equal(listHostJobs(dir, quietLog).length, 1, 'an agent that could not be killed keeps its record')
+  killFails = false
   await host.remove(id)
+  assert.deepEqual(calls.at(-1), ['kill-session', '-t', id])
   assert.equal(listHostJobs(dir, quietLog).length, 0)
 }))
 

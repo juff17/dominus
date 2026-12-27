@@ -151,6 +151,13 @@ export const droppedErrors: Ratchet = {
   fix: "A catch throws its error away. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
 }
 
+export const fixedWaits: Ratchet = {
+  name: 'fixed-waits',
+  baseline: 'scripts/ratchets/fixed-waits.txt',
+  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/fixed-waits.yml', '--json=compact', '.']), ctx.files),
+  fix: 'A test waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself (an event, a promise, or a loop with a deadline), or use t.mock.timers.',
+}
+
 const DOUBLE_CAST = /\bas unknown as\b/g
 
 export const doubleCasts: Ratchet = {
@@ -192,7 +199,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, doubleCasts, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, fixedWaits, doubleCasts, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

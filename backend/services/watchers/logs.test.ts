@@ -63,8 +63,8 @@ describe('feeding lines', () => {
     lines = []
     const short: Limits = { ...LIMITS, line: 80 }
     const cut: string[] = []
-    new Filter(args(), l => void cut.push(l.length > 80 ? l.slice(0, 80) : l), short, () => t).feed('api', `ERROR ${'x'.repeat(200)}`)
-    assert.equal(cut[0].length, 80)
+    new Filter(args(), lineOut(l => void cut.push(l), short), short, () => t).feed('api', `ERROR ${'x'.repeat(200)}`)
+    assert.deepEqual(cut, [`[error] api: ERROR ${'x'.repeat(61)}`])
   })
 
   test('repeats that differ only in ids and numbers are reported once, then counted', () => {
@@ -368,6 +368,6 @@ test('a line limit cuts long lines, and no limit keeps them whole', () => {
   const long = 'x'.repeat(500)
   lineOut(l => void said.push(l), { line: 100 })(long)
   lineOut(l => void said.push(l), { line: 0 })(long)
-  assert.ok(said[0].length < long.length, 'cut at the limit')
+  assert.equal(said[0], 'x'.repeat(100), 'cut at the limit')
   assert.equal(said[1], long, 'no limit')
 })

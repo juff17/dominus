@@ -212,9 +212,12 @@ test('fetching a GitHub host: runs per ref and workflow, and a watched PR’s ru
 })
 
 test('a host whose CLI isn’t logged in fails as a whole, keeping nothing', async () => {
+  const q = { forge: 'gl' as const, host: GITLAB_HOST, me: LOGIN, started: [], projects: [TEAM_PROJECT], refs: ['v*'], prs: [] }
+  const before = await client.fetch(q)
+  assert.ok(before.pipes.length, 'it had pipelines while logged in')
   process.env.FAKE_FORGE_DOWN = 'glab'
   try {
-    const h = await client.fetch({ forge: 'gl', host: GITLAB_HOST, me: LOGIN, started: [], projects: [TEAM_PROJECT], refs: ['v*'], prs: [] })
+    const h = await client.fetch(q, before)
     assert.equal(h.ok, false)
     assert.equal(!h.ok && h.why, 'auth')
     assert.deepEqual(h.pipes, [])

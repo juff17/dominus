@@ -44,7 +44,7 @@ test('a burst bigger than what a stream keeps reaches every listener whole', asy
     for (let i = 0; i < 50 && !says.length; i++) await sleep(10)
     const at = Date.now()
     for (let i = 0; i < 6000; i++) says[0]?.(`${stamp(at + i)} burst ${i}`)
-    await sleep(150)
+    for (const end = Date.now() + 5000; heard.length < 6000 && Date.now() < end; ) await sleep(10)
     assert.deepEqual([heard.length, heard[0]?.text, s.lines.length], [6000, 'burst 0', 5000])
   } finally {
     s.close()

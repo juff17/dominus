@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
+import { lookOfApproval, maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
+import { STATE } from '../states.ts'
+
+test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
+  assert.equal(lookOfApproval({ kind: 'push', status: 'failed' }), STATE.failed)
+  const waiting = lookOfApproval({ kind: 'push', status: 'pending' })
+  assert.deepEqual([waiting.glyph, waiting.name], ['↑', STATE.needs.name])
+})
 
 test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {
   assert.equal(shotsLabel({ isShownOnly: false }), 'Screenshots it will attach')

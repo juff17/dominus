@@ -1,0 +1,11 @@
+id: no-raw-html
+language: TypeScript
+severity: error
+message: Never put text in the page as markup. Render it as elements, or show a drawing as an <img> from a blob.
+note: Diagram sources, comments and ticket text come from agents and other people, so nothing in them may run or load.
+files:
+  - desktop/src/**
+rule:
+  any:
+    - kind: property_identifier
+      regex: ^(innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|dangerouslySetInnerHTML|parseFromString)$

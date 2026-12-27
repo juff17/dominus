@@ -84,6 +84,25 @@ test('a job that died mid-turn is removed with claude rm, as claude stop leaves 
   assert.equal(no.message, 'Couldn’t close Run the suite: has unpushed commits')
 })
 
+test('only a stopped agent is restarted, and one that fails says why', async () => {
+  const stopped = agent({ jobId: 'job3', stopped: true })
+  const { svc, calls } = world([stopped])
+  assert.deepEqual([(await svc.restart(agent({ jobId: 'job3' }))).code, calls], ['not-stopped', []])
+  assert.equal((await svc.restart(stopped)).message, 'Restarted Run the suite')
+  assert.deepEqual(calls, [['run', '/bin/claude', 'respawn', 'job3']])
+  const failed = await world([stopped], () => failRun('no such job')).svc.restart(stopped)
+  assert.deepEqual([failed.isOk, failed.message], [false, 'Couldn’t restart Run the suite: no such job'])
+})
+
+test('restarting all takes only the agents asked for that are still stopped, and counts the failures', async () => {
+  const all = ['a', 'b', 'c'].map(id => agent({ id, jobId: `job-${id}`, stopped: true }))
+  const { svc, calls } = world([...all, agent({ id: 'd', jobId: 'job-d' })], c => (c.includes('job-b') ? failRun('no') : undefined))
+  assert.deepEqual(svc.restartAllCheck().ids, ['a', 'b', 'c'])
+  const r = await svc.restartAll(['a', 'b', 'd'])
+  assert.deepEqual([r.isOk, r.message], [false, 'Restarted 1 of 2 stopped agents'])
+  assert.deepEqual(calls.map(c => c.at(-1)), ['job-a', 'job-b'])
+})
+
 test('a working agent isn’t closed', async () => {
   const a = agent({ jobId: 'job3', state: 'working' })
   const { svc, calls } = world([a])

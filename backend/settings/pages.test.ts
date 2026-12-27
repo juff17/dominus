@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { row } from './catalog.ts'
-import { HOME, PAGES, pageOf } from './pages.ts'
+import { HOME, pageOf } from './pages.ts'
 import { load, set } from './settings.ts'
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'pages-')), 'settings.json')
 
 test('Home page offers every sidebar page, in its order and under its name', () => {
-  assert.deepEqual(row('general.homePage').choices, PAGES.map(p => ({ value: p.id, label: p.label })))
+  assert.deepEqual(row('general.homePage').choices?.map(c => `${c.value} ${c.label}`), ['hub Hub', 'board Board', 'session Sessions', 'logs Logs', 'monitors Monitors', 'approvals Approvals', 'tickets Tickets', 'todo Todo', 'diagrams Diagrams', 'automations Automations'])
   assert.equal(row('general.homePage').look, 'menu')
 })
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { diagramStore, pictureName } from './diagram-store.ts'
 import type { Diagram } from './diagrams.ts'
@@ -60,8 +60,9 @@ test('a picture that can’t be read is skipped with a warning, the others kept'
 
 test('a session id that is no plain name, or whose folder is a link, gets nothing written', () => {
   const store = open()
-  store.add('../out', '', [d('a')], png)
-  assert.deepEqual(readdirSync(dir), [])
+  const inside = `${basename(dir)}-out`
+  store.add(`../${inside}`, '', [d('a')], png)
+  assert.deepEqual([readdirSync(dir), existsSync(join(dir, '..', inside))], [[], false])
   const elsewhere = mkdtempSync(join(tmpdir(), 'diagram-elsewhere-'))
   try {
     mkdirSync(dir, { recursive: true })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -17,6 +17,7 @@ const { WAIT_MS } = await import('../../core/api.ts')
 type World = import('./engine.ts').World
 type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
+const { LockHeld } = await import('../../core/lock.ts')
 const { OutdatedError } = await import('./types.ts')
 const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
 
@@ -147,7 +148,7 @@ test('each settling is told to every listener, by whoever approved it; one that 
     e.onSettled(() => {
       throw new Error('a listener broke')
     })
-    const stop = e.onSettled((p, status) => heard.push(`${p.kind} ${status}`))
+    const stop = e.onSettled((p, status, by) => heard.push(`${p.kind} ${status} ${by}`))
     const { p } = await e.propose({ kind: 'reply', body: 'draft' }, who)
     await e.approve(p.id)
     await (await e.propose({ kind: 'retry', thing: 3 }, who)).started
@@ -155,11 +156,12 @@ test('each settling is told to every listener, by whoever approved it; one that 
     await e.approve(f.id)
     const r = (await e.propose({ kind: 'reply', body: 'no', thing: 4 }, who)).p
     await e.reject(r.id)
-    assert.deepEqual(heard, ['reply done', 'retry done', 'reply failed', 'reply rejected'])
+    await e.approve((await e.propose({ kind: 'reply', body: 'mine', thing: 6 }, who)).p.id, { by: 'agent' })
+    assert.deepEqual(heard, ['reply done user', 'retry done auto', 'reply failed user', 'reply rejected user', 'reply done agent'])
     stop()
     const q = (await e.propose({ kind: 'reply', body: 'later', thing: 5 }, who)).p
     await e.approve(q.id)
-    assert.equal(heard.length, 4, 'a stopped listener hears nothing more')
+    assert.equal(heard.length, 5, 'a stopped listener hears nothing more')
   } finally {
     done()
   }
@@ -393,10 +395,75 @@ test('a run that must wait leaves it scheduled; the tick runs it once due, by wh
     assert.equal(await e.tick(), 1)
     const ran = w.store.load(p.id)
     assert.deepEqual([ran?.status, (ran?.result as { auto?: boolean } | undefined)?.auto], ['done', false])
+    for (const by of ['auto', 'agent'] as const) {
+      due = false
+      const q = (await e.propose({ kind: 'retry', thing: by }, who)).p
+      await e.approve(q.id, { by })
+      due = true
+      assert.equal(await e.tick(), 1)
+      const done = w.store.load(q.id)
+      assert.deepEqual([done?.status, (done?.result as { auto?: boolean } | undefined)?.auto, done?.approved_by], ['done', by === 'auto', by === 'agent' ? 'agent' : undefined])
+    }
     due = false
     const other = await e.propose({ kind: 'retry', thing: 2 }, who)
     await e.approve(other.p.id)
     assert.deepEqual(await e.reject(other.p.id), { ok: true, message: 'Canceled before it ran', id: other.p.id, status: 'rejected' })
+  } finally {
+    done()
+  }
+})
+
+test('one schedule that cannot be checked does not hold up the others', async () => {
+  let isDue = false
+  const kind = fakeKind({
+    run: async p => (isDue ? { message: `Did ${p.kind}` } : { message: 'Waits', isLater: true }),
+    isDue: async p => {
+      if (p.kind === 'reply') throw new Error('HTTP 502')
+      return isDue
+    },
+  })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const ids: string[] = []
+    for (const name of ['reply', 'retry']) {
+      const { p } = await e.propose({ kind: name }, who)
+      await e.approve(p.id)
+      ids.push(p.id)
+    }
+    isDue = true
+    assert.equal(await e.tick(), 1)
+    assert.deepEqual(ids.map(id => w.store.load(id)?.status), ['scheduled', 'done'])
+  } finally {
+    done()
+  }
+})
+
+test('an outcome is saved even while another process holds the approval, or it could run twice', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    let isHeld = false
+    const store = { ...w.store, locked: <T>(id: string, fn: () => T): T => {
+      if (isHeld) throw new LockHeld(id)
+      return w.store.locked(id, fn)
+    } }
+    const e = engine({ ...w, store, kind: name => {
+      const k = w.kind(name)
+      return k && { ...k, run: async (p, cx) => ((isHeld = true), k.run(p, cx)) }
+    } })
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    assert.equal((await e.approve(p.id)).ok, true)
+    assert.equal(w.store.load(p.id)?.status, 'done')
+  } finally {
+    done()
+  }
+})
+
+test('a broken line in the history is skipped, and the rest is read', () => {
+  const { w, dir, done } = world(fakeKind())
+  try {
+    writeFileSync(join(dir, 'log.jsonl'), '{"kind":"push"}\n{"kind":\n[1]\n{"kind":"retry"}\n')
+    assert.deepEqual(w.store.history().map(h => h.kind), ['push', 'retry'])
   } finally {
     done()
   }

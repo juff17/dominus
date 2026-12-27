@@ -44,6 +44,8 @@ test('every release after yours up to the new one, newest first, without its Int
     { version: '0.3.0', day: '2026-12-20', body: '### New\n\n- **A.** Yes.' },
     { version: '0.2.1', day: '2026-12-16', body: '### Fixed\n\n- **B.** Works.' },
   ])
+  const section = (v: string) => `## [${v}] - 2026-12-20\n\n- Plain.\n\n`
+  assert.deepEqual(releasesBetween(['0.9.0', '0.10.0', '0.2.0'].map(section).join(''), '0.1.0', '1.0.0').map(r => r.version), ['0.10.0', '0.9.0', '0.2.0'])
 })
 
 test('a release from before the groups keeps its plain bullets, and one with only Internal has none', () => {

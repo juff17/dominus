@@ -170,7 +170,7 @@ export function createAgentd({
 
   function reviewed(live: Set<string>, at: number): Map<string, number> {
     const seen = reviews(REVIEWED, live)
-    if (!readOnly && live.size && (jobsKnown || at - startedAt >= JOBS_WAIT_MS) && at - prunedAt >= PRUNE_MS) {
+    if (!readOnly && live.size && waitedForJobs() && at - prunedAt >= PRUNE_MS) {
       prunedAt = at
       const kept = new Set([...live, ...stopped.map(a => a.id)])
       for (const [path, removed] of [
@@ -225,15 +225,15 @@ export function createAgentd({
       })
   }
 
+  let legacy: Job[] | null = null
+  const waitedForJobs = (): boolean => jobsKnown || now() - startedAt >= JOBS_WAIT_MS
+
   function readJobs(text: string | null, hosted: { ok: true; jobs: Job[] } | { ok: false; err: string }, live: Set<string>): void {
-    let legacy: Job[] = []
-    let parsed = false
     if (text !== null) {
       try {
         const all = allJobs(JSON.parse(text))
         if (all) {
           legacy = place(all)
-          parsed = true
         } else {
           warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
         }
@@ -245,12 +245,11 @@ export function createAgentd({
       warnOnce(log, 'hosted jobs unreadable', new Error(hosted.err), { dir: jobsDir })
       return
     }
-    if (!parsed && !hosted.ok) return
-    const all = mergeJobs(hosted.jobs, legacy)
+    const all = mergeJobs(hosted.jobs, legacy ?? [])
     const jobs = all.filter(j => !isFinished(j))
-    jobsKnown = true
+    jobsKnown = legacy !== null
     try {
-      onJobs?.(all)
+      if (waitedForJobs()) onJobs?.(all)
     } catch (err) {
       warnOnce(log, 'history not recorded', err, {})
     }
@@ -362,7 +361,7 @@ export function createAgentd({
     const at = now()
     const own = sessions(SESSIONS)
     const { list, hosted } = await withHosted([...own, ...hookedSessions(HOOKED, own)], at)
-    if (!readOnly && (jobsKnown || at - startedAt >= JOBS_WAIT_MS)) {
+    if (!readOnly && waitedForJobs()) {
       if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
       orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))
     }
@@ -395,10 +394,10 @@ export function createAgentd({
   }
 
   function hand(agents: Agent[]) {
-    const body = JSON.stringify([tabServer, jobsKnown || now() - startedAt >= JOBS_WAIT_MS, agents])
+    const body = JSON.stringify([tabServer, waitedForJobs(), agents])
     if (body === last) return
     last = body
-    onState?.({ at: now(), agents, tabServer, isListed: jobsKnown || now() - startedAt >= JOBS_WAIT_MS })
+    onState?.({ at: now(), agents, tabServer, isListed: waitedForJobs() })
   }
 
   async function markTabs(agents: Agent[], marked = marks) {

@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { MERMAID_CONFIG, sized } from './drawing.ts'
 
-test('Mermaid draws in strict mode and the Diagrams screen never puts a drawing in the page as markup, because diagram source comes from agents', () => {
-  const why = 'Mermaid must render with securityLevel \'strict\', and the SVG must show as an <img>, because diagram source comes from agents and nothing in it may run or load.'
+test('Mermaid draws in strict mode, because diagram source comes from agents', () => {
+  const why = 'Mermaid must render with securityLevel \'strict\', because diagram source comes from agents and nothing in it may run or load.'
   assert.equal(MERMAID_CONFIG.securityLevel, 'strict', why)
-  assert.doesNotMatch(readFileSync(join(import.meta.dirname, 'screens', 'diagrams.tsx'), 'utf8'), /dangerouslySetInnerHTML|innerHTML/, why)
 })
 
 test('an SVG is sized from its viewBox, losing the width, height and style that would stretch it', () => {

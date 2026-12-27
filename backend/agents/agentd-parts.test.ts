@@ -13,6 +13,7 @@ import { emptyTranscript } from './transcript.ts'
 import { describeTool } from './classify.ts'
 import { firstLine } from './text.ts'
 import { type Look, STATE, WATCHING } from '../core/palette.ts'
+import { cpuMs } from '../../tests/cpu.ts'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'agentd-test-'))
 const age = (path: string, ms: number) => {
@@ -505,9 +506,8 @@ test('a task or tool named like something every object has changes nothing but i
 
 test('a recap of blank space is read at once, and a tool’s input of the wrong type shows as nothing', () => {
   const t = emptyTranscript()
-  const started = performance.now()
-  readLines(t, JSON.stringify({ type: 'system', subtype: 'away_summary', timestamp: '2026-12-26T10:00:00.000Z', content: `a${' '.repeat(60_000)}b (turn off recaps in /config)` }))
-  assert.ok(performance.now() - started < 1000)
+  const recap = JSON.stringify({ type: 'system', subtype: 'away_summary', timestamp: '2026-12-26T10:00:00.000Z', content: `a${' '.repeat(60_000)}b (turn off recaps in /config)` })
+  assert.ok(cpuMs(() => readLines(t, recap)) < 1000)
   assert.ok(t.recap?.text.endsWith('b'))
   assert.equal(describeTool({ name: 'Bash', input: { command: { toString: 1 } } }), 'Bash')
   assert.equal(firstLine({ toString: 1 }), '')

@@ -30,10 +30,11 @@ test('publish survives a resource whose version throws, because a throw from its
     throw new Error('unreadable')
   })
   ctx.resource('/v1/todos', () => ({ items: [] }))
+  sent.length = 0
   const why = 'publish must never throw, because a throw from its timer ends dominusd.'
   assert.doesNotThrow(() => ctx.publish(), why)
   ctx.setState(null)
   assert.doesNotThrow(() => ctx.publish(), why)
-  assert.ok(sent.length >= 1, 'the snapshot still goes out')
+  assert.ok(sent.includes('snapshot'), 'the snapshot still goes out')
   assert.ok(ctx.snapshot().revs['/v1/todos'], 'the other resources keep their revs')
 })

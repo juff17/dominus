@@ -75,8 +75,13 @@ test(
 test(
   'a bad value is refused before anything is asked or saved',
   withDir(async file => {
-    const r = await saveLogin({ JIRA_API_TOKEN: 'a\nb' }, { file, environ: {}, fetch: jira(200, {}).fetch })
-    assert.equal(!r.ok && r.why, 'invalid')
-    assert.equal((await saveLogin({}, { file, environ: {}, fetch: jira(200, {}).fetch })).ok, false)
+    const saved = 'JIRA_SITE=https://acme.test\nJIRA_EMAIL=me@acme.test\nJIRA_API_TOKEN=old\nJIRA_TOKEN_KIND=classic\n'
+    writeFileSync(file, saved)
+    const j = jira(200, {})
+    for (const bad of [{ JIRA_API_TOKEN: 'a\nb' }, {}]) {
+      const r = await saveLogin(bad, { file, environ: {}, fetch: j.fetch })
+      assert.equal(!r.ok && r.why, 'invalid')
+    }
+    assert.deepEqual([j.urls, readFileSync(file, 'utf8')], [[], saved])
   }),
 )

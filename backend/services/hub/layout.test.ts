@@ -64,18 +64,19 @@ test('an option equal to the default is left out', () => {
 
 test('check refuses a layout that breaks a rule', () => {
   const base = START.widgets[0] as Layout['widgets'][number]
-  const cases: [string, unknown][] = [
-    ['version', { version: 2, widgets: [] }],
-    ['too small', { version: 1, widgets: [{ ...base, wide: { x: 0, y: 0, w: 1, h: 1 } }] }],
-    ['past the edge', { version: 1, widgets: [{ ...base, wide: { x: 16, y: 0, w: 5, h: 8 } }] }],
-    ['bad id', { version: 1, widgets: [{ ...base, id: 'no spaces' }] }],
-    ['twice', { version: 1, widgets: [base, { ...base, wide: { x: 6, y: 0, w: 5, h: 8 } }] }],
-    ['overlap', { version: 1, widgets: [base, { ...base, id: 'x', wide: { x: 2, y: 2, w: 5, h: 8 } }] }],
-    ['option', { version: 1, widgets: [{ ...base, type: 'prs', option: 'nope', wide: { x: 0, y: 0, w: 5, h: 9 } }] }],
-    ['two consoles', { version: 1, widgets: [{ id: 'c1', type: 'console', wide: { x: 0, y: 0, w: 8, h: 10 } }, { id: 'c2', type: 'console', wide: { x: 8, y: 0, w: 8, h: 10 } }] }],
-    ['too many', { version: 1, widgets: Array.from({ length: 41 }, (_, i) => ({ id: `w${i}`, type: 'notes', wide: { x: 0, y: i * 5, w: 5, h: 5 } })) }],
+  const { narrow: _, ...wideOnly } = base
+  const cases: [RegExp, unknown][] = [
+    [/^version must be/, { version: 2, widgets: [] }],
+    [/must be from/, { version: 1, widgets: [{ ...base, wide: { x: 0, y: 0, w: 1, h: 1 } }] }],
+    [/runs past column/, { version: 1, widgets: [{ ...base, wide: { x: 16, y: 0, w: 5, h: 8 } }] }],
+    [/^id must be/, { version: 1, widgets: [{ ...base, id: 'no spaces' }] }],
+    [/is used twice/, { version: 1, widgets: [base, { ...base, wide: { x: 6, y: 0, w: 5, h: 8 } }] }],
+    [/overlaps another widget on the wide grid/, { version: 1, widgets: [wideOnly, { ...wideOnly, id: 'x', wide: { x: 2, y: 2, w: 5, h: 8 } }] }],
+    [/isn’t an option of/, { version: 1, widgets: [{ ...base, type: 'prs', option: 'nope', wide: { x: 0, y: 0, w: 5, h: 9 } }] }],
+    [/holds one/, { version: 1, widgets: [{ id: 'c1', type: 'console', wide: { x: 0, y: 0, w: 8, h: 10 } }, { id: 'c2', type: 'console', wide: { x: 8, y: 0, w: 8, h: 10 } }] }],
+    [/^At most/, { version: 1, widgets: Array.from({ length: 41 }, (_, i) => ({ id: `w${i}`, type: 'notes', wide: { x: 0, y: i * 5, w: 5, h: 5 } })) }],
   ]
-  for (const [name, raw] of cases) assert.ok(check(raw).problems.length > 0, name)
+  for (const [why, raw] of cases) assert.match(check(raw).problems.map(p => p.message).join('\n'), why)
 })
 
 test('a widget of an unknown kind passes the check and survives reading', () => {

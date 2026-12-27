@@ -48,6 +48,7 @@ test('the menu shows an address and a count of secrets, and finds by either name
   assert.deepEqual([secretsOf(QA), secretsOf({ ...QA, variables: [] })], ['1 secret', '0 secrets'])
   assert.deepEqual(matching([QA], 'ACME', addressOf), [QA])
   assert.deepEqual(matching([QA], 'stage', addressOf), [])
+  assert.deepEqual(matching([QA], 'qa', () => ''), [QA])
 })
 
 test('the note says where the secrets really are', () => {

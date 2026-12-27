@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -20,14 +21,14 @@ test('claude is AGENT_HUB_CLAUDE, then the first that runs of PATH’s, the save
   assert.equal(claudeBin({ env: {}, read: () => '\n', runnable: () => false }), 'claude')
 })
 
-test('a saved claude path that is missing is normal on a fresh install, so it is not a warning', () => {
+test('a saved claude path that is missing is normal on a fresh install, so it is not a warning; one that can’t be read is', t => {
+  const logs = mkdtempSync(join(tmpdir(), 'paths-'))
+  t.after(() => rmSync(logs, { recursive: true, force: true }))
+  Object.assign(process.env, { AGENT_HUB_LOG_DIR: logs, AGENT_HUB_LOG_LEVEL: 'debug' })
+  const logged = () => readFileSync(join(logs, 'paths.log'), 'utf8')
   claudeBin({ env: {}, read: missing, runnable: () => false })
-  const logged = (() => {
-    try {
-      return readFileSync(join(process.env.AGENT_HUB_LOG_DIR!, 'paths.log'), 'utf8')
-    } catch {
-      return ''
-    }
-  })()
-  assert.doesNotMatch(logged, /WARN/)
+  assert.match(logged(), /DEBUG paths: no saved claude path/)
+  assert.doesNotMatch(logged(), /WARN/)
+  claudeBin({ env: {}, read: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }) }, runnable: () => false })
+  assert.match(logged(), /WARN paths: saved claude path unreadable/)
 })

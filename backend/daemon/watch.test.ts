@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,13 +8,17 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import { retireAgentd, ticker } from './watch.ts'
 
-const sleeper = (arg: string): ChildProcess => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', arg], { stdio: 'ignore' })
+async function sleeper(arg: string): Promise<ChildProcess> {
+  const child = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", arg], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  return child
+}
 const ended = (c: ChildProcess, ms: number) => Promise.race([new Promise(r => c.once('exit', () => r(true))), sleep(ms).then(() => false)])
 
 test('an agentd from before the merge is stopped; a pid that is something else now is left alone', async () => {
   const run = mkdtempSync(join(tmpdir(), 'watch-'))
-  const old = sleeper('/x/backend/agents/agentd.ts')
-  const other = sleeper('something-else')
+  const old = await sleeper('/x/backend/agents/agentd.ts')
+  const other = await sleeper('something-else')
   try {
     writeFileSync(join(run, 'agentd.pid'), String(old.pid))
     retireAgentd(run)

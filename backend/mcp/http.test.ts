@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { type TestContext, test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
 import { type HttpMcpOptions, MAX_BODY, httpMcp } from './http.ts'
+import { POLL_MS } from './tool-kit.ts'
 
 type Got = { status: number; headers: IncomingHttpHeaders; text: string }
 type Ask = { method?: string; path?: string; headers?: Record<string, string>; body?: string }
@@ -127,7 +128,7 @@ test('a client that hangs up ends its wait, so nothing polls for it', async t =>
   await until(() => s.calls.length > 0)
   await new Promise(r => setTimeout(r, 50))
   req.destroy()
-  await new Promise(r => setTimeout(r, 2500))
+  await new Promise(r => setTimeout(r, POLL_MS + 300))
   assert.equal(s.calls.length, 1)
 })
 

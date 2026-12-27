@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { type Change, isWatched, weakened } from './weakened.ts'
+import { cpuMs } from '../../tests/cpu.ts'
 
 const change = (path: string, before: string[] | null, after: string[] | null): Change => ({ path, before: before?.join('\n') ?? null, after: after?.join('\n') ?? null })
 const says = (...changes: Change[]): string[] => weakened(changes).map(w => `${w.path}${w.start ? `:${w.start}` : ''} ${w.why.replace('Dominus: ', '')}`)
@@ -63,10 +64,11 @@ test('ordinary source, fixtures and docs are not read', () => {
 })
 
 test('a very long line in a test or a baseline is read at once', () => {
-  const started = performance.now()
-  weakened([
+  const long = [
     { path: 'a.test.ts', before: 'test(1)', after: 'assert.'.repeat(9000) },
     { path: 'scripts/ratchets/x.txt', before: 'a 1', after: `a ${' '.repeat(60_000)}x` },
-  ])
-  assert.ok(performance.now() - started < 1000)
+  ]
+  assert.ok(cpuMs(() => void weakened(long)) < 1000)
+  const far = (pad: number) => says(change('a.test.ts', CART, [`${' '.repeat(pad)}test.skip('adds', () => {`, ...CART.slice(1)])).filter(s => s.includes('newly skipped')).length
+  assert.deepEqual([far(100), far(5000)], [1, 0], 'only the start of a line is read')
 })

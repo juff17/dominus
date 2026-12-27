@@ -64,6 +64,8 @@ test('a stale lock file from before is taken over too', t => {
 test('a lock left by a process that just died is waited out, not reported as held', t => {
   const file = join(folder(t), 'a.json')
   mkdirSync(`${file}.lock`)
+  const justDied = (Date.now() - 1800) / 1000
+  utimesSync(`${file}.lock`, justDied, justDied)
   assert.equal(
     withFileLock(file, () => 7, { log: quiet }),
     7,

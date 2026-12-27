@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -140,8 +142,8 @@ test('a tarball without VERSION is refused and leaves nothing behind', () => {
 test('stopFrom stops only the process its pid file names, and kills one that ignores SIGTERM', async () => {
   const pidFile = join(box, 'stubborn.pid')
   assert.equal(await stopFrom(pidFile, () => true, 'none'), 'none', 'no pid file')
-  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", 'stubborn-marker'], { stdio: 'ignore' })
-  await new Promise(r => setTimeout(r, 300))
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('up')", 'stubborn-marker'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
   writeFileSync(pidFile, String(child.pid))
   assert.equal(await stopFrom(pidFile, c => c.includes('not-this-one'), 'other'), 'none', 'another process: left alone')
   assert.equal(await stopFrom(pidFile, c => c.includes('stubborn-marker'), 'stubborn', 500), 'killed')
@@ -162,4 +164,39 @@ test('a tarball whose VERSION is no version installs nothing and moves nothing',
     assert.deepEqual(readdirSync(join(at, 'versions')), [], version)
   }
   assert.deepEqual(readdirSync(root).sort(), ['d.tar.gz', 'one', 'src'])
+})
+
+function updating(version: string, change: { sha256?: string; status?: number } = {}) {
+  const { home, root, env } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  const tarball = release(version)
+  const sha256 = change.sha256 ?? createHash('sha256').update(readFileSync(tarball)).digest('hex')
+  const net = join(home, 'net.mjs')
+  writeFileSync(net, `import { readFileSync } from 'node:fs'
+globalThis.fetch = async url => String(url).endsWith('/latest.json') ? Response.json(${JSON.stringify({ version, url: 'https://releases.test/x.tar.gz', sha256 })}) : new Response(readFileSync(${JSON.stringify(tarball)}), { status: ${change.status ?? 200} })
+`)
+  const r = spawnSync(process.execPath, ['--import', net, CLI, 'update'], { env, encoding: 'utf8', timeout: 30_000 })
+  return { r, current: readlinkSync(join(root, 'current')), versions: readdirSync(join(root, 'versions')).sort() }
+}
+
+test('update installs the newest release and leaves no download behind', () => {
+  const { r, current, versions } = updating('2.2.0')
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Updating Dominus 2\.1\.0 -> 2\.2\.0/)
+  assert.deepEqual([current, versions], [join('versions', '2.2.0'), ['2.1.0', '2.2.0']])
+})
+
+test('an update whose sha256 is wrong, or that cannot be downloaded, changes nothing', () => {
+  for (const [change, why] of [[{ sha256: 'f'.repeat(64) }, /sha256 is [0-9a-f]{64}, not f{64}: nothing was changed/], [{ status: 404 }, /answered 404/]] as const) {
+    const { r, current, versions } = updating('2.2.0', change)
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, why)
+    assert.deepEqual([current, versions], [join('versions', '2.1.0'), ['2.1.0']])
+  }
+})
+
+test('update with nothing newer downloads nothing', () => {
+  const { r, versions } = updating('2.0.0', { status: 500 })
+  assert.deepEqual([r.status, versions], [0, ['2.1.0']])
+  assert.match(r.stdout, /Dominus 2\.1\.0 is the newest release/)
 })

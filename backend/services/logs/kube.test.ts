@@ -69,6 +69,7 @@ test('a big service: pods in trouble are followed first, then the newest, up to 
   assert.ok(!got.includes('waiting'))
   assert.deepEqual(chooseFollowed(units, new Set(['ok4000'])).map(u => u.pod)[1], 'ok4000', 'one it already follows stays')
   assert.equal(chooseFollowed(units.slice(0, 50)).length, 50)
+  assert.equal(chooseFollowed(units.map(u => ({ ...u, containers: 3 }))).length, 16, 'the limit counts containers, not pods')
 })
 
 test('a label or count kubectl would never print reads as empty or 0', () => {

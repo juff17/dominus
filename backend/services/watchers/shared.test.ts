@@ -77,7 +77,12 @@ describe('events', () => {
       throw new ShapeError('not JSON')
     }, log, [1, 2], async () => {}))
     assert.equal(tries, 1)
-    await assert.rejects(firstCall(async () => Promise.reject(new ApiError('HTTP 404: Not Found', 'failed', [], 1)), log, [1], async () => {}))
+    tries = 0
+    await assert.rejects(firstCall(async () => {
+      tries++
+      throw new ApiError('HTTP 404: Not Found', 'failed', [], 1)
+    }, log, [1], async () => {}), /404/)
+    assert.equal(tries, 1, 'a 404 is not a blip')
   })
 })
 

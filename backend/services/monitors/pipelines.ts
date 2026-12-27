@@ -313,7 +313,7 @@ export type PipelinesClientOptions = {
 
 const enc = encodeURIComponent
 const PER = 100
-export const JOB_PAGES = 5
+const JOB_PAGES = 5
 const READS = 6
 
 export type Client = {

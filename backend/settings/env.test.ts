@@ -144,13 +144,22 @@ test('secret-tool gets the token on stdin, never in its arguments', () => {
   assert.equal(k.get('jira-api-token'), 'tok')
   assert.deepEqual(calls[0], { args: ['store', '--label=Dominus Jira API token', 'service', 'dominus', 'account', 'jira-api-token'], input: 'tok' })
   assert.ok(!calls.some(c => c.args.includes('tok')))
-  const missing = secretTool(() => ({ status: 1, stdout: '' }))
-  assert.equal(missing.get('jira-api-token'), null)
+  for (const failed of [{ status: 1, stdout: 'tok' }, { status: null, stdout: 'tok', error: new Error('timed out') }]) {
+    const broken = secretTool(() => failed)
+    assert.deepEqual([broken.get('jira-api-token'), broken.set('jira-api-token', 'Jira', 'tok'), broken.clear('jira-api-token')], [null, false, false], 'a failed call must say so, or the secret is taken for saved and lost')
+  }
 })
 
 test('tests and DOMINUS_KEYRING=off never reach the real keyring', () => {
-  assert.equal(systemKeyring({ NODE_TEST_CONTEXT: 'child', PATH: process.env.PATH }), null)
-  assert.equal(systemKeyring({ DOMINUS_KEYRING: 'off', PATH: process.env.PATH }), null)
+  const PATH = mkdtempSync(join(tmpdir(), 'env-path-'))
+  try {
+    writeFileSync(join(PATH, 'secret-tool'), '#!/bin/sh\n', { mode: 0o755 })
+    assert.notEqual(systemKeyring({ PATH }), null, 'secret-tool is there to be used')
+    assert.equal(systemKeyring({ NODE_TEST_CONTEXT: 'child', PATH }), null)
+    assert.equal(systemKeyring({ DOMINUS_KEYRING: 'off', PATH }), null)
+  } finally {
+    rmSync(PATH, { recursive: true, force: true })
+  }
 })
 
 test('a token saved before the keyring was there moves into it', () => {

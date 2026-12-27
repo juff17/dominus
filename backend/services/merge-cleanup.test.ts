@@ -129,6 +129,19 @@ describe('babysit worktree', () => {
     assert.equal(cleanBabysitWorktree(PR, b.path, w).kind, 'removed')
   })
 
+  test('when git cannot say what would be lost, or cannot remove it, the worktree and branch stay', () => {
+    for (const [broken, err] of [['status', undefined], ['rev-list', undefined], ['remove', 'locked']] as const) {
+      const b = babysat()
+      const { w } = world({ worktree: true })
+      const failing = (args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(args))
+      const o = cleanBabysitWorktree(PR, b.path, { ...w, git: failing })
+      assert.equal(o.kind, 'failed', broken)
+      if (err) assert.equal(o.kind === 'failed' && o.err, err)
+      assert.ok(existsSync(b.worktree) && hasBranch(b.clone, 'babysit-PR7'), broken)
+      assert.notEqual(loadNotes(b.path).cleanup, 'removed')
+    }
+  })
+
   test('a babysit with no worktree of its own removes nothing', () => {
     const b = babysat()
     setNotes(b.path, ['worktree='])

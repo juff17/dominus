@@ -78,6 +78,9 @@ test('notes go on new lines only', () => {
   assert.equal(delOnly, undefined, 'a run with more added lines leaves no removed line alone')
   const added = split.find(r => r.kind === 'pair' && r.right?.num === 21)
   assert.equal(added && noteLine(added)?.n, 21)
+  const removed = inlineRows(parseHunks(TWO)).filter(r => r.kind === 'line' && r.line.kind === 'del')
+  assert.ok(removed.length > 0)
+  assert.deepEqual(removed.map(noteLine), removed.map(() => null))
 })
 
 test("a note names the file, the line and how it reads", () => {

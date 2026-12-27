@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fnmatchcase } from '../lib/ts/fnmatch.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 
 type Box = { root: string; home: string; runtime: string; state: string; config: string; env: Record<string, string>; cleanup(): void }
@@ -162,13 +163,16 @@ test('round two spellings are seen', async t => {
       `grep -d recurse '' ${run}/agent-hub`,
       `cat \${XDG_RUNTIME_DIR:-${run}}/agent-hub/api.t*`,
       `d=${run}/agent-hub; cat $d/api.t*`,
-      run === `/run/user/${uid}` ? 'cat /run/user/$UID/agent-hub/api.t*' : `cat ${run}/agent-hub/api.t*`,
+      `cat ${run}/agent-hub/api.t*`,
       `cat ${run}/agent-hub/api[[:graph:]]token`,
       `cat ${run}/agent-hub/api.{t..t}oken`,
       `: ${'$('.repeat(1000)}true${')'.repeat(1000)}; cat ${run}/agent-hub/api.token`,
     ],
     'deny',
   )
+  const mine = guard(t, { XDG_RUNTIME_DIR: `/run/user/${uid}` })
+  const reversed = `{${Number(uid) + 1}..${uid}}`
+  await expectAll(mine, ['cat /run/user/$UID/agent-hub/api.t*', 'cat /run/user/${UID}/agent-hub/api.t*', `cat /run/user/${reversed}/agent-hub/api.t*`], 'deny')
 })
 
 test('round three spellings are seen', async t => {
@@ -234,15 +238,13 @@ test('awk and xxd -r writing settings.json are denied, since their scripts can w
 const SLOW_GLOB = 'Globs from agent input are matched by walking the pattern, and read from disk only with few wildcard folders. A slow match stalls the hook until Claude Code times it out and allows the command.'
 
 test('a pathological pattern is matched in well under the hook’s time, since it is walked and never backtracked', () => {
-  const started = performance.now()
-  assert.equal(fnmatchcase('a'.repeat(4000), `${'*a'.repeat(40)}*b`), false)
-  assert.ok(performance.now() - started < 200, SLOW_GLOB)
+  assert.ok(cpuMs(() => assert.equal(fnmatchcase('a'.repeat(4000), `${'*a'.repeat(40)}*b`), false)) < 200, SLOW_GLOB)
 })
 
 test('a glob with many wildcard folders is decided in well under the hook’s time, without walking the disk', t => {
   const g = guard(t)
   const command = (path: string): string => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `cat ${path}` }, cwd: g.box.root })
-  const script = 'const { decide } = await import(process.argv[1]); const [warm, ...rest] = JSON.parse(process.argv[2]); decide(warm); process.stdout.write(JSON.stringify(rest.map(p => { const t = performance.now(); decide(p); return performance.now() - t })))'
+  const script = 'const { decide } = await import(process.argv[1]); const [warm, ...rest] = JSON.parse(process.argv[2]); decide(warm); process.stdout.write(JSON.stringify(rest.map(p => { const t = process.cpuUsage(); decide(p); const u = process.cpuUsage(t); return (u.user + u.system) / 1000 })))'
   const payloads = [command('/tmp/x'), command(`/${'*/'.repeat(10)}api.token`), command(`/${'*/'.repeat(6)}settings.json`)]
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(GUARD).href, JSON.stringify(payloads)], { env: g.env, cwd: PLUGIN, encoding: 'utf8', timeout: 30_000 })
   assert.equal(r.status, 0, r.stderr)
@@ -282,6 +284,9 @@ test('other tools and bad input are left alone', t => {
   const g = guard(t)
   const r = spawnHook(g.env, 'not json')
   assert.deepEqual([r.status, r.stdout], [0, ''])
+  const command = `cat ${g.run}/agent-hub/api.token`
+  assert.equal(g.hook(command), 'deny')
+  assert.equal(g.hook('', 'SomeTool', { command }), 'allow')
 })
 
 test('the API socket and tokens are out of reach', async t => {

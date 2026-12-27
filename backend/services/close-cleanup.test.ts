@@ -107,3 +107,20 @@ test('the main checkout, and a worktree another session still uses, are never to
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true).w), { kind: 'none' })
   assert.ok(existsSync(path) && existsSync(repo))
 })
+
+test('when git cannot check or remove the worktree, or Approvals refuses the question, nothing is deleted', async () => {
+  for (const broken of ['status', 'remove', 'propose']) {
+    const { repo, path } = checkout()
+    if (broken === 'propose') writeFileSync(join(path, 'c.txt'), 'c\n')
+    else sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+    const { w } = world(true)
+    const git: CloseWorld['git'] = args => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(args))
+    const propose = async () => {
+      if (broken === 'propose') throw new Error('locked')
+    }
+    const o = await cleanSessionTree(agent('a', path), { ...w, git, propose })
+    assert.deepEqual(o, { kind: 'failed', path, err: broken === 'status' ? 'git status failed' : 'locked' })
+    assert.ok(existsSync(path), broken)
+    assert.notEqual(sh(repo, 'branch', '--list', 'AB-9-fix'), '', broken)
+  }
+})

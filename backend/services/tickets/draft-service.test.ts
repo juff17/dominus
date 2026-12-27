@@ -185,10 +185,11 @@ test('a writer that cannot start for a left-over note is tried once, not on ever
   tick(6000)
   isDown = true
   await svc.wakeWriters()
-  const tries = started.length
+  const once = [undefined, 'a-job1', undefined]
+  assert.deepEqual(started.map(s => s.resume), once, 'one try to resume, then one fresh start')
   tick(6000)
   await svc.wakeWriters()
-  assert.equal(started.length, tries)
+  assert.deepEqual(started.map(s => s.resume), once)
 })
 
 test('notes sent while a writer starts join it instead of starting another, and a draft discarded meanwhile stays gone', async () => {
