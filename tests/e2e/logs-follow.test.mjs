@@ -21,6 +21,7 @@ let hub
 let only = []
 let kubeconfig = ''
 let shift = 0
+let timing = { ...TIMING }
 
 async function until(what, fn, ms = 8000) {
   const end = Date.now() + ms
@@ -62,7 +63,7 @@ beforeEach(() => {
   shift = 0
   forgetContexts()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
+  timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
   hub = logHub({ run, start: startStream, now: () => Date.now() + shift, log: logger('logs'), kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
   box.cluster(() => petstore())
   box.docker(d => ({ ...d, containers: composeStack() }))
@@ -297,6 +298,7 @@ test('a pod that can’t be read for a while gives all it said once it can, whil
 })
 
 test('a read that fails slowly stays a problem all the while', async () => {
+  timing.steady = 30_000
   serve({ name: POD })
   box.cluster(c => Object.assign(c, { lostPods: [POD], slowLoss: 600 }))
   const s = watch(`${STORE}/web`)

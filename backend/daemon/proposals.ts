@@ -80,6 +80,7 @@ function waiting(id: string, orScheduled = false): Proposal {
 
 const log = logger('dominusd')
 const SCHEDULE_TICK_MS = 30_000
+const MOST_IMAGES = 20
 
 const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
 
@@ -298,6 +299,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       const drop = strings(o, 'drop')
       const images = strings(o, 'images', MOST_PASTED)
       const skipImages = bool(o, 'skipImages')
+      if (images && images.length > MOST_IMAGES) throw invalid('images', `images has at most ${MOST_IMAGES} pictures`)
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
         svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),
       )

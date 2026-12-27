@@ -1015,6 +1015,13 @@
         "watchFailed": "Couldn’t start a monitor on {target}: {err}"
       }
     },
+    "redMain": {
+      "title": "{project}: {name} failed on {ref}",
+      "pipeline": "{project}: the pipeline failed on {ref}",
+      "jobs": "Failed: {jobs}",
+      "more": "{n} more",
+      "open": "Open it to see why"
+    },
     "merged": {
       "uncommitted": {
         "one": "1 uncommitted change",
@@ -1303,6 +1310,10 @@
         "fails": {
           "name": "Fix failed {runs}",
           "about": "When the code breaks a {run} on a PR with a monitor."
+        },
+        "red": {
+          "name": "Tell me when main fails",
+          "about": "When a {run} you started fails on a repo’s default branch, by a merge, a push or a schedule. In the repos listed in Settings › Pipelines, anyone’s counts. The note goes away once it passes."
         },
         "flaky-pr": {
           "name": "Retry flaky jobs on PRs",

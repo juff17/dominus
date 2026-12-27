@@ -602,14 +602,11 @@ test('todos: hand one to an agent, file a message, retry', async () => {
 })
 
 test('todos: replace a failed filing, drop one only while it files, move one, record its tab', async () => {
-  const file = w.box.env.TODO_FILE
-  const store = JSON.parse(readFileSync(file, 'utf8'))
   const now = Date.now()
-  store.items.push(
+  w.addTodos(
     { id: 'f5', title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', created: now - 60_000, done: null, root: '', repo: '', filing: { started: now - 60_000, error: 'claude exited' } },
     { id: 'f6', title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', created: now - 1000, done: null, root: '', repo: '', filing: { started: now - 1000 } },
   )
-  writeFileSync(file, JSON.stringify(store))
   const shown = (await get('/v1/todos')).body.todos
   const f5 = shown.find(t => t.id === 'f5')
   assert.deepEqual([f5.filing, f5.filingError, f5.filingStartedAt], ['failed', 'claude exited', now - 60_000])

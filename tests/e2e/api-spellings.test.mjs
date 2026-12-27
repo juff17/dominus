@@ -26,23 +26,23 @@ test('however a route the MCP token may not call is spelled, that token and no t
     assert.ok(closed.length > 50, `only ${closed.length} routes are closed to the MCP token`)
     const letThrough = []
     for (const o of closed)
-      for (const [name, spell] of SPELLINGS) {
+      await Promise.all(SPELLINGS.map(async ([name, spell]) => {
         const path = spell(o.path.replace(/\{\w+\}/g, '1003-retry'))
         const served = servedBy(o.method, path)
-        if (served && isOpen(served)) continue
+        if (served && isOpen(served)) return
         const body = o.op.requestBody ? {} : undefined
         const got = [(await d.call(o.method, path, body, mcp)).status, (await d.call(o.method, path, body, { authorization: '' })).status]
         if (got.some(s => s !== 401 && s !== 403)) letThrough.push(`${o.method} ${path} (${name}): ${got.join(', ')}`)
-      }
+      }))
     assert.deepEqual(letThrough, [])
     const broken = []
     for (const o of operations.filter(x => x.method === 'GET' && !Object.keys(x.op.responses[200]?.content ?? {}).includes('text/event-stream')))
-      for (const [name, spell] of SPELLINGS) {
+      await Promise.all(SPELLINGS.map(async ([name, spell]) => {
         const path = spell(o.path.replace(/\{\w+\}/g, '1003-retry'))
-        if ((servedBy('GET', path) ?? o) !== o) continue
+        if ((servedBy('GET', path) ?? o) !== o) return
         const { status } = await d.call('GET', path)
         if (status >= 500) broken.push(`GET ${path} (${name}): ${status}`)
-      }
+      }))
     assert.deepEqual(broken, [], 'with the user’s token')
   } finally {
     await w.close()

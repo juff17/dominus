@@ -51,6 +51,7 @@ type Def = {
   gates?: readonly Gate[]
   isFirst?: boolean
   rest?: string
+  isAdded?: boolean
   seeds?: readonly Seed[]
 }
 export type Event = Def & { app: App; pick: Picks; which: readonly string[]; gates: readonly Gate[] }
@@ -108,6 +109,7 @@ const forge = (app: ForgeApp): Def[] => [
     seeds: [{ which: 'monitored', act: 'follow', isOn: false }],
   },
   { id: 'fails', group: 'runs', which: ['monitored'], acts: ['fix'], sends: ['fix'], seeds: [{ which: 'monitored', act: 'fix' }] },
+  { id: 'red', group: 'runs', which: ['main'], acts: ['tell'], isAdded: true, seeds: [{ which: 'main', act: 'tell' }] },
   {
     id: 'flaky',
     group: 'runs',
@@ -227,6 +229,7 @@ function tidy(rules: readonly Rule[]): Rule[] {
   return EVENTS.flatMap(e => {
     const mine: Rule[] = []
     for (const r of rules) if (r.app === e.app && r.event === e.id && !mine.some(x => x.id === r.id || sameRule(e, x, r))) mine.push(r)
+    if (e.isAdded && !mine.length) return (e.seeds ?? []).map(x => ruleFor(e, x))
     const rest = mine.filter(r => r.which === REST)
     return [...mine.filter(r => r.which !== REST), ...(rest.length ? rest : restOf(e))]
   })

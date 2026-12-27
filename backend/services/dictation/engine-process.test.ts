@@ -15,6 +15,7 @@ process.on('message', m => {
   const said = Buffer.from(m.pcm).toString('utf8')
   if (said === 'crash') process.exit(3)
   if (said === 'hang') return
+  if (said === 'pid') return process.send({ id: m.id, text: String(process.pid) })
   if (said === 'env') return process.send({ id: m.id, text: Object.keys(process.env).join(',') })
   process.send(said === 'fail' ? { id: m.id, err: 'bad audio' } : { id: m.id, text: said + process.argv[2] })
 })
@@ -34,6 +35,15 @@ test('a crash rejects what was waiting, and the next audio starts a new process'
   assert.equal(await e.hear(Buffer.from('again')), 'again!')
   e.stop('test')
   assert.equal(e.isUp(), false)
+})
+
+test('audio sent to a process that just died costs one try, before its exit is seen', async () => {
+  const e = engine()
+  process.kill(Number(await e.hear(Buffer.from('pid'))), 'SIGKILL')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+  await assert.rejects(e.hear(Buffer.from('lost')))
+  assert.equal(await e.hear(Buffer.from('again')), 'again!')
+  e.stop('test')
 })
 
 test('one bad clip leaves the process up', async () => {
