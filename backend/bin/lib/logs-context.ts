@@ -17,7 +17,7 @@ export function askOf(input: unknown): { refs: string[]; isWhole: boolean } | nu
   if (input.hook_event_name === 'SessionStart') return { refs: [], isWhole: true }
   const prompt = str(input.prompt)
   if (!prompt.trim() || prompt.trimStart().startsWith(WOKEN) || prompt.startsWith('/')) return null
-  return { refs: [...new Set([...prompt.matchAll(/\[[^\]\n]*#(k\d+)\]/g)].map(m => m[1] ?? ''))], isWhole: false }
+  return { refs: [...new Set([...prompt.matchAll(/\[[^[\]\n]*#(k\d+)\]/g)].map(m => m[1] ?? ''))], isWhole: false }
 }
 
 async function block(ask: { refs: string[]; isWhole: boolean }): Promise<string> {

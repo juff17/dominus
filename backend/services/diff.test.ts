@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { changeOf, gitAsync } from './diff.ts'
+import { changeOf, gitAsync, parseNumstat } from './diff.ts'
 
 const dirs: string[] = []
 after(() => {
@@ -77,4 +77,10 @@ test('read-only git leaves the index as it was, so an agent committing at the sa
   await gitAsync(dir, ['status', '--porcelain'])
   assert.equal(existsSync(`${index}.lock`), false, TOOK_LOCK)
   assert.deepEqual(readFileSync(index), before, TOOK_LOCK)
+})
+
+test('counts cut off in the middle of a renamed file name no file, and an odd count is 0', () => {
+  assert.deepEqual([...parseNumstat('1\t2\ta.ts\x003\t4\t\0old')], [['a.ts', { add: 1, del: 2, binary: false }]])
+  assert.equal(parseNumstat(`${'9'.repeat(400)}\t1\ta.ts\0`).get('a.ts')?.add, 0)
+  assert.deepEqual(parseNumstat('1e999\tx\ta.ts\0').get('a.ts'), { add: 1, del: 0, binary: false })
 })

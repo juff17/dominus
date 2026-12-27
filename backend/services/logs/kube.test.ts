@@ -70,3 +70,9 @@ test('a big service: pods in trouble are followed first, then the newest, up to 
   assert.deepEqual(chooseFollowed(units, new Set(['ok4000'])).map(u => u.pod)[1], 'ok4000', 'one it already follows stays')
   assert.equal(chooseFollowed(units.slice(0, 50)).length, 50)
 })
+
+test('a label or count kubectl would never print reads as empty or 0', () => {
+  assert.equal(selectorOf({ selector: { matchLabels: { app: { toString: 1 } }, matchExpressions: [{ key: 't', operator: 'In', values: [{ toString: 1 }, 'a'] }] } }), 'app=,t in (,a)')
+  assert.equal(readWorkload({ kind: 'constructor' }), null)
+  assert.equal(readPods('NAME   READY     STATUS\nweb-1  1/1e999   Running\n', 'web')[0]?.containers, 1)
+})

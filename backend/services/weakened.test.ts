@@ -61,3 +61,12 @@ test('ordinary source, fixtures and docs are not read', () => {
   for (const path of ['src/app.ts', 'README.md', 'tests/fixtures/a.json', 'backend/latest.ts']) assert.equal(isWatched(path), false, path)
   for (const path of ['src/app.test.ts', 'tests/e2e/world.mjs', 'pkg/cart_test.go', 'biome.json', '.secrets.baseline.json']) assert.equal(isWatched(path), true, path)
 })
+
+test('a very long line in a test or a baseline is read at once', () => {
+  const started = performance.now()
+  weakened([
+    { path: 'a.test.ts', before: 'test(1)', after: 'assert.'.repeat(9000) },
+    { path: 'scripts/ratchets/x.txt', before: 'a 1', after: `a ${' '.repeat(60_000)}x` },
+  ])
+  assert.ok(performance.now() - started < 1000)
+})

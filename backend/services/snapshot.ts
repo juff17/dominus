@@ -3,6 +3,8 @@ import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents
 import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
+import { text } from '../core/coerce.ts'
+import { num } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
 import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
@@ -104,7 +106,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     isEditable: editable(p) && waitsOnYou(p),
     isOnApprovals: onApprovals(p),
     canAlways: canAlways(p),
-    result: p.result ? { isOk: Boolean(p.result.ok), message: String(p.result.message ?? ''), at: Number(p.result.at ?? 0) } : null,
+    result: p.result ? { isOk: Boolean(p.result.ok), message: text(p.result.message), at: num(p.result.at) } : null,
     work: workOf(p, agent, agent ? prsOf(agent) : []),
   }
 }

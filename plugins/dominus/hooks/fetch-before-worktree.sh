@@ -25,8 +25,20 @@ else
   exit 0
 fi
 
-safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.ext.allow=never)
-if ! err=$(GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet --upload-pack=git-upload-pack "$remote" </dev/null 2>&1); then
+trusted='^(system|global|command)$'
+plain_ssh='^ssh( (-[46]|-p [0-9]+|-i [A-Za-z0-9_./~+@-]+|-o IdentitiesOnly=(yes|no)))*$'
+ssh=ssh askpass='' helpers=()
+while IFS= read -r -d '' scope && IFS= read -r -d '' entry; do
+  key=${entry%%$'\n'*} value=${entry#*$'\n'}
+  case $key in
+    core.sshcommand) [[ $scope =~ $trusted || $value =~ $plain_ssh ]] && ssh=$value ;;
+    core.askpass) [[ $scope =~ $trusted ]] && askpass=$value ;;
+    credential.*) [[ $scope =~ $trusted ]] && helpers+=(-c "$key=$value") ;;
+  esac
+done < <(git config -z --show-scope --get-regexp '^(core\.(sshcommand|askpass)|credential\.(.*\.)?helper)$')
+
+safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c core.askPass="$askpass" -c protocol.ext.allow=never -c protocol.git.allow=never -c credential.helper= "${helpers[@]}")
+if ! err=$(GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-$ssh} GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet --no-recurse-submodules --upload-pack=git-upload-pack "$remote" </dev/null 2>&1); then
   msg="git fetch $remote failed before making the worktree, so it starts from the last fetch: ${err:-timed out}"
   jq -n --arg m "$msg" '{systemMessage: $m}'
 fi

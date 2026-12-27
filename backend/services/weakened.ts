@@ -27,7 +27,8 @@ const isTest = (path: string): boolean => TEST.test(path) && CODE.test(path)
 const isCheck = (path: string): boolean => CHECKS.some(re => re.test(path))
 export const isWatched = (path: string): boolean => isTest(path) || BASELINE.test(path) || isCheck(path)
 
-const linesOf = (text: string | null): string[] => (text === null ? [] : text.split('\n'))
+const MOST_READ = 4000
+const linesOf = (text: string | null): string[] => (text === null ? [] : text.split('\n').map(l => l.slice(0, MOST_READ)))
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
 function tally(lines: readonly string[]): Map<string, number> {
@@ -87,8 +88,10 @@ function raised(c: Compared): Weakened[] {
   const read = (lines: readonly string[]) =>
     new Map(
       lines.flatMap((l, i) => {
-        const m = /^\s*(.*\S)[\s:=,"]+(\d+),?\s*$/.exec(l)
-        return m ? [[m[1] ?? '', { n: Number(m[2]), line: i + 1 }] as const] : []
+        const text = l.trim()
+        const m = /(?<=[\s:=,"])\d+(?=,?$)/.exec(text)
+        const key = text.slice(0, m?.index).trim()
+        return m && key ? [[key, { n: Number(m[0]), line: i + 1 }] as const] : []
       }),
     )
   if (c.before === null) return []

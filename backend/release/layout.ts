@@ -24,6 +24,8 @@ export function parseVersion(text: string): Version | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
 }
 
+export const isRelease = (name: string): boolean => /^\d+\.\d+\.\d+$/.test(name)
+
 export function compareVersions(a: string, b: string): number {
   const x = parseVersion(a)
   const y = parseVersion(b)
@@ -104,7 +106,7 @@ export function parseLatest(value: unknown): Latest | null {
   if (typeof version !== 'string' || !parseVersion(version)) return null
   if (typeof url !== 'string' || !/^https:\/\//.test(url)) return null
   if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) return null
-  return { version: version.replace(/^v/, ''), url, sha256 }
+  return { version: version.trim().replace(/^v/, ''), url, sha256 }
 }
 
 export type AppCommand = { cmd: string; args: string[] }

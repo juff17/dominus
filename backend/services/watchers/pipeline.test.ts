@@ -396,3 +396,7 @@ describe('a watch over several polls', () => {
     assert.equal(existsSync(`${base}.s1.lock`), false)
   })
 })
+
+test('a target whose project leads elsewhere in the forge’s API is refused', () => {
+  for (const target of ['https://github.com/a/b%2F..%2F..%2Fuser/actions/runs/1', 'gitlab.com/a/b%2F..%2Fc@main', 'https://gitlab.com/a/b%3Fx/-/pipelines/1']) assert.throws(() => parseTarget(target), SetupError, target)
+})

@@ -1,5 +1,6 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
+import { own } from '../../core/own.ts'
 import type { FieldSpec } from './tracker.ts'
 import { FieldKind } from './field-kind.ts'
 
@@ -31,7 +32,7 @@ export function fieldKind(id: string, schema: unknown, options: number): FieldKi
   const type = str(s.type)
   if (type === 'team' || str(s.custom) === TEAM_TYPE) return FieldKind.Team
   if (options) return FieldKind.Choice
-  return BY_TYPE[type === 'array' ? `array of ${str(s.items)}` : type]
+  return own(BY_TYPE, type === 'array' ? `array of ${str(s.items)}` : type)
 }
 
 const optionOf = (v: unknown) => ({ id: str(rec(v).id), name: str(rec(v).name) || str(rec(v).value) })

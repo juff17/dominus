@@ -257,3 +257,12 @@ test('a missing transcript is allowed', t => {
   rmSync(g.transcript)
   assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
 })
+
+test('a write is caught under any of the names a call gives, not only the first', t => {
+  const g = guard(t)
+  for (const decoy of ['toolName', 'tool_name', 'tool'])
+    denied(g.hook('mcp__atlassian__executeWrite', { [decoy]: 'getJiraIssue', name: 'transitionJiraIssue', inputs: { issueIdOrKey: 'ENG-1', transition: { id: '31' } } }), "leaves the ticket's status")
+  const mine = { issueIdOrKey: 'ENG-1', fields: { assignee: 'me' } }
+  denied(g.hook('mcp__atlassian__executeWrite', { name: 'editJiraIssue', inputs: { issueIdOrKey: 'ENG-1', fields: { summary: 'x' } }, arguments: mine }), 'also sets summary')
+  assert.equal(g.hook('mcp__atlassian__executeWrite', { name: 'editJiraIssue', inputs: mine }), null)
+})

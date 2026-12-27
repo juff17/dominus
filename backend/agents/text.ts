@@ -1,7 +1,8 @@
+import { text } from '../core/coerce.ts'
 import { typedPart } from '../settings/prompts.ts'
 
 export const firstLine = (s: unknown): string =>
-  String(s ?? '')
+  text(s)
     .split('\n')
     .map(l => l.trim())
     .find(Boolean) ?? ''
@@ -22,7 +23,7 @@ const GIST_MOST = 280
 
 export const gist = (s: unknown, n = GIST_MOST): string =>
   short(
-    String(s ?? '')
+    text(s)
       .split('\n')
       .map(l => l.trim().replace(MARKS, ''))
       .filter(Boolean)

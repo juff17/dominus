@@ -137,7 +137,7 @@ export const browseUrl = (site: string, key: string): string => `${trimSite(site
 const PHASE: Record<string, Phase> = { new: Phase.Todo, indeterminate: Phase.Doing, done: Phase.Done }
 
 export function columnPhase(categories: string[], index: number, count: number): { phase: Phase; started: boolean } {
-  const known = categories.filter(c => c in PHASE)
+  const known = categories.filter(c => Object.hasOwn(PHASE, c))
   if (known.length) {
     const all = (c: string) => known.every(k => k === c)
     const phase: Phase = all('new') ? Phase.Todo : all('done') ? Phase.Done : Phase.Doing

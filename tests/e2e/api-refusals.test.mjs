@@ -122,6 +122,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['PATCH', '/v1/todos/a1', { paneServer: 1 }],
       ['POST', '/v1/todos/file', { text: 'x', images }],
       ['POST', '/v1/agents', { folder: w.root, prompt: 'x', images }],
+      ['POST', '/v1/proposals/1003-retry/approve', { images: Array(21).fill('/a.png') }],
       ['POST', '/v1/agents/s-done/close', { how: false }],
       ['POST', '/v1/agents/s-done/close', { place: 'x'.repeat(81) }],
       ['POST', '/v1/agents/s-perm/answer', { decision: 'allow', since: false }],

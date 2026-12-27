@@ -145,10 +145,13 @@ export function handoffFacts(provider: string, site: string, ticket: Ticket, boa
   }
 }
 
-export const factLines = (f: HandoffFacts): string[] => [
-  `Ticket: ${f.key} (${f.provider})`,
-  `Link: ${f.url}`,
-  `Site: ${f.site}`,
-  ...(f.status ? [`Status: ${f.status}`] : []),
-  `Board: ${f.board}${f.sprint ? `, ${f.sprint}` : ''}`,
-]
+const oneLine = (line: string): string => line.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+
+export const factLines = (f: HandoffFacts): string[] =>
+  [
+    `Ticket: ${f.key} (${f.provider})`,
+    `Link: ${f.url}`,
+    `Site: ${f.site}`,
+    ...(f.status ? [`Status: ${f.status}`] : []),
+    `Board: ${f.board}${f.sprint ? `, ${f.sprint}` : ''}`,
+  ].map(oneLine)

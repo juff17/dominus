@@ -90,3 +90,10 @@ const NOISE = ['"', "'", '\\', '$', '`', '(', ')', '{', '}', '<<', '<<-', '<<<',
 export function noiseCase(r) {
   return Array.from({ length: 1 + r.int(60) }, () => r.pick(NOISE)).join('')
 }
+
+/** @param {import('./rng.mjs').Rng} r @param {string} wanted @param {string} link a link to the folder that holds it */
+export function pathCase(r, wanted, link) {
+  const [root, dir, name] = wanted.split(/\/([^/]+\/agent-hub)\/(?=[^/]+$)/)
+  const from = r.pick([`${root}/${dir}`, link, `~/../${dir}`])
+  return r.pick([`${from}/${name}`, `${from}//${name}`, `${from}/./${name}`, `${from}/../agent-hub/${name}`, `${from}/${name}/.`])
+}

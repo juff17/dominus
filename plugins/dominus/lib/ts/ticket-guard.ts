@@ -76,14 +76,14 @@ function parsed(value: unknown): unknown {
 
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('__') < 0 ? 0 : name.lastIndexOf('__') + 2)
 
-function unwrap(tool: string, args: Args): [string, Args] {
+const isWrite = (name: string): boolean => name === MOVE || name === EDIT || COMMENTS.has(name)
+
+function unwrap(tool: string, args: Args): [string, Args[]] {
   const name = lastPart(tool)
-  if (!EXECUTE.has(name)) return [name, args]
-  const innerKey = INNER_NAME.find(k => typeof get(args, k) === 'string')
-  const inner = innerKey === undefined ? '' : (get(args, innerKey) as string)
-  const argsKey = INNER_ARGS.find(k => Object.hasOwn(args, k))
-  const innerArgs = argsKey === undefined ? {} : parsed(args[argsKey])
-  return [lastPart(inner), isDict(innerArgs) ? innerArgs : {}]
+  if (!EXECUTE.has(name)) return [name, [args]]
+  const named = INNER_NAME.map(k => get(args, k)).filter(v => typeof v === 'string').map(lastPart)
+  const inner = named.find(isWrite) ?? named[0] ?? ''
+  return [inner, INNER_ARGS.map(k => parsed(get(args, k))).filter(isDict)]
 }
 
 function entries(path: string): Record<string, unknown>[] {
@@ -184,13 +184,14 @@ const sorted = (keys: Iterable<string>): string[] =>
     return x.length - y.length
   })
 
-const issueOf = (args: Args): unknown => or(get(args, 'issueIdOrKey'), get(args, 'issueKey'))
+const issueOf = (sets: readonly Args[]): unknown => or(...sets.flatMap(args => [get(args, 'issueIdOrKey'), get(args, 'issueKey')]))
+const allFields = (sets: readonly Args[]): string[] => sorted(new Set(sets.flatMap(args => [...setFields(args)])))
 
 const msSince = (started: number): number => Math.round(performance.now() - started)
 
-function checkEdit(args: Args, role: Role, started: number): string | null {
-  const issue = issueOf(args)
-  const others = sorted([...setFields(args)].filter(k => k !== 'assignee'))
+function checkEdit(sets: readonly Args[], role: Role, started: number): string | null {
+  const issue = issueOf(sets)
+  const others = allFields(sets).filter(k => k !== 'assignee')
   const ms = msSince(started)
   if (role !== Role.Work) {
     LOG.info('edit denied', { id: issue, role, ms })
@@ -208,16 +209,17 @@ function check(event: Record<string, unknown>, started: number, env: NodeJS.Proc
   const tool = get(event, 'tool_name')
   const input = get(event, 'tool_input')
   if (typeof tool !== 'string' || !isDict(input)) throw new TypeError('tool_name or tool_input missing')
-  const [name, args] = unwrap(tool, input)
-  if (name !== MOVE && name !== EDIT && !COMMENTS.has(name)) return null
+  const [name, sets] = unwrap(tool, input)
+  if (!isWrite(name)) return null
   const role = sessionRole(event, env, read)
   if (!role) {
     LOG.debug('not a ticket session', { tool })
     return null
   }
-  const issue = issueOf(args)
-  if (COMMENTS.has(name) && truthy(get(args, 'commentId'))) {
-    LOG.info('comment edit denied', { id: issue, role, comment: get(args, 'commentId') })
+  const issue = issueOf(sets)
+  const comment = sets.map(args => get(args, 'commentId')).find(truthy)
+  if (COMMENTS.has(name) && comment !== undefined) {
+    LOG.info('comment edit denied', { id: issue, role, comment })
     return COMMENT_EDIT_REASON
   }
   if (COMMENTS.has(name)) {
@@ -225,14 +227,14 @@ function check(event: Record<string, unknown>, started: number, env: NodeJS.Proc
     return role === Role.Review ? REVIEW_COMMENT_REASON : COMMENT_REASON
   }
   if (name === MOVE) {
-    if (sorted(setFields(args)).includes('comment')) {
+    if (allFields(sets).includes('comment')) {
       LOG.info('comment in a move denied', { id: issue, role, ms: msSince(started) })
       return COMMENT_REASON
     }
     LOG.info('move denied', { id: issue, role, ms: msSince(started) })
     return MOVE_REASON
   }
-  return checkEdit(args, role, started)
+  return checkEdit(sets, role, started)
 }
 
 export function main(input: () => string, env: NodeJS.ProcessEnv = process.env, read: ReadEntries = entries): string | null {

@@ -10,6 +10,8 @@ import { paneOf, parsePanes, tabMarkArgs, type MarkedAgent, type Pane } from './
 import { findTranscript, readLines, transcriptReader } from './tail.ts'
 import { aliveIn, coreOf, parentPid, procStart, scanProcs } from '../core/procfs.ts'
 import { emptyTranscript } from './transcript.ts'
+import { describeTool } from './classify.ts'
+import { firstLine } from './text.ts'
 import { type Look, STATE, WATCHING } from '../core/palette.ts'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'agentd-test-'))
@@ -484,4 +486,29 @@ test('stoppedTasks groups <session>.<task> files by session and ignores others',
   assert.deepEqual([...map.get('s2')!], ['t9'])
   assert.equal(map.has('stray'), false)
   assert.equal(stoppedTasks(join(dir, 'missing')).size, 0)
+})
+
+test('a task or tool named like something every object has changes nothing but its own transcript', () => {
+  const at = '2026-12-26T10:00:00.000Z'
+  const lines = ['__proto__', 'constructor', 'toString'].flatMap(id => [
+    { type: 'user', timestamp: at, message: { content: `<task-notification><task-id>${id}</task-id><summary>ended</summary></task-notification>` } },
+    { type: 'user', timestamp: at, message: { content: `<task-notification><task-id>${id}</task-id><summary>Monitor event: x</summary><event>a</event></task-notification>` } },
+    { type: 'assistant', timestamp: at, message: { content: [{ type: 'tool_use', id: 'x', name: 'TaskStop', input: { task_id: id } }] } },
+    { type: 'user', timestamp: at, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'Monitor started (task t1, persistent)' }] } },
+  ])
+  const t = emptyTranscript()
+  readLines(t, lines.map(l => JSON.stringify(l)).join('\n'))
+  assert.equal(Object.hasOwn(Object.prototype, 'ended'), false)
+  assert.equal(Object.hasOwn(Object, 'ended'), false)
+  assert.deepEqual(Object.keys(t.monitors), [])
+})
+
+test('a recap of blank space is read at once, and a tool’s input of the wrong type shows as nothing', () => {
+  const t = emptyTranscript()
+  const started = performance.now()
+  readLines(t, JSON.stringify({ type: 'system', subtype: 'away_summary', timestamp: '2026-12-26T10:00:00.000Z', content: `a${' '.repeat(60_000)}b (turn off recaps in /config)` }))
+  assert.ok(performance.now() - started < 1000)
+  assert.ok(t.recap?.text.endsWith('b'))
+  assert.equal(describeTool({ name: 'Bash', input: { command: { toString: 1 } } }), 'Bash')
+  assert.equal(firstLine({ toString: 1 }), '')
 })

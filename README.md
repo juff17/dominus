@@ -564,8 +564,8 @@ there's no need to run them all before each commit. Pre-commit runs `unit` and `
 npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
 npm run check            # types, ratchets, knip, lint rules, links and constraints, in about 2 s
 ./test.sh changed        # the unit and hub tests this branch's changes reach
-./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods
-./test.sh                # every suite
+./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz
+./test.sh                # every suite but fuzz
 ```
 
 | Suite | Covers | Runner |
@@ -577,6 +577,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
+| `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and in `fuzz.yml` | `node --test` |
 
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
@@ -662,34 +663,31 @@ before it, and actions are pinned by commit.
 
 ### Fuzzing
 
-`npm run fuzz` throws generated shell commands at the approval guard for a minute, in a throwaway
-folder with a fake token and settings file. Each command the guard allows runs in real bash, and the
-run fails if one printed the token or changed the settings. `-- --seed=N --seconds=N` repeats a run
-or makes it longer. It runs for ten minutes every night (`.github/workflows/fuzz.yml`), and for 600
-commands in the `contract` suite.
+`npm run fuzz -- <fuzzer>` throws generated and broken input at one part of Dominus for a minute, in a
+throwaway folder, with no network and with stand-ins for every program it could start. A failure
+prints the command that repeats it. [docs/fuzzing.md](docs/fuzzing.md) lists every place that takes
+outside input, with its fuzzer or the reason it has none.
 
-`npm run fuzz:api` runs [Schemathesis](https://schemathesis.readthedocs.io) against dominusd in the
-API tests' fake world, over its Unix socket and with no network. It needs
-[uv](https://docs.astral.sh/uv) and, once per checkout, `npm run setup:fuzz`, which installs the
-version pinned in `tests/fuzz/uv.lock` to `tests/fuzz/.venv`.
+Nothing is fuzzed on a commit, a PR, a merge or a release.
+[`fuzz.yml`](.github/workflows/fuzz.yml) runs every fuzzer for ten minutes each night, and for
+100,000 cases when you start it by hand (`gh workflow run fuzz.yml`).
 
-A round sends every operation in `docs/api/openapi.yaml` good and bad requests in four states, each
-in a world of its own: no token, the MCP server's token, that token from a caller that is no agent
-(only the routes it may call), and yours. A new route needs no change here, only its spec. The
-round fails on:
+The `api` fuzzer runs [Schemathesis](https://schemathesis.readthedocs.io) against dominusd in the
+API tests' fake world, over its Unix socket. It needs [uv](https://docs.astral.sh/uv) and, once per
+checkout, `npm run setup:fuzz`, which installs the version pinned in `tests/fuzz/uv.lock` to
+`tests/fuzz/.venv`. A round sends every operation in `docs/api/openapi.yaml` good and bad requests in
+four states, each in a world of its own: no token, the MCP server's token, that token from a caller
+that is no agent (only the routes it may call), and yours. A new route needs no change here, only its
+spec. The round fails on:
 
 - a `5xx`, a crash, no answer in 20 seconds, or an error dominusd only logged
 - a token in an answer, a token let through without its scope or route, or a good token or caller
   turned away
 - an answer the spec doesn't have, or a `2xx` for a request the spec makes invalid
 
-A failure prints its request and the seed that repeats the round, `-- --seed=N`. Ids and times that
-dominusd makes up differ each time, so a failure that hangs on one may need a few tries. `-- --seconds=N`
-runs seed after seed until that long has passed, and `-- --examples=N` sets how many requests each
-operation gets. The checks are in `tests/fuzz/hooks.py`. It runs for ten minutes every night, and as
-a small round in the `api` suite, which skips it when Schemathesis isn't installed, except on CI.
-Odd path spellings are a test of their own, `tests/e2e/api-spellings.test.mjs`. Pin what the fuzzer
-finds in `tests/e2e/api-refusals.test.mjs`.
+Ids and times that dominusd makes up differ each time, so a failure that hangs on one may need a few
+tries. The checks are in `tests/fuzz/hooks.py`. Odd path spellings are a test of their own,
+`tests/e2e/api-spellings.test.mjs`. Pin what the API fuzzer finds in `tests/e2e/api-refusals.test.mjs`.
 
 ### Merging
 

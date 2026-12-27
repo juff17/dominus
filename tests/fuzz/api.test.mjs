@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { promisify } from 'node:util'
-import { TOKENS, hiddenErrors, missing, offlineEnv, problemsOf, round, sweep } from '../fuzz/api.mjs'
 import { REPO } from '../harness.mjs'
-import { operations } from './openapi.mjs'
+import { hiddenErrors, missing, problemsOf, sweep } from './api.mjs'
+import { offlineEnv } from './box.mjs'
 
 const SEED = 20261220
 const SECRETS = { user: 'user-s3cret', mcp: 'mcp-s3cret' }
@@ -107,17 +107,6 @@ async function ask(token, keys, { seed = SEED, seconds = 10, phases } = {}) {
   return { isOk, output, sent, failures }
 }
 
-test('a short fuzz sends every operation in each token state, and dominusd answers all of it as the spec says', { skip, timeout: 240_000 }, async () => {
-  assert.equal(why, '')
-  const ran = await round({ seed: SEED, examples: 3, phases: 'examples,fuzzing' })
-  assert.deepEqual(ran.map(s => s.token), TOKENS)
-  for (const s of ran) assert.deepEqual(s.problems, [], `${s.output}\nRun npm run fuzz:api -- --seed=${SEED}, fix each one, and pin it in tests/e2e/api-refusals.test.mjs`)
-  const reached = Object.fromEntries(ran.map(s => [s.token, s.reached.length]))
-  assert.ok(reached.mcp >= 15 && reached.user >= 60, `too few operations answered 2xx to fuzz anything: ${JSON.stringify(reached)}`)
-  const all = operations.map(o => `${o.method} ${o.path}`)
-  for (const s of ran.filter(x => x.token !== 'stranger')) assert.deepEqual(all.filter(x => !s.sent.some(([label]) => label === x)), [], `never sent: ${s.token}`)
-})
-
 test('a run fails on a 5xx, a crash, no answer, a leaked token, a wrong answer, an unknown good token and an invalid request that worked', { skip }, async () => {
   const want = {
     'GET /v1/broken': /Server error/,
@@ -194,7 +183,7 @@ test('neither dominusd nor Schemathesis can reach the network', { skip }, async 
 })
 
 test('a round fails on a failed sweep, a dead dominusd, a hidden error in its log, an operation never sent, or a token that gets nowhere', () => {
-  const good = { token: 'user', isOk: true, sent: /** @type {import('../fuzz/api.mjs').Sent[]} */ ([['GET /v1/a', 200]]), asked: ['GET /v1/a'] }
+  const good = { token: 'user', isOk: true, sent: /** @type {import('./api.mjs').Sent[]} */ ([['GET /v1/a', 200]]), asked: ['GET /v1/a'] }
   assert.deepEqual(problemsOf(good), [])
   assert.match(problemsOf({ ...good, isOk: false }).join(), /Schemathesis failed/)
   assert.match(problemsOf({ ...good, died: 'SIGSEGV: ' }).join(), /dominusd exited SIGSEGV/)

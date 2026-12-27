@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { stopFrom } from './cli.ts'
+import { stopFrom, unpack } from './cli.ts'
 
 const CLI = join(import.meta.dirname, 'cli.ts')
 const box = mkdtempSync(join(tmpdir(), 'release-cli-'))
@@ -146,4 +146,20 @@ test('stopFrom stops only the process its pid file names, and kills one that ign
   assert.equal(await stopFrom(pidFile, c => c.includes('not-this-one'), 'other'), 'none', 'another process: left alone')
   assert.equal(await stopFrom(pidFile, c => c.includes('stubborn-marker'), 'stubborn', 500), 'killed')
   await new Promise(r => child.once('exit', r))
+})
+
+test('a tarball whose VERSION is no version installs nothing and moves nothing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-version-'))
+  after(() => rmSync(root, { recursive: true, force: true }))
+  const at = join(root, 'one', 'home')
+  for (const version of ['../../evil', '..', 'v1.2.3', 'dev', 'a\0b']) {
+    const src = join(root, 'src', 'd')
+    mkdirSync(src, { recursive: true })
+    writeFileSync(join(src, 'VERSION'), version)
+    const tarball = join(root, 'd.tar.gz')
+    spawnSync('tar', ['-czf', tarball, '-C', join(root, 'src'), 'd'])
+    assert.throws(() => unpack(tarball, at), /not a Dominus release/, version)
+    assert.deepEqual(readdirSync(join(at, 'versions')), [], version)
+  }
+  assert.deepEqual(readdirSync(root).sort(), ['d.tar.gz', 'one', 'src'])
 })

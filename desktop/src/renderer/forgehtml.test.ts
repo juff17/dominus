@@ -45,3 +45,13 @@ test('inline: _underscores_ italicize but snake_case stays text', () => {
     { t: 'text', v: ' in my_var_name' },
   ])
 })
+
+test('a comment holding the characters it marks its own places with shows without them, and never loops', () => {
+  assert.equal(forgeMarkdown('`\uE0020\uE003`'), '`0`')
+  assert.equal(forgeMarkdown('a \uE00299\uE003 b'), 'a 99 b')
+  assert.equal(forgeMarkdown('`a` &#xE002;0&#xE003;'), '`a` 0')
+})
+
+test('an entity named like something every object has stays as written', () => {
+  assert.equal(forgeMarkdown('&constructor; &toString; &amp;'), '&constructor; &toString; &')
+})

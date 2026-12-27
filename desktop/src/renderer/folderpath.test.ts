@@ -48,3 +48,11 @@ test('a whole path pasted or typed after the folder already there replaces it', 
   assert.equal(startedOver('~/projects/', '~/projects//'), '~/projects//')
   assert.equal(startedOver('', '~/work'), '~/work')
 })
+
+test('a path of slashes keeps one, and a long run of them is read at once', () => {
+  assert.equal(bare(' /a// '), '/a')
+  assert.equal(bare('///'), '/')
+  const started = performance.now()
+  assert.equal(bare(`${'/'.repeat(60_000)}a`).length, 60_001)
+  assert.ok(performance.now() - started < 500)
+})

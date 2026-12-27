@@ -11,7 +11,7 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 process.env.XDG_RUNTIME_DIR = TMP
 process.env.XDG_STATE_HOME = TMP
 process.env.AGENT_HUB_SETTINGS = join(TMP, 'settings.json')
-const { buildSnapshot, staleness } = await import('./snapshot.ts')
+const { buildSnapshot, staleness, summary } = await import('./snapshot.ts')
 const { onApprovals } = await import('../agents/proposals.ts')
 
 const proposal = (id: string, kind: string, status: Proposal['status'] = 'pending'): Proposal => ({ id, kind, status, title: id, at: 1 })
@@ -97,4 +97,9 @@ test('each proposal names its work: the PR from the agent PR list, the ticket fr
   assert.deepEqual(work.p, { repo: 'dominus', forge: 'github', mr: { ref: '#42', title: 'Clearer names', url: 'https://github.com/o/dominus/pull/42' }, ticket: 'TB-80', branch: 'TB-80-names', base: 'main', worktree: '/r/dominus/.claude/worktrees/TB-80-names', agent: 'TB-80 ticket agent' })
   assert.deepEqual(work.o, { repo: 'dominus', forge: 'github', mr: null, ticket: 'TB-81', branch: 'TB-81-group', base: '', worktree: '', agent: '' })
   assert.deepEqual([work.j.repo, work.j.mr?.ref, work.j.ticket, work.j.branch], ['dominus', '#42', 'TB-80', 'TB-80-names'])
+})
+
+test('an approval whose result was written wrong still has a summary', () => {
+  const p = JSON.parse('{"id":"x","kind":"reply","status":"pending","result":{"ok":false,"message":{"toString":1},"at":{"toString":1}}}') as Proposal
+  assert.deepEqual(summary(p, []).result, { isOk: false, message: '', at: 0 })
 })

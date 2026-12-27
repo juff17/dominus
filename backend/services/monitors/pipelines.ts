@@ -1,6 +1,8 @@
+import { own } from '../../core/own.ts'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
+import { LONGEST_LINK, isProject } from '../../core/pr-label.ts'
 import { time } from '../../core/coerce.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
@@ -94,17 +96,19 @@ export const keepMsOf = (mins: number): number => Math.max(0, mins) * 60_000
 export type PipeTarget = { url: string; forge: ForgeId | ''; host: string; project: string; ref: string; id: number }
 
 export function parsePipeTarget(text: string): PipeTarget | null {
+  if (text.length > LONGEST_LINK) return null
   const s = text.trim()
   const gl = /^https?:\/\/([^/]+)\/([^?#]+?)\/-\/pipelines\/(\d+)/i.exec(s)
-  if (gl) return { url: s, forge: 'gl', host: gl[1].toLowerCase(), project: gl[2], ref: '', id: Number(gl[3]) }
+  if (gl) return !isProject(gl[2]) ? null : { url: s, forge: 'gl', host: gl[1].toLowerCase(), project: gl[2], ref: '', id: Number(gl[3]) }
   const gh = /^https?:\/\/([^/]+)\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/i.exec(s)
-  if (gh) return { url: s, forge: 'gh', host: gh[1].toLowerCase(), project: gh[2], ref: '', id: Number(gh[3]) }
+  if (gh) return !isProject(gh[2]) ? null : { url: s, forge: 'gh', host: gh[1].toLowerCase(), project: gh[2], ref: '', id: Number(gh[3]) }
   if (/^https?:\/\//i.test(s)) return null
   const at = /^([\w.:-]+\/)?([\w.-]+(?:\/[\w.-]+)+)@(\S+)$/.exec(s)
   if (!at) return null
   const [first, ...rest] = `${at[1] ?? ''}${at[2]}`.split('/')
   const host = first.includes('.') && rest.length >= 2 ? first.toLowerCase() : ''
   const project = host ? rest.join('/') : [first, ...rest].join('/')
+  if (!isProject(project)) return null
   return { url: '', forge: host === 'github.com' ? 'gh' : '', host, project, ref: at[3], id: 0 }
 }
 
@@ -126,7 +130,7 @@ const GL_JOB: Record<string, JobState> = {
   manual: JobState.Manual,
   pending: JobState.Pending,
 }
-export const gitlabJobState = (status: string): JobState => GL_JOB[status] ?? JobState.Waiting
+export const gitlabJobState = (status: string): JobState => own(GL_JOB, status) ?? JobState.Waiting
 
 const GH_DONE: Record<string, JobState> = {
   success: JobState.Success,
@@ -140,7 +144,7 @@ export function githubJobState(status: string, conclusion: string): JobState {
   if (status === 'in_progress') return JobState.Running
   if (status === 'waiting') return JobState.Manual
   if (status !== 'completed') return JobState.Pending
-  return GH_DONE[conclusion] ?? JobState.Failed
+  return own(GH_DONE, conclusion) ?? JobState.Failed
 }
 
 export function stageOf(jobs: readonly { state: JobState; optional: boolean }[]): StageState {
@@ -197,7 +201,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     .filter(j => j.status === 'manual')
     .map(j => ({ id: String(j.id), kind: 'job', name: j.name, stage: j.stage, env: '', sha: j.sha || sha, url: j.url }))
   const source = str(p.source)
-  const trigger: Trigger = pr ? Trigger.Mr : tag || p.tag === true ? Trigger.Tag : (GL_TRIGGER[source] ?? Trigger.Other)
+  const trigger: Trigger = pr ? Trigger.Mr : tag || p.tag === true ? Trigger.Tag : (own(GL_TRIGGER, source) ?? Trigger.Other)
   return {
     forge: ForgeId.Gl,
     host,
@@ -208,14 +212,14 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     ref: str(p.ref),
     sha,
     trigger,
-    state: GL_STATE[str(p.status)] ?? PipeState.Pending,
+    state: own(GL_STATE, str(p.status)) ?? PipeState.Pending,
     stages,
     gates,
     tally: tallyOf(all),
     broken: all.filter(j => j.state === JobState.Failed && !j.optional).map(j => ({ id: String(j.id), name: j.name, stage: j.stage })),
     failed: (all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed'))?.name ?? '',
     at: time(p.created_at) || time(p.updated_at),
-    ...(AGES.has(GL_STATE[str(p.status)] ?? PipeState.Pending) ? { settledAt: time(p.finished_at) || time(p.updated_at) } : {}),
+    ...(AGES.has(own(GL_STATE, str(p.status)) ?? PipeState.Pending) ? { settledAt: time(p.finished_at) || time(p.updated_at) } : {}),
     pr,
     prRef,
     from,
@@ -282,7 +286,7 @@ export function githubPipe(
     url,
     ref: str(r.head_branch),
     sha,
-    trigger: pr ? Trigger.Pr : tag ? Trigger.Tag : (GH_TRIGGER[str(r.event)] ?? Trigger.Other),
+    trigger: pr ? Trigger.Pr : tag ? Trigger.Tag : (own(GH_TRIGGER, str(r.event)) ?? Trigger.Other),
     state: githubState(r),
     stages: js.map(githubStage),
     gates,
@@ -346,7 +350,7 @@ function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
   const x = f.raw
   if (!x) return true
   if (!had.tally || had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
-  if (forge === ForgeId.Gl) return GL_STATE[str(x.status)] === had.state
+  if (forge === ForgeId.Gl) return own(GL_STATE, str(x.status)) === had.state
   return str(x.status) === 'completed' && githubState(x) === had.state
 }
 

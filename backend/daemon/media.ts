@@ -1,3 +1,4 @@
+import { own } from '../core/own.ts'
 import { Kind, imagesDir, saveImage, sweepImages } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
@@ -19,7 +20,7 @@ export function mediaRoutes(ctx: Context): Route[] {
   return [
     route('POST', '/v1/images', RouteScope.Act, async req => {
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
-      const ext = TYPES[type]
+      const ext = own(TYPES, type)
       if (!ext) throw new Problem(415, 'not-an-image', t('desktop.api.notAnImage'))
       const data = await req.raw()
       if (!data.length) throw new Problem(422, 'invalid', t('desktop.api.notAnImage'))

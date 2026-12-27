@@ -73,3 +73,12 @@ test("tokensFor: a line's tokens only when they spell its text", () => {
   assert.equal(tokensFor(lines, null, '"a"'), null)
   assert.equal(tokensFor(undefined, 1, '"a"'), null)
 })
+
+test('a file named like something every object has is in no language', () => {
+  for (const path of ['constructor', 'a.constructor', 'src/__proto__', 'x.toString']) assert.equal(langOf(path), null, path)
+  assert.equal(langOf('run', '#!/bin/constructor'), null)
+})
+
+test('a diff that starts at an absurd line number is left uncolored, not filled up to it', () => {
+  assert.deepEqual(filesOf(parseHunks('@@ -999999999 +1 @@\n a\n')), { old: '', new: '' })
+})

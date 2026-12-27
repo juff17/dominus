@@ -1,12 +1,19 @@
-import { type ExecFileOptions, execFile, spawnSync } from 'node:child_process'
+import { type ExecFileOptions, type SpawnSyncReturns, execFile, spawnSync } from 'node:child_process'
 
 export type RunResult = { ok: boolean; out: string; err: string; exit: number | null; code?: string }
 export type Runner = (args: string[], opts?: ExecFileOptions) => Promise<RunResult>
 export type SyncOptions = { maxBuffer?: number; timeout?: number }
 export type SyncRunner = (args: string[], opts?: SyncOptions) => RunResult
 
+const notStarted = (err: unknown): RunResult => ({ ok: false, out: '', err: err instanceof Error ? err.message : String(err), exit: null })
+
 export const runSync: SyncRunner = ([cmd = '', ...args], { maxBuffer, timeout } = {}) => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer, timeout })
+  let r: SpawnSyncReturns<string>
+  try {
+    r = spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer, timeout })
+  } catch (err) {
+    return notStarted(err)
+  }
   return {
     ok: !r.error && r.status === 0,
     out: r.stdout ?? '',
@@ -33,7 +40,7 @@ export async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => P
 }
 
 export const run: Runner = (args, opts = {}) =>
-  new Promise(resolve => {
+  new Promise<RunResult>(resolve => {
     const child = execFile(args[0], args.slice(1), { ...opts, encoding: 'utf8' }, (err, out, errOut) =>
       resolve({
         ok: !err,
@@ -44,4 +51,4 @@ export const run: Runner = (args, opts = {}) =>
       }),
     )
     child.stdin?.end()
-  })
+  }).catch(notStarted)

@@ -590,3 +590,9 @@ test('a command nested deeper than the guard reads is refused, and everyday nest
   for (const command of [shells, substitutions]) assert.equal(g.hook(command), 'deny', command.slice(0, 80))
   for (const command of ['bash -c "ls -la"', 'echo "$(date)"', `bash -c ${q('echo "$(git log -1 --format=%s)"')}`]) assert.equal(g.hook(command), 'allow', command)
 })
+
+test('a path longer than any file can have is refused, not followed', t => {
+  const g = guard(t)
+  assert.equal(g.hook('', 'Read', { file_path: `/tmp/${'./'.repeat(3000)}a` }), 'deny')
+  assert.equal(g.hook('', 'Read', { file_path: `/tmp/${'./'.repeat(100)}a` }), 'allow')
+})

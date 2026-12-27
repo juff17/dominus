@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { HookedCoder, ToolEvent } from '../../backend/agents/coders/coder.ts'
+import type { HookedCoder, HookedId, ToolEvent } from '../../backend/agents/coders/coder.ts'
 import { hooked, isHooked } from '../../backend/agents/coders/hooked.ts'
 import { type JsonRecord, isRecord, rec } from '../../backend/core/json.ts'
 import { logger } from '../../backend/core/log.ts'
@@ -60,17 +60,21 @@ function answer(coder: HookedCoder, event: JsonRecord): JsonRecord {
   return {}
 }
 
-const id = process.argv[2]
-if (!isHooked(id)) {
-  LOG.error('unknown coding agent', { id })
-  throw new Error(`unknown coding agent: ${id ?? ''}`)
+export function answerTo(id: HookedId, input: string): JsonRecord {
+  const coder = hooked(id)
+  try {
+    return answer(coder, rec(JSON.parse(input)))
+  } catch (err) {
+    LOG.error('guard failed', { id, err })
+    return coder.refusal(CANT_READ_REASON)
+  }
 }
-const coder = hooked(id)
-let out: JsonRecord
-try {
-  out = answer(coder, rec(JSON.parse(readFileSync(0, 'utf8'))))
-} catch (err) {
-  LOG.error('guard failed', { id, err })
-  out = coder.refusal(CANT_READ_REASON)
+
+if (import.meta.main) {
+  const id = process.argv[2]
+  if (!isHooked(id)) {
+    LOG.error('unknown coding agent', { id })
+    throw new Error(`unknown coding agent: ${id ?? ''}`)
+  }
+  process.stdout.write(`${JSON.stringify(answerTo(id, readFileSync(0, 'utf8')))}\n`)
 }
-process.stdout.write(`${JSON.stringify(out)}\n`)

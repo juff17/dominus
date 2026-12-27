@@ -1,4 +1,5 @@
 import { ApiError, AuthError, ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
+import { isProject } from '../../core/pr-label.ts'
 import type { NoteMore } from '../notes.ts'
 import { Level, errorMessage, logger } from '../../core/log.ts'
 import { OptKind, type Spec, fail, parse } from './args.ts'
@@ -59,15 +60,15 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
   if (at >= 0) {
     const project = path.slice(0, at).replace(/^\/+|\/+$/g, '')
     const ref = path.slice(at + 1)
-    if (!project.includes('/') || !ref || project.includes('/-/')) throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
+    if (!project.includes('/') || !isProject(project) || !ref || project.includes('/-/')) throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
     const which = kind ?? forHost(host)
     if (!which) throw new SetupError(`can't tell whether ${host} is GitHub or GitLab: give the pipeline's URL, or pass --forge github|gitlab`)
     return [make(which, host, project), null, ref]
   }
   const gh = /^(.+?)\/actions\/runs\/(\d+)(?:\/|$)/.exec(path)
-  if (gh) return [make(ForgeKind.Github, host, gh[1]), Number(gh[2]), null]
+  if (gh && isProject(gh[1])) return [make(ForgeKind.Github, host, gh[1]), Number(gh[2]), null]
   const gl = /^(.+?)\/-\/pipelines\/(\d+)(?:\/|$)/.exec(path)
-  if (gl) return [make(ForgeKind.Gitlab, host, gl[1]), Number(gl[2]), null]
+  if (gl && isProject(gl[1])) return [make(ForgeKind.Gitlab, host, gl[1]), Number(gl[2]), null]
   throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
 }
 

@@ -1,3 +1,5 @@
+import { count, text } from '../../core/coerce.ts'
+import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
 import { warnOnce } from '../../core/log.ts'
@@ -70,7 +72,7 @@ export async function workloads(w: World, context: string, namespace: string): P
     .filter(l => l.trim())
     .flatMap((l): Workload[] => {
       const [k = '', name = '', want = '', ready = '', desired = '', have = '', last = '', owner = '', done = '', active = '', failed = ''] = cells(l)
-      const kind = KIND_OF[k]
+      const kind = own(KIND_OF, k)
       if (!kind || !name || (kind === Kind.Job && owner === 'CronJob')) return []
       if (kind === Kind.Cronjob) return [{ kind, name, meta: last ? `ran ${last.slice(11, 16)}` : 'not run yet', tone: Tone.Off }]
       if (kind === Kind.Job) return [{ kind, name, ...(done ? { meta: 'finished', tone: Tone.Off } : failed && !active ? { meta: 'failed', tone: Tone.Bad } : { meta: 'running', tone: Tone.Ok }) }]
@@ -94,10 +96,10 @@ const imageTag = (image: string): string => {
 
 export function selectorOf(spec: unknown): string {
   const s = rec(rec(spec).selector)
-  const labels = Object.entries(rec(s.matchLabels)).map(([k, v]) => `${k}=${String(v)}`)
+  const labels = Object.entries(rec(s.matchLabels)).map(([k, v]) => `${k}=${text(v)}`)
   const more = records(s.matchExpressions).flatMap(e => {
     const key = str(e.key)
-    const values = Array.isArray(e.values) ? e.values.map(String).join(',') : ''
+    const values = Array.isArray(e.values) ? e.values.map(text).join(',') : ''
     if (e.operator === 'In') return [`${key} in (${values})`]
     if (e.operator === 'NotIn') return [`${key} notin (${values})`]
     if (e.operator === 'Exists') return [key]
@@ -110,7 +112,7 @@ const timeOf = (v: unknown): number => Date.parse(str(v)) || 0
 
 export function readWorkload(v: unknown): Found | null {
   const o = rec(v)
-  const kind = NAME_OF[str(o.kind)]
+  const kind = own(NAME_OF, str(o.kind))
   if (!kind) return null
   const spec = rec(o.spec)
   const status = rec(o.status)
@@ -165,7 +167,7 @@ async function lastJobs(w: World, context: string, namespace: string, cronjob: s
 
 const AGE = /(\d+)([smhdy])/g
 const SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, y: 31_536_000 }
-export const ageS = (age: string): number => [...age.matchAll(AGE)].reduce((n, m) => n + Number(m[1]) * (SECONDS[m[2] ?? ''] ?? 0), 0)
+export const ageS = (age: string): number => [...age.matchAll(AGE)].reduce((n, m) => n + count(m[1] ?? '') * (SECONDS[m[2] ?? ''] ?? 0), 0)
 
 export function parseTable(out: string): Record<string, string>[] {
   const [head = '', ...rows] = out.split('\n').filter(l => l.trim())
@@ -192,11 +194,11 @@ export function shortPod(pod: string, workload: string): string {
 export function readPods(out: string, name: string): Unit[] {
   return parseTable(out).map(r => {
     const pod = r.NAME ?? ''
-    const [up = 0, of = 1] = (r.READY ?? '').split('/').map(Number)
+    const [up = 0, of = 1] = (r.READY ?? '').split('/').map(n => count(n))
     const status = r.STATUS ?? ''
     const isRunning = status === 'Running'
     const [, group, groupName, tone] = GROUPS.find(([re]) => re.test(status)) ?? [null, ...(isRunning && up >= of ? (['ready', 'Ready', 'ok'] as const) : (['notready', 'Not ready', 'warn'] as const))]
-    const restarts = Number.parseInt(r.RESTARTS ?? '0', 10) || 0
+    const restarts = count(r.RESTARTS ?? '0')
     return {
       pod,
       short: shortPod(pod, name),
@@ -245,7 +247,7 @@ export async function lastEnd(w: World, context: string, namespace: string, pod:
   const out = await get(w, context, namespace, ['pod', pod, '--ignore-not-found', '-o', `jsonpath=${ENDED}`])
   const all = out.split('\n').filter(Boolean).map((l): Ended => {
     const [container = '', restarts = '', reason = '', exit = '', at = ''] = l.split('|')
-    return { container, restarts: Number(restarts) || 0, reason, exit: Number(exit) || 0, at: Date.parse(at) || 0 }
+    return { container, restarts: count(restarts), reason, exit: count(exit), at: Date.parse(at) || 0 }
   })
   return all.filter(e => e.at).sort((a, b) => b.at - a.at)[0] ?? null
 }

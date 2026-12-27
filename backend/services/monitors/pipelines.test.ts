@@ -373,3 +373,17 @@ test('a push pipeline on an open PR’s branch counts as that PR’s, but not a 
   const on = (more: Partial<Found>) => onOpenPr(foundOf(1, { pr: '', prRef: '', raw: { id: 1, ref: 'feature' }, ...more }), open).prRef
   assert.deepEqual([on({}), on({ from: ['branches'] }), on({ isTag: true }), on({ raw: { id: 1, ref: 'main' } })], ['!1', '', '', ''])
 })
+
+test('a status, trigger or conclusion named like something every object has is an unknown one', () => {
+  for (const word of ['constructor', '__proto__', 'toString']) {
+    const gl = gitlabPipe({ id: 1, status: word, source: word, web_url: 'u' }, [{ id: 1, name: 'a', stage: 's', status: word }], 'h', 'a/b')
+    assert.deepEqual([gl?.state, gl?.trigger, gl?.stages[0]?.state], ['pending', 'other', 'waiting'])
+    const gh = githubPipe({ id: 1, status: 'completed', conclusion: word, event: word, html_url: 'u' }, { jobs: [{ id: 1, name: 'a', status: 'completed', conclusion: word }] }, [], 'h', 'a/b')
+    assert.equal(gh?.trigger, 'other')
+    assert.equal(gh?.stages[0]?.state, 'failed')
+  }
+})
+
+test('a pipeline target whose project leads elsewhere is refused', () => {
+  for (const text of ['https://gitlab.com/a/b%2F..%2Fc/-/pipelines/1', 'https://github.com/a/../actions/runs/1', 'gitlab.com/a/../b@main']) assert.equal(parsePipeTarget(text), null, text)
+})

@@ -1,3 +1,4 @@
+import { own } from '../../../../backend/core/own.ts'
 import type { MonitorEvent, MonitorRun } from '../api.ts'
 import { Tone, colorOf } from '../states.ts'
 
@@ -113,8 +114,8 @@ const TAG_COLOR: Record<string, string> = {
 
 const resultTone = (text: string): Tone => (text.startsWith('failed ') ? Tone.Danger : text.startsWith('passed ') ? Tone.Ok : Tone.Quiet)
 
-export const tagColor = (tag: string, text = ''): string => (tag === 'pipeline' ? colorOf(resultTone(text)) : (TAG_COLOR[tag] ?? colorOf(Tone.Quiet)))
+export const tagColor = (tag: string, text = ''): string => (tag === 'pipeline' ? colorOf(resultTone(text)) : (own(TAG_COLOR, tag) ?? colorOf(Tone.Quiet)))
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 
-export const tagLabel = (tag: string): string => TAG_LABEL[tag] ?? tag
+export const tagLabel = (tag: string): string => own(TAG_LABEL, tag) ?? tag
