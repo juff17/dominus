@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -33,7 +33,7 @@ function box(t: TestContext, on = GITHUB) {
   const propose = async (req: Record<string, unknown> = {}): Promise<Stored> => ({ ...(await push.build({ kind: 'push', prUrl: on.prUrl, worktree: clone, ...req }, { session: 's1', pane: '', tmux: '' }, { exec, fetch: noFetch, history: () => [], env })), id: 'p1', status: 'pending', at: 1, session: 's1' })
   const approve = (p: Stored) => push.run(p, { exec, fetch: noFetch, clock: clock(170), env })
   const sent = () => forge.calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path, c.fields])
-  return { clone, lease, forge, propose, approve, sent, pushed: () => git(remote, 'rev-parse', 'feat') }
+  return { clone, remote, lease, forge, propose, approve, sent, pushed: () => git(remote, 'rev-parse', 'feat') }
 }
 
 const refused = (message: RegExp) => (e: unknown) => e instanceof ProposeError && message.test(e.message)
@@ -77,6 +77,19 @@ test('a description that can’t be updated stops the push, and trying again aft
   b.forge.serve({ [GITHUB.path]: GITHUB.pr(NEW) })
   assert.match((await b.approve(p)).message, /and updated the description$/)
   assert.deepEqual([b.sent(), b.pushed()], [[], p.head])
+})
+
+test('a push refused after its description was updated says so, and trying again pushes', async t => {
+  const b = box(t)
+  const hook = join(b.remote, 'hooks', 'pre-receive')
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  const p = await b.propose({ body: NEW })
+  await assert.rejects(b.approve(p), /^Error: The description was updated, but the push failed \(.+\)\. Try again pushes it$/)
+  assert.deepEqual([b.sent().length, b.pushed()], [1, b.lease])
+  rmSync(hook)
+  b.forge.serve({ [GITHUB.path]: GITHUB.pr(NEW) })
+  await b.approve(p)
+  assert.deepEqual([b.sent().length, b.pushed()], [1, p.head])
 })
 
 test('with nothing left to push, a new description goes out by itself', async t => {

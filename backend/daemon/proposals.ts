@@ -33,6 +33,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     ...summary(p, ctx.agents(), ctx.prsOf),
     pr: p.pr ?? null,
     body: p.body ?? null,
+    bodyWas: p.body_was ?? null,
     briefing: p.briefing ?? null,
     thread: p.thread ?? null,
     comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,

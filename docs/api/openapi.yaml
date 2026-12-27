@@ -4922,10 +4922,11 @@ components:
       allOf:
         - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
-          required: [pr, body, alwaysPlaces, push, open, images, files, isShownOnly, isSkippingImages, noShots]
+          required: [pr, body, bodyWas, alwaysPlaces, push, open, images, files, isShownOnly, isSkippingImages, noShots]
           properties:
             pr: { type: ['object', 'null'] }
             body: { type: [string, 'null'] }
+            bodyWas: { type: [string, 'null'], description: "The PR's description when a push that replaces it with `body` was proposed" }
             briefing: { type: ['object', 'string', 'null'] }
             thread: { type: ['object', 'null'] }
             comment:

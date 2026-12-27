@@ -477,7 +477,12 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
   const isDescribed = await describe(cx, p)
-  if (head !== lease) await git(cx, wt, ...pushArgs(p))
+  try {
+    if (head !== lease) await git(cx, wt, ...pushArgs(p))
+  } catch (e) {
+    if (!isDescribed) throw e
+    throw new Error(`The description was updated, but the push failed (${errorMessage(e)}). Try again pushes it`)
+  }
   const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : (shots?.refused ?? '')
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   const did = head === lease ? `Updated the description of ${text(p.pr.ref)}` : `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}${isDescribed ? ', and updated the description' : ''}`

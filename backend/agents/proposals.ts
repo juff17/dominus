@@ -46,6 +46,7 @@ export type Proposal = {
   is_shown_only?: boolean
   skip_images?: boolean
   no_shots?: string
+  body_was?: string
   briefing?: string
   category?: string
   cause?: string
