@@ -26,13 +26,10 @@ const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
 const LONGEST_RULE = 2000
 const isRule = (line: string): boolean => line.length <= LONGEST_RULE && TABLE_RULE.test(line)
-const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
+const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^[\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
 const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}_])/gu
 
-const MOST_STYLED = 10_000
-
 function emphasis(text: string): Inline[] {
-  if (text.length > MOST_STYLED) return [{ t: 'text', v: text }]
   const out: Inline[] = []
   let at = 0
   for (const m of text.matchAll(EMPHASIS)) {
@@ -53,8 +50,11 @@ function restore(list: Inline[], kept: readonly string[]): Inline[] {
   return list.map(x => (x.t === 'text' ? { t: 'text', v: x.v.replace(KEPT, (_m, n: string) => kept[Number(n)]) } : x.t === 'b' || x.t === 'i' || x.t === 'a' ? { ...x, c: restore(x.c, kept) } : x))
 }
 
+const MOST_STYLED = 20_000
+
 export function inline(said: string): Inline[] {
   const text = said.replace(OUR_MARKS, '')
+  if (text.length > MOST_STYLED) return [{ t: 'text', v: text }]
   const out: Inline[] = []
   const kept: string[] = []
   let at = 0

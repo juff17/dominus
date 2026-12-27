@@ -105,7 +105,8 @@ async function runLocal(o) {
       const kind = f.why.split('\n')[0].replace(/"(?:[^"\\]|\\.)*"/g, '"…"').replace(/\d+/g, 'N').slice(0, 160)
       const had = kinds.get(kind) ?? 0
       kinds.set(kind, had + 1)
-      if (had || kinds.size > SHOWN) return
+      if (had) return
+      if (kinds.size > SHOWN) return console.log(`${kind}\n  To see this again: ${repeatOf(o.target, o.seed, f.at)}\n`)
       console.log(`${f.why}${f.input ? `\n  input: ${f.input.slice(0, 2000)}` : ''}\n  To see this again: ${repeatOf(o.target, o.seed, f.at)}\n`)
     },
   })

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -166,4 +168,46 @@ test('a program the repo’s own config names never runs, and a plain ssh key do
   w.git(w.repo, 'config', 'core.sshCommand', 'ssh -i ~/.ssh/work')
   w.hook('EnterWorktree', { name: 'fix-x' })
   assert.match(readFileSync(ran, 'utf8'), /-i .*\.ssh\/work/)
+})
+
+test('the user’s own ssh wrapper and per-host credential helper still run, and an alternate’s command does not', t => {
+  const w = world(t)
+  const ran = join(w.tmp, 'ran')
+  const wrap = join(w.tmp, 'wrap')
+  writeFileSync(wrap, `#!/bin/sh\necho "$@" >>${ran}\nexit 1\n`, { mode: 0o755 })
+  const mine = join(w.tmp, 'mine')
+  const own = join(w.tmp, 'own')
+  writeFileSync(own, `[core]\n\tsshCommand = ${wrap} -F x\n`)
+  writeFileSync(mine, `[includeIf "gitdir:${w.repo}/"]\n\tpath = ${own}\n`)
+  w.env.GIT_CONFIG_GLOBAL = mine
+  w.git(w.repo, 'config', 'remote.origin.url', 'ssh://git@127.0.0.1/x')
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.match(readFileSync(ran, 'utf8'), /-F x/)
+  rmSync(ran)
+  w.env.GIT_CONFIG_GLOBAL = '/dev/null'
+  w.git(w.repo, 'config', 'remote.origin.url', join(w.tmp, 'up'))
+  w.git(w.repo, 'config', 'core.alternateRefsCommand', wrap)
+  mkdirSync(join(w.repo, '.git/objects/info'), { recursive: true })
+  writeFileSync(join(w.repo, '.git/objects/info/alternates'), `${join(w.tmp, 'up/.git/objects')}\n`)
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.equal(w.fetched(), true)
+  assert.equal(existsSync(ran), false)
+})
+
+test('only the user’s credential helpers are asked, a per-host one included', async t => {
+  const w = world(t)
+  const server = createServer((_req, res) => void res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="x"' }).end())
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  t.after(() => server.close())
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const asked = (name: string) => join(w.tmp, `asked-${name}`)
+  const mine = join(w.tmp, 'mine')
+  writeFileSync(mine, `[credential "${url}"]\n\thelper =\n\thelper = "!touch ${asked('mine')};"\n`)
+  w.env.GIT_CONFIG_GLOBAL = mine
+  w.git(w.repo, 'config', 'remote.origin.url', `${url}/x.git`)
+  w.git(w.repo, 'config', `credential.${url}.helper`, `!touch ${asked('repo')};`)
+  const child = spawn(HOOK, [], { env: w.env, stdio: ['pipe', 'ignore', 'inherit'] })
+  child.stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'EnterWorktree', tool_input: { name: 'fix-x' }, cwd: w.repo }))
+  await new Promise(done => child.once('close', done))
+  assert.deepEqual([existsSync(asked('mine')), existsSync(asked('repo'))], [true, false])
 })

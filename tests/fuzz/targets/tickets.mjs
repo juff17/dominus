@@ -8,7 +8,7 @@ const LEAVES = ['text', 'hardBreak', 'mention', 'status', 'emoji', 'date', 'inli
 const BLOCKS = ['paragraph', 'heading', 'codeBlock', 'blockquote', 'panel', 'expand', 'table', 'tableRow', 'tableCell', 'tableHeader', 'rule', 'blockCard', 'media', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'mediaSingle', 'constructor']
 const MARKS = [[{ type: 'strong' }], [{ type: 'em' }, { type: 'strong' }], [{ type: 'code' }], []]
 const HREFS = ['https://acme.dev/a', 'javascript:alert(1)', 'https://a.dev/)x', 'HTTPS://A.dev/b c']
-const WORDS = ['ENG-1', '|', '`', '```', '~~~', '- ', '1. ', '# ', '[x] ', '](', 'https://a.dev', '\n', '\n\n', '> ', '<!--', '**', '\x019\x01', '\x010\x01']
+const WORDS = ['ENG-1', '|', '`', '```', '~~~', '- ', '1. ', '# ', '[x] ', '](', 'https://a.dev', '\n', '\n\n', '> ', '<!--', '**', '![', '*a ', '\x019\x01', '\x010\x01']
 
 const ISSUE = { key: 'ENG-1', id: '10001', fields: { summary: 'Add rate limits', status: { id: '3', name: 'Doing', statusCategory: { key: 'indeterminate' } }, assignee: { accountId: 'me-1', displayName: 'Me' }, priority: { name: 'High' }, issuetype: { name: 'Story' }, updated: '2026-11-22T10:00:00Z', parent: { key: 'ENG-90', fields: { summary: 'Epic' } }, customfield_10016: 3, components: [{ name: 'api' }], labels: ['exports'], reporter: { displayName: 'Sam' }, issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'ENG-4', fields: { summary: 'x', status: { name: 'To Do', statusCategory: { key: 'new' } } } } }] } }
 const ANSWERS = [

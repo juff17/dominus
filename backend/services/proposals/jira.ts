@@ -86,7 +86,7 @@ const FENCE = re(`^${S}*(\`\`\`|~~~)${S}*([${W}+-]*)${S}*$`)
 const HEADING = re(`^(#{1,6})${S}+(.*)$`)
 const BULLET = re(`^(${S}*)[-*+]${S}+(.*)$`)
 const NUMBERED = re(`^(${S}*)${D}+[.)]${S}+(.*)$`)
-const IMAGE = re(`!\\[([^\\]]*)\\]\\(([^)${S.slice(1, -1)}]+)\\)`, 'g')
+const IMAGE = re(`!\\[([^[\\]]*)\\]\\(([^)${S.slice(1, -1)}]+)\\)`, 'g')
 const LINK = re(`(?<!!)\\[([^[\\]]+)\\]\\((https?://[^)${S.slice(1, -1)}]+)\\)`, 'g')
 const CODE = re('`([^`]+)`', 'g')
 const WIKI_SPECIAL = re('([{}\\[\\]|])', 'g')
@@ -94,6 +94,7 @@ const MD_ESCAPE = re('\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~^])', 'g')
 const WIKI_ESCAPED = new Set('{}[]|*_!#-+')
 const TABLE_ROW = re(`^${S}*\\|(.*)\\|${S}*$`)
 const TABLE_RULE = re(`^${S}*\\|?(${S}*:?-+:?${S}*\\|)+${S}*(:?-+:?${S}*)?\\|?${S}*$`)
+const MOST_STYLED = 20_000
 const LONGEST_RULE = 2000
 const isRule = (line: string): boolean => line.length <= LONGEST_RULE && TABLE_RULE.test(line)
 const CELL_SPLIT = re('(?<!\\\\)\\|')
@@ -134,6 +135,7 @@ function plain(text: string): string {
 type Shown = (ref: string, caption: string) => string
 
 function inline(text: string, shown: Shown): string {
+  if (text.length > MOST_STYLED) return wikiEscape(text)
   const kept: string[] = []
   const unkeep = (s: string): string => s.replace(KEPT, (_m, n: string) => kept[Number(n)])
   const keep = (made: string): string => {

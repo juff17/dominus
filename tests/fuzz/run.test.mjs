@@ -10,6 +10,7 @@ import { FUZZERS, fuzz } from './run.mjs'
 
 const SEED = 20261227
 const CASES = 3000
+const RARE = 25_000
 
 /** @type {{ target: string, file: string, from: string, to: string, says: RegExp }[]} */
 const GAPS = [
@@ -19,6 +20,7 @@ const GAPS = [
   { target: 'hooks', file: '/lib/ts/ticket-guard.ts', from: 'if (!isWrite(name)) return null', to: 'return null', says: /let a ticket session/ },
   { target: 'hooks', file: '/shared/tool-guard.ts', from: 'if (reason) return coder.refusal(reason)', to: '', says: /let Antigravity/ },
   { target: 'hooks', file: '/agents/shared-settings.ts', from: 'return LOGS_TOOLS[role].some(', to: 'return true || LOGS_TOOLS[role].some(', says: /logs session use/ },
+  { target: 'hooks', file: '/hooks/fetch-before-worktree.sh', from: '[[ $scope =~ $trusted || $value =~ $plain_ssh ]] && ssh=$value', to: 'ssh=$value', says: /own config ran a command/ },
   { target: 'mcp', file: '/mcp/tools.ts', from: 'if (!p) return', to: 'if (!p) continue; if (!p) return', says: /none of its arguments/ },
   { target: 'mcp', file: '/mcp/http.ts', from: 'if (caller === null) {', to: 'if (false) {', says: /to a caller it doesn't know/ },
   { target: 'commands', file: '/bin/lib/env-cli.ts', from: 'err.write(NONE)', to: '', says: /or said nothing/ },
@@ -29,6 +31,7 @@ const GAPS = [
   { target: 'transcripts', file: '/agents/transcript.ts', from: 'monitors: Object.create(null)', to: 'monitors: {}', says: /for the whole process|reading 'trim'/ },
   { target: 'ipc', file: '/main/main.ts', from: "typeof url === 'string' && /^https?:/.test(url)", to: "typeof url === 'string'", says: /handed the desktop/ },
   { target: 'render', file: '/renderer/forgehtml.ts', from: "text.replace(OUR_MARKS, '')", to: 'text', says: /TypeError|RangeError/ },
+  { target: 'update', file: '/install/get.sh', from: 'sha256sum -c --quiet - ||', to: 'cat >/dev/null ||', says: /not the release it asked for/ },
   { target: 'update', file: '/release/cli.ts', from: 'if (!isRelease(version)) {', to: 'if (!version) {', says: /outside the versions folder|installed a version called/ },
 ]
 
@@ -42,7 +45,7 @@ test('every fuzzer here has a gap that proves it catches one', () => {
 for (const gap of GAPS)
   test(`${gap.target} catches a gap in ${gap.file}, and its seed gives the same failure again`, { timeout: 120_000 }, async () => {
     const env = gapped(gap)
-    const { found } = await fuzz({ target: gap.target, seed: SEED, cases: CASES, env })
+    const { found } = await fuzz({ target: gap.target, seed: SEED, cases: gap.file.endsWith('.sh') ? RARE : CASES, env })
     const first = found.find(f => gap.says.test(f.why))
     assert.ok(first, `${gap.target} missed it. It found: ${found.slice(0, 3).map(whyOf).join('; ') || 'nothing'}`)
     const again = await fuzz({ target: gap.target, seed: SEED, at: first.at, env })

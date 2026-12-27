@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeSync } from 'node:f
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { hasGap, withGap } from './gap.mjs'
 import { caseRng } from './rng.mjs'
 
 const SLOW_MS = 2000
@@ -63,18 +64,13 @@ async function outcome(fuzzer, n) {
   return ms > (fuzzer.limitMs?.() ?? SLOW_MS) ? { slow: Math.round(ms) } : {}
 }
 
-if (process.env.FUZZ_GAP) {
-  const { file, from, to } = JSON.parse(process.env.FUZZ_GAP)
+if (process.env.FUZZ_GAP)
   registerHooks({
     load(url, context, next) {
       const loaded = next(url, context)
-      if (!url.endsWith(file)) return loaded
-      const source = String(loaded.source)
-      if (!source.includes(from)) throw new Error(`${file} has no ${from} to take out`)
-      return { ...loaded, source: source.replace(from, () => to) }
+      return hasGap(url) ? { ...loaded, source: withGap(url, String(loaded.source)) } : loaded
     },
   })
-}
 
 const { open } = await import(pathToFileURL(join(import.meta.dirname, 'targets', `${target}.mjs`)).href)
 const fuzzer = await open(root)

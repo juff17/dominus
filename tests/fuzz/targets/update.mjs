@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib'
 import { REPO } from '../../harness.mjs'
 import { unclean } from '../clean.mjs'
 import { fromDesktop } from '../desktop.mjs'
+import { script } from '../gap.mjs'
 import { bent, brokenJson, mutated, text, value } from '../junk.mjs'
 
 const UNPACK_CHANCE = 0.03
@@ -51,6 +52,7 @@ export async function open(root) {
   const { loadAnswers } = await import('../../../install/walkthrough/answers.ts')
   const outer = join(root, 'updates')
   const home = join(outer, HOME_IN)
+  const getScript = script(join(REPO, 'install/get.sh'), join(root, 'tmp'))
   const work = join(root, 'work')
   const notes = { latest: 0, versions: 0, changelog: 0, installer: 0, unpack: 0, install: 0 }
   let shown = ''
@@ -139,7 +141,7 @@ export async function open(root) {
     } catch (err) {
       if (err instanceof TypeError || err instanceof RangeError) throw err
     }
-    if (around() !== was) return `unpacking wrote outside the versions folder: ${around()}`
+    if (around() !== was) return 'unpacking wrote outside the versions folder'
     if (version && !VERSION.test(version)) return `installed a version called ${JSON.stringify(version)}`
     const odd = readdirSync(join(home, 'versions')).find(n => n !== version)
     return odd === undefined ? '' : `left ${JSON.stringify(basename(odd))} behind`
@@ -149,15 +151,15 @@ export async function open(root) {
     notes.install++
     rmSync(outer, { recursive: true, force: true })
     mkdirSync(home, { recursive: true })
-    const version = r.pick(VERSIONS)
+    const version = r.chance(0.6) ? '1.2.3' : r.pick(VERSIONS)
     const data = release(r, version)
     const sum = createHash('sha256').update(data).digest('hex')
     const isWhole = r.chance(0.5)
     const file = join(root, 'tmp', 'served')
     writeFileSync(file, data)
-    writeFileSync(join(root, 'tmp', 'latest'), JSON.stringify({ version: r.chance(0.7) ? version : '1.2.3', url: r.pick(['https://a.dev/x', 'http://a.dev/x', '$(touch x)']), sha256: isWhole ? sum : 'b'.repeat(64) }, null, 2))
+    writeFileSync(join(root, 'tmp', 'latest'), JSON.stringify({ version: r.chance(0.7) ? version : '1.2.3', url: r.chance(0.7) ? 'https://a.dev/x' : r.pick(['http://a.dev/x', '$(touch x)']), sha256: isWhole ? sum : 'b'.repeat(64) }, null, 2))
     writeFileSync(join(root, 'bin', 'curl'), `#!/bin/sh\nfor last; do :; done\nout=''\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done\nif [ -n "$out" ]; then cp ${file} "$out"; else cat ${join(root, 'tmp', 'latest')}; fi\n`, { mode: 0o755 })
-    const ran = spawnSync('bash', [join(REPO, 'install/get.sh')], { cwd: work, encoding: 'utf8', timeout: 20_000, env: { ...process.env, NODE_OPTIONS: '', DOMINUS_HOME: home } })
+    const ran = spawnSync('bash', [getScript], { cwd: work, encoding: 'utf8', timeout: 20_000, env: { ...process.env, NODE_OPTIONS: '', DOMINUS_HOME: home } })
     const isDone = existsSync(join(work, 'installed'))
     rmSync(join(work, 'installed'), { force: true })
     shown = `${shown}\n${ran.stderr}`

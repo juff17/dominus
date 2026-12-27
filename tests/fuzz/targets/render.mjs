@@ -5,8 +5,8 @@ import { unclean } from '../clean.mjs'
 import { fromDesktop } from '../desktop.mjs'
 import { bent, text, value } from '../junk.mjs'
 
-const HTML = ['<b>', '</b>', '<strong>', '<pre>', '</pre>', '<code>', '</code>', '<table>', '<tr>', '<td>', '</td>', '</table>', '<a href="https://a.dev/x">', '<a href="javascript:alert(1)">', '</a>', '<img src=x alt="y">', '<details>', '<summary>', '</summary>', '<li>', '<br>', '<h2>', '</h2>', '<blockquote>', '</blockquote>', '<!--', '-->', '<script>', '&lt;', '&#x41;', '&constructor;', '&#xE002;0&#xE003;', '&#57344;0&#57345;', '&amp;']
-const MARKDOWN = ['# ', '- ', '1. ', '> ', '| a | b |', '|---|---|', '```', '```ts', '~~~', '**', '*', '__', '_', '`', '[a](https://a.dev)', '[x](javascript:alert(1))', '![i](a.png)', '[Image #1]', '\\', '\n', '\n\n', '  ', 'words', '\uE0000\uE001', '\uE0020\uE003', '\uE0021\uE003', '\uE0029\uE003']
+const HTML = ['<b>', '</b>', '<strong>', '<pre>', '</pre>', '<code>', '</code>', '<table>', '<tr>', '<td>', '</td>', '</table>', '<a href="https://a.dev/x">', '<a href="javascript:alert(1)">', '</a>', '<img src=x alt="y">', '<a ', '<td ', '<details>', '<summary>', '</summary>', '<li>', '<br>', '<h2>', '</h2>', '<blockquote>', '</blockquote>', '<!--', '-->', '<script>', '&lt;', '&#x41;', '&constructor;', '&#xE002;0&#xE003;', '&#57344;0&#57345;', '&amp;']
+const MARKDOWN = ['# ', '- ', '1. ', '> ', '| a | b |', '|---|---|', '```', '```ts', '~~~', '**', '*', '__', '_', '`', '[a](https://a.dev)', '[x](javascript:alert(1))', '![i](a.png)', '![', '*a ', '[Image #1]', '\\', '\n', '\n\n', '  ', 'words', '\uE0000\uE001', '\uE0020\uE003', '\uE0021\uE003', '\uE0029\uE003']
 const DIFF = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,4 +1,5 @@ fn\n a\n-b\n+c\n+d\n e\n@@ -20 +21 @@\n-x\n+y\n'
 const DIFF_WORDS = ['@@ -1,4 +1,5 @@', '@@ -999999999999 +1 @@', '@@ -0,0 +1 @@', '\n+', '\n-', '\n ', 'Binary files a and b differ', 'diff --git ', '\\ No newline']
 const PATHS = ['a.ts', 'constructor', 'Dockerfile', 'x.toString', '.bashrc', 'src/__proto__', 'a.b.py', 'run']

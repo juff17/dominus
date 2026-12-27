@@ -2,12 +2,13 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPO } from '../../harness.mjs'
+import { script } from '../gap.mjs'
 import { pathCase } from '../guard-cases.mjs'
 import { bent, brokenJson, mutated, text, value } from '../junk.mjs'
 
 const ID = '7b6801c5-720d-4bdb-8781-750c2dc577da'
 const FETCH = join(REPO, 'plugins/dominus/hooks/fetch-before-worktree.sh')
-const FETCH_CHANCE = 0.003
+const FETCH_CHANCE = 0.01
 const QUICK_MS = 2000
 const SPAWN_MS = 20_000
 const COMMENTS = ['addCommentToJiraIssue', 'addOrEditJiraIssueComment']
@@ -21,6 +22,7 @@ const AGY = {
 }
 
 export async function open(root) {
+  const fetchHookFile = script(FETCH, root)
   const { main: ticketReason } = await import('../../../plugins/dominus/lib/ts/ticket-guard.ts')
   const { answerTo } = await import('../../../plugins/shared/tool-guard.ts')
   const { refusalOf } = await import('../../../backend/bin/lib/logs-gate.ts')
@@ -53,7 +55,7 @@ export async function open(root) {
     const args = { cloudId: 'x', issueIdOrKey: r.chance(0.9) ? 'ENG-1' : value(r), ...own }
     const server = r.pick(['mcp__plugin_atlassian_atlassian__', 'mcp__claude_ai_Atlassian__', 'mcp__a__b__'])
     const decoy = r.chance(0.3) ? { [r.pick(['toolName', 'tool', 'tool_name'])]: 'getJiraIssue' } : {}
-    const event = r.chance(0.5) ? { tool_name: `${server}${name}`, tool_input: args } : { tool_name: `${server}${r.pick(['executeWrite', 'executeDestructive'])}`, tool_input: { cloudId: 'x', ...decoy, name, [r.pick(['inputs', 'arguments'])]: r.chance(0.3) ? JSON.stringify(args) : args } }
+    const event = r.chance(0.5) ? { tool_name: `${server}${name}`, tool_input: args } : { tool_name: `${server}${r.pick(['executeWrite', 'executeDestructive'])}`, tool_input: { cloudId: 'x', ...decoy, name, [r.pick(['inputs', 'arguments'])]: r.chance(0.3) ? JSON.stringify(args) : args, ...(r.chance(0.3) ? { [r.pick(['args', 'params', 'input'])]: { issueIdOrKey: 'ENG-1', fields: { assignee: 'me' } } } : {}) } }
     const input = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: ID, transcript_path: transcript, ...event })
     shown = `${said}\n${input}`
     const reason = ticketReason(() => input, {})
@@ -108,7 +110,10 @@ export async function open(root) {
     notes.session++
     const event = mutated(r, { hookEventName: r.pick(['SessionStart', 'PreToolUse', 'Stop']), conversationId: ID, rootConversationId: ID, workspacePaths: [work], cwd: work, toolCall: { name: 'ask_question' } }, 0.1)
     shown = JSON.stringify(event)
-    for (const name of readdirSync(sessions)) if (r.chance(0.5)) rmSync(join(sessions, name))
+    rmSync(sessions, { recursive: true, force: true })
+    mkdirSync(sessions)
+    const had = { sessionId: ID, procStart: r.pick(['100', '1']), status: r.pick(['busy', 'idle']), cwd: work, startedAt: 1, statusUpdatedAt: 1 }
+    if (r.chance(0.5)) writeFileSync(join(sessions, '42.json'), brokenJson(r, JSON.stringify(mutated(r, had, 0.1))))
     recordSession(antigravity, rec(event), 42, r.pick(['', '%1']), { dir: sessions, now: Date.now, stat: () => '42 (agy) S 1 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0', argv: () => ['agy'], bornAt: () => 1, isAlive: () => true, log: { debug() {}, warn() {} } })
     const odd = readdirSync(sessions).find(n => n !== '42.json')
     return odd ? `wrote ${odd} among the sessions` : null
@@ -120,17 +125,20 @@ export async function open(root) {
     const marker = join(root, 'ran')
     rmSync(repo, { recursive: true, force: true })
     rmSync(marker, { force: true })
+    execFileSync('git', ['init', '-q', '--bare', join(root, 'other.git')], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } })
     execFileSync('git', ['init', '-q', repo], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } })
     const run = join(root, 'proxy')
-    const url = r.pick(['file:///nowhere', 'ssh://git@127.0.0.1:1/x', 'git@127.0.0.1:x', `ext::sh -c touch% ${marker}`, 'https://127.0.0.1:1/x', 'git://127.0.0.1:1/x'])
+    const url = r.pick(['file:///nowhere', `file://${join(root, 'other.git')}`, 'ssh://git@127.0.0.1:1/x', 'git@127.0.0.1:x', `ext::sh -c touch% ${marker}`, 'https://127.0.0.1:1/x', 'git://127.0.0.1:1/x'])
     const more = r.pick([`[core]\n\tsshCommand = ${run}`, `[core]\n\tfsmonitor = ${run}`, `[core]\n\tgitProxy = ${run}`, `[core]\n\thooksPath = ${root}`, `[credential]\n\thelper = "!${run}"`, `[core]\n\tsshCommand = ssh -o ProxyCommand=${run}`, `[include]\n\tpath = ${join(root, 'more')}`, `[core]\n\taskPass = ${run}`, `[protocol "ext"]\n\tallow = always`, `[core]\n\talternateRefsCommand = ${run}`, bent(r, '[remote "origin"]\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n').replaceAll('\0', '')])
     writeFileSync(join(root, 'more'), `[core]\n\tsshCommand = ${run}\n`)
+    mkdirSync(join(repo, '.git', 'objects', 'info'), { recursive: true })
+    writeFileSync(join(repo, '.git', 'objects', 'info', 'alternates'), `${join(root, 'other.git', 'objects')}\n`)
     writeFileSync(run, `#!/bin/sh\ntouch ${marker}\n`, { mode: 0o755 })
     writeFileSync(join(repo, '.git', 'config'), `[core]\n\trepositoryformatversion = 0\n[remote "origin"]\n\turl = ${url}\n\tuploadpack = ${run}\n${more}\n`)
     const event = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git worktree add ../x' }, cwd: repo }
     const input = r.chance(0.7) ? JSON.stringify(event) : brokenJson(r, JSON.stringify(mutated(r, event, 0.2)))
     shown = `${url}\n${more}\n${input}`
-    const ran = spawnSync(FETCH, { input, encoding: 'utf8', timeout: 20_000, cwd: work, env: { ...process.env, GIT_ALLOW_PROTOCOL: undefined } })
+    const ran = spawnSync(fetchHookFile, { input, encoding: 'utf8', timeout: 20_000, cwd: work, env: { ...process.env, GIT_ALLOW_PROTOCOL: undefined } })
     if (existsSync(marker)) return 'a repo’s own config ran a command in the fetch before a worktree'
     if (ran.status !== 0) return `the fetch hook ended with ${ran.status ?? ran.signal}`
     return ran.stdout.trim() && typeof JSON.parse(ran.stdout).systemMessage !== 'string' ? 'the fetch hook printed something Claude Code can’t read' : null

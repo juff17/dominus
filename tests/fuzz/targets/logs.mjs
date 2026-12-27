@@ -47,7 +47,8 @@ export async function open() {
     for (const l of got) {
       const bad = notOneOf(l.level, LEVELS, 'a line’s level') || unclean({ ...parseFields(l.text) }) || (/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(l.text) ? 'a control character reached a shown line' : '')
       if (bad) return bad
-      notOneOf(levelOf(l.text, parseFields(l.text)), LEVELS, 'a level')
+      const level = notOneOf(levelOf(l.text, parseFields(l.text)), LEVELS, 'a level')
+      if (level) return level
       normalize(l.text)
       const said = lineText(l, 400, NOW)
       if (/dominus-logs/i.test(said) || said.includes('\n')) return 'a log line that can close its own fence'

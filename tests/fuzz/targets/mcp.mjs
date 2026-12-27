@@ -58,7 +58,7 @@ export async function open() {
     if (('result' in reply) === ('error' in reply)) return 'answered with both a result and an error, or neither'
     if (reply.error && (!Number.isInteger(reply.error.code) || typeof reply.error.message !== 'string')) return 'answered an error without a code and a message'
     const wantsId = asked && typeof asked === 'object' && (typeof asked.id === 'string' || typeof asked.id === 'number') ? asked.id : null
-    if (!Object.is(reply.id, wantsId) && reply.id !== null && reply.id !== wantsId) return 'answered another id'
+    if (reply.id !== wantsId) return 'answered another id'
     if (reply.result?.content?.some(c => c.type !== 'text' || typeof c.text !== 'string')) return 'answered a tool without text'
     return ''
   }
