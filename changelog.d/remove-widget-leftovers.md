@@ -1,2 +1,2 @@
 ### Internal
-- **No more traces of the KDE widget or personal names.** The installer no longer looks for the old widget's link, and tests and skills name no personal setup.
+- **The old KDE widget's cleanup is gone.** The installer no longer looks for the widget's link, and tests and skills no longer name the maintainer's own setup.

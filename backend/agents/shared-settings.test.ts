@@ -29,10 +29,14 @@ test('the shipped file works on any machine: no secrets, env, home paths, or mar
   assert.doesNotMatch(raw, /\/home\/|\/Users\//i, 'no path into anyone’s home')
   assert.doesNotMatch(raw, /token|secret|password|api[_-]?key/i)
   const known = Object.keys(file.extraKnownMarketplaces)
-  assert.deepEqual(known.toSorted(), ['claude-plugins-official', 'dominus'], 'only marketplaces everyone can add')
-  for (const [name, m] of Object.entries(file.extraKnownMarketplaces) as [string, { source: { source: string } }][]) {
-    assert.ok(name === 'dominus' || m.source.source === 'github', `${name} installs anywhere`)
-  }
+  assert.deepEqual(
+    file.extraKnownMarketplaces,
+    {
+      'claude-plugins-official': { source: { source: 'github', repo: 'anthropics/claude-plugins-official' } },
+      dominus: { source: { source: 'directory' } },
+    },
+    'only marketplaces everyone can add',
+  )
   for (const plugin of Object.keys(file.enabledPlugins)) {
     const market = plugin.split('@')[1]
     assert.ok(known.includes(market) || market === 'anthropic-plugin-directory', `${plugin} comes from a marketplace anyone can add`)
