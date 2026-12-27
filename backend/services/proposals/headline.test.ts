@@ -15,7 +15,7 @@ test('the subject: the ticket key in the branch, else the branch, else the PR', 
   assert.equal(ticketIn('feature/PAY2-7'), 'PAY2-7')
   assert.equal(ticketIn('ab-39-lower'), '')
   assert.equal(ticketIn('release-2026'), '')
-  assert.equal(ticketIn('fixTB-39'), '')
+  assert.equal(ticketIn('fixAB-39'), '')
   assert.equal(subjectOf('AB-39-x', { repo: REPO_NAME, ref: '#3' }), 'AB-39')
   assert.equal(subjectOf('jd/sync-retry', { repo: REPO_NAME, ref: '#3' }), 'jd/sync-retry')
   assert.equal(subjectOf('', { repo: REPO_NAME, ref: '!128' }), 'gizmo MR!128')

@@ -250,7 +250,7 @@ test('two streams side by side: pick the second, lines share a clock, lines from
   assert.match(await toolbar().innerText(), /^2 lines/)
   await button('Clear selection').click()
   await button('Close the left stream').click()
-  await until('the STORE_API alone', async () => (await page.locator('.log-splithead').count()) === 0)
+  await until('the API alone', async () => (await page.locator('.log-splithead').count()) === 0)
   assert.match(await button(/^Workload/).getAttribute('aria-label'), /petstore-api/)
 })
 
@@ -359,7 +359,7 @@ test('the Overview: what needs you, two findings on one card, the rest folded un
   const card = page.getByRole('article', { name: 'The upload-worker rollout is stuck' })
   await card.getByText('3 customers got a 502').waitFor()
   assert.equal(await card.getByRole('button', { name: 'Customer5xxEverywhereInEveryNamespaceOfP' }).count(), 1)
-  for (const news of ['k2xaa runs out of memory too.', 'The STORE_API now drops renders for 3 customers.', 'n'.repeat(200), 'p8mbb restarted twice.']) await d.call('POST', `/v1/reports/${first.id}/updates`, { news }, rollout.headers)
+  for (const news of ['k2xaa runs out of memory too.', 'The API now drops renders for 3 customers.', 'n'.repeat(200), 'p8mbb restarted twice.']) await d.call('POST', `/v1/reports/${first.id}/updates`, { news }, rollout.headers)
   const updates = card.getByRole('list', { name: 'Updates' })
   await updates.getByText('p8mbb restarted twice.').waitFor()
   assert.equal(await updates.getByText('k2xaa runs out of memory too.').count(), 0)

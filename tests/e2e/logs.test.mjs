@@ -85,7 +85,7 @@ after(async () => {
 
 test('places, one level at a time; what is not a place is refused', async () => {
   assert.deepEqual((await get('/v1/logs/places')).body.choices.map(c => c.name), ['local', PROD, STAGE, 'qa'])
-  assert.equal((await get(`/v1/logs/places?path=${q('prod-1/petstore')}`)).body.level, 'Workload')
+  assert.equal((await get(`/v1/logs/places?path=${q(STORE)}`)).body.level, 'Workload')
   assert.match((await get('/v1/logs/places?path=qa')).body.problem, /isn’t answering/)
   assert.equal((await get(`/v1/logs/places?path=${q('prod-1/--all')}`)).status, 422)
 })
@@ -111,7 +111,7 @@ test('a stream: what is in memory first, then new lines and status, and it holds
     s.stop()
   }
   await until('the streams to close', async () => (await d.get('/v1/health')).body.streams === before)
-  const bad = await d.get(`/v1/logs/stream?place=${q('prod-1/petstore')}`)
+  const bad = await d.get(`/v1/logs/stream?place=${q(STORE)}`)
   assert.equal(bad.status, 422)
 })
 
@@ -132,7 +132,7 @@ test('search and status over the API, and what they refuse', async () => {
   assert.ok(st.details.groups[1].pods.some(p => p.say === 'old version'))
   assert.match(st.details.events.map(e => e.text).join('\n'), /BackOff: Back-off restarting failed container worker \(14 times\)/)
   assert.ok(st.reach > 0)
-  assert.ok((await get(`/v1/logs/status?place=${q('prod-1/petstore')}`)).body.inside.choices.length === 4)
+  assert.ok((await get(`/v1/logs/status?place=${q(STORE)}`)).body.inside.choices.length === 4)
 })
 
 test('a slow kubectl still gives a whole search: the time limit isn’t sped up with the rest', async () => {
@@ -297,7 +297,7 @@ test('update_watch: sets what it reads and what wakes it, and refuses what can�
   const ok = await mine({ name: 'Upload rollout', reads: [STORE_WORKER, STORE_API], wakeOn: [{ on: 'lines', level: 'error' }, { on: 'lines', query: 'status>=500' }, { on: 'pods' }], quietAbout: 'a single restart that recovers' })
   assert.equal(ok.status, 200, JSON.stringify(ok.body))
   assert.deepEqual(ok.body.wakeSays, ['errors', 'lines matching status>=500', 'a pod or container that crashes, restarts or gets stuck'])
-  const wide = await mine({ reads: ['prod-1/petstore'] })
+  const wide = await mine({ reads: [STORE] })
   assert.equal(wide.status, 422)
   assert.match(wide.body.title, /holds more than one service\. Name the ones to read: .*prod-1\/petstore\/petstore-api/)
   assert.match((await mine({ reads: ['prod-1/petstore/nope'] })).body.title, /no workload nope/)

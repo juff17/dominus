@@ -30,8 +30,8 @@ test('a GitLab pipeline’s jobs by stage, a manual one with the gate that runs 
     ['deploy', 'deploy:prod-2', 'manual'],
     ['notify', 'notify', 'waiting'],
   ])
-  const eu = jobs.find(j => j.name === 'deploy:prod-1')!
-  assert.deepEqual([eu.gateKey, eu.isProduction, canOf('gl', eu, isLive)], ['gl:gitlab.example.com:platform/api:4512:job:9001', true, 'run'])
+  const prod = jobs.find(j => j.name === 'deploy:prod-1')!
+  assert.deepEqual([prod.gateKey, prod.isProduction, canOf('gl', prod, isLive)], ['gl:gitlab.example.com:platform/api:4512:job:9001', true, 'run'])
 })
 
 test('a retried GitLab job, with a newer id, keeps its stage’s place', () => {
