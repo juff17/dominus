@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import type { Agent, AgentPr, Monitor } from '../api.ts'
-import { type Tree, factsOf, memberLabel, memberState, treeOf, troubleOf, watchOf } from './family-model.ts'
+import { type Tree, factsOf, memberLabel, memberState, placeWaits, rowKey, treeOf, troubleOf, watchOf } from './family-model.ts'
 import { APP_PROJECT } from '../../../../tests/fixtures/names.ts'
 
 type One = PrFamily['agents'][number]
@@ -46,6 +46,26 @@ test('a past session keeps its own PR when no listed agent is on it', () => {
   const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4/', title: 't', ref: '#4' } as AgentPr
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [], [])), [['#4', []]])
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [family(4, '', [on('gone', 'author', false)])], [])), [['#4', ['gone']]])
+})
+
+const ask = (id: string, agentId: string | null, url?: string) => ({ id, agentId, work: { mr: url ? { url } : null } })
+const placed = (id: string, t: Tree, asks: ReturnType<typeof ask>[]) => {
+  const { under, loose } = placeWaits(id, t, asks)
+  return { under: Object.fromEntries([...under].map(([k, ps]) => [k, ps.map(p => p.id)])), loose: loose.map(p => p.id) }
+}
+
+test('a session’s approvals hang off its own row, and stand alone only when the tree has no row for it', () => {
+  const asks = [ask('a', 'w'), ask('b', 'm'), ask('c', null)]
+  const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4', title: 't', ref: '#4' } as AgentPr
+  assert.deepEqual(placed('w', treeOf('w', none, [], [agent('w')]), asks), { under: {}, loose: ['a'] })
+  assert.deepEqual(placed('w', treeOf('w', { tickets: [], prs: [pr] }, [], [agent('w')]), asks), { under: {}, loose: ['a'] })
+  assert.deepEqual(placed('w', treeOf('w', { tickets: ['TB-1'], prs: [] }, [], [agent('w', ['TB-1'])]), asks), { under: { [rowKey('TB-1', 'w')]: ['a'] }, loose: [] })
+  for (const ticket of ['TB-1', '']) assert.deepEqual(placed('m', treeOf('m', none, [family(9, ticket, [on('w', 'author'), on('m', 'watcher')])], []), asks), { under: { [rowKey('u9', 'w')]: ['a'], [rowKey('u9', 'm')]: ['b'] }, loose: [] })
+})
+
+test('an approval of an agent on two PRs shows once, under the PR it is for, else under the first', () => {
+  const t = treeOf('w', none, [family(1, '', [on('w', 'author')]), family(2, '', [on('w', 'author')])], [])
+  assert.deepEqual(placed('w', t, [ask('a', 'w', 'U2/'), ask('b', 'w'), ask('c', 'w', 'u3')]), { under: { [rowKey('u2', 'w')]: ['a'], [rowKey('u1', 'w')]: ['b', 'c'] }, loose: [] })
 })
 
 test('a member is named by its role, else by its part in the PR', () => {

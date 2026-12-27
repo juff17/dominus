@@ -43,6 +43,26 @@ export function treeOf(id: string, own: Own, families: readonly PrFamily[], agen
   }
 }
 
+type Ask = { agentId: string | null; work: { mr: { url: string } | null } }
+export type Waits<P extends Ask> = { under: Map<string, P[]>; loose: P[] }
+
+export const rowKey = (node: string, id: string): string => `${node} ${id}`
+
+export function placeWaits<P extends Ask>(id: string, tree: Tree, proposals: readonly P[]): Waits<P> {
+  const ofPr = ({ family, agents }: PrNode) => agents.map(a => ({ key: rowKey(family.key, a.id), id: a.id, pr: sameUrl(family.url) }))
+  const rows = [...tree.tickets.flatMap(t => [...t.agents.map(a => ({ key: rowKey(t.key, a.id), id: a.id, pr: '' })), ...t.prs.flatMap(ofPr)]), ...tree.prs.flatMap(ofPr)]
+  const under = new Map<string, P[]>()
+  const loose: P[] = []
+  for (const p of proposals) {
+    const own = rows.filter(r => r.id === p.agentId)
+    const pr = p.work.mr && sameUrl(p.work.mr.url)
+    const row = own.find(r => r.pr === pr) ?? own[0]
+    if (row) under.set(row.key, [...(under.get(row.key) ?? []), p])
+    else if (p.agentId === id) loose.push(p)
+  }
+  return { under, loose }
+}
+
 const PART_LABEL = { author: 'Author', reviewer: 'Reviewer', watcher: 'Monitor' } as const
 
 export function memberLabel({ role, part }: { role: AgentRole | null; part: Member['part'] }): string {
