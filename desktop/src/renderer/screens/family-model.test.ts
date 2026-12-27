@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import type { Agent, AgentPr, Monitor } from '../api.ts'
-import { type Tree, factsOf, memberLabel, memberState, treeOf, troubleOf, watchOf } from './family-model.ts'
+import { type Tree, factsOf, looseWaits, memberLabel, memberState, treeOf, troubleOf, watchOf } from './family-model.ts'
 import { APP_PROJECT } from '../../../../tests/fixtures/names.ts'
 
 type One = PrFamily['agents'][number]
@@ -46,6 +46,16 @@ test('a past session keeps its own PR when no listed agent is on it', () => {
   const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4/', title: 't', ref: '#4' } as AgentPr
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [], [])), [['#4', []]])
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [family(4, '', [on('gone', 'author', false)])], [])), [['#4', ['gone']]])
+})
+
+test('a session’s approvals hang off its own row, and stand alone only when the tree has no row for it', () => {
+  const asks = [{ id: 'a', agentId: 'w' }, { id: 'b', agentId: 'm' }, { id: 'c', agentId: null }]
+  const loose = (id: string, t: Tree) => looseWaits(id, t, asks).map(p => p.id)
+  const pr = { forge: 'gh', host: 'github.com', repo: 'jl/app', number: 4, url: 'U4', title: 't', ref: '#4' } as AgentPr
+  assert.deepEqual(loose('w', treeOf('w', none, [], [agent('w')])), ['a'])
+  assert.deepEqual(loose('w', treeOf('w', { tickets: [], prs: [pr] }, [], [agent('w')])), ['a'])
+  assert.deepEqual(loose('w', treeOf('w', { tickets: ['TB-1'], prs: [] }, [], [agent('w', ['TB-1'])])), [])
+  assert.deepEqual(loose('m', treeOf('m', none, [family(9, '', [on('w', 'author'), on('m', 'watcher')])], [])), [])
 })
 
 test('a member is named by its role, else by its part in the PR', () => {

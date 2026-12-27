@@ -1,11 +1,13 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
+import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
 import { Pill } from '../parts.tsx'
-import { STATE } from '../states.ts'
+import { STATE, Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
+import { lookOfApproval } from './approval-look.ts'
 import { nameOf } from './board.tsx'
-import { type Facts, type Member, type PrNode, factsOf, isWatching, liveMonitors, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
+import { type Facts, type Member, type PrNode, factsOf, isWatching, liveMonitors, looseWaits, memberLabel, memberState, treeOf, watchOf } from './family-model.ts'
+import { approvalKey, rowText } from './monitor-approvals-model.ts'
 import type { Pr, PrList } from './monitors.tsx'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
@@ -61,6 +63,42 @@ function Stop({ m, owner }: { m: { key: string; description: string }; owner: st
   )
 }
 
+const openApproval = (p: ProposalSummary): void => void go(p.isOnApprovals ? { screen: Screen.Approvals, id: p.id } : { screen: Screen.Monitors, tab: 'running', id: approvalKey(p.id) })
+
+function ApprovalLink({ p }: { p: ProposalSummary }) {
+  const { top, sub, isFailed } = rowText(p)
+  const look = lookOfApproval(p)
+  return (
+    <button type="button" class="link side-row line" data-approval={p.id} aria-label={`Open approval: ${top}`} title={[top, sub].join('\n')} onClick={() => openApproval(p)}>
+      <span aria-hidden="true" class="tree-glyph in-tone" data-tone={look.tone}>
+        {look.glyph}
+      </span>
+      <span class="ellipsis grow">{top}</span>
+      <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
+        {p.isRunning ? 'running…' : isFailed ? 'failed' : ago(p.at)}
+      </span>
+    </button>
+  )
+}
+
+function MemberWithApprovals({ m, isHere }: { m: Member; isHere: boolean }) {
+  const waits = (useLive().snapshot?.proposals ?? []).filter(p => p.agentId === m.id)
+  return (
+    <>
+      <MemberRow m={m} isHere={isHere} />
+      {waits.length > 0 && (
+        <div class="tree-kids">
+          {waits.map(p => (
+            <div key={p.id} class="tree-kid">
+              <ApprovalLink p={p} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
   const { agent, glyph, color, text, isUrgent } = useMemberState()(m)
   const watch = isWatching(m) && agent ? watchOf(agent) : undefined
@@ -113,7 +151,7 @@ function PrTree({ node: { family: f, agents }, id, facts }: { node: PrNode; id: 
           )}
           {agents.map(m => (
             <div key={m.id} class="tree-kid">
-              <MemberRow m={m} isHere={m.id === id} />
+              <MemberWithApprovals m={m} isHere={m.id === id} />
             </div>
           ))}
         </div>
@@ -145,7 +183,8 @@ export function WorkTree({ id, agent, tickets, prs, ended }: { id: string; agent
   const isWatcher = [...tree.prs, ...tree.tickets.flatMap(t => t.prs)].some(n => n.agents.some(m => m.id === id && isWatching(m)))
   const shown = agent && isWatcher ? watchOf(agent)?.key : undefined
   const others = agent ? liveMonitors(agent).filter(m => m.key !== shown) : []
-  if (!tree.tickets.length && !tree.prs.length && !others.length && !ended.length) return null
+  const loose = looseWaits(id, tree, snapshot?.proposals ?? [])
+  if (!tree.tickets.length && !tree.prs.length && !loose.length && !others.length && !ended.length) return null
   const branch = (node: PrNode) => <PrTree node={node} id={id} facts={facts(node.family.url)?.facts ?? null} />
   return (
     <section aria-label="Work" class="tree">
@@ -156,7 +195,7 @@ export function WorkTree({ id, agent, tickets, prs, ended }: { id: string; agent
           <div class="tree-kids">
             {t.agents.map(m => (
               <div key={m.id} class="tree-kid">
-                <MemberRow m={m} isHere={m.id === id} />
+                <MemberWithApprovals m={m} isHere={m.id === id} />
               </div>
             ))}
             {t.prs.map(node => (
@@ -169,6 +208,9 @@ export function WorkTree({ id, agent, tickets, prs, ended }: { id: string; agent
       ))}
       {tree.prs.map(node => (
         <div key={node.family.key}>{branch(node)}</div>
+      ))}
+      {loose.map(p => (
+        <ApprovalLink key={p.id} p={p} />
       ))}
       {agent &&
         others.map(m => (

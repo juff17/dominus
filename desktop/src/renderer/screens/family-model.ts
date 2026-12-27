@@ -1,7 +1,7 @@
 import type { AgentRole } from '../../../../backend/agents/roles.ts'
 import { sameUrl } from '../../../../backend/core/pr-label.ts'
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
-import type { Agent, AgentPr, Monitor } from '../api.ts'
+import type { Agent, AgentPr, Monitor, ProposalSummary } from '../api.ts'
 import type { Pr } from './monitors.tsx'
 import { ROLE_LABEL } from './role-model.ts'
 import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
@@ -42,6 +42,10 @@ export function treeOf(id: string, own: Own, families: readonly PrFamily[], agen
     prs: shown.filter(f => !f.ticket).map(node),
   }
 }
+
+const membersOf = (tree: Tree): Member[] => [...tree.tickets.flatMap(t => [...t.agents, ...t.prs.flatMap(n => n.agents)]), ...tree.prs.flatMap(n => n.agents)]
+
+export const looseWaits = <P extends Pick<ProposalSummary, 'agentId'>>(id: string, tree: Tree, proposals: readonly P[]): P[] => (membersOf(tree).some(m => m.id === id) ? [] : proposals.filter(p => p.agentId === id))
 
 const PART_LABEL = { author: 'Author', reviewer: 'Reviewer', watcher: 'Monitor' } as const
 
