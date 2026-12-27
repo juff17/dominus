@@ -4,7 +4,7 @@ import { type Kind, ProposeError } from './types.ts'
 
 const NoticeCategory = { Released: 'released', Setting: 'setting' } as const
 type NoticeCategory = (typeof NoticeCategory)[keyof typeof NoticeCategory]
-export const NOTICE_CATEGORIES: readonly NoticeCategory[] = Object.values(NoticeCategory)
+const NOTICE_CATEGORIES: readonly NoticeCategory[] = Object.values(NoticeCategory)
 
 const MOST = 2000
 

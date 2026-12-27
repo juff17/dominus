@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, ago, messageOf, call, say, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { CloseButton } from '../../parts.tsx'
+import { CloseButton, Dot, Ink } from '../../parts.tsx'
 import { Chevron, ICON, Icon } from '../../ui.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
@@ -15,9 +15,9 @@ export function LineText({ line, query }: { line: LogLine; query: Query }) {
   return (
     <>
       {partsOf(line).map((p, i) => (
-        <span key={i} style={{ color: p.tone === PartTone.Ink ? INK[line.level] : TONE[p.tone] }}>
+        <Ink key={i} color={p.tone === PartTone.Ink ? INK[line.level] : TONE[p.tone]}>
           {marksOf(p.text, query).map((m, k) => (m.isHit ? <mark key={k}>{m.text}</mark> : m.text))}
-        </span>
+        </Ink>
       ))}
     </>
   )
@@ -26,7 +26,7 @@ export function LineText({ line, query }: { line: LogLine; query: Query }) {
 export function QuotedLine({ line, at }: { line: LogLine; at: string }) {
   return (
     <div class="clamp4" title={line.text}>
-      <span class="log-at">{at}</span> <span style={{ color: podColor(line.pod) }}>{line.short}</span> <span style={{ color: INK[line.level] }}>{line.text}</span>
+      <span class="log-at">{at}</span> <Ink color={podColor(line.pod)}>{line.short}</Ink> <Ink color={INK[line.level]}>{line.text}</Ink>
     </div>
   )
 }
@@ -59,10 +59,10 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
         <Icon d={isOn ? ICON.check : ICON.plus} size={12} width={2.2} />
       </button>
       {!isHalf && <span class="log-at">{row.isMore ? '' : clock(l.at, a.looks.hasMs)}</span>}
-      <span class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} style={{ color: a.looks.hasColor ? podColor(l.pod) : 'var(--sub)' }}>
+      <Ink class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} color={a.looks.hasColor ? podColor(l.pod) : 'var(--sub)'}>
         {row.isMore ? '' : l.short}
-      </span>
-      <span class="dot7" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />
+      </Ink>
+      <Dot title={l.level} color={row.isMore ? 'transparent' : DOT[l.level]} />
       <span class="log-text">
         <LineText line={l} query={a.query} />
         {row.more > 0 && (

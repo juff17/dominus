@@ -17,17 +17,17 @@ export function reviews(dir: string, ids: Iterable<string>): Map<string, number>
   return map
 }
 
-export const REVIEW_KEEP_MS = 24 * 60 * 60 * 1000
+const REVIEW_KEEP_MS = 24 * 60 * 60 * 1000
 
 export const pruneReviews = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number => pruneMarks(dir, id => live.has(id), now, keep)
 
 export const pruneStopped = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number =>
   pruneMarks(dir, name => live.has(name.split('.')[0] ?? ''), now, keep)
 
-export const STOP_REQUEST_KEEP_MS = 60 * 60 * 1000
+const STOP_REQUEST_KEEP_MS = 60 * 60 * 1000
 export const pruneStopRequests = (dir: string, now = Date.now(), keep = STOP_REQUEST_KEEP_MS): number => pruneMarks(dir, () => false, now, keep)
 
-export function pruneMarks(dir: string, kept: (name: string) => boolean, now = Date.now(), keep = REVIEW_KEEP_MS): number {
+function pruneMarks(dir: string, kept: (name: string) => boolean, now = Date.now(), keep = REVIEW_KEEP_MS): number {
   let names: string[] = []
   try {
     names = readdirSync(dir)

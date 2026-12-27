@@ -22,16 +22,15 @@ export type TextRow<K extends string = string> = Row<K, typeof RowType.Text, str
 export type SkillRow<K extends string = string> = Row<K, typeof RowType.Skill, string> & { look: 'menu'; warn: string }
 export type DataRow<K extends string = string, V = unknown> = { key: K; label: string; sub: string; type: typeof RowType.Data; default: V; check: (v: unknown) => v is V; read: (v: unknown) => V }
 export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | OrderRow | FileRow | HostsRow | ListRow | TextRow | SkillRow
-export type SettingValue = Setting['default']
 
 export type Heading = { head: string; sub?: string }
 export type PromptLine = { prompt: PromptFile; when?: string }
 export const LoginId = { Jira: 'jira', Gh: 'gh', Glab: 'glab' } as const
 export type LoginId = (typeof LoginId)[keyof typeof LoginId]
-export type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
+type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
 export const PickerId = { Board: 'board', Environments: 'environments', SpeechModel: 'speechModel' } as const
 export type PickerId = (typeof PickerId)[keyof typeof PickerId]
-export type PickerLine = { picker: PickerId; label: string; sub: string }
+type PickerLine = { picker: PickerId; label: string; sub: string }
 export type SectionRow = SettingRow | Heading | PromptLine | LoginLine | PickerLine
 export const SectionGroup = { App: 'app', Integrations: 'integrations', Agents: 'agents', Monitors: 'monitors' } as const
 export type SectionGroup = (typeof SectionGroup)[keyof typeof SectionGroup]
@@ -50,7 +49,7 @@ export type SectionWords = {
 }
 type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; skills?: { dominus?: string; missing?: string; warn?: string } }
 export const T = text<SettingsText>('settings')
-export const words = (key: string): RowWords => T.rows?.[key] ?? {}
+const words = (key: string): RowWords => T.rows?.[key] ?? {}
 const named = (key: string) => ({ label: words(key).label ?? key, sub: words(key).sub ?? '', ...(words(key).note ? { note: words(key).note } : {}) })
 
 type Choosable<V extends string> = V | readonly [value: V, label: string]
@@ -68,7 +67,6 @@ export const choice = <K extends string, const V extends string>(key: K, choices
   look: choices.length >= MENU_FROM || MENU_KEY.test(key) ? Look.Menu : Look.Radio,
   default: def,
 })
-// none: 0 stands for no limit, shown as an empty box.
 type Range = { min: number; max: number; step?: number; when?: string; none?: boolean }
 export const number = <K extends string>(key: K, def: number, { min, max, step = 1, when, none = false }: Range): NumberRow<K> => {
   const values = Math.floor((max - min) / step) + 1

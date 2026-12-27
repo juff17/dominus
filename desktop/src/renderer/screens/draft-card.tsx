@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, call, currentNav, enc, opened, useApi, useOnce } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Banner, CloseButton, LineCount, Pill, RemoveButton } from '../parts.tsx'
+import { Banner, CloseButton, Ink, LineCount, Pill, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
@@ -162,9 +162,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
           <span class="said">{d.board.name}</span>
           <span class="sub">/</span>
           {isFiled ? <span class="mono ticket-key">{d.filed?.key}</span> : <Pill>{d.version ? `Draft · v${d.label}` : 'Draft'}</Pill>}
-          <span class="draft-state" style={{ color: STATE[d.state].color }}>
+          <Ink class="draft-state" color={STATE[d.state].color}>
             {STATE[d.state].glyph} {STATE[d.state].name}
-          </span>
+          </Ink>
           <span class="grow" />
           {version && (
             <button type="button" class="b b-line" aria-pressed={isDiff} disabled={!prior} onClick={toggleDiff} title={prior ? `Compare v${version.label} with v${prior.label}` : `v${version.label} is the first version`}>

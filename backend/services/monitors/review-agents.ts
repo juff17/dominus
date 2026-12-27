@@ -45,7 +45,7 @@ const startedOf = (raw: unknown): Started =>
       )
     : {}
 
-export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started => readStateFile({ file, parse: startedOf, log, unreadable: 'review agent records unreadable' })
+const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started => readStateFile({ file, parse: startedOf, log, unreadable: 'review agent records unreadable' })
 
 export const MOST_STARTS = 5
 
@@ -69,7 +69,7 @@ export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge =
 export const prWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>): string =>
   join(clone, '.claude', 'worktrees', `review-${pr.forge === ForgeId.Gh ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
 
-export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${prRef(pr.forge, pr.number)}`
+const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${prRef(pr.forge, pr.number)}`
 
 const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
   kind: SpecKind.Ticket,

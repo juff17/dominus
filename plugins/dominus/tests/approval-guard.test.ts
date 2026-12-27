@@ -20,7 +20,6 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const HOOK = join(PLUGIN, 'hooks', 'approval-guard.ts')
 const GUARD = join(PLUGIN, 'lib', 'ts', 'approval-guard.ts')
 const HOOKS_JSON = join(PLUGIN, 'hooks', 'hooks.json')
-// biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
 
 type Run = { status: number | null; stdout: string; stderr: string }
 
@@ -452,8 +451,7 @@ test('it is registered for Bash and the file tools, through the Node shim', () =
   const entries: Entry[] = JSON.parse(readFileSync(HOOKS_JSON, 'utf8')).hooks.PreToolUse
   for (const tool of ['Bash', 'Read', 'Grep', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']) {
     const commands = entries.filter(e => e.matcher.split('|').includes(tool)).flatMap(e => e.hooks.map(h => h.command))
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
-    assert.ok(commands.some(c => c.startsWith('$HOME/.local/share/dominus/backend/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.ts ||') && c.endsWith('exit 2; }')), tool)
+    assert.ok(commands.some(c => c.startsWith(`$HOME/.local/share/dominus/backend/bin/dominus-hook \${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.ts ||`) && c.endsWith('exit 2; }')), tool)
   }
 })
 

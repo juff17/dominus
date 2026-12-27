@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Choice, type Choices, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { enc, useApi } from '../../api.ts'
-import { Banner } from '../../parts.tsx'
+import { Banner, Dot, Ink } from '../../parts.tsx'
 import { Tone as Look, colorOf } from '../../states.ts'
 import { Empty, ICON, Icon, autoFocus } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -101,7 +101,7 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
               onOpen={o => onOpen(o ? i : null)}
               button={({ isOpen, toggle }) => (
                 <button type="button" class={`log-seg${i === service ? ' service' : ''}${l.isSet ? '' : ' any'}`} aria-label={`${l.title}: ${l.name}`} aria-expanded={isOpen} onClick={toggle}>
-                  {i === 0 && <span class="dot7" style={{ background: path.length ? 'var(--sub)' : 'var(--faint)' }} />}
+                  {i === 0 && <Dot color={path.length ? 'var(--sub)' : 'var(--faint)'} />}
                   <span class="ellipsis">{l.name}</span>
                 </button>
               )}
@@ -173,14 +173,14 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
 function Row({ name, sub = '', meta = '', tone, isOn = false, isMenu = false, isDeep = false, onClick }: Partial<Pick<Choice, 'sub' | 'meta'>> & { name: string; tone: Tone; isOn?: boolean; isMenu?: boolean; isDeep?: boolean; onClick: () => void }) {
   return (
     <button type="button" class="menu-opt" {...(isMenu ? { role: 'menuitemradio', 'aria-checked': isOn } : {})} title={[name, sub, meta].filter(Boolean).join(' · ')} onClick={onClick}>
-      <span class="dot7" style={{ background: TONE[tone] }} />
+      <Dot color={TONE[tone]} />
       <span class="ellipsis grow">
         {name} <span class="sub small">{sub}</span>
       </span>
       {meta && (
-        <span class="ellipsis small log-meta" style={{ color: tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined }}>
+        <Ink class="ellipsis small log-meta" color={tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined}>
           {meta}
-        </span>
+        </Ink>
       )}
       {isDeep && <Icon d={ICON.right} size={12} width={2.2} color="var(--muted)" />}
     </button>

@@ -9,11 +9,13 @@ import { orphanSweeper } from '../agents/orphans.ts'
 import { roleOfFlags } from '../agents/roles.ts'
 import { realHost } from '../agents/sandbox-host.ts'
 import { mainCheckoutOf } from '../agents/sandbox.ts'
+import { splitUrl } from '../core/forge.ts'
 import { logger } from '../core/log.ts'
 import { realOf } from '../core/paths.ts'
 import { ofProcess } from '../core/procfs.ts'
 import { isDir, reposUnder } from '../core/repos.ts'
 import { defaultAppName } from '../core/windows.ts'
+import { closesDir, closing } from './diagrams.ts'
 import { forgetContexts, onePod } from './logs/kube.ts'
 import { babysitNotes } from './merge-cleanup.ts'
 import { gitConfigOf, repoRootOf } from './monitors/checkout.ts'
@@ -53,6 +55,16 @@ const loop = (name: string): string => {
 }
 const PR = { host: 'github.com', repo: PROJECT, number: 7 }
 const appName = (home: string) => defaultAppName('inode/directory', { HOME: home, XDG_DATA_DIRS: '/none' }, async () => ({ ok: true, out: 'files.desktop\n', err: '', exit: 0 }))
+
+test('a link or a diagram close with a broken % escape is logged, and the rest still counts', () => {
+  assert.deepEqual(splitUrl('https://broken.example.com/a/%E0'), ['broken.example.com', 'a/%E0'])
+  assert.match(logged(), /WARN forge: link not decoded \{"host":"broken.example.com","err":"URI malformed"/)
+  const pane = join(root, 'pane.json')
+  mkdirSync(closesDir(pane), { recursive: true })
+  for (const name of ['one', '%E0']) writeFileSync(join(closesDir(pane), name), '')
+  assert.deepEqual([...closing(pane)], ['one'])
+  assert.match(logged(), /WARN dominusd: diagram close unreadable \{"path":"[^"]+%E0","err":"URI malformed"/)
+})
 
 test('files and folders that aren’t there log nothing', async () => {
   const none = join(root, 'none')

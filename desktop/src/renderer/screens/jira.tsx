@@ -16,7 +16,7 @@ export const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
 export type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
 export type JiraLogin = { file: string; site: string; email: string; kind: TokenKind; isTokenSet: boolean; fromEnv: Field[]; store: EnvStore; hasKeyring: boolean; name?: string | null }
 
-export function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
+function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
   if (d.store === EnvStore.Keyring) return { text: 'Kept in your system keyring.', isWarning: false }
   if (d.store !== EnvStore.File) return null
   if (d.hasKeyring) return { text: `Kept as plain text in ${d.file}. Move it to your system keyring to keep it out of the file.`, isWarning: true }
@@ -25,7 +25,7 @@ export function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): 
 
 const ENV_NAME: Record<Field, string> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', kind: 'JIRA_TOKEN_KIND', token: 'JIRA_API_TOKEN' }
 
-export function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: TokenKind; token: string }): Partial<Record<Field, string>> {
+function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: TokenKind; token: string }): Partial<Record<Field, string>> {
   const out: Partial<Record<Field, string>> = {}
   if (draft.site.trim() !== now.site) out.site = draft.site.trim()
   if (draft.email.trim() !== now.email) out.email = draft.email.trim()

@@ -4,7 +4,7 @@ export { SandboxMode }
 export const Starter = { Task: 'task', Todo: 'todo', TicketWork: 'ticket-work', TicketReview: 'ticket-review' } as const
 export type Starter = (typeof Starter)[keyof typeof Starter]
 
-export const SANDBOX_MODE = 'sandbox.agents'
+const SANDBOX_MODE = 'sandbox.agents'
 export const SANDBOX_MODES: readonly SandboxMode[] = [SandboxMode.Each, SandboxMode.All, SandboxMode.None]
 
 export const STARTER_SETTING = {

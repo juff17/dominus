@@ -1,6 +1,0 @@
-backend/settings/apps.ts 1
-backend/settings/editor.ts 1
-backend/settings/rows.ts 1
-desktop/src/renderer/refs.ts 1
-desktop/src/renderer/ui.tsx 5
-plugins/dominus/tests/fetch-before-worktree.test.ts 3

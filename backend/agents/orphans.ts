@@ -12,7 +12,7 @@ export const UNLISTED_KEEP_MS = 3 * 24 * 3600_000
 const SWEEP_MS = 10_000
 
 export type Dismiss = (p: Proposal) => Promise<ApprovalResult>
-export const removeFile =
+const removeFile =
   (dir: string): Dismiss =>
   async p => {
     if (!/^[A-Za-z0-9_-]+$/.test(p.id)) throw new Error('not an approval id')

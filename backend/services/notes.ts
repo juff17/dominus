@@ -24,7 +24,7 @@ export const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s)
 
 export const oneLine = (s: string): string => s.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
 
-export const noteId = (pid: number, now = Date.now()): string => `${BigInt(now) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${pid}`
+const noteId = (pid: number, now = Date.now()): string => `${BigInt(now) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${pid}`
 
 export function writeNote(title: string, message: string, to: NoteFor, more: NoteMore = {}, dir = notesDir(), now = Date.now()): Note {
   const id = noteId(to.pid, now)

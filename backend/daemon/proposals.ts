@@ -28,7 +28,7 @@ import { RouteScope } from './auth.ts'
 
 const MOST_PASTED = 20
 
-export function fullProposal(p: Proposal, ctx: Context) {
+function fullProposal(p: Proposal, ctx: Context) {
   return {
     ...summary(p, ctx.agents(), ctx.prsOf),
     pr: p.pr ?? null,
@@ -66,7 +66,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
   }
 }
 
-export const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })
+const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })
 
 const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
 
@@ -88,7 +88,7 @@ const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
 const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === ProposalStatus.Pending || p.status === ProposalStatus.Failed)
 const git = { exec: runExec }
 
-export async function pushDiff(p: Proposal, from: string, to: string, path = '', full = false) {
+async function pushDiff(p: Proposal, from: string, to: string, path = '', full = false) {
   const cwd = String(p.worktree ?? '')
   if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
   try {

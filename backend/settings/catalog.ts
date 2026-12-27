@@ -24,7 +24,7 @@ export type EffortChoice = (typeof EffortChoice)[keyof typeof EffortChoice]
 export const EFFORT: readonly EffortChoice[] = Object.values(EffortChoice)
 const CodeColor = { Dominus: 'dominus', GithubDark: 'github-dark', GithubDarkDimmed: 'github-dark-dimmed', OneDark: 'one-dark', VsDark: 'vs-dark', Monokai: 'monokai', Dracula: 'dracula', Nord: 'nord', TokyoNight: 'tokyo-night', GruvboxDark: 'gruvbox-dark', SolarizedDark: 'solarized-dark' } as const
 type CodeColor = (typeof CodeColor)[keyof typeof CodeColor]
-export const CODE_COLORS: readonly CodeColor[] = Object.values(CodeColor)
+const CODE_COLORS: readonly CodeColor[] = Object.values(CodeColor)
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
   choice(`${prefix}.mode`, MODE, Mode.Auto),
@@ -257,7 +257,7 @@ export function row(key: string): SettingRow | undefined {
   return BY_KEY.get(key)
 }
 
-export function section(id: string, group: SectionGroup, defs: readonly Defined[]): Section {
+function section(id: string, group: SectionGroup, defs: readonly Defined[]): Section {
   const w = T.sections?.[id] ?? {}
   return { id, group: T.groups?.[group] ?? group, name: w.name ?? id, where: w.where ?? '', rows: defs.map(d => sectionRow(d, w)) }
 }

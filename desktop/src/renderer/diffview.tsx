@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
 import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
-import { LineCount } from './parts.tsx'
+import { Ink, LineCount } from './parts.tsx'
 import { Chevron, ICON, Icon, Seg } from './ui.tsx'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
@@ -83,9 +83,9 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
       ) : (
         <LineCount add={f.add ?? 0} del={f.del ?? 0} />
       )}
-      <span class="st" style={{ color }} title={statusName}>
+      <Ink class="st" color={color} title={statusName}>
         {letter}
-      </span>
+      </Ink>
     </button>
   )
 }

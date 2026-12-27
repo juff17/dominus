@@ -39,7 +39,7 @@ function tmuxClientOf(env: NodeJS.ProcessEnv): number | null {
   return r.status === 0 && Number.isInteger(pid) && pid > 1 ? pid : null
 }
 
-export const liveProcs = (env: NodeJS.ProcessEnv = process.env): Procs => ({ exe: exeOf, parent: parentOf, tmuxClient: () => tmuxClientOf(env), find: cmd => onPath(cmd) })
+const liveProcs = (env: NodeJS.ProcessEnv = process.env): Procs => ({ exe: exeOf, parent: parentOf, tmuxClient: () => tmuxClientOf(env), find: cmd => onPath(cmd) })
 
 export function detectTerminal(env: NodeJS.ProcessEnv = process.env, procs: Procs = liveProcs(env), start = process.pid): Found | null {
   if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return null

@@ -221,7 +221,7 @@ const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok:
   ...(h.ok ? {} : { why: h.why, err: h.err, ...(h.until ? { until: h.until } : {}) }),
 })
 
-export function prsView(m: Monitors) {
+function prsView(m: Monitors) {
   const watched = new Map(
     m
       .running()
@@ -250,7 +250,7 @@ export function prsView(m: Monitors) {
 const scheduledRetries = () => readProposals().filter(p => p.status === ProposalStatus.Scheduled && p.kind === 'retry')
 const retryOf = (retries: ReturnType<typeof scheduledRetries>, jobId: string): string | null => retries.find(p => String(p.job?.id ?? '') === jobId)?.id ?? null
 
-export function pipesView(m: Monitors, now = Date.now()) {
+function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
   const retries = scheduledRetries()
   const v = settings()
@@ -277,7 +277,7 @@ export function pipesView(m: Monitors, now = Date.now()) {
   }
 }
 
-export function runningView(m: Monitors) {
+function runningView(m: Monitors) {
   return {
     monitors: m.running().map(r => ({
       key: r.key,

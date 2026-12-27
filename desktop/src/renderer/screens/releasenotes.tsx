@@ -56,7 +56,7 @@ export function ReleaseNotes({ version, isInstalling }: { version: string; isIns
     <Dialog
       label={title}
       close={close}
-      width="min(640px, 92vw)"
+      width="medium"
       testId="release-notes"
       isCloseFocused
       aside={notes && <span class="said">{[day, `you have ${notes.have}`].filter(Boolean).join(' · ')}</span>}

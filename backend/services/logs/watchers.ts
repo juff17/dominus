@@ -64,12 +64,12 @@ const rulesOf = (id: string, v: unknown, log: Pick<Logger, 'warn'>): WakeRule[] 
     return DEFAULT_RULES
   }
 }
-const readsOf = (id: string, v: unknown, log: Pick<Logger, 'warn'>): string[] => {
-  const all = strings(v)
-  const kept = all.filter(canRead)
-  if (kept.length < all.length) log.warn('saved places unreadable', { id, paths: all.filter(p => !canRead(p)) })
-  return kept
-}
+const readsOf = (id: string, v: unknown, log: Pick<Logger, 'warn'>): string[] =>
+  strings(v).filter(place => {
+    const problem = placeProblem(place)
+    if (problem) log.warn('saved place unreadable', { id, place, err: problem })
+    return !problem
+  })
 const DEFAULT_RULES: WakeRule[] = [{ on: 'lines', level: Level.Error }]
 
 const watcherOf = (log: Pick<Logger, 'warn'>) => (v: Record<string, unknown>): Watcher | null =>
@@ -99,11 +99,11 @@ const watcherOf = (log: Pick<Logger, 'warn'>) => (v: Record<string, unknown>): W
       }
     : null
 
-function canRead(text: string): boolean {
+function placeProblem(text: string): string | null {
   try {
-    return isReadable(parsePlace(text))
-  } catch {
-    return false
+    return isReadable(parsePlace(text)) ? null : 'It names no service to read'
+  } catch (err) {
+    return errorMessage(err)
   }
 }
 
@@ -241,7 +241,7 @@ export function watcherService(w: WatcherWorld) {
       prompt: o.prompt,
       place: o.place,
       name: firstWords(o.prompt),
-      reads: o.place && canRead(o.place) ? [o.place] : [],
+      reads: o.place && !placeProblem(o.place) ? [o.place] : [],
       wakeOn: DEFAULT_RULES,
       quietAbout: '',
       doing: '',

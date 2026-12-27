@@ -6,7 +6,7 @@ import { type DiffFile, type Git, isGitFailure, parseNameStatus, parseNumstat } 
 const log = logger('dominusd')
 
 export type Base = 'work' | 'branch' | (string & {})
-export type Commit = { sha: string; subject: string; at: number }
+type Commit = { sha: string; subject: string; at: number }
 export type Changes = {
   root: string
   branch: string | null

@@ -25,7 +25,7 @@ export const inUse = <H extends { forge: string; host: string }>(hosts: readonly
   return hosts.filter(h => want.some(x => x.forge === h.forge && x.host === h.host))
 }
 
-export type PipesCache = { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: string[] }
+type PipesCache = { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: string[] }
 export type Cache = { prs: HostResult[]; pipes: PipesCache }
 
 const isHost = (v: unknown, list: 'prs' | 'pipes'): boolean =>

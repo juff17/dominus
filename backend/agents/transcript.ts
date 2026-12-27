@@ -3,12 +3,12 @@ import { type JsonRecord, isRecord, num, str } from '../core/json.ts'
 import { load as settings } from '../settings/settings.ts'
 import { firstLine } from './text.ts'
 
-export type Said = { text: string; at: number }
+type Said = { text: string; at: number }
 export type ToolInput = Record<string, unknown>
 export type ToolCall = { id: string; name: string; input: ToolInput; at: number }
 export type MonitorEvent = { line: string; tag: string; at: number }
 export type Ended = { reason: string; at: number }
-export type Armed = { description: string; command: string; at: number }
+type Armed = { description: string; command: string; at: number }
 export type TranscriptMonitor = Armed & { task: string; runningAt: number; events: MonitorEvent[]; ended: Ended | null }
 export type Names = { custom: string; agent: string; ai: string; auto: string; prev: string }
 

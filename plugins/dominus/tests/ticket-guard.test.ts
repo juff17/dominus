@@ -178,8 +178,7 @@ test('the hook runs on both execute tools, through the Node shim', () => {
   const entries: Entry[] = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse
   const entry = entries.find(e => e.hooks.some(h => h.command.includes('ticket-guard')))
   assert.ok(entry)
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
-  assert.ok(entry.hooks.some(h => h.command === '$HOME/.local/share/dominus/backend/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true'))
+  assert.ok(entry.hooks.some(h => h.command === `$HOME/.local/share/dominus/backend/bin/dominus-hook \${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true`))
   for (const tool of ['executeWrite', 'executeDestructive']) assert.match(`mcp__plugin_atlassian_atlassian__${tool}`, new RegExp(`^(?:${entry.matcher})$`))
 })
 

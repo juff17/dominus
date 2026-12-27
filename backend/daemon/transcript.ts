@@ -4,7 +4,7 @@ import type { Agent } from '../agents/classify.ts'
 import { describeTool } from '../agents/classify.ts'
 import type { HookedId } from '../agents/coders/coder.ts'
 import { entriesOf, findTranscript } from '../agents/tail.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
 import { isObj } from './http.ts'
 
@@ -17,10 +17,12 @@ export type TranscriptPage = { turns: Turn[]; nextCursor: string | null }
 
 const atOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
 
-export function turnsOf(line: string, cwd = '', coder?: HookedId): Turn[] {
+function turnsOf(line: string, path: string, cwd = '', coder?: HookedId): Turn[] {
   try {
     return entriesOf(line, coder).flatMap(e => turnsIn(e, cwd))
-  } catch {
+  } catch (err) {
+    if (err instanceof SyntaxError) log.debug('transcript line skipped', { path, err: 'not JSON' })
+    else warnOnce(log, 'transcript line unreadable', err, { path })
     return []
   }
 }
@@ -82,7 +84,7 @@ export function readTurns(path: string, cwd = '', coder?: HookedId): Turn[] {
       const text = r.rest + buf.subarray(0, n).toString('latin1')
       const end = text.lastIndexOf('\n')
       r.rest = end < 0 ? text : text.slice(end + 1)
-      if (end >= 0) for (const line of text.slice(0, end).split('\n')) r.turns.push(...turnsOf(Buffer.from(line, 'latin1').toString('utf8'), cwd, coder))
+      if (end >= 0) for (const line of text.slice(0, end).split('\n')) r.turns.push(...turnsOf(Buffer.from(line, 'latin1').toString('utf8'), path, cwd, coder))
     }
   } catch (err) {
     log.warn('transcript unreadable', { path, err: errorMessage(err) })
@@ -92,7 +94,7 @@ export function readTurns(path: string, cwd = '', coder?: HookedId): Turn[] {
   return r.turns
 }
 
-export function page(turns: readonly Turn[], cursor: string | null, limit: number): TranscriptPage {
+function page(turns: readonly Turn[], cursor: string | null, limit: number): TranscriptPage {
   const end = cursor === null ? turns.length : Math.max(0, Math.min(turns.length, Number(cursor) || 0))
   const start = Math.max(0, end - limit)
   return { turns: turns.slice(start, end).reverse(), nextCursor: start > 0 ? String(start) : null }

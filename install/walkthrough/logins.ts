@@ -1,7 +1,7 @@
 import { CLI_DEFAULT_HOST, CLI_INSTALL, Cli, TOKEN_VARS, loginCommand, scopeLines } from '../../backend/settings/scopes.ts'
 import { type Line, LineTone } from './plan.ts'
 
-export type HostLogin = { host: string; isLoggedIn: boolean }
+type HostLogin = { host: string; isLoggedIn: boolean }
 export type CliLogins = { cli: Cli; isInstalled: boolean; hosts: HostLogin[] }
 
 export type LoginProbe = {
@@ -9,9 +9,9 @@ export type LoginProbe = {
   loggedIn: (cli: Cli, host: string) => boolean
 }
 
-export const CLIS: readonly Cli[] = [Cli.Gh, Cli.Glab]
+const CLIS: readonly Cli[] = [Cli.Gh, Cli.Glab]
 
-export const hostsFor = (cli: Cli, listed: readonly string[]): string[] => (listed.length ? [...listed] : [CLI_DEFAULT_HOST[cli]])
+const hostsFor = (cli: Cli, listed: readonly string[]): string[] => (listed.length ? [...listed] : [CLI_DEFAULT_HOST[cli]])
 
 const FORGE: Record<Cli, string> = { gh: 'GitHub', glab: 'GitLab' }
 
@@ -24,7 +24,7 @@ export function checkLogins(listed: Partial<Record<Cli, readonly string[]>>, pro
   })
 }
 
-export const tokenVarsSet = (environ: Record<string, string | undefined>): string[] => CLIS.flatMap(cli => TOKEN_VARS[cli].filter(k => !!environ[k]))
+const tokenVarsSet = (environ: Record<string, string | undefined>): string[] => CLIS.flatMap(cli => TOKEN_VARS[cli].filter(k => !!environ[k]))
 
 export function loginLines(found: readonly CliLogins[], environ: Record<string, string | undefined>): Line[] {
   const vars = tokenVarsSet(environ)

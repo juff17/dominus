@@ -14,7 +14,7 @@ const SKIP_FILES = /\.(md|txt|json|ya?ml|toml|lock|csv)$/
 const ESCAPED = /\\(["'`\\])/g
 const MIN_FRAGMENT = 8
 const MAX_CALL_LINES = 6
-export const GIT_MS = 60_000
+const GIT_MS = 60_000
 
 export type Marker = { where: string; text: string; regex: string }
 type Line = [path: string, lineNo: number, text: string]
@@ -66,7 +66,7 @@ export function markers(lines: readonly Line[]): Marker[] {
 
 export type Git = (cwd: string, args: string[]) => Promise<RunResult>
 
-export const gitIn: Git = async (cwd, args) => {
+const gitIn: Git = async (cwd, args) => {
   const base = ['git', '-c', 'core.fsmonitor=', '-C', cwd]
   const listed = await run([...base, 'config', '--null', '--name-only', '--get-regexp', '^filter\\.'], { timeout: GIT_MS })
   const drivers = new Set(listed.out.split('\0').map(k => /^filter\.(.+)\.[^.]+$/.exec(k)?.[1]).filter((d): d is string => Boolean(d)))

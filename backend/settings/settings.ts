@@ -17,8 +17,8 @@ const log = logger('settings')
 
 export const settingsFile = (): string => file('settings')
 
-export const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/
-export const MAX_HOSTS = 8
+const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/
+const MAX_HOSTS = 8
 
 type SettingValue = SettingRow['default']
 
@@ -85,7 +85,7 @@ function readObjectStrict(file: string): Record<string, unknown> {
   return r.value
 }
 
-export function readObject(file: string): Record<string, unknown> {
+function readObject(file: string): Record<string, unknown> {
   try {
     return readObjectStrict(file)
   } catch (e) {

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { STATE } from '../states.ts'
+import { Ink } from '../parts.tsx'
 import { autoFocus, Hit, ICON, Icon, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
@@ -160,9 +161,9 @@ export function Palette() {
                 const idx = i
                 return (
                   <button type="button" class="link pal-row" key={keys[idx]} role="option" aria-selected={on} onMouseMove={() => setSel(keys[idx] ?? null)} onClick={e => run(r, e.ctrlKey || e.metaKey)}>
-                    <span class="pal-mark" style={{ color: r.color }}>
+                    <Ink class="pal-mark" color={r.color}>
                       {r.glyph}
-                    </span>
+                    </Ink>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
                     </span>

@@ -46,9 +46,9 @@ export type MonitorSpec = SpecBase & {
 export const Role = { Work: 'work', Review: 'review' } as const
 export type Role = (typeof Role)[keyof typeof Role]
 export const ROLES: readonly Role[] = Object.values(Role)
-export const ROLE_SKILL: Record<Role, string> = { work: WORK_SKILL, review: 'check' }
+const ROLE_SKILL: Record<Role, string> = { work: WORK_SKILL, review: 'check' }
 const BEFORE_ROLE_FACT: Record<Role, string> = { work: 'ticket-work', review: 'check' }
-export const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
+const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
@@ -113,7 +113,7 @@ export const MONITORS: MonitorSkill[] = [
     name: t => `monitor ${short(t, 30)}`,
   },
 ]
-export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
+const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
 
 const socketsOf = (spec: AgentSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
 
@@ -290,7 +290,7 @@ export type BgChild = {
 }
 export type BgSpawn = (cmd: string, args: string[], opts: { cwd: string; detached: true; stdio: ['ignore', 'pipe', 'pipe'] }) => BgChild
 
-export const BG_TIMEOUT_MS = 60_000
+const BG_TIMEOUT_MS = 60_000
 
 export class BgTimeout extends Error {}
 

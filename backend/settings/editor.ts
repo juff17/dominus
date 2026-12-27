@@ -39,8 +39,7 @@ export type Place = { dir: string } | { file: string; line?: number }
 export type Plan = { name: string; cmd: string; args: string[]; target: string; titles: readonly string[] }
 type Root = (dir: string) => Promise<string>
 
-// fsmonitor off: the folder may be an agent's worktree, whose config the agent can write.
-export async function gitRoot(dir: string): Promise<string> {
+async function gitRoot(dir: string): Promise<string> {
   const r = await run(['git', '-c', 'core.fsmonitor=false', '-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 5000 })
   return (r.ok && r.out.trim()) || dir
 }

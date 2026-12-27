@@ -6,14 +6,14 @@ export const Level = { Debug: 'debug', Info: 'info', Warn: 'warn', Error: 'error
 export type Level = (typeof Level)[keyof typeof Level]
 export type Fields = Record<string, unknown>
 
-export const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
+const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
 export const MAX_BYTES = 1024 * 1024
 const CHECK_EVERY = 100
 
 const isLevel = (name: string | undefined): name is Level => name !== undefined && Object.hasOwn(LEVELS, name)
 
 export const logDir = (): string => file('logs')
-export function threshold(): number {
+function threshold(): number {
   const name = process.env.AGENT_HUB_LOG_LEVEL
   if (isLevel(name)) return LEVELS[name]
   return process.env.AGENT_HUB_DEBUG === '1' ? LEVELS.debug : LEVELS.info
@@ -114,7 +114,7 @@ export type Logger = {
   span<T>(name: string, fields: Fields, fn: () => T, opts?: { level?: Level; failLevel?: Level }): T
 }
 
-export function withSession(fields: Fields): Fields {
+function withSession(fields: Fields): Fields {
   const session = process.env.CLAUDE_CODE_SESSION_ID
   return session && fields.claude_session === undefined ? { ...fields, claude_session: session } : fields
 }

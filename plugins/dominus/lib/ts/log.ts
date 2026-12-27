@@ -3,7 +3,7 @@ import { file } from './contract.ts'
 
 export const Level = { Debug: 'debug', Info: 'info', Warn: 'warn', Error: 'error' } as const
 export type Level = (typeof Level)[keyof typeof Level]
-export type Fields = Record<string, unknown>
+type Fields = Record<string, unknown>
 
 const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 }
 const MAX_BYTES = 1024 * 1024
@@ -41,7 +41,7 @@ function json(fields: Fields): string {
   }
 }
 
-export function format(level: Level, component: string, message: string, fields: Fields = {}, now = new Date()): string {
+function format(level: Level, component: string, message: string, fields: Fields = {}, now = new Date()): string {
   return `${now.toISOString()} ${level.toUpperCase()} ${component}: ${message} ${json(fields)}`
 }
 

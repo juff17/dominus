@@ -7,7 +7,7 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Banner, Pill, Tag } from '../parts.tsx'
+import { Banner, Ink, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Empty, ICON, Icon, Search, useClickAway } from '../ui.tsx'
@@ -127,7 +127,7 @@ export function Tickets() {
                   <h2 class="side-label">
                     {lane === Lane.Mine ? 'Mine' : 'Unassigned'} <Pill>{rows.length}</Pill>
                   </h2>
-                  <div class="ticket-lanes" style={{ gridTemplateColumns: `repeat(${cols.length || 1}, minmax(188px, 1fr))` }}>
+                  <div class="ticket-lanes">
                     {cols.map(c => {
                       const cards = rows.filter(t => inColumn(columnOf(t), c))
                       return (
@@ -195,7 +195,7 @@ function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead |
       <span class="ticket-title">{t.title}</span>
       <TicketParent name={t.parent} />
       {(isMoving || line.text) && (
-        <span data-status-line class="ellipsis ticket-line" style={{ color: isMoving ? undefined : line.color }} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+        <Ink data-status-line class="ellipsis ticket-line" color={isMoving ? undefined : line.color} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
           {isMoving ? 'moving in Jira…' : line.text}
           {!isMoving && line.role && (
             <>
@@ -203,7 +203,7 @@ function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead |
               <RoleTag role={TICKET_ROLE[line.role]} />
             </>
           )}
-        </span>
+        </Ink>
       )}
       {t.startFailed && !t.agents[t.startFailed.role] && (
         <span data-start-failed={t.startFailed.role} title={t.startFailed.message} class="clamp2 ticket-failed">
@@ -262,9 +262,9 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
       <div class="card">
         {rows.map(([name, m, text]) => (
           <div key={name} data-setup={name}>
-            <b style={{ color: MARK[m].color }}>{MARK[m].glyph}</b>
+            <Ink as="b" color={MARK[m].color}>{MARK[m].glyph}</Ink>
             <span>{name}</span>
-            <span class="sub" style={{ color: m === Mark.No && name === 'Test call' ? MARK.no.color : undefined }}>{text}</span>
+            <Ink class="sub" color={m === Mark.No && name === 'Test call' ? MARK.no.color : undefined}>{text}</Ink>
           </div>
         ))}
       </div>

@@ -366,6 +366,18 @@ test('a move with no transition to the column, or only ones that ask for fields,
   assert.deepEqual(JSON.parse(either.calls.find(c => c.method === 'POST')?.body ?? ''), { transition: { id: '62' } })
 })
 
+test('a refusal that answers with a web page says its reason wasn’t JSON', async () => {
+  const fetch: FetchLike = async () => ({ ok: false, status: 502, headers: { get: () => null }, text: async () => '<html>Bad gateway</html>' })
+  const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet }).move('ENG-1', ['3'])
+  assert.match(!r.ok ? r.err : '', /^HTTP 502 on .*: its reason wasn’t JSON$/)
+})
+
+test('a refusal whose body can’t be read still says so beside its status', async () => {
+  const fetch: FetchLike = async () => ({ ok: false, status: 403, headers: { get: () => null }, text: async () => { throw new Error('socket closed') } })
+  const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet }).move('ENG-1', ['3'])
+  assert.match(!r.ok ? r.err : '', /^HTTP 403 on .*: its reason couldn’t be read, socket closed$/)
+})
+
 test("a move Jira refuses says Jira's reason, never the token", async () => {
   const fetch: FetchLike = async (_url, init) => {
     const post = init.method === 'POST'

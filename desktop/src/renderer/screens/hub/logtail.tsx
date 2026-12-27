@@ -11,6 +11,7 @@ import { LogsTab } from '../logs/tabs.tsx'
 import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
 import { useSync } from '../../effects.ts'
+import { Dot, Ink } from '../../parts.tsx'
 import { Empty, Pick } from '../../ui.tsx'
 import { type Chrome, Frame, type MenuAct, ShownKind } from './frame.tsx'
 import { type WidgetProps, optionOf, spanOf } from './peek.ts'
@@ -126,7 +127,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         ) : (
           s.status && (
             <span class="hw-ready ellipsis" title={s.status.say}>
-              <span class="dot7" style={{ background: TONE[s.status.tone] }} />
+              <Dot color={TONE[s.status.tone]} />
               <span class="ellipsis">{s.status.tone === Tone.Ok && !s.status.rollout && s.status.total > 0 && path[0] !== 'local' ? `${s.status.ready.toLocaleString('en-US')} of ${s.status.total.toLocaleString('en-US')} pods ready` : s.status.say}</span>
             </span>
           )
@@ -138,8 +139,8 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <span style={{ color: tally.errors ? 'var(--danger)' : 'var(--sub)' }}>{sayCount(tally.errors, 'error')}</span>
-              <span style={{ color: tally.warnings ? 'var(--warn)' : 'var(--sub)' }}>{sayCount(tally.warnings, 'warning')}</span>
+              <Ink color={tally.errors ? 'var(--danger)' : 'var(--sub)'}>{sayCount(tally.errors, 'error')}</Ink>
+              <Ink color={tally.warnings ? 'var(--warn)' : 'var(--sub)'}>{sayCount(tally.warnings, 'warning')}</Ink>
             </>
           )}
         </span>
@@ -167,11 +168,11 @@ function TailRow({ row, hasPods, path }: { row: LineRow | EventRow; hasPods: boo
     <button type="button" tabIndex={-1} class={`hw-tail-row ${isEvent ? 'event' : l.level}`} title={l.text} onClick={open}>
       <span class="at">{clock(l.at)}</span>
       {hasPods && !isEvent && (
-        <span class="pod ellipsis" style={{ color: podColor(l.pod) }}>
+        <Ink class="pod ellipsis" color={podColor(l.pod)}>
           {l.short}
-        </span>
+        </Ink>
       )}
-      <span class="dot7" style={{ background: isEvent ? 'var(--warn)' : DOT[l.level] }} />
+      <Dot color={isEvent ? 'var(--warn)' : DOT[l.level]} />
       <span class="ellipsis">{isEvent ? l.text : <LineText line={l} query={PLAIN.query} />}</span>
       {row.kind === RowKind.Line && row.more > 0 && <span class="more">+{row.more}</span>}
     </button>

@@ -47,10 +47,10 @@ export type Plan = {
   bwrap: boolean
 }
 
-export const ALWAYS = ['tmux', 'jq']
-export const SANDBOX = ['bubblewrap', 'socat']
-export const DIAGRAMS = ['imagemagick']
-export const KEYRING = ['libsecret-tools']
+const ALWAYS = ['tmux', 'jq']
+const SANDBOX = ['bubblewrap', 'socat']
+const DIAGRAMS = ['imagemagick']
+const KEYRING = ['libsecret-tools']
 
 export const REPO_PLUGINS = ['dominus@dominus', 'diagram-pane@dominus'] as const
 

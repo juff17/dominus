@@ -16,7 +16,7 @@ const Trigger = { Push: 'push', Tag: 'tag', Schedule: 'schedule', Mr: 'mr', Pr: 
 type Trigger = (typeof Trigger)[keyof typeof Trigger]
 const StageState = { Passed: 'passed', Failed: 'failed', Running: 'running', Manual: 'manual', Waiting: 'waiting', Canceled: 'canceled', Skipped: 'skipped' } as const
 type StageState = (typeof StageState)[keyof typeof StageState]
-export type Stage = { name: string; state: StageState; done: number; total: number }
+type Stage = { name: string; state: StageState; done: number; total: number }
 const PipeState = { Running: 'running', Failed: 'failed', Manual: 'manual', Passed: 'passed', Pending: 'pending', Canceled: 'canceled', Skipped: 'skipped' } as const
 type PipeState = (typeof PipeState)[keyof typeof PipeState]
 
@@ -60,7 +60,7 @@ export type PipeHost = {
   missed?: string[]
 } & ({ ok: true } | { ok: false; why: Why; err: string })
 
-export type ProjectRef = { forge: ForgeId; host: string; project: string }
+type ProjectRef = { forge: ForgeId; host: string; project: string }
 export type PrSource = ProjectRef & { number: number; url: string; from: PipeFrom[] }
 
 export type OpenPr = { project: string; branch: string; url: string; prRef: string }
@@ -68,7 +68,7 @@ export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: st
 
 export const GateResultWhy = { Changed: 'changed', Failed: 'failed' } as const
 export type GateResultWhy = (typeof GateResultWhy)[keyof typeof GateResultWhy]
-export type GateResult = { ok: true } | { ok: false; why: GateResultWhy; err: string }
+type GateResult = { ok: true } | { ok: false; why: GateResultWhy; err: string }
 
 export type PipelinesClient = {
   fetch: (q: PipeQuery, before?: PipeHost) => Promise<PipeHost>

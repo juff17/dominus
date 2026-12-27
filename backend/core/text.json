@@ -883,32 +883,6 @@
     "notRunning": "This agent isn’t running. Restart it on the Board, or reopen it from History.\nPress any key to close."
   },
   "todo": {
-    "categories": {
-      "bug": {
-        "name": "bug",
-        "short": "bug"
-      },
-      "feature": {
-        "name": "feature",
-        "short": "feat"
-      },
-      "follow-up": {
-        "name": "follow-up",
-        "short": "follow"
-      },
-      "docs": {
-        "name": "docs",
-        "short": "docs"
-      },
-      "question": {
-        "name": "question",
-        "short": "ask"
-      },
-      "other": {
-        "name": "other",
-        "short": "other"
-      }
-    },
     "handOff": {
       "someFailed": "Started {n}; couldn’t start {failed}",
       "allFailed": "couldn’t start {failed}",

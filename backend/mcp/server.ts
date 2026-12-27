@@ -66,7 +66,8 @@ export async function handle(line: string, cx: ToolContext): Promise<Reply | nul
   let m: unknown
   try {
     m = JSON.parse(line)
-  } catch {
+  } catch (err) {
+    log.warn('request not json', { pid: cx.caller, err: err instanceof Error ? err.name : String(err), size: line.length })
     return fail(null, PARSE_ERROR, 'Not JSON')
   }
   return respond(m, cx)

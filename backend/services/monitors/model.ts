@@ -38,7 +38,7 @@ import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows, sam
 
 const log = logger('monitors')
 
-export const AUTO_LINE = 'Started: automatically, on a pipeline you triggered'
+const AUTO_LINE = 'Started: automatically, on a pipeline you triggered'
 
 export type MonitorsWorld = {
   forge: ForgeClient
@@ -76,7 +76,7 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   now: Date.now,
 })
 
-export type MonitorsData = {
+type MonitorsData = {
   hosts: HostResult[]
   refreshing: boolean
   pipes: { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean; rev: number }

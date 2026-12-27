@@ -1,5 +1,5 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
-import { Pill } from '../../parts.tsx'
+import { Ink, Pill } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
 import { couldntRead } from '../../read-names.ts'
@@ -67,9 +67,9 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         </span>
         <TicketParent name={t.parent} />
         {status && (
-          <span class="ellipsis hw-aside" title={status} style={{ color: moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color }}>
+          <Ink class="ellipsis hw-aside" title={status} color={moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color}>
             {status}
-          </span>
+          </Ink>
         )}
       </button>
     )

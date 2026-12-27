@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
 import { changes, useAdjust } from '../../effects.ts'
 import { STATE } from '../../states.ts'
+import { Dot } from '../../parts.tsx'
 import { ICON, Icon } from '../../ui.tsx'
 import { AgentTerminal, stopAgent } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
@@ -31,6 +32,7 @@ export function useChat(env: string): ChatHandle {
   const typer = useRef<{ env: string; type: Typer } | null>(null)
   const [ready, setReady] = useState(0)
   const busy = useRef(false)
+  const told = useRef<Waiting | null>(null)
   const chat = data?.chats.find(c => c.id === env)
   const agent = snapshot?.agents.find(a => a.id === chat?.agentId || (chat?.jobId && a.jobId === chat.jobId))
   const state = agent ? (agent.isStopped ? 'stopped' : 'running') : (chat?.state ?? ChatState.None)
@@ -67,8 +69,11 @@ export function useChat(env: string): ChatHandle {
     void at
       .type(next.text, { isSent: next.isSent })
       .then(() => setQueue(env, q => q.filter(x => x !== next)))
-      .catch(() => {
+      .catch((err: unknown) => {
         if (typer.current === at) typer.current = null
+        if (told.current === next) return
+        told.current = next
+        say({ isOk: false, message: `Couldn’t send that to ${env} logs yet, so it waits: ${err instanceof Error ? err.message : String(err)}` })
       })
       .finally(() => {
         busy.current = false
@@ -123,7 +128,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
     <>
       {!isOpen && (
         <button type="button" class="split-fold log-chatbar" aria-label={`Open ${name}`} aria-expanded={false} onClick={onToggle}>
-          <span class="dot7" style={{ background: dot }} />
+          <Dot color={dot} />
           <b>{name}</b>
           <span class="ellipsis grow sub">{says}</span>
           <Icon d={ICON.up} size={14} width={2} />
@@ -145,7 +150,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
       )}
       <section ref={me} class="split-pane bottom log-chat" aria-label={name} hidden={!isOpen} style={{ height }}>
         <header>
-          <span class="dot7" style={{ background: dot }} />
+          <Dot color={dot} />
           <h2>{name}</h2>
           <span class="ellipsis grow sub">{says}</span>
           {actions}

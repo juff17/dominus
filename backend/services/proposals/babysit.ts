@@ -17,7 +17,7 @@ import { RebaseKind } from './babysit-kinds.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
-export const DEPLOYS = /deploy|release|prod/i
+const DEPLOYS = /deploy|release|prod/i
 
 const SHA = /^[0-9a-fA-F]{4,40}$/
 const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -29,7 +29,7 @@ const partition = (s: string, sep: string): [string, string] => {
   return at < 0 ? [s, ''] : [s.slice(0, at), s.slice(at + sep.length)]
 }
 
-export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote'] as const
+const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote'] as const
 export type Notes = Partial<Record<(typeof NOTE_KEYS)[number], string>>
 
 export function notesPath(env: Record<string, string | undefined>, f: Pick<Repo, 'host' | 'project'>, number: number | string, session: string): string {
@@ -201,7 +201,7 @@ export const pushArgs = (p: PushPlan): string[] => [
 
 export const pushCommand = (p: PushPlan): string => ['git', ...pushArgs(p)].map(shlexQuote).join(' ')
 
-export async function fetchComment(cx: Caller, url: string, cid: string): Promise<Record<string, unknown>> {
+async function fetchComment(cx: Caller, url: string, cid: string): Promise<Record<string, unknown>> {
   const { repo: f, number } = parseUrl(url)
   const [kind, num] = partition(cid, ':')
   let path: string | null = null
@@ -498,7 +498,7 @@ export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(bu
 
 export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, handBack, run: ran(runPush) }
 
-export const move: Kind = {
+const move: Kind = {
   kinds: ['move'],
   isEditable: false,
   build: built(buildMove),

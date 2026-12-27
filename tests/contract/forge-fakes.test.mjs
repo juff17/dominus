@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { CONF, REPO, failure } from '../harness.mjs'
 
 const { differences, fieldPaths, loadReal, loadShapes, queryFields } = await import(join(REPO, 'scripts', 'fakes', 'shape.ts'))
-const { githubArgs, gitlabPr, parseGithub } = await import(join(CONF, 'services', 'monitors', 'forge.ts'))
+const { githubArgs, gitlabPr, parseGithub } = await import('../../backend/services/monitors/forge.ts')
 const { gitlabPipeline } = await import(join(CONF, 'services', 'monitors', 'checks.ts'))
 const { JobState, githubJobState, gitlabJobState, gitlabPipe } = await import(join(CONF, 'services', 'monitors', 'pipelines.ts'))
 const { gitlabMine } = await import(join(CONF, 'services', 'monitors', 'autowatch.ts'))
@@ -76,7 +76,7 @@ test('every job status and conclusion of the real forges has the state it should
 test('every merge state of the real forges says whether a PR conflicts or is behind, in the PR list and to its watcher', async () => {
   const { MergeStateStatus, MergeableState } = real.enums.github
   const node = JSON.parse(readFileSync(join(FAKES, 'gh-graphql.json'), 'utf8')).data.mine.nodes[0]
-  const stateOf = more => parseGithub({ data: { viewer: { login: 'jd' }, mine: { nodes: [{ ...node, ...more }] } } }, 'github.com').prs[0].branch.state
+  const stateOf = more => parseGithub({ data: { viewer: { login: 'jd' }, mine: { nodes: [{ ...node, ...more }] } } }, 'github.com')?.prs[0]?.branch.state
   const github = { DIRTY: 'conflict', BEHIND: 'behind' }
   for (const s of MergeStateStatus) assert.equal(stateOf({ mergeable: 'MERGEABLE', mergeStateStatus: s }), github[s] ?? 'ok', s)
   for (const s of MergeableState) assert.equal(stateOf({ mergeable: s, mergeStateStatus: 'UNKNOWN' }), { CONFLICTING: 'conflict', MERGEABLE: 'ok' }[s] ?? 'unknown', s)
@@ -84,6 +84,7 @@ test('every merge state of the real forges says whether a PR conflicts or is beh
   const gitlab = { CONFLICT: 'conflict', NEED_REBASE: 'behind', MERGEABLE: 'ok' }
   for (const s of real.enums.gitlab.DetailedMergeStatus) {
     const shown = gitlabPr({ ...mr, detailed_merge_status: s.toLowerCase() }, { mr: null, approvals: null, discussions: null, jobs: null }, 'gitlab.example.com')
+    assert.ok(shown, s)
     assert.deepEqual([shown.branch.state, shown.reviews.changes], [gitlab[s] ?? 'unknown', s === 'REQUESTED_CHANGES'], s)
   }
   const log = { debug() {}, warn() {}, info() {}, error() {}, enabled: () => false }

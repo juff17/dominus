@@ -6,7 +6,7 @@ import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
-import { Banner, Check, LineCount, Stepper, Tag } from './parts.tsx'
+import { Banner, Check, Ink, LineCount, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
 import { Chevron, Empty, ICON, Icon } from './ui.tsx'
 
@@ -367,7 +367,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           </span>
         </button>
         <Tag>
-          <span style={{ color }}>{statusName}</span>
+          <Ink color={color}>{statusName}</Ink>
         </Tag>
         <LineCount add={f.add ?? 0} del={f.del ?? 0} />
         <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />

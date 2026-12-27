@@ -19,7 +19,7 @@ export type JiraKey = (typeof JIRA_KEYS)[number]
 export const JIRA_NEEDED: readonly JiraKey[] = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN']
 
 export const TOKEN_STORE = 'JIRA_TOKEN_STORE'
-export const TOKEN_ACCOUNT = 'jira-api-token'
+const TOKEN_ACCOUNT = 'jira-api-token'
 const TOKEN_LABEL = 'Dominus Jira API token'
 const TOKEN_MS = 60_000
 
@@ -135,7 +135,7 @@ export function setEnvLines(text: string, changes: Partial<Record<string, string
   return `${lines.join('\n')}\n`
 }
 
-export const exampleFile = (): string => join(CONF, '..', '.env.example')
+const exampleFile = (): string => join(CONF, '..', '.env.example')
 
 export const KeyringMove = { Moved: 'moved', None: 'none', NoKeyring: 'no-keyring', Refused: 'refused' } as const
 export type KeyringMove = (typeof KeyringMove)[keyof typeof KeyringMove]

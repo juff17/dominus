@@ -96,7 +96,7 @@ export type ProposalSummary = {
 export type Note = { file: string; title: string; message: string; detail?: string; url?: string; session: string; at: number; agentId: string | null }
 export type Brings = { what: string; file: string }
 export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
-export type Snapshot = {
+type Snapshot = {
   at: number
   agents: Agent[]
   families?: PrFamily[]
@@ -416,7 +416,6 @@ export function go(route: Route): Promise<boolean> {
     return yes
   })
 }
-export const guarded = (): boolean => leaving !== null
 export const asking = (): boolean => question !== null || leaving !== null
 export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })

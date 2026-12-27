@@ -48,7 +48,7 @@ export function parentOf(p: string): string {
   return i <= 0 ? '/' : p.slice(0, i)
 }
 
-export function purePath(p: string): string {
+function purePath(p: string): string {
   const root = p.startsWith('//') && !p.startsWith('///') ? '//' : p.startsWith('/') ? '/' : ''
   const joined = root + partsOf(p).join('/')
   return joined || '.'
@@ -142,11 +142,16 @@ export function realpath(filename: string): string {
 
 export const resolve = (p: string): string => realpath(p)
 
+function unchecked(path: string, err: unknown): void {
+  if (!['ENOENT', 'ENOTDIR'].includes(codeOf(err))) LOG.debug('path not checked', { path, err: codeOf(err) || String(err) })
+}
+
 export function lexists(p: string): boolean {
   try {
     lstatSync(p)
     return true
-  } catch {
+  } catch (e) {
+    unchecked(p, e)
     return false
   }
 }
@@ -154,7 +159,8 @@ export function lexists(p: string): boolean {
 export function isdir(p: string): boolean {
   try {
     return statSync(p).isDirectory()
-  } catch {
+  } catch (e) {
+    unchecked(p, e)
     return false
   }
 }

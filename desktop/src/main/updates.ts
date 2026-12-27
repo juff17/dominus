@@ -9,12 +9,12 @@ import type { Notice } from './notices.ts'
 
 const log = logger('desktop')
 
-export const CHECK_EVERY_MS = 24 * 60 * 60_000
+const CHECK_EVERY_MS = 24 * 60 * 60_000
 const CHECK_TIMEOUT_MS = 10_000
 
 export const isDev = (): boolean => process.env.DOMINUS_DEV === '1'
 
-export const dominusCli = (): string => join(process.env.DOMINUS_REPO ?? join(import.meta.dirname, '..', '..'), 'backend', 'bin', 'dominus')
+const dominusCli = (): string => join(process.env.DOMINUS_REPO ?? join(import.meta.dirname, '..', '..'), 'backend', 'bin', 'dominus')
 
 export async function newerRelease(have: string, get: typeof fetch = fetch): Promise<string | null> {
   const res = await get(latestUrl(), { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS), headers: { accept: 'application/json' } })

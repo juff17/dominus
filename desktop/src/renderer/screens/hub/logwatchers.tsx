@@ -4,6 +4,7 @@ import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../lo
 import { LogsTab } from '../logs/tabs.tsx'
 import { MOOD } from '../logs/watchers.tsx'
 import { Frame, type MenuAct, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
+import { Dot, Ink } from '../../parts.tsx'
 import { PeekKind, type WidgetProps, isOn } from './peek.ts'
 
 const BUTTON_FROM_PX = 340
@@ -35,15 +36,15 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   return (
     <li class={`hw-r hw-watch${on ? ' sel' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
-      <span class="dot8" style={{ background: x.isBad ? 'var(--danger)' : MOOD[x.mood] }} />
+      <Dot size={8} color={x.isBad ? 'var(--danger)' : MOOD[x.mood]} />
       <span class="hw-watch-text">
         <span class="hw-watch-name">
           <b class="ellipsis">{x.name}</b>
           {px >= SERVICE_FROM_PX && x.service && <span class="mono sub">{x.service}</span>}
         </span>
-        <span class="ellipsis" style={{ color: x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)' }}>
+        <Ink class="ellipsis" color={x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)'}>
           {x.say}
-        </span>
+        </Ink>
       </span>
       {needs && px >= BUTTON_FROM_PX && (
         <button type="button" class="b b-accent b-small" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>

@@ -13,7 +13,7 @@ export const GH_URL = 'https://github.com/jd/gizmo/pull/91'
 export const GL_URL = 'https://gitlab.com/grp/sub/gizmo/-/merge_requests/91'
 export const GL_PROJ = 'projects/grp%2Fsub%2Fgizmo'
 
-export type Call = { cli: string; method: string; path: string; argv: string[] }
+type Call = { cli: string; method: string; path: string; argv: string[] }
 
 export type Box = {
   root: string

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { EVEN, Fold, type Split, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
-import { Pill } from './parts.tsx'
+import { Dot, Pill } from './parts.tsx'
 import { ICON, Icon } from './ui.tsx'
 
 const GAP = 14
@@ -12,7 +12,7 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
   const label = isAlone ? 'Show both' : `${p.name} only`
   return (
     <header>
-      {p.dot && <span class="dot7" style={{ background: p.dot }} />}
+      {p.dot && <Dot color={p.dot} />}
       <h2>{p.name}</h2>
       {Boolean(p.count) && <Pill>{p.count}</Pill>}
       <span class="ellipsis grow sub">{p.sub}</span>
@@ -26,7 +26,7 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
 function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void }) {
   return (
     <button type="button" class="split-fold" aria-label={`Show ${p.name}`} aria-expanded={false} onClick={onOpen}>
-      {p.dot && <span class="dot7" style={{ background: p.dot }} />}
+      {p.dot && <Dot color={p.dot} />}
       <b>{p.name}</b>
       <span class="ellipsis grow sub">{p.last}</span>
       <Icon d={icon} size={14} width={2} />

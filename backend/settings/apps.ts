@@ -22,7 +22,6 @@ export const TERMINALS: Readonly<Record<string, TerminalApp>> = {
 
 export const terminalApp = (path: string): TerminalApp | undefined => TERMINALS[basename(path)]
 
-// line: the arguments before file:line. titles: how its window titles end, so an open window can be focused.
 export type EditorApp = {
   name: string
   cmds: readonly string[]

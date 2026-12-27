@@ -46,6 +46,8 @@ function each(fn) {
   }
 }
 
+const resolved = (fixture, env) => nodeJson({ env }, `await import(${JSON.stringify(join(REPO, 'tests', 'fixtures', 'paths', fixture))})`)
+
 test('the plugin’s copies of contract.json are the same file, and contract.sh is what contract.ts makes of it', () => {
   assert.deepEqual(JSON.parse(readFileSync(join(REPO, 'plugins', 'dominus', 'lib', 'contract.json'), 'utf8')), contract)
   const box = sandbox('shared-paths-sh')
@@ -60,26 +62,7 @@ test('the plugin’s copies of contract.json are the same file, and contract.sh 
 
 test('Node: contract.ts and the modules that use it resolve what the JSON says', () => {
   each((name, env, want) => {
-    const m = f => JSON.stringify(join(CONF, f))
-    const got = nodeJson(
-      { env },
-      `const c = await import(${m('core/contract.ts')})
-const paths = await import(${m('core/paths.ts')})
-const settings = await import(${m('settings/settings.ts')})
-const log = await import(${m('core/log.ts')})
-const todo = await import(${m('services/todos/store.ts')})
-const images = await import(${m('core/images.ts')})
-const prefs = await import(${m('settings/prefs.ts')})
-const pick = (keys, fn) => Object.fromEntries(keys.map(k => [k, fn(k)]))
-console.log(JSON.stringify({
-  dirs: pick(${JSON.stringify(Object.keys(contract.dirs))}, c.dir),
-  files: pick(${JSON.stringify(Object.keys(contract.files))}, c.file),
-  sockets: pick(${JSON.stringify(Object.keys(contract.sockets))}, c.socket),
-  users: { run: paths.RUN, claude: paths.CLAUDE_FILE,
-    tabs: paths.TABS_SOCKET, settings: settings.settingsFile(), logs: log.logDir(),
-    todos: todo.STORE, images: images.imagesDir('todo'), recents: prefs.storePaths().recents },
-}))`,
-    )
+    const got = resolved('backend-paths.mjs', env)
     assert.deepEqual({ dirs: got.dirs, files: got.files, sockets: got.sockets }, want, name)
     assert.deepEqual(got.users, {
       run: want.dirs.run,
@@ -96,18 +79,7 @@ console.log(JSON.stringify({
 
 test('the plugin’s TypeScript (plugins/dominus/lib/ts) resolves what the JSON says', () => {
   each((name, env, want) => {
-    const m = f => JSON.stringify(join(REPO, 'plugins', 'dominus', 'lib', 'ts', f))
-    const got = nodeJson(
-      { env },
-      `const c = await import(${m('contract.ts')})
-const log = await import(${m('log.ts')})
-const pick = (keys, fn) => Object.fromEntries(keys.map(k => [k, fn(k)]))
-console.log(JSON.stringify({
-  dirs: pick(${JSON.stringify(Object.keys(contract.dirs))}, c.dir),
-  files: pick(${JSON.stringify(Object.keys(contract.files))}, c.file),
-  users: { logs: log.logDir() },
-}))`,
-    )
+    const got = resolved('plugin-paths.mjs', env)
     assert.deepEqual({ dirs: got.dirs, files: got.files }, { dirs: want.dirs, files: want.files }, name)
     assert.deepEqual(got.users, { logs: want.files.logs }, name)
   })

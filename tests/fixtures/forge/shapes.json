@@ -189,6 +189,7 @@
   "writes": {
     "gh": [
       { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls$", "fields": ["title", "head", "base", "body"] },
+      { "method": "PATCH", "path": "^repos/[^/]+/[^/]+/pulls/\\d+$", "fields": ["body"] },
       { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments$", "fields": ["body", "commit_id", "path", "side", "line"] },
       { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments/\\d+/replies$", "fields": ["body"] },
       { "method": "POST", "path": "^repos/[^/]+/[^/]+/issues/\\d+/comments$", "fields": ["body"] },
@@ -202,6 +203,7 @@
       { "method": "POST", "path": "^projects/[^/]+/merge_requests$", "fields": ["title", "source_branch", "target_branch", "description"] },
       { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/notes$", "fields": ["body"] },
       { "method": "DELETE", "path": "^projects/[^/]+/merge_requests/\\d+/notes/\\d+$", "fields": [] },
+      { "method": "PUT", "path": "^projects/[^/]+/merge_requests/\\d+$", "fields": ["description"] },
       { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions$", "fields": ["body", "position"] },
       { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+/notes$", "fields": ["body"] },
       { "method": "PUT", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+$", "fields": ["resolved"] },

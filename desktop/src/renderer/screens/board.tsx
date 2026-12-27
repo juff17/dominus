@@ -10,7 +10,7 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { GlyphBox, Pill, Tag } from '../parts.tsx'
+import { GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone, counted, needsYou } from '../states.ts'
 import { Empty, HIGH_CONTEXT, ICON, Icon, Ring, Search, Seg } from '../ui.tsx'
 import { KIND, RUN_LOOK } from './running-model.ts'
@@ -217,7 +217,7 @@ export function Board() {
                   <span class="sub">{done.length - 4} older</span>
                   {done.slice(4).map(a => (
                     <button type="button" key={a.id} class="link side-row line sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                      <span style={{ color: STATE.done.color }}>{STATE.done.glyph}</span>
+                      <Ink color={STATE.done.color}>{STATE.done.glyph}</Ink>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
                         {doingOf(a)}
@@ -315,16 +315,16 @@ function tipPlace(r: DOMRect): Omit<Hover, 'id'> {
 
 function LaneName({ look, name = look.name }: { look: Look; name?: string }) {
   return (
-    <span style={{ color: look.color }}>
+    <Ink color={look.color}>
       {look.glyph} {name}
-    </span>
+    </Ink>
   )
 }
 
 function TipSaid({ who, look, children }: { who: string; look?: Look; children: ComponentChildren }) {
   return (
     <div class={`tip-said ${look ? '' : 'tip-you'}`} data-tip={who.toLowerCase()}>
-      <b style={{ color: look?.color }}>{who}</b>
+      <Ink as="b" color={look?.color}>{who}</Ink>
       <div class="tip-body">{children}</div>
     </div>
   )
@@ -418,9 +418,9 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 }}
               >
                 <td>
-                  <b style={{ color: s.color }}>
+                  <Ink as="b" color={s.color}>
                     {s.glyph} {s.name}
-                  </b>
+                  </Ink>
                 </td>
                 <td>
                   <b>

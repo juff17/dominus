@@ -85,7 +85,7 @@ export function emitter(log: Logger, write: Write): Emit {
   }
 }
 
-export const ERROR_REPEAT = 10
+const ERROR_REPEAT = 10
 export const FIRST_CALL_WAITS: readonly number[] = [5, 10, 20, 40]
 const CLIENT_ERROR = /^(?![\s\S]*rate limit)[\s\S]*\bHTTP 4(?!29)\d\d\b/i
 
@@ -96,7 +96,7 @@ export const isSystemError = (e: unknown): boolean => {
   return typeof code === 'string' && /^E[A-Z0-9]+$/.test(code)
 }
 
-export const isNetwork = (e: unknown): boolean => e instanceof ApiError || isSystemError(e)
+const isNetwork = (e: unknown): boolean => e instanceof ApiError || isSystemError(e)
 export const isShape = (e: unknown): boolean => e instanceof ShapeError || e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError
 export const isRetryable = (e: unknown): boolean => isNetwork(e) || isShape(e)
 

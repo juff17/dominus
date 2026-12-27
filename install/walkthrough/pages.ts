@@ -6,7 +6,7 @@ import { editorOf } from '../../backend/settings/editor.ts'
 import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
 import type { Found } from './terminal.ts'
 
-export type SelectChoice<V> = { value: V; name: string; description?: string; checked?: boolean }
+type SelectChoice<V> = { value: V; name: string; description?: string; checked?: boolean }
 
 export type Prompts = {
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
@@ -40,11 +40,11 @@ export const TerminalPick = { Ghostty: 'ghostty', Installer: 'installer', Other:
 export type TerminalPick = (typeof TerminalPick)[keyof typeof TerminalPick]
 export const Forges = { Github: 'github', Gitlab: 'gitlab', Both: 'both' } as const
 export type Forges = (typeof Forges)[keyof typeof Forges]
-export type EditorPick = Settings['editor.app']
+type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
-export const PAGES = 9
-export const DEFAULT_FOLDER = '~'
+const PAGES = 9
+const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
   'Always installed: dominusd, the backend every part talks to, and the Dominus plugin',

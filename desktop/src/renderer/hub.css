@@ -64,7 +64,7 @@
 .hw-cell .pipe-ask-text { display: none; }
 .hw-cell > .b { margin-left: auto; }
 
-.hw-lanes { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px; }
+.hw-lanes { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 6px; }
 .hw.editing .hw-lanes { padding-top: 0; }
 .hw .lane { background: var(--sunken); }
 .hw .lane > h3 { display: flex; align-items: center; gap: 7px; font-size: var(--text-sm); font-weight: 600; padding: 0 2px; flex-shrink: 0; }

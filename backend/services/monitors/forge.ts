@@ -12,7 +12,7 @@ import { type Watching, othersThan, watchedSearches } from './watching.ts'
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }
 export const BranchState = { Ok: 'ok', Behind: 'behind', Conflict: 'conflict', Unknown: 'unknown' } as const
 export type BranchState = (typeof BranchState)[keyof typeof BranchState]
-export type Branch = { state: BranchState; behind: number | null }
+type Branch = { state: BranchState; behind: number | null }
 
 export type Pr = {
   forge: ForgeId
@@ -40,13 +40,13 @@ export type Pr = {
 
 export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[]; isPartial?: true } & ({ ok: true } | { ok: false; why: Why; err: string; until?: number })
 
-export const LIMITED_MS = 5 * 60_000
+const LIMITED_MS = 5 * 60_000
 
 export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult, watching?: Watching) => Promise<HostResult> }
 
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
-export const markOf = (read: unknown): string => createHash('sha1').update(JSON.stringify(read)).digest('hex').slice(0, 16)
+const markOf = (read: unknown): string => createHash('sha1').update(JSON.stringify(read)).digest('hex').slice(0, 16)
 
 function githubBranch(pr: JsonRecord): Branch {
   if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') return { state: BranchState.Conflict, behind: null }
@@ -130,7 +130,7 @@ export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[
   return { me: str(data.viewer.login), prs: [...out.values()] }
 }
 
-export type GitlabDetail = { mr: unknown; approvals: unknown; discussions: unknown; jobs: unknown }
+type GitlabDetail = { mr: unknown; approvals: unknown; discussions: unknown; jobs: unknown }
 
 const unresolved = (discussions: unknown): number =>
   list(discussions).filter(d => list(rec(d).notes).some(n => isRecord(n) && n.resolvable === true && n.resolved === false)).length
@@ -234,10 +234,10 @@ const CHECKS_PAGE = `query($id: ID!, $after: String!) {
 }`
 
 export const GITHUB_PAGES = { search: 4, threads: 5, checks: 5 }
-export const GITLAB_PAGES = { mrs: 1, discussions: 5, jobs: 5 }
+const GITLAB_PAGES = { mrs: 1, discussions: 5, jobs: 5 }
 const PER = 100
 const WATCHED_DAYS = 30
-export const GITLAB_REUSE_MS = 5 * 60_000
+const GITLAB_REUSE_MS = 5 * 60_000
 const GL_MOVING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'waiting_for_callback', 'scheduled', 'canceling'])
 
 const SEARCHES = {
@@ -266,7 +266,7 @@ const graphqlArgs = (host: string, query: string, vars: Record<string, string>):
 
 export const githubArgs = (host: string): string[] => graphqlArgs(host, GITHUB_QUERY, SEARCHES)
 
-export const gitlabArgs = (host: string, path: string): string[] => ['api', '--hostname', host, path]
+const gitlabArgs = (host: string, path: string): string[] => ['api', '--hostname', host, path]
 
 export type ForgeClientOptions = {
   run: Runner

@@ -2,7 +2,7 @@ export const LogsSource = { Docker: 'docker', K8s: 'k8s' } as const
 export type LogsSource = (typeof LogsSource)[keyof typeof LogsSource]
 export const OptKind = { Value: 'value', Flag: 'flag', Append: 'append' } as const
 export type OptKind = (typeof OptKind)[keyof typeof OptKind]
-export type Opt = {
+type Opt = {
   flags: string[]
   dest: string
   kind?: OptKind
@@ -13,7 +13,7 @@ export type Opt = {
   metavar?: string
   help?: string
 }
-export type Positional = { dest: string; many?: boolean; help?: string }
+type Positional = { dest: string; many?: boolean; help?: string }
 export type Spec = {
   prog: string
   options: Opt[]
@@ -39,7 +39,7 @@ export class Usage extends Error {
 const shown = (o: Opt): string => o.flags.join('/')
 const metavarOf = (o: Opt): string => o.metavar ?? (o.choices ? `{${o.choices.join(',')}}` : o.dest.toUpperCase())
 
-export function usage(spec: Spec): string {
+function usage(spec: Spec): string {
   const parts = ['[-h]']
   for (const o of spec.options) {
     const flag = o.flags[0]
@@ -50,7 +50,7 @@ export function usage(spec: Spec): string {
   return `usage: ${spec.prog} ${parts.join(' ')}`
 }
 
-export function help(spec: Spec): string {
+function help(spec: Spec): string {
   const lines = [usage(spec), '']
   if (spec.description) lines.push(spec.description, '')
   if (spec.positionals.length) {

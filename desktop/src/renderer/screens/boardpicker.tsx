@@ -63,7 +63,7 @@ export function BoardPicker({ close }: { close: () => void }) {
   }
   const isReading = (!all && !why) || (words && near && !near.length && !found && !why)
   return (
-    <Dialog label="Choose a board" close={close} width="min(520px, 92vw)" isHigh>
+    <Dialog label="Choose a board" close={close} width="small" isHigh>
       <div class="ticket-picker">
         <form
           ref={focusFilter}

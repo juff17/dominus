@@ -72,7 +72,7 @@ function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]):
 type Openings = Pick<FamilySources, 'openersOf' | 'prOf'> & { linksOf: (id: string) => SessionLinks }
 const noOpenings: Openings = { openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS }
 
-export type ApiNote = Note & { agentId: string | null }
+type ApiNote = Note & { agentId: string | null }
 
 export type Snapshot = {
   at: number

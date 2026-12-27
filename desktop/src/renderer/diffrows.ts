@@ -1,13 +1,13 @@
 export const LineKind = { Ctx: 'ctx', Add: 'add', Del: 'del' } as const
 export type LineKind = (typeof LineKind)[keyof typeof LineKind]
 export type Line = { kind: LineKind; o: number | null; n: number | null; text: string }
-export type Hunk = { o: number; n: number; oLen: number; nLen: number; at: string; lines: Line[] }
+type Hunk = { o: number; n: number; oLen: number; nLen: number; at: string; lines: Line[] }
 export type Parsed = { hunks: Hunk[]; isBinary: boolean }
 
 export const RowKind = { Gap: 'gap', Hunk: 'hunk', Pair: 'pair', Line: 'line' } as const
 export type RowKind = (typeof RowKind)[keyof typeof RowKind]
-export type Gap = { kind: typeof RowKind.Gap; key: number; count: number }
-export type Head = { kind: typeof RowKind.Hunk; text: string }
+type Gap = { kind: typeof RowKind.Gap; key: number; count: number }
+type Head = { kind: typeof RowKind.Hunk; text: string }
 export type Side = { kind: LineKind; num: number; text: string } | null
 export type SplitRow = Gap | Head | { kind: typeof RowKind.Pair; left: Side; right: Side }
 export type InlineRow = Gap | Head | { kind: typeof RowKind.Line; line: Line }
@@ -111,7 +111,7 @@ export function splitRows(p: Parsed, full = false, open: ReadonlySet<number> = n
 
 const Change = { Add: 'add', Del: 'del', Both: 'both' } as const
 type Change = (typeof Change)[keyof typeof Change]
-export function changeOf(row: SplitRow | InlineRow): Change | null {
+function changeOf(row: SplitRow | InlineRow): Change | null {
   if (row.kind === RowKind.Line) return row.line.kind === LineKind.Ctx ? null : row.line.kind
   if (row.kind !== RowKind.Pair) return null
   const del = row.left?.kind === LineKind.Del

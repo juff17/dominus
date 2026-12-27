@@ -33,7 +33,7 @@ export function port(name: keyof typeof contract.ports, env: Env = process.env):
 
 export { contract }
 
-export function shellLines(): string {
+function shellLines(): string {
   const v = (name: string) => `AH_${name.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()}`
   const base = (d: { env: string; fallback: string }) => `\${${d.env}:-${d.fallback.replace(/^~/, '$HOME')}}`
   const lines = ['# shellcheck shell=bash', '# shellcheck disable=SC2034']

@@ -123,7 +123,7 @@ export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { 
   )
 }
 
-export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail?: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
+function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail?: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
   k.svc.agents()
   const { m } = k
   const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
@@ -151,7 +151,7 @@ export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>,
 
 const FIELDS: Record<string, JiraKey> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', token: 'JIRA_API_TOKEN', kind: 'JIRA_TOKEN_KIND' }
 
-export function loginChanges(o: Record<string, unknown>): JiraValues {
+function loginChanges(o: Record<string, unknown>): JiraValues {
   const out: JiraValues = {}
   for (const [field, key] of Object.entries(FIELDS)) {
     if (!(field in o)) continue
@@ -165,7 +165,7 @@ export function loginChanges(o: Record<string, unknown>): JiraValues {
   return out
 }
 
-export const loginView = (file: string) => {
+const loginView = (file: string) => {
   const v = jiraLogin({ file })
   return { ...v, fromEnv: v.fromEnv.map(key => Object.keys(FIELDS).find(f => FIELDS[f] === key) ?? key) }
 }

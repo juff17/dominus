@@ -41,7 +41,7 @@ export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
   return null
 }
 
-export async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: string): Promise<RunResult> {
+async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: string): Promise<RunResult> {
   const listed = await w.tabs('list-windows', '-a', '-F', '#{window_id}\t#{session_name}\t#{session_windows}\t#{pane_current_path}')
   if (!listed.ok) return listed
   for (const line of listed.out.split('\n')) {
@@ -80,7 +80,7 @@ export function closable(a: Agent): Closable {
 
 const HoldReason = { Gone: 'gone', Busy: 'busy', Changed: 'changed' } as const
 type HoldReason = (typeof HoldReason)[keyof typeof HoldReason]
-export function closeHolds(a: Agent, now: Agent | undefined, place: string, whileBusy = false): { how: CloseHow } | { refuse: string; reason: HoldReason } {
+function closeHolds(a: Agent, now: Agent | undefined, place: string, whileBusy = false): { how: CloseHow } | { refuse: string; reason: HoldReason } {
   const q = closeQuestion(a, place, whileBusy)
   if (q.refuse !== undefined) return { refuse: q.refuse, reason: HoldReason.Busy }
   const again = now ? closeQuestion(now, place, whileBusy) : null
@@ -90,21 +90,19 @@ export function closeHolds(a: Agent, now: Agent | undefined, place: string, whil
   return { how: q.how }
 }
 
-export function answerRefused(a: Pick<Agent, 'need' | 'pane' | 'jobId'>, hosted = false): Result | null {
+function answerRefused(a: Pick<Agent, 'need' | 'pane' | 'jobId'>, hosted = false): Result | null {
   if (a.need !== Need.Permission) return info(t('hub.notes.answerKeys'), 'not-waiting')
   if (!a.pane && !hosted) return warn(t('hub.notes.openToAnswer'))
   return null
 }
 
-export const stoppedOf = (agents: readonly Agent[]): Agent[] => agents.filter(a => a.stopped && a.jobId && !watches(a))
+const stoppedOf = (agents: readonly Agent[]): Agent[] => agents.filter(a => a.stopped && a.jobId && !watches(a))
 
-export function restartAllCheck(agents: readonly Agent[]): Check & { ids: string[] } {
+function restartAllCheck(agents: readonly Agent[]): Check & { ids: string[] } {
   const stopped = stoppedOf(agents)
   if (!stopped.length) return { refuse: t('hub.notes.noneStopped'), ids: [] }
   return { question: t('hub.notes.restartAllAsk', { n: stopped.length }), ids: stopped.map(a => a.id) }
 }
-
-export { stopMonitorCheck, type Monitored }
 
 export type AgentServices = {
   answer(a: Agent, allow: boolean): Promise<Result>

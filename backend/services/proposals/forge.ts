@@ -60,7 +60,7 @@ export function prInfo(url: string): PrInfo & { host: string; project: string; n
   }
 }
 
-export function pipeInfo(url: string): PrInfo & { host: string; project: string; number: number } {
+function pipeInfo(url: string): PrInfo & { host: string; project: string; number: number } {
   const parsed = parsePipelineUrl(url)
   if (!parsed) throw new ProposeError(422, 'invalid', `Not a GitLab pipeline or GitHub Actions run link: ${url}`, 'pipelineUrl')
   const { repo: f, id } = parsed

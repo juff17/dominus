@@ -11,7 +11,7 @@ import { dir, file } from '../../core/contract.ts'
 import { isRecord, readJson, str, writeAtomic } from '../../core/json.ts'
 import { LockHeld, lockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
-import { t, text } from '../../core/text.ts'
+import { t } from '../../core/text.ts'
 import { type TaskSpec, slug } from '../../agents/launch.ts'
 import { readCmdline } from '../../core/procfs.ts'
 import { load as settings } from '../../settings/settings.ts'
@@ -23,7 +23,7 @@ import { Merge } from '../../core/prompts/merge.ts'
 const log = logger('todo')
 
 export const STORE = file('todos')
-export const OLD_STORE = join(dirname(dir('state')), 'ghostty-layout/todos.json')
+const OLD_STORE = join(dirname(dir('state')), 'ghostty-layout/todos.json')
 
 export const CATEGORIES = [
   { name: 'bug', short: 'bug' },
@@ -56,10 +56,10 @@ export const TYPES = [
 export type TypeName = (typeof TYPES)[number]['name']
 const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', task: 'action' }
 
-export type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
+type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
 export const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
 export type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
-export type Handoff = { name: string; where: HandoffWhere; pane: string; at: number; server?: string; jobId?: string }
+type Handoff = { name: string; where: HandoffWhere; pane: string; at: number; server?: string; jobId?: string }
 
 export const ItemBy = { Claude: 'claude', You: 'you' } as const
 export type ItemBy = (typeof ItemBy)[keyof typeof ItemBy]
@@ -95,7 +95,7 @@ export type Here = RepoPlace & { folder: string }
 export type KnownRepo = { repo: string; root: string }
 
 export const KEEP_DONE_MS = 7 * 24 * 60 * 60 * 1000
-export const keepDoneMs = (v: Pick<Settings, 'todo.keepDone'>): number => v['todo.keepDone'] * 24 * 60 * 60 * 1000
+const keepDoneMs = (v: Pick<Settings, 'todo.keepDone'>): number => v['todo.keepDone'] * 24 * 60 * 60 * 1000
 
 export const FILING_TIMEOUT_MS = 5 * 60 * 1000
 export const filingTimeoutMs = (v: Pick<Settings, 'todo.filing.limit'>): number => Math.max(FILING_TIMEOUT_MS, (v['todo.filing.limit'] + 2) * 60 * 1000)
@@ -146,10 +146,6 @@ export function taskType(input: unknown): TypeName | null | undefined {
   if (word === 'none') return null
   return pick(word, TYPE_ALIASES, TYPES)
 }
-
-type CategoryWords = Record<string, { name: string; short: string } | undefined>
-export const categoryName = (cat: string): string => text<CategoryWords>('todo.categories')[cat]?.name ?? cat
-export const categoryShort = (cat: string): string => text<CategoryWords>('todo.categories')[cat]?.short ?? cat
 
 const ID_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz'
 
@@ -203,16 +199,6 @@ function read(file: string): { items: Item[]; other: unknown[] } {
 }
 
 export const load = (file = STORE): Item[] => read(file).items
-
-export function stamp(file = STORE): string {
-  try {
-    const { mtimeMs, size } = statSync(file)
-    return `${mtimeMs}:${size}`
-  } catch (error) {
-    if (errCode(error) !== 'ENOENT') log.warn('store not statted', { path: file, err: errorMessage(error) })
-    return ''
-  }
-}
 
 export const STALE_LOCK_MS = 2000
 

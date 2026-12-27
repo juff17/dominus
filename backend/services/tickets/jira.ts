@@ -1,6 +1,7 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
+import { parseJson } from '../../core/parse.ts'
 import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
@@ -59,16 +60,11 @@ function whyNoAnswer(e: unknown, ms: number): string {
   return errorMessage(cause ?? e)
 }
 
-function errorBody(text: string): Record<string, unknown> {
-  try {
-    return rec(JSON.parse(text))
-  } catch {
-    return {}
-  }
-}
-
-export function jiraSays(text: string): string {
-  const r = errorBody(text)
+function jiraSays(text: string): string {
+  if (!text.trim()) return ''
+  const body = parseJson(text)
+  if (!body.ok) return 'its reason wasn’t JSON'
+  const r = rec(body.value)
   const said = [...list(r.errorMessages).map(str), ...Object.values(rec(r.errors)).map(str)].filter(Boolean)
   return said.join('; ').replace(/\s+/g, ' ').trim().slice(0, 200)
 }
@@ -80,7 +76,7 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
   try {
     r = await fetch(url, { method, headers: all, ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) })
     const said = async () => {
-      const why = jiraSays(await r.text().catch(() => ''))
+      const why = await r.text().then(jiraSays, (e: unknown) => `its reason couldn’t be read, ${whyNoAnswer(e, timeoutMs)}`)
       return why ? `: ${why}` : ''
     }
     if (r.status === 401 || r.status === 403) throw new JiraFailed(Why.Auth, `HTTP ${r.status} on ${path}${await said()}`, r.status)
@@ -91,7 +87,8 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
     text = await r.text()
     if (!r.ok) {
       const why = jiraSays(text)
-      throw new JiraFailed(Why.Failed, `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, Object.keys(rec(errorBody(text).errors)))
+      const body = parseJson(text)
+      throw new JiraFailed(Why.Failed, `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, body.ok ? Object.keys(rec(rec(body.value).errors)) : [])
     }
   } catch (e) {
     if (e instanceof JiraFailed) throw e
@@ -185,7 +182,7 @@ export function pickSprint(values: unknown): { sprint: Sprint | null; others: st
   return { sprint: active[0] ?? null, others: active.slice(1).map(s => s.name), next: future[0] }
 }
 
-export function parseTicket(issue: unknown, site: string, columns: readonly Column[], pointsField: string): Ticket | null {
+function parseTicket(issue: unknown, site: string, columns: readonly Column[], pointsField: string): Ticket | null {
   const i = rec(issue)
   const f = rec(i.fields)
   const key = str(i.key)
@@ -232,7 +229,7 @@ function fieldsNeeded(transition: Record<string, unknown>): string[] {
   return Object.entries(rec(transition.fields)).flatMap(([id, f]) => (rec(f).required === true && rec(f).hasDefaultValue !== true ? [str(rec(f).name) || id] : []))
 }
 
-export const ISSUE_FIELDS = ['summary', 'status', 'assignee', 'priority', 'issuetype', 'updated', 'parent']
+const ISSUE_FIELDS = ['summary', 'status', 'assignee', 'priority', 'issuetype', 'updated', 'parent']
 
 export function sprintJql(teamId: string): string {
   const who = '(assignee is EMPTY OR assignee = currentUser())'

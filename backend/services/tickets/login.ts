@@ -13,7 +13,7 @@ export const SaveRefusal = { Invalid: 'invalid', Refused: 'refused' } as const
 export type SaveRefusal = (typeof SaveRefusal)[keyof typeof SaveRefusal]
 export type Saved = { ok: true; check: LoginCheck | null } | { ok: false; why: SaveRefusal; err: string; check?: LoginCheck }
 
-export function cleanChanges(changes: JiraValues): JiraValues | string {
+function cleanChanges(changes: JiraValues): JiraValues | string {
   const out: JiraValues = {}
   for (const [key, raw] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
     if (raw === undefined) continue
@@ -25,7 +25,7 @@ export function cleanChanges(changes: JiraValues): JiraValues | string {
   return out
 }
 
-export function effective(changes: JiraValues, io: Pick<LoginIo, 'file' | 'environ' | 'read'>): Record<string, string> {
+function effective(changes: JiraValues, io: Pick<LoginIo, 'file' | 'environ' | 'read'>): Record<string, string> {
   const now = readEnv({ file: io.file, environ: io.environ, ...(io.read ? { read: io.read } : {}) })
   for (const k of JIRA_KEYS) {
     const v = changes[k]

@@ -21,9 +21,7 @@ export function withPage(path: string, per: number, page: number): string {
   return `${base}?${q}`
 }
 
-export type Connection = { nodes?: unknown; pageInfo?: unknown }
-
-export function nextCursor(conn: unknown): string {
+function nextCursor(conn: unknown): string {
   const info = rec(rec(conn).pageInfo)
   return info.hasNextPage === true ? str(info.endCursor) : ''
 }

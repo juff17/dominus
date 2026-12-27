@@ -4,7 +4,7 @@ import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
-import { Banner } from '../parts.tsx'
+import { Banner, Ink } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { AgentName } from './board.tsx'
@@ -67,9 +67,9 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   return (
     <button type="button" class={`link side-row agent-row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
       <span class="agent-top">
-        <span title={h.name} style={{ color: h.color }}>
+        <Ink title={h.name} color={h.color}>
           {h.glyph}
-        </span>
+        </Ink>
         <b class="ellipsis grow">
           <AgentName a={{ title: p.title, role: p.role }} />
         </b>
@@ -144,7 +144,7 @@ export function PastView({ p }: { p: PastAgent }) {
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
         <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.">
           <dt class="sub">Ended</dt>
-          <dd style={{ color: h.color }}>{h.name}</dd>
+          <Ink as="dd" color={h.color}>{h.name}</Ink>
           <dt class="sub">Started</dt>
           <dd>{when(p.startedAt)}</dd>
           <dt class="sub">Ran</dt>

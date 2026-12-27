@@ -42,7 +42,8 @@ async function write($: EngineInterface, level: Level, message: string, fields: 
   if ((RANK[level] ?? 0) < bar) return
   const session = await $.session.id()
   queue.push(logLine(level, message, session ? { ...fields, claude_session: session } : fields))
-  flushed = flushed.catch(() => undefined).then(() => flush($, dir))
+  const next = () => flush($, dir)
+  flushed = flushed.then(next, next)
   await flushed
 }
 

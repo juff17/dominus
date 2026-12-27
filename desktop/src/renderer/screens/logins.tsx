@@ -1,6 +1,6 @@
 import { D, act, enc, opened, useApi } from '../api.ts'
 import { timeOf } from '../clock.ts'
-import { Banner } from '../parts.tsx'
+import { Banner, Ink } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, Tone, lookOf } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
@@ -32,11 +32,11 @@ export type Login = {
 
 const FORGE: Record<Cli, string> = { gh: 'GitHub', glab: 'GitLab' }
 
-export const useLogins = () => useApi<{ logins: Login[] }>('/v1/logins')
+const useLogins = () => useApi<{ logins: Login[] }>('/v1/logins')
 
-export const recheck = (l: Pick<Login, 'cli' | 'host'>) => act('POST', `/v1/logins/check?cli=${enc(l.cli)}&host=${enc(l.host)}`)
+const recheck = (l: Pick<Login, 'cli' | 'host'>) => act('POST', `/v1/logins/check?cli=${enc(l.cli)}&host=${enc(l.host)}`)
 
-export const logIn = (l: Pick<Login, 'cli' | 'host' | 'argv'>, argv = l.argv, after?: () => void): void =>
+const logIn = (l: Pick<Login, 'cli' | 'host' | 'argv'>, argv = l.argv, after?: () => void): void =>
   runInTermPanel(argv, () => {
     void recheck(l).then(() => after?.())
   })
@@ -47,7 +47,7 @@ const loginArgv = (cli: Cli, host: string): string[] => (cli === Cli.Gh ? ['gh',
 
 export type ReadHost = { forge: string; host: string; at: number; isOk: boolean; isPartial?: boolean; why?: string; err?: string }
 
-export function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
+function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
   const cli = CLI_OF[h.forge] ?? Cli.Gh
   if (h.isOk && h.isPartial) return { cli, action: null, text: `Some PRs on ${h.host} weren’t read` }
   if (h.why === 'auth') {
@@ -155,9 +155,9 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
             const s = said(l)
             return (
               <div key={l.host} data-login={`${l.cli} ${l.host}`} data-login-state={l.state}>
-                <b class="login-glyph" style={{ color: s.look.color }}>
+                <Ink as="b" class="login-glyph" color={s.look.color}>
                   {s.look.glyph}
-                </b>
+                </Ink>
                 <div class="setting-text">
                   <span>
                     <span class="mono">{l.host}</span>

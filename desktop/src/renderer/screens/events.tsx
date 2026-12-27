@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
 import { STATE, type Tone, colorOf } from '../states.ts'
+import { Ink } from '../parts.tsx'
 import { Chevron, Empty } from '../ui.tsx'
 import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark, pageOf, tagColor, tagLabel } from './event-history.ts'
 
@@ -16,12 +17,12 @@ const MARK: Record<Mark, { glyph: string; tone: Tone }> = {
   '': { glyph: '', tone: 'quiet' },
 }
 
-const MarkOf = ({ mark }: { mark: Mark }) => <span style={{ color: colorOf(MARK[mark].tone) }}>{MARK[mark].glyph}</span>
+const MarkOf = ({ mark }: { mark: Mark }) => <Ink color={colorOf(MARK[mark].tone)}>{MARK[mark].glyph}</Ink>
 
 const EventTag = ({ tag, text }: { tag: string; text?: string }) => (
-  <span class="mono ellipsis event-tag" style={{ color: tagColor(tag, text) }}>
+  <Ink class="mono ellipsis event-tag" color={tagColor(tag, text)}>
     {tagLabel(tag)}
-  </span>
+  </Ink>
 )
 
 function Marks({ checks }: { checks: readonly Check[] }) {

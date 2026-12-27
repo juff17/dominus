@@ -69,8 +69,6 @@ export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d:
 
 export const Chevron = ({ up, isShut, size = 14 }: { up?: boolean; isShut?: boolean; size?: number }) => <Icon d={isShut ? ICON.right : up ? ICON.up : ICON.down} size={size} width={2} />
 
-// A bar that doesn't fit becomes a menu. The bar stays laid out, hidden, so it keeps the space it
-// would take and tells when it fits again.
 export function Seg<T extends string>({ label, value, options, onChange, names, blocked }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; blocked?: Partial<Record<T, string>> }) {
   const bar = useRef<HTMLDivElement>(null)
   const isFolded = useRef(false)
@@ -113,11 +111,9 @@ export function Seg<T extends string>({ label, value, options, onChange, names, 
   )
 }
 
-// Options that don't fit on one line stack into a column. A hidden one-line copy keeps the width
-// the line would take, so it can tell when the line fits again.
 const sayOption = (o: string): string => (o === 'xhigh' ? 'Extra high' : /^[a-z]+([A-Z][a-z]+)*$/.test(o) ? o[0].toUpperCase() + o.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`) : o)
 
-export function Radios<T extends string>({ label, value, options, onChange, names, end = false }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; end?: boolean }) {
+function Radios<T extends string>({ label, value, options, onChange, names, end = false }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; end?: boolean }) {
   const group = useId()
   const line = useRef<HTMLDivElement>(null)
   const isStacked = useRef(false)
@@ -159,7 +155,6 @@ export function Radios<T extends string>({ label, value, options, onChange, name
   )
 }
 
-// A short list is radio buttons. Model, mode, effort and a list of 5 or more are a dropdown.
 export function Pick<T extends string>({ label, value, options, onChange, names, menu, end }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; menu?: boolean; end?: boolean }) {
   if (!(menu ?? options.length >= 5)) return <Radios label={label} value={value} options={options} names={names} onChange={onChange} end={end} />
   return (

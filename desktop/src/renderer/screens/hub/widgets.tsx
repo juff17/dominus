@@ -1,7 +1,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
-import { Check, Pill, Tag } from '../../parts.tsx'
+import { Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
@@ -29,20 +29,20 @@ const G = 'var(--ok)'
 const Y = 'var(--caution)'
 
 const txt = (t: ComponentChildren, color = T, mono = false) => (
-  <span class={`ellipsis${mono ? ' mono' : ''}`} style={{ color }}>
+  <Ink class={`ellipsis${mono ? ' mono' : ''}`} color={color}>
     {t}
-  </span>
+  </Ink>
 )
 const name = (t: string, color = T) => (
-  <span class="ellipsis hw-name" style={{ color }}>
+  <Ink class="ellipsis hw-name" color={color}>
     {t}
-  </span>
+  </Ink>
 )
 const age = (at: number | undefined) => <span class="age">{short(at)}</span>
 const glyph = (g: string, color: string) => (
-  <span aria-hidden="true" style={{ color }}>
+  <Ink aria-hidden="true" color={color}>
     {g}
-  </span>
+  </Ink>
 )
 const hotOf = (n: number, words: string, color = O): Hot | null => (n ? { text: `${n} ${words}`, color } : null)
 const needsHot = (n: number): Hot | null => (n ? { text: needsYou(n), color: STATE.needs.color } : null)
@@ -139,7 +139,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Agent)
   return (
     <Frame chrome={{ ...chrome, isBare: true }} shown={snapshot ? null : { kind: ShownKind.Loading }}>
-      <div class="hw-lanes" style={{ gridTemplateColumns: `repeat(${lanes.length}, minmax(0, 1fr))` }}>
+      <div class="hw-lanes">
         {lanes.map(([look, list]) => (
           <section key={look.name} aria-label={look.name} class="lane small">
             <h3 class="in-tone" data-tone={look.tone}>
@@ -153,9 +153,9 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
                     <span class="ellipsis grow hw-name">{a.title}</span>
                     {age(a.stateSince)}
                   </span>
-                  <span class="mono ellipsis" style={{ color: a.lane === State.Needs ? O : S }}>
+                  <Ink class="mono ellipsis" color={a.lane === State.Needs ? O : S}>
                     {doing(a) || a.repo}
-                  </span>
+                  </Ink>
                 </button>
               ))}
             </div>

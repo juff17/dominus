@@ -13,10 +13,10 @@ import { Why } from '../tickets/tracker.ts'
 type Env = Record<string, string | undefined>
 
 const TIMEOUT_S = 30
-export const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
+const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
 const SCOPES = 'write:comment:jira and write:attachment:jira'
 
-export class JiraError extends Error {}
+class JiraError extends Error {}
 
 export function config(env: Env): JiraLogin {
   const path = envFile(env)
@@ -62,7 +62,7 @@ async function call(cx: CallCx, c: JiraLogin, url: string, opts: CallOpts = {}):
   }
 }
 
-export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
+async function base(cx: CallCx, c: JiraLogin): Promise<string> {
   if (c.kind === TokenKind.Classic) return c.site
   const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
   return (await cloudBase(cx.fetch, c, seconds * 1000)).base
@@ -216,7 +216,7 @@ export function ticketKey(url: string, c: Pick<JiraLogin, 'site'>): string {
   return m[1]
 }
 
-export async function comment(cx: RunCx, url: string, body: string, images: readonly string[], sources: readonly string[] = []): Promise<string> {
+async function comment(cx: RunCx, url: string, body: string, images: readonly string[], sources: readonly string[] = []): Promise<string> {
   const c = config(cx.env)
   const key = ticketKey(url, c)
   const root = await base(cx, c)
@@ -247,7 +247,7 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
   return link
 }
 
-export function ticketInfo(url: string): Stored['pr'] {
+function ticketInfo(url: string): Stored['pr'] {
   const m = /\/browse\/([A-Z][A-Z0-9_]*-\d+)/.exec(url)
   if (!m) throw new ProposeError(422, 'invalid', `Not a Jira ticket link: ${url}`, 'ticket')
   return { key: `jira:${m[1]}`, url, number: m[1], forge: 'jira', repo: m[1], ref: '' }
