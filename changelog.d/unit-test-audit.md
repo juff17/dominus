@@ -1,6 +1,7 @@
 ### Fixed
 
 - **Stopped agents stay on the Board.** When Claude Code's list of agents couldn't be read once, stopped background agents left the Board until the next read.
+- **Approvals survive a slow start.** When that list couldn't be read right after Dominus started, a stopped agent's waiting approvals were deleted after a minute.
 
 ### Internal
 

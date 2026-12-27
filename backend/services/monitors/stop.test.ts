@@ -5,8 +5,9 @@ import { monitorsOf } from '../../agents/board.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { Proc } from '../../core/procfs.ts'
 import { type StopMonitorWorld, stopMonitor, stopMonitorCheck } from './stop.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
 
-const COMMAND = 'dominus-watch-pr https://github.com/jd/gizmo/pull/7'
+const COMMAND = `dominus-watch-pr ${pullUrl(7)}`
 const watching = (state = 'watching'): Agent =>
   ({ id: 's1', title: 'Fix login', pid: 40, state: 'idle', monitors: [{ key: 'k1', task: 't1', description: 'PR 7', kind: 'monitor', command: COMMAND, state, busy: false, event: null, startedAt: 1, ended: null, history: [] }] }) as unknown as Agent
 const proc: Proc = { pid: 41, ppid: 40, pgid: 41, start: 1, cmdline: `/bin/bash -c ${COMMAND}` }

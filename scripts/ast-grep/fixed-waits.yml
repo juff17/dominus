@@ -4,6 +4,11 @@ files: ["**/*.test.ts"]
 rule:
   any:
     - pattern: await new Promise($DONE => setTimeout($DONE, $MS))
+    - pattern: await new Promise(($DONE) => setTimeout($DONE, $MS))
+    - pattern: await new Promise($DONE => { setTimeout($DONE, $MS) })
+    - pattern: await new Promise<$T>($DONE => setTimeout($DONE, $MS))
+    - pattern: await new Promise<$T>(($DONE) => setTimeout($DONE, $MS))
+    - pattern: await new Promise<$T>($DONE => { setTimeout($DONE, $MS) })
     - pattern: await sleep($MS)
   not:
     inside:

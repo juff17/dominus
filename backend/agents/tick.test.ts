@@ -419,6 +419,38 @@ test('agentd asks claude for its jobs every five seconds, and keeps the last lis
   assert.deepEqual(seen.map(list => list.map(j => j.id)), [['stop1', 'job1'], ['stop1', 'job1']], 'the history is told the same jobs again')
 })
 
+test('until the job list has been read once, a stopped agent’s approvals stay and no empty list reaches the history', async () => {
+  setRestart(false)
+  const dismissed: string[] = []
+  const seen: string[][] = []
+  const { d, run, jobs, states, tick } = agentd({ jobs: null, dismissed, onJobs: list => seen.push(list.map(j => j.id)) })
+  mkdirSync(join(run, 'approvals'))
+  writeFileSync(join(run, 'approvals', 'p-stopped.json'), JSON.stringify({ id: 'p-stopped', kind: 'retry', status: 'pending', claude_session: 'stopped-session', at: BASE }))
+  const pass = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await d.step()
+      await d.jobsListed()
+      tick(6000)
+    }
+  }
+  await pass(15)
+  assert.deepEqual([dismissed, seen, states.some(s => s.isListed)], [[], [], false])
+  jobs.list = JOBS
+  await pass(12)
+  assert.deepEqual([dismissed, seen[0], states.at(-1)?.isListed], [[], ['stop1', 'job1'], true])
+})
+
+test('where the job list can never be read, the history still gets the hosted jobs after a while', async () => {
+  const seen: string[][] = []
+  const { d, tick } = agentd({ jobs: null, onJobs: list => seen.push(list.map(j => j.id)) })
+  for (let i = 0; i < 2; i++) {
+    await d.tick()
+    await d.jobsListed()
+    tick(121_000)
+  }
+  assert.deepEqual(seen, [[]])
+})
+
 test('a stopped job whose session is live again is not listed twice', async () => {
   setRestart(false)
   const { d } = agentd({ jobs: [{ ...JOBS[0], sessionId: 'done' }] })
