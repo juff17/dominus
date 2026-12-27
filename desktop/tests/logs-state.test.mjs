@@ -165,6 +165,41 @@ test('Enter twice sends a reply once', async () => {
   assert.deepEqual(thread, ['Was this the limit?', 'Yes.', 'thanks'])
 })
 
+test('lines the chat can’t take yet say so once, wait, and go when it can', async () => {
+  const calls = () => t.app.evaluate(() => globalThis.typedElsewhere)
+  await t.app.evaluate(({ ipcMain }) => {
+    globalThis.typedElsewhere = []
+    globalThis.whyNotTyped = 'it has no terminal open'
+    globalThis.realType = ipcMain._invokeHandlers.get('terminals:type')
+    ipcMain._invokeHandlers.set('terminals:type', async (_e, _id, text) => {
+      globalThis.typedElsewhere.push(text)
+      return globalThis.whyNotTyped
+    })
+  })
+  const popped = t.app.waitForEvent('window')
+  await page.evaluate(id => window.dominus.win.popOut({ kind: 'agent', id }), chat.agent.id)
+  try {
+    await open(STORE_WORKER)
+    await line('worker killed').locator('.log-text').click()
+    await toolbar().getByRole('button', { name: 'Ask' }).click()
+    await until('the reason', async () => /Couldn’t send that to prod-1 logs yet, so it waits: it has no terminal open/.test(await t.toast().innerText()))
+    await t.toast().waitFor({ state: 'detached' })
+    const tried = (await calls()).length
+    await until('two more tries', async () => (await calls()).length >= tried + 2, 20000)
+    assert.equal(await t.toast().filter({ hasText: 'Couldn’t send that' }).count(), 0)
+    await t.app.evaluate(() => void (globalThis.whyNotTyped = ''))
+    const sent = await until('it to go', async () => {
+      const n = (await calls()).length
+      await page.waitForTimeout(2500)
+      return (await calls()).length === n && n
+    }, 20000)
+    assert.ok(sent > tried)
+  } finally {
+    await (await popped).close()
+    await t.app.evaluate(({ ipcMain }) => void ipcMain._invokeHandlers.set('terminals:type', globalThis.realType))
+  }
+})
+
 let watcher
 test('starting a watcher does not pull the user back from another screen', async () => {
   await t.nav('logs')
