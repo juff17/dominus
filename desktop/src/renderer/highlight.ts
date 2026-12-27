@@ -60,7 +60,10 @@ export function langOf(path: string, firstLine = ''): string | null {
   return m ? (own(BY_SHEBANG, m[1].replace(/[\d.]+$/, '')) ?? null) : null
 }
 
+const MOST_LINES = 1_000_000
+
 export function filesOf(p: Parsed): { old: string; new: string } {
+  if (p.hunks.some(h => Math.max(h.o, h.n) > MOST_LINES)) return { old: '', new: '' }
   const old: string[] = []
   const neu: string[] = []
   for (const h of p.hunks)

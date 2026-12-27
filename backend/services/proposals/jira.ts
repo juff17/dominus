@@ -94,17 +94,24 @@ const MD_ESCAPE = re('\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~^])', 'g')
 const WIKI_ESCAPED = new Set('{}[]|*_!#-+')
 const TABLE_ROW = re(`^${S}*\\|(.*)\\|${S}*$`)
 const TABLE_RULE = re(`^${S}*\\|?(${S}*:?-+:?${S}*\\|)+${S}*(:?-+:?${S}*)?\\|?${S}*$`)
+const LONGEST_RULE = 2000
+const isRule = (line: string): boolean => line.length <= LONGEST_RULE && TABLE_RULE.test(line)
 const CELL_SPLIT = re('(?<!\\\\)\\|')
 const KEPT = re('\\x01([0-9]+)\\x01', 'g')
 const BOLD_ITALIC = re(`\\*\\*\\*(?!${S})(.+?)(?<!${S})\\*\\*\\*`, 'g')
 const BOLD = re('\\*\\*(.+?)\\*\\*|__(.+?)__', 'g')
 const ITALIC = re(`(?<![${W}*\\x00])\\*(?!${S})(.+?)(?<!${S})\\*(?![${W}*])`, 'g')
-const EDGE_SPACE = re(`^${S}+|${S}+$`, 'g')
+const SPACE = re(`^${S}$`)
+const LEADING_SPACE = re(`^${S}+`)
 
 const OUR_MARKS = re('[\\x00\\x01]', 'g')
 
 const wikiEscape = (text: string): string => text.replace(WIKI_SPECIAL, '\\$1')
-const strip = (text: string): string => text.replace(EDGE_SPACE, '')
+function strip(text: string): string {
+  let end = text.length
+  while (end > 0 && SPACE.test(text[end - 1])) end--
+  return text.slice(0, end).replace(LEADING_SPACE, '')
+}
 
 function expandedLength(s: string): number {
   let col = 0
@@ -172,10 +179,10 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
       out.push(m[2] ? `{code:${m[2]}}` : '{code}')
       continue
     }
-    if (TABLE_RULE.test(line) && at && firstRow(rows, at - 1)) continue
+    if (isRule(line) && at && firstRow(rows, at - 1)) continue
     if (TABLE_ROW.test(line)) {
       const row = cells(line).map(c => cell(inline(c, shown)))
-      const header = firstRow(rows, at) && at + 1 < rows.length && TABLE_RULE.test(rows[at + 1])
+      const header = firstRow(rows, at) && at + 1 < rows.length && isRule(rows[at + 1])
       out.push(header ? `||${row.join('||')}||` : `|${row.join('|')}|`)
       continue
     }

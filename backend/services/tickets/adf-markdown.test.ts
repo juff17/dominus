@@ -58,8 +58,9 @@ test('an attribute of a type Jira never sends is left out', () => {
   assert.equal(adfMarkdown(doc), '1. a\n\n# b\n\nc')
 })
 
-test('a code block of blank lines is read at once', () => {
+test('a code block and a table cell of blank space are read at once', () => {
   const started = performance.now()
-  adfMarkdown({ content: [{ type: 'codeBlock', content: [{ type: 'text', text: '\n '.repeat(30_000) }] }] })
+  adfMarkdown({ content: [{ type: 'codeBlock', content: [{ type: 'text', text: '\n '.repeat(30_000) }] }, { type: 'codeBlock', content: [{ type: 'text', text: '\r'.repeat(60_000) }] }] })
+  adfMarkdown({ content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: `a${'\t'.repeat(60_000)}b` }] }] }] }] }] })
   assert.ok(performance.now() - started < 1000)
 })

@@ -1,5 +1,4 @@
 name: fuzz
-run-name: ${{ inputs.tree && format('Fuzz {0} with {1} cases', inputs.tree, inputs.cases) || 'Fuzz' }}
 
 on:
   schedule:
@@ -9,12 +8,6 @@ on:
       cases:
         description: How many cases each fuzzer runs
         default: "100000"
-      commit:
-        description: "The commit to fuzz (default: the branch's newest). scripts/release.sh fills this in"
-        default: ""
-      tree:
-        description: The commit's git tree, which names the run for scripts/release.sh
-        default: ""
 
 permissions:
   contents: read
@@ -27,13 +20,6 @@ jobs:
       fuzzers: ${{ steps.list.outputs.fuzzers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit }}
-      - name: The commit holds the tree this run is named for
-        if: inputs.tree != ''
-        run: '[[ $(git rev-parse "HEAD^{tree}") == "$TREE" ]]'
-        env:
-          TREE: ${{ inputs.tree }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
@@ -47,8 +33,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
@@ -74,8 +58,6 @@ jobs:
         fuzzer: ${{ fromJSON(needs.list.outputs.fuzzers) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"

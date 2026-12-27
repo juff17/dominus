@@ -66,3 +66,11 @@ test('an indented line under a bullet continues it, bold and all; an unindented 
 test('text holding the characters it marks its own places with never shows undefined', () => {
   assert.deepEqual(inline('a \uE0009\uE001 b'), [{ t: 'text', v: 'a 9 b' }])
 })
+
+test('a very long line of marks, a list item of many lines and a run of spaces are read at once', () => {
+  const started = performance.now()
+  assert.equal(inline('_ ** '.repeat(12_000)).length, 1)
+  blocks(`- a\n${'  __b__ c\n'.repeat(6000)}`)
+  blocks(`| a |\n${' '.repeat(50_000)}x`)
+  assert.ok(performance.now() - started < 1000)
+})

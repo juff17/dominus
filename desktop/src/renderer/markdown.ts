@@ -24,10 +24,15 @@ const WRAPPED = /^\s{2,}\S/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
+const LONGEST_RULE = 2000
+const isRule = (line: string): boolean => line.length <= LONGEST_RULE && TABLE_RULE.test(line)
 const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
 const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}_])/gu
 
+const MOST_STYLED = 10_000
+
 function emphasis(text: string): Inline[] {
+  if (text.length > MOST_STYLED) return [{ t: 'text', v: text }]
   const out: Inline[] = []
   let at = 0
   for (const m of text.matchAll(EMPHASIS)) {
@@ -90,7 +95,14 @@ export function blocks(markdown: string): Block[] {
   let para: Inline[][] | null = null
   let list: Item[] | null = null
   let item = ''
+  let isWrapped = false
+  const endItem = () => {
+    const last = list?.at(-1)
+    if (last && isWrapped) last.c = inline(item)
+    isWrapped = false
+  }
   const end = () => {
+    endItem()
     if (para) out.push({ t: 'p', lines: para })
     if (list) out.push({ t: 'list', items: list })
     para = null
@@ -108,7 +120,7 @@ export function blocks(markdown: string): Block[] {
     }
     if (TABLE_ROW.test(line)) {
       end()
-      const isHead = i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])
+      const isHead = i + 1 < lines.length && isRule(lines[i + 1])
       const head = isHead ? cells(line) : null
       const rows: Inline[][][] = isHead ? [] : [cells(line)]
       for (i += isHead ? 2 : 1; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(cells(lines[i]))
@@ -139,15 +151,15 @@ export function blocks(markdown: string): Block[] {
     const li = b ?? n
     if (li) {
       if (para) end()
+      endItem()
       list ??= []
       item = li[2]
       list.push({ depth: depthOf(li[1]), ordered: !!n, c: inline(li[2]) })
       continue
     }
-    const last = list?.at(-1)
-    if (last && WRAPPED.test(line)) {
+    if (list && WRAPPED.test(line)) {
       item += ` ${line.trim()}`
-      last.c = inline(item)
+      isWrapped = true
       continue
     }
     if (list) end()

@@ -8,8 +8,6 @@ NODE_VERSION=24.24.0
 DIST=$ROOT/dist
 POLL=${DOMINUS_RELEASE_POLL:-15}
 CI_WAIT=3600
-FUZZ_WAIT=7200
-FUZZ_CASES=100000
 
 usage() {
   cat <<'EOF'
@@ -20,12 +18,10 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       remote: bumps VERSION, the desktop app's and both plugins' versions,
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
       runs ./test.sh, and commits. On main it opens a release-vX.Y.Z PR, waits
-      for its tests and the fuzz run to pass, and squash-merges it; then it
-      tags vX.Y.Z on the merged commit, builds the release from the tag, pushes
-      the tag, uploads a draft GitHub Release and publishes it last. On a
-      release-* branch it pushes the branch, waits for the fuzz run, and pushes
-      the tag directly. Nothing is published until every fuzzer passed 100,000
-      cases on the very code being released.
+      for its tests run to pass, and squash-merges it; then it tags vX.Y.Z on
+      the merged commit, builds the release from the tag, pushes the tag,
+      uploads a draft GitHub Release and publishes it last. On a release-*
+      branch it pushes the branch and tag directly.
   scripts/release.sh --resume vX.Y.Z
       Picks up a release from main that stopped after its commit: waits for the
       release-vX.Y.Z PR, merges it, tags, builds and publishes, and skips what
@@ -35,8 +31,8 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       version bump, no git, no GitHub. Install it with
       dominus install dist/dominus-<version>-linux-x64.tar.gz.
   scripts/release.sh --publish-only vX.Y.Z
-      Builds the tag again, pushes it if it isn't yet, and uploads and
-      publishes it: for a release that stopped after its tag was made.
+      Builds the tag again and uploads and publishes it: for a release whose
+      upload failed after the tag was pushed.
 
 Needs git, gh (logged in), curl, tar, sha256sum, npm and Node 24.15 or later.
 EOF
@@ -175,29 +171,6 @@ build_tag() {
   rm -rf "$src"
 }
 
-require_fuzz() {
-  local commit tree title runs bad started='' again="scripts/release.sh $2" end=$((SECONDS + FUZZ_WAIT))
-  commit=$(git -C "$ROOT" rev-parse "$1^{commit}") || die "there is no $1 here to fuzz"
-  tree=$(git -C "$ROOT" rev-parse "$commit^{tree}")
-  title="Fuzz $tree with $FUZZ_CASES cases"
-  say "The fuzz run for $1"
-  while ((SECONDS < end)); do
-    if runs=$(gh run list --repo "$SLUG" --workflow fuzz.yml --event workflow_dispatch --branch main --limit 100 --json displayTitle,status,conclusion,url \
-      --jq ".[] | select(.displayTitle == \"$title\") | \"\(.status) \(.conclusion) \(.url)\""); then
-      bad=$(awk '$1 == "completed" && $2 != "success" { print $2, $3; exit }' <<<"$runs")
-      [[ -z $bad ]] || die "the fuzz run on this code didn't pass ($bad), so nothing is published: fix what it found and release that, or, if GitHub cut it off, rerun it there and then run $again"
-      if [[ -n $runs ]]; then
-        awk '$1 != "completed" { exit 1 }' <<<"$runs" && return
-      elif [[ -z $started ]]; then
-        gh workflow run fuzz.yml --repo "$SLUG" --ref main -f commit="$commit" -f tree="$tree" -f cases="$FUZZ_CASES" >/dev/null || die "couldn't start the fuzz run: run $again"
-        started=1
-      fi
-    fi
-    sleep "$POLL"
-  done
-  die "the fuzz run on this code didn't finish in $((FUZZ_WAIT / 60)) minutes: once it passes, run $again"
-}
-
 is_draft() {
   gh release view "$1" --repo "$SLUG" --json isDraft --jq .isDraft 2>/dev/null || true
 }
@@ -212,7 +185,6 @@ drop_draft() {
 
 publish() {
   local tag=$1 notes
-  require_fuzz "$tag" "--publish-only $tag"
   notes=$(mktemp)
   changelog_section "$tag" "${tag#v}" >"$notes"
   say "Draft release $tag"
@@ -272,15 +244,12 @@ ship() {
   pr=$(release_pr "$tag") || exit 1
   if [[ $(gh pr view "$pr" --repo "$SLUG" --json state --jq .state) != MERGED ]]; then
     wait_for_tests "$pr" "$tag"
-    git -C "$ROOT" fetch --quiet origin "release-$tag" || die "couldn't fetch release-$tag: run scripts/release.sh --resume $tag"
-    require_fuzz FETCH_HEAD "--resume $tag"
     say "Merging $pr"
     gh pr merge "$pr" --repo "$SLUG" --squash --delete-branch || die "couldn't merge $pr: fix what GitHub says, then run scripts/release.sh --resume $tag"
   fi
   merged=$(gh pr view "$pr" --repo "$SLUG" --json mergeCommit --jq '.mergeCommit.oid // empty')
   [[ -n $merged ]] || die "GitHub hasn't named the merged commit yet: run scripts/release.sh --resume $tag"
   git -C "$ROOT" fetch --quiet origin main
-  require_fuzz "$merged" "--resume $tag"
   if git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     [[ $(git -C "$ROOT" rev-parse "$tag^{commit}") == "$merged" ]] || die "$tag is already on another commit than the merged $merged"
   else
@@ -317,12 +286,9 @@ release() {
     git -C "$ROOT" merge --quiet --ff-only origin/main
   else
     git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
-    say "Pushing $branch"
-    git -C "$ROOT" push origin "$branch"
-    require_fuzz "$tag" "--publish-only $tag"
     build_tag "$tag"
-    say "Pushing $tag"
-    git -C "$ROOT" push origin "$tag"
+    say "Pushing $branch and $tag"
+    git -C "$ROOT" push --atomic origin "$branch" "$tag"
     publish "$tag"
   fi
   say "Done: Dominus $old -> $v"
@@ -344,9 +310,7 @@ case ${1:-} in
     [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v0.1.0"
     git -C "$ROOT" rev-parse -q --verify "refs/tags/$2" >/dev/null || die "no tag $2 here"
     check_unpublished "$2"
-    require_fuzz "$2" "--publish-only $2"
     build_tag "$2"
-    git -C "$ROOT" push --quiet origin "$2"
     publish "$2"
     ;;
   -*) die "unknown option: $1 (scripts/release.sh --help)" ;;

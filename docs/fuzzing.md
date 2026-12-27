@@ -1,19 +1,18 @@
 # Fuzzing
 
-A fuzzer sends the real code large amounts of random and broken input, and watches for crashes, hangs, leaks and rules that don't hold. Nothing is fuzzed on a commit, a PR or a merge.
+A fuzzer sends the real code large amounts of random and broken input, and watches for crashes, hangs, leaks and rules that don't hold. Nothing is fuzzed on a commit, a PR, a merge or a release.
 
 | When | How much | Where |
 |---|---|---|
 | Every night | 10 minutes for each fuzzer | [`fuzz.yml`](../.github/workflows/fuzz.yml) on main |
 | By hand | 100,000 cases for each, or the number you give | the same workflow: Actions › fuzz › Run workflow, or `gh workflow run fuzz.yml` |
-| Before a release | 100,000 cases for each, on the code being released | the same workflow: `scripts/release.sh` starts it and publishes nothing until it passes |
 | On your machine | a minute, or what you ask for | `npm run fuzz -- <fuzzer>` |
 
 ## Run one
 
 ```bash
 npm run fuzz -- forge                  # a minute
-npm run fuzz -- forge --cases=100000   # as a release does
+npm run fuzz -- forge --cases=100000   # as many as a run by hand
 npm run fuzz -- forge --seed=7 --at=42 # one case again, as a failure prints it
 ```
 

@@ -104,7 +104,10 @@ function tableOf(n: Node): string {
     list(cell.content)
       .map(c => blockOf(rec(c)))
       .join(' ')
-      .replace(/\s*\n\s*/g, ' ')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean)
+      .join(' ')
       .replace(/(?<!\\)\|/g, '\\|')
   const out = rows.map(cells => row(cells.map(textOf)))
   const isHead = !!rows[0]?.length && rows[0].every(c => str(c.type) === 'tableHeader')
@@ -125,7 +128,7 @@ function blockOf(n: Node): string {
       const body = list(n.content)
         .map(c => str(rec(c).text))
         .join('')
-      const fence = /^[^\S\n]*```/m.test(body) ? '~~~' : '```'
+      const fence = body.split('\n').some(l => l.trimStart().startsWith('```')) ? '~~~' : '```'
       return `${fence}${str(attrs.language).replace(/[^\w+-]/g, '')}\n${body}\n${fence}`
     }
     case 'blockquote':

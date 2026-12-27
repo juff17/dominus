@@ -7,4 +7,4 @@
 - **A Jira name with a line break can't add instructions for an agent.** It's told each fact on one line.
 
 ### Internal
-- **Every place that takes outside input is fuzzed.** Eleven new or rebuilt fuzzers join the API's. They run nightly and by hand, never on a commit or PR, and a release needs 100,000 passed cases from each.
+- **Every place that takes outside input is fuzzed.** Eleven new or rebuilt fuzzers join the API's. They run nightly and by hand, never on a commit, a PR or a release.

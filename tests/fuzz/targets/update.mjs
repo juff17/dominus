@@ -123,8 +123,8 @@ export async function open(root) {
     return r.chance(0.9) ? tarball(entries) : Buffer.from(bent(r, 'not a tarball'))
   }
 
-  const isOurs = path => path !== HOME_IN && !path.startsWith(`${HOME_IN}/versions`)
-  const around = () => [readdirSync(root).sort(), readdirSync(work).sort(), /** @type {string[]} */ (readdirSync(outer, { recursive: true })).filter(isOurs).sort()].join('|')
+  const namesIn = dir => (existsSync(dir) ? readdirSync(dir).sort() : [])
+  const around = () => [root, work, ...HOME_IN.split('/').map((_, n, all) => join(outer, ...all.slice(0, n + 1))), outer].map(namesIn).join('|')
 
   function unpacked(r) {
     notes.unpack++

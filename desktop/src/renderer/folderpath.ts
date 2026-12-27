@@ -1,4 +1,9 @@
-export const bare = (path: string): string => path.trim().replace(/(?<=.)\/+$/, '')
+export function bare(path: string): string {
+  const text = path.trim()
+  let end = text.length
+  while (end > 1 && text[end - 1] === '/') end--
+  return text.slice(0, end)
+}
 
 export function typedPath(text: string): { dir: string; q: string } {
   const path = text.trimStart()

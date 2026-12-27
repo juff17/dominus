@@ -668,9 +668,9 @@ throwaway folder, with no network and with stand-ins for every program it could 
 prints the command that repeats it. [docs/fuzzing.md](docs/fuzzing.md) lists every place that takes
 outside input, with its fuzzer or the reason it has none.
 
-Nothing is fuzzed on a commit, a PR or a merge. [`fuzz.yml`](.github/workflows/fuzz.yml) runs every
-fuzzer for ten minutes each night, and for 100,000 cases when you start it by hand
-(`gh workflow run fuzz.yml`) or make a release, which waits for it to pass.
+Nothing is fuzzed on a commit, a PR, a merge or a release.
+[`fuzz.yml`](.github/workflows/fuzz.yml) runs every fuzzer for ten minutes each night, and for
+100,000 cases when you start it by hand (`gh workflow run fuzz.yml`).
 
 The `api` fuzzer runs [Schemathesis](https://schemathesis.readthedocs.io) against dominusd in the
 API tests' fake world, over its Unix socket. It needs [uv](https://docs.astral.sh/uv) and, once per
@@ -755,15 +755,11 @@ What it does, in order:
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, and commits. On `main`, it opens a `release-vX.Y.Z` PR,
-   waits for its `tests` run and a fuzz run to pass, and squash-merges it before tagging `vX.Y.Z` on
-   the merged commit. The fuzz run is 100,000 cases for each fuzzer, on the very files being
-   released, so it runs again if `main` moved before the merge. It starts one if there is none.
+   waits for its `tests` run to pass, and squash-merges it before tagging `vX.Y.Z` on the merged
+   commit.
 4. Builds the release from the tag, Node 24.24 and Electron included.
-5. Pushes the tag, uploads a draft GitHub Release, and publishes it last, so nobody sees a
-   half-uploaded one. On a `release-*` hotfix the branch is pushed first, for its fuzz run.
-
-A fuzz run that failed on those files stops the release, even when another one passed. Fix what it
-found and release that. If GitHub only cut it off, rerun it there and pick the release up again.
+5. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
+   publishes it last, so nobody sees a half-uploaded one.
 
 Other modes:
 
@@ -771,8 +767,8 @@ Other modes:
   `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
 - `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,
   such as when a test failed on the PR. It skips what is already done.
-- `scripts/release.sh --publish-only vX.Y.Z` builds a tag again, pushes it if needed and uploads it,
-  when an upload failed or a hotfix's fuzz run took too long.
+- `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
+  upload failed.
 - **A hotfix while main has unreleased work:**
   1. Fix it on main first.
   2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`.

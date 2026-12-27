@@ -33,11 +33,11 @@ test('every command and hook is on the list', () => {
   assert.deepEqual(missing, [], failure('Give each a fuzzer in tests/fuzz/targets, or a reason, in the table of docs/fuzzing.md:', missing))
 })
 
-test('the fuzzers run every night, by hand and for a release, and never on a commit, a PR or a merge', () => {
+test('the fuzzers run every night and by hand, and never on a commit, a PR, a merge or a release', () => {
   assert.deepEqual(Object.keys(on).sort(), ['schedule', 'workflow_dispatch'])
   assert.match(jobs.fuzz.strategy.matrix.fuzzer, /fromJSON\(needs\.list\.outputs\.fuzzers\)/)
-  assert.equal(on.workflow_dispatch.inputs.cases.default, /^FUZZ_CASES=(\d+)$/m.exec(read('scripts/release.sh'))?.[1])
-  assert.ok(Number(on.workflow_dispatch.inputs.cases.default) >= 100_000)
+  assert.equal(on.workflow_dispatch.inputs.cases.default, '100000')
+  assert.doesNotMatch(read('scripts/release.sh'), /fuzz/)
   assert.doesNotMatch(read('.github/workflows/tests.yml'), /fuzz/)
   assert.doesNotMatch(read('.pre-commit-config.yaml'), /fuzz/)
   assert.match(read('test.sh'), /suites=\(unit contract api desktop hub mods\)/)

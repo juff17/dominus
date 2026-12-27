@@ -270,5 +270,6 @@ test('wiki: characters it marks its own places with are dropped, and long runs a
   const started = performance.now()
   assert.equal(wiki(`a${'\n'.repeat(50_000)}b\n\n`, {}).length, 50_002)
   wiki('['.repeat(50_000), {})
+  wiki(`| a |\n${' '.repeat(50_000)}x`, {})
   assert.ok(performance.now() - started < 2000)
 })
