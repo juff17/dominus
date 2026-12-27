@@ -144,7 +144,7 @@ function gitlabBranch(mr: JsonRecord, detail: JsonRecord): Branch {
   return behind === 0 || status === 'mergeable' ? { state: BranchState.Ok, behind: 0 } : { state: BranchState.Unknown, behind }
 }
 
-function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | null {
+export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | null {
   const mr = rec(item)
   const number = num(mr.iid)
   const url = str(mr.web_url)
