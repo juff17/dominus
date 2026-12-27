@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { asker, until } from './ask.mjs'
@@ -8,6 +8,7 @@ import { world } from './world.mjs'
 let w
 let api
 const procs = []
+const groups = []
 
 before(async () => {
   w = await world()
@@ -15,9 +16,17 @@ before(async () => {
 })
 after(async () => {
   for (const p of procs) p.kill('SIGKILL')
+  for (const pid of groups) if (isUp(pid)) process.kill(-pid, 'SIGKILL')
   await w?.close()
 })
 
+const isUp = group => {
+  try {
+    return process.kill(-group, 0)
+  } catch {
+    return false
+  }
+}
 const agentOf = async id => (await api.snapshot()).agents.find(a => a.id === id)
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 
@@ -49,6 +58,12 @@ test('answer: allow and deny each press their own key in the agent’s session, 
   }
 })
 
+test('restart the stopped ones you name: each is respawned', async () => {
+  const r = (await api.post('/v1/agents/restart-stopped?wait=true', { agentIds: ['s-stopped'] })).body
+  assert.equal(r.isOk, true, r.message)
+  assert.deepEqual(w.calls('claude-calls').filter(c => c.args[0] === 'respawn').map(c => c.args[1]), ['job-stopped'])
+})
+
 test('close: the agent’s own job is stopped, and no other', async () => {
   const r = await api.post('/v1/agents/s-done/close', { how: 'job' })
   assert.equal(r.body.isOk, true, r.body.message)
@@ -69,22 +84,31 @@ test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled in
   assert.equal(p.exitCode ?? p.signalCode, null)
 })
 
-test('stop a monitor: its process ends, and only its own', async () => {
-  const command = 'sleep 86404; true'
-  const holder = spawn('sh', ['-c', `sh -c '${command}' & wait`], { stdio: 'ignore', detached: true })
+async function watching(id, task, command) {
+  const holder = spawn('sh', ['-c', `setsid sh -c '${command}' & wait`], { stdio: 'ignore' })
   procs.push(holder)
+  const monitor = await until('the monitor’s own process group', () => {
+    const pid = Number(spawnSync('pgrep', ['-P', String(holder.pid)], { encoding: 'utf8' }).stdout)
+    return pid && isUp(pid) && pid
+  })
+  groups.push(monitor)
   const at = new Date().toISOString()
-  openSession('s-holder', holder.pid, [
+  openSession(id, holder.pid, [
     { type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'h1', name: 'Monitor', input: { command, description: 'the build' } }] } },
-    { type: 'user', timestamp: at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'h1', content: 'Monitor started (task t9, expires in 8h)' }] } },
+    { type: 'user', timestamp: at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'h1', content: `Monitor started (task ${task}, expires in 8h)` }] } },
     { type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: 'Watching.' }], stop_reason: 'end_turn' } },
   ])
-  const gone = new Promise(r => holder.once('exit', r))
-  await until('the monitor', async () => (await api.get('/v1/monitors')).body.monitors.find(m => m.key === 's-holder:t9'))
+  await until('the monitor', async () => (await api.get('/v1/monitors')).body.monitors.find(m => m.key === `${id}:${task}`))
+  return monitor
+}
+
+test('stop a monitor: all it runs ends, and another agent’s with the same command goes on', async () => {
+  const command = 'sleep 86404; true'
+  const [mine, other] = [await watching('s-holder', 't9', command), await watching('s-other', 't8', command)]
   const r = await api.post(`/v1/monitors/${encodeURIComponent('s-holder:t9')}/stop`)
   assert.equal(r.body.isOk, true, r.body.message)
-  await gone
-  assert.notEqual((await api.get('/v1/monitors')).body.monitors.find(m => m.key === 's-mon:t1').state, 'ended', 'another agent’s monitor was stopped too')
+  await until('everything the monitor ran to end', () => !isUp(mine))
+  assert.ok(isUp(other), 'another agent’s monitor was stopped too')
 })
 
 test('history: an agent still on the board isn’t in it, and can’t be read, removed or reopened there', async () => {

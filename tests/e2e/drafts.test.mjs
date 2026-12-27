@@ -59,7 +59,7 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.deepEqual([elsewhere.body.isOk, elsewhere.body.message], [false, `no version 9 of ${id}`])
   const root = (await get(`/v1/tickets/drafts/${id}`)).body.notes[0].id
   assert.equal((await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: root })).body.isOk, true)
-  assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => n.replyTo ?? ''), ['', root])
+  assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => [n.text, n.replyTo ?? '']), [['mention the drawer too', ''], ['on the card too', root]])
   const filed = await call('POST', `/v1/tickets/drafts/${id}/file?wait=true`, { version: 0 })
   assert.equal(filed.body.isOk, false)
   const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()

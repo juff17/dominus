@@ -12,7 +12,7 @@ let api
 let mcp
 
 before(async () => {
-  w = await world({ pushesTo: 'github.com/jd/gizmo' })
+  w = await world()
   api = asker(await w.dominusd())
   mcp = asAgentOf(w)
 })
@@ -28,6 +28,23 @@ const flakyGate = async gate => {
   assert.ok(rules.length)
   assert.equal((await api.put('/v1/automations/gitlab/flaky', { rules: rules.map(r => ({ ...r, gate })) })).status, 200)
 }
+
+test('approve a push: the branch on the remote moves to the commit you saw, and not when it moved first', async () => {
+  const remote = () => spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim()
+  const move = sha => spawnSync('git', ['-C', join(w.root, 'projects', REPO_NAME), 'push', '-qf', 'origin', `${sha}:refs/heads/jd/sync-retry`])
+  const approve = async () => (await api.post('/v1/proposals/1001-push-gizmo/approve?wait=true')).body
+  assert.equal(remote(), w.shas.lease)
+  move(w.shas.first)
+  const late = await approve()
+  assert.equal(late.isOk, false)
+  assert.match(late.message, /Someone pushed to jd\/sync-retry/)
+  assert.equal(remote(), w.shas.first, 'someone else’s push was overwritten')
+  move(w.shas.lease)
+  const r = await approve()
+  assert.equal(r.isOk, true, r.message)
+  assert.equal(remote(), w.shas.head)
+  assert.equal((await api.get('/v1/proposals/1001-push-gizmo')).body.status, 'done')
+})
 
 test('self-approve: once you let agents, an agent sends its own proposal, one time, and only its own', async () => {
   await flakyGate('ask')
@@ -101,7 +118,7 @@ test('flags: off they are refused; on, a PR waits until its diff is checked, and
 
   writeFileSync(join(worktree, 'limit.js'), 'export const limit = 200\n')
   assert.equal((await open()).body.type, 'flags-needed', 'a change after the check needs another')
-  for (const path of ['/v1/agents/s-mon', '/v1/proposals/1001-push-gizmo']) {
+  for (const path of ['/v1/agents/s-mon', '/v1/proposals/1002-reply-ci']) {
     assert.equal((await api.put(`${path}/flags/reviewed`, {})).status, 422)
     assert.equal((await api.put(`${path}/flags/reviewed`, { id: 'gone' })).status, 409)
   }

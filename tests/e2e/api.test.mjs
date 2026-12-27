@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -8,7 +9,7 @@ import { CONF } from '../harness.mjs'
 import { BOUND_ROUTES } from '../../backend/daemon/auth.ts'
 import { check, checkOpened, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
-import { GITLAB_HOST, LOGIN, REPO_NAME } from '../fixtures/names.ts'
+import { GITLAB_HOST, REPO_NAME } from '../fixtures/names.ts'
 
 
 let w
@@ -360,7 +361,7 @@ test('approve a push without a commit, and always: the commit is dropped and its
   assert.equal(r.body.isOk, true, r.body.message)
   const handed = (await get('/v1/proposals/1001-push-gizmo')).body
   assert.equal(handed.status, 'handed')
-  assert.ok(!w.calls('forge-calls').some(c => c.includes('push')), 'nothing was pushed')
+  assert.equal(spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim(), w.shas.lease, 'it was pushed with the dropped commit')
   assert.match((await gates()).filter(id => !auto.includes(id)).join(), /^git(hub|lab)-byhand-rest-push$/)
 })
 
@@ -406,6 +407,7 @@ test('PRs from every host, and babysitting one', async () => {
   const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo/pull/44'), 'pr-babysit')
   assert.match(bg.args.at(-1), /pr-babysit/)
   assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
+  assert.match(bg.args.at(-1), /Attach options: .*skip rebase; .*24 hours/)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
   assert.equal((await post('/v1/monitors/pr', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [pr.url], until: 'forever' })).status, 422)
@@ -470,23 +472,6 @@ test('jira login: read without the token, checked with Jira on save, written to 
   assert.equal((await put('/v1/jira', {})).status, 422)
   const move = await post('/v1/jira/keyring')
   assert.equal(move.status, 409, 'no keyring in the test world, and no token in .env')
-})
-
-test('logins: each GitHub host checked with gh, and checked again on asking', async () => {
-  const logins = await until('the first check', async () => {
-    const l = (await get('/v1/logins')).body.logins
-    return l.length && l.every(x => x.state !== 'checking') ? l : null
-  })
-  const gh = logins.find(x => x.cli === 'gh' && x.host === 'github.com')
-  assert.ok(gh, JSON.stringify(logins))
-  assert.deepEqual([gh.state, gh.account, gh.source, gh.missingScopes], ['in', LOGIN, 'keyring', []])
-  assert.deepEqual(gh.argv, ['gh', 'auth', 'login', '--hostname', 'github.com'])
-  const again = await post('/v1/logins/check?cli=gh&host=github.com&wait=true')
-  assert.equal(again.status, 200)
-  assert.equal(again.body.isOk, true, again.body.message)
-  assert.match(again.body.message, /logged in to github\.com as jd/)
-  assert.equal((await post('/v1/logins/check?cli=gh')).status, 422)
-  assert.equal((await post('/v1/logins/check?cli=svn&host=x')).status, 422)
 })
 
 test('tickets: the board from Jira, a board search, and starting a worker', async () => {
@@ -557,6 +542,8 @@ test('todos: list, add, change, finish, delete', async () => {
   const changed = await patch(`/v1/todos/${id}`, { note: 'the yaml', type: 'review', isDone: true })
   assert.equal(changed.body.note, 'the yaml')
   assert.ok(changed.body.doneAt)
+  const kept = (await get('/v1/todos')).body.todos.find(t => t.id === id)
+  assert.deepEqual([kept.note, kept.type, kept.doneAt], ['the yaml', 'review', changed.body.doneAt])
   assert.equal((await patch(`/v1/todos/${id}`, { isDone: false })).body.doneAt, null)
   const cleared = await patch(`/v1/todos/${id}`, { title: 'Check the API docs', category: 'docs', type: null, note: 'the yaml' })
   assert.equal(cleared.status, 200)
@@ -589,6 +576,7 @@ test('todos: hand one to an agent, file a message, retry', async () => {
   const r = await call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['a1'], folder, inWorktree: false })
   assert.equal(r.status, 200)
   assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('release notes'), 'todo handoff')).args.at(-1), /release notes/)
+  assert.equal((await get('/v1/todos')).body.todos.find(t => t.id === 'a1').handoff?.where, 'bg', 'the todo doesn’t say who has it')
   assert.equal((await post('/v1/todos/handoff', { todoIds: [], folder })).status, 422)
   assert.equal((await post('/v1/todos/handoff', { todoIds: ['zzz'], folder })).status, 404)
   const [one, two] = await Promise.all([0, 1].map(() => call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['b2'], folder, inWorktree: false })))

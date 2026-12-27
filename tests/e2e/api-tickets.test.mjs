@@ -26,6 +26,19 @@ test('a rule about columns needs the board read first', async () => {
   assert.equal((await api.put('/v1/automations/jira/column', { rules: [] })).status, 200)
 })
 
+test('pick a board: it is saved, and read from Jira', async () => {
+  const board = () => JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))['jira.board']
+  w.jiraSaid.set('/rest/agile/1.0/board/7', { body: { id: 7, name: 'Billing', location: { projectKey: 'ENG' } } })
+  w.jiraSaid.set('/board/7/configuration', { body: { name: 'Billing', columnConfig: { columns: [{ name: 'To Do', statuses: [{ id: '1' }] }] } } })
+  await api.put('/v1/tickets/board?wait=true', { boardId: '7', name: 'Billing', project: 'ENG' })
+  assert.equal(board(), '7')
+  w.jiraSaid.clear()
+  const back = await api.put('/v1/tickets/board?wait=true', { boardId: '42' })
+  assert.equal(back.body.isOk, true, back.body.message)
+  assert.equal(board(), '42')
+  assert.equal((await api.get('/v1/tickets')).body.board.id, '42')
+})
+
 test('when Jira fails, boards and fields say so', async () => {
   w.jiraSaid.set('/rest/agile/1.0/board?', { status: 500, body: { errorMessages: ['Jira is down'] } })
   w.jiraSaid.set('/createmeta/', { status: 500, body: { errorMessages: ['Jira is down'] } })
@@ -76,6 +89,10 @@ test('a draft: the writer saves it, you edit and read each version, and filing s
   assert.equal((await save({ version: 0, title: ' ', body: 'x' })).status, 422)
   const saved = await save({ version: 0, title: '[api] Limit exports', body: 'As a partner' })
   assert.deepEqual([saved.status, saved.body.version, saved.body.state], [201, 1, 'ready'])
+  const unseen = async () => (await api.get('/v1/tickets/drafts')).body.unseen
+  assert.equal(await unseen(), 1)
+  assert.equal((await api.post(`${path}/seen`)).status, 204)
+  assert.equal(await unseen(), 0)
   const stale = await save({ version: 0, title: 'Mine', body: 'over yours' })
   assert.deepEqual([stale.status, stale.body.type], [409, 'stale'])
 
@@ -120,6 +137,21 @@ test('a draft: the writer saves it, you edit and read each version, and filing s
   assert.equal((await file(2)).body.isOk, false)
   assert.equal((await api.del(path)).body.type, 'filed')
   assert.equal(posted('/rest/api/2/issue').length, before + 2, 'the ticket was made twice')
+})
+
+test('a note on a draft whose writer is resting brings that writer back', async () => {
+  const { id } = (await api.post('/v1/tickets/drafts', { ask: 'Round the totals' })).body
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
+  const session = join(w.box.claude, 'sessions', `${args[1]}.json`)
+  const was = JSON.parse(readFileSync(session, 'utf8'))
+  await until('the writer on the board', async () => (await api.snapshot()).agents.find(a => a.id === args[1]))
+  const saved = await api.call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Round the totals', body: 'x' }, asAgentOf(w, was.pid))
+  assert.equal(saved.status, 201)
+  w.box.write(session, { ...was, status: 'idle', statusUpdatedAt: Date.now() })
+  await until('the writer waiting', async () => (await api.get(`/v1/tickets/drafts/${id}`)).body.writer.state === 'waiting')
+  assert.equal((await api.post(`/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'Half up' })).body.isOk, true)
+  const back = await w.waitCall(c => c.args[0] === '--resume' && c.args[1] === args[1], 'the writer resumed')
+  assert.match(back.args.at(-1), new RegExp(`revise draft ${id}`))
 })
 
 test('rules and people: what doesn’t fit is refused and the saved rules stay', async () => {
