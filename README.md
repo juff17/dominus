@@ -595,6 +595,32 @@ busy, which brings out most flaky tests. CI never runs it.
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 
+### Fake gh, glab, docker and kubectl
+
+Tests run Dominus against fakes, and a fake that answers differently from the real command lets a
+test pass while the app fails. Three files hold them to the real ones:
+
+- [`shapes.json`](tests/fixtures/forge/shapes.json) lists each field Dominus reads from `gh` and
+  `glab`, with its type. You change it by hand.
+- [`real.json`](tests/fixtures/forge/real.json) holds the flags, statuses and errors the real
+  commands gave, with their versions and the date. Only the command below writes it.
+- The fake answers are in [`tests/fixtures/forge`](tests/fixtures/forge) and
+  [`tests/fixtures/logs`](tests/fixtures/logs). `./test.sh contract` fails when one has a field,
+  type, status or flag the other two files don't.
+
+To refresh them:
+
+```bash
+npm run fakes              # compares with the real commands, about 10 s, and names each difference
+npm run fakes -- --write   # the same, and writes real.json
+./test.sh contract         # names each fake that no longer fits
+```
+
+It only reads, from public projects on github.com and gitlab.com, and needs `gh` logged in, `glab`,
+`docker` and `kubectl`. GitLab answers a few of the reads only when `glab` is logged in to
+gitlab.com. Without that they are listed as skipped. Run it when Dominus reads a new field, and
+after you update one of the commands.
+
 ### Property-based tests
 
 A property-based test states a rule and tries generated inputs to break it. Write one when a rule

@@ -1,9 +1,23 @@
 {
   "head_pipeline": {
     "id": 901,
-    "status": "success"
+    "status": "success",
+    "ref": "refs/merge-requests/512/head",
+    "sha": "7722f51a7ee0c3a406e0c66ed9d216c0623d82ba",
+    "updated_at": "2026-11-20T10:02:00Z"
   },
   "diverged_commits_count": 0,
   "has_conflicts": true,
-  "detailed_merge_status": "conflict"
+  "detailed_merge_status": "conflict",
+  "iid": 512,
+  "title": "Rate-limit the export endpoint",
+  "state": "opened",
+  "web_url": "https://gitlab.example.com/platform/api/-/merge_requests/512",
+  "sha": "7722f51a7ee0c3a406e0c66ed9d216c0623d82ba",
+  "source_branch": "jd/rate-limit",
+  "target_branch": "main",
+  "source_project_id": 11,
+  "target_project_id": 11,
+  "merge_commit_sha": null,
+  "squash_commit_sha": null
 }

@@ -6,13 +6,18 @@ import { PROJECT, pullUrl } from '../names.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const [cli, ...args] = process.argv.slice(2)
+const KNOWN = ['--hostname', '-X', '-f', '-F', '-H', '--input']
+const { errors } = JSON.parse(readFileSync(join(HERE, 'real.json'), 'utf8'))
+const fail = what => {
+  const { exit, out, err } = errors[`${cli} ${what}`]
+  process.stdout.write(out)
+  process.stderr.write(err)
+  process.exit(exit)
+}
 
 if (process.env.FAKE_FORGE_CALLS) appendFileSync(process.env.FAKE_FORGE_CALLS, `${JSON.stringify([cli, ...args])}\n`)
 
-if ((process.env.FAKE_FORGE_DOWN ?? '').split(',').includes(cli)) {
-  process.stderr.write(cli === 'gh' ? 'To get started with GitHub CLI, please run:  gh auth login\n' : 'glab: 401 Unauthorized\n')
-  process.exit(1)
-}
+if ((process.env.FAKE_FORGE_DOWN ?? '').split(',').includes(cli)) fail('logged out')
 
 if (args[0] === 'auth' && args[1] === 'status') {
   const host = args[args.indexOf('--hostname') + 1] ?? 'github.com'
@@ -21,6 +26,15 @@ if (args[0] === 'auth' && args[1] === 'status') {
   if (cli === 'gh') process.stdout.write(text)
   else process.stderr.write(text)
   process.exit(0)
+}
+
+for (let i = 1; i < args.length; i++) {
+  if (!args[i].startsWith('-')) continue
+  if (!KNOWN.includes(args[i])) {
+    process.stderr.write(`unknown flag: ${args[i]}\n`)
+    process.exit(1)
+  }
+  i++
 }
 
 const UNIT = { m: 60e3, h: 3600e3, d: 86400e3 }
@@ -47,10 +61,7 @@ if (args.includes('-X')) {
   process.exit(0)
 }
 const path = existsSync(said) ? said : join(HERE, name)
-if (!name || !existsSync(path)) {
-  process.stderr.write(`${cli}: 404 Not Found\n`)
-  process.exit(1)
-}
+if (!name || !existsSync(path)) fail('missing')
 let body = times(readFileSync(path, 'utf8'))
 const many = Number(process.env.FAKE_FORGE_MANY ?? 0)
 if (cli === 'gh' && many) {
@@ -63,7 +74,7 @@ if (cli === 'gh' && many) {
 if (cli === 'gh' && args.includes('graphql') && process.env.FAKE_FORGE_ASSIGNED) {
   const json = JSON.parse(body)
   const bump = { ...json.data.review.nodes[0], number: 246, title: 'Bump the npm group', url: pullUrl(246), repository: { nameWithOwner: PROJECT }, author: { __typename: 'Bot', login: 'dependabot' }, reviewRequests: { nodes: [] } }
-  json.data.assigned = { nodes: [bump, null] }
+  json.data.assigned.nodes = [bump, null]
   body = JSON.stringify(json)
 }
 process.stdout.write(body)

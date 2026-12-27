@@ -17,11 +17,27 @@ const KNOWN = ['-a', '--no-trunc', '--format', '--type', '-f', '--follow', '--ti
 for (const a of argv) if (/^--?[a-z]/.test(a) && !KNOWN.includes(a)) fail(`unknown flag: ${a}`)
 if (JSON.parse(readFileSync(join(DIR, 'docker.json'), 'utf8')).isDown) fail('Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?')
 
+const render = (template, fields) =>
+  template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, asked) => {
+    if (!Object.hasOwn(fields, asked)) fail(`template: :1:2: executing "" at <${asked}>: can't evaluate field ${asked}`)
+    return String(fields[asked])
+  })
+const label = name => `.Label "com.docker.compose.${name}"`
+
 if (argv[0] === 'ps') {
-  for (const c of list()) print(`${[c.id, c.name, c.state, c.says, c.image, c.project ?? '', c.service ?? '', c.folder ?? '', c.n ?? ''].join('\t')}\n`)
+  const format = argv[argv.indexOf('--format') + 1]
+  for (const c of list())
+    print(`${render(format, { '.ID': c.id, '.Names': c.name, '.State': c.state, '.Status': c.says, '.Image': c.image, [label('project')]: c.project ?? '', [label('service')]: c.service ?? '', [label('project.working_dir')]: c.folder ?? '', [label('container-number')]: c.n ?? '' })}\n`)
 } else if (argv[0] === 'inspect') {
-  const ids = argv.slice(argv.indexOf('-f') + 2)
-  for (const c of list().filter(c => ids.includes(c.id))) print(`${[c.id, c.state, c.startedAt ?? '2026-12-16T10:00:00Z', c.state === 'running' ? 0 : (c.exit ?? 0), c.state === 'running' ? false : (c.oom ?? false), c.restarts ?? 0].join('|')}\n`)
+  const at = argv.indexOf('-f') + 1
+  const ids = argv.slice(at + 1)
+  const found = list().filter(c => ids.includes(c.id))
+  for (const c of found) {
+    const isUp = c.state === 'running'
+    print(`${render(argv[at], { '.Id': c.id, '.State.Status': c.state, '.State.StartedAt': c.startedAt ?? '2026-12-16T10:00:00Z', '.State.ExitCode': isUp ? 0 : (c.exit ?? 0), '.State.OOMKilled': isUp ? false : (c.oom ?? false), '.RestartCount': c.restarts ?? 0 })}\n`)
+  }
+  const gone = ids.find(id => !found.some(c => c.id === id))
+  if (gone) fail(`Error response from daemon: No such container: ${gone}`)
 } else if (argv[0] === 'logs') {
   const id = argv.at(-1)
   const c = list().find(x => x.id === id)

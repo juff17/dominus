@@ -14,7 +14,8 @@
           "headRefName": "jd/tidy-install",
           "baseRefName": "main",
           "author": {
-            "login": "jd"
+            "login": "jd",
+            "__typename": "User"
           },
           "repository": {
             "nameWithOwner": "jd/dot-demo"
@@ -49,7 +50,11 @@
               {
                 "isResolved": true
               }
-            ]
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
           },
           "commits": {
             "nodes": [
@@ -63,20 +68,42 @@
                           "__typename": "CheckRun",
                           "name": "build",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7001
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "test",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7002
                         }
-                      ]
+                      ],
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      }
                     }
-                  }
+                  },
+                  "id": "C_dcf97f72eb71"
                 }
               }
             ]
+          },
+          "id": "PR_dcf97f72eb71",
+          "state": "OPEN",
+          "updatedAt": "@-3d",
+          "headRefOid": "dcf97f72eb71e4dc150c7cd96a9bcb27c7e0ebc3",
+          "baseRef": {
+            "target": {
+              "oid": "a8e0a9725446c7e6184c05e72be648d9e87d246f"
+            }
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "reviews": {
+            "totalCount": 1
           }
         },
         {
@@ -88,7 +115,8 @@
           "headRefName": "jd/sync-retry",
           "baseRefName": "main",
           "author": {
-            "login": "jd"
+            "login": "jd",
+            "__typename": "User"
           },
           "repository": {
             "nameWithOwner": "jd/gizmo"
@@ -110,7 +138,11 @@
             ]
           },
           "reviewThreads": {
-            "nodes": []
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
           },
           "commits": {
             "nodes": [
@@ -124,26 +156,49 @@
                           "__typename": "CheckRun",
                           "name": "build",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7003
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "test",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7004
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "deploy:staging",
                           "status": "WAITING",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7005
                         }
-                      ]
+                      ],
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      }
                     }
-                  }
+                  },
+                  "id": "C_0e0455e3c563"
                 }
               }
             ]
+          },
+          "id": "PR_0e0455e3c563",
+          "state": "OPEN",
+          "updatedAt": "@-1d",
+          "headRefOid": "4f2a1c9b8e7d6c5b4a39281706f5e4d3c2b1a090",
+          "baseRef": {
+            "target": {
+              "oid": "e416160c6516c946556bd291f471ed7bec4b5812"
+            }
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "reviews": {
+            "totalCount": 1
           }
         },
         {
@@ -155,7 +210,8 @@
           "headRefName": "jd/parser",
           "baseRefName": "main",
           "author": {
-            "login": "jd"
+            "login": "jd",
+            "__typename": "User"
           },
           "repository": {
             "nameWithOwner": "jd/jigsaw"
@@ -183,7 +239,11 @@
               {
                 "isResolved": false
               }
-            ]
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
           },
           "commits": {
             "nodes": [
@@ -197,62 +257,91 @@
                           "__typename": "CheckRun",
                           "name": "job0",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7006
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job1",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7007
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job2",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7008
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job3",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7009
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job4",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7010
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job5",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7011
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job6",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7012
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job7",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7013
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "job8",
                           "status": "IN_PROGRESS",
-                          "conclusion": null
+                          "conclusion": null,
+                          "databaseId": 7014
                         }
-                      ]
+                      ],
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      }
                     }
-                  }
+                  },
+                  "id": "C_20ad54d5b191"
                 }
               }
             ]
+          },
+          "id": "PR_20ad54d5b191",
+          "state": "OPEN",
+          "updatedAt": "@-5h",
+          "headRefOid": "20ad54d5b19101602a150613ae0eed7e860bf382",
+          "baseRef": {
+            "target": {
+              "oid": "269ec70dbc6aa220ce08b14bb37053d80336c402"
+            }
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "reviews": {
+            "totalCount": 0
           }
         },
         {
@@ -264,7 +353,8 @@
           "headRefName": "jd/weekly",
           "baseRefName": "main",
           "author": {
-            "login": "jd"
+            "login": "jd",
+            "__typename": "User"
           },
           "repository": {
             "nameWithOwner": "jd/notes"
@@ -279,7 +369,11 @@
             "nodes": []
           },
           "reviewThreads": {
-            "nodes": []
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
           },
           "commits": {
             "nodes": [
@@ -293,23 +387,49 @@
                           "__typename": "CheckRun",
                           "name": "lint",
                           "status": "COMPLETED",
-                          "conclusion": "FAILURE"
+                          "conclusion": "FAILURE",
+                          "databaseId": 7015
                         },
                         {
                           "__typename": "CheckRun",
                           "name": "test",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7016
                         }
-                      ]
+                      ],
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      }
                     }
-                  }
+                  },
+                  "id": "C_dec70dd5de62"
                 }
               }
             ]
+          },
+          "id": "PR_dec70dd5de62",
+          "state": "OPEN",
+          "updatedAt": "@-2h",
+          "headRefOid": "dec70dd5de62768df25eeaf06c455351f26e17fa",
+          "baseRef": {
+            "target": {
+              "oid": "6cfa869456375ff66c0b563d69c23126e7571dc4"
+            }
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "reviews": {
+            "totalCount": 0
           }
         }
-      ]
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
     },
     "review": {
       "nodes": [
@@ -322,7 +442,8 @@
           "headRefName": "amy/header",
           "baseRefName": "main",
           "author": {
-            "login": "amy"
+            "login": "amy",
+            "__typename": "User"
           },
           "repository": {
             "nameWithOwner": "amy/site"
@@ -343,7 +464,11 @@
             "nodes": []
           },
           "reviewThreads": {
-            "nodes": []
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
           },
           "commits": {
             "nodes": [
@@ -357,20 +482,56 @@
                           "__typename": "CheckRun",
                           "name": "ci",
                           "status": "COMPLETED",
-                          "conclusion": "SUCCESS"
+                          "conclusion": "SUCCESS",
+                          "databaseId": 7017
                         }
-                      ]
+                      ],
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      }
                     }
-                  }
+                  },
+                  "id": "C_6e3265f7c997"
                 }
               }
             ]
+          },
+          "id": "PR_6e3265f7c997",
+          "state": "OPEN",
+          "updatedAt": "@-4h",
+          "headRefOid": "6e3265f7c9977fc77dfd471c503c95b89ea0969a",
+          "baseRef": {
+            "target": {
+              "oid": "0c179531b47d1262a372f4cf645fc61e46515db7"
+            }
+          },
+          "comments": {
+            "totalCount": 0
+          },
+          "reviews": {
+            "totalCount": 0
           }
         }
-      ]
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
     },
     "reviewed": {
-      "nodes": []
+      "nodes": [],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    },
+    "assigned": {
+      "nodes": [],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
     }
   }
 }

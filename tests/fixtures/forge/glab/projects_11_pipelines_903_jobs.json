@@ -1,14 +1,62 @@
 [
   {
     "name": "build",
-    "status": "success"
+    "status": "success",
+    "id": 9031,
+    "stage": "build",
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/platform/api/-/jobs/9031",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "commit": {
+      "id": "54e374023dba53f940129646a1fb3cba595569ad"
+    },
+    "pipeline": {
+      "id": 903,
+      "ref": "refs/merge-requests/520/head",
+      "sha": "54e374023dba53f940129646a1fb3cba595569ad"
+    }
   },
   {
     "name": "test",
-    "status": "running"
+    "status": "running",
+    "id": 9032,
+    "stage": "test",
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/platform/api/-/jobs/9032",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": 1.5,
+    "commit": {
+      "id": "54e374023dba53f940129646a1fb3cba595569ad"
+    },
+    "pipeline": {
+      "id": 903,
+      "ref": "refs/merge-requests/520/head",
+      "sha": "54e374023dba53f940129646a1fb3cba595569ad"
+    }
   },
   {
     "name": "e2e",
-    "status": "created"
+    "status": "created",
+    "id": 9033,
+    "stage": "e2e",
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/platform/api/-/jobs/9033",
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "commit": {
+      "id": "54e374023dba53f940129646a1fb3cba595569ad"
+    },
+    "pipeline": {
+      "id": 903,
+      "ref": "refs/merge-requests/520/head",
+      "sha": "54e374023dba53f940129646a1fb3cba595569ad"
+    }
   }
 ]

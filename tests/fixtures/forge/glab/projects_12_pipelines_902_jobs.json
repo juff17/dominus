@@ -2,23 +2,81 @@
   {
     "name": "build",
     "status": "success",
-    "stage": "build"
+    "stage": "build",
+    "id": 9021,
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/9021",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "commit": {
+      "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    }
   },
   {
     "name": "test:unit",
     "status": "failed",
     "stage": "test",
-    "allow_failure": false
+    "allow_failure": false,
+    "id": 9022,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/9022",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "commit": {
+      "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    }
   },
   {
     "name": "lint",
     "status": "failed",
     "stage": "test",
-    "allow_failure": true
+    "allow_failure": true,
+    "id": 9023,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/9023",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "commit": {
+      "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    }
   },
   {
     "name": "deploy",
     "status": "manual",
-    "stage": "deploy"
+    "stage": "deploy",
+    "id": 9024,
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/9024",
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "commit": {
+      "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    }
   }
 ]

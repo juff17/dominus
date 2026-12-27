@@ -168,9 +168,11 @@ const GL_STATE: Record<string, PipeState> = {
   created: PipeState.Pending,
   preparing: PipeState.Pending,
   waiting_for_resource: PipeState.Pending,
+  waiting_for_callback: PipeState.Pending,
   scheduled: PipeState.Pending,
   manual: PipeState.Manual,
   canceled: PipeState.Canceled,
+  canceling: PipeState.Canceled,
   skipped: PipeState.Skipped,
 }
 

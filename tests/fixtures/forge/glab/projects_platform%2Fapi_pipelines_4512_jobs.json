@@ -8,6 +8,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/9003",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   },
   {
@@ -19,6 +28,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/9002",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   },
   {
@@ -30,6 +48,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/9001",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   },
   {
@@ -41,6 +68,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/9000",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   },
   {
@@ -52,6 +88,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/8999",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   },
   {
@@ -63,6 +108,15 @@
     "web_url": "https://gitlab.example.com/platform/api/-/jobs/8998",
     "commit": {
       "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+    },
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 4512,
+      "ref": "v2.14.0",
+      "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
     }
   }
 ]

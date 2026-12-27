@@ -79,7 +79,9 @@ const objectOf = w => {
   const status =
     w.kind === 'DaemonSet'
       ? { desiredNumberScheduled: n, numberReady: ready, updatedNumberScheduled: w.updated ?? n, numberAvailable: ready, observedGeneration: 1 }
-      : { replicas: w.total ?? podsOf(w).length, readyReplicas: ready, updatedReplicas: w.updated ?? n, availableReplicas: ready, observedGeneration: 1, ...(w.kind === 'Deployment' ? { conditions: [{ type: 'Progressing', status: 'True', reason: w.progress?.reason ?? 'NewReplicaSetAvailable', lastUpdateTime: new Date(w.progress?.at ?? Date.now() - 3600_000).toISOString() }] } : {}) }
+      : w.kind === 'CronJob'
+        ? { lastScheduleTime: '2026-12-16T02:00:00Z' }
+        : { replicas: w.total ?? podsOf(w).length, readyReplicas: ready, updatedReplicas: w.updated ?? n, availableReplicas: ready, observedGeneration: 1, ...(w.kind === 'Deployment' ? { conditions: [{ type: 'Progressing', status: 'True', reason: w.progress?.reason ?? 'NewReplicaSetAvailable', lastUpdateTime: new Date(w.progress?.at ?? Date.now() - 3600_000).toISOString() }] } : {}) }
   return {
     apiVersion: 'apps/v1',
     kind: w.kind,
@@ -92,6 +94,10 @@ const objectOf = w => {
 const KINDS = { deployment: 'Deployment', deployments: 'Deployment', statefulset: 'StatefulSet', statefulsets: 'StatefulSet', daemonset: 'DaemonSet', daemonsets: 'DaemonSet', cronjob: 'CronJob', cronjobs: 'CronJob', job: 'Job', jobs: 'Job' }
 const NONE = '<none>'
 const iso = at => (at ? new Date(at).toISOString() : null)
+const columns = objects => {
+  const paths = String(flags.output).replace('custom-columns=', '').split(',').map(c => c.slice(c.indexOf(':.') + 2).split(/[.[\]]+/).filter(Boolean))
+  return objects.length ? table(objects.map(o => paths.map(path => path.reduce((v, k) => v?.[k], o) ?? NONE))) : ''
+}
 
 if (words[0] === 'get') {
   const [, what, name] = words
@@ -116,8 +122,7 @@ if (words[0] === 'get') {
     if (flags.output !== 'json') die('error: events are asked for as json')
     say(JSON.stringify({ kind: 'List', items: list.map(e => ({ type: e.type, reason: e.reason, message: e.text, count: e.isScheduler ? null : (e.n ?? 1), lastTimestamp: e.isScheduler ? null : iso(e.at), eventTime: e.isScheduler ? iso(e.at) : null, metadata: { creationTimestamp: iso(e.at) } })) }))
   } else if (what === 'jobs' && String(flags.output).startsWith('custom-columns')) {
-    const rows = here().filter(w => w.kind === 'CronJob').flatMap(w => (w.jobs ?? []).map(j => [j, w.name]))
-    say(rows.length ? table(rows) : '')
+    say(columns(here().filter(w => w.kind === 'CronJob').flatMap(w => (w.jobs ?? []).map(name => ({ metadata: { name, ownerReferences: [{ kind: 'CronJob', name: w.name }] } })))))
   } else if (name) {
     const kinds = what.split(',').map(k => KINDS[k])
     const list = here().filter(w => w.name === name && kinds.includes(w.kind))
@@ -125,11 +130,7 @@ if (words[0] === 'get') {
     say(JSON.stringify(kinds.length > 1 ? { kind: 'List', items: list.map(objectOf) } : objectOf(list[0])))
   } else {
     const kinds = what.split(',').map(k => KINDS[k])
-    const rows = here()
-      .filter(w => kinds.includes(w.kind))
-      .map(objectOf)
-      .map(o => [o.kind, o.metadata.name, o.spec.replicas ?? NONE, o.status.readyReplicas ?? NONE, o.status.desiredNumberScheduled ?? NONE, o.status.numberReady ?? NONE, o.kind === 'CronJob' ? '2026-12-16T02:00:00Z' : NONE, NONE, NONE])
-    say(rows.length ? table(rows) : '')
+    say(columns(here().filter(w => kinds.includes(w.kind)).map(objectOf)))
   }
   process.exit(0)
 }

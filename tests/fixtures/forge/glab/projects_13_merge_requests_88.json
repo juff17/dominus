@@ -2,5 +2,16 @@
   "head_pipeline": null,
   "diverged_commits_count": 11,
   "has_conflicts": false,
-  "detailed_merge_status": "draft_status"
+  "detailed_merge_status": "draft_status",
+  "iid": 88,
+  "title": "Draft: theme tokens",
+  "state": "opened",
+  "web_url": "https://gitlab.example.com/platform/web/-/merge_requests/88",
+  "sha": "c9b51fd1de15fcef37068b566a22d84aea52db93",
+  "source_branch": "jd/tokens",
+  "target_branch": "main",
+  "source_project_id": 13,
+  "target_project_id": 13,
+  "merge_commit_sha": null,
+  "squash_commit_sha": null
 }

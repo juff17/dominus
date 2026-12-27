@@ -1,9 +1,23 @@
 {
   "head_pipeline": {
     "id": 902,
-    "status": "failed"
+    "status": "failed",
+    "ref": "refs/merge-requests/128/head",
+    "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+    "updated_at": "2026-11-20T10:02:00Z"
   },
   "diverged_commits_count": 4,
   "has_conflicts": false,
-  "detailed_merge_status": "need_rebase"
+  "detailed_merge_status": "need_rebase",
+  "iid": 128,
+  "title": "Cache the test image",
+  "state": "opened",
+  "web_url": "https://gitlab.example.com/jd/ci-demo/-/merge_requests/128",
+  "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+  "source_branch": "jd/cache-image",
+  "target_branch": "main",
+  "source_project_id": 12,
+  "target_project_id": 12,
+  "merge_commit_sha": null,
+  "squash_commit_sha": null
 }

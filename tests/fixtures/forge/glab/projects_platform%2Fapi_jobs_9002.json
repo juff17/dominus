@@ -3,5 +3,18 @@
   "status": "running",
   "commit": {
     "id": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
+  },
+  "name": "deploy:prod-2",
+  "stage": "deploy",
+  "allow_failure": false,
+  "web_url": "https://gitlab.example.com/platform/api/-/jobs/9002",
+  "started_at": "2026-11-20T10:00:00Z",
+  "finished_at": null,
+  "duration": null,
+  "queued_duration": 1.5,
+  "pipeline": {
+    "id": 4512,
+    "ref": "v2.14.0",
+    "sha": "8c41d2e9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5"
   }
 }
