@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
-import { SAFE_GIT } from '../../core/git.ts'
+import { LIST_FILTERS, SAFE_GIT, withoutRepoFilters } from '../../core/git.ts'
 import { logger } from '../../core/log.ts'
 import { rec } from '../../core/json.ts'
 import { prRef } from '../../core/pr-label.ts'
@@ -192,6 +192,12 @@ export async function git(cx: Caller, cwd: string, ...args: string[]): Promise<s
     throw new GitError(why || `git ${args[0]} failed`, r.exit ?? -1)
   }
   return r.out.trim()
+}
+
+export async function isDirty(cx: Caller, worktree: string): Promise<boolean> {
+  const listed = await cx.exec(['git', ...SAFE_GIT, '-C', worktree, ...LIST_FILTERS], { timeoutMs: timeoutMs(cx.clock) })
+  if (!listed.ok && listed.exit !== 1) throw new GitError((listed.err || listed.out).trim() || 'git config failed', listed.exit ?? -1)
+  return (await git(cx, worktree, ...withoutRepoFilters(listed.out), 'status', '--porcelain', '--untracked-files=no')) !== ''
 }
 
 export async function proposing<T>(url: string, fn: () => Promise<T>): Promise<T> {

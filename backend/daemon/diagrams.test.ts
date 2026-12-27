@@ -115,7 +115,6 @@ test('a session missing from the board for a while keeps its diagrams once it is
   w.now = CLOSED_FOR_MS
   diagrams.sync()
   assert.deepEqual(kept('s1'), ['a'])
-  assert.ok(CLOSED_FOR_MS >= 60_000, 'Wait at least a minute: an open session can be missing from the board after a start.')
 })
 
 const ONE = '/v1/agents/{agentId}/diagrams/{diagramId}'

@@ -103,13 +103,15 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-const counted = (ruleId: string) => async (ctx: Context): Promise<Counts> =>
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FixedWait: 'fixed-wait' } as const
+
+const counted = (ruleId: (typeof COUNTED)[keyof typeof COUNTED]) => async (ctx: Context): Promise<Counts> =>
   countMatches(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
 
 const comments: Ratchet = {
   name: 'comments',
   baseline: 'scripts/ratchets/comments.txt',
-  collect: counted('code-comment'),
+  collect: counted(COUNTED.Comment),
   fix: 'A code comment appeared. Dominus code carries no comments: name things so the code explains itself, and put a rule the code cannot show in docs/constraints.md. Lint and type directives are fine.',
 }
 
@@ -160,14 +162,14 @@ export const rawLooks: Ratchet = {
 const droppedErrors: Ratchet = {
   name: 'dropped-errors',
   baseline: 'scripts/ratchets/dropped-errors.txt',
-  collect: counted('dropped-error'),
+  collect: counted(COUNTED.DroppedError),
   fix: "A catch throws its error away. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
 }
 
 const fixedWaits: Ratchet = {
   name: 'fixed-waits',
   baseline: 'scripts/ratchets/fixed-waits.txt',
-  collect: counted('fixed-wait'),
+  collect: counted(COUNTED.FixedWait),
   fix: 'A test waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself (an event, a promise, or a loop with a deadline), use t.mock.timers, or show that something stays true with stays() from tests/stays.ts.',
 }
 

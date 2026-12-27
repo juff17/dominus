@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
 
+import { COUNTED } from '../ratchets/ratchets.ts'
+
 const read = (...path: string[]) => parse(readFileSync(join(import.meta.dirname, ...path), 'utf8'))
 
 for (const [rules, tests] of [['rules', 'tests'], ['counted', 'counted-tests']] as const)
@@ -20,3 +22,7 @@ for (const [rules, tests] of [['rules', 'tests'], ['counted', 'counted-tests']] 
       assert.ok(valid?.length && invalid?.length, `${file} needs both valid and invalid code`)
     }
   })
+
+test('every rule a ratchet counts by is there, because a missing one counts nothing and passes', () => {
+  assert.deepEqual(readdirSync(join(import.meta.dirname, 'counted')).sort(), Object.values(COUNTED).map(id => `${id}.yml`).sort())
+})

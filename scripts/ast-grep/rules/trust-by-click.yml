@@ -14,4 +14,4 @@ rule:
   any:
     - pattern: trustFolder($$$)
     - pattern: $O.trustFolder($$$)
-    - pattern: heldStarts.trust($$$)
+    - pattern: $O.trust($$$)

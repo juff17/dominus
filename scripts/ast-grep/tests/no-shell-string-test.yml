@@ -5,6 +5,7 @@ valid:
   - "const row = { shell: pane }"
   - "import { execFile, spawn } from 'node:child_process'"
 invalid:
+  - "cp.execSync(`git log ${branch}`)"
   - "execSync(`git log ${branch}`)"
   - "spawn('ls', [], { shell: true })"
   - "spawn('ls', [], { shell: '/bin/sh' })"

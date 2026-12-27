@@ -355,9 +355,9 @@ describe('the watch loop', () => {
     const real = realpathSync(worktree)
     setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
     const ran: string[] = []
-    const git = (args: string[]) => {
-      ran.push(args.slice(2).join(' '))
-      const out = args[2] === 'worktree' && args[3] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[2] === 'rev-list' ? '0\n' : ''
+    const git = (_cwd: string, args: string[]) => {
+      ran.push(args.join(' '))
+      const out = args[0] === 'worktree' && args[1] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[0] === 'rev-list' ? '0\n' : ''
       return { ok: true, out, err: '', exit: 0 }
     }
     const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')

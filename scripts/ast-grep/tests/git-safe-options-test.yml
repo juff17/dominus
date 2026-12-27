@@ -10,5 +10,8 @@ invalid:
   - "const w = { git: args => runSync(['git', ...args], { timeout: GIT_MS }) }"
   - "await run(['git', '-C', worktree, 'status', '--porcelain'])"
   - "const base = ['git', '-C', cwd]"
+  - "const status = (cwd: string) => ['git', '-C', cwd, 'status']"
+  - "function status(cwd: string) { return ['git', '-C', cwd, 'status'] }"
   - "execFile('git', args, { cwd }, done)"
   - "spawnSync('git', ['checkout', sha])"
+  - "cp.spawn('git', ['status'])"

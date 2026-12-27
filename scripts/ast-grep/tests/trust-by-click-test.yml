@@ -7,3 +7,4 @@ invalid:
   - "trustFolder(repo)"
   - "heldStarts.trustFolder(spec.cwd)"
   - "await heldStarts.trust(repoId)"
+  - "await held.trust(id)"

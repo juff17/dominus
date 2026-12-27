@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import type { RunResult } from '../../core/proc.ts'
+import { type RunResult, run } from '../../core/proc.ts'
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { ApiError, AuthError, api, loginHint } from '../../core/forge.ts'
 import { SAFE_GIT } from '../../core/git.ts'
-import { GitError, call, git, headNow, prInfo, proposing, running, send, timeoutMs, tokenHint } from './forge.ts'
+import { GitError, call, git, headNow, isDirty, prInfo, proposing, running, send, timeoutMs, tokenHint } from './forge.ts'
 import type { Exec, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 import { GITLAB_HOST, GROUP_PROJECT, mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
@@ -93,6 +93,25 @@ test('git runs with nothing of the worktree’s able to start a program, and say
   const remote = answering({ err: 'remote: Permission denied\nfatal: unable to access', exit: 128 })
   await assert.rejects(git(remote, '/w', 'push'), (e: unknown) => e instanceof GitError && e.code === 128 && e.message === 'remote: Permission denied')
   await assert.rejects(git(answering({ exit: 2 }), '/w', 'grep'), (e: unknown) => e instanceof GitError && e.message === 'git grep failed')
+})
+
+test('looking for uncommitted changes finds them and never runs a filter the repo’s own config names', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'proposals-dirty-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const cx = { exec: (args: string[]) => run(args) }
+  const own = async (...args: string[]) => assert.ok((await run(['git', '-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args])).ok, args.join(' '))
+  const ran = join(dir, '.git', 'ran')
+  writeFileSync(join(dir, 'a.txt'), 'a\n')
+  await own('init', '-q')
+  await own('add', 'a.txt')
+  await own('commit', '-qm', 'first')
+  await own('config', 'filter.sly.clean', `touch '${ran}'; cat`)
+  writeFileSync(join(dir, '.git', 'info', 'attributes'), '*.txt filter=sly\n')
+  utimesSync(join(dir, 'a.txt'), 1, 1)
+  assert.equal(await isDirty(cx, dir), false)
+  writeFileSync(join(dir, 'a.txt'), 'b\n')
+  assert.equal(await isDirty(cx, dir), true)
+  assert.ok(!existsSync(ran))
 })
 
 test('a failure while proposing is the API’s 422, a refused login with the hint for that host', async () => {

@@ -370,6 +370,8 @@ describe('kubernetes', () => {
         TIMING.podPoll = podPoll
       }
       assert.ok(started.every(cmd => cmd.includes('--tail=-1')), 'With a selector kubectl shows only the last 10 lines unless --tail=-1 is given.')
+      const from = started[1]?.[started[1].indexOf('--since-time') + 1] ?? ''
+      assert.ok(Date.parse(from) <= NOW, `the new stream starts at ${from}, after lines the old one may have missed`)
     })
   })
 })

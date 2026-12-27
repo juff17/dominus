@@ -40,7 +40,7 @@ function world(on: boolean | { saved: boolean; unsaved: boolean }, agents: Agent
   const proposed: { req: Record<string, unknown>; session: string }[] = []
   const w: CloseWorld = {
     settings: () => ({ automations: rulesWith({ 'sessions-ends-saved-remove': { isOn: saved }, 'sessions-ends-unsaved-remove': { isOn: unsaved } }) }) as unknown as Settings,
-    git: args => runSync(['git', ...args]),
+    git: (cwd, args) => runSync(['git', '-C', cwd, ...args]),
     agents: () => agents,
     propose: async (req, session) => void proposed.push({ req, session }),
     log: quiet,
@@ -114,7 +114,7 @@ test('when git cannot check or remove the worktree, or Approvals refuses the que
     if (broken === 'propose') writeFileSync(join(path, 'c.txt'), 'c\n')
     else sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
     const { w } = world(true)
-    const git: CloseWorld['git'] = args => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(args))
+    const git: CloseWorld['git'] = (cwd, args) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(cwd, args))
     const propose = async () => {
       if (broken === 'propose') throw new Error('locked')
     }

@@ -20,7 +20,7 @@ const STUBS = {
 
 const { ELECTRON, electronGlob, needsProfile, packagesCurrent } = await import('../../install/walkthrough/probe.ts')
 const { appCommand } = await import(join(REPO, 'backend', 'release', 'layout.ts'))
-const { nestedUsernsBlocked } = await import(join(REPO, 'backend', 'agents', 'sandbox-host.ts'))
+const { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS, nestedUsernsBlocked } = await import(join(REPO, 'backend', 'agents', 'sandbox-host.ts'))
 const ELECTRON_NPM = [
   ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
   ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
@@ -632,6 +632,11 @@ test('the Electron appCommand starts, in a checkout and in any release, is the o
   } finally {
     box.cleanup()
   }
+})
+
+test('install.sh and the sandbox host check name the same bwrap copy, profile and settings file', () => {
+  const said = readFileSync(join(REPO, 'install.sh'), 'utf8')
+  for (const [name, path] of Object.entries({ BWRAP_COPY: BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS })) assert.equal(said.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1], path, `${name} in install.sh and its path in backend/agents/sandbox-host.ts must match, or the sandbox is refused after every install`)
 })
 
 test('install.sh’s bwrap self-test makes the same user namespace the sandbox host check does', () => {

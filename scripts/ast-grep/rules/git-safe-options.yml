@@ -17,8 +17,11 @@ rule:
         - any:
             - inside: { kind: arguments }
             - inside: { kind: variable_declarator }
+            - inside: { kind: return_statement }
+            - inside: { kind: arrow_function }
+            - inside: { kind: ternary_expression }
     - kind: call_expression
       all:
-        - has: { field: function, regex: ^(execFile|execFileSync|spawn|spawnSync)$ }
+        - has: { field: function, regex: ^(\w+\.)?(execFile|execFileSync|spawn|spawnSync)$ }
         - has: { field: arguments, regex: "^\\(\\s*['\"]git['\"]" }
         - not: { has: { field: arguments, regex: "^\\(\\s*['\"]git['\"]\\s*,\\s*\\[\\s*\\.\\.\\.(SAFE_GIT|NO_FSMONITOR)\\b" } }

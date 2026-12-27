@@ -8,7 +8,7 @@ Before you add one, make it a type, a lint rule or a test if you can, with the r
 
 ## Files agents can write
 
-Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the paths under `denyWrite` in `backend/agents/sandbox.json`, and dominusd runs outside the sandbox. Treat what it reads from a writable path as hostile. A new state file that makes dominusd run something or use the user's login goes in a closed folder, such as `monitors`.
+Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the paths under `denyWrite` in `backend/agents/sandbox.json`, and dominusd runs outside the sandbox. An agent's own working folder is writable too, its git config included. Treat what dominusd reads from any of them as hostile. A new state file that makes dominusd run something or use the user's login goes in a closed folder, such as `monitors`.
 
 - `plugins/diagram-pane/render/draw.mjs`: the SVG or Mermaid text can come from anything an agent read, so it must not run script, read a local file or reach the network. The refusals in `checkSvg` are a text match and can miss a spelling. The page's CSP, the cancelled requests and `sandbox: true` are what hold, so keep all three. No test covers them.
 - `backend/services/approval-history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first, as `backend/services/proposals/retract.ts` does.
@@ -17,7 +17,6 @@ Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the
 
 - `backend/services/logs/kube.ts`, `backend/services/logs/hub.ts`: dominusd runs kubectl with the user's login for any agent, sandboxed ones too. The functions in kube.ts don't check the context, so a new entry point calls `allowed()` first. Keep it to commands that only read.
 - `backend/bin/lib/logs-wait.ts`, `backend/core/prompts/logs.ts`: a watcher waits with a background Bash command that exits when there is news. Claude Code's Monitor tool ends after 30 minutes at most, so a quiet watch would spend a turn each time to start it again. If that limit goes, Monitor is fine, but the logs gate must allow it.
-- `backend/services/logs/watchers.ts`: close a live session before resuming it, because `claude --bg --resume` on a running session starts a second copy.
 
 ## Dictation
 
@@ -33,7 +32,7 @@ Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the
 ## Processes and ordering
 
 - `backend/bin/dominus-watch-*`, `backend/services/watchers/shared.ts`: Claude Code's Monitor sends SIGTERM to the wrapper, so it must reach Node (`exec` does that), and the watcher must leave through `process.exit`, or its `onExit` cleanups, such as freeing its lock, never run.
-- `backend/daemon/dominusd.ts`: on new code, the socket and pid file go before API requests drain, so the next copy can start at once. An idle stop drains first. With a session connected, dominusd doesn't stop for idleness, and after new code it starts the next copy itself, because an MCP call over HTTP can't. It runs from the home folder, since what it starts inherits its folder and the client's may be deleted.
+- `backend/daemon/dominusd.ts`: after new code, `stop()` lets go of the socket and pid file before it waits for the last API requests, so a slow one can't hold up the next copy. An idle stop waits first. With a session connected, dominusd doesn't stop for idleness, and after new code it starts the next copy itself, because an MCP call over HTTP can't. It runs from the home folder, since what it starts inherits its folder and the client's may be deleted.
 - `backend/bin/dominus-term`: close the lock's file descriptor before any command that can start the tab server, or the server inherits it and holds the lock for its whole life.
 - `backend/mcp/caller.ts`: find an Antigravity session by its process's program, not its session file: it can start the MCP server before its hook has written one.
 
@@ -41,7 +40,7 @@ Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the
 
 - `backend/agents/launch.ts`: a changed rule doesn't reach an open conversation, even on `--resume`, until it's compacted, because Claude Code reuses the system prompt from its first request. To test new wording, start a new session or pass `--system-prompt-snapshot off`.
 - `backend/core/prompts/shared.ts`, `backend/core/prompts/ticket.ts`: the user can swap the work skill, so a fixed rule here says only what Dominus needs with any skill: what must come out, and where. How to do the work goes in the skill. Advice the user may drop goes in `GENERAL`, which they can edit.
-- `backend/agents/playwright.ts`, `backend/services/tickets/environment.ts`: stopping an MCP server doesn't restart it in a background or interactive session: Claude Code marks it failed and drops its tools. Only `claude -p` starts it again at the next call, so test MCP behavior with `--bg`. `/mcp reconnect` replaces a running server.
+- `backend/agents/playwright.ts`, `backend/services/tickets/environment.ts`: this code has a known bug, so don't copy it. It stops Playwright and expects Claude Code to start it again at the next call. Only `claude -p` does that. A background or interactive session marks the server failed and drops its tools until `/mcp reconnect`, so test MCP behavior with `--bg`.
 - `backend/services/proposals/forge.ts`: `uploads.github.com/user-attachments/assets` works but GitHub doesn't document it, so its docs won't confirm it. If uploads start failing, check whether it changed.
 
 ## Desktop app
@@ -63,7 +62,7 @@ Sandboxed agents can write `~/.cache` and `~/.local/state/agent-hub`, except the
 
 ## Installer
 
-- `install.sh`, `backend/agents/sandbox-host.ts`: Ubuntu's AppArmor profile for bwrap blocks the user namespace Claude Code's seccomp helper needs, so the sandbox runs a root-owned copy with its own profile. Its path goes in managed settings, because Claude Code ignores `sandbox.bwrapPath` anywhere else. The path, the profile and the settings file are named in both files and must match.
+- `install.sh`, `backend/agents/sandbox-host.ts`: Ubuntu's AppArmor profile for bwrap blocks the user namespace Claude Code's seccomp helper needs, so the sandbox runs a root-owned copy with its own profile. Its path goes in managed settings, because Claude Code ignores `sandbox.bwrapPath` anywhere else.
 - `install/get.sh`: install.sh gets its stdin from `/dev/tty`, because under `curl | bash` stdin is the script itself and the walkthrough would read that as answers.
 - `scripts/release-test/machine.sh`: `apparmor_parser` is a stub, because a container shares the host's kernel. A release test that passes says nothing about AppArmor or the sandbox: check those by hand, as `docs/release-testing.md` says.
 - `ruff.toml`: keep target-version at the oldest python3 a supported Ubuntu ships (3.10, on 22.04), not the one here, because `desktop/src/main/ptybridge.py` runs on the user's own.

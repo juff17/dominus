@@ -14,6 +14,7 @@ ignores:
 rule:
   any:
     - pattern: execSync($$$)
+    - pattern: $O.execSync($$$)
     - pattern: child_process.exec($$$)
     - kind: import_specifier
       regex: ^exec(Sync)?\b
