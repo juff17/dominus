@@ -33,12 +33,13 @@ async function until(what, fn, ms = 8000) {
 before(() => {
   box = fakeLogs()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 5000, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
+  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 5000, retry: 60, settleMost: 30_000, flush: 30, linger: 200, search: 8000 } }
   hub = logHub(world, () => '/home/me/projects')
   const now = Date.now()
   box.cluster(() => petstore(now))
   box.docker(d => ({ ...d, containers: composeStack() }))
   for (let i = 0; i < 40; i++) for (const [who, pod] of Object.entries(P)) box.podLog(STORE, pod, 'worker', now - 3 * MIN + i * 1000 + pod.charCodeAt(26), `tick ${who} n=${i}`)
+  box.podLog(STORE, 'petstore-api-5f6d7-aaaaa', 'api', now - 60_000, 'listening on 8080')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000, 'TimeoutError: S3 GetObject exceeded 10s bucket=renders')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000 + 1, '    at fetch (tiles.py:52)')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000 + 2, '    at run (main.py:9)')
