@@ -1,0 +1,14 @@
+id: property-tests-through-holds
+language: TypeScript
+severity: error
+message: Write a property-based test with fc and holds from tests/property.ts, not fast-check on its own.
+note: holds registers the test, waits for it, and runs it on the fixed seed. fc.assert is asynchronous, so one nobody waits for passes and fails after its test ended.
+ignores:
+  - tests/property.ts
+rule:
+  any:
+    - pattern: fc.assert($$$ARGS)
+    - kind: import_statement
+      has:
+        field: source
+        regex: fast-check

@@ -151,6 +151,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
+      - run: npm ci
       - run: ./test.sh hub
 
   unit:
@@ -167,6 +168,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
+      - run: npm ci
       - run: npm ci
         working-directory: desktop
       - run: ./test.sh unit

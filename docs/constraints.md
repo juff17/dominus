@@ -52,6 +52,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## Concurrency and ordering
 
+- `backend/core/lock.ts`: a lock is told apart by its folder's inode number and creation time together, because ext4 gives a new folder the number of one just removed, and an old holder would then free the new holder's lock. Test: `backend/core/lock.test.ts`.
 - `backend/daemon/dominusd.ts`: dominusd stays up while a connected session runs, and after an update it starts its own next copy, because a session's MCP calls can't start it. Before a stop, waits end with a word to call again, and calls under way get 2 seconds. Test: `backend/mcp/http.test.ts`.
 - `backend/daemon/dominusd.ts`: when new code takes over, the socket and pid file go before requests drain, so the next copy can start at once, and an idle stop drains first. dominusd chdirs home, because the processes it starts inherit its folder and the starting client's may be deleted. Test: `backend/agents/agentd-parts.test.ts`.
 - `backend/services/monitors/mine.ts`: neither forge lists one user's pipelines across projects, so both are asked project by project. GitHub's `actor` filter goes by who first triggered a run, so a run of someone else's that you re-ran is not found, as on GitLab. Test: `backend/services/monitors/autowatch.test.ts`.

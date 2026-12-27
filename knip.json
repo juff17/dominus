@@ -22,7 +22,7 @@
         "**/*.test.{ts,mjs}",
         "tests/**/*.mjs"
       ],
-      "project": ["backend/**/*.ts", "install/**/*.ts", "theme/**/*.{ts,mjs}", "plugins/dominus/**/*.ts", "plugins/shared/**/*.ts", "scripts/**/*.ts", "tests/**/*.mjs"]
+      "project": ["backend/**/*.ts", "install/**/*.ts", "theme/**/*.{ts,mjs}", "plugins/dominus/**/*.ts", "plugins/shared/**/*.ts", "scripts/**/*.ts", "tests/**/*.mjs", "tests/*.ts"]
     },
     "desktop": {
       "entry": ["src/main/main.ts", "src/preload.ts", "src/renderer/main.tsx", "src/renderer/highlight.worker.ts", "src/renderer/dictation/mic.worklet.ts", "src/**/*.test.ts", "tests/**/*.mjs"],

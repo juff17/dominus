@@ -23,7 +23,10 @@ export class LockHeld extends Error {
 const sharedLog = logger('lock')
 let breaks = 0
 
-type Seen = { ino: number; mtimeMs: number }
+type Folder = { ino: number; birthtimeMs: number }
+type Seen = Folder & { mtimeMs: number }
+
+const isSame = (a: Folder, b: Folder): boolean => a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
 
 export function breakStale(path: string, staleMs: number, log: Pick<Logger, 'warn'>, seen?: Seen, moved?: () => void): void {
   let found: Seen
@@ -44,7 +47,7 @@ export function breakStale(path: string, staleMs: number, log: Pick<Logger, 'war
   moved?.()
   try {
     const moved = statSync(aside)
-    if (moved.ino === found.ino) {
+    if (isSame(moved, found)) {
       if (moved.isDirectory()) rmdirSync(aside)
       else unlinkSync(aside)
       log.warn('stale lock removed', { path, ms: Math.round(Date.now() - found.mtimeMs) })
@@ -76,10 +79,10 @@ function giveBack(path: string, aside: string, log: Pick<Logger, 'warn'>): void 
   }
 }
 
-function take(path: string, staleMs: number, log: Pick<Logger, 'warn'>): number | undefined {
+function take(path: string, staleMs: number, log: Pick<Logger, 'warn'>): Folder | undefined {
   try {
     mkdirSync(path)
-    return statSync(path).ino
+    return statSync(path)
   } catch (err) {
     if (errCode(err) !== 'EEXIST') throw err
   }
@@ -87,13 +90,13 @@ function take(path: string, staleMs: number, log: Pick<Logger, 'warn'>): number 
   return undefined
 }
 
-function releaser(path: string, ino: number, log: Pick<Logger, 'warn'>): Release {
+function releaser(path: string, taken: Folder, log: Pick<Logger, 'warn'>): Release {
   let released = false
   return () => {
     if (released) return
     released = true
     try {
-      if (statSync(path).ino !== ino) {
+      if (!isSame(statSync(path), taken)) {
         log.warn('lock lost', { path, err: 'held by another at release' })
         return
       }
@@ -112,8 +115,8 @@ export function lockSync(path: string, { staleMs, timeoutMs = waitOut(staleMs), 
   mkdirSync(dirname(path), { recursive: true })
   const until = Date.now() + timeoutMs
   for (;;) {
-    const ino = take(path, staleMs, log)
-    if (ino !== undefined) return releaser(path, ino, log)
+    const taken = take(path, staleMs, log)
+    if (taken) return releaser(path, taken, log)
     if (Date.now() >= until) throw new LockHeld(path)
     pause(waitMs)
   }
@@ -125,8 +128,8 @@ export async function lock(path: string, { staleMs, timeoutMs = waitOut(staleMs)
   mkdirSync(dirname(path), { recursive: true })
   const until = Date.now() + timeoutMs
   for (;;) {
-    const ino = take(path, staleMs, log)
-    if (ino !== undefined) return releaser(path, ino, log)
+    const taken = take(path, staleMs, log)
+    if (taken) return releaser(path, taken, log)
     if (Date.now() >= until) throw new LockHeld(path)
     await sleep(waitMs)
   }

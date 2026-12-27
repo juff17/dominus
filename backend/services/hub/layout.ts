@@ -114,7 +114,8 @@ function settle<T extends Place & { id: string }>(list: readonly T[], first?: st
   const order = [...list].sort((a, b) => a.y - b.y || Number(b.id === first) - Number(a.id === first) || a.x - b.x)
   const put: T[] = []
   for (const it of order) {
-    const p = { ...it }
+    const bottom = Math.max(0, ...put.map(q => q.y + q.h))
+    const p = { ...it, y: Math.min(it.y, bottom) }
     while (put.some(q => hits(p, q))) p.y++
     while (p.y > 0 && !put.some(q => hits({ ...p, y: p.y - 1 }, q))) p.y--
     put.push(p)

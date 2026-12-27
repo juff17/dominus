@@ -75,9 +75,18 @@ test('a live lock moved aside by mistake is given back', () => {
   mkdirSync(path)
   const live = statSync(path).ino
   const warned: string[] = []
-  breakStale(path, 5000, { warn: m => void warned.push(m) }, { ino: live + 1, mtimeMs: Date.now() - 10_000 })
+  breakStale(path, 5000, { warn: m => void warned.push(m) }, { ino: live + 1, birthtimeMs: 0, mtimeMs: Date.now() - 10_000 })
   assert.deepEqual(warned, [])
   assert.equal(statSync(path).ino, live)
+  assert.deepEqual(readdirSync(root), ['a.lock'])
+})
+
+test('a live lock with the number of the stale one is given back, because it was made later', () => {
+  const root = dir()
+  const path = join(root, 'a.lock')
+  mkdirSync(path)
+  const { ino, birthtimeMs } = statSync(path)
+  breakStale(path, 5000, quiet, { ino, birthtimeMs: birthtimeMs - 50, mtimeMs: Date.now() - 10_000 })
   assert.deepEqual(readdirSync(root), ['a.lock'])
 })
 
@@ -88,7 +97,7 @@ test('a live lock aside never goes back over one a third process took meanwhile'
   let third = 0
   const warned: string[] = []
   const log = { warn: (m: string) => void warned.push(m) }
-  breakStale(path, 5000, log, { ino: statSync(path).ino + 1, mtimeMs: Date.now() - 10_000 }, () => {
+  breakStale(path, 5000, log, { ino: statSync(path).ino + 1, birthtimeMs: 0, mtimeMs: Date.now() - 10_000 }, () => {
     mkdirSync(path)
     third = statSync(path).ino
   })
@@ -97,4 +106,16 @@ test('a live lock aside never goes back over one a third process took meanwhile'
   assert.deepEqual(readdirSync(root), ['a.lock'])
   second()
   assert.equal(statSync(path).ino, third, 'the second holder let go of its own lock only')
+})
+
+test('a holder whose stale lock was taken over leaves the new one alone, which only a disk that reuses folder numbers, such as ext4, can break', async () => {
+  const path = join(dir(), 'a.lock')
+  const first = lockSync(path, { staleMs: 5000, log: quiet })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  age(path, 10_000)
+  const second = lockSync(path, { staleMs: 5000, timeoutMs: 100, log: quiet })
+  first()
+  assert.ok(existsSync(path), 'the first holder removed the second one’s lock')
+  second()
+  assert.ok(!existsSync(path))
 })

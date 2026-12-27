@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, removeWidget, setOption, setSpan, sizeFor } from './layout.ts'
+import { Arrow, COLS, type Cell, Grid, type Layout, MAX_WIDGETS, START, WIDGETS, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, setOption, setSpan, sizeFor } from './layout.ts'
 
 const overlap = (a: Cell, b: Cell) => a.id !== b.id && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -19,43 +19,10 @@ function assertSound(layout: Layout, note: string) {
   }
 }
 
-function random(seed: number) {
-  let s = seed
-  return () => {
-    s = (s * 1103515245 + 12345) % 2147483648
-    return s / 2147483648
-  }
-}
-
 test('the starting layout is sound on both grids and passes its own check', () => {
   assertSound(START, 'start')
   assert.equal(check(START).problems.length, 0)
   assert.ok(START.widgets.every(w => w.narrow))
-})
-
-test('no run of moves, resizes, adds and removes leaves an overlap, a gap above a widget, or a size outside its limits', () => {
-  const types = Object.keys(WIDGETS).filter(t => t !== 'console') as WidgetType[]
-  for (let seed = 1; seed <= 40; seed++) {
-    const r = random(seed)
-    let layout = START
-    for (let step = 0; step < 60; step++) {
-      const grid = r() < 0.5 ? Grid.Wide : Grid.Narrow
-      const ids = layout.widgets.map(w => w.id)
-      const id = ids[Math.floor(r() * ids.length)]
-      const pick = r()
-      const d = () => Math.floor(r() * 41) - 20
-      const at = cellsOf(layout, grid).find(c => c.id === id)
-      const other = grid === Grid.Wide ? Grid.Narrow : Grid.Wide
-      const before = cellsOf(layout, other)
-      if (pick < 0.35 && at) layout = editLayout(layout, grid, at.id, { x: at.x + d(), y: at.y + d() })
-      else if (pick < 0.7 && at) layout = editLayout(layout, grid, at.id, { w: at.w + d(), h: at.h + d() })
-      if (pick < 0.7 && at) assert.deepEqual(cellsOf(layout, other), before, `seed ${seed} step ${step}: a ${grid} edit moved the ${other} grid`)
-      else if (pick < 0.85 && layout.widgets.length < 30) layout = addWidget(layout, types[Math.floor(r() * types.length)] as WidgetType)
-      else if (id) layout = removeWidget(layout, id)
-      assertSound(layout, `seed ${seed} step ${step}`)
-      assert.equal(check(layout).problems.length, 0, `seed ${seed} step ${step}: ${JSON.stringify(check(layout).problems)}`)
-    }
-  }
 })
 
 test('moving on one grid leaves the other grid as it was', () => {
@@ -138,27 +105,6 @@ test('reading something that isn’t a layout gives null', () => {
   for (const raw of [null, [], 'x', { version: 1 }, { version: 9, widgets: [] }]) assert.equal(normalize(raw), null)
 })
 
-test('whatever the file holds, reading gives a sound layout that passes the check', () => {
-  const types = [...Object.keys(WIDGETS), 'weather', 'console', 'console']
-  for (let seed = 1; seed <= 60; seed++) {
-    const r = random(seed)
-    const n = Math.floor(r() * 50)
-    const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1))
-    const junkPlace = () => (r() < 0.1 ? 'x' : { x: int(-3, 25), y: int(-3, 60), w: int(-1, 30), h: int(-1, 40) })
-    const widgets = Array.from({ length: n }, (_, i) => {
-      const type = types[int(0, types.length - 1)] as string
-      const k = kindOf(type)
-      const option = r() < 0.3 ? (k?.option?.choices[int(0, k.option.choices.length - 1)]?.id ?? 'zz') : r() < 0.1 ? '../x' : undefined
-      return { id: r() < 0.1 ? `w${int(0, 3)}` : r() < 0.05 ? 'bad id' : `w-${seed}-${i}`, type, ...(option ? { option } : {}), wide: junkPlace(), ...(r() < 0.5 ? { narrow: junkPlace() } : {}) }
-    })
-    const read = normalize({ version: 1, widgets })
-    assert.ok(read, `seed ${seed}`)
-    assertSound(read, `seed ${seed}`)
-    assert.deepEqual(check(read).problems, [], `seed ${seed}`)
-    assert.ok(read.widgets.filter(w => w.type === 'console').length <= 1, `seed ${seed}: two consoles`)
-  }
-})
-
 test('the arrow keys move and resize a widget, and ArrowDown jumps past the widget below', () => {
   const at = (l: Layout, id: string) => cellsOf(l, Grid.Wide).find(c => c.id === id)
   const down = nudge(START, Grid.Wide, 'approvals', Arrow.Down, false)
@@ -209,4 +155,20 @@ test('a time span is one the widget offers, leaves the file at its default, and 
   const bad = { version: 1, widgets: [{ ...set.widgets[0], span: '2h' }] }
   assert.ok(check(bad).problems.some(p => p.field === 'widgets[0].span'))
   assert.equal(normalize(bad)?.widgets[0]?.span, undefined)
+})
+
+test('a widget saved a huge way down moves up at once, on both grids', () => {
+  const far = Number.MAX_SAFE_INTEGER
+  const place = (y: number) => ({ x: 0, y, w: 5, h: 5 })
+  const layout = normalize({ version: 1, widgets: [{ id: 'a', type: 'notes', wide: place(far), narrow: place(far) }, { id: 'b', type: 'todo', wide: place(1e300), narrow: place(1e300) }] })
+  assert.ok(layout)
+  assertSound(layout, 'far down')
+})
+
+test('a file with too many widgets loads the first ones, as many as the Hub holds', () => {
+  const widgets = Array.from({ length: MAX_WIDGETS + 1 }, (_, i) => ({ id: `n${i}`, type: 'notes', wide: { x: 0, y: i * 5, w: 5, h: 5 } }))
+  const layout = normalize({ version: 1, widgets })
+  assert.ok(layout)
+  assert.equal(layout.widgets.length, MAX_WIDGETS)
+  assert.deepEqual(check(layout).problems, [])
 })

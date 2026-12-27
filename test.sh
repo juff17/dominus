@@ -45,6 +45,7 @@ suite_desktop() {
 }
 suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
 suite_fuzz() { node --test "$TIMEOUT" --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
+suite_property() { node --test --test-timeout=600000 "{backend,desktop/src,scripts,plugins/dominus}/**/*.property.test.ts"; }
 suite_mods() {
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"
@@ -66,8 +67,8 @@ suites=("$@")
 failed=()
 for suite in "${suites[@]}"; do
   case $suite in
-    unit | changed | contract | api | desktop | hub | mods | fuzz) ;;
-    *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods, fuzz)" >&2; exit 2 ;;
+    unit | changed | contract | api | desktop | hub | mods | fuzz | property) ;;
+    *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods, fuzz, property)" >&2; exit 2 ;;
   esac
   echo "== $suite"
   "suite_$suite" || failed+=("$suite")
