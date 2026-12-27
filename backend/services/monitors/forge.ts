@@ -264,7 +264,7 @@ const graphqlArgs = (host: string, query: string, vars: Record<string, string>):
   ...Object.entries(vars).flatMap(([k, v]) => ['-f', `${k}=${v}`]),
 ]
 
-const githubArgs = (host: string): string[] => graphqlArgs(host, GITHUB_QUERY, SEARCHES)
+export const githubArgs = (host: string): string[] => graphqlArgs(host, GITHUB_QUERY, SEARCHES)
 
 const gitlabArgs = (host: string, path: string): string[] => ['api', '--hostname', host, path]
 
