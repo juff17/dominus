@@ -13,9 +13,8 @@ license: MIT
 
 # Ticket write
 
-Ported from jstack's `docify:ticket-write`. The rules for what a ticket says
-are the same; where it goes is not: Dominus keeps it as a draft the user
-reviews, edits, comments on and files themselves.
+Dominus keeps the ticket as a draft the user reviews, edits, comments on and
+files themselves.
 
 ## In Dominus
 

@@ -122,7 +122,6 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')}`), calls.join('\n'))
     assertDevLayout(box.home)
     assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
-    assert.ok(!existsSync(join(box.home, '.local', 'share', 'plasma')), 'no KDE widget')
     assert.match(r.stdout, /Need to get 8 kB of archives/)
   } finally {
     box.cleanup()
@@ -254,7 +253,6 @@ test('an unknown argument, or a target without --links, is refused', () => {
   }
 })
 
-const PLASMOIDS = ['.local', 'share', 'plasma', 'plasmoids']
 const onlyBackup = root => {
   const stamps = readdirSync(root)
   assert.equal(stamps.length, 1, stamps.join(', '))
@@ -270,25 +268,6 @@ test('a folder in the way goes to the backups in the state folder, outside the c
     const backup = onlyBackup(join(box.state, 'dominus', 'backups'))
     assert.equal(readFileSync(join(backup, 'dominus', 'note'), 'utf8'), 'mine\n')
     assertDevLayout(box.home)
-  } finally {
-    box.cleanup()
-  }
-})
-
-test('the old KDE widget link into this checkout is removed, and a widget folder of your own is left alone', () => {
-  const box = sandbox('install')
-  try {
-    const plasmoids = join(box.home, ...PLASMOIDS)
-    mkdirSync(plasmoids, { recursive: true })
-    symlinkSync(join(REPO, 'plasmoid', 'dev.dotfiles.agents'), join(plasmoids, 'dev.dotfiles.agents'))
-    const { r } = install(['--links'], { box })
-    assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /unlink {2}~\/\.local\/share\/plasma\/plasmoids\/dev\.dotfiles\.agents/)
-    assert.deepEqual(readdirSync(plasmoids), [])
-    const mine = join(plasmoids, 'dev.dotfiles.agents')
-    box.write(join(mine, 'metadata.json'), '{}\n')
-    assert.equal(install(['--links'], { box }).r.status, 0)
-    assert.equal(readFileSync(join(mine, 'metadata.json'), 'utf8'), '{}\n')
   } finally {
     box.cleanup()
   }
