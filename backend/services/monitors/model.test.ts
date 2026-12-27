@@ -122,6 +122,7 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     known: () => [],
     home: dir,
     now: () => NOW,
+    sleep: async ms => void calls.push(['sleep', ms]),
     ...more,
   }
   return { w, calls, settings }
@@ -749,6 +750,78 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
     await m.refreshForge('gh')
     assert.deepEqual(spawnedFor(calls), [PR.url])
     assert.equal(calls.filter(c => c[0] === 'pipes').length, 0)
+  } finally {
+    done()
+  }
+})
+
+const listedFrom = (read: number, calls: unknown[][], more: Partial<HostResult> = {}): MonitorsWorld['forge'] => ({
+  fetch: async (forge, h) => {
+    calls.push(['fetch', forge, h])
+    return host(calls.filter(c => c[0] === 'fetch').length >= read ? [PR] : [], more)
+  },
+})
+const readsAndWaits = (calls: unknown[][]) => calls.flatMap(c => (c[0] === 'fetch' ? ['read'] : c[0] === 'sleep' ? [c[1]] : []))
+
+test('a PR just opened is read again until its forge lists it, then its monitor starts once', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const { w, calls } = autoWorld(dir, [])
+    w.forge = listedFrom(3, calls)
+    const m = monitors(w, () => [], () => [])
+    await m.readOpened('gh', PR.url)
+    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 3000, 'read'])
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+  } finally {
+    done()
+  }
+})
+
+test('a PR just opened that another read listed during the wait is not read again', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = autoWorld(dir, [])
+    w.forge = listedFrom(2, calls)
+    const m = monitors(w, () => [], () => [])
+    w.sleep = async ms => {
+      calls.push(['sleep', ms])
+      await m.refreshForge('gh')
+    }
+    await m.readOpened('gh', PR.url)
+    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read'])
+  } finally {
+    done()
+  }
+})
+
+test('a PR just opened that never gets listed is left to the usual reads', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = autoWorld(dir, [])
+    w.forge = listedFrom(Infinity, calls)
+    const m = monitors(w, () => [], () => [])
+    await m.readOpened('gh', PR.url)
+    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 3000, 'read', 5000, 'read', 10_000, 'read', 15_000, 'read'])
+    assert.deepEqual(spawnedFor(calls), [])
+  } finally {
+    done()
+  }
+})
+
+test('a PR just opened is not read again on a host that is rate limited or not in Settings', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = autoWorld(dir, [])
+    w.forge = listedFrom(Infinity, calls, { ok: false, why: 'limited', err: 'API rate limit exceeded', until: NOW + 60_000 })
+    const m = monitors(w, () => [], () => [])
+    await m.readOpened('gh', PR.url)
+    assert.deepEqual(readsAndWaits(calls), ['read'])
+    w.forge = listedFrom(Infinity, calls)
+    m.data.hosts = []
+    calls.length = 0
+    await m.readOpened('gh', PR.url.replace('github.com', 'ghe.example'))
+    assert.deepEqual(readsAndWaits(calls), ['read'])
   } finally {
     done()
   }

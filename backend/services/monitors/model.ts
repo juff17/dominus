@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import type { Agent } from '../../agents/classify.ts'
 import { type Host, createHost } from '../../agents/coders/host.ts'
@@ -32,6 +33,7 @@ import type { Watching } from './watching.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipeKey, pipelinesClient, targetLabel } from './pipelines.ts'
 import { type JobLog, type JobsClient, type PipeJob, type PipeRead, jobsClient } from './jobs.ts'
+import { readOpened } from './opened.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows, sameUrl } from './rows.ts'
 
@@ -55,6 +57,7 @@ export type MonitorsWorld = {
   known: () => string[]
   home: string
   now: () => number
+  sleep: (ms: number) => Promise<void>
 }
 
 export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
@@ -73,6 +76,7 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   known: () => savedRecents(),
   home: homedir(),
   now: Date.now,
+  sleep: ms => sleep(ms, undefined, { ref: false }),
 })
 
 export type MonitorsData = {
@@ -95,6 +99,7 @@ export type Monitors = {
   refreshPipes: () => Promise<void>
   arePipesBehind: () => boolean
   refreshForge: (forge: ForgeId) => Promise<void>
+  readOpened: (forge: ForgeId, url: string) => Promise<void>
   poll: () => void
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
   watchPipe: (target: string, o?: { auto?: boolean }) => Promise<Result>
@@ -504,6 +509,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     refreshPipes,
     arePipesBehind,
     refreshForge,
+    readOpened: (forge, url) => readOpened({ hosts: () => d.hosts, isPaused: paused, read: refreshForge, sleep: w.sleep, now: w.now, log }, forge, url),
     poll,
     startPrs,
     watchPipe,

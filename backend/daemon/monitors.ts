@@ -3,6 +3,7 @@ import { createHost } from '../agents/coders/host.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
+import { rec, str as textOf } from '../core/json.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
@@ -90,7 +91,7 @@ export function openMonitors(ctx: Context): Monitors {
     const forge = p.pr?.forge === 'github' ? 'gh' : p.pr?.forge === 'gitlab' ? 'gl' : null
     if (p.kind !== 'open' || status !== 'done' || !forge) return
     log.info('prs read after open', { id: p.id, forge })
-    void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
+    void m.readOpened(forge, textOf(rec(p.result).url)).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
   resumeMonitors(ctx, log)
