@@ -3,14 +3,14 @@ import type { Stored } from '../proposals/types.ts'
 import type { Pr } from './forge.ts'
 import { type PrRef, parsePrUrl, sameUrl } from './rows.ts'
 
-export type OpenedPr = PrRef & { url: string }
+export type OpenedPr = PrRef & { url: string; openedBy?: string }
 export type AutoPr = OpenedPr & Pick<Pr, 'author' | 'mine' | 'createdAt'>
 
 export function openedPr(p: Stored): OpenedPr | null {
   if (p.kind !== 'open' || p.status !== 'done') return null
   const url = str(rec(p.result).url)
   const pr = parsePrUrl(url)
-  return pr && { ...pr, url }
+  return pr && { ...pr, url, openedBy: str(p.claude_session) }
 }
 
 export function unlisted(opened: readonly AutoPr[], listed: readonly AutoPr[]): AutoPr[] {

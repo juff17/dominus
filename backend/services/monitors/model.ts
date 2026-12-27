@@ -140,7 +140,7 @@ function serial(work: () => Promise<void>): () => Promise<void> {
   return go
 }
 
-export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[], authorLineOf: (url: string) => string = () => ''): Monitors {
+export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[], authorLineOf: (url: string, openedBy?: string) => string = () => ''): Monitors {
   const cached = readCache(w.cacheFile)
   const d: MonitorsData = {
     hosts: inUse(cached.prs, w.settings()),
@@ -286,7 +286,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     const cwd = d.checkouts.get(repoKey(pr.host, pr.repo))
     if (!cwd) return Promise.resolve(t('monitors.notes.noCheckout', { repo: pr.repo }))
     const v = w.settings()
-    const author = authorLineOf(pr.url)
+    const author = authorLineOf(pr.url, pr.openedBy)
     return spawnMonitor(
       {
         kind: 'monitor',

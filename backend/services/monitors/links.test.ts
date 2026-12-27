@@ -22,6 +22,12 @@ test('the author is the session whose PRs hold the URL, never a watcher of it', 
   assert.equal(authorOf(pullUrl(13, APP_PROJECT), [watcher, writer], urls), null)
 })
 
+test('a PR no list has yet is by the session that opened it, unless that one is a watcher', () => {
+  const agents = [agent('other'), agent('writer', { since: 5 }), agent('watcher', { prompt: `/dominus:pr-babysit ${URL}` })]
+  assert.equal(authorOf(URL, agents, prsBy({}), 'writer')?.id, 'writer')
+  assert.equal(authorOf(URL, agents, prsBy({}), 'watcher'), null)
+})
+
 test('a live author comes before a stopped one, then the oldest', () => {
   const stopped = agent('stopped', { since: 1, stopped: true })
   const late = agent('late', { since: 9 })

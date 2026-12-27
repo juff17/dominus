@@ -63,8 +63,8 @@ const POLL_TICK_MS = 5000
 export function openMonitors(ctx: Context): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
-  const authorLinesOf = (url: string): string => {
-    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf)
+  const authorLinesOf = (url: string, openedBy?: string): string => {
+    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf, openedBy)
     const handoffs = readHandoffs(url, handoffsFile(), log)
     if (!a) return handoffPart(handoffs, [])
     const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd, coder: a.coder })
@@ -91,11 +91,13 @@ export function openMonitors(ctx: Context): Monitors {
     const opened = openedPr(p)
     if (!opened) return
     const { forge, url } = opened
-    log.info('prs read after open', { id: p.id, forge })
     void m
       .startOpened(opened)
       .catch(err => log.error('opened pr monitor not started', { id: url, err: errorMessage(err) }))
-      .then(() => m.refreshForge(forge))
+      .then(() => {
+        log.info('prs read after open', { id: p.id, forge })
+        return m.refreshForge(forge)
+      })
       .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)

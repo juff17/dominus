@@ -754,7 +754,7 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
   }
 })
 
-const OPENED = { forge: PR.forge, host: PR.host, repo: PR.repo, number: PR.number, url: PR.url }
+const OPENED = { forge: PR.forge, host: PR.host, repo: PR.repo, number: PR.number, url: PR.url, openedBy: 'writer' }
 
 test('a PR just opened gets its monitor at once, with no read, and the reads that list it later start no second one', async () => {
   const { dir, done } = fresh()
@@ -763,9 +763,10 @@ test('a PR just opened gets its monitor at once, with no read, and the reads tha
     const { w, calls } = autoWorld(dir, [PR])
     const fetch = w.forge.fetch
     w.forge = { fetch: async (...a) => (calls.push(['fetch']), fetch(...a)) }
-    const m = monitors(w, () => [], () => [])
+    const m = monitors(w, () => [], () => [], (_, openedBy) => `Opened by: ${openedBy}.`)
     await Promise.all([m.startOpened(OPENED), m.startOpened(OPENED)])
     assert.deepEqual(spawnedFor(calls), [PR.url])
+    assert.match((calls.find(c => c[0] === 'spawn')![2] as string[]).at(-1)!, /^Opened by: writer\.$/m)
     assert.equal(calls.filter(c => c[0] === 'fetch').length, 0)
     await m.refreshForge('gh')
     assert.deepEqual(spawnedFor(calls), [PR.url])
