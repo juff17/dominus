@@ -27,7 +27,7 @@ function source(box) {
   mkdirSync(join(src, 'plugins', 'diagram-pane'), { recursive: true })
   script(box, join(src, 'install.sh'), 'echo "set up $0"')
   box.write(join(src, 'desktop', 'package.json'), readFileSync(join(REPO, 'desktop', 'package.json'), 'utf8'))
-  box.write(join(src, 'desktop', 'build.mjs'), "import { mkdirSync, writeFileSync } from 'node:fs'\nmkdirSync('dist')\nwriteFileSync('dist/main.js', '')\n")
+  box.write(join(src, 'desktop', 'build.mjs'), "import { mkdirSync, writeFileSync } from 'node:fs'\nmkdirSync('dist')\nfor (const f of ['main.js', 'preload.js']) writeFileSync(`dist/${f}`, '')\n")
   script(box, join(src, 'desktop', 'node_modules', 'electron', 'dist', 'electron'), 'exit 0')
   return src
 }
@@ -69,7 +69,7 @@ async function released(t) {
 function holdsAll(dir) {
   const { cmd, args } = appCommand(dir)
   const { main } = JSON.parse(readFileSync(join(args[0], 'package.json'), 'utf8'))
-  for (const path of [cmd, join(args[0], main), join(dir, 'node', 'bin', 'node'), join(dir, 'backend', 'dist', 'mcp.mjs')]) assert.ok(existsSync(path), `${relative(dir, path)} isn’t in the archive`)
+  for (const path of [cmd, join(args[0], main), join(args[0], dirname(main), 'preload.js'), join(dir, 'node', 'bin', 'node'), join(dir, 'backend', 'dist', 'mcp.mjs')]) assert.ok(existsSync(path), `${relative(dir, path)} isn’t in the archive`)
 }
 
 const skip = needs('openssl', 'curl')
