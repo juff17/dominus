@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -200,6 +200,28 @@ test('--links only links: no questions, sudo or installers', () => {
     box.cleanup()
   }
 })
+
+for (const [kind, name] of [['release', '1.2.3'], ['checkout', 'dev']])
+  test(`a ${kind} installed again through the current link, as the README says for --reconfigure, stays the version in use`, () => {
+    const box = sandbox('install')
+    try {
+      const root = join(box.home, '.local', 'share', 'dominus')
+      const source = kind === 'release' ? join(root, 'versions', name) : join(box.root, 'checkout')
+      for (const part of ['install.sh', '.env.example', 'install', 'backend', 'theme']) cpSync(join(REPO, part), join(source, part), { recursive: true })
+      if (kind === 'checkout') {
+        mkdirSync(join(source, '.git'))
+        mkdirSync(join(root, 'versions'), { recursive: true })
+        symlinkSync(source, join(root, 'versions', name))
+      }
+      symlinkSync(join('versions', name), join(root, 'current'))
+      const r = spawnSync('bash', [join(root, 'current', 'install.sh'), '--links'], { env: { ...box.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 60_000 })
+      assert.equal(r.status, 0, r.stderr + r.stdout)
+      assert.equal(readlinkSync(join(root, 'current')), join('versions', name))
+      assert.equal(realpathSync(join(root, 'current')), realpathSync(source))
+    } finally {
+      box.cleanup()
+    }
+  })
 
 test('~/.config/ghostty is left as it is: links into ghostty/ stay, a dangling one too', () => {
   const config = ['.config', 'ghostty']

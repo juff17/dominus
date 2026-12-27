@@ -20,7 +20,8 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
       runs ./test.sh, and commits. On main it opens a release-vX.Y.Z PR, waits
       for its tests run to pass, and squash-merges it; then it tags vX.Y.Z on
-      the merged commit, builds the release from the tag, pushes the tag,
+      the merged commit, builds the release from the tag, installs, upgrades
+      and rolls back that build (scripts/release-test.sh), pushes the tag,
       uploads a draft GitHub Release and publishes it last. On a release-*
       branch it pushes the branch and tag directly.
   scripts/release.sh --resume vX.Y.Z
@@ -35,7 +36,10 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       Builds the tag again and uploads and publishes it: for a release whose
       upload failed after the tag was pushed.
 
-Needs git, gh (logged in), curl, tar, sha256sum, npm and Node 24.15 or later.
+Nothing is published until scripts/release-test.sh passes on its build.
+
+Needs git, gh (logged in), curl, tar, sha256sum, npm, Node 24.15 or later and
+docker (not for --local).
 EOF
 }
 
@@ -171,11 +175,17 @@ build() {
 }
 
 build_tag() {
-  local tag=$1 src
+  local tag=$1 again=$2 src
   src=$(mktemp -d "${TMPDIR:-/tmp}/dominus-src.XXXXXX")
   git -C "$ROOT" archive "$tag" | tar -x -C "$src"
   build "$src" "${tag#v}"
   rm -rf "$src"
+  say "Installing, upgrading and rolling back $tag"
+  "$ROOT/scripts/release-test.sh" "$DIST" || die "$tag failed its release test, so it is not published. If the network or Docker was at fault, run $again. If the build is, fix it and release the next version"
+}
+
+check_docker() {
+  docker info >/dev/null 2>&1 || die "Docker isn't running, or this user can't use it: scripts/release-test.sh needs it before anything is published"
 }
 
 is_draft() {
@@ -270,6 +280,7 @@ release_pr() {
 
 ship() {
   local tag=$1 pr merged
+  check_docker
   check_unpublished "$tag"
   say "The release PR for $tag"
   pr=$(release_pr "$tag") || exit 1
@@ -286,7 +297,7 @@ ship() {
   else
     git -C "$ROOT" tag -a "$tag" -m "Dominus ${tag#v}" "$merged"
   fi
-  build_tag "$tag"
+  build_tag "$tag" "scripts/release.sh --resume $tag"
   say "Pushing $tag"
   git -C "$ROOT" push origin "$tag"
   publish "$tag"
@@ -294,6 +305,7 @@ ship() {
 
 release() {
   local old v tag
+  check_docker
   check_branch
   check_tested
   old=$(cat "$ROOT/VERSION")
@@ -317,7 +329,7 @@ release() {
     git -C "$ROOT" merge --quiet --ff-only origin/main
   else
     git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
-    build_tag "$tag"
+    build_tag "$tag" "git push --atomic origin $branch $tag, then scripts/release.sh --publish-only $tag, which tests it again"
     say "Pushing $branch and $tag"
     git -C "$ROOT" push --atomic origin "$branch" "$tag"
     publish "$tag"
@@ -340,8 +352,9 @@ case ${1:-} in
   --publish-only)
     [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v0.1.0"
     git -C "$ROOT" rev-parse -q --verify "refs/tags/$2" >/dev/null || die "no tag $2 here"
+    check_docker
     check_unpublished "$2"
-    build_tag "$2"
+    build_tag "$2" "scripts/release.sh --publish-only $2"
     publish "$2"
     ;;
   -*) die "unknown option: $1 (scripts/release.sh --help)" ;;
