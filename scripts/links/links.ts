@@ -2,7 +2,7 @@ import { dirname, join, normalize } from 'node:path'
 
 export type Link = { line: number; target: string }
 
-export function stripCode(text: string): string {
+function stripCode(text: string): string {
   return text
     .replace(/^(```|~~~)[\s\S]*?^\1/gm, block => block.replace(/[^\n]/g, ' '))
     .replace(/`[^`\n]*`/g, span => ' '.repeat(span.length))

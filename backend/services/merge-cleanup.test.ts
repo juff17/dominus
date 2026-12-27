@@ -7,6 +7,7 @@ import { after, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../agents/classify.ts'
+import { gitSync } from '../core/git.ts'
 import { runSync } from '../core/proc.ts'
 import type { Settings } from '../settings/catalog.ts'
 import type { Closable } from './agents.ts'
@@ -76,6 +77,20 @@ describe('babysit worktree', () => {
     assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), o)
     assert.equal(notes.length, 0)
     assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
+  })
+
+  test('cleaning up a worktree never runs the program or hook its config names, because the agent may have written that config', () => {
+    const b = babysat()
+    const ran = join(root, `ran-${n}`)
+    const program = join(root, `program-${n}`)
+    const hooks = join(root, `hooks-${n}`)
+    mkdirSync(hooks)
+    for (const path of [program, join(hooks, 'reference-transaction')]) writeFileSync(path, `#!/bin/sh\necho "$0" >> '${ran}'\n`, { mode: 0o755 })
+    sh(b.clone, 'config', 'core.fsmonitor', program)
+    sh(b.clone, 'config', 'core.hooksPath', hooks)
+    rmSync(ran, { force: true })
+    assert.equal(cleanBabysitWorktree(PR, b.path, { ...world({ worktree: true }).w, git: gitSync }).kind, 'removed')
+    assert.equal(existsSync(ran) ? readFileSync(ran, 'utf8') : '', '')
   })
 
   test('a GitLab PR’s babysit branch is babysit-PR<n>', () => {

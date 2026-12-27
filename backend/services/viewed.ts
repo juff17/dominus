@@ -34,10 +34,6 @@ export function viewedAt(dir: string, id: string): number {
   }
 }
 
-export function markViewed(dir: string, id: string, path: string, sig: string | null): void {
-  markAllViewed(dir, id, new Map([[path, sig]]))
-}
-
 export function markAllViewed(dir: string, id: string, sigs: ReadonlyMap<string, string | null>): void {
   const marks = viewedOf(dir, id)
   for (const [path, sig] of sigs) {

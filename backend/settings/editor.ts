@@ -3,6 +3,7 @@ import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { errorMessage } from '../core/log.ts'
+import { NO_FSMONITOR } from '../core/git.ts'
 import { expandHome } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
@@ -40,7 +41,7 @@ export type Plan = { name: string; cmd: string; args: string[]; target: string; 
 type Root = (dir: string) => Promise<string>
 
 async function gitRoot(dir: string): Promise<string> {
-  const r = await run(['git', '-c', 'core.fsmonitor=false', '-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 5000 })
+  const r = await run(['git', ...NO_FSMONITOR, '-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 5000 })
   return (r.ok && r.out.trim()) || dir
 }
 

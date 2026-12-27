@@ -5,7 +5,7 @@ import { after, test } from 'node:test'
 
 import { CONF, REPO, sandbox } from '../harness.mjs'
 
-const { loadReal } = await import(join(REPO, 'scripts', 'fakes', 'shape.ts'))
+import { loadReal } from '../../scripts/fakes/shape.ts'
 const { run } = await import(join(CONF, 'core', 'proc.ts'))
 const { containers, inspect } = await import(join(CONF, 'services', 'logs', 'docker.ts'))
 const { dockerState } = await import(join(CONF, 'services', 'watchers', 'logs-docker.ts'))

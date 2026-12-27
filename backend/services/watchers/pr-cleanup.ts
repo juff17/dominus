@@ -1,9 +1,7 @@
-import { runSync } from '../../core/proc.ts'
+import { gitSync } from '../../core/git.ts'
 import { errFields, settings } from './shared.ts'
 import { type Git, type MergedPr, cleanBabysitWorktree, worktreeLine } from '../merge-cleanup.ts'
 import type { Logger } from '../../core/log.ts'
-
-const GIT_MS = 30_000
 
 export type CleanupArgs = {
   pr: MergedPr
@@ -17,7 +15,7 @@ export function cleanedWorktree(a: CleanupArgs): string {
   try {
     const outcome = cleanBabysitWorktree(a.pr, a.notesFile, {
       settings,
-      git: a.git ?? (args => runSync(['git', ...args], { timeout: GIT_MS })),
+      git: a.git ?? gitSync,
       note: a.note,
       log: a.log,
     })

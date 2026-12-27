@@ -17,7 +17,7 @@ const common = (dedup: number): Spec['options'] => [
 
 const TOP: Spec = { prog: COMMAND, positionals: [{ dest: 'source' }], options: [], description: 'Stream a service\'s logs and print only the lines worth acting on.' }
 
-export type LogsDeps = { write: Write; limits?: Limits; docker?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void>; k8s?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void> }
+type LogsDeps = { write: Write; limits?: Limits; docker?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void>; k8s?: (args: LogsArgs, filt: Filter, out: Out) => Promise<void> }
 export type LogsArgs = { source: LogsSource; containers: string[]; match: string[]; only_match: boolean; ignore: string[]; since: string | null; dedup: number } & K8sArgs
 
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])

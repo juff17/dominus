@@ -79,8 +79,6 @@ export const CONF = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export const bin = (name: string): string => join(CONF, 'bin', name)
 
-export const conf = (path: string): string => join(CONF, path)
-
 export const expandHome = (p: string): string => (p === '~' ? homedir() : p.startsWith('~/') ? homedir() + p.slice(1) : p)
 export const tilde = (p: string): string => {
   const home = homedir()

@@ -20,9 +20,6 @@ import { ShapeError, filled, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import { type Emit, type Held, type Sleep, type State, type Write, Exit, FIRST_CALL_WAITS, emitter, errFields, firstCall, isRetryable, isShape, isSystemError, loadState, once, pollFailed, saveState, sessionState, settings, sleepS, stoppedByUser, trayNote, flat } from './shared.ts'
 
-export { isWatcher, takeLock } from './pr-lock.ts'
-export { findRemote } from './pr-remote.ts'
-
 const COMMAND = 'dominus-watch-pr'
 
 export type PrState = State & { comments: Set<unknown>; resolved?: Set<unknown> }

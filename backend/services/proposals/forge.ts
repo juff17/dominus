@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import { logger } from '../../core/log.ts'
 import { rec } from '../../core/json.ts'
 import { prRef } from '../../core/pr-label.ts'
@@ -178,8 +179,6 @@ export async function headNow(cx: Caller, f: Repo, number: number | string): Pro
   if (typeof sha !== 'string' || !sha) throw new ApiError(`${f.cli} gave no head commit for ${f.project}${prRef(f.kind, number)}`, Why.Failed, [], 0)
   return sha
 }
-
-export const SAFE_GIT = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']
 
 export async function git(cx: Caller, cwd: string, ...args: string[]): Promise<string> {
   const r = await cx.exec(['git', ...SAFE_GIT, '-C', cwd, ...args], { timeoutMs: timeoutMs(cx.clock) })

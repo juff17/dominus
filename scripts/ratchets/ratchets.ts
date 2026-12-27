@@ -2,13 +2,13 @@ export type Counts = Map<string, number>
 
 export type Context = {
   files: Map<string, string>
-  tool: (bin: string, args: string[]) => string
+  tool: (bin: string, args: string[]) => Promise<string>
 }
 
 export type Ratchet = {
   name: string
   baseline: string
-  collect: (ctx: Context) => Counts
+  collect: (ctx: Context) => Counts | Promise<Counts>
   fix: string
 }
 
@@ -20,14 +20,14 @@ export type Diff = {
 
 const CODE = /\.(ts|tsx|mts|cts|mjs|cjs|js|sh|py)$/
 
-export const SOURCE_BUDGET = 500
-export const TEST_BUDGET = 800
+const SOURCE_BUDGET = 500
+const TEST_BUDGET = 800
 
-export function isCode(path: string): boolean {
+function isCode(path: string): boolean {
   return CODE.test(path) && !path.endsWith('.d.ts')
 }
 
-export function isTest(path: string): boolean {
+function isTest(path: string): boolean {
   return /\.test\.[^/]+$/.test(path) || /(^|\/)tests\//.test(path)
 }
 
@@ -83,9 +83,10 @@ export const suppressions: Ratchet = {
   fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable or noqa appeared. Fix the code the rule flags instead of silencing it.',
 }
 
-export function countMatches(json: string, tracked: Map<string, string>): Counts {
+export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
   const out: Counts = new Map()
-  for (const m of JSON.parse(json || '[]') as { file: string }[]) {
+  for (const m of JSON.parse(json || '[]') as { file: string; ruleId: string }[]) {
+    if (m.ruleId !== ruleId) continue
     const path = m.file.replace(/^\.\//, '')
     if (tracked.has(path)) out.set(path, (out.get(path) ?? 0) + 1)
   }
@@ -94,26 +95,38 @@ export function countMatches(json: string, tracked: Map<string, string>): Counts
 
 export function countUnusedExports(json: string): Counts {
   const out: Counts = new Map()
-  const report = JSON.parse(json) as { issues: { file: string; exports?: unknown[]; types?: unknown[] }[] }
+  const report = JSON.parse(json) as { issues: { file: string; files?: unknown[]; exports?: unknown[]; types?: unknown[] }[] }
   for (const issue of report.issues) {
-    const n = (issue.exports?.length ?? 0) + (issue.types?.length ?? 0)
+    const n = (issue.files?.length ?? 0) + (issue.exports?.length ?? 0) + (issue.types?.length ?? 0)
     if (n > 0) out.set(issue.file, n)
   }
   return out
 }
 
-export const comments: Ratchet = {
+const counted = (ruleId: string) => async (ctx: Context): Promise<Counts> =>
+  countMatches(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
+
+const comments: Ratchet = {
   name: 'comments',
   baseline: 'scripts/ratchets/comments.txt',
-  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/comments.yml', '--json=compact', '.']), ctx.files),
+  collect: counted('code-comment'),
   fix: 'A code comment appeared. Dominus code carries no comments: name things so the code explains itself, and put a rule the code cannot show in docs/constraints.md. Lint and type directives are fine.',
 }
 
-export const unusedExports: Ratchet = {
+const KNIP = ['--no-progress', '--no-exit-code', '--reporter', 'json']
+
+const unusedExports: Ratchet = {
   name: 'unused-exports',
   baseline: 'scripts/ratchets/unused-exports.txt',
-  collect: ctx => countUnusedExports(ctx.tool('knip', ['--no-progress', '--no-exit-code', '--reporter', 'json', '--include', 'exports,types'])),
+  collect: async ctx => countUnusedExports(await ctx.tool('knip', [...KNIP, '--include', 'exports,types'])),
   fix: 'An export nothing imports appeared. Drop the export keyword, or delete the code if nothing uses it.',
+}
+
+const testOnlyExports: Ratchet = {
+  name: 'test-only-exports',
+  baseline: 'scripts/ratchets/test-only-exports.txt',
+  collect: async ctx => countUnusedExports(await ctx.tool('knip', [...KNIP, '-c', 'scripts/ratchets/knip-shipped.ts', '--include', 'files,exports,types'])),
+  fix: 'Only tests use this export or file, so the app no longer needs it. Delete it and test the code that replaced it. If the tests need it as a helper, move it into a test file.',
 }
 
 const STYLED = /^desktop\/src\/renderer\/.*\.(css|tsx?)$/
@@ -144,18 +157,18 @@ export const rawLooks: Ratchet = {
   fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/verdigris.json, such as var(--accent), var(--text-sm) or var(--radius-md).',
 }
 
-export const droppedErrors: Ratchet = {
+const droppedErrors: Ratchet = {
   name: 'dropped-errors',
   baseline: 'scripts/ratchets/dropped-errors.txt',
-  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/dropped-errors.yml', '--json=compact', '.']), ctx.files),
+  collect: counted('dropped-error'),
   fix: "A catch throws its error away. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
 }
 
-export const fixedWaits: Ratchet = {
+const fixedWaits: Ratchet = {
   name: 'fixed-waits',
   baseline: 'scripts/ratchets/fixed-waits.txt',
-  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/fixed-waits.yml', '--json=compact', '.']), ctx.files),
-  fix: 'A test waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself (an event, a promise, or a loop with a deadline), or use t.mock.timers.',
+  collect: counted('fixed-wait'),
+  fix: 'A test waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself (an event, a promise, or a loop with a deadline), use t.mock.timers, or show that something stays true with stays() from tests/stays.ts.',
 }
 
 const DOUBLE_CAST = /\bas unknown as\b/g
@@ -199,7 +212,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, inlineStyles, rawLooks, droppedErrors, fixedWaits, doubleCasts, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fixedWaits, doubleCasts, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

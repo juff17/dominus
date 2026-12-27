@@ -1,12 +1,12 @@
 id: no-clipboard-tools
-language: TypeScript
+language: Tsx
 severity: error
 message: Use Electron's clipboard and shell instead of xclip, wl-clipboard, xdg-open or a file manager.
 note: Electron needs none of them installed, so this works on every distro.
 files:
   - desktop/src/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
 rule:
   any:
     - kind: string

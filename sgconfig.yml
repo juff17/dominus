@@ -3,4 +3,4 @@ ruleDirs:
 testConfigs:
   - testDir: scripts/ast-grep/tests
 languageGlobs:
-  TypeScript: ["*.mjs"]
+  tsx: ["*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs"]

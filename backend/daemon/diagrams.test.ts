@@ -104,6 +104,20 @@ test('with the setting on, a closed session’s diagrams go after a while and st
   assert.deepEqual(kept('s1'), [])
 })
 
+test('a session missing from the board for a while keeps its diagrams once it is back, because jobs are listed late after a start and a scan can miss one', () => {
+  const { w, diagrams, board, kept } = world(true)
+  draw('job-j1.json', 's1', 'a')
+  diagrams.sync()
+  w.now = CLOSED_FOR_MS - 1
+  board({ id: 's1', jobId: 'j1', title: 'Back', pane: null })
+  diagrams.sync()
+  board()
+  w.now = CLOSED_FOR_MS
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['a'])
+  assert.ok(CLOSED_FOR_MS >= 60_000, 'Wait at least a minute: an open session can be missing from the board after a start.')
+})
+
 const ONE = '/v1/agents/{agentId}/diagrams/{diagramId}'
 
 test('open sessions are listed first, then closed ones, the last drawn first', async () => {

@@ -18,18 +18,18 @@ import {
   effects,
   failed,
   fileSize,
-  fixedWaits,
   formatBaseline,
   inlineStyles,
   layoutEffects,
   parseBaseline,
   prune,
+  RATCHETS,
   rawLooks,
   report,
   suppressions,
 } from './ratchets.ts'
 
-const ctx = (files: Map<string, string>): Context => ({ files, tool: () => '' })
+const ctx = (files: Map<string, string>): Context => ({ files, tool: async () => '' })
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n\n')
 
 test('countLines skips blank lines', () => {
@@ -43,7 +43,7 @@ test('tests get the larger budget, wherever they live', () => {
   assert.equal(budgetFor('desktop/tests/harness.mjs'), 800)
 })
 
-test('file-size flags only code files past their budget', () => {
+test('file-size flags only code files past their budget', async () => {
   const files = new Map([
     ['backend/big.ts', lines(501)],
     ['backend/ok.ts', lines(500)],
@@ -51,7 +51,7 @@ test('file-size flags only code files past their budget', () => {
     ['docs/big.md', lines(900)],
     ['types/big.d.ts', lines(900)],
   ])
-  assert.deepEqual([...fileSize.collect(ctx(files))], [['backend/big.ts', 501]])
+  assert.deepEqual([...(await fileSize.collect(ctx(files)))], [['backend/big.ts', 501]])
 })
 
 test('suppressions counts one per line of each directive kind', () => {
@@ -66,13 +66,13 @@ test('suppressions counts one per line of each directive kind', () => {
   assert.equal(countSuppressions(text), 4)
 })
 
-test('suppressions leaves the ratchet folder and non-code files alone', () => {
+test('suppressions leaves the ratchet folder and non-code files alone', async () => {
   const files = new Map([
     ['scripts/ratchets/ratchets.ts', '// biome-ignore x'],
     ['README.md', '// biome-ignore x'],
     ['backend/a.ts', '// biome-ignore x\n// @ts-ignore'],
   ])
-  assert.deepEqual([...suppressions.collect(ctx(files))], [['backend/a.ts', 2]])
+  assert.deepEqual([...(await suppressions.collect(ctx(files)))], [['backend/a.ts', 2]])
 })
 
 test('the baseline round-trips, sorted by path', () => {
@@ -145,36 +145,37 @@ test('report names each problem and how to fix it', () => {
 })
 
 test('countMatches counts ast-grep matches per tracked file', () => {
-  const json = JSON.stringify([{ file: 'a.ts' }, { file: './a.ts' }, { file: 'b.tsx' }, { file: 'untracked.ts' }])
+  const json = JSON.stringify([{ file: 'a.ts', ruleId: 'x' }, { file: './a.ts', ruleId: 'x' }, { file: 'b.tsx', ruleId: 'x' }, { file: 'b.tsx', ruleId: 'other' }, { file: 'untracked.ts', ruleId: 'x' }])
   const tracked = new Map([
     ['a.ts', ''],
     ['b.tsx', ''],
   ])
-  assert.deepEqual(countMatches(json, tracked), new Map([['a.ts', 2], ['b.tsx', 1]]))
-  assert.deepEqual(countMatches('', tracked), new Map())
+  assert.deepEqual(countMatches(json, tracked, 'x'), new Map([['a.ts', 2], ['b.tsx', 1]]))
+  assert.deepEqual(countMatches('', tracked, 'x'), new Map())
 })
 
-test('double casts are counted in code, not in tests', () => {
+test('double casts are counted in code, not in tests', async () => {
   const files = new Map([
     ['backend/a.ts', 'const x = y as unknown as Z\nconst w = y as unknown\n'],
     ['backend/a.test.ts', 'const x = y as unknown as Z\n'],
     ['README.md', 'as unknown as'],
   ])
-  assert.deepEqual(doubleCasts.collect({ files, tool: () => '' }), new Map([['backend/a.ts', 1]]))
+  assert.deepEqual(await doubleCasts.collect({ files, tool: async () => '' }), new Map([['backend/a.ts', 1]]))
 })
 
-test('countUnusedExports adds unused exports and types per file', () => {
+test('countUnusedExports adds unused files, exports and types per file', () => {
   const json = JSON.stringify({
     issues: [
       { file: 'a.ts', exports: [{ name: 'x' }, { name: 'y' }], types: [{ name: 'T' }] },
       { file: 'b.ts', exports: [], types: [] },
+      { file: 'd.ts', files: [{ name: 'd.ts' }] },
       { file: 'c.ts', dependencies: [{ name: 'dep' }] },
     ],
   })
-  assert.deepEqual(countUnusedExports(json), new Map([['a.ts', 3]]))
+  assert.deepEqual(countUnusedExports(json), new Map([['a.ts', 3], ['d.ts', 1]]))
 })
 
-test('the desktop app’s inline styles and hand-typed looks are counted, but not the theme, tests or other code', () => {
+test('the desktop app’s inline styles and hand-typed looks are counted, but not the theme, tests or other code', async () => {
   const at = (path: string) => `desktop/src/renderer/${path}`
   const files = new Map([
     [at('screens/board.tsx'), "<a style={{ color: 'var(--fg)' }} /><b style={{ fontSize: 12.5, borderRadius: 0 }} />"],
@@ -183,11 +184,11 @@ test('the desktop app’s inline styles and hand-typed looks are counted, but no
     [at('screens/board.test.ts'), "'#5fcca9'"],
     ['backend/core/palette.ts', "'#5fcca9'"],
   ])
-  assert.deepEqual([...inlineStyles.collect(ctx(files))], [[at('screens/board.tsx'), 2]])
-  assert.deepEqual([...rawLooks.collect(ctx(files))], [[at('screens/board.tsx'), 1], [at('app.css'), 3]])
+  assert.deepEqual([...(await inlineStyles.collect(ctx(files)))], [[at('screens/board.tsx'), 2]])
+  assert.deepEqual([...(await rawLooks.collect(ctx(files)))], [[at('screens/board.tsx'), 1], [at('app.css'), 3]])
 })
 
-test('direct effects are counted by hook, so useLayoutEffect is no way around useEffect', () => {
+test('direct effects are counted by hook, so useLayoutEffect is no way around useEffect', async () => {
   const at = (path: string) => `desktop/src/renderer/${path}`
   const files = new Map([
     [at('a.tsx'), "import { useEffect, useLayoutEffect } from 'preact/hooks'\nuseEffect(() => {}, [])\nuseEffect<void>(() => {}, [])\nuseLayoutEffect(() => {}, [])"],
@@ -197,15 +198,15 @@ test('direct effects are counted by hook, so useLayoutEffect is no way around us
     [at('a.test.ts'), 'useEffect(() => {})'],
     ['desktop/src/main/a.ts', 'useEffect(() => {})'],
   ])
-  assert.deepEqual([...effects.collect(ctx(files))], [[at('a.tsx'), 2], [at('alias.ts'), 1], [at('named.ts'), 1]])
-  assert.deepEqual([...layoutEffects.collect(ctx(files))], [[at('a.tsx'), 1], [at('alias.ts'), 1], [at('named.ts'), 1]])
+  assert.deepEqual([...(await effects.collect(ctx(files)))], [[at('a.tsx'), 2], [at('alias.ts'), 1], [at('named.ts'), 1]])
+  assert.deepEqual([...(await layoutEffects.collect(ctx(files)))], [[at('a.tsx'), 1], [at('alias.ts'), 1], [at('named.ts'), 1]])
 })
 
 test('the effect messages name what to use instead', () => {
   for (const ratchet of [effects, layoutEffects]) for (const name of ['key=', 'useAdjust', 'changes()', 'useSync', 'useDom', 'effects.ts']) assert.ok(ratchet.fix.includes(name), `${ratchet.name} names ${name}`)
 })
 
-test('a wait of a fixed time in a test is counted, and a poll with a way out, a limit on a wait or the next turn is not', t => {
+test('a wait of a fixed time in a test is counted, and a poll with a way out, a limit on a wait or the next turn is not', async t => {
   const waits = [
     'await sleep(300)',
     'await sleep(POLL_MS + 300)',
@@ -263,6 +264,6 @@ test('a wait of a fixed time in a test is counted, and a poll with a way out, a 
     assert.equal(r.stderr, '')
     return r.stdout
   }
-  writeFileSync(join(dir, 'sgconfig.yml'), 'ruleDirs: []\nlanguageGlobs:\n  TypeScript: ["*.mjs"]\n')
-  assert.deepEqual([...fixedWaits.collect({ files, tool })].sort(), [...files.keys()].filter(p => p.startsWith('tests/wait-')).sort().map(p => [p, 1]))
+  const fixedWaits = RATCHETS.find(r => r.name === 'fixed-waits') ?? assert.fail()
+  assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.startsWith('tests/wait-')).sort().map(p => [p, 1]))
 })

@@ -45,6 +45,7 @@ before(() => {
   dir = join(box.home, 'repo')
   mkdirSync(dir)
   tabs('new-session', '-d', '-s', 'ghostty-1', ';', 'set', '-t', '=ghostty-1:', 'destroy-unattached', 'off')
+  tabs('set', '-g', 'destroy-unattached', 'on')
 })
 after(() => box?.cleanup())
 

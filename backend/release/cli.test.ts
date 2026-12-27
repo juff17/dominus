@@ -61,7 +61,7 @@ test('install, use, rollback: current moves, the plugins are refreshed, older ve
     `plugin marketplace add ${join(root, 'current')}`,
     'plugin update dominus@dominus --scope user',
     'plugin update diagram-pane@dominus --scope user',
-  ])
+  ], 'An update adds the marketplace again, never updates it. Claude Code saves the path a session’s --settings names, and adding it puts current back.')
 
   for (const v of ['2.2.0', '2.3.0']) assert.equal(dominus(env, 'install', release(v)).status, 0)
   assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.3.0'))

@@ -22,7 +22,7 @@ test('a burst cut between two reads is held for its rest, wherever it is cut', (
     s.push(whole.slice(cut))
     s.flush()
     assert.equal(out.join(''), 'before\x1b[?1006h\x1b[?1003hafter', `cut at ${cut}`)
-    assert.ok(!out.some(t => t.includes('\x1b[?1000h')), `no mode without drags passes, cut at ${cut}`)
+    assert.ok(!out.some(t => t.includes('\x1b[?1000h')), `no mode without drags passes, or xterm.js drops the drag and tmux stays in copy mode, cut at ${cut}`)
   }
 })
 

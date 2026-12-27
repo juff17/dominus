@@ -1,6 +1,0 @@
-id: no-raw-html-tsx
-valid:
-  - "const Picture = () => <img src={url} alt={title} />"
-invalid:
-  - "const Picture = () => <div dangerouslySetInnerHTML={{ __html: svg }} />"
-  - "const Picture = () => <div ref={el => { if (el) el.innerHTML = svg }} />"

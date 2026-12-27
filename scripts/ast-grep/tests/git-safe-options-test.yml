@@ -1,0 +1,14 @@
+id: git-safe-options
+valid:
+  - "await run(['git', ...SAFE_GIT, '-C', cwd, 'status'])"
+  - "await run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'add', path])"
+  - "execFile('git', [...NO_FSMONITOR, ...args], { cwd }, done)"
+  - "const text = ['git', ...pushArgs(p)].map(quote).join(' ')"
+  - "log.warn('git failed', { cmd: ['git', args[0]] })"
+  - "await git(cwd, ['status', '--porcelain'])"
+invalid:
+  - "const w = { git: args => runSync(['git', ...args], { timeout: GIT_MS }) }"
+  - "await run(['git', '-C', worktree, 'status', '--porcelain'])"
+  - "const base = ['git', '-C', cwd]"
+  - "execFile('git', args, { cwd }, done)"
+  - "spawnSync('git', ['checkout', sha])"

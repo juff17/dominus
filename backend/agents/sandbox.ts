@@ -1,7 +1,6 @@
 import { type Dirent, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { file as contractFile } from '../core/contract.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
@@ -12,7 +11,6 @@ import sandboxFile from './sandbox.json' with { type: 'json' }
 
 const log = logger('sandbox')
 
-export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.url))
 
 const LIVE = ['backend', 'ghostty', 'theme', 'plugins', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
 const OPEN = ['.claude', '.git']
@@ -136,9 +134,6 @@ export function secretReadDenies(cwd: string, home = homedir()): string[] {
 }
 
 export type SandboxSettings = typeof sandboxFile & { env: Record<string, string> }
-export function sandboxSettings(localSockets: boolean, cwd?: string, checkout?: string): string {
-  return JSON.stringify(sandboxRules(localSockets, cwd, checkout))
-}
 export function sandboxRules(localSockets: boolean, cwd?: string, checkout = real(dirname(CONF))): SandboxSettings {
   const s: SandboxSettings = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
@@ -149,4 +144,3 @@ export function sandboxRules(localSockets: boolean, cwd?: string, checkout = rea
   s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return s
 }
-export const SANDBOX_SETTINGS = sandboxSettings(false)

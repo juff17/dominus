@@ -10,7 +10,7 @@ export type Shapes = Record<Cli, Record<string, Read>> & { parts: Record<string,
 export type Enums = Record<string, Record<string, string[]>>
 export type Real = { compared: string; versions: Record<string, string>; flags: Record<string, string[]>; errors: Record<string, { exit: number; out: string; err: string }>; enums: Enums }
 
-export const ROOT = join(import.meta.dirname, '..', '..')
+const ROOT = join(import.meta.dirname, '..', '..')
 export const REAL = join(ROOT, 'tests', 'fixtures', 'forge', 'real.json')
 export const loadShapes = (): Shapes => JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures', 'forge', 'shapes.json'), 'utf8'))
 export const loadReal = (): Real => JSON.parse(readFileSync(REAL, 'utf8'))

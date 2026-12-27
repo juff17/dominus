@@ -1,5 +1,5 @@
 id: write-through-rename
-language: TypeScript
+language: Tsx
 severity: error
 message: Write this file through writeAtomic in backend/core/json.ts, or create a new one with flag 'wx'.
 note: Resource versions come only from inode, size and mtime, so a write in place that keeps the size within one mtime tick is never seen. writeAtomic renames a new file into place.
@@ -9,7 +9,7 @@ files:
   - backend/core/**
   - backend/agents/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
   - "**/fixtures/**"
   - backend/core/json.ts
 rule:

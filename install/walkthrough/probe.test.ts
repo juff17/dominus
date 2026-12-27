@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,4 +49,13 @@ test('apt lists that can’t be read are logged', () => {
   writeFileSync(join(root, 'lists'), '')
   assert.equal(aptListsEmpty(join(root, 'lists')), false)
   assert.match(logged(), /WARN install: apt lists unreadable \{/)
+})
+
+test('the login check prints nothing gh says, because auth status shows part of the token', () => {
+  const bin = mkdtempSync(join(root, 'bin-'))
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "Token: made-up"\necho "Token: made-up" >&2\nexit 0\n', { mode: 0o755 })
+  const code = `const { loggedIn } = await import(${JSON.stringify(new URL('./probe.ts', import.meta.url).href)}); process.stdout.write(String(loggedIn('gh', 'github.com')))`
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  assert.equal(r.stdout, 'true', r.stderr)
+  assert.doesNotMatch(r.stderr, /made-up/)
 })

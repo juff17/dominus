@@ -1,12 +1,12 @@
 id: no-native-dialog
-language: TypeScript
+language: Tsx
 severity: error
 message: Ask with ask() from desktop/src/renderer/api.ts, not the browser's own dialog.
 note: A native confirm, alert or prompt stops every window and terminal until it is answered.
 files:
   - desktop/src/renderer/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
 rule:
   kind: call_expression
   has:

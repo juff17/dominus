@@ -1,4 +1,5 @@
 import { count } from '../core/coerce.ts'
+import { NO_FSMONITOR } from '../core/git.ts'
 import { execFile } from 'node:child_process'
 
 export type DiffFile = {
@@ -44,7 +45,7 @@ export const isGitFailure = (e: unknown): e is GitFailure => e instanceof Error 
 export const gitAsync: Git = (cwd, args) =>
   new Promise((resolve, reject) => {
     const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
-    const child = execFile('git', ['-c', 'core.fsmonitor=', '-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 20_000, env }, (err, out, errOut) => {
+    const child = execFile('git', [...NO_FSMONITOR, '-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 20_000, env }, (err, out, errOut) => {
       if (!err) return resolve(out)
       const code = (err as NodeJS.ErrnoException).code as unknown
       if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && out.length > 1 << 20) return resolve(out)

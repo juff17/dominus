@@ -142,7 +142,7 @@ test('on Ask me, one approval waits, and approving it starts the watch on main',
     const [p] = waiting()
     if (!p || seen) return
     seen = p.title
-    void sharedEngine().approve(p.id)
+    return sharedEngine().approve(p.id)
   }
   const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => { tick(); await new Promise(setImmediate) } })
   assert.equal(code, 0)

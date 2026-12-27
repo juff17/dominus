@@ -45,10 +45,12 @@ test('the tests see none of the user’s environment, home folder or settings', 
     DOMINUS_ENV_FILE: '/home/someone/.env',
     KUBECONFIG: '/home/someone/.kube/config',
     TZ: 'Asia/Tokyo',
+    GIT_DIR: '/home/someone/repo/.git',
+    CLAUDE_CODE_SESSION_ID: 'not-real',
   })
   assert.equal(status, 0, said)
   const env = JSON.parse(readFileSync(out, 'utf8'))
-  assert.deepEqual(['XDG_CONFIG_HOME', 'JIRA_API_TOKEN', 'DOMINUS_ENV_FILE', 'KUBECONFIG'].filter(k => k in env), [])
+  assert.deepEqual(['XDG_CONFIG_HOME', 'JIRA_API_TOKEN', 'DOMINUS_ENV_FILE', 'KUBECONFIG', 'GIT_DIR', 'CLAUDE_CODE_SESSION_ID'].filter(k => k in env), [], 'A hook’s GIT_DIR would point tests that run git at this repo, and a session id would tag the user’s real logs')
   assert.equal(env.TZ, 'UTC')
   for (const k of ['HOME', 'XDG_RUNTIME_DIR', 'AGENT_HUB_SETTINGS', 'AGENT_HUB_LOG_DIR']) assert.match(env[k], /\/agent-hub-test\.\w+\//, k)
 })

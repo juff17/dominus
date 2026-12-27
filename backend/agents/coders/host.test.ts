@@ -33,8 +33,8 @@ test('writeJobScript puts rules, settings and prompt in files so tmux never hits
   const job = { id: 'job1', coder: 'claude' as const, sessionId: 'sess-1', cwd: dir, name: 'n', program: 'claude', args: ['--model', 'sonnet'], rules: 'long rules', settings: '{"a":1}', prompt: "user's prompt", startedAt: 100 }
   const script = writeJobScript(dir, job, false)
   const body = readFileSync(script, 'utf8')
-  assert.match(body, /^unset TMUX TMUX_PANE$/m)
-  assert.ok(body.includes(`export DOMINUS_JOB_DIR='${join(dir, 'job1')}'`))
+  assert.match(body, /^unset TMUX TMUX_PANE$/m, 'A bare tmux command in the agent would reach the hidden server')
+  assert.ok(body.includes(`export DOMINUS_JOB_DIR='${join(dir, 'job1')}'`), 'diagram-pane finds a hosted agent’s job through it')
   assert.match(body, /'--session-id' 'sess-1'/)
   assert.match(body, /--append-system-prompt-file/)
   assert.match(body, /--settings/)

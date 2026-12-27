@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { CONF, REPO, failure } from '../harness.mjs'
 
-const { differences, fieldPaths, loadReal, loadShapes, queryFields } = await import(join(REPO, 'scripts', 'fakes', 'shape.ts'))
+import { differences, fieldPaths, loadReal, loadShapes, queryFields } from '../../scripts/fakes/shape.ts'
 const { githubArgs, gitlabPr, parseGithub } = await import('../../backend/services/monitors/forge.ts')
 const { gitlabPipeline } = await import(join(CONF, 'services', 'monitors', 'checks.ts'))
 const { JobState, githubJobState, gitlabJobState, gitlabPipe } = await import(join(CONF, 'services', 'monitors', 'pipelines.ts'))
@@ -48,7 +48,7 @@ test('a GraphQL query asks for exactly the fields its recorded answer has', () =
   const queries = { prs: githubArgs('github.com').find(a => a.startsWith('query=')), threads: PrGitHub.THREADS_QUERY }
   for (const [name, query] of Object.entries(queries)) {
     const asked = fieldPaths(queryFields(query), {}).sort()
-    const { data } = shapes.gh[name].shape
+    const { data } = /** @type {{ data: import("../../scripts/fakes/shape.ts").Shape }} */ (shapes.gh[name].shape)
     assert.deepEqual(asked, fieldPaths(data, shapes.parts).sort(), `The ${name} query and shapes.json differ. ${REFRESH}`)
   }
 })

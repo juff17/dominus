@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import type { ChildProcess } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -298,7 +299,7 @@ describe('kubernetes', () => {
     assert.deepEqual(fed.at(-1), ['kubectl', 'error: You must be logged in to the server'])
   })
 
-  describe('a log stream that keeps being refused', () => {
+  describe('a Kubernetes log stream', () => {
     let dir: string
     let saved: NodeJS.ProcessEnv
     beforeEach(() => {
@@ -312,7 +313,7 @@ describe('kubernetes', () => {
       rmSync(dir, { recursive: true, force: true })
     })
 
-    test('backs off, tells it once, and lists the pods first', async () => {
+    test('that keeps being refused backs off, tells it once, and lists the pods first', async () => {
       copyFileSync(join(FIXTURES, 'kubectl_unauthorized.sh'), join(dir, 'bin', 'kubectl'))
       chmodSync(join(dir, 'bin', 'kubectl'), 0o755)
       const podPoll = TIMING.podPoll
@@ -340,6 +341,35 @@ describe('kubernetes', () => {
         '[watch] log stream ended (exit 1), reconnecting': 1,
         '[error] kubectl: error: You must be logged in to the server (Unauthorized)': 1,
       })
+    })
+
+    test('starts again for a new pod with every line since, because kubectl logs -l never picks up new pods and shows only 10 old lines without --tail', async () => {
+      copyFileSync(join(FIXTURES, 'kubectl_unauthorized.sh'), join(dir, 'bin', 'kubectl'))
+      chmodSync(join(dir, 'bin', 'kubectl'), 0o755)
+      const podPoll = TIMING.podPoll
+      TIMING.podPoll = 0
+      class Stop extends Error {}
+      const started: (readonly string[])[] = []
+      const listed = (...names: string[]): [number, string, string] => [0, JSON.stringify({ items: names.map(name => ({ metadata: { name }, status: { phase: 'Running' } })) }), '']
+      const start = (cmd: readonly string[]) => {
+        started.push(cmd)
+        if (started.length === 2) throw new Stop()
+        let isDone = false
+        const { promise: exited, resolve } = Promise.withResolvers<number | null>()
+        const kill = () => {
+          isDone = true
+          resolve(0)
+          return true
+        }
+        return { proc: { kill } as unknown as ChildProcess, exited, ended: exited.then(() => {}), code: () => 0, done: () => isDone }
+      }
+      let asked = 0
+      try {
+        await assert.rejects(runK8s({ context: 'staging', namespace: 'pay', selector: 'app=api' }, filter(), out, { sleep: async () => {}, clock: { mono: () => performance.now() / 1000, now: () => NOW }, run: async () => (asked++ ? listed('api-1', 'api-2') : listed('api-1')), start }), Stop)
+      } finally {
+        TIMING.podPoll = podPoll
+      }
+      assert.ok(started.every(cmd => cmd.includes('--tail=-1')), 'With a selector kubectl shows only the last 10 lines unless --tail=-1 is given.')
     })
   })
 })

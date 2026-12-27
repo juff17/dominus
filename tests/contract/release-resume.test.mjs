@@ -175,6 +175,9 @@ test('a build that passes its release test is tagged and published', () => {
   const { status, said, world } = r.release(['--resume', 'v1.1.0'])
   assert.equal(status, 0, said)
   assert.deepEqual([did(world, 'release create'), did(world, 'release edit')], [1, 1])
+  const [create, edit] = ['release create', 'release edit'].map(what => world.calls.findIndex(c => c.startsWith(what)))
+  assert.match(world.calls[create], / --draft /, 'Make the release as a draft with every file. Published at once, releases/latest could name one whose files are still uploading.')
+  assert.ok(create < edit && / --draft=false$/.test(world.calls[edit]), 'Publish only after every file is uploaded.')
   assert.match(r.tags().pushed, /refs\/tags\/v1\.1\.0/)
 })
 

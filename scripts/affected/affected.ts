@@ -6,7 +6,7 @@ const CODE = /\.(ts|tsx|mjs)$/
 const TEST = /\.test\.ts$/
 const HELPER = /(^|\/)(tests|fixtures)\//
 
-export const isTest = (path: string): boolean => TEST.test(path)
+const isTest = (path: string): boolean => TEST.test(path)
 
 export function importsOf(path: string, text: string): string[] {
   return [...text.matchAll(/(?:from|import)\s*\(?\s*['"](\.\.?\/[^'"]+)['"]/g)].map(m => join(dirname(path), m[1]!))

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -104,4 +104,17 @@ test('a repo says what its own settings bring', t => {
 test("the home folder isn't offered, as Claude Code trusts it one session at a time", t => {
   const p = place(t)
   assert.equal(untrustedOf(p.root, p.root, p.file), null)
+})
+
+test('trusting waits for Claude Code’s own lock, so a running session’s write is kept', t => {
+  const p = place(t)
+  p.trusting()
+  const lock = `${p.file}.lock`
+  mkdirSync(lock)
+  const at = Date.now() / 1000 - 5
+  utimesSync(lock, at, at)
+  spawn('sh', ['-c', 'sleep 0.3; printf %s "$1" > "$2"; rmdir "$2.lock"', 'sh', JSON.stringify({ theme: 'dark', projects: {} }), p.file], { stdio: 'ignore' })
+  trustFolder(p.repo, p.file, quiet)
+  assert.equal(JSON.parse(readFileSync(p.file, 'utf8')).theme, 'dark', 'Claude Code holds .claude.json.lock for up to 10 s; taking it sooner loses a session’s write')
+  assert.ok(isTrusted(p.repo, p.file))
 })

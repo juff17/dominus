@@ -9,10 +9,11 @@ import { type SkillWorld, workSkill } from '../agents/work-skill.ts'
 import { CoderId } from '../agents/coders/coder.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
 import { foldersIn } from '../core/folders.ts'
+import { gitSync } from '../core/git.ts'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
 import { createHost } from '../agents/coders/host.ts'
 import { isDir } from '../core/repos.ts'
-import { type Runner, run as runProc, runSync } from '../core/proc.ts'
+import { type Runner, run as runProc } from '../core/proc.ts'
 import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
@@ -40,12 +41,10 @@ export function servicesOf(ctx: Context): AgentServices {
   return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
 }
 
-const GIT_MS = 30_000
-
 function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
   const w: CloseWorld = {
     settings,
-    git: args => runSync(['git', ...args], { timeout: GIT_MS }),
+    git: gitSync,
     agents: () => ctx.agents(),
     propose: (req, session) => sharedEngine().propose(req, { session, pane: '', tmux: '' }),
     log: ctx.log,

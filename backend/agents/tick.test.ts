@@ -20,7 +20,7 @@ after(() => box.cleanup())
 process.env.AGENT_HUB_SETTINGS = box.env.AGENT_HUB_SETTINGS
 process.env.AGENT_HUB_LOG_DIR ??= join(box.root, 'logs')
 const { createAgentd } = await import('./tick.ts')
-const { lanes } = await import('./board.ts')
+const { lanes } = await import('./lanes-fixture.test.ts')
 
 const BASE = Date.UTC(2026, 10, 10, 12, 0, 0)
 const MONITOR = `node -e watching-${process.pid}`
@@ -561,6 +561,19 @@ test('a job that died mid-turn shows stopped and is restarted; a finished, a sto
   ])
   assert.deepEqual(restarted, ['stop1', 'mid1'])
   setRestart(false)
+})
+
+test('the job list is asked for with --all, because without it Claude Code leaves out a job that died mid-turn', async () => {
+  setRestart(false)
+  const run = join(box.root, `run-${Math.random().toString(36).slice(2)}`)
+  for (const d of ['reviewed', 'stopped', 'clients']) mkdirSync(join(run, d), { recursive: true })
+  const runner: Runner = async args => ({ ok: true, out: args.includes('agents') ? JSON.stringify(args.includes('--all') ? REBOOT_JOBS : []) : '', err: '', exit: 0 })
+  const d = createAgentd({ runner, now: () => BASE, claudeDir: box.claude, run, state: run, tabsSocket: 'tabs-sock', scanProcs: () => [] })
+  try {
+    assert.ok((await listedTick(d)).some(a => a.id === 'mid-turn'))
+  } finally {
+    d.stop()
+  }
 })
 
 test('a failed job leaves the board three days after its last write', async () => {

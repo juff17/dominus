@@ -2,7 +2,10 @@ id: no-raw-html
 valid:
   - "box.textContent = text"
   - "img.src = URL.createObjectURL(blob)"
+  - "const Picture = () => <img src={url} alt={title} />"
 invalid:
   - "box.innerHTML = svg"
   - "box.insertAdjacentHTML('beforeend', svg)"
   - "const made = new DOMParser().parseFromString(svg, 'image/svg+xml')"
+  - "const Picture = () => <div dangerouslySetInnerHTML={{ __html: svg }} />"
+  - "const Picture = () => <div ref={el => { if (el) el.innerHTML = svg }} />"

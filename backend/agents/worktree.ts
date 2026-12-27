@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { NO_FSMONITOR, SAFE_GIT } from '../core/git.ts'
 import type { Logger } from '../core/log.ts'
 import type { Runner } from '../core/proc.ts'
 
@@ -9,33 +10,32 @@ export type TicketTree = { path: string; branch: string; found: boolean } | { er
 
 const worktrees = (repo: string): string => join(repo, '.claude', 'worktrees')
 
-const SAFE = ['-c', 'core.fsmonitor=', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']
 const UPLOAD = '--upload-pack=git-upload-pack'
 const NET = { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }
 
 async function fetchOrigin(io: Io, repo: string): Promise<boolean> {
-  const remotes = await io.run(['git', '-C', repo, 'remote'])
+  const remotes = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'remote'])
   if (!remotes.ok || !remotes.out.split('\n').includes('origin')) return false
   if (io.fetch === false) return true
-  const r = await io.run(['git', ...SAFE, '-C', repo, 'fetch', '--quiet', UPLOAD, 'origin'], NET)
+  const r = await io.run(['git', ...SAFE_GIT, '-C', repo, 'fetch', '--quiet', UPLOAD, 'origin'], NET)
   if (!r.ok) io.log.warn('worktree fetch failed', { path: repo, err: (r.err || r.out).trim() })
   return true
 }
 
 async function originDefault(io: Io, repo: string): Promise<string> {
   const head = async () => {
-    const r = await io.run(['git', '-C', repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
+    const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
     return r.ok ? r.out.trim() : ''
   }
   let ref = await head()
   if (!ref) {
-    const r = await io.run(['git', ...SAFE, '-C', repo, 'ls-remote', '--symref', UPLOAD, 'origin', 'HEAD'], NET)
+    const r = await io.run(['git', ...SAFE_GIT, '-C', repo, 'ls-remote', '--symref', UPLOAD, 'origin', 'HEAD'], NET)
     const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(r.out)?.[1]
-    if (r.ok && branch) await io.run(['git', '-C', repo, 'remote', 'set-head', 'origin', branch])
+    if (r.ok && branch) await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'remote', 'set-head', 'origin', branch])
     else io.log.warn('origin default branch unknown', { path: repo, err: (r.err || r.out).trim() })
     ref = await head()
   }
-  if (ref && (await io.run(['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok) return ref
+  if (ref && (await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok) return ref
   return 'HEAD'
 }
 
@@ -48,7 +48,7 @@ export async function newWorktree(io: Io, cwd: string, name: string, branchOf: (
     const path = join(worktrees(repo), dir)
     if (existsSync(path)) continue
     const branch = branchOf(dir)
-    const r = await io.run(['git', '-C', repo, 'worktree', 'add', '--no-track', '-b', branch, path, base])
+    const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'add', '--no-track', '-b', branch, path, base])
     if (r.ok) {
       io.log.info('agent worktree made', { id: name, path, branch, base })
       return { path, branch }
@@ -69,7 +69,7 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   const repo = realpathSync(cwd)
   const has = holdsKey(key)
   await fetchOrigin(io, repo)
-  const list = await io.run(['git', '-C', repo, 'worktree', 'list', '--porcelain'])
+  const list = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'list', '--porcelain'])
   if (!list.ok) return { err: (list.err || list.out).trim() }
   let own: { path: string; branch: string } | null = null
   for (const entry of list.out.split('\n\n')) {
@@ -80,7 +80,7 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
     own = { path, branch }
   }
   if (own) return { ...own, found: true }
-  const refs = await io.run(['git', '-C', repo, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
+  const refs = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
   if (!refs.ok) return { err: (refs.err || refs.out).trim() }
   const names = refs.out.split('\n').filter(Boolean)
   const local = names.filter(r => r.startsWith('refs/heads/')).map(r => r.slice('refs/heads/'.length))
@@ -89,7 +89,7 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   if (branch) {
     const path = join(worktrees(repo), branch)
     const add = local.includes(branch) ? [path, branch] : ['--track', '-b', branch, path, `origin/${branch}`]
-    const r = await io.run(['git', '-C', repo, 'worktree', 'add', ...add])
+    const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'add', ...add])
     if (!r.ok) {
       const err = (r.err || r.out).trim()
       io.log.error('agent worktree not made', { id: key, branch, err })
@@ -112,12 +112,12 @@ export async function reopenWorktree(io: Io, cwd: string, branch: string): Promi
   if (!m) return { err: `${cwd} is not a worktree` }
   const repo = m[1] ?? ''
   const dir = m[2] ?? ''
-  const commit = async (ref: string) => (await io.run(['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok
+  const commit = async (ref: string) => (await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok
   const remote = await fetchOrigin(io, repo)
   const local = Boolean(branch) && (await commit(`refs/heads/${branch}`))
   const tracked = !local && Boolean(branch) && remote && (await commit(`refs/remotes/origin/${branch}`))
   const add = async (args: string[], path: string, name: string): Promise<Reopened | string> => {
-    const r = await io.run(['git', '-C', repo, 'worktree', 'add', ...args])
+    const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'add', ...args])
     if (r.ok) {
       io.log.info('agent worktree made', { id: dir, path, branch: name })
       return { path, branch: name, isMoved: path !== cwd }
@@ -126,7 +126,7 @@ export async function reopenWorktree(io: Io, cwd: string, branch: string): Promi
   }
   const name = branch || `worktree-${dir}`
   if (!existsSync(cwd)) {
-    const pruned = await io.run(['git', '-C', repo, 'worktree', 'prune'])
+    const pruned = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'prune'])
     if (!pruned.ok) io.log.warn('worktrees not pruned', { path: repo, err: (pruned.err || pruned.out).trim() })
     const args = local ? [cwd, name] : tracked ? ['--track', '-b', name, cwd, `origin/${name}`] : ['--no-track', '-b', name, cwd, remote ? await originDefault(io, repo) : 'HEAD']
     const made = await add(args, cwd, name)
@@ -134,7 +134,7 @@ export async function reopenWorktree(io: Io, cwd: string, branch: string): Promi
     io.log.error('agent worktree not made', { id: dir, branch: name, err: made })
     return { err: made }
   }
-  const head = await io.run(['git', '-C', cwd, 'rev-parse', 'HEAD'])
+  const head = await io.run(['git', ...NO_FSMONITOR, '-C', cwd, 'rev-parse', 'HEAD'])
   if (!head.ok) return { err: (head.err || head.out).trim() }
   let err = ''
   for (let n = 2; n <= 9; n++) {

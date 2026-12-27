@@ -1,4 +1,5 @@
 import { ApiError, AuthError, parseRemote } from '../../core/forge.ts'
+import { NO_FSMONITOR } from '../../core/git.ts'
 import { logger } from '../../core/log.ts'
 import { type Forge, callFor } from './forge.ts'
 import { ShapeError } from './reply.ts'
@@ -6,7 +7,7 @@ import { isSystemError } from './shared.ts'
 
 const LOG = logger('watch_pr')
 
-export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => callFor(LOG)(['git', 'remote', '-v'], c)): Promise<string | null> {
+export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => callFor(LOG)(['git', ...NO_FSMONITOR, 'remote', '-v'], c)): Promise<string | null> {
   let out: string
   try {
     out = await git(cwd)

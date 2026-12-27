@@ -8,7 +8,7 @@ import { execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/propo
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { push } from './babysit.ts'
 import { type Approval, By, engine, fileStore, realClock } from './engine.ts'
-import { SAFE_GIT } from './forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import { open } from './open.ts'
 import { comment } from './review.ts'
 import type { Clock, Exec, Fetch } from './types.ts'

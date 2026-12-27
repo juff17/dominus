@@ -35,3 +35,9 @@ test('a call that is no request, a list for a link, and a terminal with odd argu
   assert.equal(started.length, before)
   assert.deepEqual(seen.opened, [])
 })
+
+test('a path that is not absolute is refused, as it would name a file relative to the app’s own folder, and a huge clipboard text is dropped', async () => {
+  for (const channel of ['open:path', 'open:reveal', 'open:editor', 'open:file']) for (const path of ['work/a.ts', '../a', '~/a', '']) assert.equal(await seen.handlers.get(channel)(event, path), 'not a path', `${channel} ${path}`)
+  seen.listeners.get('clipboard:write')(event, 'x'.repeat(1_000_001))
+  assert.deepEqual(seen.opened, [])
+})

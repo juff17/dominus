@@ -8,7 +8,7 @@ import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { DOMINUS, GENERAL, SANDBOX } from '../core/prompts/shared.ts'
-import { AGENTS, type PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
+import { PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
@@ -102,7 +102,7 @@ test('saving writes a file only when it differs from the default, and reset puts
 test('install drops the blank prompt files older installs copied, and keeps every other file', () => {
   const dest = join(mkdtempSync(join(tmpdir(), 'config-')), 'dominus', 'prompts')
   mkdirSync(dest, { recursive: true })
-  const copied = AGENTS.filter(id => id !== 'logs')
+  const copied = Object.values(PromptId).filter(id => id !== 'logs')
   for (const id of copied) writeFileSync(join(dest, `${id}.md`), '')
   writeFileSync(join(dest, 'ticket.md'), 'my ticket rules')
   writeFileSync(join(dest, 'general.md'), '')

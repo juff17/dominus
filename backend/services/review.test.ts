@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { gitAsync } from './diff.ts'
 import { reviewChecker } from './review.ts'
-import { markAllViewed, markViewed, sigOf, viewedOf } from './viewed.ts'
+import { markAllViewed, sigOf, viewedOf } from './viewed.ts'
 
 const dirs: string[] = []
 after(() => {
@@ -47,9 +47,9 @@ test('a finished agent has every changed file to review until each is viewed as 
   }
   assert.deepEqual(await check(), { left: 2, at: 0 })
 
-  markViewed(marks, 's1', 'a.txt', await sigOf(cwd, 'a.txt'))
+  markAllViewed(marks, 's1', new Map([['a.txt', await sigOf(cwd, 'a.txt')]]))
   assert.equal((await check())?.left, 1)
-  markViewed(marks, 's1', 'new.txt', await sigOf(cwd, 'new.txt'))
+  markAllViewed(marks, 's1', new Map([['new.txt', await sigOf(cwd, 'new.txt')]]))
   const all = await check()
   assert.equal(all?.left, 0)
   assert.ok(all && all.at > 0)
@@ -59,7 +59,7 @@ test('a finished agent has every changed file to review until each is viewed as 
   clock += 60_000
   assert.equal((await check())?.left, 1)
 
-  markViewed(marks, 's1', 'new.txt', null)
+  markAllViewed(marks, 's1', new Map([['new.txt', null]]))
   assert.deepEqual(Object.keys(viewedOf(marks, 's1')), ['a.txt'])
   assert.equal((await check(2))?.left, 2)
 })
@@ -73,7 +73,7 @@ test('a mark written while the changes are read is counted on the next refresh, 
     const out = await gitAsync(at, args)
     if (!isMarked) {
       isMarked = true
-      markViewed(marks, 's1', 'a.txt', sig)
+      markAllViewed(marks, 's1', new Map([['a.txt', sig]]))
     }
     return out
   }
@@ -106,8 +106,8 @@ test('a folder that is not a repo has nothing to review, and one that is gone ke
 
 test('a path is only ever a key in the marks', () => {
   const marks = temp('viewed-')
-  markViewed(marks, 's1', '__proto__', 'file:x')
-  markViewed(marks, 's1', 'constructor', 'file:y')
+  markAllViewed(marks, 's1', new Map([['__proto__', 'file:x']]))
+  markAllViewed(marks, 's1', new Map([['constructor', 'file:y']]))
   const v = viewedOf(marks, 's1')
   assert.equal(v.__proto__, 'file:x')
   assert.equal(v.constructor, 'file:y')
@@ -116,7 +116,7 @@ test('a path is only ever a key in the marks', () => {
 
 test('several files are marked in one write, and a null takes one off', () => {
   const marks = temp('viewed-')
-  markViewed(marks, 's1', 'kept.txt', 'file:k')
+  markAllViewed(marks, 's1', new Map([['kept.txt', 'file:k']]))
   markAllViewed(
     marks,
     's1',

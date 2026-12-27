@@ -4,9 +4,9 @@ import { type AgentState, classify, describeTool, monitorProcess, pairParked, re
 import type { Session } from './sessions.ts'
 import { readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
-import { counts, lanes, monitorsOf, watches } from './board.ts'
+import { counts, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
-import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
+import { sandboxRules } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
@@ -17,6 +17,7 @@ import { promptLine } from './text.ts'
 import { systemPrompt } from '../settings/prompts.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
+import { lanes } from './lanes-fixture.test.ts'
 import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
@@ -763,7 +764,7 @@ test('a ticket session’s role and key are read back from its first prompt', ()
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-  const rules = JSON.parse(sandboxSettings(false, '/p')).sandbox
+  const rules = sandboxRules(false, '/p').sandbox
   assert.equal(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).sandbox, undefined)
   assert.deepEqual(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).sandbox, rules)
   assert.deepEqual(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true }).argv).sandbox, rules)
@@ -783,7 +784,7 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
 })
 
 test('the sandbox settings are strict, and tell rm-guard', () => {
-  const s = JSON.parse(SANDBOX_SETTINGS)
+  const s = sandboxRules(false)
   assert.equal(s.sandbox.enabled, true)
   assert.equal(s.sandbox.autoAllowBashIfSandboxed, true)
   assert.equal(s.sandbox.allowUnsandboxedCommands, false, 'no retries outside the sandbox')

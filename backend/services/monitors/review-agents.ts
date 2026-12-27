@@ -9,7 +9,7 @@ import type { Logger } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
-import { SAFE_GIT } from '../proposals/forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { type Rule, appOf, live } from '../../settings/automations.ts'
@@ -111,7 +111,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
   let started = readStarted(w.file, w.log)
 
   const git = async (args: string[]): Promise<string> => {
-    const r = await w.run(['git', ...args], { timeout: 120_000 })
+    const r = await w.run(['git', ...SAFE_GIT, ...args], { timeout: 120_000 })
     if (!r.ok) throw new Error(r.err || `git ${args[0]} exited ${r.exit}`)
     return r.out.trim()
   }
@@ -132,7 +132,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
 
   async function prepare(clone: string, pr: Pr): Promise<{ worktree: string; sha: string }> {
     const remote = await remoteOf(clone, pr)
-    await git([...SAFE_GIT, '-C', clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', remote, headRef(pr)])
+    await git(['-C', clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', remote, headRef(pr)])
     const sha = await git(['-C', clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'])
     const worktree = prWorktree(clone, pr)
     if (existsSync(worktree)) await git(['-C', worktree, 'checkout', '--quiet', '--detach', sha])

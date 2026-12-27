@@ -599,3 +599,8 @@ test('a path longer than any file can have is refused, not followed', t => {
   assert.equal(g.hook('', 'Read', { file_path: `/tmp/${'./'.repeat(3000)}a` }), 'deny')
   assert.equal(g.hook('', 'Read', { file_path: `/tmp/${'./'.repeat(100)}a` }), 'allow')
 })
+
+test('an error inside the guard refuses the call, since Claude Code runs the command when a hook fails', t => {
+  const g = guard(t)
+  assert.equal(decided(spawnHook(g.env, JSON.stringify({ tool_name: {}, tool_input: { command: 'ls' } }))), 'deny')
+})

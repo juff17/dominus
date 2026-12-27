@@ -77,4 +77,3 @@ export const childOf = (p: Place, seg: string): Place => ({ ...p, path: [...p.pa
 export const levelOf = (p: Place, below = 0): string => LEVEL_NAMES[p.source][p.path.length - 1 + below] ?? ''
 export const hasBelow = (p: Place): boolean => p.path.length < LEVEL_NAMES[p.source].length
 export const isReadable = (p: Place): boolean => p.path.length >= SERVICE_DEPTH[p.source]
-export const serviceOf = (p: Place): Place => ({ ...p, path: p.path.slice(0, Math.max(3, SERVICE_DEPTH[p.source])) })
