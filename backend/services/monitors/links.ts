@@ -10,9 +10,9 @@ export function watchedUrls(a: Pick<Agent, 'prompt' | 'monitors'>): Set<string> 
   return new Set([promptPrUrl(a.prompt), ...urls].filter(Boolean).map(sameUrl))
 }
 
-export function authorOf<A extends Linked>(url: string, agents: readonly A[], urlsOf: UrlsOf): A | null {
+export function authorOf<A extends Linked>(url: string, agents: readonly A[], urlsOf: UrlsOf, openedBy = ''): A | null {
   const want = sameUrl(url)
-  const wrote = agents.filter(a => !watches(a) && urlsOf(a).some(p => sameUrl(p.url) === want))
+  const wrote = agents.filter(a => !watches(a) && (a.id === openedBy || urlsOf(a).some(p => sameUrl(p.url) === want)))
   return wrote.sort((x, y) => Number(Boolean(x.stopped)) - Number(Boolean(y.stopped)) || x.since - y.since)[0] ?? null
 }
 

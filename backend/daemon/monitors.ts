@@ -29,6 +29,7 @@ import { type Monitors, monitors, monitorsWorld } from '../services/monitors/mod
 import { attachDefaults, effortChoices } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
 import { dropNote, readNotes, writeNote } from '../services/notes.ts'
+import { openedPr } from '../services/monitors/opened.ts'
 import { redMain } from '../services/monitors/red-main.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
@@ -62,8 +63,8 @@ const POLL_TICK_MS = 5000
 export function openMonitors(ctx: Context): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
-  const authorLinesOf = (url: string): string => {
-    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf)
+  const authorLinesOf = (url: string, openedBy?: string): string => {
+    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf, openedBy)
     const handoffs = readHandoffs(url, handoffsFile(), log)
     if (!a) return handoffPart(handoffs, [])
     const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd, coder: a.coder })
@@ -86,11 +87,18 @@ export function openMonitors(ctx: Context): Monitors {
     recordHandoff(settled.url, settled.handoff, Date.now(), handoffsFile(), log)
     log.info('handoff saved', { id: p.id, kind: p.kind, chars: settled.handoff.text.length })
   })
-  sharedEngine().onSettled((p, status) => {
-    const forge = p.pr?.forge === 'github' ? 'gh' : p.pr?.forge === 'gitlab' ? 'gl' : null
-    if (p.kind !== 'open' || status !== 'done' || !forge) return
-    log.info('prs read after open', { id: p.id, forge })
-    void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
+  sharedEngine().onSettled(p => {
+    const opened = openedPr(p)
+    if (!opened) return
+    const { forge, url } = opened
+    void m
+      .startOpened(opened)
+      .catch(err => log.error('opened pr monitor not started', { id: url, err: errorMessage(err) }))
+      .then(() => {
+        log.info('prs read after open', { id: p.id, forge })
+        return m.refreshForge(forge)
+      })
+      .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
   resumeMonitors(ctx, log)

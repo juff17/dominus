@@ -754,6 +754,45 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
   }
 })
 
+const OPENED = { forge: PR.forge, host: PR.host, repo: PR.repo, number: PR.number, url: PR.url, openedBy: 'writer' }
+
+test('a PR just opened gets its monitor at once, with no read, and the reads that list it later start no second one', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const { w, calls } = autoWorld(dir, [PR])
+    const fetch = w.forge.fetch
+    w.forge = { fetch: async (...a) => (calls.push(['fetch']), fetch(...a)) }
+    const m = monitors(w, () => [], () => [], (_, openedBy) => `Opened by: ${openedBy}.`)
+    await Promise.all([m.startOpened(OPENED), m.startOpened(OPENED)])
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+    assert.match((calls.find(c => c[0] === 'spawn')![2] as string[]).at(-1)!, /^Opened by: writer\.$/m)
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 0)
+    await m.refreshForge('gh')
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+  } finally {
+    done()
+  }
+})
+
+test('a PR just opened gets no monitor with the rule off, on a host Settings leaves out, or with no clone', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls, settings } = autoWorld(dir, [], false)
+    const m = monitors(w, () => [], () => [])
+    await m.startOpened(OPENED)
+    assert.deepEqual([spawnedFor(calls), m.data.autoWaits.size], [[], 0])
+    Object.assign(settings, { automations: rulesWith({ 'github-opened-me-monitor': { isOn: true } }) })
+    await m.startOpened(OPENED)
+    assert.deepEqual([spawnedFor(calls), m.data.autoWaits.size], [[], 1])
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    await m.startOpened({ ...OPENED, host: 'ghe.example', url: PR.url.replace('github.com', 'ghe.example') })
+    assert.deepEqual(spawnedFor(calls), [])
+  } finally {
+    done()
+  }
+})
+
 test('a rate-limited host is not read again, for PRs or pipelines, until its limit resets', async () => {
   const { dir, done } = fresh()
   try {
