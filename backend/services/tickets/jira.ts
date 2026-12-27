@@ -60,13 +60,11 @@ function whyNoAnswer(e: unknown, ms: number): string {
   return errorMessage(cause ?? e)
 }
 
-function errorBody(text: string): Record<string, unknown> {
-  const body = parseJson(text)
-  return body.ok ? rec(body.value) : {}
-}
-
 function jiraSays(text: string): string {
-  const r = errorBody(text)
+  if (!text.trim()) return ''
+  const body = parseJson(text)
+  if (!body.ok) return 'its reason wasn’t JSON'
+  const r = rec(body.value)
   const said = [...list(r.errorMessages).map(str), ...Object.values(rec(r.errors)).map(str)].filter(Boolean)
   return said.join('; ').replace(/\s+/g, ' ').trim().slice(0, 200)
 }
@@ -89,7 +87,8 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
     text = await r.text()
     if (!r.ok) {
       const why = jiraSays(text)
-      throw new JiraFailed(Why.Failed, `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, Object.keys(rec(errorBody(text).errors)))
+      const body = parseJson(text)
+      throw new JiraFailed(Why.Failed, `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, body.ok ? Object.keys(rec(rec(body.value).errors)) : [])
     }
   } catch (e) {
     if (e instanceof JiraFailed) throw e

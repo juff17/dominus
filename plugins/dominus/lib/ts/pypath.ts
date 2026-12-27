@@ -143,7 +143,7 @@ export function realpath(filename: string): string {
 export const resolve = (p: string): string => realpath(p)
 
 function unchecked(path: string, err: unknown): void {
-  if (!['ENOENT', 'ENOTDIR'].includes(codeOf(err))) LOG.warn('path not checked', { path, err })
+  if (!['ENOENT', 'ENOTDIR'].includes(codeOf(err))) LOG.debug('path not checked', { path, err: codeOf(err) || String(err) })
 }
 
 export function lexists(p: string): boolean {

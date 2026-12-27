@@ -463,3 +463,14 @@ test('a left session that can’t be closed yet is given up after a while, not t
   }
   assert.ok(closes > 100 && closes < 160, `${closes} tries, one every 2 s for about 5 minutes`)
 })
+
+test('a saved place it can’t read is left out, and logged with the reason', async () => {
+  const dir = fresh()
+  await setup(dir).w.start(ask)
+  const file = join(dir, 'watchers.json')
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/"reads":\s*\[[^\]]*\]/, '"reads":["prod-1/ns/api","prod-1"]'))
+  const warned: unknown[][] = []
+  const { w } = setup(dir, { log: { ...log, warn: (...said) => void warned.push(said) } })
+  assert.deepEqual(w.views()[0]?.reads, ['prod-1/ns/api'])
+  assert.deepEqual(warned, [['saved place unreadable', { id: 'wabcde', place: 'prod-1', err: 'It names no service to read' }]])
+})

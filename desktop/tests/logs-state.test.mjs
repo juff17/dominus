@@ -241,3 +241,12 @@ test('Open in Logs for a report without lines clears the filter it would hide be
   await line('GET /v1/renders').first().waitFor()
   assert.equal(await page.getByRole('textbox', { name: 'Filter these logs' }).inputValue(), '')
 })
+
+test('a saved view that can’t be read starts fresh and says so', async () => {
+  await page.evaluate(() => localStorage.setItem('dominus.logs.live', '{'))
+  await page.reload()
+  await page.getByTestId('titlebar').waitFor()
+  await t.nav('logs')
+  await until('the reason', async () => /Couldn’t read your saved Logs view, so it starts fresh/.test(await t.toast().innerText()))
+  await page.getByRole('heading', { name: 'Where are the logs?' }).waitFor()
+})
