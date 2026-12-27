@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { RunResult, Runner } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
 import { GITHUB_PAGES, forgeClient } from './forge.ts'
-import { JOB_PAGES, pipelinesClient } from './pipelines.ts'
+import { pipelinesClient } from './pipelines.ts'
 import { LOGIN } from '../../../tests/fixtures/names.ts'
 
 const ok = (v: unknown): RunResult => ({ ok: true, out: JSON.stringify(v), err: '', exit: 0 })
@@ -135,16 +135,18 @@ test('GitLab: when only the PRs assigned to you can’t be read, the rest still 
 })
 
 test('a pipeline with more than a page of jobs reads them all, up to the cap', async () => {
-  const run: Runner = async args => {
-    const path = args.at(-1) ?? ''
-    if (path.endsWith('projects/a%2Fb')) return ok({ default_branch: 'main' })
-    if (path.includes('/pipelines?')) return ok([{ id: 9, ref: 'main', status: 'running' }])
-    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'))
-    return ok(range(page < 3 ? 100 : 20).map(i => ({ id: page * 1000 + i, name: `j${i}`, stage: 'test', status: 'success' })))
+  const read = async (lastPage: number) => {
+    const run: Runner = async args => {
+      const path = args.at(-1) ?? ''
+      if (path.endsWith('projects/a%2Fb')) return ok({ default_branch: 'main' })
+      if (path.includes('/pipelines?')) return ok([{ id: 9, ref: 'main', status: 'running' }])
+      const page = Number(new URLSearchParams(path.split('?')[1]).get('page'))
+      return ok(range(page < lastPage ? 100 : 20).map(i => ({ id: page * 1000 + i, name: `j${i}`, stage: 'test', status: 'success' })))
+    }
+    const { log, logged } = quiet()
+    const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', me: LOGIN, started: [], projects: ['a/b'], refs: ['default branch'], prs: [] })
+    return [r.ok, r.pipes[0].stages[0].total, logged.filter(([, m]) => m === 'pages truncated').map(([, , f]) => f.what)]
   }
-  const { log } = quiet()
-  const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', me: LOGIN, started: [], projects: ['a/b'], refs: ['default branch'], prs: [] })
-  assert.equal(r.ok, true)
-  assert.equal(r.pipes[0].stages[0].total, 220)
-  assert.ok(JOB_PAGES >= 3)
+  assert.deepEqual(await read(3), [true, 220, []])
+  assert.deepEqual(await read(20), [true, 500, ['jobs']])
 })

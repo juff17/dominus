@@ -1,0 +1,7 @@
+backend/core/lock.test.ts 1
+backend/daemon/dominusd.test.ts 3
+backend/daemon/watch.test.ts 2
+backend/mcp/http.test.ts 2
+backend/services/logs/stream.test.ts 1
+backend/services/watchers/logs.test.ts 1
+backend/services/watchers/pr-after.test.ts 1

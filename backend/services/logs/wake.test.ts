@@ -5,6 +5,7 @@ import type { LogHub } from './hub.ts'
 import type { Listener } from './stream.ts'
 import type { Status } from './types.ts'
 import { type Marks, RuleError, Watch, type WakeEvent, type WakeRule, readRules, sayRule } from './wake.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 const PLACE = 'prod-1/ns/api'
 const START = Date.parse('2026-12-16T12:00:00')
@@ -158,9 +159,7 @@ test('a regex that hangs is switched off and told, and the other rules go on', a
   await s.settle()
   assert.deepEqual(s.of(0).map(e => e.kind), ['note', 'line'])
   s.wait()
-  const started = performance.now()
-  s.say(s.line(`${'a'.repeat(40)}!`))
-  assert.ok(performance.now() - started < 200)
+  assert.ok(cpuMs(() => s.say(s.line(`${'a'.repeat(40)}!`))) < 200)
 })
 
 test('rules are read strictly and said in words', () => {

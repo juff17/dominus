@@ -378,12 +378,16 @@ test('another session in the same pane with no tabs leaves the agent’s pane fi
 })
 
 test('a session that drew nothing keeps no record to crowd out those that did', async ($, on) => {
-  const store: Record<string, unknown> = {}
-  fakeRenders(on, { store })
+  const full = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`old-${i}`, [saved(`d${i}`, i + 1)]]))
+  const { ran } = fakeRenders(on, { store: sessions(full) })
+  const deleted = () => ran.filter(argv => argv[0] === 'rm' && argv[2]?.endsWith('.png'))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.session.end({ reason: 'prompt_input_exit' } as never)
-  expect(Object.keys(store).filter(k => k.startsWith('session:'))).toEqual([])
+  expect(deleted()).toEqual([])
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Flow')
+  expect(deleted()).toHaveLength(1)
 })
 
 const JOB_FILE = '/home/test/.cache/claude-diagram-pane/panes/job-ab12cd34.json'
@@ -410,8 +414,9 @@ test('a job keeps its file when its session ends', async ($, on) => {
   const { ran } = fakeRenders(on, { job: true })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Loop')
   await $.session.end({ reason: 'other' } as never)
-  expect(ran).not.toContainEqual(['rm', '-f', JOB_FILE])
+  expect(ran.filter(argv => argv[0] === 'rm' && argv.includes(JOB_FILE))).toEqual([])
 })
 
 test('a job hands over the files of jobs that are gone, and no tab files', async ($, on) => {

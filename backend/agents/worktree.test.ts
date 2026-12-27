@@ -127,9 +127,12 @@ test('with fetching off, a known origin default is still the base', async t => {
   const { repo, bare } = await repoWithOrigin(t)
   await git(repo, 'fetch', '-q', 'origin')
   await git(repo, 'remote', 'set-head', 'origin', 'master')
+  const known = await git(bare, 'rev-parse', 'master')
+  const later = await git(bare, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit-tree', 'master^{tree}', '-p', 'master', '-m', 'pushed later')
+  await git(bare, 'update-ref', 'refs/heads/master', later)
   const made = await newWorktree({ ...io, fetch: false }, repo, 'fix-it', dir => `worktree-${dir}`)
   assert.ok(!('err' in made))
-  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), await git(bare, 'rev-parse', 'master'))
+  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), known)
 })
 
 test('reopening in a new worktree puts a deleted one back where it was, on its old branch with its commits', async t => {

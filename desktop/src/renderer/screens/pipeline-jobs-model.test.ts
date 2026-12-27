@@ -35,7 +35,7 @@ test('only what needs you has a button in the list, and production asks first', 
 test('words and times', () => {
   assert.deepEqual([wordOf(job('a')), wordOf(job('a', { state: 'manual' })), wordOf(job('a', { state: 'failed', scheduled: 'p1' }))], ['passed', 'waits for you', 'retries when the run ends'])
   assert.deepEqual([span(9.6), span(64), span(3660)], ['10s', '1m 04s', '1h 01m'])
-  assert.deepEqual([timeOf(job('a', { state: 'running', startedAt: 1000 }), 63_000), timeOf(job('a', { seconds: 41 }), 0), timeOf(job('a'), 0)], ['1m 02s', '41s', ''])
+  assert.deepEqual([timeOf(job('a', { state: 'running', startedAt: 1000 }), 63_000), timeOf(job('a', { seconds: 41 }), 0), timeOf(job('a', { startedAt: 1000, seconds: 41 }), 90_000), timeOf(job('a'), 0)], ['1m 02s', '41s', '41s', ''])
   assert.match(noLogText(job('a', { state: 'running' }), 'gh'), /once the job ends/)
   assert.match(noLogText(job('a', { state: 'running' }), 'gl'), /first line/)
 })

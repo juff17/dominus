@@ -1,0 +1,8 @@
+id: no-raw-html
+valid:
+  - "box.textContent = text"
+  - "img.src = URL.createObjectURL(blob)"
+invalid:
+  - "box.innerHTML = svg"
+  - "box.insertAdjacentHTML('beforeend', svg)"
+  - "const made = new DOMParser().parseFromString(svg, 'image/svg+xml')"

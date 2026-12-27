@@ -64,7 +64,7 @@ test('with no keyring, or one that refuses, secrets go to a private file beside 
     assert.equal(statSync(secretsFile(p.file)).mode & 0o777, 0o600)
     assert.equal(dirname(secretsFile(p.file)), dirname(p.file))
     assert.equal(listEnvironments(p).store, 'file')
-    assert.ok('values' in fillEnvironment(e.id, p))
+    assert.deepEqual(fillEnvironment(e.id, p), { id: e.id, name: 'QA', instructions: e.instructions, values: QA_VALUES })
   }
 })
 

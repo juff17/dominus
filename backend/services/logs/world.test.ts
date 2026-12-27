@@ -45,12 +45,11 @@ test('a pipe another process holds open is let go once it is quiet', async () =>
   assert.ok(performance.now() - started < 3000, 'The wait for a quiet pipe must still end, because a child process can hold the pipe open.')
 })
 
-test('an aborted read lets go at once', async () => {
+test('an aborted read lets go at once, with no timer to wait for', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { s, out } = fakeStream()
   const stop = new AbortController()
   stop.abort()
-  const started = performance.now()
   await finished(s, stop.signal)
   assert.equal(out.isDestroyed, true)
-  assert.ok(performance.now() - started < 400)
 })

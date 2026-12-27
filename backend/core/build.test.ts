@@ -38,18 +38,19 @@ test('the commit a checkout is on: a loose ref, a packed one, a detached head, a
   assert.equal(codeBuild(join(root, 'none')), '', 'no checkout')
 })
 
-test('onNewBuild says once that the commit moved, and never without one', async () => {
+test('onNewBuild says once that the commit moved, and never without one', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
   let now = A
   const said: string[][] = []
   onNewBuild((from, to) => said.push([from, to]), 5, () => now)
-  await new Promise(r => setTimeout(r, 20))
+  t.mock.timers.tick(20)
   assert.deepEqual(said, [])
   now = B
-  await new Promise(r => setTimeout(r, 30))
+  t.mock.timers.tick(30)
   assert.deepEqual(said, [[A, B]])
   let none = false
   onNewBuild(() => void (none = true), 5, () => '')
-  await new Promise(r => setTimeout(r, 20))
+  t.mock.timers.tick(20)
   assert.equal(none, false)
 })
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { row } from '../../../backend/settings/catalog.ts'
 import { SCHEMES, schemeOf, scoped } from './codecolors.ts'
 
 const STYLES = join(import.meta.dirname, '../../node_modules/highlight.js/styles')
@@ -35,9 +36,7 @@ test('every scheme the setting offers is a highlight.js file that gives rules', 
 })
 
 test('the setting offers the app’s own colors and every scheme here, no more', () => {
-  const catalog = readFileSync(join(import.meta.dirname, '../../../backend/settings/catalog.ts'), 'utf8')
-  const list = /const CodeColor = \{([^}]*)\}/.exec(catalog)?.[1] ?? ''
-  assert.deepEqual([...list.matchAll(/'([^']+)'/g)].map(m => m[1]), ['dominus', ...Object.keys(SCHEMES)])
+  assert.deepEqual(row('general.codeColors').choices?.map(c => c.value), ['dominus', ...Object.keys(SCHEMES)])
 })
 
 test('a scheme the setting no longer offers is the app’s own colors', () => {

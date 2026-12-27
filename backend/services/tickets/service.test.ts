@@ -105,11 +105,13 @@ test('a board picked while Jira says to wait is saved and said, the read waiting
   const s = start({ ...setup, board: '7' }, prefs)
   s.board = structuredClone(BOARD)
   s.fetch = limited
+  let reads = 0
+  w.tracker(configOf(ENV, SETTINGS)).board = async () => (reads++, { ok: true, value: structuredClone(BOARD) })
   const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
   const r = await fx.pick({ id: '42', name: 'Payments', project: 'ENG' })
   assert.equal(board, '42')
   assert.equal(s.setup.board, '42')
-  assert.deepEqual([r.isOk, r.message], [true, 'Board set to Payments'])
+  assert.deepEqual([r.isOk, r.message, reads], [true, 'Board set to Payments', 0])
 })
 
 test('a reconcile asked for while Jira says to wait runs once the wait is over', async t => {
@@ -777,15 +779,22 @@ test('a rule that is off starts nothing', async t => {
 test('a ticket that already has the rule role starting or running gets no second one', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const { w, spawned } = fakeWorld(dir)
-  const s = start(setup, prefs)
-  s.board = structuredClone(BOARD)
-  const fx = ticketsService(s, { ...w, agents: () => [{ id: 'a1', kind: 'bg', title: 'old-review', state: 'working' } as Agent] })
-  s.links['ENG-1'] = { review: { name: 'old-review', at: 1 } }
-  withRules(w, [column('2', 'review')])
-  assert.ok((await fx.move('ENG-1', '2')).isOk)
-  await fx.settled()
-  assert.equal(claudes(spawned).length, 0)
+  const running = [{ id: 'a1', kind: 'bg', title: 'old-review', state: 'working' } as Agent]
+  for (const [what, agents, at, starts] of [
+    ['running', running, 1, 0],
+    ['starting', [], 1_000_000, 0],
+    ['ended', [], 1, 1],
+  ] as const) {
+    const { w, spawned } = fakeWorld(dir)
+    withRules(w, [column('2', 'review')])
+    const s = start(setup, prefs)
+    s.board = structuredClone(BOARD)
+    const fx = ticketsService(s, { ...w, agents: () => [...agents], now: () => 1_000_000 })
+    s.links['ENG-1'] = { review: { name: 'old-review', at } }
+    assert.ok((await fx.move('ENG-1', '2')).isOk)
+    await fx.settled()
+    assert.equal(claudes(spawned).length, starts, what)
+  }
 })
 
 test('a start a rule makes that fails is kept on the ticket with why, until that role starts', async t => {

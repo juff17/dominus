@@ -57,5 +57,5 @@ test("a push's files are signed as the Changes tab signs them, while the worktre
 
 test("a head git can't read is git's complaint", async () => {
   const { dir } = pushed()
-  await assert.rejects(headSigs(gitAsync, dir, 'f'.repeat(40), FILES))
+  await assert.rejects(headSigs(gitAsync, dir, 'f'.repeat(40), FILES), /f{40}/)
 })

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import type { Runner } from '../core/proc.ts'
+import type { Agent } from './classify.ts'
 import type { Job } from './stopped.ts'
 import type { AgentdState } from './tick.ts'
 
@@ -198,16 +199,25 @@ test('a claude -p run is no agent, and its proposals stay while it runs', async 
   assert.equal(await isListed(), true, 'a background agent always shows')
 })
 
-test('a transcript that can\u2019t be opened leaves its session as it was read, and the others classified', async t => {
+test('a transcript that can\u2019t be opened leaves its session as it was read, and the others classified', { skip: process.getuid?.() === 0 && 'root reads every file' }, async t => {
   const projects = join(box.claude, 'projects')
   const busy = readdirSync(projects, { recursive: true, encoding: 'utf8' }).find(f => f.endsWith('busy.jsonl'))
   assert.ok(busy)
   const path = join(projects, busy)
-  chmodSync(path, 0o000)
-  t.after(() => chmodSync(path, 0o644))
+  const text = readFileSync(path, 'utf8')
   const { d } = agentd()
+  const read = (agents: Agent[]) => agents.filter(a => a.id === 'busy').map(a => [a.title, a.prompt, a.cmd])
+  const before = read(await d.tick())
+  assert.ok(before[0]?.some(Boolean), 'something was read from it')
+  t.after(() => {
+    chmodSync(path, 0o644)
+    writeFileSync(path, text)
+  })
+  appendFileSync(path, '{}\n')
+  chmodSync(path, 0o000)
   const agents = await d.tick()
   assert.deepEqual(agents.map(a => a.id).sort(), IDS)
+  assert.deepEqual(read(agents), before)
 })
 
 test("a tick drops a babysit proposal once its session has been gone a minute, and keeps a live session's", async () => {
@@ -393,16 +403,20 @@ test('a job that moved into a worktree is placed there, on its branch, as Claude
 
 test('agentd asks claude for its jobs every five seconds, and keeps the last list when it fails', async () => {
   setRestart(false)
-  const { d, jobs, tick } = agentd({ jobs: JOBS })
+  const seen: Job[][] = []
+  const { d, jobs, tick } = agentd({ jobs: JOBS, onJobs: list => seen.push(list) })
   await d.tick()
   tick(1000)
   await d.tick()
   assert.equal(jobs.asked, 1)
   jobs.list = null
   tick(5000)
-  const agents = await d.tick()
+  await d.tick()
+  await d.jobsListed()
   assert.equal(jobs.asked, 2)
-  assert.ok(agents.some(a => a.stopped))
+  const after = await d.tick()
+  assert.deepEqual(after.filter(a => a.stopped).map(a => a.id), ['stopped-session'])
+  assert.deepEqual(seen.map(list => list.map(j => j.id)), [['stop1', 'job1'], ['stop1', 'job1']], 'the history is told the same jobs again')
 })
 
 test('a stopped job whose session is live again is not listed twice', async () => {
@@ -486,10 +500,13 @@ test('a job list that lands once agentd is stopping restarts nothing', async () 
 
 test('with Restart stopped agents on, each stopped task agent is restarted once per login, and a monitor is left to the monitor resumer', async () => {
   setRestart(true)
-  const { d, run, restarted, tick } = agentd({ jobs: [...JOBS, MONITOR_JOB] })
-  await d.tick()
-  tick(5000)
-  await d.tick()
+  const { d, run, restarted, tick, jobs } = agentd({ jobs: [...JOBS, MONITOR_JOB] })
+  for (let i = 0; i < 3; i++) {
+    await d.tick()
+    await d.jobsListed()
+    tick(5000)
+  }
+  assert.equal(jobs.asked, 3)
   assert.deepEqual(restarted, ['stop1'])
   assert.ok(existsSync(join(run, 'restarted', 'stop1')))
   setRestart(false)
@@ -619,7 +636,7 @@ test('every tmux and claude call from the tick has a time limit, so one hung tmu
     clock += 5000
     await d.tick()
     await d.jobsListed()
-    await new Promise(r => setTimeout(r, 20))
+    for (const end = Date.now() + 5000; !calls.some(c => c.args.includes('respawn')) && Date.now() < end; ) await new Promise(r => setTimeout(r, 5))
     const kinds = (a: string[]) => (a.includes('respawn') ? 'claude respawn' : a.includes('agents') ? 'claude agents' : a[0] === 'tmux' ? 'tmux' : a.join(' '))
     assert.deepEqual([...new Set(calls.map(c => kinds(c.args)))].sort(), ['claude agents', 'claude respawn', 'tmux'])
     assert.deepEqual(

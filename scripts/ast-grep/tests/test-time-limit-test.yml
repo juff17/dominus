@@ -1,0 +1,9 @@
+id: test-time-limit
+valid:
+  - "assert.ok(performance.now() - started < 10_000)"
+  - "assert.ok(cpuMs(() => read(long)) < 500)"
+  - "for (const end = Date.now() + 5000; Date.now() < end; ) await tick()"
+invalid:
+  - "assert.ok(performance.now() - started < 500)"
+  - "assert.ok(performance.now() - started < 2000)"
+  - "assert.ok(Date.now() - started < 1_000)"

@@ -38,7 +38,7 @@ test('a missing folder, a file and a relative path are not there', () => {
   assert.deepEqual(foldersIn('projects'), none)
 })
 
-test('a folder that can’t be read says so', { skip: process.getuid?.() === 0 }, () => {
+test('a folder that can’t be read says so', { skip: process.getuid?.() === 0 && 'root reads every folder' }, () => {
   const dir = join(root, 'locked')
   mkdirSync(dir)
   chmodSync(dir, 0o000)

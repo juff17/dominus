@@ -72,16 +72,17 @@ test('done items older than a week are dropped', () => {
   assert.deepEqual(prune(items, now, KEEP_DONE_MS).map(i => i.id), ['b', 'c'])
 })
 
-test('the store adds, changes and removes under its lock, because dominusd and every dominus-todo process write the one file and would lose each other’s change without it', () => {
+test('the store adds, changes and removes one item, and leaves the others', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
   const first = add({ title: 'One', root: '/r' } as NewItem, file)!
   const second = add({ title: 'Two', cat: 'bug', root: '/r' } as NewItem, file)!
   assert.equal(first.cat, 'follow-up')
   assert.notEqual(first.id, second.id)
-  assert.equal(change(second.id, { done: 5 }, file)?.done, 5)
+  const done = Date.now()
+  assert.equal(change(second.id, { done }, file)?.done, done)
   assert.equal(change('missing', { done: 5 }, file), undefined)
   assert.equal(remove(first.id, file)?.title, 'One')
-  assert.deepEqual(load(file).map(i => i.title), [])
+  assert.deepEqual(load(file).map(i => [i.title, i.done]), [['Two', done]])
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).v, 1)
   assert.deepEqual(load(join(file, '..', 'none.json')), [])
 })

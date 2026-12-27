@@ -26,7 +26,8 @@ test('a burst cut between two reads is held for its rest, wherever it is cut', (
   }
 })
 
-test('what only looks like a burst start goes on once the next read shows it is not, or after a moment', async () => {
+test('what only looks like a burst start goes on once the next read shows it is not, or after a moment', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   assert.equal(heldFrom('abc\x1b['), 3)
   assert.equal(heldFrom('abc\x1b[31m'), 'abc\x1b[31m'.length)
   const out: string[] = []
@@ -36,6 +37,8 @@ test('what only looks like a burst start goes on once the next read shows it is 
   s.push('31mX')
   assert.deepEqual(out, ['abc', '\x1b[31mX'])
   s.push(RESET)
-  await new Promise(r => setTimeout(r, 20))
+  t.mock.timers.tick(4)
+  assert.equal(out.length, 2, 'held until its time is up')
+  t.mock.timers.tick(1)
   assert.deepEqual(out, ['abc', '\x1b[31mX', RESET], 'a reset with nothing after it goes on by itself')
 })

@@ -39,18 +39,20 @@ test('approve hands the engine the edited text and the commits left out, as you'
 test('reject and dismiss ask the engine, and its silence reads as done or failed', async () => {
   const { w, calls } = world({ ok: true, message: '' })
   const svc = proposalServices(w)
-  assert.equal((await svc.reject(push)).isOk, true)
-  assert.equal((await svc.dismiss(push)).isOk, true)
+  const said = (r: { isOk: boolean; message: string }) => [r.isOk, r.message]
+  assert.deepEqual(said(await svc.reject(push)), [true, 'Done'])
+  assert.deepEqual(said(await svc.dismiss(push)), [true, 'Done'])
   assert.deepEqual(calls.map(c => c[0]), ['reject', 'dismiss'])
-  const failed = await proposalServices(world({ ok: false, message: '' }).w).reject(push)
-  assert.equal(failed.isOk, false)
-  assert.ok(failed.message)
+  const failed = proposalServices(world({ ok: false, message: '' }).w)
+  assert.deepEqual(said(await failed.reject(push)), [false, 'Failed'])
+  assert.deepEqual(said(await failed.dismiss(push)), [false, 'Failed'])
 })
 
 test('approve always saves its setting first; one that couldn’t be saved still approves, and says so', async () => {
   const saved: (readonly Rule[])[] = []
-  const { w } = world(undefined, { saveRules: r => void saved.push(r) })
-  assert.equal((await proposalServices(w).approve(push, { always: true })).isOk, true)
+  const { w, calls } = world(undefined, { saveRules: r => (assert.deepEqual(calls, [], 'saved before the engine is asked'), void saved.push(r)) })
+  const both = await proposalServices(w).approve(push, { always: true })
+  assert.deepEqual([both.isOk, both.message, calls.length], [true, 'Pushed', 1])
   assert.deepEqual(saved, [rulesWith({ 'github-byhand-rest-push': { gate: 'auto' } })])
   const broken = world(undefined, {
     saveRules: () => {

@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { clock } from '../../../tests/fixtures/proposals/fake-forge.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { engine, fileStore } from './engine.ts'
 import { config, jira, wiki } from './jira.ts'
 import { names } from './pictures.ts'
 import type { Exec, Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 import { ticketUrl } from '../../../tests/fixtures/names.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-jira-'))
 
@@ -166,8 +169,35 @@ test('a refused token says which scopes it needs, and never shows the token', as
     assert.ok(!JSON.stringify(p).includes(TOKEN))
     return true
   })
-  const logs = process.env.AGENT_HUB_LOG_DIR as string
-  for (const f of ['approvals.log', 'settings.log']) if (existsSync(join(logs, f))) assert.ok(!readFileSync(join(logs, f), 'utf8').includes(TOKEN), f)
+})
+
+test('a comment Jira refuses is logged without the token, even at debug', async t => {
+  const b = box(t)
+  const fake = b.jira({ '/rest/api/2/issue/ENG-412/comment': 403 })
+  const was = { AGENT_HUB_LOG_DIR: process.env.AGENT_HUB_LOG_DIR, AGENT_HUB_LOG_LEVEL: process.env.AGENT_HUB_LOG_LEVEL }
+  t.after(() => {
+    for (const [k, v] of Object.entries(was)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  })
+  const logs = join(b.root, 'logs')
+  Object.assign(process.env, { AGENT_HUB_LOG_DIR: logs, AGENT_HUB_LOG_LEVEL: 'debug' })
+  const e = engine({
+    store: fileStore(join(b.root, 'approvals')),
+    kind: name => (name === 'jira' ? jira : undefined),
+    exec: noExec,
+    fetch: fake.fetch,
+    rules: () => rulesWith(),
+    mayRunManual: () => true,
+    env: b.env,
+    now: () => 1000,
+    clock: () => clock(),
+  })
+  const { p } = await e.propose({ kind: 'jira', ticket: 'ENG-412', body: 'Tested.' }, { session: 's-1', pane: '', tmux: '' })
+  assert.equal((await e.approve(p.id)).ok, false)
+  assert.match(readFileSync(join(logs, 'approvals.log'), 'utf8'), /proposal failed .*write:comment:jira/)
+  for (const f of readdirSync(logs)) assert.ok(!readFileSync(join(logs, f), 'utf8').includes(TOKEN), f)
 })
 
 test('a screenshot already attached by a failed try is not sent again; one the text doesn’t place goes at the end', async t => {
@@ -268,9 +298,10 @@ test('an unclosed fence is closed, tabs nest bullets two columns a level, and ed
 
 test('wiki: characters it marks its own places with are dropped, and long runs are read at once', () => {
   assert.equal(wiki('a \x019\x01 `b`', {}), 'a 9 {{b}}')
-  const started = performance.now()
-  assert.equal(wiki(`a${'\n'.repeat(50_000)}b\n\n`, {}).length, 50_002)
-  wiki('['.repeat(50_000), {})
-  wiki(`| a |\n${' '.repeat(50_000)}x`, {})
-  assert.ok(performance.now() - started < 2000)
+  const ms = cpuMs(() => {
+    assert.equal(wiki(`a${'\n'.repeat(50_000)}b\n\n`, {}).length, 50_002)
+    assert.equal(wiki('['.repeat(50_000), {}).length, 100_000)
+    assert.match(wiki(`| a |\n${' '.repeat(50_000)}x`, {}), /^\|a\|\s+x$/)
+  })
+  assert.ok(ms < 2000, `${ms} ms`)
 })

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { codeUrl, links, pieces } from './refs.ts'
 import { PROJECT, pullUrl, ticketUrl } from '../../../tests/fixtures/names.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 const GH = { url: pullUrl(91), project: PROJECT, forge: 'github' }
 const GL = { url: 'https://gitlab.example.com/g/sub/gizmo/-/merge_requests/5', project: 'g/sub/gizmo', forge: 'gitlab' }
@@ -63,7 +64,5 @@ test('a toast with no URL, or only code references, stays one piece of text', ()
 })
 
 test('a long run of open brackets is read at once', () => {
-  const started = performance.now()
-  assert.equal(pieces('[:'.repeat(30_000), () => null).length, 1)
-  assert.ok(performance.now() - started < 1000)
+  assert.ok(cpuMs(() => assert.equal(pieces('[:'.repeat(30_000), () => null).length, 1)) < 1000)
 })

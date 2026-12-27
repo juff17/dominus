@@ -15,7 +15,8 @@ const none = () => {}
 const log = { debug: none, info: none, warn: none, error: none, enabled: () => false } as unknown as Logger
 let bytes: Buffer
 let url = ''
-const server = createServer((_req, res) => void res.end(bytes))
+let downloads = 0
+const server = createServer((_req, res) => void (downloads++, res.end(bytes)))
 
 before(async () => {
   const src = join(dir, 'src', 'm')
@@ -48,11 +49,12 @@ test('the model downloads once, unpacks and leaves nothing behind', async () => 
 test('a download with another sha256 is never unpacked, and can be tried again', async () => {
   const root = join(dir, 'bad')
   const m = speechModel({ log, root, archive: archive('0'.repeat(64)) })
+  const before = downloads
   await m.install()
   assert.equal(m.view().state, ModelState.Failed)
   assert.match(m.view().err, /sha256/)
   assert.equal(m.isReady(), false)
   assert.equal(existsSync(join(root, '.download')), false)
   await m.install()
-  assert.equal(m.view().state, ModelState.Failed)
+  assert.deepEqual([m.view().state, downloads - before], [ModelState.Failed, 2])
 })

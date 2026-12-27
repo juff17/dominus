@@ -57,10 +57,11 @@ test('check updates in a row for one commit fold into one item, a lone one stays
     push(6, 'head moved to feab753'),
     stage(5, 'lint passed for 3a91c0e | lint ✓'),
     stage(4, 'lint passed for 1111111 | lint ✓'),
+    { ...stage(3, 'api failed for 1111111 | lint ✓ · api ✗'), tag: 'failed' },
   ])
   assert.deepEqual(
     items.map(i => (i.kind === 'checks' ? `checks ${i.sha} ${i.events.length} at ${i.at}` : i.kind === 'event' ? i.text : 'run')),
-    ['checks feab753 3 at 9', 'head moved to feab753', 'lint passed for 3a91c0e | lint ✓', 'lint passed for 1111111 | lint ✓'],
+    ['checks feab753 3 at 9', 'head moved to feab753', 'lint passed for 3a91c0e | lint ✓', 'lint passed for 1111111 | lint ✓', 'api failed for 1111111 | lint ✓ · api ✗'],
   )
   const first = items[0]
   assert.ok(first.kind === 'checks')

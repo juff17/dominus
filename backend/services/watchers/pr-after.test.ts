@@ -5,7 +5,7 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { sharedEngine } from '../proposals/kinds.ts'
 import { every, loadNotes, notesPath, prBase } from './babysit.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
-import { type MergeRun, ASK_MS, MOST_MS, START_MS } from './pr-after.ts'
+import type { MergeRun } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
 import { type PrDeps, main } from './pr.ts'
 import type { Job } from './forge.ts'
@@ -110,14 +110,27 @@ test('a failure that is allowed does not end a watch until the first failure', a
   assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
 })
 
+const slowClock = (limit: number) => {
+  let steps = 0
+  return {
+    deps: { now: () => 1_000_000 + (steps * limit) / 20 },
+    tick: () => void steps++,
+    endedAt: () => steps / 20,
+  }
+}
+const JUST_OVER = 'it ends soon after the limit, and not before'
+
 test('no pipeline in ten minutes, or one still going a day later, ends the watch', async () => {
   rule({})
-  let at = 1_000_000
-  const late = (by: number) => ({ now: () => (at += by) })
-  assert.equal((await watch([run()], late(START_MS)))[1].at(-1), '[done] no pipeline started on main for cccccccc in 10 minutes, so the watch ends')
+  const ten = slowClock(10 * 60_000)
+  const [, none] = await watch([run()], ten.deps, ten.tick)
+  assert.equal(none.at(-1), '[done] no pipeline started on main for cccccccc in 10 minutes, so the watch ends')
+  assert.ok(ten.endedAt() > 1 && ten.endedAt() < 1.5, JUST_OVER)
   session = 'long'
-  at = 1_000_000
-  assert.equal((await watch([run(job(1, 'unit', 'running'))], late(MOST_MS)))[1].at(-1), '[done] the pipeline on main is still not done 24 hours on, so the watch ends')
+  const day = slowClock(24 * 3_600_000)
+  const [, long] = await watch([run(job(1, 'unit', 'running'))], day.deps, day.tick)
+  assert.equal(long.at(-1), '[done] the pipeline on main is still not done 24 hours on, so the watch ends')
+  assert.ok(day.endedAt() > 1 && day.endedAt() < 1.5, JUST_OVER)
 })
 
 const waiting = () => every().filter((p): p is { id: string; kind: string; title: string } => typeof p === 'object' && p !== null && 'kind' in p && p.kind === 'follow')
@@ -149,11 +162,14 @@ test('rejected, withdrawn or left unanswered, it ends without reading main', asy
   assert.match(no.at(-2) ?? '', /rejected by the user: the watch ends/)
   assert.deepEqual([no.at(-1)?.split(' ')[0], askedNo], ['[done]', []])
   session = 'withdrawn'
-  assert.match((await watch([run()], answer(id => sharedEngine().withdraw(id))))[1].at(-1) ?? '', /^\[done\] the question about watching main was withdrawn/)
+  const [, gone, askedGone] = await watch([run()], answer(id => sharedEngine().withdraw(id)))
+  assert.match(gone.at(-1) ?? '', /^\[done\] the question about watching main was withdrawn/)
   session = 'late'
-  let at = 1_000_000
-  assert.match((await watch([run()], { now: () => (at += ASK_MS) }))[1].at(-1) ?? '', /^\[done\] nobody answered about watching main in 2 hours/)
-  assert.deepEqual(waiting(), [])
+  const two = slowClock(2 * 3_600_000)
+  const [, late, askedLate] = await watch([run()], two.deps, two.tick)
+  assert.match(late.at(-1) ?? '', /^\[done\] nobody answered about watching main in 2 hours/)
+  assert.ok(two.endedAt() > 1 && two.endedAt() < 1.5, JUST_OVER)
+  assert.deepEqual([askedGone, askedLate, waiting()], [[], [], []])
 })
 
 test('a merge commit the user said no to watching keeps its follows note, so dominusd starts no second monitor on that run either', async () => {

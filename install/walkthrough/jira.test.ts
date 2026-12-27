@@ -82,10 +82,12 @@ test('with Jira already set, the page says so and keeps it unless the user chang
 })
 
 test('the review shows the site and email and says the token is set, never its value', () => {
-  const text = jiraLines({ site: SITE_URL, email: ACCOUNT_EMAIL, kind: 'scoped' }, '/x/.env')
+  const login = { site: SITE_URL, email: ACCOUNT_EMAIL, kind: 'scoped' as const, token: TOKEN }
+  const text = jiraLines(login, '/x/.env')
     .map(l => `${l.text} ${l.dim ?? ''}`)
     .join('\n')
   assert.match(text, /acme\.atlassian\.net/)
   assert.match(text, /me@acme\.test/)
-  assert.match(text, /token\s+set/)
+  assert.match(text, /token\s+set, scoped \(not shown\)$/m)
+  assert.ok(!text.includes(TOKEN))
 })

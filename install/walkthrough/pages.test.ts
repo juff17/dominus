@@ -127,11 +127,18 @@ test('with no terminal detected the option is not offered and the page still com
   assert.equal(picked.terminal, 'ghostty')
 })
 
-test('other asks for a path that must be an executable, then its arguments, known ones filled in', async () => {
+test('other asks for a path that must be an executable, then its arguments, known ones filled in', async t => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'other', path: '/bin/sh' })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
   assert.equal(picked.terminalPath, '/bin/sh')
   assert.equal(f.shown.argsDefault, '-e')
+  const bin = mkdtempSync(join(tmpdir(), 'pages-'))
+  t.after(() => rmSync(bin, { recursive: true, force: true }))
+  const gnome = join(bin, 'gnome-terminal')
+  writeFileSync(gnome, '#!/bin/sh\n', { mode: 0o755 })
+  const known = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'other', path: gnome })
+  await runPages(known.ask, known.screen, now, noCheck)
+  assert.equal(known.shown.argsDefault, '--')
   const kitty = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'other', path: '/nowhere/kitty' })
   await assert.rejects(runPages(kitty.ask, kitty.screen, now, noCheck), /refused: \/nowhere\/kitty doesn’t exist/)
   const relative = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'other', path: 'kitty' })

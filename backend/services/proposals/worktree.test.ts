@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'worktree-kind-'))
 
@@ -15,7 +15,7 @@ type Stored = import('./types.ts').Stored
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'worktree-kind-repo-')))
 after(() => rmSync(root, { recursive: true, force: true }))
-const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString().trim()
+const sh = git
 
 const who = { session: 's-1', pane: '', tmux: '' }
 const cx = { exec: runExec, fetch: async () => new Response(), history: () => [], env: {} } as unknown as ProposeCx

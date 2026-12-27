@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 
 import { createHolds } from '../agents/holds.ts'
 import type { BgChild, LaunchPlan } from '../agents/launch.ts'
-import { startInBackground } from './launch.ts'
+
+const own = mkdtempSync(join(tmpdir(), 'launch-'))
+after(() => rmSync(own, { recursive: true, force: true }))
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: own, XDG_STATE_HOME: own, XDG_RUNTIME_DIR: own })
+delete process.env.PLAYWRIGHT_MCP_SECRETS_FILE
+const { startInBackground } = await import('./launch.ts')
 
 const again = async () => ({ isOk: true, message: '' })
 const log = { info: () => {}, error: () => {} }
@@ -25,9 +31,9 @@ test("a sandboxed start the host can't run is refused before claude is spawned, 
 })
 
 test('an unsandboxed start never asks the host', async () => {
-  const w = { spawn: () => assert.fail('spawned'), claude: '/bin/claude', log, sandboxHost: () => assert.fail('asked') }
-  const r = await startInBackground(w, plan({ refused: 'holds home' }), '/p', { id: 'a', kind: 'agent', again })
-  assert.equal(r.refused, 'holds home')
+  const w = { spawn: () => child(0, 'backgrounded · job1'), claude: '/bin/claude', log, sandboxHost: () => assert.fail('asked') }
+  const r = await startInBackground(w, plan({}), '/p', { id: 'a', kind: 'agent', again })
+  assert.deepEqual([r.ran, r.jobId, r.refused], [true, 'job1', undefined])
 })
 
 test('a failed start logs its options, never the prompt or the system prompt', async () => {

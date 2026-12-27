@@ -51,7 +51,7 @@ test('words come back while audio is still arriving', async () => {
 })
 
 test('long speech is heard in parts, so no part is over 20 seconds and none is lost', async () => {
-  const { d, heard } = made({ hear: async () => 'part' })
+  const { d, heard } = made()
   const id = d.start()
   for (let i = 0; i < 65; i++) {
     d.add(id, audio(1))
@@ -59,7 +59,9 @@ test('long speech is heard in parts, so no part is over 20 seconds and none is l
   }
   const text = (await d.finish(id))?.text ?? ''
   assert.ok(Math.max(...heard) <= 21, `longest ${Math.max(...heard)}`)
-  assert.ok(text.split(' ').length >= 4, text)
+  const parts = text.split(' ').map(p => Number.parseFloat(p))
+  assert.ok(parts.length >= 4 && parts.slice(0, -1).every(p => p <= 20), text)
+  assert.ok(Math.abs(parts.reduce((n, p) => n + p, 0) - 65) < 0.01, `${text} adds up to the 65 seconds spoken`)
 })
 
 test('words are replaced, and neither log nor fields hold the words', async () => {

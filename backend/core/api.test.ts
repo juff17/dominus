@@ -109,7 +109,7 @@ test('call sends bytes of their own type, and reads a picture back as bytes', so
 test('a dominusd that is missing is not started, and says so at once', async () => {
   const started = Date.now()
   assert.equal(await ensureApi(join(TMP, 'nobody.sock'), 5000, join(TMP, 'no-such-dominusd')), false)
-  assert.ok(Date.now() - started < 1000)
+  assert.ok(Date.now() - started < 4000)
 })
 
 test('a failed start waits longer each time in a row, from a record every process shares, cleared once it answers', sockets, async () => {
@@ -120,8 +120,8 @@ test('a failed start waits longer each time in a row, from a record every proces
   assert.equal(record().n, 1)
   writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 15_000 }))
   const started = Date.now()
-  assert.equal(await ensureApi(sock, 2000, '/bin/true'), false)
-  assert.ok(Date.now() - started < 1000, 'no wait for a start that was never made')
+  assert.equal(await ensureApi(sock, 5000, '/bin/true'), false)
+  assert.ok(Date.now() - started < 4000, 'no wait for a start that was never made')
   assert.equal(record().n, 2)
   writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 25_000 }))
   assert.equal(await ensureApi(sock, 200, '/bin/true'), false)
@@ -176,6 +176,7 @@ function sandbox() {
   const bin = join(root, 'bin')
   for (const d of ['bin', 'runtime', 'claude', 'state']) mkdirSync(join(root, d))
   writeFileSync(join(bin, 'tmux'), `#!/bin/sh\necho "$@" >> ${join(root, 'tmux.calls')}\n`, { mode: 0o755 })
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 })
   const env = {
     PATH: `${bin}:${process.env.PATH}`,
     HOME: root,
@@ -185,6 +186,8 @@ function sandbox() {
     CLAUDE_CONFIG_DIR: join(root, 'claude'),
     AGENT_HUB_SETTINGS: join(root, 'state', 'settings.json'),
     AGENT_HUB_LOG_DIR: join(root, 'logs'),
+    DOMINUS_MCP_PORT: '0',
+    AGENT_HUB_CLAUDE: join(bin, 'claude'),
     AGENT_HUB_TABS_SOCKET: `api-test-tabs-${process.pid}`,
     GHOSTTY_LAYOUT_SOCKET: `api-test-layout-${process.pid}`,
   }

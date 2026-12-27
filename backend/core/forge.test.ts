@@ -9,6 +9,7 @@ import { ApiError, AuthError, type Exec, api, cliCall, commitParents, forHost, p
 import { logger } from './log.ts'
 import type { RunResult } from './proc.ts'
 import { CLONE_URL, GROUP_PROJECT, mrUrl, PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
+import { cpuMs } from '../../tests/cpu.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'core-forge-'))
 const log = logger('test')
@@ -121,8 +122,6 @@ test('a link whose project leads elsewhere in the forge’s API is no PR or pipe
 })
 
 test('a very long link is no link, and is read at once', () => {
-  const started = performance.now()
-  assert.equal(parsePrUrl(`https://github.com/${'/ '.repeat(40_000)}a/b/pull/1`), null)
-  assert.ok(performance.now() - started < 500)
+  assert.ok(cpuMs(() => assert.equal(parsePrUrl(`https://github.com/${'/ '.repeat(40_000)}a/b/pull/1`), null)) < 500)
   assert.equal(quote('a\ud800'), 'a%EF%BF%BD')
 })

@@ -84,6 +84,8 @@ test('a refused login never shows the masked token line', async () => {
   const l = await checkLogin(said({ ok: false, exit: 1, out: GH_FAILED }), 'gh', 'github.com')
   assert.equal(l.state, 'out')
   assert.doesNotMatch(l.err, /gho_/)
+  const odd = await checkLogin(said({ ok: false, exit: 1, err: 'X Token: gho_**** is invalid, not logged in\nX You are not logged in to github.com' }), 'gh', 'github.com')
+  assert.equal(odd.err, 'You are not logged in to github.com')
 })
 
 test('the login command runs on the host, and glab keeps its token in the keyring', () => {
@@ -125,6 +127,6 @@ test('a refused Monitors read re-checks a login that looked fine, at most once a
   assert.equal(calls, 1)
   t = 61_000
   l.stale({ cli: 'gh', host: 'github.com' })
-  await l.check()
   assert.equal(calls, 2)
+  await l.check()
 })

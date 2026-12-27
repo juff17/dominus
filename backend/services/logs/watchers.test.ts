@@ -461,5 +461,5 @@ test('a left session that can’t be closed yet is given up after a while, not t
     s.at.now += 2000
     await s.w.step()
   }
-  assert.ok(closes < 160, String(closes))
+  assert.ok(closes > 100 && closes < 160, `${closes} tries, one every 2 s for about 5 minutes`)
 })

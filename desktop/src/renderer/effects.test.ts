@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type ComponentChild, h, render } from 'preact'
+import { type ComponentChild, h, options, render } from 'preact'
 import { useState } from 'preact/hooks'
 import { changes, useAdjust, useDom, useSync } from './effects.ts'
 
-const settle = () => new Promise(r => setTimeout(r, 120))
+Object.assign(options, { requestAnimationFrame: (draw: () => void) => void setImmediate(draw) })
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r))
+}
 
 function mount<P extends object>(Part: (p: P) => ComponentChild, props: P) {
   const root = { nodeType: 1, childNodes: [], firstChild: null, namespaceURI: 'http://www.w3.org/1999/xhtml' } as object as Element

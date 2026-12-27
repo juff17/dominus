@@ -161,8 +161,9 @@ test('one that keeps being cut off is tried less and less often, then handed to 
     at.push(h.seen.now)
     await h.show([working])
   }
-  assert.equal(at.length, WAITS_MS.length)
-  assert.ok(at.slice(1).every((t, i) => t - at[i] >= WAITS_MS[i + 1]))
+  const least = [15_000, 30_000, 60_000, 120_000]
+  assert.equal(at.length, least.length + 1)
+  assert.deepEqual(least.filter((ms, i) => at[i + 1] - at[i] < ms), [], 'each wait is at least twice the last')
   assert.match(h.seen.notes.join(), /^Fix login: .*kept being cut off/)
   await h.wait(3600_000, 60_000)
   assert.equal(h.seen.told.length, WAITS_MS.length)
@@ -208,4 +209,11 @@ test('switched off, nothing is told, restarted or kept running', async () => {
   await h.show([cut])
   await h.wait(60_000)
   assert.deepEqual([h.seen.told, h.c.isPending(), h.c.isWaiting('s1')], [[], false, false])
+  h.seen.jobs = [job()]
+  await h.show([])
+  await h.wait(DEAD_MS * 3)
+  assert.deepEqual([h.seen.restarted, h.c.isPending()], [[], false])
+  h.seen.isOn = true
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.restarted, ['j1'], 'on again, the same session is restarted')
 })

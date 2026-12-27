@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bare, matching, startedOver, typedPath, under, upFrom } from './folderpath.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 test('typed text splits into the folder to list and the words to filter by', () => {
   assert.deepEqual(typedPath('~/projects/'), { dir: '~/projects', q: '' })
@@ -52,7 +53,5 @@ test('a whole path pasted or typed after the folder already there replaces it', 
 test('a path of slashes keeps one, and a long run of them is read at once', () => {
   assert.equal(bare(' /a// '), '/a')
   assert.equal(bare('///'), '/')
-  const started = performance.now()
-  assert.equal(bare(`${'/'.repeat(60_000)}a`).length, 60_001)
-  assert.ok(performance.now() - started < 500)
+  assert.ok(cpuMs(() => assert.equal(bare(`${'/'.repeat(60_000)}a`).length, 60_001)) < 500)
 })

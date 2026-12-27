@@ -12,9 +12,9 @@ const Phase = { Ask: 'ask', Follow: 'follow', Over: 'over' } as const
 type Phase = (typeof Phase)[keyof typeof Phase]
 
 const HOUR_MS = 3600_000
-export const ASK_MS = 2 * HOUR_MS
-export const START_MS = 10 * 60_000
-export const MOST_MS = 24 * HOUR_MS
+const ASK_MS = 2 * HOUR_MS
+const START_MS = 10 * 60_000
+const MOST_MS = 24 * HOUR_MS
 
 export type After = { sha: string; base: string; until: FollowUntil; phase: Phase; at: number; isSeen: boolean; proposal: string }
 export type Merged = { url: string; branch: string; base: string; sha: string }

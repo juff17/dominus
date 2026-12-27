@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { blocks, inline, listTree } from './markdown.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 test('inline: code, bold, italics, http links and images, and escapes kept literal', () => {
   assert.deepEqual(inline('Use `a*b*c` with **bold** and *it*, see [docs](https://x.test/a)'), [
@@ -68,9 +69,10 @@ test('text holding the characters it marks its own places with never shows undef
 })
 
 test('a very long line of marks, a list item of many lines and a run of spaces are read at once', () => {
-  const started = performance.now()
-  assert.equal(inline('_ ** '.repeat(12_000)).length, 1)
-  blocks(`- a\n${'  __b__ c\n'.repeat(6000)}`)
-  blocks(`| a |\n${' '.repeat(50_000)}x`)
-  assert.ok(performance.now() - started < 1000)
+  const ms = cpuMs(() => {
+    assert.equal(inline('_ ** '.repeat(12_000)).length, 1)
+    assert.equal(blocks(`- a\n${'  __b__ c\n'.repeat(6000)}`)[0]?.t, 'list')
+    assert.equal(blocks(`| a |\n${' '.repeat(50_000)}x`)[0]?.t, 'table')
+  })
+  assert.ok(ms < 1000, `${ms} ms`)
 })

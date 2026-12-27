@@ -122,6 +122,8 @@ test('only a refusal sends the text alone: a rate limit or a lost login stops be
     const b = box(t, { routes: { [`POST ${upload('a.png')}`]: { _exit: 1, _stderr: stderr } } })
     const p = await b.opening(`Board fits.${HEADED}`, [b.shot('a.png')])
     assert.equal((await b.approve(p.id)).ok, ok, stderr)
+    const pushed = git(b.remote, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/pay')
+    assert.deepEqual([pushed, b.last()?.fields.body], ok ? ['pay', `Board fits.${HEADED}`] : ['', undefined], stderr)
   }
 })
 

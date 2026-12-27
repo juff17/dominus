@@ -1,0 +1,14 @@
+id: test-time-limit
+language: TypeScript
+severity: error
+message: A test must not fail because the machine is busy. Measure the work with cpuMs from tests/cpu.ts, not the clock.
+note: A wall-clock limit of 2 seconds or less fails on a loaded machine. For a wait and not work, use t.mock.timers or a longer limit.
+files:
+  - "**/*.test.ts"
+rule:
+  any:
+    - pattern: performance.now() - $START < $LIMIT
+    - pattern: Date.now() - $START < $LIMIT
+constraints:
+  LIMIT:
+    regex: ^(\d{1,3}|1_?\d{3}|2_?000)$

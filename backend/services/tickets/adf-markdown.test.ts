@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks } from '../../../desktop/src/renderer/markdown.ts'
 import { adfMarkdown } from './adf-markdown.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 
 const text = (v: string, ...marks: unknown[]) => ({ type: 'text', text: v, ...(marks.length ? { marks } : {}) })
 const p = (...content: unknown[]) => ({ type: 'paragraph', content })
@@ -44,6 +45,9 @@ test('code, quotes, tables, panels and pictures', () => {
   )
   const shown = blocks(adfMarkdown(d))
   assert.deepEqual(shown.map(b => b.t), ['code', 'quote', 'table', 'p'])
+  assert.equal(adfMarkdown(doc(d.content[0])), '```ts\nconst a = 1\n```')
+  assert.equal(adfMarkdown(doc(d.content[1])), '> careful\n>\n> really')
+  assert.equal(adfMarkdown(doc(d.content[3])), '*shot.png, shown in Jira*')
   assert.deepEqual(shown[2], { t: 'table', head: [[{ t: 'text', v: 'Key' }], [{ t: 'text', v: 'Value' }]], rows: [[[{ t: 'text', v: 'a|b' }], [{ t: 'text', v: '2' }]]] })
 })
 
@@ -59,8 +63,12 @@ test('an attribute of a type Jira never sends is left out', () => {
 })
 
 test('a code block and a table cell of blank space are read at once', () => {
-  const started = performance.now()
-  adfMarkdown({ content: [{ type: 'codeBlock', content: [{ type: 'text', text: '\n '.repeat(30_000) }] }, { type: 'codeBlock', content: [{ type: 'text', text: '\r'.repeat(60_000) }] }] })
-  adfMarkdown({ content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: `a${'\t'.repeat(60_000)}b` }] }] }] }] }] })
-  assert.ok(performance.now() - started < 1000)
+  let code = ''
+  let table = ''
+  const ms = cpuMs(() => {
+    code = adfMarkdown({ content: [{ type: 'codeBlock', content: [{ type: 'text', text: '\n '.repeat(30_000) }] }, { type: 'codeBlock', content: [{ type: 'text', text: '\r'.repeat(60_000) }] }] })
+    table = adfMarkdown({ content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: `a${'\t'.repeat(60_000)}b` }] }] }] }] }] })
+  })
+  assert.ok(ms < 1000, `${ms} ms`)
+  assert.deepEqual([code.length > 90_000, /^\| a\s+b \|/.test(table)], [true, true])
 })

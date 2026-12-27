@@ -38,9 +38,10 @@ function environmentWorld(t: { after(fn: () => void): void }, settings: Partial<
     runs.push(`open ${e.name} ${e.values.length}`)
     return { env: { DOMINUS_TEST_ENV: '/run/x', PLAYWRIGHT_MCP_SECRETS_FILE: '/run/x/secrets.env' }, claim: job => void runs.push(`claim ${job}`), drop: () => void runs.push('drop') }
   }
-  const fx = ticketsService(startModel(setup, prefsAt('/work')), w)
+  const s = startModel(setup, prefsAt('/work'))
+  const fx = ticketsService(s, w)
   const claudes = () => spawned.filter(x => x.cmd === 'claude')
-  return { w, fx, claudes, runs }
+  return { w, s, fx, claudes, runs }
 }
 
 test('a reviewer that tests on an environment is told its values and the names of its secrets, and never a secret', async t => {
@@ -133,6 +134,7 @@ test('a column rule’s reviewer takes the rule’s environment, and one that is
   assert.ok((await gone.fx.move('ENG-1', '2')).isOk)
   await gone.fx.settled()
   assert.equal(gone.claudes().length, 0)
+  assert.deepEqual([gone.s.failed['ENG-1']?.role, gone.s.failed['ENG-1']?.message], ['review', 'That environment is gone.'])
 })
 
 const caller = { id: 's-1', jobId: 'job-1', pid: 42 }
