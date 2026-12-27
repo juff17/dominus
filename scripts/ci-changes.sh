@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-desktop_paths='^(desktop/|tests/e2e/world\.mjs$|test\.sh$|scripts/ci-[a-z-]+\.(sh|mjs)$|\.github/workflows/tests\.yml$)'
+desktop_paths='^(desktop/|tests/e2e/world\.mjs$|test\.sh$|scripts/failed-tests\.ts$|scripts/ci-[a-z-]+\.(sh|mjs)$|\.github/workflows/tests\.yml$)'
 windows_paths='^(desktop/src/main/|desktop/tests/(compositor\.sh|harness\.mjs|popout\.test\.mjs|tray.*|windows.*)$|\.github/workflows/tests\.yml$)'
 
 out=${GITHUB_OUTPUT:-/dev/stdout}

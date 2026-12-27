@@ -41,6 +41,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2)
   }
   const files = tests.map(f => join('tests', `${f}.test.mjs`))
-  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=1800000', ...files], { cwd: join(import.meta.dirname, '..'), stdio: 'inherit' })
+  const names = process.env.DOMINUS_FAILED_TESTS
+  const reporters = names ? ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${join(import.meta.dirname, '../../scripts/failed-tests.ts')}`, `--test-reporter-destination=${names}`] : []
+  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=1800000', ...reporters, ...files], { cwd: join(import.meta.dirname, '..'), stdio: 'inherit' })
   process.exit(r.status ?? 1)
 }

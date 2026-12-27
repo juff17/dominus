@@ -114,3 +114,11 @@ test('a pane names a session only on the tab server: one from another tmux serve
   assert.equal(agentFor(`/tmp/tmux-1000/${TABS_SOCKET},4242,0`), 'tab')
   assert.equal(agentFor(`/tmp/tmux-1000/${TABS_SOCKET}-layout,4343,1`), '')
 })
+
+test('a kept note outlives tray.noteMins, for a week', () => {
+  const dir = join(TMP, 'kept')
+  const now = Date.now()
+  const { file: id } = writeNote('main failed', 'api', { session: '', pane: '', pid: 1 }, { isKept: true }, dir, now)
+  assert.ok(readNotes(now + 6 * 24 * 3600_000, dir).some(n => n.file === id))
+  assert.ok(!readNotes(now + 8 * 24 * 3600_000, dir).some(n => n.file === id))
+})

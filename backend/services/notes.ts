@@ -17,7 +17,8 @@ export const DETAIL_MOST = 500
 export const URL_MOST = 2000
 
 export type NoteFor = { session: string; pane: string; pid: number; tmux?: string }
-export type NoteMore = { detail?: string; url?: string }
+export type NoteMore = { detail?: string; url?: string; isKept?: boolean }
+const KEPT_MS = 7 * 24 * 3600_000
 
 export const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s)
 
@@ -34,6 +35,7 @@ export function writeNote(title: string, message: string, to: NoteFor, more: Not
     message: oneLine(message).slice(0, MESSAGE_MOST),
     ...(detail ? { detail } : {}),
     ...(url ? { url } : {}),
+    ...(more.isKept ? { isKept: true } : {}),
     at: now,
     session: to.session,
     pane: to.pane,
@@ -68,9 +70,9 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
     if (n === undefined) continue
     try {
       if (typeof n !== 'object' || n === null) throw new Error('not a note')
-      const { title, message, detail, url, session, pane, tmux, at }: Partial<Record<keyof Note, unknown>> = n
+      const { title, message, detail, url, session, pane, tmux, at, isKept }: Partial<Record<keyof Note | 'isKept', unknown>> = n
       const when = Number(text(at)) || 0
-      if (now - when > most) unlinkSync(path)
+      if (now - when > (isKept === true ? KEPT_MS : most)) unlinkSync(path)
       else
         notes.push({
           file: file.replace(/\.json$/, ''),

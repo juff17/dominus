@@ -143,6 +143,13 @@ test('a body field of the wrong type is refused, not dropped', async () => {
   assert.equal((await d.call('POST', '/v1/images?for=ticket', Buffer.from('x'), { 'content-type': 'image/png' })).status, 201)
 })
 
+test('approving with more pictures than a comment takes is refused, and the proposal stays', async () => {
+  const path = '/v1/proposals/1002-reply-ci/approve'
+  const r = await call('POST', path, { images: Array(21).fill('a.png') })
+  assert.deepEqual([r.status, r.body.errors?.map(e => e.field)], [422, ['images']])
+  assert.equal((await d.get('/v1/proposals/1002-reply-ci')).body.status, 'pending')
+})
+
 test('a proposal with a field its kind doesn’t have is refused, and every field the spec gives it is known', async () => {
   for (const s of resolve(resolve(spec.paths['/v1/proposals'].post.requestBody).content['application/json'].schema).oneOf.map(resolve))
     for (const kind of s.properties.kind.enum ?? [s.properties.kind.const]) {
