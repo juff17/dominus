@@ -189,8 +189,9 @@ test('each approval that waits shows under its agent, and opens where it is appr
     await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
     await titled('login-bug')
   }
+  await back()
   await row('1001-push-gad').waitFor()
-  assert.equal(await work().locator('.tree-kid').filter({ has: page.locator('[data-member=s-mon]') }).locator('[data-approval="1001-push-gad"]').count(), 1)
+  assert.equal(await work().locator('[data-member=s-mon] + .tree-kids [data-approval="1001-push-gad"]').count(), 1)
   assert.equal(await row('1005-jira-handed').count(), 0)
   assert.equal(await work().getByRole('button', { name: /^(Approve|Reject)/ }).count(), 0)
   await shot('family-approvals')

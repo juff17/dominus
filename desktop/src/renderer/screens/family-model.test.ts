@@ -55,6 +55,7 @@ test('a session’s approvals hang off its own row, and stand alone only when th
   assert.deepEqual(loose('w', treeOf('w', none, [], [agent('w')])), ['a'])
   assert.deepEqual(loose('w', treeOf('w', { tickets: [], prs: [pr] }, [], [agent('w')])), ['a'])
   assert.deepEqual(loose('w', treeOf('w', { tickets: ['TB-1'], prs: [] }, [], [agent('w', ['TB-1'])])), [])
+  assert.deepEqual(loose('m', treeOf('m', none, [family(9, 'TB-1', [on('w', 'author'), on('m', 'watcher')])], [])), [])
   assert.deepEqual(loose('m', treeOf('m', none, [family(9, '', [on('w', 'author'), on('m', 'watcher')])], [])), [])
 })
 
