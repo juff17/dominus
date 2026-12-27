@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { BOUND_ROUTES, UNWATCHED_ROUTE } from '../../backend/daemon/auth.ts'
 import { QA_VALUES } from '../fixtures/names.ts'
-import { check, nameOf, operationOf, operations, resolve } from './openapi.mjs'
+import { asAgentOf, asker } from './ask.mjs'
+import { nameOf, operationOf, operations, resolve } from './openapi.mjs'
 import { world } from './world.mjs'
 
 const WATCHER_ONLY = ['PATCH /v1/watchers/{watcherId}', 'POST /v1/reports', 'POST /v1/reports/{reportId}/updates']
@@ -21,7 +22,7 @@ const FOUND_FIRST = {
 }
 
 let w
-let d
+let call
 let mcp
 let ids
 
@@ -34,12 +35,6 @@ const pathOf = (o, given = {}) => o.path.replace(/\{(\w+)\}/g, (_, k) => {
   return encodeURIComponent(id)
 })
 const nobody = o => o.path.replace(/\{\w+\}/g, 'nobody')
-
-async function call(method, path, body, headers) {
-  const res = await d.call(method, path, body, headers)
-  assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
-  return res
-}
 
 function filesIn(path) {
   if (!existsSync(path)) return []
@@ -76,8 +71,8 @@ async function allAnswer(status, which, ask) {
 
 before(async () => {
   w = await world({ pushesTo: 'github.com/jd/gizmo' })
-  d = await w.dominusd()
-  mcp = { authorization: `Bearer ${readFileSync(join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()}`, 'dominus-caller': String(w.monPid) }
+  call = asker(await w.dominusd()).call
+  mcp = asAgentOf(w)
   assert.equal((await call('PATCH', '/v1/settings', { 'approvals.flags': true })).status, 200)
   assert.equal((await call('POST', '/v1/prs/refresh?wait=true')).body.isOk, true)
   assert.equal((await call('POST', '/v1/tickets/refresh?wait=true')).body.isOk, true)

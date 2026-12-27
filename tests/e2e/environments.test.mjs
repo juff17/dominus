@@ -46,7 +46,10 @@ test('environments: added, changed, refused and removed, and a secret is never s
   assert.equal((await call('PUT', '/v1/environments/000000000000', qa)).status, 404)
   assert.equal((await call('PUT', `/v1/environments/${added.body.id}`, { ...qa, name: ' ' })).status, 422)
   assert.deepEqual((await call('GET', '/v1/environments')).body, listed.body, 'a refused change was saved')
+  const secrets = () => readFileSync(join(w.env.XDG_CONFIG_HOME, 'dominus', 'environment-secrets.json'), 'utf8')
+  assert.ok(secrets().includes(QA_SECRET), 'a change that left the secret out dropped the saved one')
   assert.equal((await call('DELETE', `/v1/environments/${added.body.id}`)).status, 204)
+  assert.ok(!secrets().includes(QA_SECRET), 'the secret outlived its environment')
   assert.equal((await call('DELETE', `/v1/environments/${added.body.id}`)).status, 404)
 })
 

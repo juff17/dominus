@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { BIN, socketsBlocked } from '../harness.mjs'
+import { asAgentOf } from './ask.mjs'
 import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -107,8 +108,7 @@ test('while another program holds the MCP port, a session is told so and given n
   try {
     other.env.DOMINUS_MCP_PORT = String(typeof address === 'object' && address?.port)
     const held = await other.dominusd()
-    const token = readFileSync(join(other.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
-    const r = await held.call('POST', '/v1/mcp/sessions', {}, { authorization: `Bearer ${token}`, 'dominus-caller': String(other.monPid) })
+    const r = await held.call('POST', '/v1/mcp/sessions', {}, asAgentOf(other))
     assert.deepEqual(check('POST', '/v1/mcp/sessions', r), [])
     assert.deepEqual([r.status, r.body.type, 'token' in r.body], [503, 'mcp-port', false])
   } finally {
