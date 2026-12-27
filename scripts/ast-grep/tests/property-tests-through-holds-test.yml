@@ -1,0 +1,8 @@
+id: property-tests-through-holds
+valid:
+  - "import { fc, holds } from '../../tests/property.ts'"
+  - "holds('a rule', fc.property(fc.nat(), n => n >= 0))"
+invalid:
+  - "import fc from 'fast-check'"
+  - "import * as fc from 'fast-check'"
+  - "test('a rule', () => { fc.assert(fc.property(fc.nat(), n => n >= 0)) })"

@@ -564,20 +564,21 @@ there's no need to run them all before each commit. Pre-commit runs `unit` and `
 npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
 npm run check            # types, ratchets, knip, lint rules, links and constraints, in about 2 s
 ./test.sh changed        # the unit and hub tests this branch's changes reach
-./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz
-./test.sh                # every suite but fuzz
+./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz, property
+./test.sh                # every suite but fuzz, and property, which unit and hub hold
 ```
 
 | Suite | Covers | Runner |
 |---|---|---|
-| `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
+| `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, after `npm run setup` |
 | `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
 | `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
-| `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
+| `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, after `npm run setup` |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 | `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and in `fuzz.yml` | `node --test` |
+| `property` | only the [property-based tests](#property-based-tests), which `unit` and `hub` run too | `node --test` |
 
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
@@ -585,6 +586,41 @@ runs both. The tray tests there need `python3-gi`, and are skipped without it ex
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
+
+### Property-based tests
+
+A property-based test states a rule and tries generated inputs to break it. Write one when a rule
+must hold for every input and you can check it without repeating the code under test:
+
+- what is saved reads back the same, or doing it twice changes nothing
+- the result doesn't depend on something, such as where a stream was cut or the order of a list
+- something must never happen, such as a secret in the output or two holders of one lock
+- a parser takes any text without throwing
+
+For a rule with a few known cases, a normal test is shorter and easier to read.
+
+They sit beside the code as `*.property.test.ts` and use [fast-check](https://fast-check.dev)
+through [`tests/property.ts`](tests/property.ts). This one is in
+[`backend/core/state-file.property.test.ts`](backend/core/state-file.property.test.ts):
+
+```ts
+holds('any JSON value reads back as it was written, pretty or not', fc.property(fc.jsonValue(), fc.boolean(), (value, pretty) => {
+  writeStateFile(file, value, pretty)
+  assert.deepEqual(readStateFile({ file, parse: asIs }), JSON.parse(JSON.stringify(value)))
+}))
+```
+
+`unit` and `hub` run them on a fixed seed, so each run tries the same inputs. A failure prints its
+seed and the smallest input that still breaks the rule. To look further:
+
+```bash
+npm run property                            # a random seed and 50 times the inputs
+npm run property -- --seed=123 --times=200  # a seed and a size of your own
+```
+
+It exits non-zero on a failure and prints the command that repeats it. When you fix what one found,
+add that input as a normal test beside the others, because a later change to the generator can stop
+reaching it. Break the rule on purpose once to see a new test fail.
 
 ### Seeing your change
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COLS, type Cell, GAP_PX, Grid, START, WIDGETS, type WidgetType, addWidget, cellsOf, check, editLayout, placeAll } from '../../../../../backend/services/hub/layout.ts'
+import { COLS, type Cell, GAP_PX, Grid, START, cellsOf } from '../../../../../backend/services/hub/layout.ts'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 
 const area = (cells: readonly Cell[]) => cells.reduce((n, c) => n + c.w * c.h, 0)
@@ -59,31 +59,6 @@ test('widgets around a hole, with no line to cut along, still reach every corner
     for (const [id, x, y] of [['a', 0, 0], ['b', cols - 1, 0], ['c', cols - 1, 11], ['d', 0, 11]] as const) {
       const c = at(cells, id)
       assert.ok(c.x <= x && x < c.x + c.w && c.y <= y && y < c.y + c.h, `${cols}: ${id} left its corner`)
-    }
-  }
-})
-
-test('any layout fills without overlaps, and editing from what is shown stays valid', () => {
-  const types = Object.keys(WIDGETS).filter(t => t !== 'console') as WidgetType[]
-  let s = 7
-  const r = (n: number) => {
-    s = (s * 1103515245 + 12345) % 2147483648
-    return Math.floor((s / 2147483648) * n)
-  }
-  for (let run = 0; run < 150; run++) {
-    let layout = START
-    for (let step = 0; step < 12; step++) {
-      const grid = r(2) ? Grid.Wide : Grid.Narrow
-      const id = layout.widgets[r(layout.widgets.length)]?.id ?? ''
-      const kind = r(3)
-      if (kind === 0) layout = addWidget(layout, types[r(types.length)] as WidgetType)
-      else layout = editLayout(layout, grid, id, kind === 1 ? { x: r(18), y: r(40) } : { w: r(18), h: r(24) })
-    }
-    for (const grid of [Grid.Wide, Grid.Narrow]) {
-      const cells = fill(cellsOf(layout, grid), COLS[grid])
-      assertInside(cells, COLS[grid], `run ${run} ${grid}`)
-      assert.equal(cells.length, layout.widgets.length)
-      assert.deepEqual(check(placeAll(layout, grid, cells)).problems, [], `run ${run} ${grid}`)
     }
   }
 })
