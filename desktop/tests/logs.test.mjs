@@ -167,8 +167,12 @@ test('time: the last hour stands still, a picked time, and back to live', async 
   await pops().getByRole('menuitemradio', { name: /^Last hour/ }).click()
   await button(/^Time: /).waitFor()
   await line('heartbeat ok').first().waitFor()
+  const live = d.events(`/v1/logs/stream?place=${encodeURIComponent(STORE_WORKER)}`)
+  await live.until(e => e.event === 'open')
   box.podLog(STORE, PODS.k2x, 'worker', Date.now(), 'not in the past')
-  await page.waitForTimeout(600)
+  await live.until(e => e.event === 'lines' && e.data.lines.some(l => l.text === 'not in the past'))
+  live.stop()
+  await t.painted()
   assert.equal(await line('not in the past').count(), 0)
   await button(/^Time/).click()
   await pops().getByRole('menuitemradio', { name: 'Live follows new lines' }).click()
@@ -185,8 +189,10 @@ test('scrolling up stops following and keeps its place while lines come; one cli
   await button('Follow new lines').waitFor()
   const top = () => page.evaluate(() => [...document.querySelectorAll('.log-line')].find(e => e.getBoundingClientRect().top >= document.querySelector('.vlist').getBoundingClientRect().top)?.dataset.ref)
   const was = await top()
+  const tall = () => list.evaluate(el => el.scrollHeight)
+  const before = await tall()
   flood(40, 'later')
-  await page.waitForTimeout(700)
+  await until('the later lines', async () => (await tall()) >= before + 40 * 20)
   assert.equal(await top(), was)
   await button('Follow new lines').click()
   await line('later 39').waitFor()
@@ -303,7 +309,7 @@ test('a comment: a box under the line, sent to the chat, answered in place, then
 
 test('the chat closes to a bar and opens again, and drags to another height', async () => {
   await open(STORE_WORKER)
-  if (await button('Open prod-1 logs').isVisible()) await button('Open prod-1 logs').click()
+  await button('Open prod-1 logs').click()
   const pane = page.locator('.log-chat')
   const h = () => pane.evaluate(el => el.getBoundingClientRect().height)
   const was = await h()
@@ -431,7 +437,7 @@ const menu = name => async () => {
   await page.keyboard.press('Escape')
   await head().getByRole('button', { name, exact: typeof name === 'string' }).first().click()
   await pops().waitFor()
-  await page.waitForTimeout(250)
+  await t.settled()
 }
 const STATES = [
   ['live', () => open(STORE_WORKER)],

@@ -346,7 +346,6 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   await nav('tickets')
   const main = page.locator('main[aria-label=Tickets]')
   await main.locator('[data-ticket=ENG-1]').waitFor()
-  const columns = await main.getByRole('region', { name: 'Mine' }).locator('[data-column]').evaluateAll(all => all.map(x => x.getAttribute('aria-label')))
   await nav('hub')
   await page.getByRole('button', { name: 'Edit layout' }).click()
   await page.getByRole('button', { name: 'Add a widget' }).click()
@@ -358,7 +357,7 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   await t.shot('hub-ticket-board')
   assert.equal(await card.getByTitle('Parent: Partner API').innerText(), 'Partner API')
   assert.equal(await board.locator('[data-ticket=ENG-3]').getByTitle(/^Parent: /).count(), 0)
-  assert.deepEqual(await board.getByRole('heading', { level: 3 }).locator('span:first-child').allInnerTexts(), columns)
+  assert.deepEqual(await board.getByRole('heading', { level: 3 }).locator('span:first-child').allInnerTexts(), ['To Do', 'In Progress', 'In Review', 'Done'])
 
   await card.click()
   await page.locator('.hub-peek aside[aria-label=ENG-1]').waitFor()

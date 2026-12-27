@@ -355,32 +355,41 @@ const wait = () => {
 
 test('waiting: quiet logs wake nobody; a matching line does, once, with its ref', async () => {
   const feed = () => listen(`/v1/watchers/${watcher.id}/feed`, watcher.headers)
+  const reader = place => listen(`/v1/logs/stream?place=${q(place)}`)
+  const isRead = (s, text) => s.events.some(e => e.event === 'lines' && e.data.lines.some(l => l.text === text))
+  const readers = { worker: reader(STORE_WORKER), api: reader(STORE_API) }
+  await until('the streams', () => Object.values(readers).every(s => s.events.some(e => e.event === 'open')))
   const quiet = feed()
   await until('the feed', () => quiet.status === 200)
   for (let i = 0; i < 20; i++) box.podLog(STORE, PODS.k2x, 'worker', Date.now(), `heartbeat ok n=${i}`)
-  await sleep(700)
+  await until('the quiet lines to be read', () => isRead(readers.worker, 'heartbeat ok n=19'))
   assert.equal(quiet.events.length, 0)
   box.podLog(STORE, 'petstore-api-5f6d7-aaaaa', 'api', Date.now(), 'POST /v1/render status=503 tenant=4410')
   await until('the wake', () => quiet.isEnded)
   assert.equal(quiet.events.length, 1)
-  const [e] = quiet.events[0].data.events
+  const [e, ...more] = quiet.events[0].data.events
+  assert.deepEqual(more, [], 'the quiet lines are not part of the wake')
   assert.deepEqual([e.kind, e.place, e.line.text], ['line', STORE_API, 'POST /v1/render status=503 tenant=4410'])
   watcher.ref = e.line.ref
   const again = feed()
   for (let i = 0; i < 5; i++) box.podLog(STORE, 'petstore-api-5f6d7-aaaaa', 'api', Date.now(), `POST /v1/render status=503 tenant=${4411 + i}`)
-  await sleep(700)
+  await until('the repeats to be read', () => isRead(readers.api, 'POST /v1/render status=503 tenant=4415'))
   assert.equal(again.events.length, 0, 'the same thing again does not wake it at once')
   box.podLog(STORE, PODS.p8m, 'worker', Date.now(), 'disk failure on /tiles')
   await until('a different one to', () => again.isEnded)
   assert.deepEqual(again.events[0].data.events.map(x => [x.kind, x.count]), [['line', 1], ['repeat', 5]])
+  for (const s of Object.values(readers)) s.stop()
 })
 
 test('a crash wakes it, and what happens while nobody waits is kept for the next wait', async () => {
+  const reader = listen(`/v1/logs/stream?place=${q(STORE_WORKER)}`)
+  await until('the stream', () => reader.events.some(e => e.event === 'open'))
   box.cluster(c => {
     const p = c.workloads[STORE][0].pods.find(x => x.name === PODS.p8m)
     Object.assign(p, { restarts: 1, last: { reason: 'OOMKilled', exit: 137, at: Date.now() } })
   })
-  await sleep(1500)
+  await until('the crash to be seen', () => reader.events.some(e => e.event === 'lines' && e.data.lines.some(l => /p8mbb restarted/.test(l.text))), 30_000)
+  reader.stop()
   const feed = listen(`/v1/watchers/${watcher.id}/feed`, watcher.headers)
   await until('the kept event', () => feed.isEnded)
   assert.ok(feed.events[0].data.events.some(e => e.kind === 'pods' && /p8mbb restarted: OOMKilled, exit 137/.test(e.text)), JSON.stringify(feed.events[0].data))

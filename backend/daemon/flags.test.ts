@@ -119,7 +119,7 @@ test('a weaker test is flagged by Dominus, whatever the agent says, and its kind
   const kept = r.json as { flags: number; ignored: string[]; added: string[] }
   assert.equal(kept.flags, 0)
   assert.match(kept.ignored[0], /kind must be one of/, "Refuse the check kind from an agent, or it could pass its own words off as Dominus's.")
-  assert.deepEqual(kept.added, ['may.test.ts: Dominus: 1 assertion removed. Check that nothing is untested now', 'may.test.ts:21: Dominus: a test is newly skipped, or runs alone'], 'dominusd works out the weakened-check flags itself each time an agent saves its own, so an agent cannot leave them out.')
+  assert.deepEqual(kept.added, ['may.test.ts: Dominus: 1 assertion removed. Check that nothing is untested now', 'may.test.ts:21: Dominus: a test is newly skipped, with no ticket and date'], 'dominusd works out the weakened-check flags itself each time an agent saves its own, so an agent cannot leave them out.')
   const review = (await changes(a)).files.find(f => f.path === 'may.test.ts')?.review as { flags: { kind: string; start: number | null; isStale: boolean }[] } | undefined
   assert.deepEqual(review?.flags.map(f => [f.kind, f.start, f.isStale]), [['check', null, false], ['check', 21, false]])
 })

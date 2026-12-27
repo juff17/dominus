@@ -146,8 +146,6 @@ test('a broken file is kept beside the new one, never written over', () => {
   assert.ok(readdirSync(dir).includes('watchers.json'))
 })
 
-const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
-
 test('an agent cut off by a lost connection is left to carry on, not started again or ended', async () => {
   let isCut = true
   const s = setup(fresh(), { isCut: () => isCut })
@@ -226,10 +224,15 @@ test('a place it can’t read is told to the user after a while, and taken back 
 test('a change made while another watcher is being resumed is kept', async () => {
   let n = 0
   let go = () => {}
+  const resuming = Promise.withResolvers<void>()
   const s = setup(undefined, {
     random: () => `abcd${++n}`,
     start: async () => ({ isOk: true, message: '', jobId: `job-${n}` }),
-    resume: () => new Promise(r => (go = () => r({ isOk: true, message: '', jobId: 'job-1' }))),
+    resume: () =>
+      new Promise(r => {
+        go = () => r({ isOk: true, message: '', jobId: 'job-1' })
+        resuming.resolve()
+      }),
   })
   await s.w.start(ask)
   const b = (await s.w.start({ ...ask, prompt: 'Second' })).watcher
@@ -243,7 +246,7 @@ test('a change made while another watcher is being resumed is kept', async () =>
   await s.w.step()
   s.at.now += 130_000
   const stepping = s.w.step()
-  await nap(5)
+  await resuming.promise
   await s.w.update(b1, { name: 'Payments' })
   go()
   await stepping

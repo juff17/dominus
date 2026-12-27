@@ -3,8 +3,8 @@ export type Fold = (typeof Fold)[keyof typeof Fold]
 export type Split = { share: number; fold: Fold }
 
 export const EVEN = 0.45
-export const MIN_TOP = 96
-export const MIN_BOTTOM = 140
+const MIN_TOP = 96
+const MIN_BOTTOM = 140
 const STEP = 24
 const MAX_GAP = 48
 

@@ -557,11 +557,12 @@ export function client(socketPath) {
     call,
     get: path => call('GET', path),
     post: (path, body = {}, headers) => call('POST', path, body, headers),
-    events() {
+    /** @param {string} path */
+    events(path = '/v1/events') {
       const events = []
       let buf = ''
       let res
-      const req = request({ socketPath, path: '/v1/events', headers: auth() }, r => {
+      const req = request({ socketPath, path, headers: auth() }, r => {
         res = r
         r.on('data', d => {
           buf += d

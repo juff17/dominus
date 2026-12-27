@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { row } from '../../settings/catalog.ts'
-import { type AttachOptions, DEFAULT_WATCH, UNTILS, WATCH_KEYS, attachLine, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
+import { type AttachOptions, DEFAULT_WATCH, WATCH_KEYS, attachLine, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
 
 const OPTIONS: AttachOptions = { watch: DEFAULT_WATCH, until: 'merged', model: 'sonnet', effort: 'medium', brief: '' }
 
@@ -43,7 +43,7 @@ test('records: written per PR, read back, old and broken ones left out', () => {
 
 test('Settings › Monitors’ Watch by default and Until are the drawer’s toggles and untils', () => {
   assert.deepEqual(row('monitors.watch').choices.map(c => c.value), [...WATCH_KEYS])
-  assert.deepEqual(row('monitors.until').choices.map(c => c.value), [...UNTILS])
+  assert.deepEqual(row('monitors.until').choices.map(c => c.value), ['merged', 'pipeline', '8h', '24h'])
   assert.deepEqual(watchOf(row('monitors.watch').default), DEFAULT_WATCH)
   assert.deepEqual(watchOf(['ping']), { pipeline: false, comments: false, rebase: false, ping: true })
   assert.equal(untilOf('8h'), '8h')

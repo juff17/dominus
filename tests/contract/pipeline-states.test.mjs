@@ -7,14 +7,24 @@ import { CONF } from '../harness.mjs'
 const { gitlabJobState, githubJobState, stageOf } = await import('../../backend/services/monitors/pipelines.ts')
 const { GitHub, stages } = await import(join(CONF, 'services/watchers/forge.ts'))
 
-/** @type {[string, string | null][]} */
+/** @type {[string, string | null, string][]} */
 const GITHUB = [
-  ['queued', null],
-  ['requested', null],
-  ['pending', null],
-  ['waiting', null],
-  ['in_progress', null],
-  ...['success', 'neutral', 'skipped', 'cancelled', 'stale', 'action_required', 'failure', 'timed_out', 'startup_failure', null, 'something_new'].map(c => /** @type {[string, string | null]} */ (['completed', c])),
+  ['queued', null, 'pending'],
+  ['requested', null, 'pending'],
+  ['pending', null, 'pending'],
+  ['waiting', null, 'manual'],
+  ['in_progress', null, 'running'],
+  ['completed', 'success', 'success'],
+  ['completed', 'neutral', 'success'],
+  ['completed', 'skipped', 'skipped'],
+  ['completed', 'cancelled', 'canceled'],
+  ['completed', 'stale', 'canceled'],
+  ['completed', 'action_required', 'manual'],
+  ['completed', 'failure', 'failed'],
+  ['completed', 'timed_out', 'failed'],
+  ['completed', 'startup_failure', 'failed'],
+  ['completed', null, 'failed'],
+  ['completed', 'something_new', 'failed'],
 ]
 /** @type {[string, [string, boolean][]][]} */
 const STAGES = [
@@ -33,10 +43,10 @@ const STAGES = [
 ]
 
 test('the watchers and Monitors give each GitHub job the same state', () => {
-  assert.deepEqual(
-    GITHUB.map(([status, conclusion]) => GitHub.checkStatus({ status, conclusion })),
-    GITHUB.map(([s, c]) => githubJobState(s, c ?? '')),
-  )
+  for (const [status, conclusion, want] of GITHUB) {
+    assert.equal(GitHub.checkStatus({ status, conclusion }), want, `the watcher, ${status} ${conclusion}`)
+    assert.equal(githubJobState(status, conclusion ?? ''), want, `Monitors, ${status} ${conclusion}`)
+  }
 })
 
 test('the watchers and Monitors give each GitLab stage the same state', () => {

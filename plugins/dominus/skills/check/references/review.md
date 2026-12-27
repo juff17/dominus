@@ -12,6 +12,7 @@ Follow `toolkit.md`.
 | Check | Run it when | Read |
 | --- | --- | --- |
 | Coding standards | Always | `${CLAUDE_PLUGIN_ROOT}/references/standards.md` |
+| Tests that prove nothing | The diff adds or changes a test, or a helper tests use | `tests.md` |
 | Comments | The diff adds or changes comments | `comments.md` |
 | State machine | The diff adds or changes state: a status, a flag, a mode, a job or queue state, a timer, or the handlers that set them | `state-machine.md` |
 | Tenant isolation | The diff adds or changes data access: a query, a fetch, update or delete by id, a list, search, count or export, a job, a webhook or a cache key | `tenant-isolation.md` |

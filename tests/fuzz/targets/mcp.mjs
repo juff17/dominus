@@ -52,6 +52,14 @@ export async function open() {
     return r.chance(0.2) ? mutated(r, m) : m
   }
 
+  function readJson(line) {
+    try {
+      return JSON.parse(line)
+    } catch {
+      return null
+    }
+  }
+
   function wrongReply(reply, asked) {
     if (reply === null) return ''
     if (reply.jsonrpc !== '2.0') return 'answered without jsonrpc 2.0'
@@ -119,8 +127,8 @@ export async function open() {
       shown = line
       if (r.chance(0.2)) return (await overHttp(r, line)) || strayed
       const reply = await handle(line, contextNow())
-      const sent = line === whole ? JSON.parse(whole) : null
-      return wrongReply(reply, sent ?? reply) || strangerTaken(reply, sent) || strayed
+      const sent = readJson(line)
+      return wrongReply(reply, sent) || strangerTaken(reply, sent) || strayed
     },
   }
 }

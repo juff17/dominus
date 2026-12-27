@@ -40,7 +40,9 @@ if (import.meta.main) {
       let have = ''
       try {
         have = readFileSync(file, 'utf8')
-      } catch {}
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err
+      }
       if (have !== want) {
         process.stderr.write(`${file} is out of date: run node theme/build.mjs\n`)
         process.exitCode = 1

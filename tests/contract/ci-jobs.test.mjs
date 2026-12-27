@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -78,7 +78,8 @@ test('ci-ok waits for every other job', () => {
 test('every desktop test runs in exactly one shard, a new one in rest', () => {
   assert.deepEqual([...jobs.desktop.strategy.matrix.shard].sort(), Object.keys(SHARDS).sort())
   const run = Object.keys(SHARDS).flatMap(s => testsFor(['--shard', s]))
-  assert.deepEqual(run.sort(), everyTest())
+  const onDisk = readdirSync(join(REPO, 'desktop', 'tests')).flatMap(f => (f.endsWith('.test.mjs') && f !== 'tray.test.mjs' ? [f.slice(0, -'.test.mjs'.length)] : []))
+  assert.deepEqual(run.sort(), onDisk.sort())
   assert.deepEqual(testsFor(['--shard', 'rest'], [...everyTest(), 'brand-new']).includes('brand-new'), true)
   assert.throws(() => testsFor(['--shard', 'nope']), /Pick one of/)
   assert.throws(() => testsFor(['nope']), /No desktop test/)

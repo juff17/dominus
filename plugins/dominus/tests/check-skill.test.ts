@@ -34,3 +34,10 @@ test('no other file of the check skill forbids what --proof asks for, or stops a
   assert.ok(read('frontend').includes("Never post a screenshot of a failing or broken screen, except a failed test's own with `--proof`"), 'frontend.md forbids a failed test’s screenshots again.')
   assert.ok(read('backend').includes('With `--feedback`, keep the script in the run folder'), 'backend.md asks to commit a script in a run that may change no code.')
 })
+
+test('the review looks for the five kinds of test that prove nothing, each with what to do and when it is fine', () => {
+  const read = (name: string) => readFileSync(new URL(`../skills/check/references/${name}.md`, import.meta.url), 'utf8')
+  assert.ok(read('review').includes('| Tests that prove nothing | The diff adds or changes a test, or a helper tests use | `tests.md` |'), 'review.md no longer sends the reviewer to tests.md.')
+  const rows = read('tests').split('\n').filter(l => l.startsWith('| ')).slice(2).map(l => l.split(' | '))
+  assert.deepEqual(rows.map(r => [r[0]?.slice(2, 22), r.length]), [['Mocking your own mod', 4], ['Expected value compu', 4], ['An action on somethi', 4], ['Fixed waits', 4], ['New skips and longer', 4]])
+})

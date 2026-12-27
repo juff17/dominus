@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GEAR, iconPixels } from '../gear.ts'
+import { iconPixels } from '../gear.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
 
 function desk({ isOn = true, hasHost = true, isBroken = false } = {}) {
@@ -64,7 +64,7 @@ test('the tray is there only when the desktop says so', async () => {
 test('the icon is the gear on its tile, with clear corners', () => {
   const { bgra, size } = iconPixels({ gear: '#010203', tile: '#040506' })
   const at = (x: number, y: number) => [...bgra.slice((y * size + x) * 4, (y * size + x) * 4 + 4)]
-  assert.equal(size, (GEAR.length + 4) * 2)
+  assert.equal(size, 56)
   assert.deepEqual(at(0, 0), [0, 0, 0, 0])
   assert.deepEqual(at(size / 2, 0), [6, 5, 4, 255])
   assert.deepEqual(at(size / 2, 4), [3, 2, 1, 255])

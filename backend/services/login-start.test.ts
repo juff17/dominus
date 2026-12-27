@@ -17,7 +17,7 @@ symlinkSync(mine, installed)
 test('the login entry comes and goes with the setting, and one the user changed is kept', () => {
   const entry = loginEntry({ XDG_CONFIG_HOME: join(root, 'config') })
   startAtLogin(true, log, { entry, installed, mine })
-  assert.equal(readFileSync(entry, 'utf8'), entryText(installed))
+  assert.equal(readFileSync(entry, 'utf8'), `[Desktop Entry]\nType=Application\nName=Dominus background service\nComment=Restarts your agents when you log in\nExec="${installed}"\nIcon=dominus\nTerminal=false\nNoDisplay=true\n`)
   writeFileSync(entry, 'Hidden=true\n')
   startAtLogin(true, log, { entry, installed, mine })
   assert.equal(readFileSync(entry, 'utf8'), 'Hidden=true\n')

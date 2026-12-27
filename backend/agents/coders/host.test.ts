@@ -95,6 +95,7 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
   assert.equal(running.ok, true)
   assert.equal(running.jobs[0]?.state, 'running')
   assert.equal(running.jobs[0]?.live, true)
+  assert.equal(calls.at(-1)?.at(-1), '#{session_name}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_current_path}', 'the columns the answers above are read by')
 
   const sent = await host.send(id, 'continue')
   assert.equal(sent.ok, true)

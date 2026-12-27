@@ -25,5 +25,5 @@ test('a ref names its own kind: MR!n for a GitLab ref, PR!n for a GitHub one, an
 })
 
 test('every spelling of one PR’s link gives one key, so a PR never gets a second babysitter', () => {
-  assert.equal(sameUrl('HTTP://GitHub.com/o/r/pull/1/'), sameUrl('https://github.com/o/r/pull/1'), 'Compare PR links with sameUrl from core/pr-label.ts before starting a babysitter. Two babysitters on one PR push against each other.')
+  assert.equal(sameUrl('HTTP://GitHub.com/o/r/pull/1/'), 'https://github.com/o/r/pull/1', 'Compare PR links with sameUrl from core/pr-label.ts before starting a babysitter. Two babysitters on one PR push against each other.')
 })

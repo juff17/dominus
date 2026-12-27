@@ -60,7 +60,24 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
     await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers
+      const real = handlers.get('api:call')
+      globalThis.apiCalls = []
+      handlers.set('api:call', async (e, method, path, ...rest) => {
+        const asked = { what: `${method} ${path}`, isDone: false }
+        globalThis.apiCalls.push(asked)
+        try {
+          return await real(e, method, path, ...rest)
+        } finally {
+          asked.isDone = true
+        }
+      })
+    })
   }
+  const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+  const asked = part => app.evaluate((_, p) => globalThis.apiCalls.filter(c => c.what.includes(p)).length, part)
+  const heard = part => app.evaluate((_, p) => globalThis.apiCalls.filter(c => c.isDone && c.what.includes(p)).length, part)
   try {
     prepare(w)
     d = await w.dominusd()
@@ -86,10 +103,19 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
+    painted,
+    asked,
+    heard,
+    settled: () =>
+      until('the app to hear back on all it asked', async () => {
+        await painted()
+        return app.evaluate(() => globalThis.apiCalls.every(c => c.isDone))
+      }),
     holdReplies: async (ending, verb = 'GET') => {
       await app.evaluate(({ ipcMain }, { end, only }) => {
         const handlers = ipcMain._invokeHandlers
         const real = handlers.get('api:call')
+        globalThis.heldReplies = 0
         const held = new Promise(resolve => {
           globalThis.releaseReplies = () => {
             handlers.set('api:call', real)
@@ -98,11 +124,15 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
         })
         handlers.set('api:call', async (e, method, path, ...rest) => {
           const reply = await real(e, method, path, ...rest)
-          if (method === only && path.endsWith(end)) await held
+          if (method === only && path.endsWith(end)) {
+            globalThis.heldReplies++
+            await held
+          }
           return reply
         })
       }, { end: ending, only: verb })
-      return () => app.evaluate(() => globalThis.releaseReplies())
+      const release = () => app.evaluate(() => globalThis.releaseReplies())
+      return Object.assign(release, { isHeld: () => until(`a reply to ${verb} ${ending} to be held`, () => app.evaluate(() => globalThis.heldReplies > 0)) })
     },
     async answer(yes = true) {
       const q = page.getByRole('alertdialog')

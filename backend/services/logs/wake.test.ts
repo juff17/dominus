@@ -39,7 +39,7 @@ function setup(rules: WakeRule[], o: { flood?: number; places?: string[]; marks?
       now += ms
       watch.step()
     },
-    settle: () => new Promise(r => setTimeout(r, 8)),
+    settle: () => new Promise(r => setTimeout(r)),
   }
 }
 

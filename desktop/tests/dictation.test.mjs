@@ -122,7 +122,7 @@ test('Start agent ends the dictation at once, and it stays off while the agent s
   const sent = await task.inputValue()
   await task.focus()
   await page.keyboard.press('Control+Shift+Space')
-  await page.waitForTimeout(700)
+  await t.painted()
   assert.equal(await dialog.locator('[data-dictation=off]').count(), 1)
   assert.equal(await isOpen(), false)
   assert.equal(await task.inputValue(), sent)

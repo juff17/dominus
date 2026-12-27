@@ -45,7 +45,7 @@ test('a monitor that was running before a reboot is resumed in its own session a
   await w.dominusd()
   const resumes = () => w.calls('claude-calls').filter(c => c.args[0] === '--resume')
   await until('the monitor is resumed', () => resumes().length > 0)
-  await sleep(6000)
+  await until('the resume is saved as done', () => JSON.parse(readFileSync(kept, 'utf8')).sessions['s-mon'].isWaiting === undefined)
   assert.equal(resumes().length, 1)
   const [, id, prompt] = resumes()[0].args
   assert.equal(id, 's-mon')

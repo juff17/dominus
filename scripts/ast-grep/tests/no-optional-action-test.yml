@@ -1,0 +1,13 @@
+id: no-optional-action
+valid:
+  - "await button.click()"
+  - "await t?.close()"
+  - "const text = (await cell.innerText())?.trim()"
+  - "document.activeElement?.blur()"
+  - "waiting[0]?.('')"
+invalid:
+  - "await button?.click()"
+  - "await rows[0]?.locator('button').click()"
+  - "await page?.keyboard.press('Enter')"
+  - "input?.fill('x')"
+  - "document.querySelector('form')?.requestSubmit()"

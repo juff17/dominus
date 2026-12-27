@@ -12,12 +12,13 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-policy-')), 'settings.json')
 
 const STARTERS = Object.keys(STARTER_SETTING) as Starter[]
+const SWITCHES: Record<Starter, string> = { task: 'newAgent.task.sandbox', todo: 'todo.handoff.sandbox', 'ticket-work': 'tickets.sandbox', 'ticket-review': 'tickets.sandbox' }
 
 test('with each (the default), every starter goes by its own switch, and a start that asks is heard', () => {
   assert.equal(sandboxMode({}), 'each')
   for (const s of STARTERS) {
     assert.equal(sandboxed(s, {}), false, `${s} off by default`)
-    assert.equal(sandboxed(s, { [STARTER_SETTING[s]]: true }), true, `${s} on by its switch`)
+    assert.equal(sandboxed(s, { [SWITCHES[s]]: true }), true, `${s} on by its switch`)
   }
   assert.equal(sandboxed('task', { 'newAgent.task.sandbox': true }, false), false, 'the desktop switch turned off')
   assert.equal(sandboxed('task', {}, true), true, 'the desktop switch turned on')
@@ -26,7 +27,7 @@ test('with each (the default), every starter goes by its own switch, and a start
 })
 
 test('all or none decides for every starter at once, whatever their switches or a start asks', () => {
-  const on = Object.fromEntries(STARTERS.map(s => [STARTER_SETTING[s], true]))
+  const on = Object.fromEntries(STARTERS.map(s => [SWITCHES[s], true]))
   for (const s of STARTERS) {
     assert.equal(sandboxed(s, { 'sandbox.agents': 'all' }), true, s)
     assert.equal(sandboxed(s, { ...on, 'sandbox.agents': 'none' }), false, s)
@@ -44,7 +45,7 @@ test('every starter switch is a real Settings row, and so is the master one', ()
 
 test('the installer sets the sandbox up when any agent would run in it', () => {
   assert.equal(anySandboxed({}), false)
-  for (const s of STARTERS) assert.equal(anySandboxed({ [STARTER_SETTING[s]]: true }), true, s)
+  for (const s of STARTERS) assert.equal(anySandboxed({ [SWITCHES[s]]: true }), true, s)
   assert.equal(anySandboxed({ 'sandbox.agents': 'all' }), true)
   assert.equal(anySandboxed({ 'newAgent.task.sandbox': true, 'sandbox.agents': 'none' }), false)
 })

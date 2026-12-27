@@ -20,7 +20,11 @@ const CHECKS: readonly RegExp[] = [
 
 const ASSERTS = /\b(?:assert|expect|should)\b[.\w]*\s*\(|\bself\.assert\w+\s*\(|\bt\.(?:Error|Fatal)f?\s*\(|^\s*assert\s/
 const TESTS = /^\s*(?:test|it)(?:\.\w+)?\s*\(|^\s*(?:async\s+)?def\s+test_|^\s*func\s+Test/
-const SKIPS = /\b(?:test|it|describe|suite)\.(?:skip|todo|only|fixme)\b|\b(?:xit|xtest|xdescribe)\s*\(|\bskip\s*:\s*(?!false\b)\S|@(?:pytest\.mark|unittest)\.(?:skip|xfail)|\bt\.Skip(?:Now)?\s*\(|#\[ignore/
+const SKIPS = /\b(?:test|it|describe|suite)\.(?:skip|todo|only|fixme)\b|\bonly\s*:\s*true\b|\b(?:xit|xtest|xdescribe)\s*\(|\bskip\s*:\s*(?!false\b)\S|@(?:pytest\.mark|unittest)\.(?:skip|xfail)|\bt\.Skip(?:Now)?\s*\(|#\[ignore/
+const ON_A_CONDITION = /\bskip\s*:(?!\s*(?:true\b|['"`]))/
+const TICKET_AND_DATE = /\b[A-Z][A-Z0-9]+-\d+\b.*\b\d{4}-\d{2}-\d{2}\b/
+const RUNS_ALONE = /\.only\b|\bonly\s*:\s*true\b/
+const MORE_TIME = /\b(?:test|it|describe|jest|vi|this)\.(?:setTimeout|slow)\s*\(/
 const TIMEOUT = /time_?out[\w-]*["']?\s*(?:[:=,(]|=>)\s*(\d[\d_]*)/i
 
 const isTest = (path: string): boolean => TEST.test(path) && CODE.test(path)
@@ -104,14 +108,23 @@ function raised(c: Compared): Weakened[] {
   return up.length > MOST_LINES ? [{ path: c.path, why: `Dominus: ${up.length} limits in this baseline were added or raised` }] : up
 }
 
+function whySkipped(line: string): string {
+  if (RUNS_ALONE.test(line)) return 'Dominus: a test runs alone, so the others in its file are off'
+  if (TICKET_AND_DATE.test(line)) return 'Dominus: a test is newly skipped, with a ticket and a date. Check both'
+  if (ON_A_CONDITION.test(line)) return 'Dominus: a test is newly skipped on a condition. Check that CI still runs it'
+  return 'Dominus: a test is newly skipped, with no ticket and date'
+}
+
 function inTests(c: Compared, all: readonly Compared[]): Weakened[] {
   const tests = lost(c, all, TESTS)
   const asserts = lost(c, all, ASSERTS)
   const gone = [tests && plural(tests, 'test'), asserts && plural(asserts, 'assertion')].filter(Boolean).join(' and ')
   if (c.after === null) return gone ? [{ path: c.path, why: `Dominus: a test file was deleted, with ${gone}` }] : []
   const out: Weakened[] = gone ? [{ path: c.path, why: `Dominus: ${gone} removed. Check that nothing is untested now` }] : []
-  for (const line of added(c, SKIPS)) out.push({ path: c.path, start: line, end: line, why: 'Dominus: a test is newly skipped, or runs alone' })
-  for (const { line, from, to } of longer(c)) out.push({ path: c.path, start: line, end: line, why: `Dominus: a timeout went up from ${from} to ${to}` })
+  for (const line of added(c, SKIPS)) out.push({ path: c.path, start: line, end: line, why: whySkipped(c.now[line - 1] ?? '') })
+  const raisedTo = longer(c)
+  if (c.before !== null) for (const line of added(c, MORE_TIME)) if (!raisedTo.some(r => r.line === line)) out.push({ path: c.path, start: line, end: line, why: 'Dominus: a test was given more time' })
+  for (const { line, from, to } of raisedTo) out.push({ path: c.path, start: line, end: line, why: `Dominus: a timeout went up from ${from} to ${to}` })
   return out
 }
 
