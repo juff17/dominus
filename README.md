@@ -589,9 +589,8 @@ only the variables it lists, so a test that needs another one adds it there. CI 
 a checkout `.env` ([`tests/fixtures/checkout.env`](tests/fixtures/checkout.env)). A failing run ends
 with the name and file of each failing test.
 
-`scripts/soak.sh api 20 --load` runs a suite 20 times in a row while every CPU is busy, which brings
-out most flaky tests within minutes. `gh workflow run soak.yml` does the same on CI for `api` and
-`desktop`, without the load.
+`scripts/soak.sh api 20 --load` runs a suite 20 times in a row on your machine while every CPU is
+busy, which brings out most flaky tests. CI never runs it.
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
