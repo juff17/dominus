@@ -38,7 +38,7 @@ const step = fc.oneof(
   { weight: 2, arbitrary: fc.record({ do: fc.constant('go stale' as const) }) },
 )
 
-holds('whatever takers, releases and dead holders do, one taker holds the lock, and only its own release frees it', fc.property(fc.array(step, { maxLength: 12, size: 'max' }), steps =>
+holds('whatever takers, releases and dead holders do, one taker holds the lock, and only its own release frees it', fc.property(fc.array(step, { maxLength: 12 }), steps =>
   inFolder(dir => {
     const path = join(dir, 'a.lock')
     const takers: Release[] = []

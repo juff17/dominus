@@ -22,9 +22,12 @@ const file = fc
   .record({ filename: fc.oneof(docs, tests, code, fc.constantFrom('package.json', 'package-lock.json')), status: fc.constantFrom('added', 'modified', 'renamed', 'removed'), deletions: fc.nat(1), patch: fc.constantFrom('+x', "+test.skip('x')", '-    "a": "1.2.3",\n+    "a": "1.2.4",') })
   .map((f): PrFile => ({ ...f, additions: 1 }))
 
+const bumped: PrFile = { ...added('package.json'), patch: '-    "a": "1.2.3",\n+    "a": "1.2.4",' }
+const harmless = fc.oneof(fc.array(docs.map(added), { maxLength: 4 }), fc.array(tests.map(added), { maxLength: 4 }), fc.array(fc.constant(bumped), { maxLength: 4 }))
+
 const risk = (files: readonly PrFile[], by: string) => judge(files, by).risk
 
-holds('a PR that touches code, CI, the installer or a rule agents follow is never low risk, whatever else is in it', fc.property(fc.array(file, { maxLength: 4 }), code, fc.nat(4), author, (others, path, at, by) => assert.equal(risk(others.toSpliced(at, 0, added(path)), by), Risk.High)))
+holds('a PR that touches code, CI, the installer or a rule agents follow is never low risk, whatever else is in it', fc.property(fc.oneof(fc.array(file, { maxLength: 4 }), harmless), code, fc.constantFrom('+x', undefined), fc.nat(4), author, (others, filename, patch, at, by) => assert.equal(risk(others.toSpliced(at, 0, { ...added(filename), patch }), by), Risk.High)))
 
 holds('one more file never makes a PR that needs review low risk', fc.property(fc.array(file, { minLength: 1, maxLength: 4 }), file, author, (files, more, by) => {
   if (risk(files, by) === Risk.High) assert.equal(risk([...files, more], by), Risk.High)

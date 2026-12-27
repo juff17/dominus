@@ -16,13 +16,13 @@ const asIs = (v: unknown): unknown => v
 const counts = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 const quiet = { warn: () => {} }
 
-holds('any JSON value reads back as it was written, pretty or not', fc.property(fc.jsonValue(), fc.boolean(), (value, pretty) => {
+holds('any JSON value reads back as it was written, pretty or not', fc.property(fc.jsonValue({ stringUnit: 'binary' }), fc.boolean(), (value, pretty) => {
   writeStateFile(file, value, pretty)
   assert.deepEqual(readStateFile({ file, parse: asIs }), JSON.parse(JSON.stringify(value)))
   assert.deepEqual(readdirSync(dir), ['a.json'])
 }))
 
-const cutShort = fc.tuple(fc.jsonValue(), fc.nat()).map(([value, at]) => {
+const cutShort = fc.tuple(fc.jsonValue({ stringUnit: 'binary' }), fc.nat()).map(([value, at]) => {
   const text = Buffer.from(JSON.stringify(value))
   return text.subarray(0, at % (text.length + 1))
 })

@@ -81,6 +81,15 @@ test('a live lock moved aside by mistake is given back', () => {
   assert.deepEqual(readdirSync(root), ['a.lock'])
 })
 
+test('a live lock with the number of the stale one is given back, because it was made later', () => {
+  const root = dir()
+  const path = join(root, 'a.lock')
+  mkdirSync(path)
+  const { ino, birthtimeMs } = statSync(path)
+  breakStale(path, 5000, quiet, { ino, birthtimeMs: birthtimeMs - 50, mtimeMs: Date.now() - 10_000 })
+  assert.deepEqual(readdirSync(root), ['a.lock'])
+})
+
 test('a live lock aside never goes back over one a third process took meanwhile', () => {
   const root = dir()
   const path = join(root, 'a.lock')
@@ -99,7 +108,7 @@ test('a live lock aside never goes back over one a third process took meanwhile'
   assert.equal(statSync(path).ino, third, 'the second holder let go of its own lock only')
 })
 
-test('a holder whose stale lock was taken over leaves the new one alone, also where the disk reuses the folder’s number', async () => {
+test('a holder whose stale lock was taken over leaves the new one alone, which only a disk that reuses folder numbers, such as ext4, can break', async () => {
   const path = join(dir(), 'a.lock')
   const first = lockSync(path, { staleMs: 5000, log: quiet })
   await new Promise(resolve => setTimeout(resolve, 20))

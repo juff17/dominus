@@ -16,7 +16,7 @@ const times = setting('DOMINUS_PROPERTY_TIMES', 1)
 
 export const runs = (n: number): { numRuns: number } => ({ numRuns: n * times })
 
-fc.configureGlobal({ seed: setting('DOMINUS_PROPERTY_SEED', FIXED_SEED), ...runs(RUNS) })
+fc.configureGlobal({ seed: setting('DOMINUS_PROPERTY_SEED', FIXED_SEED), ...runs(RUNS), defaultSizeToMaxWhenMaxSpecified: true })
 
 export function holds<Ts>(rule: string, property: Parameters<typeof fc.assert<Ts>>[0], params: { numRuns?: number } = {}): void {
   test(rule, () => fc.assert(property, params))

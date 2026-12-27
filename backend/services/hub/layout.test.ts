@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Arrow, COLS, type Cell, Grid, type Layout, START, WIDGETS, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, setOption, setSpan, sizeFor } from './layout.ts'
+import { Arrow, COLS, type Cell, Grid, type Layout, MAX_WIDGETS, START, WIDGETS, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, setOption, setSpan, sizeFor } from './layout.ts'
 
 const overlap = (a: Cell, b: Cell) => a.id !== b.id && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -163,4 +163,12 @@ test('a widget saved a huge way down moves up at once, on both grids', () => {
   const layout = normalize({ version: 1, widgets: [{ id: 'a', type: 'notes', wide: place(far), narrow: place(far) }, { id: 'b', type: 'todo', wide: place(1e300), narrow: place(1e300) }] })
   assert.ok(layout)
   assertSound(layout, 'far down')
+})
+
+test('a file with too many widgets loads the first ones, as many as the Hub holds', () => {
+  const widgets = Array.from({ length: MAX_WIDGETS + 1 }, (_, i) => ({ id: `n${i}`, type: 'notes', wide: { x: 0, y: i * 5, w: 5, h: 5 } }))
+  const layout = normalize({ version: 1, widgets })
+  assert.ok(layout)
+  assert.equal(layout.widgets.length, MAX_WIDGETS)
+  assert.deepEqual(check(layout).problems, [])
 })

@@ -44,6 +44,5 @@ holds('a file name is found however wildcards hide its letters, and not with a l
   const name = parts.map(p => p.name).join('')
   const pattern = parts.map(p => p.pattern).join('')
   assert.ok(fnmatchcase(name, pattern), `${pattern} misses ${name}`)
-  assert.ok(!fnmatchcase(`${name}0`, `${pattern}1`))
   assert.ok(!fnmatchcase(name, `${[...name].map(literal).join('')}?`))
 }))

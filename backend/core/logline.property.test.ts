@@ -7,7 +7,7 @@ import { fieldsOf, matches, parseFields, parseQuery } from './logline.ts'
 const line = (text: string) => ({ text, level: 'info' as const, pod: 'api-1', short: 'api', container: 'api' })
 const ascii = fc.string({ unit: 'grapheme-ascii', maxLength: 30 })
 const key = fc.string({ unit: fc.constantFrom('a', 'b', 'Z', '_'), minLength: 1, maxLength: 5 })
-const value = fc.oneof(fc.string(), fc.integer(), fc.boolean(), fc.constant(null))
+const value = fc.oneof(fc.string({ unit: fc.constantFrom('a', ' ', '\n', '\r', '"', '{', '}', '=', 'é', '🙂') }), fc.integer(), fc.boolean(), fc.constant(null))
 
 holds('a line our own logger writes is one line, and its fields read back as they were', fc.property(fc.dictionary(key, value), fields => {
   const text = format('info', 'tray', 'approval ran', fields)

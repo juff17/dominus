@@ -8,7 +8,7 @@ const word = (minLength: number, maxLength: number) => fc.string({ unit: fc.cons
 const secretsOf = fc.array(word(3, 8), { minLength: 1, maxLength: 3 }).map(values => values.map((value, i): Secret => ({ name: `S${i}`, value })))
 
 const base64 = (text: string): string => Buffer.from(text).toString('base64').replace(/=+$/, '')
-const WRITTEN: ((value: string) => string)[] = [value => value, encodeURIComponent, value => JSON.stringify(value).slice(1, -1), base64, value => base64(`${value}\n`), value => base64(`bot:${value}`)]
+const WRITTEN: ((value: string) => string)[] = [value => value, encodeURIComponent, value => new URLSearchParams({ v: value }).toString().slice(2), value => Buffer.from(value).toString('base64url'), value => JSON.stringify(value).slice(1, -1), base64, value => base64(`${value}\n`), value => base64(`bot:${value}`)]
 
 const output = fc.tuple(secretsOf, fc.array(fc.oneof(word(0, 4), fc.record({ secret: fc.nat(2), form: fc.nat(WRITTEN.length - 1) })), { maxLength: 6 })).map(([secrets, parts]) => ({
   secrets,
@@ -33,9 +33,11 @@ holds('no secret survives redaction, however it was written and wherever the out
 
 holds('the same output comes out wherever it was cut', fc.property(output, fc.array(fc.nat(200), { maxLength: 5 }), ({ secrets, text }, at) => assert.equal(through(cut(text, at), secrets), through([Buffer.from(text)], secrets))))
 
-const secrets = [{ name: 'S0', value: 'secret-value' }]
+const nearly = fc.constantFrom('s', 'secret', 'secret-valu').map(text => Buffer.from(text))
 
-holds('bytes that hold no secret come out as they went in', fc.property(fc.array(fc.uint8Array({ maxLength: 20 }), { maxLength: 5 }), chunks => {
-  const r = redactor(secrets)
-  assert.deepEqual(Buffer.concat([...chunks.map(c => r.push(Buffer.from(c))), r.end()]), Buffer.concat(chunks))
+holds('bytes that hold no secret come out as they went in', fc.property(fc.array(fc.oneof(fc.uint8Array({ maxLength: 20 }), nearly), { maxLength: 5 }), chunks => {
+  const whole = Buffer.concat(chunks)
+  fc.pre(!whole.includes('secret-value'))
+  const r = redactor([{ name: 'S0', value: 'secret-value' }])
+  assert.deepEqual(Buffer.concat([...chunks.map(c => r.push(Buffer.from(c))), r.end()]), whole)
 }))

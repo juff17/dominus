@@ -25,7 +25,7 @@ holds('a link to a screen opens that screen, with any text in it', fc.property(r
 
 const broken = fc.tuple(fc.constantFrom('', 'go/', 'pop/agent/', 'pop/page/'), fc.string()).map(parts => parts.join(''))
 
-holds('a broken address opens nothing, and never throws', fc.property(broken, hash => {
+holds('an address with any text in it is read without throwing', fc.property(broken, hash => {
   popOfHash(hash)
   routeOfHash(hash)
 }))

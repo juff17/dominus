@@ -8,10 +8,10 @@ export const grid = fc.constantFrom(Grid.Wide, Grid.Narrow)
 const cell = fc.integer({ min: -4, max: 40 })
 
 const savedWith = (n: fc.Arbitrary<number>) => {
-  const place = fc.record({ x: n, y: n, w: n, h: n })
+  const place = fc.oneof({ weight: 19, arbitrary: fc.record({ x: n, y: n, w: n, h: n }) }, { weight: 1, arbitrary: fc.constantFrom('x', { x: 0.5, y: 0, w: 5, h: 5 }) })
   const widget = fc.record(
     {
-      id: fc.string({ unit: fc.constantFrom('a', 'b', 'c', 'd', '1'), minLength: 1, maxLength: 3 }),
+      id: fc.oneof({ weight: 19, arbitrary: fc.string({ unit: fc.constantFrom('a', 'b', 'c', 'd', '1'), minLength: 1, maxLength: 3 }) }, { weight: 1, arbitrary: fc.constant('bad id') }),
       type: fc.constantFrom(...TYPES, 'from-a-newer-version'),
       wide: place,
       narrow: place,
@@ -25,12 +25,19 @@ const savedWith = (n: fc.Arbitrary<number>) => {
 
 export const savedFile = savedWith(fc.oneof({ weight: 9, arbitrary: cell }, { weight: 1, arbitrary: fc.maxSafeInteger() }))
 
+function freeId(layout: Layout): string {
+  const taken = new Set(layout.widgets.map(w => w.id))
+  let n = 1
+  while (taken.has(`new-${n}`)) n++
+  return `new-${n}`
+}
+
 type Edit = (layout: Layout, id: string) => Layout
 const place = fc.oneof(fc.record({ x: cell, y: cell }), fc.record({ w: cell, h: cell }))
 const named = (name: string, run: Edit): { run: Edit; [fc.toStringMethod]: () => string } => ({ run, [fc.toStringMethod]: () => name })
 
 const edit = fc.oneof(
-  fc.constantFrom(...REPEATED).map(type => named(`add ${type}`, layout => (layout.widgets.length < MAX_WIDGETS ? addWidget(layout, type) : layout))),
+  fc.constantFrom(...REPEATED).map(type => named(`add ${type}`, layout => (layout.widgets.length < MAX_WIDGETS ? addWidget(layout, type, freeId(layout)) : layout))),
   fc.constant(named('remove', removeWidget)),
   fc.tuple(grid, place).map(([on, to]) => named(`change on ${on} to ${JSON.stringify(to)}`, (layout, id) => editLayout(layout, on, id, to))),
   fc.tuple(grid, fc.constantFrom(...Object.values(Arrow)), fc.boolean()).map(([on, arrow, isResize]) => named(`${isResize ? 'resize' : 'move'} by ${arrow} on ${on}`, (layout, id) => nudge(layout, on, id, arrow, isResize))),

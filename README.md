@@ -604,9 +604,10 @@ through [`tests/property.ts`](tests/property.ts). This one is in
 [`backend/core/state-file.property.test.ts`](backend/core/state-file.property.test.ts):
 
 ```ts
-holds('any JSON value reads back as it was written, pretty or not', fc.property(fc.jsonValue(), fc.boolean(), (value, pretty) => {
+holds('any JSON value reads back as it was written, pretty or not', fc.property(fc.jsonValue({ stringUnit: 'binary' }), fc.boolean(), (value, pretty) => {
   writeStateFile(file, value, pretty)
   assert.deepEqual(readStateFile({ file, parse: asIs }), JSON.parse(JSON.stringify(value)))
+  assert.deepEqual(readdirSync(dir), ['a.json'])
 }))
 ```
 
