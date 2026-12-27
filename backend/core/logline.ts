@@ -78,6 +78,7 @@ function flatten(v: Record<string, unknown>, into: Fields, under = '', depth = 0
     if (Object.keys(into).length >= MOST_FIELDS) return
     const path = under ? `${under}.${k}` : k
     if (isObject(x) && depth < DEEPEST) flatten(x, into, path, depth + 1)
+    else if (typeof x === 'number' && !Number.isFinite(x)) into[path] = String(x)
     else into[path] = x === null || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? x : JSON.stringify(x)
   }
 }

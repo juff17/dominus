@@ -75,3 +75,7 @@ test('a query: what only looks like a field still finds its text', () => {
   assert.ok(hits('TimeoutError:', 'TimeoutError: S3'))
   assert.ok(hits('cache:warm', 'event cache:warm done'))
 })
+
+test('a field too big to be a number is kept as text', () => {
+  assert.equal(parseFields('{"level":1e999}').level, 'Infinity')
+})

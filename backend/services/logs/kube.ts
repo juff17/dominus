@@ -167,7 +167,7 @@ async function lastJobs(w: World, context: string, namespace: string, cronjob: s
 
 const AGE = /(\d+)([smhdy])/g
 const SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, y: 31_536_000 }
-export const ageS = (age: string): number => [...age.matchAll(AGE)].reduce((n, m) => n + Number(m[1]) * (SECONDS[m[2] ?? ''] ?? 0), 0)
+export const ageS = (age: string): number => [...age.matchAll(AGE)].reduce((n, m) => n + count(m[1] ?? '') * (SECONDS[m[2] ?? ''] ?? 0), 0)
 
 export function parseTable(out: string): Record<string, string>[] {
   const [head = '', ...rows] = out.split('\n').filter(l => l.trim())

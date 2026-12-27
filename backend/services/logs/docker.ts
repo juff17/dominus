@@ -61,7 +61,7 @@ const SECONDS: Record<string, number> = { second: 1, minute: 60, hour: 3600, day
 function ageOf(says: string): number {
   const m = AGE.exec(says)
   if (!m) return 0
-  return (/^\d+$/.test(m[1] ?? '') ? Number(m[1]) : 1) * (SECONDS[(m[2] ?? '').toLowerCase()] ?? 1)
+  return (/^\d+$/.test(m[1] ?? '') ? count(m[1] ?? '') : 1) * (SECONDS[(m[2] ?? '').toLowerCase()] ?? 1)
 }
 
 export function unitOf(c: Container, all: readonly Container[], restarts = 0): Unit {
