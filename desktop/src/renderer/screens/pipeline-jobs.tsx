@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
+import { useAdjust, useSync } from '../effects.ts'
 import { ReadError } from '../readerror.tsx'
 import { stageOf } from '../stage-look.ts'
 import { ICON, Icon } from '../ui.tsx'
@@ -20,7 +21,7 @@ const at = (p: Pipeline) => `/v1/pipelines/${enc(p.key)}`
 function useBeat(ms: number, beat: () => void): void {
   const latest = useRef(beat)
   latest.current = beat
-  useEffect(() => {
+  useSync(() => {
     const id = setInterval(() => document.hidden || latest.current(), ms)
     return () => clearInterval(id)
   }, [ms])
@@ -192,14 +193,14 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
   const jobs = data?.jobs ?? []
   const asked = ask ? jobs.find(j => (ask.gate ? j.gateKey === ask.gate : j.id === ask.job)) : undefined
   const askedId = asked?.id ?? ''
-  useEffect(() => {
+  useAdjust(() => {
     if (!asked) return
     setPicked(idOf(asked))
     setAsking(asked.id)
   }, [askedId, ask])
   const first = firstOf(jobs)
   const firstId = first ? idOf(first) : ''
-  useEffect(() => {
+  useAdjust(() => {
     if (firstId) setPicked(was => was || firstId)
   }, [firstId])
   const job = jobs.find(j => idOf(j) === picked) ?? first
@@ -209,9 +210,9 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
     setSoon(Date.now() + SOON_MS)
     reload()
   }
-  useEffect(() => {
+  useAdjust(() => {
     if (acted) soon()
-  }, [acted])
+  }, [acted], { isAtStart: true })
   const send = async (path: string) => {
     await once(() => act('POST', path))
     soon()

@@ -1,6 +1,7 @@
 import { optionFor } from '../../../../backend/services/tickets/options.ts'
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { act, useApi } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { type Option, defaultFor, defaultRows, draftOptions, settingOptions, teamsNote, withDefault } from './choices.ts'
 import { FieldKind, type FieldSpec, type TicketFields } from './draft-model.ts'
 
@@ -36,7 +37,7 @@ export function CustomPick(p: PickProps) {
 
 function ValueInput({ f, value, busy, isRefused, onChange, type, hint }: PickProps & { type: InputType; hint: string }) {
   const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  useAdjust(() => setText(value), [value])
   const commit = () => {
     if (text.trim() !== value) onChange(text.trim())
   }

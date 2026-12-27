@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { ago, call, messageOf, say } from './api.ts'
+import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, withMarks } from './flags.ts'
 import { Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
@@ -14,8 +15,8 @@ function FlagIcon() {
 
 export function useFlagMarks<F extends { review?: FileReview }>(files: readonly F[], of: string, reload: () => void): { files: readonly F[]; markFlag: (id: string, on: boolean) => void } {
   const [marks, setMarks] = useState<FlagMarks>({})
-  useEffect(() => setMarks({}), [of])
-  useEffect(() => setMarks(m => pendingMarks(files, m)), [files])
+  useAdjust(() => setMarks({}), [of])
+  useAdjust(() => setMarks(m => pendingMarks(files, m)), [files])
   const markFlag = (id: string, on: boolean) => {
     setMarks(m => ({ ...m, [id]: on }))
     void call('PUT', `${of}/flags/reviewed`, { id, reviewed: on }).then(r => {

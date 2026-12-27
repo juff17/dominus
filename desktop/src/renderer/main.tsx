@@ -26,6 +26,7 @@ import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
+import { useSync } from './effects.ts'
 import { Banner } from './parts.tsx'
 import { readName } from './read-names.ts'
 import { useTold } from './readerror.tsx'
@@ -40,7 +41,7 @@ type Notices = Awaited<ReturnType<ReturnType<typeof D>['app']['notices']>>
 
 function useNotices(): Notices {
   const [notices, setNotices] = useState<Notices>({ update: null, warning: null })
-  useEffect(() => {
+  useSync(() => {
     void D().app.notices().then(setNotices)
     return D().app.onNotices(setNotices)
   }, [])

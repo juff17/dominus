@@ -3,6 +3,7 @@ import { type Agent, D, ago, call, enc, home, messageOf, opened, say } from '../
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
 import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
+import { useAdjust } from '../effects.ts'
 import type { FileReview, Review } from '../flags.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Banner, Check } from '../parts.tsx'
@@ -35,7 +36,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const [note, setNote] = useState<{ path: string; line: Line; text: string } | null>(null)
   const [sending, setSending] = useState(false)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
-  useEffect(() => setTicked({}), [list.data])
+  useAdjust(() => setTicked({}), [list.data])
   const isViewed = (f: ChangeFile): boolean => ticked[f.path] ?? Boolean(f.viewed)
   const setViewed = (paths: string[], on: boolean) => {
     setTicked(t => ({ ...t, ...Object.fromEntries(paths.map(p => [p, on])) }))

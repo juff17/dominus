@@ -138,7 +138,7 @@ export function PastView({ p }: { p: PastAgent }) {
             </Banner>
           </div>
         )}
-        <Transcript id={p.id} />
+        <Transcript key={p.id} id={p.id} />
       </section>
       <Inspector isDocked isOpen={details} close={() => setDetails(false)}>
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
@@ -190,12 +190,7 @@ export function Transcript({ id }: { id: string }) {
       setCursor(r.body.nextCursor)
     })
   }
-  useEffect(() => {
-    setTurns([])
-    setWhy('')
-    setRead(false)
-    load(null, [])
-  }, [id])
+  useEffect(() => load(null, []), [])
   return (
     <div class="transcript" role="log" aria-label="Transcript, read-only">
       <div class="transcript-bar">

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/hub/layout.ts'
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { useAdjust } from '../../effects.ts'
 import { Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { ICON, Icon } from '../../ui.tsx'
@@ -71,15 +72,6 @@ export function Hub() {
     [],
   )
 
-  useEffect(() => {
-    if (!read.data || dragging.current || pending.current || isFailed.current) return
-    const got = stripped(read.data)
-    const text = JSON.stringify(got)
-    if (text === seen.current) return
-    seen.current = text
-    setLayout(got)
-  }, [read.data])
-
   const grid: Grid = gridOf(inner + EDGE_PX * 2)
   const cols = COLS[grid]
   const pitch = pitchPx(inner, cols)
@@ -87,12 +79,21 @@ export function Hub() {
   const stacked = isStacked(inner)
   const filled = (l: Layout): Layout => (stacked ? l : placeAll(l, grid, fill(cellsOf(l, grid), cols)))
 
-  useLayoutEffect(() => {
+  useAdjust(() => {
     if (!editing || !inner || !layout || dragging.current) return
     const next = filled(layout)
     setLayout(next)
     setEditRows(bottomOf(cellsOf(next, grid)))
   }, [editing, grid, stacked])
+
+  useAdjust(() => {
+    if (!read.data || dragging.current || pending.current || isFailed.current) return
+    const got = stripped(read.data)
+    const text = JSON.stringify(got)
+    if (text === seen.current) return
+    seen.current = text
+    setLayout(got)
+  }, [read.data])
 
   const fail = (message: string, retry: () => void) => {
     isFailed.current = true

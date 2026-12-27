@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
+import { changes, useAdjust } from '../../effects.ts'
 import { STATE } from '../../states.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { AgentTerminal, stopAgent } from '../session.tsx'
@@ -14,11 +15,11 @@ export type ChatHandle = { name: string; state: Chat['state']; agent: Agent | un
 const LIST_MS = 60_000
 
 const queues = new Map<string, readonly Waiting[]>()
-const queueListeners = new Set<() => void>()
+const queueChanges = changes()
 const queueOf = (env: string): readonly Waiting[] => queues.get(env) ?? []
 function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiting[]): void {
   queues.set(env, change(queueOf(env)))
-  for (const l of queueListeners) l()
+  queueChanges.tell()
 }
 
 export const sendTo = (env: string, text: string, isSent: boolean): void => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }]))
@@ -36,11 +37,7 @@ export function useChat(env: string): ChatHandle {
   const isStarting = startingEnv === env
   const queue = queueOf(env)
 
-  useEffect(() => {
-    const l = () => setReady(n => n + 1)
-    queueListeners.add(l)
-    return () => void queueListeners.delete(l)
-  }, [])
+  queueChanges.useChanges()
   useEffect(() => {
     if (!isStarting) return
     if (agent && !agent.isStopped) return setStarting('')
@@ -170,12 +167,12 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   const [keptFor, setKeptFor] = useState('')
   const [leftFor, setLeftFor] = useState('')
   const live = agent && !agent.isStopped ? agent.id : ''
-  useEffect(() => {
+  useAdjust(() => {
     if (!chat.queued.size || !live) return
     setKeptFor(live)
     setLeftFor('')
-  }, [chat.queued.size, live])
-  useEffect(() => {
+  }, [chat.queued.size, live], { isAtStart: true })
+  useAdjust(() => {
     if (!live) setLeftFor('')
   }, [live])
   const isKept = live !== '' && keptFor === live

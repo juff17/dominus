@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { currentNav, say, useApi } from './api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
+import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
 import { Banner, Check, LineCount, Stepper, Tag } from './parts.tsx'
@@ -65,7 +66,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
   const seen = useRef({ key: '', viewed: new Map<string, boolean>() })
   const viewedSig = order.map(f => `${o.isViewed(f) ? 1 : 0}${f.path}`).join('\0')
-  useEffect(() => {
+  useAdjust(() => {
     const isFresh = seen.current.key !== source.key
     if (isFresh) seen.current = { key: source.key, viewed: new Map() }
     const was = seen.current.viewed
@@ -81,7 +82,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     }
     if (isFresh) setShut(new Set(add))
     else if (add.length || drop.length) setShut(s => without(new Set([...s, ...add]), drop))
-  }, [source.key, viewedSig])
+  }, [source.key, viewedSig], { isAtStart: true })
   const toggleShut = (path: string) => setShut(s => (s.has(path) ? without(s, [path]) : new Set([...s, path])))
 
   const [at, setAt] = useState<string | null>(null)

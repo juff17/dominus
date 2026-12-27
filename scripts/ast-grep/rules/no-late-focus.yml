@@ -1,8 +1,8 @@
 id: no-late-focus
 language: Tsx
 severity: error
-message: Move the focus in useLayoutEffect, not useEffect.
-note: useEffect runs after the screen is drawn. Someone who types at once has the focus taken away between two keys, and the rest lands in another field. useLayoutEffect moves it before anyone can type.
+message: Move the focus in useDom, not useEffect or useSync.
+note: useEffect and useSync run after the screen is drawn. Someone who types at once has the focus taken away between two keys, and the rest lands in another field. useDom, in desktop/src/renderer/effects.ts, moves it before anyone can type.
 files:
   - desktop/src/renderer/**
 ignores:
@@ -24,4 +24,4 @@ rule:
         kind: call_expression
         has:
           field: function
-          regex: ^useEffect$
+          regex: ^use(Effect|Sync)$

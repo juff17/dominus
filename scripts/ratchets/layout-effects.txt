@@ -1,0 +1,15 @@
+desktop/src/renderer/changesviewer.tsx 1
+desktop/src/renderer/effects.ts 1
+desktop/src/renderer/screens/automation-add.tsx 2
+desktop/src/renderer/screens/environments.tsx 1
+desktop/src/renderer/screens/folderfield.tsx 1
+desktop/src/renderer/screens/hub/panel.tsx 1
+desktop/src/renderer/screens/logs/menus.tsx 1
+desktop/src/renderer/screens/logs/path.tsx 1
+desktop/src/renderer/screens/logs/pop.tsx 1
+desktop/src/renderer/screens/logs/virtual.tsx 2
+desktop/src/renderer/screens/palette.tsx 1
+desktop/src/renderer/screens/past.tsx 1
+desktop/src/renderer/screens/pipeline-jobs.tsx 2
+desktop/src/renderer/split.tsx 2
+desktop/src/renderer/ui.tsx 4

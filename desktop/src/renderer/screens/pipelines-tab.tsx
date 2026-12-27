@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { noTally } from '../../../../backend/services/monitors/tally.ts'
 import { act, enc, useOnce } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Empty, Search } from '../ui.tsx'
@@ -75,7 +76,7 @@ export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | n
   const saving = useRef(0)
   const stored = Array.isArray(row?.value) ? row.value.map(String) : []
   const drop = () => setTicked(was => (saving.current ? was : null))
-  useEffect(() => {
+  useAdjust(() => {
     if (ticked?.join() === stored.join()) drop()
   }, [settings])
   useEffect(() => {
@@ -94,7 +95,7 @@ export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | n
     else drop()
   }
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(sel ? [sel] : []))
-  useEffect(() => {
+  useAdjust(() => {
     if (sel) setOpen(was => new Set([...was, sel]))
   }, [sel])
   const toggle = (key: string) =>

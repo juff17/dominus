@@ -46,7 +46,7 @@ export function AgentPanes({ id, agent, children }: { id: string; agent?: Agent;
     return (
       <aside aria-label={label} class="run-monitor">
         <div class="stack run-about">{children}</div>
-        <Transcript id={id} />
+        <Transcript key={id} id={id} />
       </aside>
     )
   const chat = watcherChat(agent)

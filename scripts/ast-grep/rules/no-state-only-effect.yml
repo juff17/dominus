@@ -1,0 +1,34 @@
+id: no-state-only-effect
+language: Tsx
+severity: error
+message: This effect only sets state. Work the value out while rendering, put key={id} on the component, or call useAdjust.
+note: An effect runs after the screen is drawn, so the old state shows for a frame and then the component draws again. useAdjust, in desktop/src/renderer/effects.ts, sets it before anything is drawn.
+files:
+  - desktop/src/renderer/**
+utils:
+  setter:
+    kind: call_expression
+    has:
+      field: function
+      regex: ^set[A-Z]
+      not: { regex: ^set(Timeout|Interval)$ }
+  other-call:
+    kind: call_expression
+    not: { matches: setter }
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: ^(useEffect|useLayoutEffect|useSync|useDom)$ }
+    - has:
+        field: arguments
+        has:
+          kind: arrow_function
+          any:
+            - has: { field: body, matches: setter }
+            - has:
+                field: body
+                kind: statement_block
+                all:
+                  - has: { matches: setter, stopBy: end }
+                  - not: { has: { matches: other-call, stopBy: end } }
+                  - not: { has: { kind: assignment_expression, stopBy: end } }

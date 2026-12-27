@@ -3,6 +3,7 @@ import { PAGES } from '../../../../backend/settings/pages.ts'
 import { type PopAddress, PopKind, PopTab, popHash } from '../../main/popaddress.ts'
 import type { OpenWindow } from '../../main/windows.ts'
 import { type Agent, D, Screen, State, popped, useLive, useNav } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { STATE } from '../states.ts'
 import { Empty, ICON, Icon, useEscape } from '../ui.tsx'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
@@ -155,7 +156,7 @@ export function WindowsMenu() {
     return () => window.removeEventListener('mousedown', away)
   }, [isOpen])
   const pops = open.filter(w => w.address)
-  useEffect(() => {
+  useAdjust(() => {
     if (!pops.length) setOpen(false)
   }, [pops.length])
   if (!pops.length) return null

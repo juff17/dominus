@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
 import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Banner } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
@@ -42,7 +43,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [isListed, setListed] = useState(false)
-  useEffect(() => {
+  useAdjust(() => {
     if (!data) return
     setSite(data.site)
     setEmail(data.email)

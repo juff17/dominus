@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Chevron, Empty, ICON, Icon, Pick, Search, Switch, autoFocus } from '../ui.tsx'
@@ -169,9 +170,9 @@ function ValueRow({ r, where, change }: { r: Row; where?: string; change: (k: st
 }
 
 function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolean> }) {
-  const [text, setText] = useState('')
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
-  useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
+  const [text, setText] = useState(() => asText(r.value))
+  useAdjust(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.key === 'dictation.words') return <ReplacementList label={label} value={Array.isArray(r.value) ? (r.value as string[]) : []} change={change} />
   if (r.key === 'jira.teamId') return <TeamSetting label={label} none={r.empty ?? ''} value={String(r.value ?? '')} change={change} />
@@ -304,8 +305,8 @@ function PromptRow({ id, label }: { id: string; label: string }) {
   const { data, error, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
   const [lit, flash] = useFlash()
   const p = data?.prompts.find(x => x.id === id)
-  const [body, setBody] = useState('')
-  useEffect(() => setBody(p?.body ?? ''), [p?.body])
+  const [body, setBody] = useState(p?.body ?? '')
+  useAdjust(() => setBody(p?.body ?? ''), [p?.body])
   const save = async () => {
     if (!p || body === p.body) return
     const res = messageOf(await call('PUT', `/v1/prompts/${enc(id)}`, { body }))

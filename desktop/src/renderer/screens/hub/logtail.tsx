@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { type LogSpan, isService } from '../../../../../backend/services/hub/layout.ts'
 import { Tone } from '../../../../../backend/services/logs/types.ts'
 import { Screen, go, say } from '../../api.ts'
@@ -10,6 +10,7 @@ import { type PaneTime, TimeMode, useStream } from '../logs/stream.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
+import { useSync } from '../../effects.ts'
 import { Empty, Pick } from '../../ui.tsx'
 import { type Chrome, Frame, type MenuAct, ShownKind } from './frame.tsx'
 import { type WidgetProps, optionOf, spanOf } from './peek.ts'
@@ -48,7 +49,7 @@ export function LogTail({ chrome }: WidgetProps) {
 
 function Picker({ start, choose, cancel }: { start: string[]; choose: (path: readonly string[]) => void; cancel: () => void }) {
   const [path, setPath] = useState(start)
-  useEffect(() => {
+  useSync(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && cancel()
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)

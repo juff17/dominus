@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { prRef } from '../../../../backend/core/pr-label.ts'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { Until, act, useIdempotencyKey, useOnce } from '../api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
+import { useAdjust } from '../effects.ts'
 import { Check, CloseButton, Tag } from '../parts.tsx'
 import { counted } from '../states.ts'
 import { Pick } from '../ui.tsx'
@@ -23,14 +24,14 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   const seeded = useRef(false)
   const watchNames = useChoiceNames('monitors.watch')
   const untilNames = useChoiceNames('monitors.until')
-  useEffect(() => {
+  useAdjust(() => {
     if (!attach || seeded.current) return
     seeded.current = true
     setWatch(attach.watch)
     setUntil(attach.until as typeof until)
     setModel(attach.model)
     setEffort(attach.effort)
-  }, [attach])
+  }, [attach], { isAtStart: true })
   const start = async () => {
     const start = { prUrls: prs.map(p => p.url), watch, until, model, effort, brief }
     const res = await once(() => act('POST', '/v1/monitors/pr', start, keyOf(start)))

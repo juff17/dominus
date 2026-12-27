@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { enc, useApi } from './api.ts'
+import { useSync } from './effects.ts'
 import { PAGE, canPage } from './fold.ts'
 
 const SEARCH_MS = 200
@@ -7,7 +8,7 @@ const AHEAD_PX = 400
 
 export function useDebounced(value: string): string {
   const [late, setLate] = useState(value)
-  useEffect(() => {
+  useSync(() => {
     const timer = setTimeout(() => setLate(value), SEARCH_MS)
     return () => clearTimeout(timer)
   }, [value])

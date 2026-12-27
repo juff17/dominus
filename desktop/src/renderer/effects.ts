@@ -1,0 +1,38 @@
+import type { RefObject } from 'preact'
+import { useSyncExternalStore } from 'preact/compat'
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+
+type Undo = () => void
+
+export function useSync(connect: () => Undo | null, deps: readonly unknown[]): void {
+  useEffect(() => connect() ?? undefined, [...deps])
+}
+
+export function useDom<E extends Element>(ref: RefObject<E | null>, write: (el: E) => Undo | void, deps: readonly unknown[]): void {
+  useLayoutEffect(() => (ref.current ? write(ref.current) : undefined), [...deps])
+}
+
+export function useAdjust(adjust: () => void, deps: readonly unknown[], { isAtStart = false } = {}): void {
+  const [was, setWas] = useState<readonly unknown[] | null>(isAtStart ? null : deps)
+  if (was && was.length === deps.length && was.every((x, i) => Object.is(x, deps[i]))) return
+  setWas(deps)
+  adjust()
+}
+
+export type Changes = { tell: () => void; useChanges: () => void }
+export function changes(): Changes {
+  let version = 0
+  const listeners = new Set<() => void>()
+  const subscribe = (l: () => void): Undo => {
+    listeners.add(l)
+    return () => void listeners.delete(l)
+  }
+  const now = () => version
+  return {
+    tell: () => {
+      version++
+      for (const l of listeners) l()
+    },
+    useChanges: () => void useSyncExternalStore(subscribe, now),
+  }
+}

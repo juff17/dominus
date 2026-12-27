@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { type Brings, Dialog, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { FolderField } from './folderfield.tsx'
+import { useAdjust, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
 import { ImageFor, Pick, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
@@ -49,7 +50,7 @@ export function NewAgent() {
 
   const started = useRef(false)
   const sending = useRef(false)
-  useEffect(() => {
+  useAdjust(() => {
     const rows = new Map(settings.data?.sections.flatMap(s => s.rows).filter(r => r.key).map(r => [r.key, r.value]) ?? [])
     if (!rows.size || started.current) return
     started.current = true
@@ -65,13 +66,13 @@ export function NewAgent() {
     setSandboxSetBy(sandboxMode(values))
     setBranch(mine.branch ?? v('newAgent.task.branch', Branch.Worktree))
   }, [settings.data])
-  useEffect(() => {
+  useAdjust(() => {
     if (!folder && folders.data?.folders[0]) setFolder(home(folders.data.folders[0].path))
   }, [folders.data])
 
   const close = () => openDialog(null)
   const [checked, setChecked] = useState('')
-  useEffect(() => {
+  useSync(() => {
     const t = setTimeout(() => setChecked(folder.trim()), 250)
     return () => clearTimeout(t)
   }, [folder])

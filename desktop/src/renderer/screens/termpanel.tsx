@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 import { Term } from './terminal.tsx'
+import { changes } from '../effects.ts'
 
 type Job = { id: number; argv: string[]; done: (code: number | null) => void; isEnded: boolean }
 type Panel = { isOpen: boolean; run: number; job: Job | null }
 
 let panel: Panel = { isOpen: false, run: 0, job: null }
 let jobs = 0
-const listeners = new Set<() => void>()
+const stateChanges = changes()
 const set = (next: Partial<Panel>) => {
   panel = { ...panel, ...next }
-  for (const l of listeners) l()
+  stateChanges.tell()
 }
 
 const close = () => set({ isOpen: false, job: panel.job?.isEnded ? null : panel.job })
@@ -32,14 +33,7 @@ const jobEnded = (id: number) => (code: number | null) => {
 const KEEP_OPEN = '[data-termpanel-toggle], .scrim, [role=dialog], [role=alertdialog]'
 
 export function useTermPanel(): Panel {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const l = () => tick(n => n + 1)
-    listeners.add(l)
-    return () => {
-      listeners.delete(l)
-    }
-  }, [])
+  stateChanges.useChanges()
   return panel
 }
 
