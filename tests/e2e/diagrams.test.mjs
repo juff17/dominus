@@ -3,17 +3,14 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body) {
   const res = await d.call(method, path, body)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}`)
   return res
 }
@@ -92,8 +89,4 @@ test('those of a closed session are kept, unless Settings removes them', async (
   assert.equal((await del(`/v1/agents/s-past/diagrams/${d.id}`)).status, 204)
   assert.equal(await closed(), undefined)
   assert.ok(!existsSync(d.path))
-})
-
-test('every diagram operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/diagrams/.test(k) && !called.has(k)), [])
 })

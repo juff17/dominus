@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import { REPO } from '../harness.mjs'
@@ -76,9 +76,12 @@ export function validate(schema, value, at = '$', nullIsLeftOut = false) {
   return errs
 }
 
+export const nameOf = o => `${o.method} ${o.path}`
+
 export function check(method, url, res) {
   const o = operationOf(method, url)
   if (!o) return [`${method} ${url}: no operation in the spec`]
+  if (process.env.DOMINUS_API_SEEN) appendFileSync(process.env.DOMINUS_API_SEEN, `${JSON.stringify({ op: nameOf(o), status: res.status, isOk: res.body?.isOk !== false })}\n`)
   const r = resolve(o.op.responses?.[String(res.status)])
   if (!r) return [`${method} ${o.path}: ${res.status} is not one of its responses (${Object.keys(o.op.responses).join(', ')})`]
   if (!r.content) return res.raw.length ? [`${method} ${o.path} ${res.status}: a body where the spec has none`] : []
@@ -88,3 +91,5 @@ export function check(method, url, res) {
   if (!type.includes('json')) return []
   return validate(media.schema, res.body).map(e => `${method} ${o.path} ${res.status} ${e}`)
 }
+
+export const checkOpened = (url, res) => check('GET', url, { status: res.statusCode, type: res.headers['content-type'] ?? '', raw: Buffer.alloc(0) })

@@ -5,17 +5,16 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { REPO } from '../harness.mjs'
-import { check, operationOf, operations } from './openapi.mjs'
+import { offlineEnv } from '../fuzz/box.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
-const called = new Set()
 const model = () => join(w.env.DOMINUS_HOME, 'speech', 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8')
 
 async function call(method, path, body, headers) {
   const res = await d.call(method, path, body, headers)
-  called.add(`${method} ${operationOf(method, path).path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -31,6 +30,7 @@ const engines = () => {
 before(async () => {
   w = await world()
   w.env.DOMINUS_HOME = join(w.root, 'dominus-home')
+  Object.assign(w.env, offlineEnv(w.root, new URL(w.env.JIRA_SITE).port))
   w.env.DOMINUS_SPEECH_ENGINE = join(REPO, 'tests/fixtures/speech-engine.mjs')
   d = await w.dominusd()
 })
@@ -44,6 +44,8 @@ test('off, nothing starts and no engine runs', async () => {
   assert.equal(r.status, 409)
   assert.match(r.body.type, /dictation-off/)
   assert.equal((await call('POST', '/v1/dictation/model')).status, 409)
+  assert.equal((await audio('x')).status, 409)
+  assert.equal((await call('POST', '/v1/dictation/sessions/x/finish')).status, 409)
   assert.deepEqual(engines(), [])
 })
 
@@ -54,9 +56,42 @@ test('on with no model, starting says so', async () => {
   assert.match(r.body.type, /no-model/)
 })
 
-test('audio comes back as words while it arrives, and at the end', async () => {
+test('installing the model answers at once, and a download that fails says why and leaves nothing behind', async () => {
+  assert.equal((await call('POST', '/v1/dictation/model')).status, 202)
+  let model
+  for (let i = 0; i < 100 && model?.state !== 'failed'; i++) {
+    await sleep(100)
+    model = (await call('GET', '/v1/dictation')).body.model
+  }
+  assert.equal(model.state, 'failed')
+  assert.ok(model.err)
+  assert.deepEqual(readdirSync(join(w.env.DOMINUS_HOME, 'speech')), [])
+})
+
+test('audio that isn’t 16-bit PCM is refused, and an engine that fails ends the dictation', async () => {
   mkdirSync(model(), { recursive: true })
   for (const f of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) writeFileSync(join(model(), f), '')
+  const start = async () => (await call('POST', '/v1/dictation/sessions')).body.id
+  const send = (id, pcm, type = 'audio/l16') => call('POST', `/v1/dictation/sessions/${id}/audio`, pcm, { 'content-type': type })
+  const id = await start()
+  assert.equal((await send(id, Buffer.alloc(2), 'audio/wav')).status, 415)
+  assert.equal((await send(id, Buffer.alloc(3))).status, 422)
+  const broken = Buffer.alloc(64_000, 7)
+  assert.equal((await send(id, broken)).status, 200)
+  let last
+  for (let i = 0; i < 40 && last?.status !== 502; i++) {
+    await sleep(100)
+    last = await send(id, Buffer.alloc(0))
+  }
+  assert.deepEqual([last?.status, last?.body.type], [502, 'engine-failed'])
+  assert.equal((await send(id, Buffer.alloc(0))).status, 404, 'the failed one is over')
+  const next = await start()
+  await send(next, broken)
+  assert.equal((await call('POST', `/v1/dictation/sessions/${next}/finish`)).status, 502)
+  assert.equal((await call('POST', `/v1/dictation/sessions/${next}/finish`)).status, 404)
+})
+
+test('audio comes back as words while it arrives, and at the end', async () => {
   const { id } = (await call('POST', '/v1/dictation/sessions')).body
   assert.equal((await audio(id, 2)).status, 200)
   let said = ''
@@ -114,8 +149,4 @@ test('no log holds the words', () => {
   const dir = w.env.AGENT_HUB_LOG_DIR ?? join(w.env.XDG_STATE_HOME, 'agent-hub', 'logs')
   assert.match(readFileSync(join(dir, 'dominusd.log'), 'utf8'), /dictation finished/)
   for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, f), 'utf8'), /open a work/)
-})
-
-test('every dictation operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => k.includes('/v1/dictation') && !called.has(k)), [])
 })
