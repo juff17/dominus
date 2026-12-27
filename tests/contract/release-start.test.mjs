@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, test } from 'node:test'
+
+import { REPO } from '../harness.mjs'
+
+const GH = `#!/usr/bin/env node
+const fs = require('node:fs')
+const { execFileSync } = require('node:child_process')
+const args = process.argv.slice(2)
+const value = name => args[args.indexOf(name) + 1]
+const has = name => args.includes(name)
+const runs = JSON.parse(fs.readFileSync(process.env.GH_RUNS, 'utf8'))
+if (args.slice(0, 2).join(' ') !== 'run list') process.exit(1)
+const shown = runs.filter(r => (!has('--commit') || r.headSha === value('--commit')) && (!has('--event') || r.event === value('--event')))
+process.stdout.write(execFileSync('jq', ['-r', value('--jq')], { input: JSON.stringify(shown) }))
+`
+
+const dirs = []
+after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
+
+function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)] } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'release-start-'))
+  dirs.push(dir)
+  const [root, bin, origin, file] = ['repo', 'bin', 'origin.git', 'runs.json'].map(p => join(dir, p))
+  const write = (path, text, mode = 0o644) => {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, text)
+    chmodSync(path, mode)
+  }
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim()
+  for (const path of ['scripts', 'backend/bin/lib']) cpSync(join(REPO, path), join(root, path), { recursive: true })
+  const versioned = v => `${JSON.stringify({ version: v }, null, 2)}\n`
+  write(join(root, 'VERSION'), `${version}\n`)
+  write(join(root, 'desktop/package.json'), versioned(version))
+  write(join(root, 'desktop/package-lock.json'), `${JSON.stringify({ version, packages: { '': { version } } }, null, 2)}\n`)
+  for (const p of ['dominus/.claude-plugin', 'diagram-pane/.claude-plugin', 'antigravity']) write(join(root, 'plugins', p, 'plugin.json'), versioned(plugin))
+  write(join(root, 'CHANGELOG.md'), '# Changelog\n\n## [0.4.6] - 2026-01-01\n\n### Fixed\n- **Old.** Old.\n')
+  write(join(root, 'changelog.d/new.md'), '### Fixed\n- **New.** New.\n')
+  write(join(root, 'test.sh'), '#!/bin/sh\necho "FAILED: api"\necho "  ✖ the board loads (tests/e2e/api.test.mjs)"\nexit 1\n', 0o755)
+  write(join(bin, 'gh'), GH, 0o755)
+  symlinkSync(process.execPath, join(bin, 'node'))
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
+  git('init', '-q', '-b', 'main')
+  git('remote', 'add', 'origin', origin)
+  git('add', '-A')
+  git('commit', '-qm', 'one')
+  git('push', '-q', 'origin', 'main')
+  writeFileSync(file, JSON.stringify(runs(git('rev-parse', 'HEAD'))))
+  const release = (...args) => {
+    const r = spawnSync(join(root, 'scripts/release.sh'), args, { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_RUNS: file, DOMINUS_RELEASE_REPO: 'o/r' } })
+    return { status: r.status, said: r.stdout + r.stderr }
+  }
+  return { root, git, release, version: () => readFileSync(join(root, 'VERSION'), 'utf8').trim() }
+}
+const run = (headSha, more = {}) => ({ headSha, event: 'workflow_dispatch', status: 'completed', conclusion: 'success', url: 'https://run/1', ...more })
+const OLD = 'f'.repeat(40)
+
+test('a release refuses a commit with no green full run of its own, and says how to start one', () => {
+  const cases = {
+    'only an older commit has one': () => [run(OLD)],
+    'only a push run, which skips suites': head => [run(head, { event: 'push' })],
+    'it is still running': head => [run(head, { status: 'in_progress', conclusion: '' })],
+  }
+  for (const [why, runs] of Object.entries(cases)) {
+    const { status, said } = repo({ runs }).release('patch')
+    assert.equal(status, 1, why)
+    assert.match(said, /gh workflow run tests\.yml --ref main/, why)
+    assert.doesNotMatch(said, /==> Tests/, why)
+  }
+})
+
+test('a red run on the commit stops a release even when a full run passed', () => {
+  for (const event of ['push', 'schedule']) {
+    const { status, said } = repo({ runs: head => [run(head, { event, conclusion: 'failure', url: 'https://run/red' }), run(head)] }).release('patch')
+    assert.equal(status, 1, event)
+    assert.match(said, /https:\/\/run\/red/, event)
+    assert.doesNotMatch(said, /==> Tests/, event)
+  }
+})
+
+test('patch, minor and major pick a version past a plugin that is ahead of VERSION', () => {
+  for (const [want, next] of [['patch', '0.4.13'], ['minor', '0.5.0'], ['major', '1.0.0']]) {
+    const { said } = repo({ plugin: '0.4.12' }).release(want)
+    assert.match(said, new RegExp(`==> Dominus 0\\.4\\.6 -> ${next.replaceAll('.', '\\.')}\\n`), want)
+  }
+  assert.match(repo({ plugin: '0.4.12' }).release('0.4.7').said, /isn't newer than the dominus plugin \(0\.4\.12\)/)
+})
+
+test('when the tests fail, the last lines name them and nothing is changed', () => {
+  const r = repo()
+  const { status, said } = r.release('patch')
+  assert.equal(status, 1)
+  assert.match(said, /✖ the board loads \(tests\/e2e\/api\.test\.mjs\)\nrelease: the tests above failed: nothing was committed\n$/)
+  assert.equal(r.version(), '0.4.6')
+  assert.equal(r.git('status', '--porcelain'), '')
+})

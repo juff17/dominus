@@ -33,12 +33,13 @@ async function until(what, fn, ms = 8000) {
 before(() => {
   box = fakeLogs()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
+  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 5000, retry: 60, settleMost: 30_000, flush: 30, linger: 200, search: 8000 } }
   hub = logHub(world, () => '/home/me/projects')
   const now = Date.now()
   box.cluster(() => petstore(now))
   box.docker(d => ({ ...d, containers: composeStack() }))
   for (let i = 0; i < 40; i++) for (const [who, pod] of Object.entries(P)) box.podLog(STORE, pod, 'worker', now - 3 * MIN + i * 1000 + pod.charCodeAt(26), `tick ${who} n=${i}`)
+  box.podLog(STORE, 'petstore-api-5f6d7-aaaaa', 'api', now - 60_000, 'listening on 8080')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000, 'TimeoutError: S3 GetObject exceeded 10s bucket=renders')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000 + 1, '    at fetch (tiles.py:52)')
   box.podLog(STORE, P.p8m, 'worker', now - 30_000 + 2, '    at run (main.py:9)')
@@ -134,7 +135,7 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
     await until('the restart', () => s.seen.lines.some(l => l.kind === 'event' && /k2xaa restarted: OOMKilled, exit 137/.test(l.text)))
     await sleep(500)
     clearInterval(writing)
-    await until('the last line', () => s.seen.lines.some(l => l.text === sent.at(-1)))
+    await until('the last line of each pod', () => sent.slice(-2).every(text => s.seen.lines.some(l => l.text === text)))
     const got = s.seen.lines.filter(l => l.kind === 'line' && l.text.startsWith('roll ')).map(l => l.text)
     assert.deepEqual([...got].sort(), [...sent].sort())
     const events = s.seen.lines.filter(l => l.kind === 'event').map(l => l.text)
