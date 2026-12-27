@@ -17,7 +17,8 @@ scripts/release-test.sh: install, upgrade and roll back a built release on clean
         install   the build's own one-line installer, then the same again
         upgrade   the previous release from GitHub, with changed settings,
                   todos and a .env, then dominus update to the build and
-                  dominus rollback. The data is compared after each.
+                  dominus rollback. The todos, the .env and every setting
+                  saved before are compared after each.
       The previous release is the newest published one older than the build,
       unless --previous names another.
 
@@ -58,6 +59,8 @@ folder=$(cd "$folder" && pwd)
 version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$folder/latest.json")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$folder/latest.json names no version"
 [[ -f $folder/dominus-$version-linux-x64.tar.gz ]] || die "$folder has no dominus-$version-linux-x64.tar.gz"
+url=https://github.com/$SLUG/releases/download/v$version/dominus-$version-linux-x64.tar.gz
+grep -qF "\"url\": \"$url\"" "$folder/latest.json" || die "$folder/latest.json should send updates to $url"
 
 older_than() {
   { cat; printf '%s\n' "$1"; } | sort -Vu | awk -v v="$1" '$0 == v { exit } { last = $0 } END { print last }'
@@ -86,7 +89,16 @@ install=$!
 pass upgrade &
 upgrade=$!
 failed=()
-wait "$install" || failed+=(install)
-wait "$upgrade" || failed+=(upgrade)
-((${#failed[@]} == 0)) || die "FAILED: ${failed[*]} of Dominus $version (previous release $previous)"
+ended() {
+  local code=0
+  wait "$2" || code=$?
+  case $code in
+    0) ;;
+    124) failed+=("$1 (still running after $LIMIT)") ;;
+    *) failed+=("$1") ;;
+  esac
+}
+ended install "$install"
+ended upgrade "$upgrade"
+((${#failed[@]} == 0)) || die "FAILED: $(printf '%s, ' "${failed[@]}")for Dominus $version (previous release $previous)"
 say "PASSED: Dominus $version installs, upgrades from $previous and rolls back"

@@ -5,7 +5,7 @@ installs the build on a clean Ubuntu, upgrades to it from the previous release a
 changed settings, todos and a `.env` in place. To run it on the working tree:
 
 ```bash
-scripts/release.sh --local
+scripts/release.sh --local minor
 scripts/release-test.sh
 ```
 

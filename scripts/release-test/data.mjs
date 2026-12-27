@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 const [what, before, current, envFile] = process.argv.slice(2)
+const settingsFile = join(process.env.HOME, '.local/state/agent-hub/settings.json')
 const run = join(process.env.XDG_RUNTIME_DIR, 'agent-hub')
 
 const CHANGED = {
@@ -35,7 +36,7 @@ function api(method, path, body) {
 const settings = async () => Object.fromEntries((await api('GET', '/v1/settings')).sections.flatMap(s => s.rows.filter(r => 'value' in r).map(r => [r.key, r.value])))
 const todoCli = (...args) => execFileSync(process.execPath, [join(current, 'backend/bin/dominus-todo'), ...args], { encoding: 'utf8' })
 const todos = () => JSON.parse(todoCli('list', '--all', '--done', '--json'))
-const now = async () => ({ settings: await settings(), todos: todos(), env: existsSync(envFile) ? readFileSync(envFile, 'utf8') : null })
+const now = async () => ({ settings: await settings(), todos: todos(), env: existsSync(envFile) ? `mode ${(statSync(envFile).mode & 0o777).toString(8)}\n${readFileSync(envFile, 'utf8')}` : null })
 
 const differences = (was, is) =>
   Object.keys(was)
@@ -49,17 +50,20 @@ if (what === 'seed') {
   const done = todos().find(t => t.title === 'Done before the update')
   todoCli('done', done.id)
   mkdirSync(dirname(envFile), { recursive: true })
-  writeFileSync(envFile, ENV, { mode: 0o600 })
+  writeFileSync(envFile, ENV)
+  chmodSync(envFile, 0o600)
   const saved = await now()
   const missed = differences(CHANGED, saved.settings)
   if (missed.length) throw new Error(`settings didn't save: ${missed.join('; ')}`)
   if (saved.todos.length !== 2) throw new Error(`${saved.todos.length} todos were saved, not 2`)
-  writeFileSync(before, JSON.stringify(saved))
+  const inFile = Object.keys(JSON.parse(readFileSync(settingsFile, 'utf8')))
+  const own = Object.fromEntries(Object.entries(saved.settings).filter(([key]) => inFile.includes(key)))
+  writeFileSync(before, JSON.stringify({ ...saved, own }))
 } else {
   const was = JSON.parse(readFileSync(before, 'utf8'))
   const is = await now()
   const wrong = [
-    ...differences(what === 'rolled-back' ? was.settings : CHANGED, is.settings).map(d => `setting ${d}`),
+    ...differences(what === 'rolled-back' ? was.settings : was.own, is.settings).map(d => `setting ${d}`),
     ...was.todos.flatMap(t => differences(t, is.todos.find(i => i.id === t.id)).map(d => `todo ${t.id} ${d}`)),
     ...(is.todos.length === was.todos.length ? [] : [`todos: ${was.todos.length} before, ${is.todos.length} now`]),
     ...differences({ '.env': was.env }, { '.env': is.env }),

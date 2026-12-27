@@ -822,13 +822,14 @@ What it does, in order:
 4. Builds the release from the tag, Node 24.24 and Electron included.
 5. Runs `scripts/release-test.sh` on that build. In new Ubuntu containers it installs the build,
    upgrades to it from the previous release and rolls back, and checks that settings, todos and
-   `.env` stay the same. If it fails, nothing is pushed or published.
+   `.env` stay the same. If it fails, the tag isn't pushed and nothing is published.
 6. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
    publishes it last, so nobody sees a half-uploaded one.
 
 Other modes:
 
-- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub.
+- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub. `--local minor`
+  gives the build the next version, so the release test upgrades to it from the newest release.
   `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
 - `scripts/release-test.sh` runs step 5 on what is in `dist/`. The nightly `tests.yml` run does it too.
 - `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,

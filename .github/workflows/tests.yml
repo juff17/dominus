@@ -294,7 +294,8 @@ jobs:
       - run: ./test.sh mods
 
   release:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -303,7 +304,7 @@ jobs:
         with:
           node-version: "26"
           check-latest: true
-      - run: scripts/release.sh --local
+      - run: scripts/release.sh --local minor
       - run: scripts/release-test.sh
         env:
           GH_TOKEN: ${{ github.token }}

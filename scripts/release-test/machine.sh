@@ -6,10 +6,18 @@ USER_HOME=/home/tester
 
 say() { printf -- '-> %s\n' "$*"; }
 
+quietly() {
+  local out
+  out=$("$@" 2>&1) || {
+    printf 'FAIL %s\n%s\n' "$*" "$out" >&2
+    exit 1
+  }
+}
+
 say "Setting up a user with sudo and Claude Code"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl git openssl sudo >/dev/null 2>&1
+quietly apt-get update -qq
+quietly apt-get install -y -qq ca-certificates curl git openssl sudo
 useradd --create-home --shell /bin/bash tester
 echo 'tester ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/tester
 install -d -m 700 -o tester -g tester "/run/user/$(id -u tester)"
@@ -23,10 +31,10 @@ say "Serving the build over https"
 site=/srv/release
 mkdir -p "$site/node"
 tar -xzf "/build/dominus-$VERSION-linux-x64.tar.gz" -C "$site/node" --strip-components=3 "dominus-$VERSION/node/bin/node"
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
-  -keyout "$site/key.pem" -out "$site/cert.pem" 2>/dev/null
+quietly openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+  -keyout "$site/key.pem" -out "$site/cert.pem"
 cp "$site/cert.pem" /usr/local/share/ca-certificates/release-test.crt
-update-ca-certificates >/dev/null 2>&1
+quietly update-ca-certificates
 "$site/node/node" /test/serve.mjs "$site" /build &
 for _ in $(seq 50); do
   curl -fsS -o /dev/null https://localhost:8443/latest.json 2>/dev/null && break

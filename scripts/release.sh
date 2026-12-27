@@ -28,9 +28,9 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       Picks up a release from main that stopped after its commit: waits for the
       release-vX.Y.Z PR, merges it, tags, builds and publishes, and skips what
       is already done.
-  scripts/release.sh --local
-      Builds a release from the working tree into dist/, as it is: no
-      version bump, no git, no GitHub. Install it with
+  scripts/release.sh --local [patch|minor|major|x.y.z]
+      Builds a release from the working tree into dist/, as it is or with
+      that version in the build only: no git, no GitHub. Install it with
       dominus install dist/dominus-<version>-linux-x64.tar.gz.
   scripts/release.sh --publish-only vX.Y.Z
       Builds the tag again and uploads and publishes it: for a release whose
@@ -79,9 +79,9 @@ EOF
 }
 
 set_version() {
-  local v=$1
-  printf '%s\n' "$v" >"$ROOT/VERSION"
-  "$NODE" - "$v" "$ROOT" <<'EOF'
+  local v=$1 root=${2:-$ROOT}
+  printf '%s\n' "$v" >"$root/VERSION"
+  "$NODE" - "$v" "$root" <<'EOF'
 const [v, root] = process.argv.slice(2)
 const fs = require('node:fs')
 const files = ['desktop/package.json', 'plugins/dominus/.claude-plugin/plugin.json', 'plugins/diagram-pane/.claude-plugin/plugin.json', 'plugins/antigravity/plugin.json']
@@ -342,7 +342,11 @@ case ${1:-} in
   --local)
     src=$(mktemp -d "${TMPDIR:-/tmp}/dominus-src.XXXXXX")
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null --no-recursion --ignore-failed-read -cf - -T -) | tar -xf - -C "$src"
-    build "$src" "$(cat "$ROOT/VERSION")"
+    if [[ -n ${2:-} ]]; then
+      v=$(next_version "$2") || exit 1
+      set_version "$v" "$src"
+    fi
+    build "$src" "$(cat "$src/VERSION")"
     rm -rf "$src"
     ;;
   --resume)
