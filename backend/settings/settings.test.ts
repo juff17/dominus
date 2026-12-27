@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -88,7 +89,7 @@ test('set saves only changed values, and keeps keys it does not know', () => {
   assert.throws(() => set('no.such.key' as SettingKey, 1, file))
 })
 
-test('set holds a lock from its read to its write, and takes over one a writer that died left', () => {
+test('set holds a lock from its read to its write, and takes over one a writer that died left', t => {
   const file = fresh()
   const lock = `${file}.lock`
   mkdirSync(lock)
@@ -97,6 +98,19 @@ test('set holds a lock from its read to its write, and takes over one a writer t
   set('prBabysit.interval', 120, file)
   assert.equal(load(file)['prBabysit.interval'], 120)
   assert.equal(existsSync(lock), false, 'released once written')
+  const { renameSync: rename } = fs
+  const held: boolean[] = []
+  t.after(() => {
+    fs.renameSync = rename
+    syncBuiltinESMExports()
+  })
+  fs.renameSync = (from, to) => {
+    if (to === file) held.push(existsSync(lock))
+    rename(from, to)
+  }
+  syncBuiltinESMExports()
+  set('prBabysit.interval', 180, file)
+  assert.deepEqual(held, [true], 'the file is replaced while the lock is held')
 })
 
 test('every section starts with a heading, but the one that is a panel of its own', () => {

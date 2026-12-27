@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
+import { rec } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { changeRoutes } from './changes.ts'
 import type { Context } from './context.ts'
@@ -18,13 +19,14 @@ const folder = (name: string): string => {
   return dir
 }
 
-const answer = async (path: string, cwd: string, query = ''): Promise<number | [number, string]> => {
+const answer = async (path: string, cwd: string, query = ''): Promise<unknown> => {
   const agent = { id: 'a', title: 'draft-writer', cwd } as Agent
   const ctx = { log: logger('dominusd'), agent: () => agent } as unknown as Context
   const found = changeRoutes(ctx).find(r => r.method === 'GET' && r.path === path)
   assert.ok(found)
   try {
-    return (await found.handler({ params: { agentId: 'a' }, query: new URLSearchParams(query) } as unknown as Request)).status
+    const { status, json } = (await found.handler({ params: { agentId: 'a' }, query: new URLSearchParams(query) } as unknown as Request)) as { status: number; json?: unknown }
+    return [status, rec(json).files]
   } catch (err) {
     assert.ok(err instanceof Problem)
     return [err.status, err.type]
@@ -50,5 +52,7 @@ test('a folder that is gone, or whose worktree lost its repo, answers git-failed
 test('a folder in a git repo answers its changes', async () => {
   const repo = folder('repo')
   assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0)
-  assert.equal(await answer(LIST, repo), 200)
+  writeFileSync(join(repo, 'new.txt'), 'new\n')
+  const [status, files] = (await answer(LIST, repo)) as [number, { path: string; viewed: boolean }[]]
+  assert.deepEqual([status, files.map(f => [f.path, f.viewed])], [200, [['new.txt', false]]])
 })
