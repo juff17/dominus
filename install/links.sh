@@ -40,12 +40,6 @@ mkdir -p "$DEST/.local/bin"
 ln -sfn "$root/current/backend/bin/dominus" "$DEST/.local/bin/dominus"
 echo "  link    ~/.local/bin/dominus"
 
-widget="$DEST/.local/share/plasma/plasmoids/dev.dotfiles.agents"
-if [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfiles.agents" ]; then
-  rm "$widget"
-  echo "  unlink  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (the KDE widget is gone)"
-fi
-
 source "$repo/backend/bin/dominus-lib.sh"
 
 dropped=$(drop_blank_prompts "$PROMPTS_DEST")

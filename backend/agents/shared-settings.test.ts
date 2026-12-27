@@ -22,20 +22,24 @@ const file = JSON.parse(raw)
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
 const RULES = JSON.parse(SANDBOX_SETTINGS)
 
-test('the shipped file works on any machine: no secrets, env, home paths, or marketplace only the maintainer has', () => {
+test('the shipped file works on any machine: no secrets, env, home paths, or marketplace that others can’t add', () => {
   assert.equal(file.env, undefined, 'no environment values')
   assert.equal(file.sandbox, undefined, 'the sandbox is sandbox.json’s alone')
-  assert.equal(file.statusLine, undefined, 'the status line ran a script from a folder only the maintainer has')
-  assert.doesNotMatch(raw, /\/home\/|\/Users\/|jonathan/i, 'no path into anyone’s home')
+  assert.equal(file.statusLine, undefined, 'no status line, as it runs a script other machines don’t have')
+  assert.doesNotMatch(raw, /\/home\/|\/Users\//i, 'no path into anyone’s home')
   assert.doesNotMatch(raw, /token|secret|password|api[_-]?key/i)
   const known = Object.keys(file.extraKnownMarketplaces)
-  for (const [name, m] of Object.entries(file.extraKnownMarketplaces) as [string, { source: { source: string } }][]) {
-    assert.ok(name === 'dominus' || m.source.source === 'github', `${name} installs anywhere`)
-  }
+  assert.deepEqual(
+    file.extraKnownMarketplaces,
+    {
+      'claude-plugins-official': { source: { source: 'github', repo: 'anthropics/claude-plugins-official' } },
+      dominus: { source: { source: 'directory' } },
+    },
+    'only marketplaces everyone can add',
+  )
   for (const plugin of Object.keys(file.enabledPlugins)) {
     const market = plugin.split('@')[1]
     assert.ok(known.includes(market) || market === 'anthropic-plugin-directory', `${plugin} comes from a marketplace anyone can add`)
-    assert.notEqual(market, 'jstack')
   }
 })
 
