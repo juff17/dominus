@@ -14,17 +14,21 @@ utils:
       not: { regex: ^set(Timeout|Interval)$ }
   other-call:
     kind: call_expression
-    not: { matches: setter }
+    not:
+      any:
+        - matches: setter
+        - inside: { matches: setter, stopBy: end }
 rule:
   kind: call_expression
   all:
-    - has: { field: function, regex: ^(useEffect|useLayoutEffect|useSync|useDom)$ }
+    - has: { field: function, regex: ^(useEffect|useLayoutEffect|useSync)$ }
     - has:
         field: arguments
         has:
           kind: arrow_function
           any:
             - has: { field: body, matches: setter }
+            - has: { field: body, kind: binary_expression, has: { field: right, matches: setter } }
             - has:
                 field: body
                 kind: statement_block

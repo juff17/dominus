@@ -66,6 +66,12 @@ test('useSync undoes the last connection before the next, and when the component
 
 test('changes draws every listener again on tell, also for a tell before it subscribed', async () => {
   const store = changes()
+  let others = 0
+  const other = mount(() => {
+    store.useChanges()
+    others++
+    return null
+  }, {})
   let value = 0
   const seen: number[] = []
   const Part = () => {
@@ -82,10 +88,13 @@ test('changes draws every listener again on tell, also for a tell before it subs
   store.tell()
   await settle()
   assert.equal(seen.at(-1), 2)
+  assert.equal(others, 3)
   at.end()
   await settle()
   const drawn = seen.length
   store.tell()
   await settle()
   assert.equal(seen.length, drawn)
+  assert.equal(others, 4)
+  other.end()
 })
