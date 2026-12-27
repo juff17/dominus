@@ -18,6 +18,7 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
   let nextId = 0
   let usedAt = 0
   const waiting = new Map<number, Waiting>()
+  const stopped = new WeakSet<ChildProcess>()
 
   const settle = (id: number): Waiting | undefined => {
     const w = waiting.get(id)
@@ -29,16 +30,18 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
     for (const id of waiting.keys()) settle(id)?.reject(new Error(why))
   }
 
+  const gone = (c: ChildProcess, why: string) => {
+    if (child !== c) return
+    child = null
+    failAll(why)
+    c.kill('SIGKILL')
+  }
+
   const start = (): ChildProcess => {
     const env = Object.fromEntries(PASSED.flatMap(k => (process.env[k] === undefined ? [] : [[k, process.env[k]]])))
     const c = fork(path(), [modelDir()], { env, execArgv: [], serialization: 'advanced', stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
     child = c
     log.debug('speech engine starting', { pid: c.pid })
-    const gone = (why: string) => {
-      if (child !== c) return
-      child = null
-      failAll(why)
-    }
     c.on('message', (m: FromEngine) => {
       if (child !== c) return
       if ('isReady' in m) return log.info('speech engine started', { pid: c.pid, ms: m.ms })
@@ -49,11 +52,12 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
     })
     c.on('error', err => {
       log.error('speech engine failed', { pid: c.pid, err })
-      gone(err.message)
+      gone(c, err.message)
     })
+    c.on('disconnect', () => gone(c, 'the speech engine stopped'))
     c.on('exit', (code, signal) => {
-      if (child === c) log.error('speech engine exited', { pid: c.pid, exit: code, signal })
-      gone('the speech engine stopped')
+      if (!stopped.has(c)) log.error('speech engine exited', { pid: c.pid, exit: code, signal })
+      gone(c, 'the speech engine stopped')
     })
     return c
   }
@@ -62,6 +66,7 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
     const c = child
     if (!c) return
     child = null
+    stopped.add(c)
     failAll(`the speech engine was stopped: ${reason}`)
     c.kill('SIGKILL')
     log.info('speech engine stopped', { pid: c.pid, reason })
@@ -86,8 +91,9 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
           stop('hung')
         }, limitMs)
         waiting.set(id, { resolve, reject, timer })
-        child?.send({ id, pcm } satisfies ToEngine, err => {
-          if (err) settle(id)?.reject(err)
+        const c = child
+        c?.send({ id, pcm } satisfies ToEngine, err => {
+          if (err) gone(c, `the speech engine stopped: ${err.message}`)
         })
       }),
   }
