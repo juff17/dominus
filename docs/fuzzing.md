@@ -1,6 +1,6 @@
 # Fuzzing
 
-A fuzzer sends the real code large amounts of random and broken input, and watches for crashes, hangs, leaks and rules that don't hold. Nothing is fuzzed on a commit, a PR, a merge or a release.
+A fuzzer sends the real code large amounts of random and broken input, and watches for crashes, hangs, leaks and rules that don't hold. Nothing is fuzzed on a commit, a PR, a merge or a release. For an exact rule on small input, such as "what is saved reads back the same", write a [property-based test](../README.md#property-based-tests) instead.
 
 | When | How much | Where |
 |---|---|---|

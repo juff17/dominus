@@ -595,9 +595,17 @@ must hold for every input and you can check it without repeating the code under 
 - what is saved reads back the same, or doing it twice changes nothing
 - the result doesn't depend on something, such as where a stream was cut or the order of a list
 - something must never happen, such as a secret in the output or two holders of one lock
-- a parser takes any text without throwing
 
-For a rule with a few known cases, a normal test is shorter and easier to read.
+For a rule with a few known cases, a normal test is shorter and easier to read. For broken input from
+outside, where the question is whether anything crashes, hangs or leaks, add to a
+[fuzzer](#fuzzing) instead:
+
+| | Property-based test | Fuzzer |
+|---|---|---|
+| Asks | does this exact rule hold? | does anything break? |
+| Input | small and mostly valid | large, broken and hostile |
+| Runs | with every `unit` and `hub` run, on a fixed seed, in 1 to 2 s | every night and by hand, for minutes |
+| Lives in | `*.property.test.ts`, beside the code | `tests/fuzz/targets` |
 
 They sit beside the code as `*.property.test.ts` and use [fast-check](https://fast-check.dev)
 through [`tests/property.ts`](tests/property.ts). This one is in
