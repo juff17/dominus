@@ -22,6 +22,7 @@ export const obj = (properties: Record<string, Schema>, required: string[] = [])
 export const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
 
 export const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
+export const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 
 export const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 

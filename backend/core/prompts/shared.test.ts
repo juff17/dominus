@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { dir } from '../contract.ts'
-import { FOUND_WORKTREE, MADE_WORKTREE, OWN_WORKTREE, REVIEW_FLAGS, images } from './shared.ts'
+import { DOMINUS, FOUND_WORKTREE, MADE_WORKTREE, OWN_WORKTREE, REVIEW_FLAGS, images } from './shared.ts'
 import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from './ticket.ts'
 
 test('the images line stays on one line, because a tab agent’s command is typed into a shell', () => {
@@ -25,6 +25,10 @@ test('what Dominus needs from a ticket worker holds with any skill, because only
 
 test('every line that places an agent in a worktree warns about git stash, which all worktrees share', () => {
   for (const line of [OWN_WORKTREE, MADE_WORKTREE, FOUND_WORKTREE, BRANCH_LINE, FOLDER_LINE]) assert.match(line, /Never use git stash/)
+})
+
+test('every session is told to keep an open PR’s description up to date, because a skill of the user’s own may not say it', () => {
+  assert.match(DOMINUS, /propose_push for one already open, with the PR's description brought up to date in its body/)
 })
 
 test('an unfixed problem reaches the user with review flags on, whatever skill found it', () => {

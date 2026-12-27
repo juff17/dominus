@@ -105,6 +105,7 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] })
   await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] }] })
   await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' })
+  await callTool(api, 'propose_push', { prUrl: pr, worktree: '/w', body: 'What it does now.' })
   await callTool(api, 'propose_delete_comment', { prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' })
   await callTool(api, 'propose_resolve_comment', { prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' })
   assert.deepEqual(
@@ -118,6 +119,7 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
       { kind: 'reply', prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
       { kind: 'comment', prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] },
       { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' },
+      { kind: 'push', prUrl: pr, worktree: '/w', body: 'What it does now.' },
       { kind: 'delete', prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' },
       { kind: 'resolve', prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' },
     ],

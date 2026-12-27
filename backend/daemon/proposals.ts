@@ -33,6 +33,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     ...summary(p, ctx.agents(), ctx.prsOf),
     pr: p.pr ?? null,
     body: p.body ?? null,
+    bodyWas: p.body_was ?? null,
     briefing: p.briefing ?? null,
     thread: p.thread ?? null,
     comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,
@@ -146,7 +147,7 @@ const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
 const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
   Object.entries({
     reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files'],
-    push: ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
+    push: ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
     open: ['worktree', 'title', 'body', 'images', 'noShots', 'handoff', 'remote', 'forge', 'checks'],
     retry: JOB_FIELDS,
     manual: JOB_FIELDS,

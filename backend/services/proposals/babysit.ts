@@ -8,6 +8,7 @@ import { prRef } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
+import { describe, newDescription } from './description.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
@@ -362,7 +363,8 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
     throw invalid('The worktree is in the middle of a rebase, or on no branch: finish it (git rebase --continue) or abort it first', 'worktree')
   const head = await git(cx, wt, 'rev-parse', 'HEAD')
   const { ahead, shas, base, rebase, fresh, removes: gone } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, facts))
-  if (!ahead) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
+  const described = await newDescription(cx, url, req.body)
+  if (!ahead && (gone.length || described.body === undefined)) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
   if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
   const notesFor = new Map<string, string>()
   for (const n of notesIn) notesFor.set(n.sha, n.note)
@@ -384,7 +386,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === RebaseKind.Conflict })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, ...(await uiShots(cx, wt, rebase ? null : { from: lease, head }, req, { repo: parseUrl(url).repo, body: '' })), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== PushReason.Work ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, ...handoff, ...described, ...(await uiShots(cx, wt, rebase ? null : { from: lease, head }, req, { repo: parseUrl(url).repo, body: '' })), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
@@ -474,10 +476,17 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   const shots = hasShots ? await illustrated(p, cx, forgeOf(p).repo, `Screenshots of ${head.slice(0, 7)}:`) : null
   await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
-  await git(cx, wt, ...pushArgs(p))
+  const isDescribed = await describe(cx, p)
+  try {
+    if (head !== lease) await git(cx, wt, ...pushArgs(p))
+  } catch (e) {
+    if (!isDescribed) throw e
+    throw new Error(`The description was updated, but the push failed (${errorMessage(e)}). Try again pushes it`)
+  }
   const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : (shots?.refused ?? '')
   const n = Array.isArray(p.commits) ? p.commits.length : 0
-  return { message: `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}${after}`, extra: { head } }
+  const did = head === lease ? `Updated the description of ${text(p.pr.ref)}` : `Pushed ${n} commit${plural(n)} to ${branch}, now at ${head.slice(0, 7)}${isDescribed ? ', and updated the description' : ''}`
+  return { message: `${did}${after}`, extra: { head } }
 }
 
 export const built = (build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Record<string, unknown>>): Kind['build'] =>

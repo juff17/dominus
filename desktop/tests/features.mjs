@@ -42,6 +42,16 @@ const openedWithShots = async t => {
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
 
+const describedPush = async t => {
+  const approvals = join(t.w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const id = '1013-push-gizmo'
+  const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
+  const body = 'A failed payout is retried up to three times, and the user can cancel it.\n\n## Why\n\nOne network error lost the payout.\n\n## What changed\n\n- Each payout is tried three times\n- A waiting retry has a Cancel button'
+  writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, at: Date.now() - 60_000, body, body_was: 'A failed payout is retried once.\n\n## Why\n\nOne network error lost the payout.\n\n## What changed\n\n- Each payout is tried twice' }))
+  await proposal(id)(t)
+  await t.page.getByRole('region', { name: 'Description' }).waitFor()
+}
+
 const attachments = async t => {
   const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
   const id = '1011-comment-gizmo'
@@ -140,8 +150,8 @@ export const FEATURES = [
     does: 'Everything agents want to send under the user’s name, whole, before it goes: pushes and new PRs with their diff and screenshots, replies, comments, jobs. Nothing is sent until the user approves or a rule allows it.',
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
-    tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
-    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots },
+    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
+    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
   },
   {
     id: 'tickets',

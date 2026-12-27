@@ -80,6 +80,10 @@ End the way the session's instructions say: propose a PR, ask about merging,
 or stop at the commit. With no such instruction, say the branch and its
 worktree and ask what to do with it.
 
+A push to a PR that is open brings its description up to date too: when the
+user asks for changes after the PR was opened, the description has to match
+what the PR now does.
+
 For a PR, or a push to one that is open, say in its description what was
 reviewed, what was tested in the running app and how, and anything deferred or
 skipped with the reason. A bug's PR also shows the test or reproduction
