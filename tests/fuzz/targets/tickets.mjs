@@ -1,9 +1,9 @@
 import { manyLines, notOneOf, quietLog, unclean } from '../clean.mjs'
 import { fromDesktop } from '../desktop.mjs'
 import { brokenJson, mutated, text } from '../junk.mjs'
+import { SITE_URL } from '../../fixtures/names.ts'
 
 const PHASES = ['todo', 'doing', 'done']
-const SITE = 'https://acme.atlassian.net'
 const LEAVES = ['text', 'hardBreak', 'mention', 'status', 'emoji', 'date', 'inlineCard']
 const BLOCKS = ['paragraph', 'heading', 'codeBlock', 'blockquote', 'panel', 'expand', 'table', 'tableRow', 'tableCell', 'tableHeader', 'rule', 'blockCard', 'media', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem', 'mediaSingle', 'constructor']
 const MARKS = [[{ type: 'strong' }], [{ type: 'em' }, { type: 'strong' }], [{ type: 'code' }], []]
@@ -61,7 +61,7 @@ export async function open() {
       shown = said.join('\n  ')
       return { ok: status < 300, status, headers: { get: () => r.pick([null, '30', 'x', '-1']) }, text: async () => body }
     }
-    return jiraClient({ config: { site: SITE, email: 'a@b', token: 't', kind: r.pick(['scoped', 'classic']), cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] }, fetch, log: quietLog })
+    return jiraClient({ config: { site: SITE_URL, email: 'a@b', token: 't', kind: r.pick(['scoped', 'classic']), cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] }, fetch, log: quietLog })
   }
 
   async function client(r) {
@@ -74,8 +74,8 @@ export async function open() {
       if (bad) return bad
       if (!isBoard(JSON.parse(JSON.stringify(board.value)))) return 'a board Dominus then can’t read from its own cache'
       for (const ticket of [...board.value.mine, ...board.value.unassigned]) {
-        if (!ticket.url.startsWith(`${SITE}/browse/`)) return 'a ticket with a link to another site'
-        const lines = factLines(handoffFacts('jira', SITE, ticket, board.value))
+        if (!ticket.url.startsWith(`${SITE_URL}/browse/`)) return 'a ticket with a link to another site'
+        const lines = factLines(handoffFacts('jira', SITE_URL, ticket, board.value))
         const odd = lines.find(l => manyLines(l))
         if (odd) return `a fact line that is more than one line: ${JSON.stringify(odd)}`
         scoutText(ticket, null)
@@ -88,7 +88,7 @@ export async function open() {
     notes.documents++
     const issue = { fields: { ...ISSUE.fields, description: mutated(r, doc(r), 0.01) } }
     shown = JSON.stringify(issue.fields.description)
-    const got = parseText(issue, { comments: [{ body: doc(r) }] }, key => `${SITE}/browse/${encodeURIComponent(key.toWellFormed())}`)
+    const got = parseText(issue, { comments: [{ body: doc(r) }] }, key => `${SITE_URL}/browse/${encodeURIComponent(key.toWellFormed())}`)
     const bad = linksIn(blocks(got.description)).find(url => !/^https?:\/\//i.test(url))
     if (bad !== undefined) return `a link in a ticket that leads to ${JSON.stringify(bad)}`
     if (wiki(got.description, new Map()).includes('undefined')) return 'a Jira comment says undefined, which nobody wrote'
@@ -107,7 +107,7 @@ export async function open() {
     missingRequired(t, /** @type {any} */ ({ id: '1', name: 'Story', fields: specs, sprint }))
     try {
       issueBody(t, new Map())
-      ticketKey(r.chance(0.5) ? `${SITE}/browse/${text(r, WORDS)}` : text(r), { site: SITE })
+      ticketKey(r.chance(0.5) ? `${SITE_URL}/browse/${text(r, WORDS)}` : text(r), { site: SITE_URL })
     } catch (err) {
       if (!(err instanceof Error) || ['TypeError', 'RangeError', 'URIError'].includes(err.name)) throw err
     }

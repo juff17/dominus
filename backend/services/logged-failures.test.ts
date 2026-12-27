@@ -19,6 +19,7 @@ import { babysitNotes } from './merge-cleanup.ts'
 import { gitConfigOf, repoRootOf } from './monitors/checkout.ts'
 import { takeLock as takeWatch } from './watchers/pr-lock.ts'
 import { lockHeld, stateFiles, takeLock } from './watchers/shared.ts'
+import { PROJECT } from '../../tests/fixtures/names.ts'
 
 let root: string
 const was = { AGENT_HUB_LOG_DIR: process.env.AGENT_HUB_LOG_DIR, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME }
@@ -50,7 +51,7 @@ const loop = (name: string): string => {
   symlinkSync(path, path)
   return path
 }
-const PR = { host: 'github.com', repo: 'jl/gad', number: 7 }
+const PR = { host: 'github.com', repo: PROJECT, number: 7 }
 const appName = (home: string) => defaultAppName('inode/directory', { HOME: home, XDG_DATA_DIRS: '/none' }, async () => ({ ok: true, out: 'files.desktop\n', err: '', exit: 0 }))
 
 test('files and folders that aren’t there log nothing', async () => {

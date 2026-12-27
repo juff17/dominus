@@ -17,8 +17,9 @@ import { type PrForge, type Snap, LOG, PrGitHub, PrGitLab } from './pr-forge.ts'
 import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
 import { ShapeError } from './reply.ts'
 import { emitter } from './shared.ts'
+import { CLONE_URL, GROUP_PROJECT, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
-const URL = 'https://github.com/u/gad/pull/91'
+const URL = pullUrl(91)
 const down = (): ApiError => new ApiError('down', 'failed', ['gh', 'api'], 1)
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -125,8 +126,8 @@ describe('report', () => {
   test('stage order is by first job id, and a check with no group has no progress', () => {
     const checks = [chk(9, 'deploy', 'd', 'waiting'), chk(3, 'test', 't', 'running'), chk(5, 'qa', 'q', 'manual'), chk(1, 'build', 'b', 'canceled')]
     assert.deepEqual(poll(snap({ checks }), fresh()), ['[manual] q (stage qa) id=5 https://ci/5 | build ⊘ · test ⏳ · qa ⏸ · deploy'])
-    const run: Job = { id: 'run:9', name: 'workflow Fork CI (action required)', status: 'manual', url: 'https://github.com/u/gad/actions/runs/9', waited: 0, allow_failure: false }
-    assert.deepEqual(poll(snap({ checks: [run] }), fresh()), ['[manual] workflow Fork CI (action required) id=run:9 https://github.com/u/gad/actions/runs/9'])
+    const run: Job = { id: 'run:9', name: 'workflow Fork CI (action required)', status: 'manual', url: 'https://github.com/jd/gizmo/actions/runs/9', waited: 0, allow_failure: false }
+    assert.deepEqual(poll(snap({ checks: [run] }), fresh()), ['[manual] workflow Fork CI (action required) id=run:9 https://github.com/jd/gizmo/actions/runs/9'])
     assert.equal(poll(snap({ checks: [chk(3, 'test', 'unit', 'failed', { url: '' })] }), fresh())[0], '[failed] unit (stage test) id=3  | test ✗')
   })
 
@@ -267,7 +268,7 @@ describe('report', () => {
 function stand(snaps: (Snap | Error)[], before?: (left: number) => void): PrForge {
   return {
     host: 'github.com',
-    project: 'u/gad',
+    project: PROJECT,
     cli: 'gh',
     me: async () => 'me',
     problem: () => null,
@@ -335,7 +336,7 @@ describe('the watch loop', () => {
       first.map(l => l.split(' ')[0]),
       ['[watch]', '[settings]', '[conflict]', '[behind]', '[failed]', '[manual]', '[review]', '[comment]', '[closed]'],
     )
-    setNotes(notesPath(prBase({ host: 'github.com', project: 'u/gad' }, 91), 's1'), ['lease_sha=abc'])
+    setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), ['lease_sha=abc'])
     const [, again] = await watch(forge(), '--session', 's1')
     assert.deepEqual(
       again.map(l => l.split(' ')[0]),
@@ -350,7 +351,7 @@ describe('the watch loop', () => {
     const worktree = join(clone, '.claude', 'worktrees', 'babysit-91')
     mkdirSync(worktree, { recursive: true })
     const real = realpathSync(worktree)
-    setNotes(notesPath(prBase({ host: 'github.com', project: 'u/gad' }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
+    setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
     const ran: string[] = []
     const git = (args: string[]) => {
       ran.push(args.slice(2).join(' '))
@@ -418,7 +419,7 @@ describe('the watch loop', () => {
   function propose(id: string, fields: Record<string, unknown> = {}): string {
     const dir = join(b.run, 'agent-hub', 'approvals')
     mkdirSync(dir, { recursive: true })
-    const p: Record<string, unknown> = { id, kind: 'reply', session: 's1', pr: { key: 'github.com/u/gad#91' }, status: 'done', title: 'Reply to @alice', result: { message: 'Posted the reply to @alice' }, reported: false, ...fields }
+    const p: Record<string, unknown> = { id, kind: 'reply', session: 's1', pr: { key: 'github.com/jd/gizmo#91' }, status: 'done', title: 'Reply to @alice', result: { message: 'Posted the reply to @alice' }, reported: false, ...fields }
     for (const k of Object.keys(p)) if (p[k] === null) delete p[k]
     writeFileSync(join(dir, `${id}.json`), JSON.stringify(p))
     return join(dir, `${id}.json`)
@@ -441,7 +442,7 @@ describe('the watch loop', () => {
   })
 
   test('an outcome is told and settled under the proposal’s lock; a held lock leaves it for the next look', () => {
-    const key = 'github.com/u/gad#91'
+    const key = 'github.com/jd/gizmo#91'
     const dir = join(b.run, 'agent-hub', 'approvals')
     const removed = propose('5-reply-done')
     const kept = propose('6-reply-failed', { status: 'failed', result: { message: 'no' } })
@@ -479,7 +480,7 @@ describe('the watch loop', () => {
     const final = propose('7-retry-old', { kind: 'retry', status: 'failed', title: 'Retry job: unit', result: { message: 'unit is from an older head', isFinal: true } })
     const told = propose('8-retry-told', { kind: 'retry', status: 'failed', title: 'Retry job: lint', result: { message: 'lint is from an older head', isFinal: true }, reported: true })
     const again = propose('9-retry-again', { kind: 'retry', status: 'failed', title: 'Retry job: e2e', result: { message: 'HTTP 502' } })
-    const key = 'github.com/u/gad#91'
+    const key = 'github.com/jd/gizmo#91'
     assert.deepEqual(
       outcomes(key, 's1').map(o => o.text),
       [
@@ -492,7 +493,7 @@ describe('the watch loop', () => {
 
   test('a merged PR withdraws its waiting proposals', async () => {
     propose('p1', { kind: 'retry', status: 'pending' })
-    propose('p2', { kind: 'retry', status: 'pending', pr: { key: 'github.com/u/gad#910' } })
+    propose('p2', { kind: 'retry', status: 'pending', pr: { key: 'github.com/jd/gizmo#910' } })
     await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
     assert.deepEqual(readdirSync(join(b.run, 'agent-hub', 'approvals')), ['p2.json'])
   })
@@ -505,9 +506,9 @@ describe('the watch loop', () => {
     propose('old-failed', { kind: 'retry', status: 'failed', job: { id: '11', sha: A }, reported: true })
     propose('a-reply', { kind: 'reply', status: 'failed', reported: true })
     propose('new-failed', { kind: 'retry', status: 'failed', job: { id: '15', sha: B }, reported: true })
-    propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/u/gad#910' } })
-    propose('its-run', { kind: 'retry', status: 'pending', job: { id: '13', sha: A, pr_number: 91 }, pr: { key: 'github.com/u/gad/pipelines/5' } })
-    propose('other-run', { kind: 'retry', status: 'pending', job: { id: '14', sha: A, pr_number: 910 }, pr: { key: 'github.com/u/gad/pipelines/6' } })
+    propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/jd/gizmo#910' } })
+    propose('its-run', { kind: 'retry', status: 'pending', job: { id: '13', sha: A, pr_number: 91 }, pr: { key: 'github.com/jd/gizmo/pipelines/5' } })
+    propose('other-run', { kind: 'retry', status: 'pending', job: { id: '14', sha: A, pr_number: 910 }, pr: { key: 'github.com/jd/gizmo/pipelines/6' } })
     const dir = join(b.run, 'agent-hub', 'approvals')
     let left: string[] = []
     const forge = stand([snap(), snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
@@ -525,8 +526,8 @@ describe('the watch loop', () => {
     const boom = () => {
       throw Object.assign(new Error("EACCES: permission denied, scandir '/run/approvals'"), { code: 'EACCES' })
     }
-    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: EACCES: permission denied, scandir '/run/approvals'", ran: false }])
-    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [])
+    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: PROJECT }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: EACCES: permission denied, scandir '/run/approvals'", ran: false }])
+    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: PROJECT }, 91, 's1', undefined, boom), [])
   })
 })
 
@@ -538,7 +539,7 @@ describe('reading through dominusd', () => {
       const mark = marks[Math.min(seen.polls, marks.length - 1)]
       seen.polls++
       t += 60_000
-      return [{ forge: 'gh', host: 'github.com', me: 'me', at: t, ms: 1, ok: true, prs: mark === null ? [] : [{ repo: 'u/gad', number: 91, mark } as Pr] }]
+      return [{ forge: 'gh', host: 'github.com', me: 'me', at: t, ms: 1, ok: true, prs: mark === null ? [] : [{ repo: PROJECT, number: 91, mark } as Pr] }]
     }
     const forge = (snaps: Snap[]) => stand(snaps, () => seen.reads++)
     return { deps: { hosts, now: () => t }, seen, forge }
@@ -579,7 +580,7 @@ describe('reading through dominusd', () => {
 
 describe('the command against a fake gh and glab', () => {
   async function cli(url: string, ...argv: string[]): Promise<[number, string[]]> {
-    const clone = b.clone(['origin', url.includes('github') ? 'git@github.com:u/gad.git' : 'git@gitlab.com:grp/sub/gad.git'])
+    const clone = b.clone(['origin', url.includes('github') ? CLONE_URL : 'git@gitlab.com:grp/sub/gizmo.git'])
     const c = capture()
     const code = await main([url, '-C', clone, ...argv], { write: c.write, sleep: async () => {} })
     return [code, c.lines]
@@ -588,7 +589,7 @@ describe('the command against a fake gh and glab', () => {
   test('one GitHub poll prints every open event, in nine calls', async () => {
     b.routes(fixture('github_pr.json'))
     const [code, lines] = await cli(GH_URL, '--once')
-    const run = 'https://github.com/u/gad/actions/runs'
+    const run = 'https://github.com/jd/gizmo/actions/runs'
     const tail = ' | CI ✗ · QA ⏳ · Deploy ⏸ · ci/jenkins ✗ · coverage ⏳ · license/cla ✓'
     assert.equal(code, 0)
     assert.deepEqual(lines, [
@@ -608,7 +609,7 @@ describe('the command against a fake gh and glab', () => {
       `[comment] @carol on review summary: "Please add tests for page 2." id=rv:7002 ${GH_URL}#pullrequestreview-7002`,
       `[comment] @erin on review summary: "Superseded." id=rv:7004 ${GH_URL}#pullrequestreview-7004`,
     ])
-    const GH = 'repos/u/gad'
+    const GH = 'repos/jd/gizmo'
     assert.deepEqual(b.paths(), [
       ['gh', 'GET', 'user'],
       ['gh', 'GET', `${GH}/pulls/91`],
@@ -621,13 +622,13 @@ describe('the command against a fake gh and glab', () => {
       ['gh', 'GET', `${GH}/pulls/91/reviews?per_page=100&page=1`],
     ])
     const graphql = b.calls().find(c => c.path === 'graphql')
-    assert.deepEqual(graphql?.argv.slice(-6), ['-f', 'owner=u', '-f', 'name=gad', '-F', 'number=91'])
+    assert.deepEqual(graphql?.argv.slice(-6), ['-f', 'owner=jd', '-f', 'name=gizmo', '-F', 'number=91'])
   })
 
   test('one GitLab poll prints every open event, in six calls', async () => {
     b.routes(fixture('gitlab_mr.json'))
     const [code, lines] = await cli(GL_URL, '--once', '--stuck-after', '30')
-    const jobs = 'https://gitlab.com/grp/sub/gad/-/jobs'
+    const jobs = 'https://gitlab.com/grp/sub/gizmo/-/jobs'
     const tail = ' | build ✓ · test ⏳ · deploy ⏸ · post · qa ⏳'
     assert.equal(code, 0)
     assert.deepEqual(lines, [
@@ -653,12 +654,12 @@ describe('the command against a fake gh and glab', () => {
 
   test('a session saves its state and notes in the cache, which a re-arm keeps', async () => {
     const routes = fixture('github_pr.json')
-    Object.assign(routes['repos/u/gad/pulls/91'] as object, { merged: false, state: 'closed' })
+    Object.assign(routes['repos/jd/gizmo/pulls/91'] as object, { merged: false, state: 'closed' })
     b.routes(routes)
     const [code, lines] = await cli(GH_URL, '--session', 's1', '--interval', '15')
     assert.equal(code, 0)
     assert.deepEqual(lines.map(l => l.split(' ')[0]), ['[watch]', '[settings]', '[closed]'])
-    const base = prBase({ host: 'github.com', project: 'u/gad' }, 91)
+    const base = prBase({ host: 'github.com', project: PROJECT }, 91)
     assert.deepEqual(loadNotes(notesPath(base, 's1')), { branch: 'feat/pagination', remote: 'origin', base: 'main', base_remote: 'origin' })
     assert.equal(JSON.parse(readFileSync(`${base}.lock-holder`, 'utf8')).session, 's1')
     assert.equal(JSON.parse(readFileSync(`${base}.s1.json`, 'utf8')).sha, GH_SHA)
@@ -671,7 +672,7 @@ describe('the command against a fake gh and glab', () => {
 
   test('another session holding the lock is busy, before any API call', async () => {
     b.routes(fixture('github_pr.json'))
-    const base = prBase({ host: 'github.com', project: 'u/gad' }, 91)
+    const base = prBase({ host: 'github.com', project: PROJECT }, 91)
     const held = await takeLock(base, 's1')
     assert.ok(held)
     try {
@@ -705,8 +706,8 @@ describe('the command against a fake gh and glab', () => {
     const clone = b.clone(['origin', 'git@github.com:someone/else.git'])
     const c = capture()
     assert.equal(await main([GH_URL, '-C', clone, '--once'], { write: c.write }), 2)
-    assert.deepEqual(c.lines, [`[setup] ${clone} has no git remote for github.com/u/gad. Run from a clone of that repo, or pass -C <path>.`])
-    for (const url of ['https://github.com/u/gad/pulls', 'https://gitlab.com/a/b/merge_requests/1', 'not a url']) assert.deepEqual(await cli(url, '--once'), [2, [`[setup] not a PR URL: ${url}`]])
+    assert.deepEqual(c.lines, [`[setup] ${clone} has no git remote for github.com/jd/gizmo. Run from a clone of that repo, or pass -C <path>.`])
+    for (const url of ['https://github.com/jd/gizmo/pulls', 'https://gitlab.com/a/b/merge_requests/1', 'not a url']) assert.deepEqual(await cli(url, '--once'), [2, [`[setup] not a PR URL: ${url}`]])
     await assert.rejects(main([GH_URL], { write: () => {} }), (e: unknown) => e instanceof Usage && e.code === 2 && e.text.includes('--session is required unless --once'))
   })
 
@@ -716,7 +717,7 @@ describe('the command against a fake gh and glab', () => {
       const c = capture()
       assert.equal(await main([GH_URL, '--set', 'lease_sha=abc'], { write: c.write }), 0)
       assert.deepEqual(c.lines, ['[saved] lease_sha abc'])
-      assert.equal(existsSync(notesPath(prBase({ host: 'github.com', project: 'u/gad' }, 91), 'claude-7')), true)
+      assert.equal(existsSync(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 'claude-7')), true)
     } finally {
       r()
     }
@@ -737,17 +738,17 @@ describe('the forge side', () => {
   test('a GitHub snapshot reads conflicts, forks and paging', async () => {
     const routes = fixture('github_pr.json')
     b.routes(routes)
-    const gh = new PrGitHub('github.com', 'u/gad', LOG)
+    const gh = new PrGitHub('github.com', PROJECT, LOG)
     const s = await gh.snapshot(91)
     assert.deepEqual([s.conflict, s.needs_rebase, s.behind, s.runs_open, s.fork], [false, true, 3, true, false])
     assert.equal(s.comments.length, 9)
     assert.deepEqual(s.reviews.map(r => r.id), ['rv:7001', 'rv:7002'])
-    Object.assign(routes['repos/u/gad/pulls/91'] as object, { merged: true, state: 'closed', merge_commit_sha: 'c'.repeat(40) })
+    Object.assign(routes['repos/jd/gizmo/pulls/91'] as object, { merged: true, state: 'closed', merge_commit_sha: 'c'.repeat(40) })
     b.routes(routes)
     b.resetCalls()
     const done = await gh.snapshot(91)
     assert.deepEqual([done.state, done.merged_sha], ['merged', 'c'.repeat(40)])
-    assert.deepEqual(b.paths(), [['gh', 'GET', 'repos/u/gad/pulls/91']])
+    assert.deepEqual(b.paths(), [['gh', 'GET', 'repos/jd/gizmo/pulls/91']])
   })
 
   test('a GitLab snapshot of a merged-results pipeline lists its jobs', async () => {
@@ -757,10 +758,10 @@ describe('the forge side', () => {
     routes[`${GL_PROJ}/repository/commits/${merge}`] = { id: merge, parent_ids: ['t'.repeat(40), mr.sha] }
     mr.head_pipeline = { id: 555, sha: merge, ref: 'refs/merge-requests/91/merge' }
     b.routes(routes)
-    assert.ok((await new PrGitLab('gitlab.com', 'grp/sub/gad', LOG).snapshot(91)).checks.length)
+    assert.ok((await new PrGitLab('gitlab.com', GROUP_PROJECT, LOG).snapshot(91)).checks.length)
     mr.head_pipeline = { id: 555, sha: merge, ref: 'refs/merge-requests/92/merge' }
     b.routes(routes)
-    assert.deepEqual((await new PrGitLab('gitlab.com', 'grp/sub/gad', LOG).snapshot(91)).checks, [])
+    assert.deepEqual((await new PrGitLab('gitlab.com', GROUP_PROJECT, LOG).snapshot(91)).checks, [])
   })
 
   test('after a merge, a GitLab watch reads the newest pipeline of the merge commit on its base', async () => {
@@ -768,7 +769,7 @@ describe('the forge side', () => {
     const sha = 'c'.repeat(40)
     const mr = routes[`${GL_PROJ}/merge_requests/91?include_diverged_commits_count=true`] as Record<string, unknown>
     const path = `${GL_PROJ}/pipelines?sha=${sha}&ref=main&order_by=id&sort=desc&per_page=1`
-    const gl = new PrGitLab('gitlab.com', 'grp/sub/gad', LOG)
+    const gl = new PrGitLab('gitlab.com', GROUP_PROJECT, LOG)
     for (const [how, over, want] of [['a merge commit', { merge_commit_sha: sha, squash_commit_sha: 'd'.repeat(40) }, sha], ['a squash', { merge_commit_sha: null, squash_commit_sha: sha }, sha], ['a fast-forward', { merge_commit_sha: null, squash_commit_sha: null }, mr.sha]] as const) {
       Object.assign(mr, { state: 'merged', ...over })
       b.routes(routes)
@@ -777,10 +778,10 @@ describe('the forge side', () => {
     routes[path] = []
     b.routes(routes)
     assert.deepEqual(await gl.mergeRun(sha, 'main'), { checks: [], runs_open: false, url: '' })
-    routes[path] = [{ id: 555, web_url: 'https://gitlab.com/grp/sub/gad/-/pipelines/555' }]
+    routes[path] = [{ id: 555, web_url: 'https://gitlab.com/grp/sub/gizmo/-/pipelines/555' }]
     b.routes(routes)
     const run = await gl.mergeRun(sha, 'main')
-    assert.equal(run.url, 'https://gitlab.com/grp/sub/gad/-/pipelines/555')
+    assert.equal(run.url, 'https://gitlab.com/grp/sub/gizmo/-/pipelines/555')
     assert.ok(run.checks.length > 0)
   })
 
@@ -790,7 +791,7 @@ describe('the forge side', () => {
     assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/watch.ts', 'u', '--session', 's1']), true)
     assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/pr.ts', 'u', '--session', 's2']), false)
     assert.equal(isWatcher(1, 's1', () => ['sleep', '60']), false)
-    const gh = new PrGitHub('github.com', 'u/gad', LOG)
+    const gh = new PrGitHub('github.com', PROJECT, LOG)
     assert.equal(loginHint(gh.cli, gh.host).includes('gh auth login --hostname github.com'), true)
   })
 })

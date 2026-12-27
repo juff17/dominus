@@ -5,6 +5,7 @@ import { JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../backend/settings/scopes.ts'
 import type { JiraLogin, LoginCheck } from '../../backend/services/tickets/jira.ts'
 import { type JiraAsk, type JiraNow, askJira } from './jira.ts'
 import { jiraLines } from './plan.ts'
+import { ACCOUNT_EMAIL, SITE_URL } from '../../tests/fixtures/names.ts'
 
 const blank: JiraNow = { site: '', email: '', kind: 'scoped', isTokenSet: false, fromEnv: [] }
 const TOKEN = 'secret-token-value'
@@ -19,7 +20,7 @@ function fake(o: { setUp?: boolean; change?: boolean; site?: string; kind?: 'sco
     },
     input: async c => {
       seen.asked.push(c.message)
-      return /site/.test(c.message) ? (o.site ?? 'acme.atlassian.net') : 'me@acme.test'
+      return /site/.test(c.message) ? (o.site ?? 'acme.atlassian.net') : ACCOUNT_EMAIL
     },
     select: async c => {
       seen.asked.push(c.message)
@@ -48,7 +49,7 @@ test('the Jira page can be skipped, and then nothing is asked or checked', async
 test('before the token it links the token page and lists every scope, then checks the values with Jira', async () => {
   const f = fake({})
   const got = await askJira(f.ask, f.screen, blank, f.check, 6, 6)
-  assert.deepEqual(got, { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: TOKEN, kind: 'scoped' })
+  assert.deepEqual(got, { site: SITE_URL, email: ACCOUNT_EMAIL, token: TOKEN, kind: 'scoped' })
   const notes = f.seen.notes.join('\n')
   assert.ok(notes.includes(JIRA_TOKEN_PAGE))
   for (const s of JIRA_SCOPES) assert.ok(notes.includes(s.scope), `${s.scope} listed`)
@@ -72,7 +73,7 @@ test("Jira's reason is shown when it refuses, and the user can try again or skip
 })
 
 test('with Jira already set, the page says so and keeps it unless the user changes it', async () => {
-  const now: JiraNow = { site: 'https://acme.atlassian.net', email: 'me@acme.test', kind: 'scoped', isTokenSet: true, fromEnv: ['JIRA_SITE'] }
+  const now: JiraNow = { site: SITE_URL, email: ACCOUNT_EMAIL, kind: 'scoped', isTokenSet: true, fromEnv: ['JIRA_SITE'] }
   const f = fake({ change: false })
   assert.equal(await askJira(f.ask, f.screen, now, f.check, 6, 6), null)
   assert.equal(f.seen.asked.length, 1)
@@ -81,7 +82,7 @@ test('with Jira already set, the page says so and keeps it unless the user chang
 })
 
 test('the review shows the site and email and says the token is set, never its value', () => {
-  const text = jiraLines({ site: 'https://acme.atlassian.net', email: 'me@acme.test', kind: 'scoped' }, '/x/.env')
+  const text = jiraLines({ site: SITE_URL, email: ACCOUNT_EMAIL, kind: 'scoped' }, '/x/.env')
     .map(l => `${l.text} ${l.dim ?? ''}`)
     .join('\n')
   assert.match(text, /acme\.atlassian\.net/)

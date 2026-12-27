@@ -11,6 +11,7 @@ import { type Pr, forgeClient, parseGithub } from './forge.ts'
 import { Role, rolePrs } from './rows.ts'
 import { noTally } from './tally.ts'
 import { othersThan, watchedSearches } from './watching.ts'
+import { GITLAB_HOST, LOGIN, mrUrl, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
@@ -30,20 +31,20 @@ test('GitHub: one GraphQL answer gives every PR, flagged mine or review, with it
   const json = JSON.parse(readFileSync(join(FIXTURES, 'gh-graphql.json'), 'utf8'))
   const parsed = parseGithub(json, 'github.com')
   assert.ok(parsed)
-  assert.equal(parsed.me, 'jl')
+  assert.equal(parsed.me, LOGIN)
   const prs = byRef(parsed.prs)
-  assert.deepEqual([...prs.keys()], ['jl/dotfiles#44', 'jl/gad#77', 'jl/jstack#9', 'jl/notes#3', 'amy/site#12'])
-  const dot = prs.get('jl/dotfiles#44')!
-  assert.deepEqual([dot.mine, dot.review, dot.head, dot.base, dot.url], [true, false, 'jl/tidy-install', 'main', 'https://github.com/jl/dotfiles/pull/44'])
+  assert.deepEqual([...prs.keys()], ['jd/dot-demo#44', 'jd/gizmo#77', 'jd/jigsaw#9', 'jd/notes#3', 'amy/site#12'])
+  const dot = prs.get('jd/dot-demo#44')!
+  assert.deepEqual([dot.mine, dot.review, dot.head, dot.base, dot.url], [true, false, 'jd/tidy-install', 'main', 'https://github.com/jd/dot-demo/pull/44'])
   assert.deepEqual(untallied(dot.pipeline), { state: 'passed', job: '', done: 2, total: 2 })
   assert.deepEqual(dot.reviews, { approvedBy: [], required: 0, changes: true, waiting: false, threads: 3, reviewers: ['amy'] })
   assert.deepEqual(dot.branch, { state: 'behind', behind: null })
-  assert.deepEqual(untallied(prs.get('jl/gad#77')!.pipeline), { state: 'manual', job: 'deploy:staging', done: 2, total: 3 })
-  assert.deepEqual(prs.get('jl/gad#77')!.reviews.approvedBy, ['amy'])
-  assert.deepEqual(untallied(prs.get('jl/jstack#9')!.pipeline), { state: 'running', job: '', done: 3, total: 9 })
-  assert.equal(prs.get('jl/jstack#9')!.reviews.waiting, true)
-  assert.deepEqual(untallied(prs.get('jl/notes#3')!.pipeline), { state: 'failed', job: 'lint', done: 2, total: 2 })
-  assert.deepEqual(['jl/gad#77', 'jl/jstack#9', 'jl/notes#3'].map(r => standing(prs.get(r)!)), ['2 passed, 1 manual', '3 passed, 6 running', '1 passed, 1 failed'])
+  assert.deepEqual(untallied(prs.get('jd/gizmo#77')!.pipeline), { state: 'manual', job: 'deploy:staging', done: 2, total: 3 })
+  assert.deepEqual(prs.get('jd/gizmo#77')!.reviews.approvedBy, ['amy'])
+  assert.deepEqual(untallied(prs.get('jd/jigsaw#9')!.pipeline), { state: 'running', job: '', done: 3, total: 9 })
+  assert.equal(prs.get('jd/jigsaw#9')!.reviews.waiting, true)
+  assert.deepEqual(untallied(prs.get('jd/notes#3')!.pipeline), { state: 'failed', job: 'lint', done: 2, total: 2 })
+  assert.deepEqual(['jd/gizmo#77', 'jd/jigsaw#9', 'jd/notes#3'].map(r => standing(prs.get(r)!)), ['2 passed, 1 manual', '3 passed, 6 running', '1 passed, 1 failed'])
   assert.deepEqual([prs.get('amy/site#12')!.mine, prs.get('amy/site#12')!.review, prs.get('amy/site#12')!.author], [false, true, 'amy'])
   assert.equal(parseGithub({ errors: [{ message: 'no' }] }, 'github.com'), null)
 })
@@ -51,7 +52,7 @@ test('GitHub: one GraphQL answer gives every PR, flagged mine or review, with it
 test('GitHub: asked only while your review is requested; a PR you reviewed already is review but not asked', () => {
   const json = JSON.parse(readFileSync(join(FIXTURES, 'gh-graphql.json'), 'utf8'))
   const asked = byRef(parseGithub(json, 'github.com')!.prs)
-  assert.deepEqual([asked.get('amy/site#12')!.asked, asked.get('jl/gad#77')!.asked], [true, false])
+  assert.deepEqual([asked.get('amy/site#12')!.asked, asked.get('jd/gizmo#77')!.asked], [true, false])
   const { review, reviewed: _, ...rest } = json.data
   const moved = { ...json, data: { ...rest, review: { nodes: [] }, reviewed: review } }
   const site = byRef(parseGithub(moved, 'github.com')!.prs).get('amy/site#12')!
@@ -67,17 +68,17 @@ test('GitHub checks: none, all canceled, and a status still pending', () => {
 })
 
 test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', async () => {
-  const r = await forgeClient({ run: fake(), log: quiet }).fetch('gl', 'gitlab.example.com')
+  const r = await forgeClient({ run: fake(), log: quiet }).fetch('gl', GITLAB_HOST)
   assert.equal(r.ok, true)
-  assert.equal(r.me, 'jl')
+  assert.equal(r.me, LOGIN)
   const prs = byRef(r.prs)
-  assert.deepEqual([...prs.keys()].sort(), ['jl/ci-playground!128', 'platform/api!512', 'platform/api!520', 'platform/web!88'])
+  assert.deepEqual([...prs.keys()].sort(), ['jd/ci-demo!128', 'platform/api!512', 'platform/api!520', 'platform/web!88'])
   const api = prs.get('platform/api!512')!
-  assert.deepEqual([api.mine, api.review, api.asked, api.title, api.url], [true, false, false, 'Rate-limit the export endpoint', 'https://gitlab.example.com/platform/api/-/merge_requests/512'])
+  assert.deepEqual([api.mine, api.review, api.asked, api.title, api.url], [true, false, false, 'Rate-limit the export endpoint', mrUrl(512, TEAM_PROJECT, GITLAB_HOST)])
   assert.deepEqual(api.branch, { state: 'conflict', behind: null })
   assert.deepEqual(api.pipeline.state, 'passed')
   assert.deepEqual(api.reviews, { approvedBy: [], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['raj', 'mei'] })
-  const ci = prs.get('jl/ci-playground!128')!
+  const ci = prs.get('jd/ci-demo!128')!
   assert.deepEqual(untallied(ci.pipeline), { state: 'failed', job: 'test:unit', done: 3, total: 3 })
   assert.deepEqual(ci.branch, { state: 'behind', behind: 4 })
   assert.deepEqual([ci.reviews.approvedBy, ci.reviews.threads], [['mei'], 3])
@@ -96,8 +97,8 @@ test('GitHub: each PR carries a mark that moves with what was read, as a new com
   assert.deepEqual(marks(), before)
   json.data.mine.nodes.find((n: { number: number }) => n.number === 44).comments = { totalCount: 1 }
   const after = marks()
-  assert.notEqual(after.get('jl/dotfiles#44'), before.get('jl/dotfiles#44'))
-  assert.equal(after.get('jl/gad#77'), before.get('jl/gad#77'))
+  assert.notEqual(after.get('jd/dot-demo#44'), before.get('jd/dot-demo#44'))
+  assert.equal(after.get('jd/gizmo#77'), before.get('jd/gizmo#77'))
 })
 
 test('GitLab: a refresh reuses an unchanged PR’s approvals, threads and finished jobs, until they’re too old', async () => {
@@ -113,10 +114,10 @@ test('GitLab: a refresh reuses an unchanged PR’s approvals, threads and finish
     }
     let now = 1_000_000
     const client = forgeClient({ run: counted, log: quiet, now: () => now })
-    const first = await client.fetch('gl', 'gitlab.example.com')
+    const first = await client.fetch('gl', GITLAB_HOST)
     assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8)
     now += 15_000
-    const second = await client.fetch('gl', 'gitlab.example.com', first)
+    const second = await client.fetch('gl', GITLAB_HOST, first)
     assert.deepEqual(paths().filter(p => !/^merge_requests$|^user$|merge_requests\/\d+$/.test(p)), ['projects/11/pipelines/903/jobs'])
     const shown = (prs: Pr[]) => [...byRef(prs)].map(([ref, p]) => [ref, p.reviews, p.pipeline]).sort()
     assert.deepEqual(shown(second.prs), shown(first.prs))
@@ -124,7 +125,7 @@ test('GitLab: a refresh reuses an unchanged PR’s approvals, threads and finish
     assert.ok(first.prs.every(p => p.mark))
     assert.deepEqual(marks(second.prs), marks(first.prs))
     now += 6 * 60_000
-    await client.fetch('gl', 'gitlab.example.com', second)
+    await client.fetch('gl', GITLAB_HOST, second)
     assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8)
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -186,9 +187,9 @@ test('a GraphQL answer with errors beside its data still gives the PRs, and the 
 })
 
 test('GraphQL errors count as missing PRs only when they lose a PR, not a field inside one', async () => {
-  const pr = { number: 1, url: 'https://github.com/jl/gad/pull/1', commits: { nodes: [null] } }
+  const pr = { number: 1, url: pullUrl(1), commits: { nodes: [null] } }
   const partialAfter = async (assigned: unknown, path?: unknown[]) => {
-    const data = { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned }
+    const data = { viewer: { login: LOGIN }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned }
     const runner: Runner = async () => ({ ok: false, exit: 1, err: 'GraphQL: no', out: JSON.stringify({ data, errors: [{ path, message: 'no' }] }) })
     return (await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com')).isPartial ?? false
   }
@@ -216,9 +217,9 @@ test('a host that can’t be read shows no rows; one that failed this time keeps
 })
 
 test('watched searches: one per name, a bot by its app, cut into pieces GitHub takes, and none with no repo', () => {
-  assert.deepEqual(watchedSearches(['renovate[bot]', 'sam'], ['jl/gad', 'jl/api']), [
-    'is:pr is:open archived:false author:app/renovate repo:jl/gad repo:jl/api',
-    'is:pr is:open archived:false author:sam repo:jl/gad repo:jl/api',
+  assert.deepEqual(watchedSearches(['renovate[bot]', 'sam'], [PROJECT, 'jd/api']), [
+    'is:pr is:open archived:false author:app/renovate repo:jd/gizmo repo:jd/api',
+    'is:pr is:open archived:false author:sam repo:jd/gizmo repo:jd/api',
   ])
   const repos = Array.from({ length: 20 }, (_, i) => `group/project-${i}`)
   const qs = watchedSearches(['sam'], repos)
@@ -226,7 +227,7 @@ test('watched searches: one per name, a bot by its app, cut into pieces GitHub t
   assert.ok(qs.every(q => q.length <= 256 && q.startsWith('is:pr is:open archived:false author:sam repo:')))
   assert.deepEqual(qs.flatMap(q => q.split(' repo:').slice(1)), repos)
   assert.deepEqual(watchedSearches(['sam'], []), [])
-  assert.deepEqual(othersThan(['JL', 'renovate[bot]', 'sam'], 'jl'), ['renovate[bot]', 'sam'])
+  assert.deepEqual(othersThan(['JD', 'renovate[bot]', 'sam'], LOGIN), ['renovate[bot]', 'sam'])
   assert.deepEqual(othersThan(['renovate[bot]'], 'renovate'), [])
 })
 
@@ -234,28 +235,28 @@ const answer = (out: unknown) => ({ ok: true, out: JSON.stringify(out), err: '',
 
 test('GitHub: PRs opened by a watched name come from a search in your repos, flagged watched, and yours stay mine', async () => {
   const asked: string[] = []
-  const node = (n: number, who: string) => ({ number: n, url: `https://github.com/jl/gad/pull/${n}`, title: 'Bump', author: { login: who }, repository: { nameWithOwner: 'jl/gad' }, createdAt: '2026-11-11T00:00:00Z' })
+  const node = (n: number, who: string) => ({ number: n, url: `https://github.com/jd/gizmo/pull/${n}`, title: 'Bump', author: { login: who }, repository: { nameWithOwner: PROJECT }, createdAt: '2026-11-11T00:00:00Z' })
   const runner: Runner = async args => {
     const q = args.find(a => a.startsWith('q='))
-    if (!q) return answer({ data: { viewer: { login: 'jl' }, mine: { nodes: [node(1, 'jl')] }, review: { nodes: [] }, reviewed: { nodes: [] } } })
+    if (!q) return answer({ data: { viewer: { login: LOGIN }, mine: { nodes: [node(1, LOGIN)] }, review: { nodes: [] }, reviewed: { nodes: [] } } })
     asked.push(q.slice(2))
-    return answer({ data: { search: { nodes: [node(1, 'jl'), node(2, 'renovate')] } } })
+    return answer({ data: { search: { nodes: [node(1, LOGIN), node(2, 'renovate')] } } })
   }
-  const r = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: ['jl', 'renovate[bot]'], repos: ['jl/gad'] })
-  assert.deepEqual(asked, ['is:pr is:open archived:false author:app/renovate repo:jl/gad'])
+  const r = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: [LOGIN, 'renovate[bot]'], repos: [PROJECT] })
+  assert.deepEqual(asked, ['is:pr is:open archived:false author:app/renovate repo:jd/gizmo'])
   assert.deepEqual(r.prs.map(p => [p.number, p.mine, p.watched ?? false]), [[1, true, false], [2, false, true]])
-  const plain = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: ['jl'], repos: ['jl/gad'] })
+  const plain = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: [LOGIN], repos: [PROJECT] })
   assert.equal(plain.prs.length, 1)
   assert.equal(asked.length, 1, 'only your own name searches nothing more')
 })
 
 test('GitHub: a PR a bot or teammate assigned to you is one you review, but not one that asks you, so no reviewer starts', async () => {
-  const node = (n: number, author: object) => ({ number: n, url: `https://github.com/jl/gad/pull/${n}`, title: 'Bump', author, repository: { nameWithOwner: 'jl/gad' }, createdAt: '2026-11-11T00:00:00Z' })
+  const node = (n: number, author: object) => ({ number: n, url: `https://github.com/jd/gizmo/pull/${n}`, title: 'Bump', author, repository: { nameWithOwner: PROJECT }, createdAt: '2026-11-11T00:00:00Z' })
   const dependabot = { __typename: 'Bot', login: 'dependabot' }
   let sent: string[] = []
   const runner: Runner = async args => {
     sent = args
-    return answer({ data: { viewer: { login: 'jl' }, mine: { nodes: [] }, review: { nodes: [node(3, dependabot)] }, reviewed: { nodes: [] }, assigned: { nodes: [node(1, dependabot), node(2, { __typename: 'User', login: 'amy' }), node(3, dependabot)] } } })
+    return answer({ data: { viewer: { login: LOGIN }, mine: { nodes: [] }, review: { nodes: [node(3, dependabot)] }, reviewed: { nodes: [] }, assigned: { nodes: [node(1, dependabot), node(2, { __typename: 'User', login: 'amy' }), node(3, dependabot)] } } })
   }
   const r = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com')
   assert.ok(sent.includes('assigned=is:pr is:open archived:false assignee:@me -author:@me'))
@@ -268,32 +269,32 @@ test('GitLab: a PR someone else assigned to you is one you review, and your own 
   const mr = (iid: number, username: string) => ({ iid, project_id: 4, web_url: `https://gitlab.example.com/a/b/-/merge_requests/${iid}`, author: { username }, references: { full: `a/b!${iid}` } })
   const runner: Runner = async args => {
     const path = args.at(-1) ?? ''
-    if (path === 'user') return answer({ username: 'jl' })
-    if (path.includes('scope=assigned_to_me')) return answer([mr(1, 'renovate-bot'), mr(2, 'jl')])
-    if (path.includes('scope=created_by_me')) return answer([mr(2, 'jl')])
+    if (path === 'user') return answer({ username: LOGIN })
+    if (path.includes('scope=assigned_to_me')) return answer([mr(1, 'renovate-bot'), mr(2, LOGIN)])
+    if (path.includes('scope=created_by_me')) return answer([mr(2, LOGIN)])
     return answer(path.startsWith('merge_requests') ? [] : {})
   }
-  const r = await forgeClient({ run: runner, log: quiet }).fetch('gl', 'gitlab.example.com')
+  const r = await forgeClient({ run: runner, log: quiet }).fetch('gl', GITLAB_HOST)
   assert.deepEqual(r.prs.map(p => [p.number, p.mine, p.review, p.asked]).sort(), [[1, false, true, false], [2, true, false, false]])
 })
 
 test('GitLab: PRs opened by a watched name are read per project, and a project that fails is skipped', async () => {
   const paths: string[] = []
-  const mr = { iid: 9, project_id: 4, web_url: 'https://gitlab.example.com/platform/api/-/merge_requests/9', author: { username: 'renovate-bot' }, references: { full: 'platform/api!9' } }
+  const mr = { iid: 9, project_id: 4, web_url: mrUrl(9, TEAM_PROJECT, GITLAB_HOST), author: { username: 'renovate-bot' }, references: { full: 'platform/api!9' } }
   const runner: Runner = async args => {
     const path = args.at(-1) ?? ''
     paths.push(path)
-    if (path === 'user') return answer({ username: 'jl' })
+    if (path === 'user') return answer({ username: LOGIN })
     if (path.startsWith('projects/platform%2Fapi/merge_requests?')) return answer([mr])
     if (path.startsWith('projects/broken')) return { ok: false, out: '', err: 'glab: 404 Not Found', exit: 1 }
     return answer(path.startsWith('merge_requests') ? [] : {})
   }
   const warned: unknown[][] = []
-  const r = await forgeClient({ run: runner, log: { ...quiet, warn: (...a: unknown[]) => warned.push(a) } }).fetch('gl', 'gitlab.example.com', undefined, { authors: ['jl', 'renovate-bot'], repos: ['broken/one', 'platform/api'] })
+  const r = await forgeClient({ run: runner, log: { ...quiet, warn: (...a: unknown[]) => warned.push(a) } }).fetch('gl', GITLAB_HOST, undefined, { authors: [LOGIN, 'renovate-bot'], repos: ['broken/one', TEAM_PROJECT] })
   assert.equal(r.ok, true)
-  assert.deepEqual(r.prs.map(p => [p.repo, p.number, p.mine, p.watched ?? false]), [['platform/api', 9, false, true]])
+  assert.deepEqual(r.prs.map(p => [p.repo, p.number, p.mine, p.watched ?? false]), [[TEAM_PROJECT, 9, false, true]])
   assert.ok(paths.some(p => p.startsWith('projects/platform%2Fapi/merge_requests?state=opened&author_username=renovate-bot')))
-  assert.ok(!paths.some(p => p.includes('author_username=jl')))
+  assert.ok(!paths.some(p => p.includes('author_username=jd')))
   assert.equal(warned[0]?.[0], 'pages not fetched')
 })
 

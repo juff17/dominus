@@ -26,6 +26,7 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 - `docs/api/openapi.yaml` is the API's contract. Change it in the same commit as the route.
 - Every word a user reads is in `backend/core/text.json`, or in the component that shows it.
 - Colors, text sizes and corners come from `theme/verdigris.json`. Shared parts are in `desktop/src/renderer/parts.tsx`.
+- Tests use made-up names only, imported from `tests/fixtures/names.ts`: never a real repo, login, ticket key, team or environment.
 - Use what's there before you write a helper: `backend/core/json.ts`, `lock.ts`, `log.ts` and `proc.ts`.
 
 ## Habits

@@ -8,6 +8,7 @@ import { counts, lanes, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
+import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const SHARED = (role: string) => agentSettings(false, false, undefined, undefined, { DOMINUS_ROLE: role })
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
@@ -36,7 +37,7 @@ const assistant = (s: number, content: unknown, extra = {}) => ({
 const tool = (id: string, name: string, input: Record<string, unknown>) => ({ type: 'tool_use', id, name, input })
 const result = (id: string, content: unknown = 'ok') => ({ type: 'tool_result', tool_use_id: id, content })
 const feed = (entries: unknown[]) => entries.reduce<Transcript>((t, e) => (addEntry(t, e), t), emptyTranscript())
-const session = (status: string, extra: Partial<Session> = {}): Session => ({ sessionId: 's1', pid: 1, cwd: '/home/u/projects/jstack', kind: 'interactive', status, statusUpdatedAt: at(0), startedAt: at(0), ...extra })
+const session = (status: string, extra: Partial<Session> = {}): Session => ({ sessionId: 's1', pid: 1, cwd: '/home/u/projects/jigsaw', kind: 'interactive', status, statusUpdatedAt: at(0), startedAt: at(0), ...extra })
 
 const notification = (task: string, line: string) =>
   `<task-notification>\n<task-id>${task}</task-id>\n<summary>Monitor event: "PR #1 pipeline"</summary>\n<event>${line}</event>\n</task-notification>`
@@ -155,7 +156,7 @@ test('slash commands count as prompts, tool results that carry text do not', () 
 })
 
 test('file tools show their path relative to the session folder', () => {
-  assert.equal(describeTool({ name: 'Edit', input: { file_path: '/home/u/projects/jstack/hooks/a.sh' } }, '/home/u/projects/jstack'), 'Edit(hooks/a.sh)')
+  assert.equal(describeTool({ name: 'Edit', input: { file_path: '/home/u/projects/jigsaw/hooks/a.sh' } }, '/home/u/projects/jigsaw'), 'Edit(hooks/a.sh)')
   assert.equal(describeTool({ name: 'mcp__diagram-pane__show', input: {} }), 'show (MCP)')
   assert.equal(describeTool({ name: 'AskUserQuestion', input: { questions: [{ question: 'Which one?' }] } }), '? Which one?')
 })
@@ -239,7 +240,7 @@ test('a background subagent asking for permission is a permission prompt, not in
 
 test('inside an Agent call, the subagent\'s tool is the prompt, not the Agent call', () => {
   const running = feed([user(1, 'go'), assistant(2, [tool('ag', 'Agent', { description: 'Fix lint' })])])
-  const sub = feed([user(2, 'fix lint'), assistant(4, [tool('s1', 'Edit', { file_path: '/home/u/projects/jstack/a.js' })])])
+  const sub = feed([user(2, 'fix lint'), assistant(4, [tool('s1', 'Edit', { file_path: '/home/u/projects/jigsaw/a.js' })])])
   let a = classify({ session: session('waiting'), t: running, subs: [{ description: 'Fix lint', t: sub }] })
   assert.equal(a.cmd, 'Allow Edit(a.js)?')
   a = classify({ session: session('waiting'), t: running })
@@ -601,25 +602,25 @@ test('a tab parked on a background job is one agent with it, shown in the tab', 
 })
 
 test('worktree sessions know their repo and worktree', () => {
-  assert.deepEqual(repoOf('/p/gad/.claude/worktrees/comments'), { repo: 'gad', worktree: 'comments' })
-  const a = classify({ session: session('idle', { cwd: '/p/gad/.claude/worktrees/comments' }), t: emptyTranscript() })
-  assert.equal(a.repo, 'gad')
+  assert.deepEqual(repoOf('/p/gizmo/.claude/worktrees/comments'), { repo: REPO_NAME, worktree: 'comments' })
+  const a = classify({ session: session('idle', { cwd: '/p/gizmo/.claude/worktrees/comments' }), t: emptyTranscript() })
+  assert.equal(a.repo, REPO_NAME)
   assert.equal(a.worktree, 'comments')
   assert.equal(a.title, 'New session')
 })
 
 test('an agent is named by /rename, then --name, then Claude\'s title, then its first prompt', () => {
   const name = (entries: unknown[], extra?: Partial<Session>) => classify({ session: session('idle', extra), t: feed(entries) }).title
-  const ai = { type: 'ai-title', aiTitle: 'Steam pixel art app' }
-  const agent = { type: 'agent-name', agentName: 'gad-components' }
+  const ai = { type: 'ai-title', aiTitle: 'Weather map app' }
+  const agent = { type: 'agent-name', agentName: 'gizmo-components' }
   const custom = { type: 'custom-title', customTitle: 'Sprite exporter' }
   assert.equal(name([user(1, 'make the sprites export\nand more')]), 'make the sprites export')
-  assert.equal(name([user(1, 'go'), ai]), 'Steam pixel art app')
-  assert.equal(name([user(1, 'go'), ai], { name: 'jstack-12', nameSource: 'derived' }), 'Steam pixel art app')
+  assert.equal(name([user(1, 'go'), ai]), 'Weather map app')
+  assert.equal(name([user(1, 'go'), ai], { name: 'jigsaw-12', nameSource: 'derived' }), 'Weather map app')
   assert.equal(name([user(1, 'go'), ai], { kind: 'bg', name: 'babysit #91', nameSource: 'peer' }), 'babysit #91')
-  assert.equal(name([user(1, 'go and fix the sprites'), ai], { kind: 'bg', name: 'go and fix the sprites' }), 'Steam pixel art app')
+  assert.equal(name([user(1, 'go and fix the sprites'), ai], { kind: 'bg', name: 'go and fix the sprites' }), 'Weather map app')
   assert.equal(name([user(1, 'go and fix the sprites')], { kind: 'bg', name: 'go and fix the sprites' }), 'go and fix the sprites')
-  assert.equal(name([user(1, 'go'), ai, agent]), 'gad-components')
+  assert.equal(name([user(1, 'go'), ai, agent]), 'gizmo-components')
   assert.equal(name([user(1, 'go'), ai, agent, custom]), 'Sprite exporter')
 })
 
@@ -637,7 +638,7 @@ test('Claude Code\'s later slug for an unnamed background session doesn\'t repla
 
 test('lanes: needs and idle oldest first, done newest first, working by title so cards hold still', () => {
   const mk = (id: string, state: AgentState, since: number, title = id) => ({ id, title, state, since, monitor: false, monitors: [], prompt: 'go' })
-  const l = lanes([mk('a', 'needs', 5), mk('b', 'needs', 1), mk('c', 'working', 9, 'TB-81 add'), mk('d', 'working', 1, 'TB-9 fix'), mk('g', 'working', 5, 'context box'), mk('e', 'idle', 9), mk('f', 'idle', 2), mk('h', 'done', 1), mk('i', 'done', 7)])
+  const l = lanes([mk('a', 'needs', 5), mk('b', 'needs', 1), mk('c', 'working', 9, 'WEB-81 add'), mk('d', 'working', 1, 'WEB-9 fix'), mk('g', 'working', 5, 'context box'), mk('e', 'idle', 9), mk('f', 'idle', 2), mk('h', 'done', 1), mk('i', 'done', 7)])
   assert.deepEqual(l.needs.map(a => a.id), ['b', 'a'])
   assert.deepEqual(l.working.map(a => a.id), ['g', 'd', 'c'], 'case-insensitive, numbers in natural order, ignoring which ran a tool last')
   assert.deepEqual(l.done.map(a => a.id), ['i', 'h'])
@@ -662,7 +663,7 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
 
 test('lanes: a ticket draft writer shows only while it needs you, whatever skill it runs or is told later', () => {
   for (const spec of [{}, { skill: 'my-team:tickets' }, { revise: true }]) {
-    const first = launch({ kind: 'draft', cwd: '/p/gad', id: 'dmabc123f00', lines: ['Board: TB'], ...spec }).argv.at(-1)!
+    const first = launch({ kind: 'draft', cwd: '/p/gizmo', id: 'dmabc123f00', lines: ['Board: AB'], ...spec }).argv.at(-1)!
     const said = feed([user(1, first), user(5, 'Make it shorter')])
     const inLane = (status: string) => lanes([classify({ session: session(status), t: said })])
     for (const status of ['busy', 'idle']) assert.deepEqual(Object.values(inLane(status)).flat(), [], `${first} ${status}`)
@@ -674,7 +675,7 @@ test('lanes: a ticket draft writer shows only while it needs you, whatever skill
 })
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
-  const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
+  const p = launch({ kind: 'task', cwd: '/p/gizmo', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
   assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED('new'), "fix the user's page"])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
@@ -705,12 +706,12 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 })
 
 test('launch: PR babysitters and log watchers', () => {
-  const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED('monitor'), '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
-  const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
-  assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick`)
-  const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
-  assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.`)
+  const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/jd/gizmo/pull/91 ' })
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED('monitor'), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
+  const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'until: merged;\n brief: be  quick ' })
+  assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 until: merged; brief: be quick`)
+  const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
+  assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.`)
   const logs = launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker compose logs api' })
   assert.equal(logs.argv.at(-1), `/dominus:log-watcher watch docker compose logs api`)
   assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), ' -rf everything')
@@ -720,10 +721,10 @@ test('launch: what you typed is sent as typed, and a monitor’s goes last', () 
   const two = launch({ kind: 'task', cwd: '/p', prompt: '  fix the page\r\n\n  and the footer \n', worktree: true })
   assert.equal(two.argv.at(-1), 'fix the page\n\n  and the footer')
   assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '/dominus:review https://x/pull/1' }).argv.at(-1), '/dominus:review https://x/pull/1', 'a slash command stays the first thing in the prompt')
-  const brief = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } })
-  assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 Attach options: until merged or closed.\n\nBrief:\nflaky e2e,\nretry once`)
-  const none = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', typed: { label: 'Brief:', text: '  ' } })
-  assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91`, 'no brief, no paragraph')
+  const brief = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } })
+  assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 Attach options: until merged or closed.\n\nBrief:\nflaky e2e,\nretry once`)
+  const none = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), typed: { label: 'Brief:', text: '  ' } })
+  assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91`, 'no brief, no paragraph')
 })
 
 test('the card’s prompt line skips the hub’s paragraph and its label, which older sessions start with', () => {
@@ -787,7 +788,7 @@ test('the sandbox settings are strict, and tell rm-guard', () => {
   assert.equal(s.sandbox.autoAllowBashIfSandboxed, true)
   assert.equal(s.sandbox.allowUnsandboxedCommands, false, 'no retries outside the sandbox')
   assert.equal(s.sandbox.failIfUnavailable, true, 'no unsandboxed agent when bubblewrap is missing')
-  assert.equal(s.env.DOMINUS_SANDBOX, '1', "jstack's rm-guard reads it")
+  assert.equal(s.env.DOMINUS_SANDBOX, '1', "jigsaw's rm-guard reads it")
 })
 
 const PLAN = launch({ kind: 'task', cwd: '/p', prompt: 'go' })

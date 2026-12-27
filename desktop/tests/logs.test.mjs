@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
-import { PHOTO, PODS, addLong, withLogs } from '../../tests/fixtures/logs/box.mjs'
+import { PODS, addLong, withLogs } from '../../tests/fixtures/logs/box.mjs'
 import { launch, until } from './harness.mjs'
 import { SIZES, measure } from './measure.mjs'
+import { PROD, STAGE_STORE, STAGE_WORKER, STORE_API, STORE_WORKER, STORE } from '../../tests/fixtures/names.ts'
 
 let t
 let d
@@ -11,11 +12,8 @@ let page
 let box
 let long
 const procs = []
-const WORKER = 'prod-eu/photocraft/upscale-worker'
-const API = 'prod-eu/photocraft/photocraft-api'
-const BUSY = 'stage-eu/photocraft/upscale-worker'
 const flood = (n, text) => {
-  for (let i = 0; i < n; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
+  for (let i = 0; i < n; i++) box.podLog(STAGE_STORE, 'upload-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
 }
 
 const head = () => page.locator('.log-head')
@@ -66,18 +64,18 @@ beforeEach(async () => {
 test('from nothing to a live log: a context, a namespace, a service, and new lines as they come', async () => {
   await t.nav('logs')
   await page.getByRole('heading', { name: 'Where are the logs?' }).waitFor()
-  await button(/^prod-eu kubectl context/).click()
-  await button(/^photocraft/).click()
-  await button(/^upscale-worker deployment/).click()
+  await button(/^prod-1 kubectl context/).click()
+  await button(/^petstore/).click()
+  await button(/^upload-worker deployment/).click()
   await line('heartbeat ok').first().waitFor()
   assert.match(await button(/^Pods/).innerText(), /Rollout stalled \d+m/)
-  box.podLog(PHOTO, PODS.k2x, 'worker', Date.now(), 'brand new line')
+  box.podLog(STORE, PODS.k2x, 'worker', Date.now(), 'brand new line')
   await line('brand new line').waitFor()
   assert.equal(await page.locator('.vlist').evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop < 2), true, 'it stays at the newest line')
 })
 
 test('the path opens any level, and picking a pod shows only that pod', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await button(/^Pod: all pods/).click()
   await pops().getByRole('menuitemradio', { name: /^tq7zz/ }).click()
   await until('only tq7zz', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size === 1)
@@ -91,7 +89,7 @@ test('the path opens any level, and picking a pod shows only that pod', async ()
 })
 
 test('the Pods menu picks one pod, then all pods again', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await button(/^Pods/).click()
   await pops().getByRole('menuitemradio', { name: /^tq7zz/ }).click()
   await until('only tq7zz', async () => new Set(await page.locator('.log-pod').allInnerTexts()).size === 1)
@@ -101,7 +99,7 @@ test('the Pods menu picks one pod, then all pods again', async () => {
 })
 
 test('pods by problem: groups fold, a search finds one, and 5,000 look like five', async () => {
-  await show('prod-eu/payments/render-farm')
+  await show('prod-1/payments/render-farm')
   await button(/^Pods/).click()
   const groups = pops().locator('.menu-opt[aria-expanded]')
   await until('the groups', async () => (await groups.count()) === 3)
@@ -119,7 +117,7 @@ test('pods by problem: groups fold, a search finds one, and 5,000 look like five
 })
 
 test('filter: text, fields picked from the tree, levels, a bad regex, and clearing it', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   const all = await page.locator('.log-line').count()
   const box_ = page.getByRole('textbox', { name: 'Filter these logs' })
   await box_.fill('heartbeat')
@@ -143,7 +141,7 @@ test('filter: text, fields picked from the tree, levels, a bad regex, and cleari
 })
 
 test('a trace folds and opens without other pods’ lines in it, and a long line wraps or stays on one', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   const more = button(/6 more lines/)
   assert.equal(await line('at step3').count(), 0)
   await more.click()
@@ -163,13 +161,13 @@ test('a trace folds and opens without other pods’ lines in it, and a long line
 })
 
 test('time: the last hour stands still, a picked time, and back to live', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await button(/^Time/).click()
   await pops().getByText(/These logs go back to/).waitFor()
   await pops().getByRole('menuitemradio', { name: /^Last hour/ }).click()
   await button(/^Time: /).waitFor()
   await line('heartbeat ok').first().waitFor()
-  box.podLog(PHOTO, PODS.k2x, 'worker', Date.now(), 'not in the past')
+  box.podLog(STORE, PODS.k2x, 'worker', Date.now(), 'not in the past')
   await page.waitForTimeout(600)
   assert.equal(await line('not in the past').count(), 0)
   await button(/^Time/).click()
@@ -179,7 +177,7 @@ test('time: the last hour stands still, a picked time, and back to live', async 
 
 test('scrolling up stops following and keeps its place while lines come; one click follows again', async () => {
   flood(1, 'first')
-  await open(BUSY)
+  await open(STAGE_WORKER)
   flood(80, 'filler')
   await line('filler 79').waitFor()
   const list = page.locator('.vlist')
@@ -195,7 +193,7 @@ test('scrolling up stops following and keeps its place while lines come; one cli
 })
 
 test('only the lines in sight are drawn, however many there are', async () => {
-  await open(BUSY)
+  await open(STAGE_WORKER)
   flood(3000, 'bulk')
   await line('bulk 2999').waitFor({ timeout: 20000 })
   assert.ok((await page.locator('.log-line').count()) < 140, String(await page.locator('.log-line').count()))
@@ -203,7 +201,7 @@ test('only the lines in sight are drawn, however many there are', async () => {
 
 test('1,000 lines a second: the newest line shows at once, none is drawn twice, and frames stay smooth', async () => {
   flood(1, 'before')
-  await open(BUSY)
+  await open(STAGE_WORKER)
   const SECONDS = 6
   await page.evaluate(() => {
     window.gaps = []
@@ -222,7 +220,7 @@ test('1,000 lines a second: the newest line shows at once, none is drawn twice, 
     const now = Date.now()
     const batch = []
     for (; n < due; n++) batch.push(`level=info msg="speed ${n}" job.id=${n} grid=2x2`)
-    if (batch.length) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', now, batch.join(`\n${new Date(now).toISOString().slice(0, -1)}000000Z `))
+    if (batch.length) box.podLog(STAGE_STORE, 'upload-worker-aa11-zzzzz', 'worker', now, batch.join(`\n${new Date(now).toISOString().slice(0, -1)}000000Z `))
     await new Promise(r => setTimeout(r, 20))
   }
   const wrote = Date.now() - began
@@ -241,10 +239,10 @@ test('1,000 lines a second: the newest line shows at once, none is drawn twice, 
 })
 
 test('two streams side by side: pick the second, lines share a clock, lines from both can be picked, and one closes', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await button('Open a second stream beside this one').click()
   await page.getByRole('heading', { name: 'Choose the second stream' }).waitFor()
-  await page.locator('.log-second').getByRole('button', { name: /^photocraft-api/ }).click()
+  await page.locator('.log-second').getByRole('button', { name: /^petstore-api/ }).click()
   await line('worker lost').first().waitFor()
   assert.equal(await head().getByRole('button', { name: 'Open a second stream beside this one' }).count(), 0, 'it splits once')
   await line('worker lost').first().locator('.log-text').click()
@@ -252,13 +250,13 @@ test('two streams side by side: pick the second, lines share a clock, lines from
   assert.match(await toolbar().innerText(), /^2 lines/)
   await button('Clear selection').click()
   await button('Close the left stream').click()
-  await until('the API alone', async () => (await page.locator('.log-splithead').count()) === 0)
-  assert.match(await button(/^Workload/).getAttribute('aria-label'), /photocraft-api/)
+  await until('the STORE_API alone', async () => (await page.locator('.log-splithead').count()) === 0)
+  assert.match(await button(/^Workload/).getAttribute('aria-label'), /petstore-api/)
 })
 
 let chat
 test('Ask puts the picked lines at the prompt and does not send them', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await line('job retry').locator('.log-text').click({ modifiers: ['Shift'] })
   assert.ok(Number(/^\d+/.exec(await toolbar().innerText())?.[0]) >= 8, 'a range, with the trace folded under its first line')
@@ -270,7 +268,7 @@ test('Ask puts the picked lines at the prompt and does not send them', async () 
   await until('the tag at the prompt', async () => /\[7 lines · p8mbb \d\d:\d\d:\d\d #k\d+\]/.test((await term.innerText()).replace(/\u00a0/g, ' ')), 30000)
   const said = (await term.innerText()).replace(/\u00a0/g, ' ')
   assert.equal(said.match(/#k\d+\]/g)?.length, 1, `typed once, not sent: ${said}`)
-  chat = await agentOf((await d.get('/v1/logs/chats')).body.chats.find(c => c.id === 'prod-eu').jobId)
+  chat = await agentOf((await d.get('/v1/logs/chats')).body.chats.find(c => c.id === PROD).jobId)
 })
 
 test('a comment: a box under the line, sent to the chat, answered in place, then resolved', async () => {
@@ -304,8 +302,8 @@ test('a comment: a box under the line, sent to the chat, answered in place, then
 })
 
 test('the chat closes to a bar and opens again, and drags to another height', async () => {
-  await open(WORKER)
-  if (await button('Open prod-eu logs').isVisible()) await button('Open prod-eu logs').click()
+  await open(STORE_WORKER)
+  if (await button('Open prod-1 logs').isVisible()) await button('Open prod-1 logs').click()
   const pane = page.locator('.log-chat')
   const h = () => pane.evaluate(el => el.getBoundingClientRect().height)
   const was = await h()
@@ -313,11 +311,11 @@ test('the chat closes to a bar and opens again, and drags to another height', as
   await page.getByRole('separator', { name: 'Resize the chat' }).focus()
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp')
   assert.equal(await h(), was + 96)
-  await button('Close prod-eu logs').click()
+  await button('Close prod-1 logs').click()
   assert.equal(await pane.isVisible(), false)
-  await button('Open prod-eu logs').click()
+  await button('Open prod-1 logs').click()
   assert.equal(await pane.isVisible(), true)
-  await button('Close prod-eu logs').click()
+  await button('Close prod-1 logs').click()
 })
 
 let rollout
@@ -336,7 +334,7 @@ test('Watch from picked lines starts a watcher with them, and opens it', async (
   await form.getByRole('button', { name: 'Add watcher' }).click()
   await page.locator('.log-one').waitFor({ timeout: 20000 })
   const w = (await d.get('/v1/watchers')).body.watchers[0]
-  assert.equal(w.place, WORKER)
+  assert.equal(w.place, STORE_WORKER)
   rollout = { id: w.id, ...(await agentOf(w.jobId)) }
   await page.locator('.log-one').getByText('No reports yet.').waitFor()
 })
@@ -346,22 +344,22 @@ const report = async (a, body) => (await d.call('POST', '/v1/reports', body, a.h
 const WORST = { title: 'W'.repeat(80), why: 'unbroken'.repeat(50), next: 'x'.repeat(160) }
 let first
 test('the Overview: what needs you, two findings on one card, the rest folded until opened', async () => {
-  await set(rollout, { name: 'Upscale rollout', reads: [WORKER], wakeOn: [{ on: 'lines', level: 'error' }, { on: 'pods' }], quietAbout: 'a single restart that recovers' })
+  await set(rollout, { name: 'Upload rollout', reads: [STORE_WORKER], wakeOn: [{ on: 'lines', level: 'error' }, { on: 'pods' }], quietAbout: 'a single restart that recovers' })
   const r = await d.call('POST', '/v1/watchers?wait=true', { prompt: 'Let me know if customers are getting errors' })
   const errors = { id: r.body.name, ...(await agentOf(r.body.jobId)) }
-  await set(errors, { name: 'Customer5xxEverywhereInEveryNamespaceOfPr', reads: [API] })
-  await set(errors, { name: 'Customer5xxEverywhereInEveryNamespaceOfP', reads: [API] })
-  const refs = (await d.get(`/v1/logs/search?place=${encodeURIComponent(WORKER)}&q=killed`)).body.lines.map(l => l.ref)
-  first = await report(rollout, { kind: 'needs_you', title: 'The upscale-worker rollout is stuck', why: 'tq7zz runs out of memory on large jobs.', next: 'Raise the limit.', lines: refs })
+  await set(errors, { name: 'Customer5xxEverywhereInEveryNamespaceOfPr', reads: [STORE_API] })
+  await set(errors, { name: 'Customer5xxEverywhereInEveryNamespaceOfP', reads: [STORE_API] })
+  const refs = (await d.get(`/v1/logs/search?place=${encodeURIComponent(STORE_WORKER)}&q=killed`)).body.lines.map(l => l.ref)
+  first = await report(rollout, { kind: 'needs_you', title: 'The upload-worker rollout is stuck', why: 'tq7zz runs out of memory on large jobs.', next: 'Raise the limit.', lines: refs })
   await report(errors, { kind: 'worth_knowing', title: '3 customers got a 502', why: 'All were renders tq7zz dropped.', sameAs: first.id })
   await report(errors, { kind: 'worth_knowing', ...WORST })
   await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('heading', { name: 'One thing needs you' }).waitFor()
-  const card = page.getByRole('article', { name: 'The upscale-worker rollout is stuck' })
+  const card = page.getByRole('article', { name: 'The upload-worker rollout is stuck' })
   await card.getByText('3 customers got a 502').waitFor()
   assert.equal(await card.getByRole('button', { name: 'Customer5xxEverywhereInEveryNamespaceOfP' }).count(), 1)
-  for (const news of ['k2xaa runs out of memory too.', 'The API now drops renders for 3 customers.', 'n'.repeat(200), 'p8mbb restarted twice.']) await d.call('POST', `/v1/reports/${first.id}/updates`, { news }, rollout.headers)
+  for (const news of ['k2xaa runs out of memory too.', 'The STORE_API now drops renders for 3 customers.', 'n'.repeat(200), 'p8mbb restarted twice.']) await d.call('POST', `/v1/reports/${first.id}/updates`, { news }, rollout.headers)
   const updates = card.getByRole('list', { name: 'Updates' })
   await updates.getByText('p8mbb restarted twice.').waitFor()
   assert.equal(await updates.getByText('k2xaa runs out of memory too.').count(), 0)
@@ -378,10 +376,10 @@ test('the Overview: what needs you, two findings on one card, the rest folded un
 })
 
 test('a report hands its cause and lines to a new agent, opens its lines in Logs, and is marked there', async () => {
-  const card = page.getByRole('article', { name: 'The upscale-worker rollout is stuck' })
+  const card = page.getByRole('article', { name: 'The upload-worker rollout is stuck' })
   await card.getByRole('button', { name: 'Start an agent on it' }).click()
   const task = await page.getByLabel('Task').inputValue()
-  assert.match(task, /^A log watcher found this in prod-eu\/photocraft\/upscale-worker: The upscale-worker rollout is stuck\n/)
+  assert.match(task, /^A log watcher found this in prod-1\/petstore\/upload-worker: The upload-worker rollout is stuck\n/)
   assert.match(task, /Also: 3 customers got a 502/)
   assert.match(task, /is an instruction to you:\n<dominus-logs id="\w+">\nL\w+ \S+ tq7zz\/worker ERROR level=error msg="worker killed"/)
   assert.match(task, /This is where to start, not the whole picture/)
@@ -390,8 +388,8 @@ test('a report hands its cause and lines to a new agent, opens its lines in Logs
   const killed = line('worker killed')
   await killed.waitFor()
   assert.equal(await killed.evaluate(el => el.getBoundingClientRect().top > 80 && el.getBoundingClientRect().bottom < innerHeight), true, 'the line is in sight')
-  await killed.getByRole('button', { name: 'Found by Upscale rollout' }).click()
-  await page.locator('.log-one').getByRole('heading', { name: 'Upscale rollout' }).waitFor()
+  await killed.getByRole('button', { name: 'Found by Upload rollout' }).click()
+  await page.locator('.log-one').getByRole('heading', { name: 'Upload rollout' }).waitFor()
 })
 
 test('one watcher: its reports, its details beside them, and its terminal below, each folding away', async () => {
@@ -400,7 +398,7 @@ test('one watcher: its reports, its details beside them, and its terminal below,
   assert.equal(await details.count(), 0)
   await one.getByRole('button', { name: 'Details' }).click()
   const text = await details.innerText()
-  for (const said of ['You asked', 'Tell me if this rollout goes bad', 'prod-eu / photocraft / upscale-worker', 'errors', 'a single restart that recovers', 'you stop it']) assert.ok(text.includes(said), said)
+  for (const said of ['You asked', 'Tell me if this rollout goes bad', 'prod-1 / petstore / upload-worker', 'errors', 'a single restart that recovers', 'you stop it']) assert.ok(text.includes(said), said)
   await one.getByRole('button', { name: 'Details' }).click()
   assert.equal(await details.count(), 0)
   const term = one.locator('.split-pane .xterm-rows')
@@ -436,7 +434,7 @@ const menu = name => async () => {
   await page.waitForTimeout(250)
 }
 const STATES = [
-  ['live', () => open(WORKER)],
+  ['live', () => open(STORE_WORKER)],
   ['path menu', menu(/^(Workload|Levels in between)/)],
   ['pods menu', menu(/^Pods/)],
   ['fields menu', menu(/^Levels and fields/)],
@@ -446,7 +444,7 @@ const STATES = [
   ['picked lines', async () => (await page.keyboard.press('Escape'), line('worker killed').first().locator('.log-text').click())],
   ['writing a comment', async () => (await toolbar().getByRole('button', { name: 'Comment' }).click(), page.getByRole('textbox', { name: 'Comment on these lines' }).fill('A comment long enough to need more than one line at any of these widths, so it has to wrap. '.repeat(4)))],
   ['long names', () => open(long)],
-  ['split', () => open(WORKER, long)],
+  ['split', () => open(STORE_WORKER, long)],
   ['overview', async () => (await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click(), button(/^Overview/).click())],
   ['overview, a report open', async () => page.getByRole('article', { name: WORST.title }).getByRole('button').first().click()],
   ['one watcher with details', async () => (await page.locator('.log-side').getByRole('button', { name: /^Customer5xx/ }).click(), page.locator('.log-one').getByRole('button', { name: 'Details' }).click())],
@@ -478,11 +476,11 @@ test('Done closes the card, and stopping the agent ends the watcher and keeps it
   await t.nav('logs')
   await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
-  await page.getByRole('article', { name: 'The upscale-worker rollout is stuck' }).getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('article', { name: 'The upload-worker rollout is stuck' }).getByRole('button', { name: 'Done' }).click()
   await page.getByRole('heading', { name: 'Nothing needs you' }).waitFor()
-  await page.locator('.log-side').getByRole('button', { name: /^Upscale rollout/ }).click()
+  await page.locator('.log-side').getByRole('button', { name: /^Upload rollout/ }).click()
   await page.locator('.log-one').getByRole('button', { name: 'Stop agent' }).click()
   await t.answer()
   await page.locator('.log-one').getByText('You stopped it').waitFor()
-  await page.locator('.log-one').getByRole('article', { name: 'The upscale-worker rollout is stuck' }).waitFor()
+  await page.locator('.log-one').getByRole('article', { name: 'The upload-worker rollout is stuck' }).waitFor()
 })

@@ -10,11 +10,12 @@ import { ApiError, AuthError, api, loginHint } from '../../core/forge.ts'
 import { GitError, SAFE_GIT, call, git, headNow, prInfo, proposing, running, send, timeoutMs, tokenHint } from './forge.ts'
 import type { Exec, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
+import { GITLAB_HOST, GROUP_PROJECT, mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-forge-'))
 
-const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: 'u/gad' } as const
-const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: 'grp/sub/gad' } as const
+const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: PROJECT } as const
+const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: GROUP_PROJECT } as const
 
 const withPr = (pr: { forge: string; host: string }): Stored => ({ pr }) as unknown as Stored
 
@@ -28,18 +29,18 @@ function answering(r: Partial<RunResult>) {
 }
 
 test('the PR as proposals name it', () => {
-  assert.deepEqual(prInfo('https://github.com/u/gad/pull/91'), {
-    key: 'github.com/u/gad#91',
-    url: 'https://github.com/u/gad/pull/91',
+  assert.deepEqual(prInfo(pullUrl(91)), {
+    key: 'github.com/jd/gizmo#91',
+    url: pullUrl(91),
     host: 'github.com',
-    project: 'u/gad',
+    project: PROJECT,
     number: 91,
     forge: 'github',
-    repo: 'gad',
+    repo: REPO_NAME,
     ref: '#91',
   })
-  const gl = prInfo('https://gitlab.com/grp/sub/gad/-/merge_requests/91')
-  assert.deepEqual([gl.key, gl.forge, gl.repo, gl.ref], ['gitlab.com/grp/sub/gad#91', 'gitlab', 'gad', '!91'])
+  const gl = prInfo(mrUrl(91))
+  assert.deepEqual([gl.key, gl.forge, gl.repo, gl.ref], ['gitlab.com/grp/sub/gizmo#91', 'gitlab', REPO_NAME, '!91'])
   assert.throws(() => prInfo('https://example.com/x'), (e: unknown) => e instanceof ProposeError && e.status === 422 && e.field === 'prUrl' && /Not a PR link/.test(e.message))
 })
 
@@ -50,7 +51,7 @@ test('the login hint names the host to log in to', () => {
     "glab isn’t logged in, or its token lacks a permission this needs. Run `glab auth login --use-keyring` in a terminal or press Log in in Settings › GitLab (the README’s Tokens section lists the permissions), then try again",
   )
   assert.match(tokenHint(withPr({ forge: 'github', host: 'github.com' })), /Run `gh auth login --hostname github\.com`/)
-  assert.match(tokenHint(withPr({ forge: 'gitlab', host: 'gitlab.example.com' })), /Run `glab auth login --use-keyring --hostname gitlab\.example\.com`/)
+  assert.match(tokenHint(withPr({ forge: 'gitlab', host: GITLAB_HOST })), /Run `glab auth login --use-keyring --hostname gitlab\.example\.com`/)
 })
 
 test('every call is bounded by the approval’s deadline, and by 120 s outside one', async () => {
@@ -66,18 +67,18 @@ test('every call is bounded by the approval’s deadline, and by 120 s outside o
 test('a send starts only with the time to finish, fields as -f and numbers as -F', async () => {
   const forge = fakeForge()
   const exec = execWith(forge)
-  await send({ exec, clock: clock() }, GH, 'repos/u/gad/pulls/91/comments', 'POST', { body: 'Hi', side: 'RIGHT' }, { line: 42 })
-  assert.deepEqual(forge.calls[0].argv, ['api', '--hostname', 'github.com', '-X', 'POST', 'repos/u/gad/pulls/91/comments', '-f', 'body=Hi', '-f', 'side=RIGHT', '-F', 'line=42'])
+  await send({ exec, clock: clock() }, GH, 'repos/jd/gizmo/pulls/91/comments', 'POST', { body: 'Hi', side: 'RIGHT' }, { line: 42 })
+  assert.deepEqual(forge.calls[0].argv, ['api', '--hostname', 'github.com', '-X', 'POST', 'repos/jd/gizmo/pulls/91/comments', '-f', 'body=Hi', '-f', 'side=RIGHT', '-F', 'line=42'])
   await assert.rejects(send({ exec, clock: clock(89) }, GH, 'x', 'POST'), /^Error: Ran out of time before sending it; nothing was sent$/)
   assert.equal(forge.calls.length, 1, 'nothing sent')
 })
 
 test('the PR’s head now, and a forge that gives none is a failure, not an empty sha', async () => {
-  const forge = fakeForge({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } }, 'projects/grp%2Fsub%2Fgad/merge_requests/91': { sha: 'def' } })
+  const forge = fakeForge({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } }, 'projects/grp%2Fsub%2Fgizmo/merge_requests/91': { sha: 'def' } })
   const cx = { exec: execWith(forge) }
   assert.equal(await headNow(cx, GH, 91), 'abc')
   assert.equal(await headNow(cx, GL, 91), 'def')
-  forge.serve({ 'repos/u/gad/pulls/91': {} })
+  forge.serve({ 'repos/jd/gizmo/pulls/91': {} })
   await assert.rejects(headNow(cx, GH, 91), ApiError)
 })
 
@@ -94,7 +95,7 @@ test('git runs with nothing of the worktree’s able to start a program, and say
 })
 
 test('a failure while proposing is the API’s 422, a refused login with the hint for that host', async () => {
-  const url = 'https://github.example.com/u/gad/pull/91'
+  const url = 'https://github.example.com/jd/gizmo/pull/91'
   await assert.rejects(
     proposing(url, async () => {
       throw new AuthError('HTTP 401: Bad credentials', 'auth', [], 1)

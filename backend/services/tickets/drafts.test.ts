@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, saveByAgent, seen, startFiling } from './drafts.ts'
 
 const NOW = 1_800_000_000_000
-const board = { id: '3', name: 'TB board', project: '' }
+const board = { id: '3', name: 'AB board', project: '' }
 const fresh = () => newDraft({ provider: 'jira', board, ask: '  gates show their wait  ', repo: '/r', skill: 'dominus:ticket-write', images: ['/i/1.png'] }, NOW, 'dabcdef123')
 
 const refused = (fn: () => unknown, code: string) =>
@@ -144,7 +144,7 @@ test('an edit with only fields keeps the version, and a refused draft is ready a
 test('a filed draft refuses every change', () => {
   const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
   refused(() => startFiling(v1, 0, NOW), 'stale')
-  const f = filedOk(startFiling(v1, 1, NOW), { key: 'TB-71', url: 'u', at: NOW, attached: 1 })
+  const f = filedOk(startFiling(v1, 1, NOW), { key: 'AB-71', url: 'u', at: NOW, attached: 1 })
   assert.equal(f.state, 'filed')
   refused(() => editByUser(f, { body: 'x', version: 1 }, NOW), 'filed')
   refused(() => addNote(f, { text: 'x' }, NOW), 'filed')

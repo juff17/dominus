@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
+import { pullUrl } from '../../../../tests/fixtures/names.ts'
 
-const URL = 'https://github.com/u/gad/pull/91'
+const URL = pullUrl(91)
 const A = 'aaaaaaaa'
 const C = 'cccccccc'
 const run = (...lines: string[]) => [{ task: 't', startedAt: 1, ended: null, events: lines.map((line, i) => ({ at: i + 1, line, tag: line.match(/^\[([a-z-]+)\]/)?.[1] ?? '' })) }]
@@ -32,7 +33,7 @@ test('a watch armed again goes on with the same pipelines', () => {
 })
 
 test('a pipeline with no PR is named for itself and its branch', () => {
-  const line = `[watch] attached https://github.com/u/gad/actions/runs/5 "tests" on main at ${C}, pending, until it finishes, polling every 30s | lint ⏳ · unit`
+  const line = `[watch] attached https://github.com/jd/gizmo/actions/runs/5 "tests" on main at ${C}, pending, until it finishes, polling every 30s | lint ⏳ · unit`
   assert.deepEqual(seen(line, '[stage] lint passed | lint ✓ · unit ⏳'), [['tests on main', C, 2, 'lint✓ unit⏳']])
 })
 

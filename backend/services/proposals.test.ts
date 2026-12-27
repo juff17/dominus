@@ -7,10 +7,11 @@ import type { Proposal } from '../agents/proposals.ts'
 import type { Rule } from '../settings/automations.ts'
 import { aRule, rulesWith } from '../settings/rule-fixtures.test.ts'
 import { type ProposalWorld, alwaysRules, canAlways, proposalServices } from './proposals.ts'
+import { PROJECT } from '../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-'))
 
-const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', claude_session: 's1', commits: [{ sha: 'aaa1111' }], pr: { forge: 'github', host: 'github.com', project: 'u/gad' }, pushes_to: 'github.com/u/gad' }
+const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', claude_session: 's1', commits: [{ sha: 'aaa1111' }], pr: { forge: 'github', host: 'github.com', project: PROJECT }, pushes_to: 'github.com/jd/gizmo' }
 
 function world(answer: { ok: boolean; message: string } = { ok: true, message: 'Pushed' }, over: Partial<ProposalWorld> = {}) {
   const calls: unknown[][] = []

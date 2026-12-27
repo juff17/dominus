@@ -11,6 +11,7 @@ import { ApiError, AuthError, forHost, loginHint, parseRemote, splitUrl } from '
 import { callFor, duration, progress, stages, type Job } from './forge.ts'
 import { ShapeError, need, opt } from './reply.ts'
 import { MAX_AGE, emitter, failureText, firstCall, flat, lockHeld, pollFailed, runs, sessionState, shellWords, stoppedByUser, takeLock } from './shared.ts'
+import { CLONE_URL, GROUP_PROJECT, PROJECT } from '../../../tests/fixtures/names.ts'
 
 const log = logger('watch_test')
 const LOCK_WHY = 'A watcher lock followed a link or blocked on a FIFO. Lock files live under ~/.cache, which agents can write, so read and remove them only as plain files and never through a link.'
@@ -106,10 +107,10 @@ describe('forge calls', () => {
     assert.equal(splitUrl('not a url'), null)
     assert.equal(splitUrl('https://gitlab.internal:99999/x/y'), null)
     for (const [url, want] of [
-      ['git@github.com:u/gad.git', ['github.com', 'u/gad']],
-      ['ssh://git@gitlab.com:2222/grp/sub/gad.git', ['gitlab.com', 'grp/sub/gad']],
+      [CLONE_URL, ['github.com', PROJECT]],
+      ['ssh://git@gitlab.com:2222/grp/sub/gizmo.git', ['gitlab.com', GROUP_PROJECT]],
       ['https://user:token@host.com/x/y', ['host.com', 'x/y']],
-      ['  git@GitHub.com:U/Gad.git  \n', ['GitHub.com', 'U/Gad']],
+      ['  git@GitHub.com:JD/Gizmo.git  \n', ['GitHub.com', 'JD/Gizmo']],
       ['file:///x/y', ['', '']],
       ['git@gitlab.com:42/proj.git', ['gitlab.com', '42/proj']],
     ] as [string, [string, string]][]) assert.deepEqual(parseRemote(url), want, url)

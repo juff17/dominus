@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, setMany, valid } from './settings.ts'
 import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
 import { isSetting } from './rows.ts'
+import { PROD, TEAM_PROJECT } from '../../tests/fixtures/names.ts'
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
 
@@ -198,9 +199,9 @@ test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its o
 
 test('a list: words comma apart, each once and matching its row; too many or a bad one isn’t taken', () => {
   const projects = row('monitors.pipelines.projects')
-  assert.deepEqual(parseList(projects, ' gitlab.example.com/platform/api, github.com/jl/dotfiles ,, gitlab.example.com/platform/api'), ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'])
+  assert.deepEqual(parseList(projects, ' gitlab.example.com/platform/api, github.com/jd/dot-demo ,, gitlab.example.com/platform/api'), ['gitlab.example.com/platform/api', 'github.com/jd/dot-demo'])
   assert.deepEqual(parseList(projects, ''), [])
-  assert.equal(parseList(projects, 'platform/api'), null, 'a project names its host')
+  assert.equal(parseList(projects, TEAM_PROJECT), null, 'a project names its host')
   const refs = row('monitors.pipelines.refs')
   assert.deepEqual(parseList(refs, 'default branch, v*, release/*'), ['default branch', 'v*', 'release/*'])
   assert.equal(parseList(refs, 'two words'), null)
@@ -210,7 +211,7 @@ test('a list: words comma apart, each once and matching its row; too many or a b
 
 test('Contexts: kubectl’s names, dots, colons and slashes included, and nothing that reads as an option', () => {
   const contexts = row('logs.contexts')
-  assert.deepEqual(parseList(contexts, 'prod-eu, arn:aws:eks:eu-west-1:1:cluster/prod'), ['prod-eu', 'arn:aws:eks:eu-west-1:1:cluster/prod'])
+  assert.deepEqual(parseList(contexts, 'prod-1, arn:aws:eks:us-east-1:1:cluster/prod'), [PROD, 'arn:aws:eks:us-east-1:1:cluster/prod'])
   assert.equal(parseList(contexts, '--kubeconfig=x'), null)
   assert.equal(valid(row('logs.maxWatchers'), 50), true)
   assert.equal(valid(row('logs.maxWatchers'), 51), false)

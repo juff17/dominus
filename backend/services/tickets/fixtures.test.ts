@@ -7,6 +7,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import type { Prefs } from './board.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import type { Board, Ticket } from './tracker.ts'
+import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 const run = { model: 'opus', effort: 'medium' }
 export const prefsAt = (folder: string): Prefs => ({ showDone: false, folder, roles: { work: run, review: { model: 'opus', effort: 'high' } } })
@@ -57,7 +58,7 @@ export const SETTINGS = {
   'general.folder': '',
 } as unknown as Settings
 
-export const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
+export const ENV = { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'secret-token' }
 
 export type Spawned = { cmd: string; args: readonly string[]; cwd?: string }
 
@@ -66,7 +67,7 @@ export function fakeWorld(dir: string) {
   const timers: number[] = []
   const tracker: JiraTracker = {
     id: 'jira',
-    base: async () => 'https://acme.atlassian.net',
+    base: async () => SITE_URL,
     me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
     board: async () => ({ ok: true, value: structuredClone(BOARD) }),
     boards: async () => ({ ok: true, value: [] }),

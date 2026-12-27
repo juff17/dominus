@@ -26,7 +26,7 @@ test('a pipeline’s jobs: what each can do, its log, and retry and cancel', asy
   const { pipelines } = (await get('/v1/pipelines?refresh=true')).body
   const at = number => `/v1/pipelines/${encodeURIComponent(pipelines.find(x => x.forge === 'gl' && x.number === number).key)}`
   const tagged = (await get(`${at(4512)}/jobs`)).body
-  assert.deepEqual(tagged.jobs.map(j => [j.name, j.can]), [['build', 'again'], ['test', 'again'], ['scan', 'again'], ['deploy:prod-eu', 'run'], ['deploy:prod-us', 'run'], ['notify', null]])
+  assert.deepEqual(tagged.jobs.map(j => [j.name, j.can]), [['build', 'again'], ['test', 'again'], ['scan', 'again'], ['deploy:prod-1', 'run'], ['deploy:prod-2', 'run'], ['notify', null]])
   assert.deepEqual([tagged.isLive, tagged.canRetryAll, tagged.jobs[3].isProduction], [false, false, true])
   const log = (await get(`${at(4512)}/jobs/9000/log`)).body
   assert.deepEqual(log.lines.at(-1), { text: 'ERROR: Job failed: exit code 1', isBad: true })

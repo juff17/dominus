@@ -31,26 +31,26 @@ test("how a job ended: done is finished, failed is failed, and stopped or vanish
 })
 
 test('the ticket comes from the hand-off, the Jira link, or the worktree or branch name', () => {
-  assert.equal(ticketOf('/dominus:ticket-work https://x.atlassian.net/browse/TB-61\nTicket: TB-61 (jira)', '', ''), 'TB-61')
+  assert.equal(ticketOf('/dominus:ticket-work https://x.atlassian.net/browse/AB-61\nTicket: AB-61 (jira)', '', ''), 'AB-61')
   assert.equal(ticketOf('look at https://x.atlassian.net/browse/ENG-4', '', ''), 'ENG-4')
-  assert.equal(ticketOf('fix it', 'TB-7-retry', ''), 'TB-7')
+  assert.equal(ticketOf('fix it', 'AB-7-retry', ''), 'AB-7')
   assert.equal(ticketOf('fix it', '', 'ENG-412-payouts'), 'ENG-412')
   assert.equal(ticketOf('fix it', 'rm-guard', 'main'), '')
 })
 
 test('finished and closed agents are listed newest first with their title, worktree, branch and ticket; live ones are not', t => {
   const w = world(t)
-  const wt = '/r/payments/.claude/worktrees/TB-61-retry'
-  utimesSync(w.transcript('a', wt, '/dominus:ticket-work https://x.atlassian.net/browse/TB-61', 'TB-61-retry'), 2000, 2000)
-  utimesSync(w.transcript('b', '/r/jstack', 'Make rm-guard approve worktrees'), 3000, 3000)
+  const wt = '/r/payments/.claude/worktrees/AB-61-retry'
+  utimesSync(w.transcript('a', wt, '/dominus:ticket-work https://x.atlassian.net/browse/AB-61', 'AB-61-retry'), 2000, 2000)
+  utimesSync(w.transcript('b', '/r/jigsaw', 'Make rm-guard approve worktrees'), 3000, 3000)
   w.transcript('c', '/r/live', 'still going')
-  w.h.record([job('a', 'done', wt, { startedAt: 2000 }), job('b', 'stopped', '/r/jstack', { startedAt: 1000 }), job('c', 'running', '/r/live')])
+  w.h.record([job('a', 'done', wt, { startedAt: 2000 }), job('b', 'stopped', '/r/jigsaw', { startedAt: 1000 }), job('c', 'running', '/r/live')])
   const list = w.h.list(new Set(['c']))
   assert.deepEqual(
     list.map(p => [p.id, p.how, p.repo, p.worktree, p.branch, p.ticket, p.title]),
     [
-      ['b', 'closed', 'jstack', '', '', '', 'Make rm-guard approve worktrees'],
-      ['a', 'finished', 'payments', 'TB-61-retry', 'TB-61-retry', 'TB-61', '/dominus:ticket-work https://x.atlassian.net/browse/TB-61'],
+      ['b', 'closed', 'jigsaw', '', '', '', 'Make rm-guard approve worktrees'],
+      ['a', 'finished', 'payments', 'AB-61-retry', 'AB-61-retry', 'AB-61', '/dominus:ticket-work https://x.atlassian.net/browse/AB-61'],
     ],
   )
   assert.deepEqual(list.map(p => p.endedAt), [3_000_000, 2_000_000])
@@ -127,9 +127,9 @@ test('a removed entry comes back after it runs again and ends', t => {
 })
 
 test('search matches the title, repo, worktree, branch or ticket', () => {
-  const p = { title: 'Retry payouts', repo: 'payments', worktree: 'TB-61-retry', branch: 'TB-61-retry', ticket: 'TB-61' }
-  for (const q of ['retry', 'payments', 'tb-61', 'retry payouts payments', '']) assert.ok(matches(p as never, q), q)
-  assert.ok(!matches(p as never, 'jstack'))
+  const p = { title: 'Retry payouts', repo: 'payments', worktree: 'AB-61-retry', branch: 'AB-61-retry', ticket: 'AB-61' }
+  for (const q of ['retry', 'payments', 'ab-61', 'retry payouts payments', '']) assert.ok(matches(p as never, q), q)
+  assert.ok(!matches(p as never, 'jigsaw'))
 })
 
 test('a session started on a watch skill is a monitor, one on a draft writer is a drafter, the rest are agents', () => {
@@ -138,7 +138,7 @@ test('a session started on a watch skill is a monitor, one on a draft writer is 
   assert.equal(kindOf('/dominus:log-watcher payments'), 'monitor')
   assert.equal(kindOf('/dominus:ticket-write write draft dk3j9x2a'), 'drafter')
   assert.equal(kindOf('/dominus:ticket-write revise draft dk3j9x2a\nnotes'), 'drafter')
-  assert.equal(kindOf('/dominus:ticket-work https://x.atlassian.net/browse/TB-61'), 'agent')
+  assert.equal(kindOf('/dominus:ticket-work https://x.atlassian.net/browse/AB-61'), 'agent')
   assert.equal(kindOf('watch the pr-babysit skill for bugs'), 'agent')
   assert.equal(kindOf(''), 'agent')
 })

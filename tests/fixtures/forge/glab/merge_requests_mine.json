@@ -6,11 +6,11 @@
     "title": "Rate-limit the export endpoint",
     "web_url": "https://gitlab.example.com/platform/api/-/merge_requests/512",
     "draft": false,
-    "source_branch": "jl/rate-limit",
+    "source_branch": "jd/rate-limit",
     "target_branch": "main",
     "created_at": "@-2d",
     "author": {
-      "username": "jl"
+      "username": "jd"
     },
     "references": {
       "full": "platform/api!512"
@@ -31,16 +31,16 @@
     "iid": 128,
     "project_id": 12,
     "title": "Cache the test image",
-    "web_url": "https://gitlab.example.com/jl/ci-playground/-/merge_requests/128",
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/merge_requests/128",
     "draft": false,
-    "source_branch": "jl/cache-image",
+    "source_branch": "jd/cache-image",
     "target_branch": "main",
     "created_at": "@-6h",
     "author": {
-      "username": "jl"
+      "username": "jd"
     },
     "references": {
-      "full": "jl/ci-playground!128"
+      "full": "jd/ci-demo!128"
     },
     "reviewers": [
       {
@@ -57,11 +57,11 @@
     "title": "Draft: theme tokens",
     "web_url": "https://gitlab.example.com/platform/web/-/merge_requests/88",
     "draft": true,
-    "source_branch": "jl/tokens",
+    "source_branch": "jd/tokens",
     "target_branch": "main",
     "created_at": "@-9d",
     "author": {
-      "username": "jl"
+      "username": "jd"
     },
     "references": {
       "full": "platform/web!88"

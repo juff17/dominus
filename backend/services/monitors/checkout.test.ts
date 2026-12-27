@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { findCheckouts, gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf, reposUnder } from './checkout.ts'
+import { CLONE_URL } from '../../../tests/fixtures/names.ts'
 
 test('a remote’s address as host/path, whatever form it’s in', () => {
-  assert.equal(remoteKey('git@github.com:JL/Dotfiles.git'), 'github.com/jl/dotfiles')
-  assert.equal(remoteKey('https://github.com/jl/dotfiles'), 'github.com/jl/dotfiles')
+  assert.equal(remoteKey('git@github.com:JD/Dot-Demo.git'), 'github.com/jd/dot-demo')
+  assert.equal(remoteKey('https://github.com/jd/dot-demo'), 'github.com/jd/dot-demo')
   assert.equal(remoteKey('https://oauth2@gitlab.example.com:8443/platform/api.git/'), 'gitlab.example.com/platform/api')
   assert.equal(remoteKey('ssh://git@gitlab.example.com:2222/platform/sub/api.git'), 'gitlab.example.com/platform/sub/api')
   assert.equal(remoteKey('/srv/git/local.git'), null)
@@ -16,8 +17,8 @@ test('a remote’s address as host/path, whatever form it’s in', () => {
 })
 
 test('every remote in a git config', () => {
-  const config = '[core]\n\tbare = false\n[remote "origin"]\n\turl = git@github.com:jl/a.git\n\tfetch = +refs/heads/*\n[remote "up"]\n  url = https://github.com/up/a\n'
-  assert.deepEqual(remotesIn(config), ['git@github.com:jl/a.git', 'https://github.com/up/a'])
+  const config = '[core]\n\tbare = false\n[remote "origin"]\n\turl = git@github.com:jd/a.git\n\tfetch = +refs/heads/*\n[remote "up"]\n  url = https://github.com/up/a\n'
+  assert.deepEqual(remotesIn(config), ['git@github.com:jd/a.git', 'https://github.com/up/a'])
 })
 
 function tree() {
@@ -27,9 +28,9 @@ function tree() {
     writeFileSync(join(home, path, '.git', 'config'), `[remote "origin"]\n\turl = ${url}\n`)
   }
   repo('projects/platform-api', 'git@gitlab.example.com:platform/api.git')
-  repo('projects/personal/dotfiles', 'https://github.com/jl/dotfiles.git')
-  repo('elsewhere/dotfiles-copy', 'git@github.com:jl/dotfiles.git')
-  repo('elsewhere/gad', 'git@github.com:jl/gad.git')
+  repo('projects/personal/dot-demo', 'https://github.com/jd/dot-demo.git')
+  repo('elsewhere/dot-demo-copy', 'git@github.com:jd/dot-demo.git')
+  repo('elsewhere/gizmo', CLONE_URL)
   const wt = join(home, 'projects/platform-api/.claude/worktrees/babysit-512')
   mkdirSync(join(home, 'projects/platform-api/.git/worktrees/babysit-512'), { recursive: true })
   writeFileSync(join(home, 'projects/platform-api/.git/worktrees/babysit-512/commondir'), '../..\n')
@@ -53,11 +54,11 @@ test('a worktree reads its main repo’s config, and counts as that repo', () =>
 test('the clones: the known ones first, then those under ~/projects and beside the known ones', () => {
   const { home, wt } = tree()
   try {
-    assert.deepEqual(reposUnder(join(home, 'projects')).sort(), [join(home, 'projects/personal/dotfiles'), join(home, 'projects/platform-api')])
-    const map = findCheckouts([join(home, 'elsewhere/dotfiles-copy'), wt], home)
-    assert.equal(map.get('github.com/jl/dotfiles'), join(home, 'elsewhere/dotfiles-copy'), 'a known clone wins')
+    assert.deepEqual(reposUnder(join(home, 'projects')).sort(), [join(home, 'projects/personal/dot-demo'), join(home, 'projects/platform-api')])
+    const map = findCheckouts([join(home, 'elsewhere/dot-demo-copy'), wt], home)
+    assert.equal(map.get('github.com/jd/dot-demo'), join(home, 'elsewhere/dot-demo-copy'), 'a known clone wins')
     assert.equal(map.get('gitlab.example.com/platform/api'), join(home, 'projects/platform-api'))
-    assert.equal(map.get('github.com/jl/gad'), join(home, 'elsewhere/gad'), 'beside a known clone')
+    assert.equal(map.get('github.com/jd/gizmo'), join(home, 'elsewhere/gizmo'), 'beside a known clone')
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

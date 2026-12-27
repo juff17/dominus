@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { GITLAB_HOST, LOGIN, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
@@ -29,12 +30,12 @@ const proposals = (fixture('proposals.json') as { proposals: Proposal[] }).propo
 const byId = (id: string): Proposal => proposals.find(p => p.id.endsWith(id)) as Proposal
 
 test('a PR’s address: GitHub and GitLab, and its name in a row', () => {
-  assert.deepEqual(parsePrUrl('https://github.com/jl/gad/pull/77'), { forge: 'gh', host: 'github.com', repo: 'jl/gad', number: 77 })
-  assert.deepEqual(parsePrUrl('https://gitlab.example.com/platform/api/-/merge_requests/512#note_1'), { forge: 'gl', host: 'gitlab.example.com', repo: 'platform/api', number: 512 })
+  assert.deepEqual(parsePrUrl(pullUrl(77)), { forge: 'gh', host: 'github.com', repo: PROJECT, number: 77 })
+  assert.deepEqual(parsePrUrl('https://gitlab.example.com/platform/api/-/merge_requests/512#note_1'), { forge: 'gl', host: GITLAB_HOST, repo: TEAM_PROJECT, number: 512 })
   assert.equal(parsePrUrl('https://example.com/nothing'), null)
-  assert.equal(refLabel('gh', 'jl/gad', 77, 'jl'), 'gad #77')
-  assert.equal(refLabel('gl', 'platform/api', 512, 'jl'), 'platform/api !512')
-  assert.equal(sameUrl('HTTP://GitHub.com/jl/gad/pull/77/'), 'https://github.com/jl/gad/pull/77')
+  assert.equal(refLabel('gh', PROJECT, 77, LOGIN), 'gizmo #77')
+  assert.equal(refLabel('gl', TEAM_PROJECT, 512, LOGIN), 'platform/api !512')
+  assert.equal(sameUrl('HTTP://GitHub.com/jd/gizmo/pull/77/'), pullUrl(77))
 })
 
 test('the PR a monitor watches: watch_pr.py’s argument, else its session’s first prompt', () => {
@@ -61,12 +62,12 @@ test('Running: Needs you, then Watching with stale last, then Ended, the latest 
   assert.deepEqual(
     rows.map(r => [r.group, r.m.state, r.kind, r.forge, r.target]),
     [
-      ['needs', 'action', 'pr', 'gl', 'ci-playground !128'],
-      ['needs', 'action', 'pr', 'gh', 'gad #77'],
-      ['watching', 'watching', 'pr', 'gh', 'jstack #9'],
-      ['watching', 'watching', 'logs', '', 'staging-eu payments 500s on /v2/export'],
-      ['watching', 'stale', 'logs', '', 'prod-eu worker OOM kills'],
-      ['ended', 'ended', 'pr', 'gh', 'dotfiles #41'],
+      ['needs', 'action', 'pr', 'gl', 'ci-demo !128'],
+      ['needs', 'action', 'pr', 'gh', 'gizmo #77'],
+      ['watching', 'watching', 'pr', 'gh', 'jigsaw #9'],
+      ['watching', 'watching', 'logs', '', 'staging-1 payments 500s on /v2/export'],
+      ['watching', 'stale', 'logs', '', 'prod-1 worker OOM kills'],
+      ['ended', 'ended', 'pr', 'gh', 'dot-demo #41'],
     ],
   )
   assert.equal(rows[1].pr?.title, 'Retry the sync job')
@@ -74,16 +75,16 @@ test('Running: Needs you, then Watching with stale last, then Ended, the latest 
 })
 
 test('Running’s filter: every word somewhere, the name lit', () => {
-  const rows = runRows(agents, hosts, 'GAD')
+  const rows = runRows(agents, hosts, 'GIZMO')
   assert.deepEqual(
     rows.map(r => [r.target, r.hit]),
-    [['gad #77', [0, 1, 2]]],
+    [['gizmo #77', [0, 1, 2, 3, 4]]],
   )
   assert.deepEqual(
     runRows(agents, hosts, 'oom').map(r => r.target),
-    ['prod-eu worker OOM kills'],
+    ['prod-1 worker OOM kills'],
   )
-  assert.deepEqual(runRows(agents, hosts, 'retry sync').map(r => r.target), ['gad #77'], 'the PR’s title counts')
+  assert.deepEqual(runRows(agents, hosts, 'retry sync').map(r => r.target), ['gizmo #77'], 'the PR’s title counts')
 })
 
 test('PRs by role, drafts left out when asked; where a filter’s words hit', () => {
@@ -105,14 +106,14 @@ test('of a session’s monitors, the one watching the proposal’s PR, else its 
   const two: Agent = {
     ...agents[0],
     monitors: [
-      { ...agents[0].monitors[0], key: 's-gad:t0', kind: 'log-watcher', command: 'tail -f x' },
-      { ...agents[0].monitors[0], key: 's-gad:t2', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/78' },
+      { ...agents[0].monitors[0], key: 's-gizmo:t0', kind: 'log-watcher', command: 'tail -f x' },
+      { ...agents[0].monitors[0], key: 's-gizmo:t2', command: 'python3 watch_pr.py https://github.com/jd/gizmo/pull/78' },
       agents[0].monitors[0],
     ],
   }
   const monitors = monitorsOf([two])
-  assert.equal(monitorFor(byId('push-gad'), [two], monitors)?.key, 's-gad:t1')
-  assert.equal(monitorFor({ ...byId('push-gad'), pr: {} }, [two], monitors)?.key, 's-gad:t2', 'no PR: the first pr-babysit one')
+  assert.equal(monitorFor(byId('push-gizmo'), [two], monitors)?.key, 's-gizmo:t1')
+  assert.equal(monitorFor({ ...byId('push-gizmo'), pr: {} }, [two], monitors)?.key, 's-gizmo:t2', 'no PR: the first pr-babysit one')
 })
 
 test('Running with proposals: what waits moves a monitor to Needs you, an ended one stays under Ended, and one with no session gets a row', () => {
@@ -120,17 +121,17 @@ test('Running with proposals: what waits moves a monitor to Needs you, an ended 
   assert.deepEqual(
     rows.map(r => [r.group, r.target, r.waits.map(p => p.id), r.standIn ?? '']),
     [
-      ['needs', 'ci-playground !128', ['1002-reply-ci', '1003-retry-ci'], ''],
-      ['needs', 'gad #77', ['1001-push-gad'], ''],
+      ['needs', 'ci-demo !128', ['1002-reply-ci', '1003-retry-ci'], ''],
+      ['needs', 'gizmo #77', ['1001-push-gizmo'], ''],
       ['needs', 'notes #3', ['1005-retry-gone'], 'gone'],
-      ['watching', 'jstack #9', [], ''],
-      ['watching', 'staging-eu payments 500s on /v2/export', [], ''],
-      ['watching', 'prod-eu worker OOM kills', [], ''],
-      ['ended', 'dotfiles #41', ['1004-reply-dot'], ''],
+      ['watching', 'jigsaw #9', [], ''],
+      ['watching', 'staging-1 payments 500s on /v2/export', [], ''],
+      ['watching', 'prod-1 worker OOM kills', [], ''],
+      ['ended', 'dot-demo #41', ['1004-reply-dot'], ''],
     ],
   )
   const gone = rows[2]
-  assert.deepEqual([gone.url, gone.forge, gone.pr?.title, gone.m.agent.id, gone.match], ['https://github.com/jl/notes/pull/3', 'gh', gh.prs.find(p => p.number === 3)?.title, '', []])
+  assert.deepEqual([gone.url, gone.forge, gone.pr?.title, gone.m.agent.id, gone.match], ['https://github.com/jd/notes/pull/3', 'gh', gh.prs.find(p => p.number === 3)?.title, '', []])
   assert.deepEqual(
     runRows(agents, hosts, 'lint', proposals).map(r => r.target),
     ['notes #3'],
@@ -139,10 +140,10 @@ test('Running with proposals: what waits moves a monitor to Needs you, an ended 
 })
 
 test('a hand-back shows under its monitor and is never counted; one from a session with no monitor gets a row of its own, under way', () => {
-  const handed: Proposal = { ...byId('push-gad'), id: '1009-move-gad', kind: 'move', status: 'handed', result: { message: 'Approved: the session moves its commits' } }
+  const handed: Proposal = { ...byId('push-gizmo'), id: '1009-move-gizmo', kind: 'move', status: 'handed', result: { message: 'Approved: the session moves its commits' } }
   const rows = runRows(agents, hosts, '', [...proposals, handed])
-  const gad = rows.find(r => r.target === 'gad #77')
-  assert.deepEqual([gad?.waits.map(p => p.id), gad?.handed.map(p => p.id)], [['1001-push-gad'], ['1009-move-gad']])
+  const gizmo = rows.find(r => r.target === 'gizmo #77')
+  assert.deepEqual([gizmo?.waits.map(p => p.id), gizmo?.handed.map(p => p.id)], [['1001-push-gizmo'], ['1009-move-gizmo']])
   const tester = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
   const only = runRows(tester, hosts, '', [{ ...handed, claude_session: 's-dot', pr: {} }]).find(r => r.standIn)
   assert.equal(only?.group, 'watching')
@@ -153,7 +154,7 @@ test('a hand-back shows under its monitor and is never counted; one from a sessi
 test('an ended monitor that left keeps its proposals in reach while its session is there', () => {
   const left = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
   const row = runRows(left, hosts, '', proposals).find(r => r.key === 'left:s-dot')
-  assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['needs', 'left', 'dotfiles #41', 's-dot', 'action'])
+  assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['needs', 'left', 'dot-demo #41', 's-dot', 'action'])
 })
 
 test('a PR link whose project leads elsewhere is no PR', () => {

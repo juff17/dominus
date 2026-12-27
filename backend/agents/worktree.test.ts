@@ -36,31 +36,31 @@ test('a new worktree takes the next free name when one is taken', async t => {
 
 test("a ticket's worker gets a new branch named for it when there's no earlier work", async t => {
   const repo = await repoWithCommit(t)
-  const made = await ticketWorktree(io, repo, 'TB-21', 'TB-21-let-propose-comment')
-  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'TB-21-let-propose-comment'), branch: 'TB-21-let-propose-comment', found: false })
-  assert.equal(await git(join(repo, '.claude', 'worktrees', 'TB-21-let-propose-comment'), 'branch', '--show-current'), 'TB-21-let-propose-comment')
+  const made = await ticketWorktree(io, repo, 'AB-21', 'AB-21-let-propose-comment')
+  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-let-propose-comment'), branch: 'AB-21-let-propose-comment', found: false })
+  assert.equal(await git(join(repo, '.claude', 'worktrees', 'AB-21-let-propose-comment'), 'branch', '--show-current'), 'AB-21-let-propose-comment')
 })
 
 test("a ticket's earlier worktree is reused, and its branch is found in any case but not inside a longer key", async t => {
   const repo = await repoWithCommit(t)
-  await git(repo, 'worktree', 'add', '-q', '-b', 'TB-210-other', join(repo, '.claude', 'worktrees', 'TB-210-other'))
+  await git(repo, 'worktree', 'add', '-q', '-b', 'AB-210-other', join(repo, '.claude', 'worktrees', 'AB-210-other'))
   const path = join(repo, '.claude', 'worktrees', 'earlier')
-  await git(repo, 'worktree', 'add', '-q', '-b', 'tb-21-earlier', path)
-  assert.deepEqual(await ticketWorktree(io, repo, 'TB-21', 'TB-21-new'), { path, branch: 'tb-21-earlier', found: true })
+  await git(repo, 'worktree', 'add', '-q', '-b', 'ab-21-earlier', path)
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', 'AB-21-new'), { path, branch: 'ab-21-earlier', found: true })
 })
 
 test("a ticket's branch without a worktree gets one, and a reviewer with nothing to review gets null", async t => {
   const repo = await repoWithCommit(t)
-  assert.equal(await ticketWorktree(io, repo, 'TB-21', null), null)
-  await git(repo, 'branch', 'TB-21-done')
-  const made = await ticketWorktree(io, repo, 'TB-21', null)
-  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'TB-21-done'), branch: 'TB-21-done', found: true })
+  assert.equal(await ticketWorktree(io, repo, 'AB-21', null), null)
+  await git(repo, 'branch', 'AB-21-done')
+  const made = await ticketWorktree(io, repo, 'AB-21', null)
+  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-done'), branch: 'AB-21-done', found: true })
 })
 
 test("a checkout with the ticket's branch out is the answer itself, as git won't add a second worktree for it", async t => {
   const repo = await repoWithCommit(t)
-  await git(repo, 'checkout', '-q', '-b', 'TB-21-here')
-  assert.deepEqual(await ticketWorktree(io, repo, 'TB-21', null), { path: repo, branch: 'TB-21-here', found: true })
+  await git(repo, 'checkout', '-q', '-b', 'AB-21-here')
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', null), { path: repo, branch: 'AB-21-here', found: true })
 })
 
 async function repoWithOrigin(t: { after: (fn: () => void) => void }): Promise<{ repo: string; bare: string }> {
@@ -118,7 +118,7 @@ test("a ticket's new branch fetches first and starts from origin's default branc
   const { repo, bare } = await repoWithOrigin(t)
   const tip = await git(bare, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit-tree', 'master^{tree}', '-p', 'master', '-m', 'pushed later')
   await git(bare, 'update-ref', 'refs/heads/master', tip)
-  const made = await ticketWorktree(io, repo, 'TB-21', 'TB-21-new')
+  const made = await ticketWorktree(io, repo, 'AB-21', 'AB-21-new')
   assert.ok(made && !('err' in made))
   assert.equal(await git(made.path, 'rev-parse', 'HEAD'), tip)
 })
@@ -146,8 +146,8 @@ test('reopening in a new worktree puts a deleted one back where it was, on its o
 test('reopening in a new worktree with its branch gone starts that branch again from the default branch', async t => {
   const repo = await repoWithCommit(t)
   const path = join(repo, '.claude', 'worktrees', 'gone')
-  const made = await reopenWorktree(io, path, 'TB-9-gone')
-  assert.deepEqual(made, { path, branch: 'TB-9-gone', isMoved: false })
+  const made = await reopenWorktree(io, path, 'AB-9-gone')
+  assert.deepEqual(made, { path, branch: 'AB-9-gone', isMoved: false })
   assert.equal(await git(path, 'log', '-1', '--format=%s'), 'first')
 })
 

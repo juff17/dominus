@@ -7,14 +7,15 @@ import { run } from '../../core/proc.ts'
 import { type PipeJob, MOST_LINES, canOf, canRetryAll, isProduction, jobsClient, logLines } from './jobs.ts'
 import { type Pipe, githubPipe, gitlabPipe } from './pipelines.ts'
 import { retryJob } from './retry.ts'
+import { GITLAB_HOST, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const json = (name: string): unknown => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8').replace(/"@-\d+[mhd]"/g, '"2026-11-11T12:00:00.000Z"'))
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 const client = jobsClient({ run: ([cli = '', ...args], opts) => run(['node', join(FIXTURES, 'fake-forge.mjs'), cli, ...args], opts), log: quiet })
 
-const GL = gitlabPipe((json('glab/projects_platform%2Fapi_pipelines.json') as unknown[])[0], json('glab/projects_platform%2Fapi_pipelines_4512_jobs.json'), 'gitlab.example.com', 'platform/api') as Pipe
-const GH = githubPipe(json('gh/repos_jl_gad_actions_runs_601.json'), json('gh/repos_jl_gad_actions_runs_601_jobs.json'), json('gh/repos_jl_gad_actions_runs_601_pending_deployments.json'), 'github.com', 'jl/gad', { pr: 'https://github.com/jl/gad/pull/77', prRef: '#77' }) as Pipe
+const GL = gitlabPipe((json('glab/projects_platform%2Fapi_pipelines.json') as unknown[])[0], json('glab/projects_platform%2Fapi_pipelines_4512_jobs.json'), GITLAB_HOST, TEAM_PROJECT) as Pipe
+const GH = githubPipe(json('gh/repos_jd_gizmo_actions_runs_601.json'), json('gh/repos_jd_gizmo_actions_runs_601_jobs.json'), json('gh/repos_jd_gizmo_actions_runs_601_pending_deployments.json'), 'github.com', PROJECT, { pr: pullUrl(77), prRef: '#77' }) as Pipe
 
 const job = (more: Partial<PipeJob> = {}): PipeJob => ({ id: '1', name: 'test', stage: 'test', state: 'failed', isOptional: false, env: '', startedAt: 0, seconds: 0, url: '', gateKey: '', isProduction: false, steps: [], ...more })
 
@@ -25,11 +26,11 @@ test('a GitLab pipeline’s jobs by stage, a manual one with the gate that runs 
     ['build', 'build', 'success'],
     ['test', 'test', 'success'],
     ['scan', 'scan', 'success'],
-    ['deploy', 'deploy:prod-eu', 'manual'],
-    ['deploy', 'deploy:prod-us', 'manual'],
+    ['deploy', 'deploy:prod-1', 'manual'],
+    ['deploy', 'deploy:prod-2', 'manual'],
     ['notify', 'notify', 'waiting'],
   ])
-  const eu = jobs.find(j => j.name === 'deploy:prod-eu')!
+  const eu = jobs.find(j => j.name === 'deploy:prod-1')!
   assert.deepEqual([eu.gateKey, eu.isProduction, canOf('gl', eu, isLive)], ['gl:gitlab.example.com:platform/api:4512:job:9001', true, 'run'])
 })
 
@@ -42,7 +43,7 @@ test('a retried GitLab job, with a newer id, keeps its stage’s place', () => {
 
 test('a GitHub run’s jobs, the one that waits matched with its environment', async () => {
   const { jobs, pipe, isLive } = await client.read(GH)
-  assert.deepEqual([pipe.name, pipe.number, pipe.pr, isLive], ['deploy', 31, 'https://github.com/jl/gad/pull/77', true])
+  assert.deepEqual([pipe.name, pipe.number, pipe.pr, isLive], ['deploy', 31, pullUrl(77), true])
   assert.deepEqual(jobs.map(j => [j.id, j.name, j.state, j.seconds, j.env, canOf('gh', j, isLive)]), [
     ['6011', 'build', 'success', 72, '', null],
     ['6012', 'test', 'success', 110, '', null],
@@ -67,7 +68,7 @@ test('Retry failed is for more than one blocking failure, once each can be retri
 })
 
 test('production is a word of its own in a job’s name, stage or environment', () => {
-  assert.deepEqual(['deploy:prod-eu', 'production', 'live', 'deploy_prod', 'Prod'].map(n => isProduction(n)), [true, true, true, true, true])
+  assert.deepEqual(['deploy:prod-1', 'production', 'live', 'deploy_prod', 'Prod'].map(n => isProduction(n)), [true, true, true, true, true])
   assert.deepEqual(['product-tests', 'delivery', 'staging', 'reproduce', ''].map(n => isProduction(n)), [false, false, false, false, false])
 })
 
@@ -100,9 +101,9 @@ test('cancel and Retry failed go to each forge’s own address', async () => {
   assert.deepEqual(asked, [
     '-X POST projects/platform%2Fapi/jobs/1/cancel',
     '-X POST projects/platform%2Fapi/pipelines/4512/cancel',
-    '-X POST repos/jl/gad/actions/runs/601/cancel',
+    '-X POST repos/jd/gizmo/actions/runs/601/cancel',
     '-X POST projects/platform%2Fapi/pipelines/4512/retry',
-    '-X POST repos/jl/gad/actions/runs/601/rerun-failed-jobs',
+    '-X POST repos/jd/gizmo/actions/runs/601/rerun-failed-jobs',
   ])
 })
 

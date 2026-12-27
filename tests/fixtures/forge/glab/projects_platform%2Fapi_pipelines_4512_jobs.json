@@ -12,7 +12,7 @@
   },
   {
     "id": 9002,
-    "name": "deploy:prod-us",
+    "name": "deploy:prod-2",
     "stage": "deploy",
     "status": "manual",
     "allow_failure": false,
@@ -23,7 +23,7 @@
   },
   {
     "id": 9001,
-    "name": "deploy:prod-eu",
+    "name": "deploy:prod-1",
     "stage": "deploy",
     "status": "manual",
     "allow_failure": false,

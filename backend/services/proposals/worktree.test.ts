@@ -28,18 +28,18 @@ function makeRepo() {
   writeFileSync(join(repo, 'a.txt'), 'a\n')
   sh(repo, 'add', 'a.txt')
   sh(repo, 'commit', '-q', '-m', 'first')
-  const path = join(repo, '.claude', 'worktrees', 'TB-9-fix')
-  sh(repo, 'worktree', 'add', '-q', '-b', 'TB-9-fix', path, 'HEAD')
+  const path = join(repo, '.claude', 'worktrees', 'AB-9-fix')
+  sh(repo, 'worktree', 'add', '-q', '-b', 'AB-9-fix', path, 'HEAD')
   return { repo, path }
 }
 
 test('a worktree deletion names the worktree, its branch and what would be lost', async () => {
-  const p = await worktree.build({ kind: 'worktree', path: '/r/app/.claude/worktrees/TB-9-fix', repo: '/r/app', branch: 'TB-9-fix', lost: ['1 uncommitted change', '2 unpushed commits'] }, who, cx)
+  const p = await worktree.build({ kind: 'worktree', path: '/r/app/.claude/worktrees/AB-9-fix', repo: '/r/app', branch: 'AB-9-fix', lost: ['1 uncommitted change', '2 unpushed commits'] }, who, cx)
   assert.equal(p.kind, 'worktree')
-  assert.equal(p.title, 'TB-9-fix · Delete worktree: 1 uncommitted change and 2 unpushed commits')
-  assert.equal(p.key, 'worktree:/r/app/.claude/worktrees/TB-9-fix')
-  assert.deepEqual(p.tree, { path: '/r/app/.claude/worktrees/TB-9-fix', repo: '/r/app', branch: 'TB-9-fix', lost: ['1 uncommitted change', '2 unpushed commits'] })
-  assert.match(String(p.briefing), /holds 1 uncommitted change and 2 unpushed commits\. Delete removes the worktree and its branch TB-9-fix for good\. Keep leaves both as they are\./)
+  assert.equal(p.title, 'AB-9-fix · Delete worktree: 1 uncommitted change and 2 unpushed commits')
+  assert.equal(p.key, 'worktree:/r/app/.claude/worktrees/AB-9-fix')
+  assert.deepEqual(p.tree, { path: '/r/app/.claude/worktrees/AB-9-fix', repo: '/r/app', branch: 'AB-9-fix', lost: ['1 uncommitted change', '2 unpushed commits'] })
+  assert.match(String(p.briefing), /holds 1 uncommitted change and 2 unpushed commits\. Delete removes the worktree and its branch AB-9-fix for good\. Keep leaves both as they are\./)
 })
 
 test('only a worktree under the repo\'s .claude/worktrees can be proposed', async () => {
@@ -53,17 +53,17 @@ test('only a worktree under the repo\'s .claude/worktrees can be proposed', asyn
 test('approving deletes the worktree with its unsaved work, and its branch', async () => {
   const { repo, path } = makeRepo()
   writeFileSync(join(path, 'a.txt'), 'changed\n')
-  const p = (await worktree.build({ path, repo, branch: 'TB-9-fix', lost: ['1 uncommitted change'] }, who, cx)) as unknown as Stored
+  const p = (await worktree.build({ path, repo, branch: 'AB-9-fix', lost: ['1 uncommitted change'] }, who, cx)) as unknown as Stored
   const r = await worktree.run(p, run)
-  assert.match(r.message, /Deleted .*TB-9-fix and its branch TB-9-fix/)
+  assert.match(r.message, /Deleted .*AB-9-fix and its branch AB-9-fix/)
   assert.ok(!existsSync(path))
-  assert.equal(sh(repo, 'branch', '--list', 'TB-9-fix'), '')
+  assert.equal(sh(repo, 'branch', '--list', 'AB-9-fix'), '')
   assert.ok(existsSync(join(repo, 'a.txt')))
 })
 
 test('a worktree that moved to another branch or is gone is left alone', async () => {
   const { repo, path } = makeRepo()
-  const p = (await worktree.build({ path, repo, branch: 'TB-9-fix' }, who, cx)) as unknown as Stored
+  const p = (await worktree.build({ path, repo, branch: 'AB-9-fix' }, who, cx)) as unknown as Stored
   sh(path, 'checkout', '-q', '-b', 'other')
   await assert.rejects(worktree.run(p, run), /now on other/)
   assert.ok(existsSync(path))

@@ -3,13 +3,14 @@ import { test } from 'node:test'
 
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import { type RunWork, type Running, agentKey, agentOfKey, firstOf, runningOf, worksOf } from './running-model.ts'
+import { APP_PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
-const row = (key: string, agentId: string, o: Partial<Running> = {}): Running => ({ key, agentId, kind: 'pr', group: 'watching', state: 'watching', title: key, target: key, url: 'https://github.com/jl/app/pull/9/', forge: 'gh', startedAt: 1, lastEvent: null, ended: null, waits: [], ...o })
+const row = (key: string, agentId: string, o: Partial<Running> = {}): Running => ({ key, agentId, kind: 'pr', group: 'watching', state: 'watching', title: key, target: key, url: 'https://github.com/jd/app/pull/9/', forge: 'gh', startedAt: 1, lastEvent: null, ended: null, waits: [], ...o })
 const family: PrFamily = {
-  key: 'https://github.com/jl/app/pull/9',
-  url: 'https://github.com/jl/app/pull/9',
+  key: pullUrl(9, APP_PROJECT),
+  url: pullUrl(9, APP_PROJECT),
   forge: 'gh',
-  repo: 'jl/app',
+  repo: APP_PROJECT,
   ref: '#9',
   title: 'Fix it',
   state: 'open',
@@ -48,7 +49,7 @@ test('an ended monitor leaves the list, unless an approval of its own still wait
 
 test('the first pick is the monitor that needs you, else the first one', () => {
   assert.equal(firstOf([]), undefined)
-  const other = { ...family, key: 'https://github.com/jl/app/pull/8', agents: [] }
+  const other = { ...family, key: pullUrl(8, APP_PROJECT), agents: [] }
   const works = worksOf([row('a', 'a', { url: other.key }), row('m:1', 'm'), row('m:2', 'm', { group: 'needs' })], [family, other], [])
   assert.equal(firstOf(works), 'm:2')
   assert.equal(firstOf(worksOf([row('logs', 'l', { kind: 'logs' })], [], [])), 'logs')

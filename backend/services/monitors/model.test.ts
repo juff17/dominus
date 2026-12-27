@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { CLONE_URL, GITLAB_HOST, LOGIN, PROJECT, pullUrl, REPO_NAME, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -30,13 +31,13 @@ const NOW = Date.UTC(2026, 10, 11, 12)
 const PR: Pr = {
   forge: 'gh',
   host: 'github.com',
-  repo: 'jl/gad',
+  repo: PROJECT,
   number: 77,
-  url: 'https://github.com/jl/gad/pull/77',
+  url: pullUrl(77),
   title: 'Retry the sync job',
   draft: false,
-  author: 'jl',
-  head: 'jl/sync-retry',
+  author: LOGIN,
+  head: 'jd/sync-retry',
   base: 'main',
   createdAt: NOW,
   pipeline: { state: 'passed', job: '', done: 1, total: 1 },
@@ -46,27 +47,27 @@ const PR: Pr = {
   review: false,
   asked: false,
 }
-const OTHER: Pr = { ...PR, repo: 'jl/elsewhere', number: 5, url: 'https://github.com/jl/elsewhere/pull/5' }
-const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 5, prs, ok: true, ...more }) as HostResult
+const OTHER: Pr = { ...PR, repo: 'jd/elsewhere', number: 5, url: 'https://github.com/jd/elsewhere/pull/5' }
+const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: LOGIN, at: NOW, ms: 5, prs, ok: true, ...more }) as HostResult
 
 const AGENT = {
   id: 's1',
   pid: 900,
   kind: 'bg',
   title: 'monitor #77',
-  repo: 'gad',
-  cwd: '/p/gad',
+  repo: REPO_NAME,
+  cwd: '/p/gizmo',
   model: 'claude-sonnet-5-5',
   prompt: '',
   pane: null,
   jobId: 'j1',
-  monitors: [{ key: 's1:t1', task: 't1', description: 'PR #77', kind: 'pr-babysit', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/77', state: 'watching', busy: false, event: null, startedAt: NOW, ended: null, history: [] }],
+  monitors: [{ key: 's1:t1', task: 't1', description: 'PR #77', kind: 'pr-babysit', command: 'python3 watch_pr.py https://github.com/jd/gizmo/pull/77', state: 'watching', busy: false, event: null, startedAt: NOW, ended: null, history: [] }],
 } as unknown as Agent
 
 const PIPE: Pipe = {
   forge: 'gl',
-  host: 'gitlab.example.com',
-  project: 'platform/api',
+  host: GITLAB_HOST,
+  project: TEAM_PROJECT,
   id: 4512,
   name: '',
   number: 4512,
@@ -76,7 +77,7 @@ const PIPE: Pipe = {
   trigger: 'tag',
   state: 'manual',
   stages: [{ name: 'deploy', state: 'manual', done: 0, total: 1 }],
-  gates: [{ id: '9001', kind: 'job', name: 'deploy:prod-eu', stage: 'deploy', env: '', sha: '8c41d2e', url: '' }],
+  gates: [{ id: '9001', kind: 'job', name: 'deploy:prod-1', stage: 'deploy', env: '', sha: '8c41d2e', url: '' }],
   failed: '',
   at: NOW,
   pr: '',
@@ -146,7 +147,7 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
     )
     await m.refresh()
     assert.deepEqual(calls.filter(c => c[0] === 'fetch'), [['fetch', 'gh', 'github.com']])
-    const both = ['jl/gad', 'jl/elsewhere']
+    const both = [PROJECT, 'jd/elsewhere']
     assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [['pipes', 'gh', 'github.com', [], [PR.url, OTHER.url], both]], 'your PRs, those you review and those you started by default')
     assert.equal(m.arePipesBehind(), false)
     Object.assign(settings, { 'monitors.pipelines.show': ['watched', 'branches'] })
@@ -191,21 +192,21 @@ test('starting PRs runs claude --bg in each one’s clone with the options in it
   try {
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
-    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     const r = await m.startPrs([PR, OTHER], OPTIONS)
     const spawned = calls.filter(c => c[0] === 'spawn')
     assert.equal(spawned.length, 1, 'the PR with no clone isn’t started')
     assert.deepEqual(spawned[0], [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.'],
-      '/p/gad',
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.'],
+      '/p/gizmo',
     ])
     const record = JSON.parse(readFileSync(join(dir, 'attached.json'), 'utf8'))
-    assert.deepEqual(Object.keys(record), ['https://github.com/jl/gad/pull/77'])
-    assert.equal(record['https://github.com/jl/gad/pull/77'].watch.ping, true)
+    assert.deepEqual(Object.keys(record), [pullUrl(77)])
+    assert.equal(record[pullUrl(77)].watch.ping, true)
     assert.deepEqual([r.isOk, r.tone], [true, 'bad'], 'one started, one not')
-    assert.match(r.message, /Started a monitor on #77.*Couldn’t start jl\/elsewhere #5: no clone of jl\/elsewhere/)
+    assert.match(r.message, /Started a monitor on #77.*Couldn’t start jd\/elsewhere #5: no clone of jd\/elsewhere/)
   } finally {
     done()
   }
@@ -217,11 +218,11 @@ test('a PR monitor is told the session that opened its PR on the line after the 
     const { w, calls } = world(dir)
     const asked: string[] = []
     const m = monitors(w, () => [], () => [], url => (asked.push(url), 'Opened by: session "Fix" (s1), transcript /t/s1.jsonl.'))
-    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     await m.startPrs([PR], OPTIONS)
     const argv = calls.find(c => c[0] === 'spawn')?.[2] as string[]
-    assert.deepEqual(asked, ['https://github.com/jl/gad/pull/77'])
-    assert.equal(argv.at(-1), '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.\nOpened by: session "Fix" (s1), transcript /t/s1.jsonl.')
+    assert.deepEqual(asked, [pullUrl(77)])
+    assert.equal(argv.at(-1), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.\nOpened by: session "Fix" (s1), transcript /t/s1.jsonl.')
   } finally {
     done()
   }
@@ -232,7 +233,7 @@ test('a PR asked for again while it starts starts no second one', async () => {
   try {
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
-    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     const [, again] = await Promise.all([m.startPrs([PR], OPTIONS), m.startPrs([PR], OPTIONS)])
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
     assert.deepEqual([again.isOk, again.tone], [true, 'info'])
@@ -246,10 +247,10 @@ test('a claude that fails to start says why, and nothing is recorded', async () 
   try {
     const { w } = world(dir, { spawn: (() => child(1, 'Error: not logged in\n')) as unknown as MonitorsWorld['spawn'] })
     const m = monitors(w, () => [], () => [])
-    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     const r = await m.startPrs([PR], OPTIONS)
     assert.equal(r.isOk, false)
-    assert.match(r.message, /Couldn’t start jl\/gad #77: Error: not logged in/)
+    assert.match(r.message, /Couldn’t start jd\/gizmo #77: Error: not logged in/)
     assert.deepEqual(m.data.attached, {})
   } finally {
     done()
@@ -261,8 +262,8 @@ test('without the dominus plugin no monitor is started, and it says to install i
   try {
     const { w, calls } = world(dir, { plugin: () => false })
     const m = monitors(w, () => [], () => [])
-    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
-    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn’t start jl\/gad #77: the dominus Claude Code plugin isn’t installed: run ~\/\.local\/share\/dominus\/current\/install\.sh/)
+    m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
+    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn’t start jd\/gizmo #77: the dominus Claude Code plugin isn’t installed: run ~\/\.local\/share\/dominus\/current\/install\.sh/)
     assert.match((await m.watchPipe(PIPE.url)).message, /plugin isn’t installed/)
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
   } finally {
@@ -272,19 +273,19 @@ test('without the dominus plugin no monitor is started, and it says to install i
 
 test('the pipelines to fetch: only the kinds Settings shows, a PR once with each of its reasons', () => {
   const running = runRows([AGENT], [], '', [])
-  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'], 'monitors.pipelines.show': ['mine', 'review', 'started', 'watched', 'branches'] }
+  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': [GITLAB_HOST], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'], 'monitors.pipelines.show': ['mine', 'review', 'started', 'watched', 'branches'] }
   const theirs = { ...OTHER, mine: false, review: true }
   const source = (pr: Pr, from: string[]) => ({ forge: 'gh', host: 'github.com', project: pr.repo, number: pr.number, url: pr.url, from })
-  const ask = (show: string[], more = {}) => pipeQueries({ ...v, 'monitors.pipelines.show': show, ...more }, [host([PR, theirs])], running, ['github.com/jl/cloned', 'gitlab.example.com/x/y'])
+  const ask = (show: string[], more = {}) => pipeQueries({ ...v, 'monitors.pipelines.show': show, ...more }, [host([PR, theirs])], running, ['github.com/jd/cloned', 'gitlab.example.com/x/y'])
   assert.deepEqual(ask(v['monitors.pipelines.show']), [
     {
       forge: 'gh',
       host: 'github.com',
-      me: 'jl',
-      projects: ['jl/gad', 'jl/elsewhere'],
+      me: LOGIN,
+      projects: [PROJECT, 'jd/elsewhere'],
       refs: ['default branch', 'v*'],
       prs: [source(PR, ['watched', 'mine']), source(theirs, ['review'])],
-      started: ['jl/gad', 'jl/cloned'],
+      started: [PROJECT, 'jd/cloned'],
       open: [PR, theirs].map(pr => ({ project: pr.repo, branch: pr.head, url: pr.url, prRef: `#${pr.number}` })),
     },
   ])
@@ -295,12 +296,12 @@ test('the pipelines to fetch: only the kinds Settings shows, a PR once with each
   assert.deepEqual(kinds(['started']), [[0, [], 2]])
   assert.deepEqual(kinds(['branches']), [[2, [], 0]])
   assert.deepEqual(kinds([]), [])
-  const named = { ...v, 'monitors.pipelines.show': ['branches'], 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }
+  const named = { ...v, 'monitors.pipelines.show': ['branches'], 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jd/dot-demo'] }
   assert.deepEqual(
     pipeQueries(named, [], running).map(q => [q.host, q.projects, q.prs.length]),
     [
-      ['github.com', ['jl/dotfiles'], 0],
-      ['gitlab.example.com', ['platform/api'], 0],
+      ['github.com', ['jd/dot-demo'], 0],
+      [GITLAB_HOST, [TEAM_PROJECT], 0],
     ],
   )
   assert.deepEqual(pipeQueries({ ...named, 'monitors.gitlab': false }, [], running).map(q => q.host), ['github.com'])
@@ -308,7 +309,7 @@ test('the pipelines to fetch: only the kinds Settings shows, a PR once with each
 
 test('a PR past the most read is left out, the newest first', () => {
   const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': false, 'monitors.gitlabHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': [], 'monitors.pipelines.show': ['mine'] }
-  const many = Array.from({ length: MOST_PRS + 5 }, (_, i) => ({ ...PR, number: i + 1, url: `https://github.com/jl/gad/pull/${i + 1}`, createdAt: NOW + i }))
+  const many = Array.from({ length: MOST_PRS + 5 }, (_, i) => ({ ...PR, number: i + 1, url: `https://github.com/jd/gizmo/pull/${i + 1}`, createdAt: NOW + i }))
   const [q] = pipeQueries(v, [host(many)], [])
   assert.deepEqual([q.prs.length, q.prs[0].number], [MOST_PRS, MOST_PRS + 5])
 })
@@ -332,7 +333,7 @@ test('a gate runs through the client, says so, and the pipelines are fetched aga
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
     m.data.hosts = [host([PR])]
-    assert.deepEqual(await m.runGate(PIPE, PIPE.gates[0]), { isOk: true, tone: 'ok', message: 'Ran deploy:prod-eu on v2.14.0' })
+    assert.deepEqual(await m.runGate(PIPE, PIPE.gates[0]), { isOk: true, tone: 'ok', message: 'Ran deploy:prod-1 on v2.14.0' })
     assert.deepEqual(
       calls.filter(c => c[0] === 'gate' || c[0] === 'pipes').map(c => c[0]),
       ['gate', 'pipes'],
@@ -340,7 +341,7 @@ test('a gate runs through the client, says so, and the pipelines are fetched aga
     const refused = world(dir, { pipelines: { fetch: w.pipelines.fetch, run: async () => ({ ok: false, why: 'changed', err: 'running' }) } })
     const r = await monitors(refused.w, () => [], () => []).runGate(PIPE, PIPE.gates[0])
     assert.equal(r.tone, 'warn')
-    assert.match(r.message, /deploy:prod-eu changed since it was shown \(running\), so it didn’t run/)
+    assert.match(r.message, /deploy:prod-1 changed since it was shown \(running\), so it didn’t run/)
   } finally {
     done()
   }
@@ -418,7 +419,7 @@ test('skips and dismissals are kept in the cache beside the PRs', () => {
     const { w } = world(dir)
     const m = monitors(w, () => [], () => [])
     m.data.hosts = [host([PR])]
-    m.data.pipes.hosts = [{ forge: 'gl', host: 'gitlab.example.com', at: NOW, ms: 1, pipes: [PIPE], ok: true }]
+    m.data.pipes.hosts = [{ forge: 'gl', host: GITLAB_HOST, at: NOW, ms: 1, pipes: [PIPE], ok: true }]
     m.skipGate(PIPE, PIPE.gates[0])
     m.dismiss('gl:h:p:1', true)
     const cached = readCache(join(dir, 'cache.json'))
@@ -544,7 +545,7 @@ const spawnedFor = (calls: unknown[][]) => calls.filter(c => c[0] === 'spawn').m
 test('auto-start: a refresh starts a babysit with the attach defaults on each of your PRs with a clone, once', async () => {
   const { dir, done } = fresh()
   try {
-    const gad = cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const gizmo = cloneOf(dir, REPO_NAME, CLONE_URL)
     const { w, calls } = autoWorld(dir, [PR, OTHER])
     const m = monitors(w, () => [], () => [])
     assert.deepEqual([m.monitorDue(PR), m.monitorDue({ ...PR, mine: false })], [true, false])
@@ -555,14 +556,14 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
     assert.deepEqual(spawned[0], [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; until merged or closed.'],
-      gad,
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77 Attach options: watch pipeline, comments, rebase; until merged or closed.'],
+      gizmo,
     ])
     assert.deepEqual(Object.keys(m.data.attached), [PR.url])
-    assert.deepEqual([...m.data.autoWaits], [[OTHER.url, 'no clone of jl/elsewhere on this machine']])
+    assert.deepEqual([...m.data.autoWaits], [[OTHER.url, 'no clone of jd/elsewhere on this machine']])
     await m.refresh()
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
-    cloneOf(dir, 'elsewhere', 'https://github.com/jl/elsewhere')
+    cloneOf(dir, 'elsewhere', 'https://github.com/jd/elsewhere')
     await m.refresh()
     assert.deepEqual(spawnedFor(calls), [PR.url, OTHER.url])
     assert.equal(m.data.autoWaits.size, 0)
@@ -574,10 +575,10 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
 test('auto-start: none for a PR someone else opened, one older than the days, or with the switch off', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
-    const theirs = { ...PR, number: 78, url: 'https://github.com/jl/gad/pull/78', author: 'sam', mine: false, review: true }
-    const old = { ...PR, number: 79, url: 'https://github.com/jl/gad/pull/79', createdAt: NOW - 7 * DAY }
-    const young = { ...PR, number: 80, url: 'https://github.com/jl/gad/pull/80', createdAt: NOW - 7 * DAY + 60_000 }
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const theirs = { ...PR, number: 78, url: pullUrl(78), author: 'sam', mine: false, review: true }
+    const old = { ...PR, number: 79, url: pullUrl(79), createdAt: NOW - 7 * DAY }
+    const young = { ...PR, number: 80, url: pullUrl(80), createdAt: NOW - 7 * DAY + 60_000 }
     const { w, calls } = autoWorld(dir, [theirs, old, young])
     await monitors(w, () => [], () => []).refresh()
     assert.deepEqual(spawnedFor(calls), [young.url])
@@ -595,10 +596,10 @@ test('auto-start: none for a PR someone else opened, one older than the days, or
 test('auto-start: at most five at a time, and PRs with no clone never hold up the rest', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    cloneOf(dir, REPO_NAME, CLONE_URL)
     const at = (repo: string, number: number): Pr => ({ ...PR, repo, number, url: `https://github.com/${repo}/pull/${number}` })
-    const noClone = Array.from({ length: 6 }, (_, i) => at('jl/elsewhere', 300 + i))
-    const prs = [...noClone, ...Array.from({ length: 7 }, (_, i) => at('jl/gad', 200 + i))]
+    const noClone = Array.from({ length: 6 }, (_, i) => at('jd/elsewhere', 300 + i))
+    const prs = [...noClone, ...Array.from({ length: 7 }, (_, i) => at(PROJECT, 200 + i))]
     const { w, calls } = autoWorld(dir, prs)
     const m = monitors(w, () => [], () => [])
     await m.refresh()
@@ -614,8 +615,8 @@ test('auto-start: at most five at a time, and PRs with no clone never hold up th
 test('auto-start: ones that fail to start let the others go first', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
-    const prs = Array.from({ length: 8 }, (_, i): Pr => ({ ...PR, number: 200 + i, url: `https://github.com/jl/gad/pull/${200 + i}` }))
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const prs = Array.from({ length: 8 }, (_, i): Pr => ({ ...PR, number: 200 + i, url: `https://github.com/jd/gizmo/pull/${200 + i}` }))
     const { w } = autoWorld(dir, prs)
     const tried: string[] = []
     let now = NOW
@@ -634,14 +635,14 @@ test('auto-start: ones that fail to start let the others go first', async () => 
 test('auto-start: only PRs opened by a name on the list, a bot’s included, and the read asks for them in your repos', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
-    const bot = { ...PR, number: 90, url: 'https://github.com/jl/gad/pull/90', author: 'renovate', mine: false, watched: true as const }
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const bot = { ...PR, number: 90, url: pullUrl(90), author: 'renovate', mine: false, watched: true as const }
     const asked: unknown[] = []
     const made = world(dir, { forge: { fetch: async (_f, _h, _b, watching) => (asked.push(watching), host([PR, bot])) } })
     Object.assign(made.settings, { automations: rulesWith({}, [aRule('github', 'opened', '@renovate[bot]', 'monitor')]) })
     await monitors(made.w, () => [], () => []).refresh()
     assert.deepEqual(spawnedFor(made.calls), [bot.url])
-    assert.deepEqual(asked[0], { authors: ['renovate[bot]'], isAnyone: false, repos: ['jl/gad'] })
+    assert.deepEqual(asked[0], { authors: ['renovate[bot]'], isAnyone: false, repos: [PROJECT] })
   } finally {
     done()
   }
@@ -650,7 +651,7 @@ test('auto-start: only PRs opened by a name on the list, a bot’s included, and
 test('auto-start: none for a PR a monitor watches or watched, or one started before and stopped', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    cloneOf(dir, REPO_NAME, CLONE_URL)
     const { w, calls } = autoWorld(dir, [PR])
     await monitors(w, () => [AGENT], () => []).refresh()
     const ended = { ...AGENT, monitors: AGENT.monitors.map(x => ({ ...x, state: 'ended', ended: { at: NOW, why: 'stopped' } })) } as unknown as Agent
@@ -666,7 +667,7 @@ test('auto-start: none for a PR a monitor watches or watched, or one started bef
 test('auto-start: a claude that fails to start waits with why, and is tried again', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    cloneOf(dir, REPO_NAME, CLONE_URL)
     let n = 0
     const { w } = autoWorld(dir, [PR])
     w.spawn = (() => (n++, child(1, 'Error: not logged in\n'))) as unknown as MonitorsWorld['spawn']
@@ -742,7 +743,7 @@ test('polling: each forge is read once its own interval has passed since it was 
 test('polling: a forge read now (a PR just opened) starts its babysit, without the pipelines', async () => {
   const { dir, done } = fresh()
   try {
-    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    cloneOf(dir, REPO_NAME, CLONE_URL)
     const { w, calls } = autoWorld(dir, [PR])
     const m = monitors(w, () => [], () => [])
     await m.refreshForge('gh')

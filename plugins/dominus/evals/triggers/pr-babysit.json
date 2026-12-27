@@ -1,6 +1,6 @@
 [
  {
-  "query": "babysit https://github.com/juff17/dotfiles/pull/14 until it merges",
+  "query": "babysit https://github.com/jd/dot-demo/pull/14 until it merges",
   "should_trigger": true
  },
  {

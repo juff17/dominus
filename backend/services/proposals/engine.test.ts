@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Gate, Rule } from '../../settings/automations.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
 
@@ -20,7 +21,7 @@ const { OutdatedError } = await import('./types.ts')
 const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
 
 const who = { session: 's-1', pane: '%3', tmux: '' }
-const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
+const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
 
 function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
   const ran: Stored[] = []

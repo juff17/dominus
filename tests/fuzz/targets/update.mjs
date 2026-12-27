@@ -17,7 +17,7 @@ const VERSION = /^\d+\.\d+\.\d+$/
 const VERSIONS = ['1.2.3', 'v1.2.3', '1.2.3\n', '../../evil', '..', '', '/tmp/x', '1.2', 'dev', '1.2.3/../../x', '01.2.3', '1.10.0', '99999999999999999999.0.0']
 const CHANGELOG = '# Changelog\n\n## [1.3.0] - 2026-12-01\n\n### New\n- a\n\n### Internal\n- b\n\n## [1.2.3] - 2026-11-01\n\n- c\n'
 const APT = 'Package: tmux\nVersion: 3.6-1\nInstalled-Size: 1200\nSize: 420000\n'
-const LATEST = { version: '1.3.0', url: 'https://github.com/juff17/dominus/releases/download/v1.3.0/dominus.tar.gz', sha256: 'a'.repeat(64) }
+const LATEST = { version: '1.3.0', url: 'https://github.com/acme/dominus/releases/download/v1.3.0/dominus.tar.gz', sha256: 'a'.repeat(64) }
 const BLOCK = 512
 const HOME_IN = 'one/two/three/home'
 

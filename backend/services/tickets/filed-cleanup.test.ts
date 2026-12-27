@@ -13,14 +13,14 @@ import { type FiledWorld, closeFiledWriters } from './filed-cleanup.ts'
 import { draftStore, filedOk, newDraft, saveByAgent, withWriter } from './drafts.ts'
 
 const NOW = 1_800_000_000_000
-const FILED = { key: 'TB-71', url: 'https://x/browse/TB-71', at: NOW, attached: 0 }
+const FILED = { key: 'AB-71', url: 'https://x/browse/AB-71', at: NOW, attached: 0 }
 
 const bg = (jobId: string, state: Agent['state']): Agent => ({ id: `a-${jobId}`, kind: 'bg', title: 'x', jobId, state, stopped: false, pid: 9, monitors: [], pane: null }) as unknown as Agent
 
 function world(o: { on?: boolean; closes?: boolean; jobs?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'filed-'))
   const store = draftStore(dir)
-  let d = newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: 'TB' }, ask: 'x', repo: '', skill: '', images: [] }, NOW, 'dabcdef123')
+  let d = newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: 'AB' }, ask: 'x', repo: '', skill: '', images: [] }, NOW, 'dabcdef123')
   for (const jobId of o.jobs ?? ['job1']) d = withWriter(d, { name: `draft-${jobId}`, at: NOW - 60_000, jobId })
   store.put(filedOk(saveByAgent(d, { title: 'T', body: 'b', version: 0 }, NOW), FILED, o.closes ?? true))
   const agents: Agent[] = []

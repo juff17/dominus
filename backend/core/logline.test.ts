@@ -28,7 +28,7 @@ test('a level is guessed from the words when the line names none', () => {
 
 test('fields: nested JSON becomes dotted paths, and pairs in plain text are read too', () => {
   assert.deepEqual({ ...parseFields('{"job":{"id":"a1","source":{"kind":"s3"}},"tags":[1,2],"ok":true}') }, { 'job.id': 'a1', 'job.source.kind': 's3', tags: '[1,2]', ok: true })
-  assert.deepEqual({ ...parseFields('upscale tile grid=4x4 job.scale=4 note="a b"') }, { grid: '4x4', 'job.scale': 4, note: 'a b' })
+  assert.deepEqual({ ...parseFields('upload tile grid=4x4 job.scale=4 note="a b"') }, { grid: '4x4', 'job.scale': 4, note: 'a b' })
   assert.deepEqual({ ...parseFields('2026-12-16 INFO api: {"a":1}') }, { a: 1 })
   assert.deepEqual({ ...parseFields('{not json}') }, {})
   assert.equal(Object.getPrototypeOf(parseFields('__proto__=1')), null)

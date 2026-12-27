@@ -12,25 +12,26 @@ import { SAFE_GIT } from './forge.ts'
 import { open } from './open.ts'
 import { comment } from './review.ts'
 import type { Clock, Exec, Fetch } from './types.ts'
+import { CLONE_URL, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-posted-shots-'))
 
 const PNG = Buffer.from('89504e470d0a1a0a00', 'hex')
 const ASSET = 'https://github.com/user-attachments/assets/1a2b'
-const GL_PROJ = 'projects/g%2Fgad'
+const GL_PROJ = 'projects/g%2Fgizmo'
 const HEADED = '\n\n## Why\n\n## What changed\n\n## Blast radius\n\n## Verification\n\nUnit tests.'
 const upload = (name: string) => `https://uploads.github.com/user-attachments/assets?name=${name}&content_type=image%2Fpng&repository_id=77`
 const ROUTES = {
-  'repos/u/gad': { id: 77, default_branch: 'main', permissions: { push: true } },
-  'repos/u/gad/pulls?state=open&head=u:pay': [],
-  'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/7' },
-  'repos/u/gad/pulls/7': { head: { ref: 'feat', sha: 'abc1234', repo: { full_name: 'u/gad' } } },
+  'repos/jd/gizmo': { id: 77, default_branch: 'main', permissions: { push: true } },
+  'repos/jd/gizmo/pulls?state=open&head=jd:pay': [],
+  'POST repos/jd/gizmo/pulls': { html_url: pullUrl(7) },
+  'repos/jd/gizmo/pulls/7': { head: { ref: 'feat', sha: 'abc1234', repo: { full_name: PROJECT } } },
   [GL_PROJ]: { default_branch: 'main' },
   [`${GL_PROJ}/merge_requests?state=opened&source_branch=pay`]: [],
-  [`POST ${GL_PROJ}/merge_requests`]: { web_url: 'https://gitlab.com/g/gad/-/merge_requests/9' },
+  [`POST ${GL_PROJ}/merge_requests`]: { web_url: 'https://gitlab.com/g/gizmo/-/merge_requests/9' },
   [`${GL_PROJ}/merge_requests/9`]: { source_branch: 'feat', source_project_id: 1, target_project_id: 1 },
 }
-const NO_ACCESS = { 'repos/u/gad': { id: 77, default_branch: 'main', permissions: { push: false } } }
+const NO_ACCESS = { 'repos/jd/gizmo': { id: 77, default_branch: 'main', permissions: { push: false } } }
 const REFUSED = { _exit: 1, _stderr: 'gh: Not Found (HTTP 404)' }
 const who = { session: 's1', pane: '', tmux: '' }
 const noFetch: Fetch = async () => {
@@ -39,7 +40,7 @@ const noFetch: Fetch = async () => {
 
 type Setup = { routes?: Record<string, unknown>; url?: string; onPush?: () => void; clock?: () => Clock }
 
-function box(t: TestContext, { routes = {}, url = 'git@github.com:u/gad.git', onPush, clock }: Setup = {}) {
+function box(t: TestContext, { routes = {}, url = CLONE_URL, onPush, clock }: Setup = {}) {
   const root = mkdtempSync(join(tmpdir(), 'posted-shots-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const { clone, remote, lease } = gitRepo(root, 'pay')
@@ -79,7 +80,7 @@ test('approving a new PR uploads its screenshots into the description, where the
   assert.equal(b.uploads(), 0, 'nothing is uploaded before approval')
   assert.equal((await b.approve(p.id)).ok, true)
   assert.equal(b.last()?.fields.body, `Board fits.\n\n![Before](${ASSET})${HEADED}\n\n## Screenshots\n\n![b.png](${ASSET})`)
-  const c = box(t, { url: 'https://gitlab.com/g/gad.git' })
+  const c = box(t, { url: 'https://gitlab.com/g/gizmo.git' })
   assert.equal((await c.approve((await c.opening(`Board fits.${HEADED}`, [c.shot('a.png')])).id)).ok, true)
   assert.equal(c.last()?.fields.description, `Board fits.${HEADED}\n\n## Screenshots\n\n![a.png](/uploads/abc/a.png)`)
 })
@@ -97,7 +98,7 @@ test('a picture GitHub refuses at the last moment leaves no broken link, and the
   const b = box(t, { routes: { [`POST ${upload('b.png')}`]: REFUSED } })
   const p = await b.opening(`Board fits. ![Before](a.png)${HEADED}`, [b.shot('a.png'), b.shot('b.png')])
   const r = await b.approve(p.id)
-  assert.match(r.message, /opened https:\/\/github\.com\/u\/gad\/pull\/7 without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to u\/gad\)$/)
+  assert.match(r.message, /opened https:\/\/github\.com\/jd\/gizmo\/pull\/7 without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to jd\/gizmo\)$/)
   assert.equal(b.last()?.fields.body, `Board fits. ${HEADED}`)
   const web = '![Design](https://x.dev/a.png)'
   const c = box(t, { routes: { [`POST ${upload('a.png')}`]: REFUSED } })
@@ -125,9 +126,9 @@ test('only a refusal sends the text alone: a rate limit or a lost login stops be
 })
 
 test('a push whose pictures GitHub won’t take still goes out, with no empty comment', async t => {
-  for (const [routes, said] of [[NO_ACCESS, /now at [0-9a-f]{7}$/], [{ [`POST ${upload('a.png')}`]: REFUSED }, /without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to u\/gad\)$/]] as const) {
+  for (const [routes, said] of [[NO_ACCESS, /now at [0-9a-f]{7}$/], [{ [`POST ${upload('a.png')}`]: REFUSED }, /without its screenshots: GitHub refused [ab]\.png \(a picture needs write access to jd\/gizmo\)$/]] as const) {
     const b = box(t, { routes })
-    const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+    const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
     assert.match((await b.approve(p.id)).message, said)
     assert.equal(b.forge.posts().some(c => c.path.endsWith('/comments')), false)
     assert.equal(git(b.remote, 'rev-parse', 'feat'), p.head)
@@ -137,7 +138,7 @@ test('a push whose pictures GitHub won’t take still goes out, with no empty co
 test('a push you didn’t approve yourself posts no comment, because comments have a rule of their own', async t => {
   for (const by of [By.Auto, By.Agent]) {
     const b = box(t)
-    const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+    const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
     assert.equal((await b.approve(p.id, { by })).ok, true)
     assert.deepEqual(b.forge.posts(), [], by)
   }
@@ -146,16 +147,16 @@ test('a push you didn’t approve yourself posts no comment, because comments ha
 test('a push slow enough to use up its time still posts its screenshots', async t => {
   let left = 170
   const b = box(t, { onPush: () => (left = 20), clock: () => ({ left: () => left, inTime: () => assert.ok(left > 90) }) })
-  const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+  const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
   assert.match((await b.approve(p.id)).message, /and posted its screenshots$/)
 })
 
 test('trying again takes your newest choice about the screenshots', async t => {
-  const b = box(t, { routes: { 'POST repos/u/gad/pulls': { _exit: 1, _stderr: 'HTTP 502' } } })
+  const b = box(t, { routes: { 'POST repos/jd/gizmo/pulls': { _exit: 1, _stderr: 'HTTP 502' } } })
   const p = await b.opening(`Board fits.${HEADED}`, [b.shot('a.png')])
   assert.equal((await b.approve(p.id, { skipImages: true })).ok, false)
   assert.equal(b.uploads(), 0)
-  b.forge.serve({ 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/7' } })
+  b.forge.serve({ 'POST repos/jd/gizmo/pulls': { html_url: pullUrl(7) } })
   assert.equal((await b.approve(p.id, { skipImages: false })).ok, true)
   assert.equal(b.uploads(), 1)
 })
@@ -165,14 +166,14 @@ test('you can leave the screenshots out, and the text loses the places that name
   const p = await b.opening(`Board fits. ![Before](a.png)${HEADED}`, [b.shot('a.png')])
   assert.equal((await b.approve(p.id, { skipImages: true })).ok, true)
   assert.deepEqual([b.uploads(), b.last()?.fields.body], [0, `Board fits. ${HEADED}`])
-  const c = await b.propose({ kind: 'comment', prUrl: 'https://github.com/u/gad/pull/7', path: 'a.ts', line: 1, body: 'x' })
+  const c = await b.propose({ kind: 'comment', prUrl: pullUrl(7), path: 'a.ts', line: 1, body: 'x' })
   assert.match((await b.approve(c.id, { skipImages: true })).message, /Only a new PR or a push/, 'never drops the choice silently and posts them')
 })
 
 test('approving a push posts its screenshots in one comment on the PR, unless you leave them out', async t => {
   for (const [prUrl, url, path, picture] of [
-    ['https://github.com/u/gad/pull/7', undefined, 'repos/u/gad/issues/7/comments', ASSET],
-    ['https://gitlab.com/g/gad/-/merge_requests/9', 'https://gitlab.com/g/gad.git', `${GL_PROJ}/merge_requests/9/notes`, '/uploads/abc/a.png'],
+    [pullUrl(7), undefined, 'repos/jd/gizmo/issues/7/comments', ASSET],
+    ['https://gitlab.com/g/gizmo/-/merge_requests/9', 'https://gitlab.com/g/gizmo.git', `${GL_PROJ}/merge_requests/9/notes`, '/uploads/abc/a.png'],
   ] as const) {
     const b = box(t, { url })
     const p = await b.propose({ kind: 'push', prUrl, images: [b.shot('a.png')] })
@@ -187,8 +188,8 @@ test('approving a push posts its screenshots in one comment on the PR, unless yo
 })
 
 test('a push that went out stays done when its screenshots can’t be posted, and says why', async t => {
-  const b = box(t, { routes: { 'POST repos/u/gad/issues/7/comments': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } } })
-  const p = await b.propose({ kind: 'push', prUrl: 'https://github.com/u/gad/pull/7', images: [b.shot('a.png')] })
+  const b = box(t, { routes: { 'POST repos/jd/gizmo/issues/7/comments': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } } })
+  const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
   const r = await b.approve(p.id)
   assert.equal(r.ok, true, 'a second try would be refused, because the branch has moved')
   assert.match(r.message, /its screenshots weren’t posted \(.*502/)

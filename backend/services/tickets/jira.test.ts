@@ -3,10 +3,11 @@ import { test } from 'node:test'
 
 import { type FetchLike, type JiraConfig, DESCRIPTION_MAX, adfText, columnPhase, jiraClient, parseMeta, pickSprint, sprintJql } from './jira.ts'
 import { factLines, handoffFacts, scoutText, startedColumn } from './tracker.ts'
+import { ACCOUNT_EMAIL, SITE_URL, ticketUrl } from '../../../tests/fixtures/names.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {} }
 
-const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net/', email: 'me@acme.test', token: 'secret-token', kind: 'scoped', cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net/', email: ACCOUNT_EMAIL, token: 'secret-token', kind: 'scoped', cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] }
 
 const BOARD_CONFIG = {
   name: 'Payments',
@@ -121,7 +122,7 @@ test('the board copies the columns, picks the newest active sprint and splits un
     ['ENG-2'],
   )
   const mine = b.mine[0]
-  assert.equal(mine.url, 'https://acme.atlassian.net/browse/ENG-2')
+  assert.equal(mine.url, ticketUrl('ENG-2'))
   assert.equal(mine.points, 3)
   assert.equal(mine.parent, 'Payouts v2')
   assert.equal(b.unassigned[0]?.parent, undefined)
@@ -268,8 +269,8 @@ test('between sprints there is no sprint, but the next planned one', () => {
 test('the hand-off facts read the same for any tracker', () => {
   const meta = parseMeta(BOARD_CONFIG, STATUSES)
   const board = { id: '42', name: 'Payments', sprint: { id: '8', name: 'Sprint 42' }, others: [], columns: meta.columns, unassigned: [], mine: [] }
-  const ticket = { key: 'ENG-1', title: 't', url: 'https://acme.atlassian.net/browse/ENG-1', column: '0', type: 'story', updated: '' }
-  const f = handoffFacts('jira', 'https://acme.atlassian.net', ticket, board)
+  const ticket = { key: 'ENG-1', title: 't', url: ticketUrl('ENG-1'), column: '0', type: 'story', updated: '' }
+  const f = handoffFacts('jira', SITE_URL, ticket, board)
   assert.deepEqual(factLines(f), [
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
@@ -277,7 +278,7 @@ test('the hand-off facts read the same for any tracker', () => {
     `Status: ${meta.columns[0].name}`,
     'Board: Payments, Sprint 42',
   ])
-  assert.ok(!factLines(handoffFacts('jira', 'https://acme.atlassian.net', { ...ticket, column: '99' }, board)).some(l => l.startsWith('Status:')))
+  assert.ok(!factLines(handoffFacts('jira', SITE_URL, { ...ticket, column: '99' }, board)).some(l => l.startsWith('Status:')))
 })
 
 const ADF = {

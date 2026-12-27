@@ -26,7 +26,7 @@ test('the approval history starts with what settled before it, and each settle a
   const was = await history()
   assert.deepEqual(was.approvals.map(a => [a.id, a.outcome]), [['1005-jira-handed', 'handed']])
   await call('POST', '/v1/proposals/1002-reply-ci/approve?wait=true', { body: 'Cached per branch now.' })
-  await call('POST', '/v1/proposals/1001-push-gad/approve?wait=true', { drop: [w.shas.head] })
+  await call('POST', '/v1/proposals/1001-push-gizmo/approve?wait=true', { drop: [w.shas.head] })
   await call('POST', '/v1/proposals/1003-retry/reject', {})
   await call('POST', '/v1/proposals/1004-push-fail/approve?wait=true', {})
   assert.equal((await call('DELETE', '/v1/proposals/1004-push-fail')).status, 204)
@@ -36,7 +36,7 @@ test('the approval history starts with what settled before it, and each settle a
   assert.deepEqual(approvals.slice(0, 4).map(a => [a.id, a.outcome, a.by]), [
     ['1004-push-fail', 'failed', 'user'],
     ['1003-retry', 'rejected', 'user'],
-    ['1001-push-gad', 'handed', 'user'],
+    ['1001-push-gizmo', 'handed', 'user'],
     ['1002-reply-ci', 'done', 'user'],
   ])
   const [, , push, reply] = approvals
@@ -55,7 +55,7 @@ test("a past agent's links name the ticket it was started on, and an unknown one
     r = await call('GET', '/v1/history/s-past/links')
   }
   const links = r.body
-  assert.deepEqual([links.prs, links.tickets.map(x => x.key)], [[], ['TB-61']])
-  assert.match(links.tickets[0].url, /\/browse\/TB-61$/)
+  assert.deepEqual([links.prs, links.tickets.map(x => x.key)], [[], ['AB-61']])
+  assert.match(links.tickets[0].url, /\/browse\/AB-61$/)
   assert.equal((await call('GET', '/v1/history/nobody/links')).status, 404)
 })

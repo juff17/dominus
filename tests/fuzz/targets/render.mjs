@@ -4,6 +4,7 @@ import { REPO } from '../../harness.mjs'
 import { unclean } from '../clean.mjs'
 import { fromDesktop } from '../desktop.mjs'
 import { bent, text, value } from '../junk.mjs'
+import { PROJECT, pullUrl } from '../../fixtures/names.ts'
 
 const HTML = ['<b>', '</b>', '<strong>', '<pre>', '</pre>', '<code>', '</code>', '<table>', '<tr>', '<td>', '</td>', '</table>', '<a href="https://a.dev/x">', '<a href="javascript:alert(1)">', '</a>', '<img src=x alt="y">', '<a ', '<td ', '<details>', '<summary>', '</summary>', '<li>', '<br>', '<h2>', '</h2>', '<blockquote>', '</blockquote>', '<!--', '-->', '<script>', '&lt;', '&#x41;', '&constructor;', '&#xE002;0&#xE003;', '&#57344;0&#57345;', '&amp;']
 const MARKDOWN = ['# ', '- ', '1. ', '> ', '| a | b |', '|---|---|', '```', '```ts', '~~~', '**', '*', '__', '_', '`', '[a](https://a.dev)', '[x](javascript:alert(1))', '![i](a.png)', '![', '*a ', '[Image #1]', '\\', '\n', '\n\n', '  ', 'words', '\uE0000\uE001', '\uE0020\uE003', '\uE0021\uE003', '\uE0029\uE003']
@@ -80,7 +81,7 @@ export async function open() {
     },
     refs: r => {
       shown = r.chance(0.5) ? bent(r, REF, ['`', ':', '/', '[', '](', ')', 'https://', '..']) : text(r, [REF])
-      const pr = { url: 'https://github.com/jl/gad/pull/77', project: 'jl/gad', forge: 'github' }
+      const pr = { url: pullUrl(77), project: PROJECT, forge: 'github' }
       const got = [...pieces(shown, (path, start, end) => codeUrl(pr, 'abc', path, start, end)), ...links(shown)]
       const odd = notWeb(got)
       if (odd !== undefined) return `a reference links to ${JSON.stringify(odd)}`

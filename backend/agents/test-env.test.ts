@@ -5,11 +5,12 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { mendSlots, openTestRun, readTestEnv, secretLines, setTestEnv, testEnvDir, testRunSweeper } from './test-env.ts'
+import { QA_URL } from '../../tests/fixtures/names.ts'
 
 const QA = {
   name: 'QA',
   values: [
-    { name: 'BASE_URL', value: 'https://qa.acme.example', isSecret: false },
+    { name: 'BASE_URL', value: QA_URL, isSecret: false },
     { name: 'PASSWORD', value: `it's #1`, isSecret: true },
   ],
 }

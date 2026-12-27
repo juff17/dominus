@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Job, firstOf, groupsOf, isInList, mustAsk, noLogText, numberOf, refOf, repoOf, span, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import { TEAM_PROJECT } from '../../../../tests/fixtures/names.ts'
 
 const job = (name: string, more: Partial<Job> = {}): Job => ({ id: name, name, stage: 'test', state: 'success', isOptional: false, env: '', startedAt: 0, seconds: 0, url: '', gateKey: '', isProduction: false, steps: [], can: null, scheduled: null, ...more })
 
 test('a pipeline is told apart by its repo, PR or branch, workflow and number', () => {
-  assert.deepEqual([repoOf({ project: 'platform/api' }), refOf({ ref: 'refs/merge-requests/12/head', prRef: '!12' }), refOf({ ref: 'main', prRef: '' })], ['api', '!12', 'main'])
+  assert.deepEqual([repoOf({ project: TEAM_PROJECT }), refOf({ ref: 'refs/merge-requests/12/head', prRef: '!12' }), refOf({ ref: 'main', prRef: '' })], ['api', '!12', 'main'])
   assert.deepEqual([numberOf({ name: 'CI', number: 31 }), numberOf({ name: '', number: 4512 }), numberOf({})], ['CI #31', '#4512', ''])
 })
 

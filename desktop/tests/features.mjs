@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const nav = screen => async t => {
   await t.nav(screen)
@@ -14,27 +15,27 @@ const proposal = id => async t => {
 
 const githubProof = async t => {
   const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
-  const id = '1010-general-gad'
+  const id = '1010-general-gizmo'
   const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '2-proof', '0')
   mkdirSync(kept, { recursive: true })
   const image = join(kept, '01-saved.png')
   writeFileSync(image, await t.page.screenshot())
-  const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
+  const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
   const body = 'PASS 2/2, tested on `abc1234def56`.\n\n- Saving shows the toast: passed\n- A failed save shows the error: passed'
-  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gad #77' }))
+  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gizmo #77' }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
 
 const openedWithShots = async t => {
   const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
-  const id = '1012-open-gad'
+  const id = '1012-open-gizmo'
   const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '4-open', '0')
   mkdirSync(kept, { recursive: true })
   const image = join(kept, 'after.png')
   writeFileSync(image, await t.page.screenshot())
   const approvals = join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
-  const push = JSON.parse(readFileSync(join(approvals, '1001-push-gad.json'), 'utf8'))
+  const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
   const body = 'The board fits a narrow window.\n\n![After](after.png)\n\n## Why\n\nCards were cut off.'
   writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, kind: 'open', key: 'open', title: 'Open PR: Fit the board', pr_title: 'Fit the board', base: 'main', from: push.lease, at: Date.now() - 60_000, body, images: [image], image_sources: [image] }))
   await proposal(id)(t)
@@ -43,17 +44,17 @@ const openedWithShots = async t => {
 
 const attachments = async t => {
   const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
-  const id = '1011-comment-gad'
+  const id = '1011-comment-gizmo'
   const batch = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '3-inline')
   for (const n of ['0', '1']) mkdirSync(join(batch, n), { recursive: true })
   const image = join(batch, '0', 'menu.png')
   const log = join(batch, '1', 'run.log')
   writeFileSync(image, await t.page.screenshot())
   writeFileSync(log, 'FAIL menu.test.ts\n  expected 1 menu, got 2\n')
-  const pr = { key: 'gitlab.com/jl/gad!78', url: 'https://gitlab.com/jl/gad/-/merge_requests/78', host: 'gitlab.com', project: 'jl/gad', number: 78, forge: 'gitlab', repo: 'gad', ref: '!78' }
+  const pr = { key: 'gitlab.com/jd/gizmo!78', url: 'https://gitlab.com/jd/gizmo/-/merge_requests/78', host: 'gitlab.com', project: PROJECT, number: 78, forge: 'gitlab', repo: REPO_NAME, ref: '!78' }
   const comment = { path: 'src/menu.ts', line: 12, side: 'RIGHT', sha: 'abc1234', around: [{ old: 11, new: 11, kind: '', text: 'function open() {' }, { old: null, new: 12, kind: 'add', text: '  menus.push(menu)', at: true }, { old: 12, new: 13, kind: '', text: '}' }] }
   const body = 'Opening it twice leaves two menus on screen:\n\n![Two menus](menu.png)'
-  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'comment', status: 'pending', at: Date.now() - 60_000, title: 'Comment: src/menu.ts:12', claude_session: 's-mon', session: 's-mon', key: 'comment:RIGHT:src/menu.ts:12:0123456789ab', pr, comment, body, images: [image], image_sources: [image], files: [log], file_sources: [log], where: 'gad !78' }))
+  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'comment', status: 'pending', at: Date.now() - 60_000, title: 'Comment: src/menu.ts:12', claude_session: 's-mon', session: 's-mon', key: 'comment:RIGHT:src/menu.ts:12:0123456789ab', pr, comment, body, images: [image], image_sources: [image], files: [log], file_sources: [log], where: 'gizmo !78' }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
@@ -140,7 +141,7 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
-    views: { approvals: proposal('1001-push-gad'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots },
+    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots },
   },
   {
     id: 'tickets',

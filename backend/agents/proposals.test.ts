@@ -21,7 +21,7 @@ function proposal(kind: string, extra: object = {}): Proposal {
     status: 'pending',
     claude_session: 's1',
     pane: '',
-    pr: { repo: 'ci-playground', ref: '!128' },
+    pr: { repo: 'ci-demo', ref: '!128' },
     title: `${kind} title`,
     script: '/x/approval.py',
   }

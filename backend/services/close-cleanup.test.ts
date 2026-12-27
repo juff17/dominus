@@ -28,8 +28,8 @@ function checkout() {
   sh(repo, 'add', 'a.txt')
   sh(repo, 'commit', '-q', '-m', 'first')
   sh(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
-  const path = join(repo, '.claude', 'worktrees', 'TB-9-fix')
-  sh(repo, 'worktree', 'add', '-q', '-b', 'TB-9-fix', path, 'HEAD')
+  const path = join(repo, '.claude', 'worktrees', 'AB-9-fix')
+  sh(repo, 'worktree', 'add', '-q', '-b', 'AB-9-fix', path, 'HEAD')
   return { repo, path }
 }
 
@@ -63,11 +63,11 @@ test('with the setting off the worktree stays', async () => {
 
 test('a clean worktree and its branch are deleted when the session closes', async () => {
   const { repo, path } = checkout()
-  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/TB-9-fix')
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
   const { w, proposed } = world(true)
-  assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'removed', path, branch: 'TB-9-fix' })
+  assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'removed', path, branch: 'AB-9-fix' })
   assert.ok(!existsSync(path))
-  assert.equal(sh(repo, 'branch', '--list', 'TB-9-fix'), '')
+  assert.equal(sh(repo, 'branch', '--list', 'AB-9-fix'), '')
   assert.equal(proposed.length, 0)
 })
 
@@ -80,12 +80,12 @@ test('unsaved work goes to Approvals and the worktree stays', async () => {
   const { w, proposed } = world(true)
   assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'asked', path, lost: ['1 uncommitted change', '1 unpushed commit'] })
   assert.ok(existsSync(path))
-  assert.deepEqual(proposed, [{ session: 'a', req: { kind: 'worktree', path, repo, branch: 'TB-9-fix', lost: ['1 uncommitted change', '1 unpushed commit'] } }])
+  assert.deepEqual(proposed, [{ session: 'a', req: { kind: 'worktree', path, repo, branch: 'AB-9-fix', lost: ['1 uncommitted change', '1 unpushed commit'] } }])
 })
 
 test('with one of the two rules on, only its kind of worktree goes', async () => {
   const clean = checkout()
-  sh(clean.path, 'push', '-q', 'origin', 'HEAD:refs/heads/TB-9-fix')
+  sh(clean.path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
   assert.deepEqual(await cleanSessionTree(agent('a', clean.path), world({ saved: false, unsaved: true }).w), { kind: 'off' })
   assert.ok(existsSync(clean.path))
   const dirty = checkout()
@@ -98,7 +98,7 @@ test('with one of the two rules on, only its kind of worktree goes', async () =>
 
 test('the main checkout, and a worktree another session still uses, are never touched', async () => {
   const { repo, path } = checkout()
-  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/TB-9-fix')
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
   assert.deepEqual(await cleanSessionTree(agent('a', repo), world(true).w), { kind: 'none' })
   const other = agent('b', join(path, 'src'))
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true, [agent('a', path), other]).w), { kind: 'shared' })
