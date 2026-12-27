@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -14,7 +14,7 @@ const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 const iso = ms => new Date(ms).toISOString()
 
 const CLAUDE = `
-import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, readFileSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 const W = process.env.E2E_WORLD
 const args = process.argv.slice(2)
@@ -88,7 +88,17 @@ if (args[0] === 'agents') {
   const id = args[1]
   const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
   const prompt = args[0] === '--resume' ? 'carry on' : args.at(-2) === '--settings' || args.at(-2) === '--append-system-prompt-file' ? '' : args.at(-1)
+  const asks = /^Ask to run (.+)$/.exec(prompt)?.[1]
   session(id, '', process.cwd(), name, prompt, process.pid)
+  if (asks) {
+    const file = JSON.parse(readFileSync(join(claude, 'sessions', id + '.json'), 'utf8'))
+    appendFileSync(join(claude, 'projects', slug(process.cwd()), id + '.jsonl'), JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'ask-1', name: 'Bash', input: { command: asks } }] } }) + '\\n')
+    process.stdin.setRawMode(true)
+    process.stdin.on('data', d => appendFileSync(join(W, 'keys'), JSON.stringify([id, String(d)]) + '\\n'))
+    process.stdout.write('─'.repeat(40) + '\\r\\n Bash command\\r\\n\\r\\n   ' + asks + '\\r\\n\\r\\n Do you want to proceed?\\r\\n ❯ 1. Yes\\r\\n   2. No\\r\\n')
+    unlinkSync(join(claude, 'sessions', id + '.json'))
+    writeFileSync(join(claude, 'sessions', process.pid + '.json'), JSON.stringify({ ...file, status: 'waiting' }))
+  }
   setInterval(() => {}, 1000)
 } else process.stdout.write('ok\\n')
 `
@@ -171,18 +181,28 @@ const JIRA = {
   '/createmeta/ENG/issuetypes/10001': { fields: [{ fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] }, { fieldId: 'customfield_10001', name: 'Team', required: false, schema: { type: 'team' } }, { fieldId: 'customfield_10050', name: 'Sprint Team', required: true, schema: { type: 'option' }, allowedValues: [{ id: '7', value: 'Billing' }] }] },
   '/rest/api/3/search/jql': { issues: [{ key: 'ENG-1', fields: { customfield_10001: { id: '36885b3c-1bf0-4f85-a357-c5b858c31de4', name: 'Payments' } } }], isLast: true },
   '/createmeta/ENG/issuetypes?': { issueTypes: [{ id: '10001', name: 'Story' }] },
+  '/rest/api/2/issue': { key: 'ENG-50' },
   '/rest/agile/1.0/board/42': { id: 42, name: 'Payments', location: { projectKey: 'ENG' } },
 }
 
-function jiraServer() {
-  const server = createServer((req, res) => {
-    const key = Object.keys(JIRA).find(k => (req.url ?? '').includes(k))
-    if (!key || (req.url ?? '').includes('/rest/software/')) {
+function jiraServer(callsFile, said) {
+  const server = createServer(async (req, res) => {
+    const url = req.url ?? ''
+    if (req.method !== 'GET') {
+      const parts = []
+      for await (const part of req) parts.push(part)
+      const text = Buffer.concat(parts).toString()
+      const isJson = (req.headers['content-type'] ?? '').includes('json')
+      appendFileSync(callsFile, `${JSON.stringify({ method: req.method, url, body: isJson ? JSON.parse(text) : text.length })}\n`)
+    }
+    const other = [...said].find(([part]) => url.includes(part))?.[1]
+    const key = Object.keys(JIRA).find(k => url.includes(k))
+    if (!other && (!key || url.includes('/rest/software/'))) {
       res.writeHead(404).end()
       return
     }
-    const body = JSON.stringify(JIRA[key])
-    res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+    await other?.after
+    res.writeHead(other?.status ?? 200, { 'content-type': 'application/json' }).end(JSON.stringify(other ? other.body : JIRA[key ?? '']))
   })
   return new Promise((resolve, reject) => {
     server.once('error', reject)
@@ -239,7 +259,10 @@ export async function world({ pushesTo = '' } = {}) {
   writeFileSync(join(root, 'claude-calls'), '')
   writeFileSync(join(root, 'forge-calls'), '')
 
-  const jira = await jiraServer()
+  writeFileSync(join(root, 'jira-calls'), '')
+  /** @type {Map<string, { status?: number, body: unknown, after?: Promise<unknown> }>} */
+  const jiraSaid = new Map()
+  const jira = await jiraServer(join(root, 'jira-calls'), jiraSaid)
   const envFile = join(root, 'dominus.env')
   writeFileSync(envFile, '')
 
@@ -249,6 +272,7 @@ export async function world({ pushesTo = '' } = {}) {
     E2E_WORLD: root,
     E2E_AGENT_PID: String(agentProc.pid),
     FAKE_FORGE_CALLS: join(root, 'forge-calls'),
+    FAKE_FORGE_SAID: join(root, 'forge-said'),
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     DOMINUS_ENV_FILE: envFile,
     JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
@@ -457,6 +481,9 @@ export async function world({ pushesTo = '' } = {}) {
     shas,
     origin,
     monPid: monAgentProc.pid,
+    jiraSaid,
+    /** @param {string} name @param {unknown} answer */
+    forgeSays: (name, answer) => box.write(join(root, 'forge-said', name), answer),
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
     async waitCall(pred, what = 'claude call', ms = 5000) {
       const end = Date.now() + ms
@@ -561,6 +588,7 @@ export function client(socketPath) {
           }
           throw new Error(`no such event in ${ms} ms: ${JSON.stringify(events.map(e => e.event))}`)
         },
+        res: () => res,
         stop: () => {
           res?.destroy()
           req.destroy()

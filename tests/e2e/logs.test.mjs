@@ -9,20 +9,17 @@ import { waitFor } from '../../backend/bin/lib/logs-wait.ts'
 import { BIN } from '../harness.mjs'
 import { asAgent } from '../fixtures/logs/agent.mjs'
 import { PODS, withLogs } from '../fixtures/logs/box.mjs'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check, checkOpened } from './openapi.mjs'
 import { world } from './world.mjs'
 import { PROD, STAGE, STORE_API, STORE_WORKER, STORE } from '../fixtures/names.ts'
 
 let w
 let d
 let box
-const called = new Set(['GET /v1/logs/stream', 'GET /v1/watchers/{watcherId}/feed'])
 const procs = []
 
 async function call(method, path, body, headers) {
   const res = await d.call(method, path, body, headers)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 400)}`)
   return res
 }
@@ -48,6 +45,7 @@ function listen(path, headers = {}) {
   let buf = ''
   const req = request({ socketPath: w.sock, path, headers: { authorization: `Bearer ${token}`, ...headers } }, res => {
     got.status = res.statusCode ?? 0
+    if (got.status === 200) assert.deepEqual(checkOpened(path, res), [])
     res.setEncoding('utf8')
     res.on('data', c => {
       buf += c
@@ -111,7 +109,7 @@ test('a stream: what is in memory first, then new lines and status, and it holds
     s.stop()
   }
   await until('the streams to close', async () => (await d.get('/v1/health')).body.streams === before)
-  const bad = await d.get(`/v1/logs/stream?place=${q(STORE)}`)
+  const bad = await get(`/v1/logs/stream?place=${q(STORE)}`)
   assert.equal(bad.status, 422)
 })
 
@@ -242,8 +240,11 @@ test('a comment: typed into the chat, answered under its lines, replied to and r
   assert.equal((await patch(path, { state: 'resolved' }, chat.headers)).status, 422)
   const done = (await patch(path, { answer: 'Yes, renders.' }, chat.headers)).body.comment
   assert.deepEqual([done.state, done.thread.at(-1).by, done.thread.at(-1).via], ['answered', 'agent', 'tool'])
+  const kept = async () => (await get('/v1/logs/comments')).body.comments.find(c => c.id === made.comment.id)
   assert.equal((await patch(path, { reply: 'And the key?' })).body.comment.state, 'waiting')
+  assert.deepEqual((await kept()).thread.map(x => x.text), ['Is this the\nsame bucket?', 'Yes, renders.', 'And the key?'])
   assert.equal((await patch(path, { state: 'resolved' })).body.comment.state, 'resolved')
+  assert.equal((await kept()).state, 'resolved')
   assert.equal((await get('/v1/logs/comments?chatId=prod-1')).body.comments.length, 1)
   assert.equal((await get('/v1/logs/comments?chatId=local')).body.comments.length, 0)
   assert.equal((await patch('/v1/logs/comments/c99', { state: 'resolved' })).status, 404)
@@ -264,6 +265,37 @@ test('a comment the agent never answered takes the last thing it said, marked as
 
 const start = body => call('POST', '/v1/watchers?wait=true', body)
 let watcher
+test('what a chat, a selection or a comment can’t be is refused, and nothing is kept', async () => {
+  const [sel] = [(await post('/v1/logs/selections', { refs: await pick('timeouterror') })).body]
+  const kept = async () => [(await get('/v1/logs/comments')).body.comments.length, (await get('/v1/logs/chats')).body.chats.length]
+  const had = await kept()
+  for (const [path, body] of [
+    ['/v1/logs/chats', {}],
+    ['/v1/logs/selections', {}],
+    ['/v1/logs/selections', { refs: [] }],
+    ['/v1/logs/comments', { chatId: PROD, selection: sel.id, text: ' ' }],
+    ['/v1/logs/comments', { chatId: PROD, selection: sel.id, text: 'x'.repeat(20_001) }],
+  ])
+    assert.equal((await post(path, body)).status, 422, JSON.stringify(body).slice(0, 80))
+  const gone = await post('/v1/logs/comments', { chatId: PROD, selection: 'k999', text: 'Which one?' })
+  assert.deepEqual([gone.status, gone.body.type], [409, 'gone'])
+  assert.equal((await get(`/v1/logs/comments?chatId=${q('--all')}`)).status, 422)
+  assert.deepEqual(await kept(), had)
+})
+
+test('a cluster that doesn’t answer: its status is refused, and a stream of it opens and says why', async () => {
+  const at = q('qa/petstore/upload-worker')
+  const r = await get(`/v1/logs/status?place=${at}`)
+  assert.deepEqual([r.status, r.body.type], [409, 'not-readable'])
+  const s = listen(`/v1/logs/stream?place=${at}`)
+  try {
+    const why = await until('the problem', () => s.events.map(e => e.data.problem).find(Boolean))
+    assert.match(why, /qa isn’t answering/)
+  } finally {
+    s.stop()
+  }
+})
+
 test('a watcher starts read-only, with its prompt, where it starts and the command that waits', async () => {
   const sel = (await post('/v1/logs/selections', { refs: await pick('timeouterror') })).body
   const r = await start({ prompt: 'Tell me if this rollout goes bad, and whether any customers notice', place: STORE_WORKER, selection: sel.id })
@@ -379,6 +411,20 @@ test('a report: limits are refused, refs become their lines, and needs_you leave
   watcher.report = r.body.id
 })
 
+test('a watcher’s own routes refuse a body they can’t read, and change nothing', async () => {
+  const state = async () => (await get('/v1/watchers')).body
+  const had = await state()
+  const big = Buffer.from(JSON.stringify({ text: 'x'.repeat(1 << 20) }))
+  for (const [method, path] of [['PATCH', '/v1/watchers/me'], ['POST', '/v1/reports'], ['POST', `/v1/reports/${watcher.report}/updates`]]) {
+    assert.equal((await call(method, path, Buffer.from('{not json'), watcher.headers)).status, 400, path)
+    assert.equal((await call(method, path, big, watcher.headers)).status, 413, path)
+  }
+  assert.equal((await patch('/v1/watchers/wnone', { name: 'x' })).status, 404)
+  assert.equal((await patch(`/v1/reports/${watcher.report}`, {})).status, 422)
+  const now = await state()
+  assert.deepEqual([now.watchers.map(x => [x.id, x.name, x.reads]), now.reports], [had.watchers.map(x => [x.id, x.name, x.reads]), had.reports])
+})
+
 let second
 test('two watchers on one cause make one card, and Done closes both', async () => {
   const r = await start({ prompt: 'Let me know if customers are getting errors' })
@@ -391,6 +437,7 @@ test('two watchers on one cause make one card, and Done closes both', async () =
   assert.equal((await call('POST', `/v1/reports/${watcher.report}/updates`, { news: 'x' }, second.headers)).status, 422, 'not its own')
   assert.equal((await report({ sameAs: watcher.report })).status, 422, 'its own: a separate event stands alone')
   assert.equal((await patch(`/v1/reports/${watcher.report}`, { isSeen: true })).body.isSeen, true)
+  assert.equal((await get('/v1/watchers')).body.reports.find(r => r.id === watcher.report).isSeen, true)
   assert.equal((await patch(`/v1/reports/${watcher.report}`, { state: 'done' })).body.state, 'done')
   assert.deepEqual((await call('GET', '/v1/reports', undefined, second.headers)).body.reports, [])
   assert.equal((await patch('/v1/reports/r999', { isSeen: true })).status, 404)
@@ -447,7 +494,7 @@ test('stopping its agent ends the watcher: its wait says so, and its reports sta
   const x = await until('it to stop', async () => (await get('/v1/watchers')).body.watchers.find(v => v.id === watcher.id && v.state === 'stopped'))
   assert.equal(x.why, 'You stopped it')
   assert.ok((await get('/v1/watchers')).body.reports.some(r => r.watcherId === watcher.id))
-  assert.equal((await d.call('GET', `/v1/watchers/${watcher.id}/feed`)).status, 410)
+  assert.equal((await get(`/v1/watchers/${watcher.id}/feed`)).status, 410)
   const after = wait()
   await after.ended
   assert.match(after.out(), /This watch was stopped in Dominus\. Do not start the waiting command again/)
@@ -465,9 +512,4 @@ test('what it keeps survives a restart of dominusd, in files only the user can r
   assert.deepEqual(after.watchers.map(x => [x.id, x.state, x.name]), before.watchers.map(x => [x.id, x.state, x.name]))
   assert.deepEqual(after.reports.map(x => x.id), before.reports.map(x => x.id))
   assert.equal((await get('/v1/logs/comments')).body.comments.length, 2)
-})
-
-test('every logs operation in the contract was called', () => {
-  const mine = operations.filter(o => /^\/v1\/(logs|watchers|reports)/.test(o.path)).map(o => `${o.method} ${o.path}`)
-  assert.deepEqual(mine.filter(k => !called.has(k)), [])
 })

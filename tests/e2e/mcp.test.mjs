@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { BIN, socketsBlocked } from '../harness.mjs'
+import { asAgentOf } from './ask.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 const blocked = await socketsBlocked()
@@ -96,4 +98,21 @@ test('stopping dominusd ends a wait with a word to try again, and its next start
   port = (await d.get('/v1/health')).body.mcpPort
   assert.equal((await ask('tools/list', {}, mine)).status, 403)
   assert.match((await tool(await sessionHeaders(), 'list_my_proposals')).content[0].text, new RegExp(made.id))
+})
+
+test('while another program holds the MCP port, a session is told so and given no token', { skip: blocked }, async () => {
+  const holder = createServer()
+  await new Promise(r => holder.listen(0, '127.0.0.1', () => r(undefined)))
+  const address = holder.address()
+  const other = await world()
+  try {
+    other.env.DOMINUS_MCP_PORT = String(typeof address === 'object' && address?.port)
+    const held = await other.dominusd()
+    const r = await held.call('POST', '/v1/mcp/sessions', {}, asAgentOf(other))
+    assert.deepEqual(check('POST', '/v1/mcp/sessions', r), [])
+    assert.deepEqual([r.status, r.body.type, 'token' in r.body], [503, 'mcp-port', false])
+  } finally {
+    await other.close()
+    holder.close()
+  }
 })

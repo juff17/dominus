@@ -3,17 +3,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body, headers) {
   const res = await d.call(method, path, body, headers)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -62,7 +59,7 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.deepEqual([elsewhere.body.isOk, elsewhere.body.message], [false, `no version 9 of ${id}`])
   const root = (await get(`/v1/tickets/drafts/${id}`)).body.notes[0].id
   assert.equal((await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: root })).body.isOk, true)
-  assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => n.replyTo ?? ''), ['', root])
+  assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => [n.text, n.replyTo ?? '']), [['mention the drawer too', ''], ['on the card too', root]])
   const filed = await call('POST', `/v1/tickets/drafts/${id}/file?wait=true`, { version: 0 })
   assert.equal(filed.body.isOk, false)
   const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
@@ -97,8 +94,4 @@ test('a hosted draft writer reads and saves its own draft', async () => {
   const saved = await call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Let the writer in', body: 'As a user' }, mcp)
   assert.ok(saved.status < 300, JSON.stringify(saved.body))
   assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
-})
-
-test('every ticket draft operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/tickets\/(drafts|fields)/.test(k) && !called.has(k)), [])
 })

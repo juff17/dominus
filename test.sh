@@ -46,7 +46,11 @@ suite_changed() {
   run_tests "${tests[@]}"
 }
 suite_contract() { run_tests --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
-suite_api() { run_tests "$ROOT"/tests/e2e/*.test.mjs; }
+suite_api() {
+  local seen=$WORK/api-seen
+  : >"$seen"
+  DOMINUS_API_SEEN=$seen run_tests "$ROOT"/tests/e2e/*.test.mjs && node tests/e2e/coverage.mjs "$seen"
+}
 suite_desktop() {
   if [[ ! -d $ROOT/desktop/node_modules ]]; then
     echo "skip: desktop/node_modules missing (cd desktop && npm ci)"

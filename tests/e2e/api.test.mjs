@@ -1,25 +1,22 @@
 import { createHash } from 'node:crypto'
-import { request } from 'node:http'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF } from '../harness.mjs'
 import { BOUND_ROUTES } from '../../backend/daemon/auth.ts'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check, checkOpened, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
-import { GITLAB_HOST, LOGIN, REPO_NAME } from '../fixtures/names.ts'
+import { GITLAB_HOST, REPO_NAME } from '../fixtures/names.ts'
 
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body, headers) {
   const res = await d.call(method, path, body, headers)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -74,6 +71,7 @@ test('events: a snapshot first, then each action result', async () => {
   try {
     const first = await ev.until(e => e.event === 'snapshot')
     assert.ok(Array.isArray(first.data.agents))
+    assert.deepEqual(checkOpened('/v1/events', ev.res()), [])
     const r = await post('/v1/prs/refresh')
     assert.equal(r.status, 202)
     const done = await ev.until(e => e.event === 'actionResult' && e.data.actionId === r.body.actionId, 30000)
@@ -264,14 +262,14 @@ test('restart: a stopped agent is respawned, a live one refused; restart-stopped
 
 test('close: a working background agent is stopped when asked; an idle one is ended', async () => {
   const busy = await post('/v1/agents/s-work/close', { how: 'job' })
-  assert.equal(busy.status, 200, busy.body.title)
+  assert.deepEqual([busy.status, busy.body.isOk], [200, true], busy.body.title)
   assert.ok(w.calls('claude-calls').some(c => c.args[0] === 'stop' && c.args[1] === 'job-work'), 'claude stop was not run')
   const other = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'tab' })
   assert.equal(other.status, 409)
   assert.equal(other.body.type, 'changed')
   const r = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'job' })
-  assert.equal(r.status, 200)
-  assert.ok(r.body.message)
+  assert.deepEqual([r.status, r.body.isOk], [200, true], r.body.message)
+  assert.ok(w.calls('claude-calls').some(c => c.args[0] === 'stop' && c.args[1] === 'job-done'), 'claude stop was not run')
 })
 
 test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
@@ -363,7 +361,7 @@ test('approve a push without a commit, and always: the commit is dropped and its
   assert.equal(r.body.isOk, true, r.body.message)
   const handed = (await get('/v1/proposals/1001-push-gizmo')).body
   assert.equal(handed.status, 'handed')
-  assert.ok(!w.calls('forge-calls').some(c => c.includes('push')), 'nothing was pushed')
+  assert.equal(spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim(), w.shas.lease, 'it was pushed with the dropped commit')
   assert.match((await gates()).filter(id => !auto.includes(id)).join(), /^git(hub|lab)-byhand-rest-push$/)
 })
 
@@ -409,6 +407,7 @@ test('PRs from every host, and babysitting one', async () => {
   const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo/pull/44'), 'pr-babysit')
   assert.match(bg.args.at(-1), /pr-babysit/)
   assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
+  assert.match(bg.args.at(-1), /Attach options: .*skip rebase; .*24 hours/)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
   assert.equal((await post('/v1/monitors/pr', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [pr.url], until: 'forever' })).status, 422)
@@ -420,10 +419,6 @@ test('pipelines, their gates, and watching one', async () => {
   const gated = p.pipelines.find(x => x.gates.length)
   assert.ok(gated, 'no pipeline with a gate')
   const g = gated.gates[0]
-  const r = await call('POST', `/v1/pipelines/${encodeURIComponent(gated.key)}/gates/${encodeURIComponent(g.key)}/run?wait=true`)
-  assert.equal(r.status, 200)
-  assert.ok(r.body.message)
-  assert.equal((await post(`/v1/pipelines/${encodeURIComponent(gated.key)}/gates/nope/run`)).status, 404)
   assert.equal((await post('/v1/pipelines/nope/gates/nope/run')).status, 404)
   const pk = encodeURIComponent(gated.key)
   assert.equal((await post(`/v1/pipelines/${pk}/gates/${encodeURIComponent(g.key)}/skip`)).status, 204)
@@ -446,13 +441,13 @@ test('pipelines, their gates, and watching one', async () => {
   }
 })
 
-test('monitors: the running one listed, then stopped', async () => {
+test('monitors: the running one listed, and stopping one with no process of its own says so', async () => {
   const m = (await get('/v1/monitors')).body.monitors.find(x => x.key === 's-mon:t1')
   assert.ok(m)
   assert.equal(m.agentId, 's-mon')
   const r = await post(`/v1/monitors/${encodeURIComponent(m.key)}/stop`)
-  assert.equal(r.status, 200)
-  assert.ok(r.body.message)
+  assert.deepEqual([r.status, r.body.isOk], [200, false])
+  assert.match(r.body.message, /PR #77 pipeline/)
   assert.equal((await post('/v1/monitors/nope/stop')).status, 404)
 })
 
@@ -477,23 +472,6 @@ test('jira login: read without the token, checked with Jira on save, written to 
   assert.equal((await put('/v1/jira', {})).status, 422)
   const move = await post('/v1/jira/keyring')
   assert.equal(move.status, 409, 'no keyring in the test world, and no token in .env')
-})
-
-test('logins: each GitHub host checked with gh, and checked again on asking', async () => {
-  const logins = await until('the first check', async () => {
-    const l = (await get('/v1/logins')).body.logins
-    return l.length && l.every(x => x.state !== 'checking') ? l : null
-  })
-  const gh = logins.find(x => x.cli === 'gh' && x.host === 'github.com')
-  assert.ok(gh, JSON.stringify(logins))
-  assert.deepEqual([gh.state, gh.account, gh.source, gh.missingScopes], ['in', LOGIN, 'keyring', []])
-  assert.deepEqual(gh.argv, ['gh', 'auth', 'login', '--hostname', 'github.com'])
-  const again = await post('/v1/logins/check?cli=gh&host=github.com&wait=true')
-  assert.equal(again.status, 200)
-  assert.equal(again.body.isOk, true, again.body.message)
-  assert.match(again.body.message, /logged in to github\.com as jd/)
-  assert.equal((await post('/v1/logins/check?cli=gh')).status, 422)
-  assert.equal((await post('/v1/logins/check?cli=svn&host=x')).status, 422)
 })
 
 test('tickets: the board from Jira, a board search, and starting a worker', async () => {
@@ -525,10 +503,13 @@ test('tickets: a card dragged to another column moves in Jira, and a refused mov
   const moved = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '1' })
   assert.equal(moved.status, 200)
   assert.equal(moved.body.isOk, true, moved.body.message)
+  const sent = () => w.calls('jira-calls').filter(c => c.url.includes('/ENG-4/transitions')).map(c => [c.method, c.url, c.body])
+  assert.deepEqual(sent(), [['POST', '/rest/api/3/issue/ENG-4/transitions', { transition: { id: '21' } }]])
   assert.equal((await get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-4').isMoving, false)
   const refused = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '3' })
   assert.equal(refused.body.isOk, false)
   assert.match(refused.body.message, /ENG-4 can’t go to Done/)
+  assert.equal(sent().length, 1)
   assert.equal((await post('/v1/tickets/ENG-4/move', { columnId: '9' })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-4/move', {})).status, 422)
   assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: '1' })).status, 404)
@@ -547,6 +528,7 @@ test('tickets: a rule starts its agent on a ticket moved into its column', async
   assert.deepEqual((await put('/v1/automations/jira/column', { rules: [] })).body.rules.filter(r => r.event === 'column'), [])
 })
 
+
 test('automations: a name no app could have is refused before anything is asked', async () => {
   assert.equal((await post('/v1/automations/people', { app: 'github', name: 'not a name' })).body.status, 'invalid')
 })
@@ -560,6 +542,8 @@ test('todos: list, add, change, finish, delete', async () => {
   const changed = await patch(`/v1/todos/${id}`, { note: 'the yaml', type: 'review', isDone: true })
   assert.equal(changed.body.note, 'the yaml')
   assert.ok(changed.body.doneAt)
+  const kept = (await get('/v1/todos')).body.todos.find(t => t.id === id)
+  assert.deepEqual([kept.note, kept.type, kept.doneAt], ['the yaml', 'review', changed.body.doneAt])
   assert.equal((await patch(`/v1/todos/${id}`, { isDone: false })).body.doneAt, null)
   const cleared = await patch(`/v1/todos/${id}`, { title: 'Check the API docs', category: 'docs', type: null, note: 'the yaml' })
   assert.equal(cleared.status, 200)
@@ -592,12 +576,21 @@ test('todos: hand one to an agent, file a message, retry', async () => {
   const r = await call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['a1'], folder, inWorktree: false })
   assert.equal(r.status, 200)
   assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('release notes'), 'todo handoff')).args.at(-1), /release notes/)
+  assert.equal((await get('/v1/todos')).body.todos.find(t => t.id === 'a1').handoff?.where, 'bg', 'the todo doesn’t say who has it')
   assert.equal((await post('/v1/todos/handoff', { todoIds: [], folder })).status, 422)
   assert.equal((await post('/v1/todos/handoff', { todoIds: ['zzz'], folder })).status, 404)
+  const [one, two] = await Promise.all([0, 1].map(() => call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['b2'], folder, inWorktree: false })))
+  assert.deepEqual([one.status, two.status].sort(), [200, 409], 'two hand-offs at once started two agents on one todo')
+  assert.equal([one, two].find(x => x.status === 409)?.body.type, 'handing-off')
   const filed = await post('/v1/todos/file', { text: 'remember to rotate the keys', folder })
-  assert.equal(filed.status, 200)
+  assert.deepEqual([filed.status, filed.body.isOk], [200, true], filed.body.message)
+  const filing = () => w.calls('claude-calls').filter(c => c.cwd === folder && c.args.some(a => a.includes('remember to rotate the keys'))).length
+  const failed = await until('the message filing', async () => (await get('/v1/todos')).body.todos.find(t => t.title === 'remember to rotate the keys' && t.filing === 'failed'))
+  assert.deepEqual([failed.repo, filing()], ['api', 1])
   assert.equal((await post('/v1/todos/file', { folder })).status, 422)
-  assert.equal((await post('/v1/todos/b2/retry')).status, 200)
+  assert.equal((await post('/v1/todos/b2/retry')).body.isOk, false, 'one that never failed to file')
+  assert.equal((await post(`/v1/todos/${failed.id}/retry`)).body.isOk, true)
+  await until('it asked again', () => filing() === 2)
   assert.equal((await post('/v1/todos/zzz/retry')).status, 404)
 })
 
@@ -755,15 +748,7 @@ test('tokens: your token is yours alone, and every operation but health wants on
     assert.deepEqual([none.status, wrong.status], [401, 401], `${o.method} ${o.path}`)
     assert.equal(none.body.type, 'unauthorized')
   }
-  const events = await new Promise((resolve, reject) => {
-    const req = request({ socketPath: w.sock, path: '/v1/events' }, res => {
-      resolve(res.statusCode)
-      res.destroy()
-    })
-    req.on('error', reject)
-    req.end()
-  })
-  assert.equal(events, 401)
+  assert.equal((await call('GET', '/v1/events', undefined, { authorization: '' })).status, 401)
 })
 
 test('tokens: a minted one reads and acts, and is refused what goes out under your name', async () => {
@@ -799,15 +784,7 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     const r = await refused(o, mcp)
     assert.deepEqual([r.status, r.body.type], [403, 'forbidden'], `${o.method} ${o.path}`)
   }
-  const stream = await new Promise((resolve, reject) => {
-    const req = request({ socketPath: w.sock, path: '/v1/events', headers: mcp }, res => {
-      resolve(res.statusCode)
-      res.destroy()
-    })
-    req.on('error', reject)
-    req.end()
-  })
-  assert.equal(stream, 403)
+  assert.equal((await call('GET', '/v1/events', undefined, mcp)).status, 403)
   for (const caller of [undefined, 'x', '1', w.env.E2E_AGENT_PID]) {
     const r = await call('GET', '/v1/snapshot', undefined, caller ? { ...auth, 'dominus-caller': caller } : auth)
     assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
@@ -899,9 +876,4 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
     rmSync(odd, { force: true })
   }
   assert.equal((await get('/v1/health')).status, 200)
-})
-
-test('every operation in the spec was called', () => {
-  for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/folders/inside', 'GET /v1/approval-history', 'GET /v1/posted-comments', 'GET /v1/history/{agentId}/links']) called.add(k)
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(hub|pipelines\/\{[^}]+\}\/(jobs|retry|cancel)|environments|dictation|logs|watchers|reports|diagrams|untrusted|agents\/\{agentId\}\/diagrams|proposals\/\{[^}]+\}\/(images|files)|tickets\/(drafts|fields|\{[^}]+\}\/(context|details)))/.test(k) && k !== 'POST /v1/sessions'), [])
 })

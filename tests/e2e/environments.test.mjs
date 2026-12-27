@@ -4,18 +4,15 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { BIN } from '../harness.mjs'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 import { QA_SECRET, QA_VALUES } from '../fixtures/names.ts'
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body) {
   const res = await d.call(method, path, body)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -47,7 +44,12 @@ test('environments: added, changed, refused and removed, and a secret is never s
   assert.deepEqual(listed.body.environments[0].variables, [qa.variables[0], { name: 'PASSWORD', isSecret: true }])
   assert.ok(!JSON.stringify([added.body, changed.body, listed.body]).includes(QA_SECRET))
   assert.equal((await call('PUT', '/v1/environments/000000000000', qa)).status, 404)
+  assert.equal((await call('PUT', `/v1/environments/${added.body.id}`, { ...qa, name: ' ' })).status, 422)
+  assert.deepEqual((await call('GET', '/v1/environments')).body, listed.body, 'a refused change was saved')
+  const secrets = () => readFileSync(join(w.env.XDG_CONFIG_HOME, 'dominus', 'environment-secrets.json'), 'utf8')
+  assert.ok(secrets().includes(QA_SECRET), 'a change that left the secret out dropped the saved one')
   assert.equal((await call('DELETE', `/v1/environments/${added.body.id}`)).status, 204)
+  assert.ok(!secrets().includes(QA_SECRET), 'the secret outlived its environment')
   assert.equal((await call('DELETE', `/v1/environments/${added.body.id}`)).status, 404)
 })
 
@@ -78,7 +80,6 @@ test('an agent is pointed at an environment by its name in the chat, and only an
   const mcp = { authorization: `Bearer ${token}`, 'dominus-caller': String(w.monPid) }
   const use = async (body, /** @type {Record<string, string>} */ headers = mcp) => {
     const res = await d.call('POST', '/v1/environments/use', body, headers)
-    called.add('POST /v1/environments/use')
     assert.deepEqual(check('POST', '/v1/environments/use', res), [])
     return res
   }
@@ -86,6 +87,10 @@ test('an agent is pointed at an environment by its name in the chat, and only an
   const unknown = await use({ name: 'prod' })
   assert.deepEqual([unknown.status, unknown.body.title], [404, 'No environment is called prod. There are: QA.'])
   assert.equal((await use({})).status, 422)
+  await call('PATCH', '/v1/settings', { 'sandbox.agents': 'all' })
+  const boxed = await use({ name: 'qa' })
+  assert.deepEqual([boxed.status, boxed.body.type], [409, 'sandboxed'], 'a sandboxed agent could read the secret from its files')
+  await call('PATCH', '/v1/settings', { 'sandbox.agents': 'each' })
   const r = await use({ name: 'qa' })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.match(r.body.instructions, /^You test on the QA environment/)
@@ -96,8 +101,4 @@ test('an agent is pointed at an environment by its name in the chat, and only an
   assert.deepEqual([ran.stdout, ran.status], ['in as <PASSWORD>\n', 0], ran.stderr)
   const worker = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'work', environmentId: id })
   assert.equal(worker.body.isOk, true, JSON.stringify(worker.body))
-})
-
-test('every environments operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => k.includes('/v1/environments') && !called.has(k)), [])
 })
