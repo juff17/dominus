@@ -71,7 +71,7 @@ Monitor(
 Kubernetes:
 
 ```
-$HOME/.local/share/dominus/backend/bin/dominus-watch-logs k8s --context staging-eu -n payments \
+$HOME/.local/share/dominus/backend/bin/dominus-watch-logs k8s --context staging-1 -n payments \
   --deployment payments-api --since 10m
 ```
 

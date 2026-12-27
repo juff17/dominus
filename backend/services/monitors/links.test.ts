@@ -3,8 +3,9 @@ import { test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import { authorLine, authorOf, watchedUrls } from './links.ts'
+import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
-const URL = 'https://github.com/jl/app/pull/12'
+const URL = pullUrl(12, APP_PROJECT)
 
 const agent = (id: string, o: Partial<Agent> = {}): Agent => ({ id, title: id, cwd: `/r/${id}`, branch: '', since: 1, prompt: '', monitors: [], state: 'idle', ...o }) as Agent
 
@@ -18,7 +19,7 @@ test('the author is the session whose PRs hold the URL, never a watcher of it', 
   const watcher = agent('watcher', { prompt: `/dominus:pr-babysit ${URL}` })
   const urls = prsBy({ writer: [URL], watcher: [URL] })
   assert.equal(authorOf(`${URL}/`, [watcher, writer], urls)?.id, 'writer')
-  assert.equal(authorOf('https://github.com/jl/app/pull/13', [watcher, writer], urls), null)
+  assert.equal(authorOf(pullUrl(13, APP_PROJECT), [watcher, writer], urls), null)
 })
 
 test('a live author comes before a stopped one, then the oldest', () => {

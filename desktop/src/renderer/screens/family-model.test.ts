@@ -4,10 +4,11 @@ import { test } from 'node:test'
 import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import type { Agent, AgentPr, Monitor } from '../api.ts'
 import { type Tree, factsOf, memberLabel, memberState, treeOf, troubleOf, watchOf } from './family-model.ts'
+import { APP_PROJECT } from '../../../../tests/fixtures/names.ts'
 
 type One = PrFamily['agents'][number]
 const on = (id: string, part: One['part'], isLive = true): One => ({ id, title: id, role: null, part, isLive })
-const family = (n: number, ticket: string, agents: One[]): PrFamily => ({ key: `u${n}`, url: `u${n}`, forge: 'gh', repo: 'jl/app', ref: `#${n}`, title: '', state: 'open', ticket, agents })
+const family = (n: number, ticket: string, agents: One[]): PrFamily => ({ key: `u${n}`, url: `u${n}`, forge: 'gh', repo: APP_PROJECT, ref: `#${n}`, title: '', state: 'open', ticket, agents })
 const agent = (id: string, tickets: string[] = []) => ({ id, title: id, tickets })
 const none = { tickets: [], prs: [] }
 
@@ -17,32 +18,32 @@ const drawn = (t: Tree) => [
 ]
 
 test('every session of a PR sees the same tree, whichever one is open', () => {
-  const f = family(9, 'TB-1', [on('w', 'author'), on('r', 'reviewer'), on('m', 'watcher')])
-  const want = [['TB-1', [], [['#9', ['w', 'r', 'm']]]]]
-  const agents = [agent('w', ['TB-1']), agent('r'), agent('m')]
-  for (const id of ['w', 'r', 'm']) assert.deepEqual(drawn(treeOf(id, { tickets: id === 'w' ? ['TB-1'] : [], prs: [] }, [f], agents)), want)
+  const f = family(9, 'AB-1', [on('w', 'author'), on('r', 'reviewer'), on('m', 'watcher')])
+  const want = [['AB-1', [], [['#9', ['w', 'r', 'm']]]]]
+  const agents = [agent('w', ['AB-1']), agent('r'), agent('m')]
+  for (const id of ['w', 'r', 'm']) assert.deepEqual(drawn(treeOf(id, { tickets: id === 'w' ? ['AB-1'] : [], prs: [] }, [f], agents)), want)
 })
 
 test('a worker that opened two PRs for one ticket sits beside them', () => {
-  const fs = [family(9, 'TB-1', [on('w', 'author'), on('m9', 'watcher')]), family(10, 'TB-1', [on('w', 'author'), on('m10', 'watcher')])]
-  const want = [['TB-1', ['w'], [['#9', ['m9']], ['#10', ['m10']]]]]
-  assert.deepEqual(drawn(treeOf('w', { tickets: ['TB-1'], prs: [] }, fs, [agent('w', ['TB-1'])])), want)
-  assert.deepEqual(drawn(treeOf('m9', none, fs, [agent('w', ['TB-1'])]))[0][0], 'TB-1')
+  const fs = [family(9, 'AB-1', [on('w', 'author'), on('m9', 'watcher')]), family(10, 'AB-1', [on('w', 'author'), on('m10', 'watcher')])]
+  const want = [['AB-1', ['w'], [['#9', ['m9']], ['#10', ['m10']]]]]
+  assert.deepEqual(drawn(treeOf('w', { tickets: ['AB-1'], prs: [] }, fs, [agent('w', ['AB-1'])])), want)
+  assert.deepEqual(drawn(treeOf('m9', none, fs, [agent('w', ['AB-1'])]))[0][0], 'AB-1')
 })
 
 test('an agent with PRs for two tickets stays under each, and its monitor shows only its own ticket', () => {
-  const fs = [family(9, 'TB-1', [on('w', 'author'), on('m', 'watcher')]), family(10, 'TB-2', [on('w', 'author')])]
-  assert.deepEqual(drawn(treeOf('w', { tickets: ['TB-1', 'TB-2'], prs: [] }, fs, [])), [['TB-1', [], [['#9', ['w', 'm']]]], ['TB-2', [], [['#10', ['w']]]]])
-  assert.deepEqual(drawn(treeOf('m', none, fs, [])), [['TB-1', [], [['#9', ['w', 'm']]]]])
+  const fs = [family(9, 'AB-1', [on('w', 'author'), on('m', 'watcher')]), family(10, 'AB-2', [on('w', 'author')])]
+  assert.deepEqual(drawn(treeOf('w', { tickets: ['AB-1', 'AB-2'], prs: [] }, fs, [])), [['AB-1', [], [['#9', ['w', 'm']]]], ['AB-2', [], [['#10', ['w']]]]])
+  assert.deepEqual(drawn(treeOf('m', none, fs, [])), [['AB-1', [], [['#9', ['w', 'm']]]]])
 })
 
 test('before a PR, the ticket holds its agents; with neither there is no tree', () => {
-  assert.deepEqual(drawn(treeOf('w', { tickets: ['TB-1'], prs: [] }, [], [agent('w', ['TB-1']), agent('t', ['TB-1']), agent('x')])), [['TB-1', ['w', 't'], []]])
+  assert.deepEqual(drawn(treeOf('w', { tickets: ['AB-1'], prs: [] }, [], [agent('w', ['AB-1']), agent('t', ['AB-1']), agent('x')])), [['AB-1', ['w', 't'], []]])
   assert.deepEqual(drawn(treeOf('x', none, [], [agent('x')])), [])
 })
 
 test('a past session keeps its own PR when no listed agent is on it', () => {
-  const pr = { forge: 'gh', host: 'github.com', repo: 'jl/app', number: 4, url: 'U4/', title: 't', ref: '#4' } as AgentPr
+  const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4/', title: 't', ref: '#4' } as AgentPr
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [], [])), [['#4', []]])
   assert.deepEqual(drawn(treeOf('gone', { tickets: [], prs: [pr] }, [family(4, '', [on('gone', 'author', false)])], [])), [['#4', ['gone']]])
 })
@@ -77,7 +78,7 @@ test('a watcher whose monitor on the PR has ended shows its session, not another
 })
 
 test('a past session’s PR shows the state it was kept with', () => {
-  const pr = { forge: 'gh', host: 'github.com', repo: 'jl/app', number: 4, url: 'U4', title: 't', ref: '#4', state: 'merged' } as AgentPr
+  const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4', title: 't', ref: '#4', state: 'merged' } as AgentPr
   assert.equal(treeOf('gone', { tickets: [], prs: [pr] }, [], []).prs[0].family.state, 'merged')
 })
 

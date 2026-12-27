@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
+import { QA_URL } from '../../tests/fixtures/names.ts'
 
 let w
 let page
@@ -154,7 +155,7 @@ test('the reviewer card makes an environment, picks it, drops it and picks it fr
   assert.match(await picked.innerText(), /qa\.acme\.example · 1 secret/)
   await t.shot('environment-picked')
   const [saved] = (await t.d.get('/v1/environments')).body.environments
-  assert.deepEqual(saved.variables, [{ name: 'URL', isSecret: false, value: 'https://qa.acme.example' }, { name: 'USERNAME', isSecret: false, value: 'sam' }, { name: 'PASSWORD', isSecret: true }])
+  assert.deepEqual(saved.variables, [{ name: 'URL', isSecret: false, value: QA_URL }, { name: 'USERNAME', isSecret: false, value: 'sam' }, { name: 'PASSWORD', isSecret: true }])
   await card.getByRole('button', { name: 'Don’t use QA' }).click()
   await add.click()
   const list = card.getByRole('group', { name: 'Pick an environment' })

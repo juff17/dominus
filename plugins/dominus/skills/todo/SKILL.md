@@ -51,8 +51,8 @@ always say which.
 1. List the candidates: `list_todos` gives every item with its `repo` and
    its `root` folder. The repos the items are in, and the git repos beside
    them, are the candidates. With an empty list there are none yet.
-2. If the user names one, even loosely ("my dotfiles", "pixel mcp" for
-   pixel-mcp), that's the repo.
+2. If the user names one, even loosely ("my gizmo", "pet store" for
+   pet-store), that's the repo.
 3. Otherwise search those repos for what the item is about, read-only, with
    Grep, Glob, Read and ls: the feature, tool, file or command it mentions. The
    user's words often aren't the code's, so also search for other names the
@@ -75,7 +75,7 @@ When the user lists several items, pass them all in one call, not one call
 per item. It answers one line per todo, in the order given: `added` with its
 id and repo, or `not added` and why. After adding, say in one line per item
 what you added, its id and repo, for example "Added `k3f` (follow-up,
-dotfiles): Add a test for the /settings fix", and tell the user which ones
+gizmo): Add a test for the /settings fix", and tell the user which ones
 weren't added.
 
 ## Filing from the Todo screen

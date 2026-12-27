@@ -107,7 +107,7 @@ const STATES = [
     async () => {
       await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'PRs' }).click()
       await page.getByRole('button', { name: 'Refresh' }).click()
-      const row = page.locator('tr[data-pr="https://github.com/jl/dotfiles/pull/44"]')
+      const row = page.locator('tr[data-pr="https://github.com/jd/dot-demo/pull/44"]')
       await row.waitFor()
       if (!(await row.locator('input[type=checkbox]').isChecked())) await row.locator('input[type=checkbox]').check()
       await page.locator('aside[aria-label="Add a monitor"]').waitFor()
@@ -126,7 +126,7 @@ const STATES = [
     'approvals, a push and its diff',
     async () => {
       await t.nav('approvals')
-      await page.locator('[data-proposal="1001-push-gad"]').click()
+      await page.locator('[data-proposal="1001-push-gizmo"]').click()
       await page.getByTestId('diff').first().waitFor()
     },
   ],

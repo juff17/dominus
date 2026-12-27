@@ -8,12 +8,13 @@ import { execWith, fakeForge } from '../../tests/fixtures/proposals/fake-forge.t
 import { ApiError, AuthError, type Exec, api, cliCall, commitParents, forHost, pages, parsePipelineUrl, parsePrUrl, parseRemote, quote, splitUrl, testsHead } from './forge.ts'
 import { logger } from './log.ts'
 import type { RunResult } from './proc.ts'
+import { CLONE_URL, GROUP_PROJECT, mrUrl, PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'core-forge-'))
 const log = logger('test')
 
-const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: 'u/gad' } as const
-const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: 'grp/sub/gad' } as const
+const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: PROJECT } as const
+const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: GROUP_PROJECT } as const
 
 const answering = (r: Partial<RunResult>): Exec => async () => ({ ok: false, out: '', err: '', exit: 1, ...r })
 
@@ -26,19 +27,19 @@ test('splitUrl keeps a port the URL names and drops the scheme’s own', () => {
 })
 
 test('a PR link names its forge by its path, whatever the host is called', () => {
-  assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91'), { repo: GH, number: 91 })
-  assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91/files'), { repo: GH, number: 91 })
-  assert.deepEqual(parsePrUrl('https://gitlab.com/grp/sub/gad/-/merge_requests/91'), { repo: GL, number: 91 })
+  assert.deepEqual(parsePrUrl(pullUrl(91)), { repo: GH, number: 91 })
+  assert.deepEqual(parsePrUrl('https://github.com/jd/gizmo/pull/91/files'), { repo: GH, number: 91 })
+  assert.deepEqual(parsePrUrl(mrUrl(91)), { repo: GL, number: 91 })
   assert.deepEqual(parsePrUrl('https://code.acme.com:8443/a/b/-/merge_requests/7')?.repo, { kind: 'gitlab', cli: 'glab', host: 'code.acme.com:8443', project: 'a/b' })
-  assert.equal(parsePrUrl('https://github.com/u/gad/issues/91'), null)
+  assert.equal(parsePrUrl('https://github.com/jd/gizmo/issues/91'), null)
   assert.equal(parsePrUrl('nonsense'), null)
 })
 
 test('a pipeline or Actions run link names its repo and id', () => {
-  assert.deepEqual(parsePipelineUrl('https://github.com/u/gad/actions/runs/123'), { repo: GH, id: 123 })
-  assert.deepEqual(parsePipelineUrl('https://github.com/u/gad/actions/runs/123/job/9'), { repo: GH, id: 123 })
-  assert.deepEqual(parsePipelineUrl('https://gitlab.com/grp/sub/gad/-/pipelines/55'), { repo: GL, id: 55 })
-  assert.equal(parsePipelineUrl('https://github.com/u/gad/pull/91'), null)
+  assert.deepEqual(parsePipelineUrl('https://github.com/jd/gizmo/actions/runs/123'), { repo: GH, id: 123 })
+  assert.deepEqual(parsePipelineUrl('https://github.com/jd/gizmo/actions/runs/123/job/9'), { repo: GH, id: 123 })
+  assert.deepEqual(parsePipelineUrl('https://gitlab.com/grp/sub/gizmo/-/pipelines/55'), { repo: GL, id: 55 })
+  assert.equal(parsePipelineUrl(pullUrl(91)), null)
   assert.equal(parsePipelineUrl('nonsense'), null)
 })
 
@@ -82,7 +83,7 @@ test('an empty answer is null, and a GET is the path alone', async () => {
 })
 
 test('GitLab takes the project path as one escaped segment', () => {
-  assert.equal(quote('grp/sub/gad'), 'grp%2Fsub%2Fgad')
+  assert.equal(quote(GROUP_PROJECT), 'grp%2Fsub%2Fgizmo')
   assert.equal(quote("a b(c)!'*~"), "a%20b%28c%29%21%27%2A~")
 })
 
@@ -93,7 +94,7 @@ test('a run stopped at its timeout says so, and a missing CLI is an ApiError tha
 })
 
 test('a merged-results pipeline tests the head when its merge commit has the head for a parent', async () => {
-  const forge = fakeForge({ 'projects/grp%2Fsub%2Fgad/repository/commits/m1': { parent_ids: ['base', 'h1'] } })
+  const forge = fakeForge({ 'projects/grp%2Fsub%2Fgizmo/repository/commits/m1': { parent_ids: ['base', 'h1'] } })
   const call = cliCall(execWith(forge), log, () => 1000)
   const parents = (sha: string) => commitParents(call, GL, sha)
   assert.equal(await testsHead(parents, 91, '', 'h1', 'h1'), true)
@@ -104,8 +105,8 @@ test('a merged-results pipeline tests the head when its merge commit has the hea
 })
 
 test('a git remote names its host and project, without a port', () => {
-  assert.deepEqual(parseRemote('git@github.com:u/gad.git'), ['github.com', 'u/gad'])
-  assert.deepEqual(parseRemote('https://gitlab.internal:8443/grp/sub/gad.git'), ['gitlab.internal', 'grp/sub/gad'])
+  assert.deepEqual(parseRemote(CLONE_URL), ['github.com', PROJECT])
+  assert.deepEqual(parseRemote('https://gitlab.internal:8443/grp/sub/gizmo.git'), ['gitlab.internal', GROUP_PROJECT])
   assert.deepEqual(parseRemote('ssh://git@host:2222/a/b'), ['host', 'a/b'])
   assert.deepEqual(parseRemote('nonsense'), ['', ''])
 })

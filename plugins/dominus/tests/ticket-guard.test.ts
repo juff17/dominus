@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { SITE_URL } from '../../../tests/fixtures/names.ts'
 
 type Box = { root: string; env: Record<string, string>; cleanup(): void }
 const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
@@ -21,9 +22,9 @@ Status: In Progress
 Board: Payments, Sprint 42
 Role: worker
 Folder: ~/projects`
-const MOVE = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', transition: { id: '21' } }
+const MOVE = { cloudId: SITE_URL, issueIdOrKey: 'ENG-412', transition: { id: '21' } }
 const ASSIGN = { accountId: '5b10ac8d82e05b22cc7d4ef5' }
-const COMMENT = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', commentBody: 'Tested on abc1234: all pass.' }
+const COMMENT = { cloudId: SITE_URL, issueIdOrKey: 'ENG-412', commentBody: 'Tested on abc1234: all pass.' }
 
 type Guard = {
   root: string

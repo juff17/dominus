@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
@@ -41,14 +42,14 @@ test('your GitLab pipelines: not scheduled, not a parent’s child, not another 
 test('your GitHub runs: by who triggered them, not scheduled; a PR’s names its number', () => {
   const answer = {
     workflow_runs: [
-      { id: 50, status: 'in_progress', event: 'push', head_branch: 'main', html_url: 'https://github.com/u/gad/actions/runs/50', run_started_at: ago(1), triggering_actor: { login: 'jo' }, actor: { login: 'jo' }, pull_requests: [] },
-      { id: 51, status: 'queued', event: 'pull_request', head_branch: 'feat', html_url: 'https://github.com/u/gad/actions/runs/51', created_at: ago(2), actor: { login: 'Jo' }, pull_requests: [{ number: 9 }] },
+      { id: 50, status: 'in_progress', event: 'push', head_branch: 'main', html_url: 'https://github.com/jd/gizmo/actions/runs/50', run_started_at: ago(1), triggering_actor: { login: 'jo' }, actor: { login: 'jo' }, pull_requests: [] },
+      { id: 51, status: 'queued', event: 'pull_request', head_branch: 'feat', html_url: 'https://github.com/jd/gizmo/actions/runs/51', created_at: ago(2), actor: { login: 'Jo' }, pull_requests: [{ number: 9 }] },
       { id: 52, status: 'in_progress', event: 'schedule', head_branch: 'main', html_url: 'u52', actor: { login: 'jo' } },
       { id: 53, status: 'in_progress', event: 'push', head_branch: 'main', html_url: 'u53', triggering_actor: { login: 'sam' }, actor: { login: 'jo' } },
     ],
   }
   assert.deepEqual(
-    githubMine(answer, 'github.com', 'u/gad', 'jo').map(r => [r.id, r.isLive, r.pr]),
+    githubMine(answer, 'github.com', PROJECT, 'jo').map(r => [r.id, r.isLive, r.pr]),
     [
       [50, true, 0],
       [51, true, 9],
@@ -59,17 +60,17 @@ test('your GitHub runs: by who triggered them, not scheduled; a PR’s names its
 test('the API asks for your runs since a time', () => {
   const since = Date.parse('2026-12-08T11:30:00.000Z')
   assert.equal(minePath('gl', 'grp/api', 'jo', since), 'projects/grp%2Fapi/pipelines?username=jo&updated_after=2026-12-08T11%3A30%3A00.000Z&per_page=20')
-  assert.equal(minePath('gh', 'u/gad', 'jo', since), 'repos/u/gad/actions/runs?actor=jo&created=%3E%3D2026-12-08T11%3A30%3A00Z&per_page=20')
+  assert.equal(minePath('gh', PROJECT, 'jo', since), 'repos/jd/gizmo/actions/runs?actor=jo&created=%3E%3D2026-12-08T11%3A30%3A00Z&per_page=20')
 })
 
 test('it looks in Settings’ projects, your open PRs’ and your clones’, each once', () => {
   const hosts = [
     { forge: 'gl', host: 'gitlab.com', prs: [{ repo: 'acme/api', mine: true }, { repo: 'acme/theirs', mine: false }] },
-    { forge: 'gh', host: 'github.com', prs: [{ repo: 'u/gad', mine: true }] },
+    { forge: 'gh', host: 'github.com', prs: [{ repo: PROJECT, mine: true }] },
   ] as unknown as HostResult[]
-  const clones = ['gitlab.com/acme/api', 'gitlab.com/acme/web', 'github.com/u/other']
+  const clones = ['gitlab.com/acme/api', 'gitlab.com/acme/web', 'github.com/jd/other']
   assert.deepEqual(projectsOf('gl', 'gitlab.com', ['gitlab.com/acme/Ops', 'github.com/u/x'], hosts, clones), ['acme/Ops', 'acme/api', 'acme/web'])
-  assert.deepEqual(projectsOf('gh', 'github.com', [], hosts, clones), ['u/gad', 'u/other'])
+  assert.deepEqual(projectsOf('gh', 'github.com', [], hosts, clones), [PROJECT, 'jd/other'])
 })
 
 test('it watches what runs, is fresh, is new to it and nothing watches yet', () => {
@@ -87,8 +88,8 @@ test('a babysat PR’s pipeline is the babysitter’s: its PR’s, or its branch
   assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
   assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)
   assert.equal(toWatch([gl({ ref: 'main' }), gl({ id: 2, pr: 13 })], c).length, 2)
-  const fromList = { ...c, running: [prRow('https://github.com/u/gad/pull/9')], prs: [{ url: 'https://github.com/u/gad/pull/9', head: 'fix' }] as never }
-  assert.equal(toWatch([{ ...gl({ ref: 'fix' }), forge: 'gh', host: 'github.com', project: 'u/gad' }], fromList).length, 0)
+  const fromList = { ...c, running: [prRow(pullUrl(9))], prs: [{ url: pullUrl(9), head: 'fix' }] as never }
+  assert.equal(toWatch([{ ...gl({ ref: 'fix' }), forge: 'gh', host: 'github.com', project: PROJECT }], fromList).length, 0)
 })
 
 test('a babysitter still starting, or between re-arms, owns its PR’s pipeline', () => {

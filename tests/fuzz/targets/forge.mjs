@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { REPO } from '../../harness.mjs'
 import { manyLines, notOneOf, quietLog, unclean } from '../clean.mjs'
 import { bent, brokenJson, mutated, text } from '../junk.mjs'
+import { CLONE_URL, GITLAB_HOST, LOGIN, mrUrl, PROJECT, pullUrl, TEAM_PROJECT } from '../../fixtures/names.ts'
 
 const FIXTURES = join(REPO, 'tests/fixtures/forge')
 const MOST_CALLS = 400
@@ -10,13 +11,13 @@ const PIPELINE = ['passed', 'failed', 'running', 'pending', 'manual', 'canceled'
 const JOB = ['running', 'success', 'failed', 'canceled', 'skipped', 'manual', 'pending', 'waiting']
 const PIPE = [...PIPELINE, 'skipped']
 const BRANCH = ['ok', 'behind', 'conflict', 'unknown']
-const LINKS = ['https://github.com/jl/gad/pull/77', 'https://gitlab.example.com/platform/api/-/merge_requests/128', 'https://github.com/jl/gad/actions/runs/601', 'https://gitlab.example.com/platform/api/-/pipelines/4510', 'gitlab.example.com/platform/api@main', 'git@github.com:jl/gad.git', 'https://github.com/a%2Fb/pull/1', 'https://github.com/a/b%2F..%2F..%2Fuser/pull/1']
+const LINKS = [pullUrl(77), mrUrl(128, TEAM_PROJECT, GITLAB_HOST), 'https://github.com/jd/gizmo/actions/runs/601', 'https://gitlab.example.com/platform/api/-/pipelines/4510', 'gitlab.example.com/platform/api@main', CLONE_URL, 'https://github.com/a%2Fb/pull/1', 'https://github.com/a/b%2F..%2F..%2Fuser/pull/1']
 const GIT = ['M\0a.ts\0R100\0old.ts\0new.ts\0D\0gone\0', '1\t2\ta.ts\0-\t-\tpic.png\0' + '3\t0\t\0old\0new\0', '@@ -1,3 +1,4 @@ fn\n a\n-b\n+c\n+d\n e\n']
 const WORD_FIELD = /"(status|state|conclusion|source|event|mergeable|mergeStateStatus|reviewDecision|detailed_merge_status)":"\w+"/g
-const USER = { login: 'jl', id: 1 }
+const USER = { login: LOGIN, id: 1 }
 
 const SNAPSHOT = {
-  pulls: { state: 'open', merged: false, html_url: 'https://github.com/jl/gad/pull/77', title: 'Retry', head: { sha: 'a'.repeat(40), ref: 'jl/x', repo: { full_name: 'jl/gad' } }, base: { ref: 'main', repo: { full_name: 'jl/gad' } }, mergeable: true, mergeable_state: 'behind' },
+  pulls: { state: 'open', merged: false, html_url: pullUrl(77), title: 'Retry', head: { sha: 'a'.repeat(40), ref: 'jd/x', repo: { full_name: PROJECT } }, base: { ref: 'main', repo: { full_name: PROJECT } }, mergeable: true, mergeable_state: 'behind' },
   compare: { behind_by: 2 },
   checkRuns: { check_runs: [{ id: 1, name: 'ci / test', status: 'completed', conclusion: 'failure', html_url: 'u', started_at: '2026-12-26T10:00:00Z', completed_at: '2026-12-26T10:05:00Z' }] },
   status: { total_count: 1, statuses: [{ id: 5, state: 'pending', context: 'legacy', target_url: 'u', created_at: '2026-12-26T10:00:00Z' }] },
@@ -91,8 +92,8 @@ export async function open() {
   async function prs(r) {
     notes.prs++
     const forge = r.pick(['gh', 'gl'])
-    const host = forge === 'gh' ? 'github.com' : 'gitlab.example.com'
-    const watching = r.chance(0.3) ? { authors: ['amy'], repos: ['jl/gad'], isAnyone: r.chance(0.5) } : undefined
+    const host = forge === 'gh' ? 'github.com' : GITLAB_HOST
+    const watching = r.chance(0.3) ? { authors: ['amy'], repos: [PROJECT], isAnyone: r.chance(0.5) } : undefined
     const got = await forgeClient({ run: runner(r), log: quietLog }).fetch(forge, host, undefined, watching)
     for (const pr of got.prs) {
       const bad = notOneOf(pr.pipeline.state, PIPELINE, 'a PR’s pipeline') || notOneOf(pr.branch.state, BRANCH, 'a PR’s branch') || (typeof pr.title === 'string' && pr.url && pr.number ? '' : 'a PR with no title, link or number')
@@ -105,8 +106,8 @@ export async function open() {
     notes.pipelines++
     const isGh = r.chance(0.5)
     const q = isGh
-      ? { forge: 'gh', host: 'github.com', me: 'jl', projects: ['jl/dotfiles', 'jl/gad'], refs: ['main', 'v*'], prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77', from: ['mine'] }], started: ['jl/gad'] }
-      : { forge: 'gl', host: 'gitlab.example.com', me: 'jl', projects: ['platform/api', 'infra/terraform'], refs: ['main', 'v*'], prs: [{ forge: 'gl', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', from: ['mine'] }], started: ['platform/api'] }
+      ? { forge: 'gh', host: 'github.com', me: LOGIN, projects: ['jd/dot-demo', PROJECT], refs: ['main', 'v*'], prs: [{ forge: 'gh', host: 'github.com', project: PROJECT, number: 77, url: pullUrl(77), from: ['mine'] }], started: [PROJECT] }
+      : { forge: 'gl', host: GITLAB_HOST, me: LOGIN, projects: [TEAM_PROJECT, 'infra/terraform'], refs: ['main', 'v*'], prs: [{ forge: 'gl', host: GITLAB_HOST, project: 'jd/ci-demo', number: 128, url: 'https://gitlab.example.com/jd/ci-demo/-/merge_requests/128', from: ['mine'] }], started: [TEAM_PROJECT] }
     const client = pipelinesClient({ run: runner(r), log: quietLog })
     const first = await client.fetch(/** @type {any} */ (q))
     const got = r.chance(0.3) ? await client.fetch(/** @type {any} */ (q), first) : first
@@ -129,13 +130,13 @@ export async function open() {
       return out
     }
     shown = ''
-    const forge = isGh ? new PrGitHub('github.com', 'jl/gad', quietLog, call) : new PrGitLab('gitlab.example.com', 'a/b', quietLog, call)
+    const forge = isGh ? new PrGitHub('github.com', PROJECT, quietLog, call) : new PrGitLab(GITLAB_HOST, 'a/b', quietLog, call)
     const lines = []
     try {
       const state = /** @type {any} */ ({ comments: new Set(), events: new Set(), resolved: new Set() })
       for (let i = 0; i < 2; i++) {
         const snap = await forge.snapshot(1)
-        report(snap, state, 'jl', 30, emitter(quietLog, line => void lines.push(line)), () => {})
+        report(snap, state, LOGIN, 30, emitter(quietLog, line => void lines.push(line)), () => {})
         const groups = stages(snap.checks)
         progress(groups)
         duration(snap.checks)
@@ -181,10 +182,10 @@ export async function open() {
     keptLine(said, line, r.pick(['new', 'old']))
     excerpt(said, line, r.pick(['new', 'old']))
     weakened([{ path: r.pick(['a.test.ts', 'scripts/ratchets/comments.txt', 'biome.json']), before: r.chance(0.8) ? said : null, after: r.chance(0.8) ? bent(r, said, ['test(', 'assert.', '.skip', 'timeout: 9']) : null }])
-    parseStatus(bent(r, "github.com\n  ✓ Logged in to github.com account jl (keyring)\n  - Active account: true\n  - Token scopes: 'gist', 'repo'\n"))
+    parseStatus(bent(r, "github.com\n  ✓ Logged in to github.com account jd (keyring)\n  - Active account: true\n  - Token scopes: 'gist', 'repo'\n"))
     const own = [...known.values()]
     const answer = mutated(r, r.pick(own), 0.05)
-    return unclean([gitlabMine(answer, 'h', 'p', 'jl'), githubMine(answer, 'h', 'p', 'jl'), stateOf(r.pick(['gh', 'gl']), answer)])
+    return unclean([gitlabMine(answer, 'h', 'p', LOGIN), githubMine(answer, 'h', 'p', LOGIN), stateOf(r.pick(['gh', 'gl']), answer)])
   }
 
   return { shown: () => shown, notes: () => notes, run: async r => (await r.pick([prs, pipelines, watched, links, git])(r)) || null }

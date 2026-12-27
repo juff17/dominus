@@ -6,6 +6,7 @@ import { type Api, Unreachable } from './client.ts'
 import { INSTRUCTIONS, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
 import type { ToolContext } from './tool-kit.ts'
 import { TOOLS, argsProblem, toolNamed } from './tools.ts'
+import { pullUrl } from '../../tests/fixtures/names.ts'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -95,7 +96,7 @@ test("a tool's arguments are checked against its schema before dominusd is calle
 
 test('each proposal kind goes to POST /v1/proposals with its kind and fields, the job ones as a job', async () => {
   const api = fakeApi({ 'POST /v1/proposals': { status: 201, body: { id: '1-reply-a', kind: 'reply', status: 'pending', policy: 'ask', title: 'Reply' } } })
-  const pr = 'https://github.com/jl/gad/pull/77'
+  const pr = pullUrl(77)
   assert.equal((await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Done.' })).isError, false)
   await callTool(api, 'propose_retry', { prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
   await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
@@ -205,7 +206,7 @@ test('finish_todo with dominusd unreachable says so for that id and the rest, ke
 })
 
 test('propose_comment proposes each comment on its own, in order, one line each; a refused one says why and the rest still go', async () => {
-  const pr = 'https://github.com/jl/gad/pull/77'
+  const pr = pullUrl(77)
   let n = 0
   const api = fakeApi({
     'POST /v1/proposals': () => {

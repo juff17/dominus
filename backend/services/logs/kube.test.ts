@@ -5,14 +5,14 @@ import { parsePlace } from './place.ts'
 import type { Unit } from './types.ts'
 
 const PODS = `NAME                               READY   STATUS              RESTARTS        AGE     POD-TEMPLATE-HASH   CONTROLLER-REVISION-HASH
-upscale-worker-7b9d4c5f6-k2xaa     1/1     Running             0               6m12s   7b9d4c5f6
-upscale-worker-7b9d4c5f6-tq7zz     0/1     CrashLoopBackOff    2 (5m ago)      6m12s   7b9d4c5f6
-upscale-worker-7b9d4c5f6-new11     0/2     ContainerCreating   0               3s      7b9d4c5f6
-upscale-worker-3f2c1ab9d-hn4cc     1/1     Running             1 (2d3h ago)    5d2h    3f2c1ab9d
+upload-worker-7b9d4c5f6-k2xaa      1/1     Running             0               6m12s   7b9d4c5f6
+upload-worker-7b9d4c5f6-tq7zz      0/1     CrashLoopBackOff    2 (5m ago)      6m12s   7b9d4c5f6
+upload-worker-7b9d4c5f6-new11      0/2     ContainerCreating   0               3s      7b9d4c5f6
+upload-worker-3f2c1ab9d-hn4cc      1/1     Running             1 (2d3h ago)    5d2h    3f2c1ab9d
 `
 
 test('the pod table is read by its columns, so a restart’s age does not shift them', () => {
-  const units = readPods(PODS, 'upscale-worker')
+  const units = readPods(PODS, 'upload-worker')
   assert.deepEqual(units.map(u => [u.short, u.group, u.ready, u.isStarted, u.restarts, u.containers, u.hash]), [
     ['k2xaa', 'ready', true, true, 0, 1, '7b9d4c5f6'],
     ['tq7zz', 'crash', false, true, 2, 1, '7b9d4c5f6'],
@@ -49,7 +49,7 @@ test('a rollout is under way until every pod is new and available', () => {
 
 test('the bar says what is wrong in a few words, or how many are ready', () => {
   const now = Date.parse('2026-12-16T14:40:00Z')
-  const say = (f: ReturnType<typeof deployment>, progressAt = now) => kubeStatus(parsePlace('prod-eu/ns/w'), f, null, { now, progressAt, stalledMs: 180_000, following: null, restarted: null, code: null })
+  const say = (f: ReturnType<typeof deployment>, progressAt = now) => kubeStatus(parsePlace('prod-1/ns/w'), f, null, { now, progressAt, stalledMs: 180_000, following: null, restarted: null, code: null })
   const rolling = deployment({ replicas: 4, updatedReplicas: 3, readyReplicas: 3, availableReplicas: 3, conditions: [GOING] })
   assert.equal(say(rolling, now - 60_000).say, 'Rolling out, finishing')
   const stalled = say(rolling, now - 5 * 60_000)

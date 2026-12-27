@@ -9,18 +9,18 @@ import { open, openReview } from './open.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, ProposeCx, RunCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
+import { CLONE_URL, mrUrl, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-open-'))
 
 const BRANCH = 'ENG-412-retry-payouts'
-const GH_REMOTE = 'git@github.com:u/gad.git'
-const GH_LIST = `repos/u/gad/pulls?state=open&head=u:${BRANCH}`
-const GH_ROUTES = { 'repos/u/gad': { default_branch: 'main' }, [GH_LIST]: [], 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/7' } }
-const GL_PROJ = 'projects/grp%2Fsub%2Fgad'
+const GH_LIST = `repos/jd/gizmo/pulls?state=open&head=jd:${BRANCH}`
+const GH_ROUTES = { 'repos/jd/gizmo': { default_branch: 'main' }, [GH_LIST]: [], 'POST repos/jd/gizmo/pulls': { html_url: pullUrl(7) } }
+const GL_PROJ = 'projects/grp%2Fsub%2Fgizmo'
 const GL_ROUTES = {
   [GL_PROJ]: { default_branch: 'main' },
   [`${GL_PROJ}/merge_requests?state=opened&source_branch=${BRANCH}`]: [],
-  [`POST ${GL_PROJ}/merge_requests`]: { web_url: 'https://gitlab.com/grp/sub/gad/-/merge_requests/9' },
+  [`POST ${GL_PROJ}/merge_requests`]: { web_url: mrUrl(9) },
 }
 const HEADED = ['## Why', 'They failed.', '## What changed', 'Retries.', '## Blast radius', 'Nothing.', '## Verification', 'Unit tests.'].join('\n\n')
 const BODY = `Retries payouts.\n\n${HEADED}`
@@ -36,7 +36,7 @@ const refused = (message: RegExp) => (e: unknown) => {
   return true
 }
 
-function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = GH_REMOTE) {
+function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = CLONE_URL) {
   const root = mkdtempSync(join(tmpdir(), 'open-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const remote = join(root, 'remote.git')
@@ -104,22 +104,22 @@ test('it lists the branch’s commits, then pushes them and opens the PR with th
   assert.deepEqual((p.commits as { subject: string }[]).map(c => c.subject), ['step 0', 'step 1'])
   assert.equal(p.from, git(b.wt, 'rev-parse', 'origin/main'))
   assert.deepEqual(p.checks, [{ name: 'unit', ok: true }])
-  assert.deepEqual([p.pr.key, p.pr.url, p.pr.forge, p.pr.repo, p.pr.ref], [`github.com/u/gad@${BRANCH}`, '', 'github', 'gad', BRANCH])
+  assert.deepEqual([p.pr.key, p.pr.url, p.pr.forge, p.pr.repo, p.pr.ref], [`github.com/jd/gizmo@${BRANCH}`, '', 'github', REPO_NAME, BRANCH])
   assert.equal(p.command, `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=${BRANCH}: --end-of-options origin ${head}:refs/heads/${BRANCH}`)
   const ran = await b.approve({ ...p, body: 'Edited before approving.' })
-  assert.deepEqual(ran, { message: `Pushed 2 commits to ${BRANCH} and opened https://github.com/u/gad/pull/7`, extra: { url: 'https://github.com/u/gad/pull/7', head } })
+  assert.deepEqual(ran, { message: `Pushed 2 commits to ${BRANCH} and opened https://github.com/jd/gizmo/pull/7`, extra: { url: pullUrl(7), head } })
   assert.equal(git(b.remote, 'rev-parse', BRANCH), head)
   assert.deepEqual(
     b.forge.posts().map(c => [c.path, c.fields]),
-    [['repos/u/gad/pulls', { title: 'ENG-412: Retry failed payouts', head: BRANCH, base: 'main', body: 'Edited before approving.' }]],
+    [['repos/jd/gizmo/pulls', { title: 'ENG-412: Retry failed payouts', head: BRANCH, base: 'main', body: 'Edited before approving.' }]],
   )
 })
 
 test('on GitLab it opens an MR against the default branch', async t => {
-  const b = box(t, GL_ROUTES, 'https://gitlab.com/grp/sub/gad.git')
+  const b = box(t, GL_ROUTES, 'https://gitlab.com/grp/sub/gizmo.git')
   const p = await b.propose({})
   assert.equal(p.title, 'ENG-412 · Open MR: ENG-412: Retry failed payouts')
-  assert.match((await b.approve(p)).message, /opened https:\/\/gitlab\.com\/grp\/sub\/gad\/-\/merge_requests\/9$/)
+  assert.match((await b.approve(p)).message, /opened https:\/\/gitlab\.com\/grp\/sub\/gizmo\/-\/merge_requests\/9$/)
   assert.deepEqual(
     b.forge.posts().map(c => [c.cli, c.path, c.fields]),
     [['glab', `${GL_PROJ}/merge_requests`, { title: 'ENG-412: Retry failed payouts', source_branch: BRANCH, target_branch: 'main', description: BODY }]],
@@ -127,11 +127,11 @@ test('on GitLab it opens an MR against the default branch', async t => {
 })
 
 test('a branch with an open PR is refused, pointing at propose_push, and so is opening once one appeared', async t => {
-  const b = box(t, { ...GH_ROUTES, [GH_LIST]: [{ html_url: 'https://github.com/u/gad/pull/3' }] })
+  const b = box(t, { ...GH_ROUTES, [GH_LIST]: [{ html_url: pullUrl(3) }] })
   await assert.rejects(b.propose({}), refused(/pull\/3 is already open for .*propose_push/))
   const c = box(t)
   const p = await c.propose({})
-  c.forge.serve({ [GH_LIST]: [{ html_url: 'https://github.com/u/gad/pull/4' }] })
+  c.forge.serve({ [GH_LIST]: [{ html_url: pullUrl(4) }] })
   await assert.rejects(c.approve(p), /pull\/4 is already open .*nothing was pushed/)
   assert.throws(() => git(c.remote, 'rev-parse', '--verify', '--quiet', BRANCH))
   assert.deepEqual(c.forge.posts(), [])
@@ -149,9 +149,9 @@ test('what it refuses to propose: bad fields, uncommitted work, the default bran
   git(b.wt, 'checkout', '-q', 'main')
   await assert.rejects(b.propose({}), refused(/main is the default branch/))
   git(b.wt, 'checkout', '-qb', 'ENG-412-empty')
-  b.forge.serve({ 'repos/u/gad/pulls?state=open&head=u:ENG-412-empty': [] })
+  b.forge.serve({ 'repos/jd/gizmo/pulls?state=open&head=jd:ENG-412-empty': [] })
   await assert.rejects(b.propose({}), refused(/Nothing to open: ENG-412-empty has no commits past origin\/main/))
-  const c = box(t, GH_ROUTES, 'git@git.acme.dev:u/gad.git')
+  const c = box(t, GH_ROUTES, 'git@git.acme.dev:jd/gizmo.git')
   await assert.rejects(c.propose({}), refused(/Can’t tell whether git\.acme\.dev is GitHub or GitLab: pass forge/))
   assert.equal((await c.propose({ forge: 'github' })).pr.host, 'git.acme.dev')
 })
@@ -193,12 +193,12 @@ test('someone pushing to the branch after the proposal stops it before anything 
 })
 
 test('when the push went out but opening failed, trying again only opens it', async t => {
-  const b = box(t, { ...GH_ROUTES, 'POST repos/u/gad/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
+  const b = box(t, { ...GH_ROUTES, 'POST repos/jd/gizmo/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
   const p = await b.propose({})
   await assert.rejects(b.approve(p), /Pushed .* but the PR wasn’t opened \(.*502.*\)\. Try again opens it/)
   assert.equal(git(b.remote, 'rev-parse', BRANCH), p.head)
-  b.forge.serve({ 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/8' } })
-  assert.match((await b.approve(p)).message, /opened https:\/\/github\.com\/u\/gad\/pull\/8$/)
+  b.forge.serve({ 'POST repos/jd/gizmo/pulls': { html_url: pullUrl(8) } })
+  assert.match((await b.approve(p)).message, /opened https:\/\/github\.com\/jd\/gizmo\/pull\/8$/)
   assert.equal(b.forge.posts().length, 2)
 })
 
@@ -256,7 +256,7 @@ test('a repo with its own PR template is not held to Dominus’s headings, but a
   git(c.wt, 'add', '.')
   git(c.wt, 'commit', '-qm', 'template')
   await assert.rejects(c.propose({ body: PARTIAL }), refusedHeadings)
-  const url = 'https://gitlab.com/grp/sub/gad.git'
+  const url = 'https://gitlab.com/grp/sub/gizmo.git'
   await assert.rejects(box(t, GL_ROUTES, url).propose({ body: PARTIAL }), refusedHeadings)
   const d = box(t, { ...GL_ROUTES, [GL_PROJ]: { default_branch: 'main', merge_requests_template: '## Summary' } }, url)
   assert.equal((await d.propose({ body: PARTIAL })).body, PARTIAL, 'the template in a GitLab project’s settings counts')

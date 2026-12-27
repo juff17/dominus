@@ -5,6 +5,7 @@ import { type IncomingMessage, type Server, createServer } from 'node:http'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
+import { pullUrl } from '../../tests/fixtures/names.ts'
 
 type Box = { root: string; runtime: string; env: Record<string, string>; cleanup(): void }
 const { listening, sandbox, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; sandbox(name: string): Box; socketsBlocked(): Promise<string | false> } = await import(
@@ -86,7 +87,7 @@ test('initialize, tools/list and a call, with its token and its caller sent; a b
     const agents = (await rpc(3, 'tools/call', { name: 'list_agents', arguments: {} })).result as { content: { text: string }[]; isError: boolean }
     assert.equal(agents.isError, false)
     assert.match(agents.content[0].text, /babysit-77/)
-    const proposed = (await rpc(4, 'tools/call', { name: 'propose_reply', arguments: { prUrl: 'https://github.com/jl/gad/pull/77', threadId: 'rc:1', body: 'Done.' } })).result as { isError: boolean }
+    const proposed = (await rpc(4, 'tools/call', { name: 'propose_reply', arguments: { prUrl: pullUrl(77), threadId: 'rc:1', body: 'Done.' } })).result as { isError: boolean }
     assert.equal(proposed.isError, false)
     const calls = seen.filter(s => s.url !== '/v1/health')
     assert.deepEqual(
@@ -97,7 +98,7 @@ test('initialize, tools/list and a call, with its token and its caller sent; a b
       ],
     )
     for (const s of calls) assert.deepEqual([s.auth, s.caller], ['Bearer mcp-secret', String(process.pid)])
-    assert.deepEqual(JSON.parse(calls[1].body), { kind: 'reply', prUrl: 'https://github.com/jl/gad/pull/77', threadId: 'rc:1', body: 'Done.' })
+    assert.deepEqual(JSON.parse(calls[1].body), { kind: 'reply', prUrl: pullUrl(77), threadId: 'rc:1', body: 'Done.' })
     assert.equal((await rpc(5, 'ping')).result && true, true)
   } finally {
     child.kill()

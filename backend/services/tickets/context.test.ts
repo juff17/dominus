@@ -11,11 +11,12 @@ import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import { startModel as start } from './board.ts'
+import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
 const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'agents.skill': 'dominus:work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
-const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
+const ENV = { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'secret-token' }
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 const bgAgent = (id: string, title: string, jobId: string | null): Agent => ({ id, kind: 'bg', title, jobId, state: 'idle', pane: null, monitors: [] }) as unknown as Agent
@@ -24,7 +25,7 @@ function fakeWorld(dir: string) {
   const spawned: { args: readonly string[] }[] = []
   const tracker: JiraTracker = {
     id: 'jira',
-    base: async () => 'https://acme.atlassian.net',
+    base: async () => SITE_URL,
     me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
     board: async () => ({ ok: true, value: structuredClone(BOARD) }),
     boards: async () => ({ ok: true, value: [] }),

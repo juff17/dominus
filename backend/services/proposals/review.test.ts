@@ -12,12 +12,13 @@ import { comment, commentLink, excerpt, general, keptLine } from './review.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import type { Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
+import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-review-'))
 
-const URL = 'https://github.com/u/gad/pull/91'
-const GL_URL = 'https://gitlab.com/g/gad/-/merge_requests/5'
-const GL_PR = 'projects/g%2Fgad/merge_requests/5'
+const URL = pullUrl(91)
+const GL_URL = 'https://gitlab.com/g/gizmo/-/merge_requests/5'
+const GL_PR = 'projects/g%2Fgizmo/merge_requests/5'
 const who = { session: 'review-91', pane: '', tmux: '' }
 
 const noFetch: Fetch = async () => {
@@ -36,10 +37,10 @@ function box(routes: Record<string, unknown>) {
 const digest = (body: string): string => createHash('sha256').update(body).digest('hex').slice(0, 12)
 
 test('a comment waits, then posts on its line at the head it was read on, as edited', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc1234def', ref: 'TB-39-fix-auth' } } })
+  const b = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc1234def', ref: 'AB-39-fix-auth' } } })
   const body = '[nit] Use `Car.Ferrari`.'
   const p = await b.propose({ prUrl: URL, path: 'src/auth.py', line: 42, body })
-  assert.deepEqual([p.kind, p.title, p.subject, p.action, p.detail, p.where, p.body], ['comment', 'TB-39 · Comment: src/auth.py:42', 'TB-39', 'Comment', 'src/auth.py:42', 'gad #91', body])
+  assert.deepEqual([p.kind, p.title, p.subject, p.action, p.detail, p.where, p.body], ['comment', 'AB-39 · Comment: src/auth.py:42', 'AB-39', 'Comment', 'src/auth.py:42', 'gizmo #91', body])
   assert.deepEqual(p.comment, { path: 'src/auth.py', line: 42, side: 'RIGHT', sha: 'abc1234def' })
   assert.equal(p.key, `comment:RIGHT:src/auth.py:42:${digest(body)}`)
   assert.equal(comment.isEditable, true)
@@ -47,12 +48,12 @@ test('a comment waits, then posts on its line at the head it was read on, as edi
   const edited = "[nit] `Car.Ferrari`, not `'ferrari'`."
   assert.deepEqual(await b.approve({ ...p, body: edited }), { message: 'Posted the comment on src/auth.py:42' })
   const [post] = b.forge.posts()
-  assert.equal(post.path, 'repos/u/gad/pulls/91/comments')
+  assert.equal(post.path, 'repos/jd/gizmo/pulls/91/comments')
   assert.deepEqual(post.argv.slice(6), ['-f', `body=${edited}`, '-f', 'commit_id=abc1234def', '-f', 'path=src/auth.py', '-f', 'side=RIGHT', '-F', 'line=42'])
 })
 
 test('side old is the old file’s line', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
+  const b = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } } })
   const p = await b.propose({ prUrl: URL, path: 'a.py', line: 3, side: 'old', body: 'Why gone?' })
   assert.equal((p.comment as Record<string, unknown>).side, 'LEFT')
   assert.match(p.key, /^comment:LEFT:a\.py:3:/)
@@ -105,7 +106,7 @@ test('keptLine: an added line is on the new side alone, a kept one has both', ()
 })
 
 test('a comment carries its context for the user, never posted, and new context still replaces it', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
+  const b = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } } })
   const context = 'src/api.ts:12 calls this without the lock; see https://x.dev/locks.'
   const p = await b.propose({ prUrl: URL, path: 'a.py', line: 3, body: 'Lock this?', context })
   assert.equal(p.context, context)
@@ -119,7 +120,7 @@ test('a comment carries its context for the user, never posted, and new context 
 })
 
 test('two comments on one line are two proposals; the same one again replaces the first', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
+  const b = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } } })
   const key = async (body: string) => (await b.propose({ prUrl: URL, path: 'a.py', line: 3, body })).key
   const [first, second, again] = [await key('Name this.'), await key('And test it.'), await key('Name this.')]
   assert.notEqual(first, second)
@@ -127,7 +128,7 @@ test('two comments on one line are two proposals; the same one again replaces th
 })
 
 test('a comment needs its place', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
+  const b = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } } })
   const refused = (field: string) => (e: unknown) => e instanceof ProposeError && e.status === 422 && e.type === 'invalid' && e.field === field
   await assert.rejects(b.propose({ prUrl: URL, path: 'src/auth.py', body: 'x' }), refused('line'))
   await assert.rejects(b.propose({ prUrl: URL, path: 'a.py', line: 0, body: 'x' }), refused('line'))
@@ -146,7 +147,7 @@ test('a GitLab PR with no diff refs yet is not proposed', async () => {
 
 test('a proposal that names no version of the diff is not posted', async () => {
   const b = box({})
-  const p = { id: 'p1', kind: 'comment', status: 'pending', at: 1, session: 's', title: '', key: '', body: 'x', comment: { path: 'a.py', line: 1, side: 'RIGHT' }, pr: { key: 'gitlab.com/g/gad#5', url: GL_URL, number: 5, forge: 'gitlab', repo: 'gad', ref: '!5' } }
+  const p = { id: 'p1', kind: 'comment', status: 'pending', at: 1, session: 's', title: '', key: '', body: 'x', comment: { path: 'a.py', line: 1, side: 'RIGHT' }, pr: { key: 'gitlab.com/g/gizmo#5', url: GL_URL, number: 5, forge: 'gitlab', repo: REPO_NAME, ref: '!5' } }
   await assert.rejects(b.approve(p), /names no version of the MR’s diff/)
   assert.deepEqual(b.forge.posts(), [])
 })
@@ -177,7 +178,7 @@ test('excerpt: the comment’s line and three either side, within its hunk', () 
 
 test('a comment keeps the lines around it, from a GitHub PR’s patch or a GitLab PR’s diff', async () => {
   const patch = '@@ -1,2 +1,3 @@\n a\n+b\n c\n'
-  const gh = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } }, 'repos/u/gad/pulls/91/files?per_page=100&page=1': [{ filename: 'x.py', patch }] })
+  const gh = box({ 'repos/jd/gizmo/pulls/91': { head: { sha: 'abc' } }, 'repos/jd/gizmo/pulls/91/files?per_page=100&page=1': [{ filename: 'x.py', patch }] })
   const p = await gh.propose({ prUrl: URL, path: 'x.py', line: 2, body: 'Why b?' })
   assert.deepEqual((p.comment as { around: unknown[] }).around.map(l => (l as { text: string }).text), ['a', 'b', 'c'])
   const read = { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }
@@ -199,12 +200,12 @@ test('a general comment waits, then posts on the PR’s conversation as edited, 
   const b = generalBox()
   const body = 'No test covers the retry path this adds.'
   const p = await b.propose({ prUrl: URL, body, context: 'src/sync.ts:40-60 has no test.' })
-  assert.deepEqual([p.kind, p.title, p.where, p.body, p.context, p.key], ['general', 'Comment on the PR', 'gad #91', body, 'src/sync.ts:40-60 has no test.', `general:${digest(body)}`])
+  assert.deepEqual([p.kind, p.title, p.where, p.body, p.context, p.key], ['general', 'Comment on the PR', 'gizmo #91', body, 'src/sync.ts:40-60 has no test.', `general:${digest(body)}`])
   assert.equal(general.isEditable, true)
   assert.deepEqual(b.forge.posts(), [], 'nothing posted before approval')
-  assert.deepEqual(await b.approve({ ...p, body: 'Add a test for the retry path.' }), { message: 'Posted the comment on u/gad#91' })
+  assert.deepEqual(await b.approve({ ...p, body: 'Add a test for the retry path.' }), { message: 'Posted the comment on jd/gizmo#91' })
   const [post] = b.forge.posts()
-  assert.equal(post.path, 'repos/u/gad/issues/91/comments')
+  assert.equal(post.path, 'repos/jd/gizmo/issues/91/comments')
   assert.equal(post.fields.body, 'Add a test for the retry path.')
 })
 
@@ -225,7 +226,7 @@ test('a general comment needs a PR link and a body', async () => {
 })
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0x00, 0xff, 0x0d, 0x0a, 0x80])])
-const UPLOADS = 'POST projects/g%2Fgad/uploads'
+const UPLOADS = 'POST projects/g%2Fgizmo/uploads'
 
 function proofBox(t: TestContext, routes: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'proof-'))
@@ -262,10 +263,10 @@ test('approving a GitLab proof uploads its screenshots and shows each where the 
   assert.deepEqual(b.forge.calls, [], 'nothing is uploaded before approval')
   unlinkSync(first)
   const body = 'PASS 2/2 on 3f9a1c2.\n\n![The upload page](01-upload.png)\n\n`![kept](01-upload.png)` ![web](https://x.dev/01-upload.png)'
-  assert.deepEqual(await b.approve({ ...p, body }), { message: 'Posted the comment on g/gad!5' })
+  assert.deepEqual(await b.approve({ ...p, body }), { message: 'Posted the comment on g/gizmo!5' })
   assert.deepEqual(b.forge.paths(), [
-    ['glab', 'POST', 'projects/g%2Fgad/uploads'],
-    ['glab', 'POST', 'projects/g%2Fgad/uploads'],
+    ['glab', 'POST', 'projects/g%2Fgizmo/uploads'],
+    ['glab', 'POST', 'projects/g%2Fgizmo/uploads'],
     ['glab', 'POST', `${GL_PR}/notes`],
   ])
   assert.ok(b.sent[0].includes(PNG), 'the picture is sent byte for byte')
@@ -313,7 +314,7 @@ test('proof for both places is two proposals: one is rejected while the other po
   const onPr = await e.propose({ kind: 'general', prUrl: GL_URL, body: 'PASS 1/1', images }, who)
   assert.deepEqual([onPr.replaced, onTicket.policy, onPr.policy], [null, 'ask', 'ask'])
   assert.equal((await e.reject(onTicket.p.id)).status, 'rejected')
-  assert.deepEqual(await e.approve(onPr.p.id), { ok: true, message: 'Posted the comment on g/gad!5', id: onPr.p.id, status: 'done' })
+  assert.deepEqual(await e.approve(onPr.p.id), { ok: true, message: 'Posted the comment on g/gizmo!5', id: onPr.p.id, status: 'done' })
 })
 
 test('trying a GitLab proof again after the note failed uses the screenshots already uploaded', async t => {

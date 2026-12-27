@@ -4,6 +4,7 @@ import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
+import { GITLAB_HOST, PROJECT, pullUrl, REPO_NAME } from '../fixtures/names.ts'
 
 const FORGE = join(REPO, 'tests/fixtures/forge/fake-forge.mjs')
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
@@ -202,7 +203,7 @@ function repo(dir, origin) {
   const lease = git('rev-parse', 'HEAD')
   spawnSync('git', ['init', '-q', '--bare', origin])
   git('remote', 'add', 'origin', origin)
-  git('push', '-q', 'origin', `${lease}:refs/heads/jl/sync-retry`)
+  git('push', '-q', 'origin', `${lease}:refs/heads/jd/sync-retry`)
   writeFileSync(join(dir, 'sync.js'), 'export async function sync() {\n  try {\n    return await fetch(url)\n  } catch {\n    return fetch(url)\n  }\n}\n')
   git('commit', '-qam', 'Retry the sync once')
   const first = git('rev-parse', 'HEAD')
@@ -259,7 +260,7 @@ export async function world({ pushesTo = '' } = {}) {
 
   box.settings({
     'monitors.githubHosts': ['github.com'],
-    'monitors.gitlabHosts': ['gitlab.example.com'],
+    'monitors.gitlabHosts': [GITLAB_HOST],
     'monitors.githubPoll': 3600,
     'monitors.gitlabPoll': 3600,
     'jira.board': '42',
@@ -305,7 +306,7 @@ export async function world({ pushesTo = '' } = {}) {
     { type: 'system', subtype: 'away_summary', content: 'I fixed the login bug by correcting the cookie path. Next is a review. (turn off recaps in /config)', timestamp: iso(min(14)) },
   ])
   agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20), pid: monAgentProc.pid }, [
-    user(min(30), '/dominus:pr-babysit https://github.com/jl/gad/pull/77'),
+    user(min(30), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77'),
     assistant(min(29), [tool('m1', 'Monitor', { command: 'sleep 86401', description: 'PR #77 pipeline' })]),
     user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
     assistant(min(28), text('Watching PR #77.'), { stop_reason: 'end_turn' }),
@@ -313,19 +314,19 @@ export async function world({ pushesTo = '' } = {}) {
   jobs.push({ kind: 'background', id: 'job-stopped', sessionId: 's-stopped', name: 'nightly', cwd: web, startedAt: min(300) })
   box.write(join(projects, slug(web), 's-stopped.jsonl'), `${JSON.stringify(user(min(300), 'Run the nightly checks'))}\n`)
   jobs.push({ kind: 'background', id: 'job-past', sessionId: 's-past', name: 'login-retry', nameSource: 'peer', cwd: api, startedAt: min(500), state: 'done' })
-  box.write(join(projects, slug(api), 's-past.jsonl'), `${[user(min(500), 'Retry the login on a 502\nTicket: TB-61 (jira)'), assistant(min(480), text('Done: it retries twice.'))].map(e => JSON.stringify(e)).join('\n')}\n`)
+  box.write(join(projects, slug(api), 's-past.jsonl'), `${[user(min(500), 'Retry the login on a 502\nTicket: AB-61 (jira)'), assistant(min(480), text('Done: it retries twice.'))].map(e => JSON.stringify(e)).join('\n')}\n`)
   jobs.push({ kind: 'background', id: 'job-watched', sessionId: 's-watched', name: 'babysit-76', nameSource: 'peer', cwd: api, startedAt: min(600), state: 'done' })
-  box.write(join(projects, slug(api), 's-watched.jsonl'), `${JSON.stringify(user(min(600), '/dominus:pr-babysit https://github.com/jl/gad/pull/76'))}\n`)
-  const lost = join(root, 'projects', 'web', '.claude', 'worktrees', 'TB-62-lost')
+  box.write(join(projects, slug(api), 's-watched.jsonl'), `${JSON.stringify(user(min(600), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/76'))}\n`)
+  const lost = join(root, 'projects', 'web', '.claude', 'worktrees', 'AB-62-lost')
   jobs.push({ kind: 'background', id: 'job-lost', sessionId: 's-lost', name: 'lost-worktree', nameSource: 'peer', cwd: lost, startedAt: min(700), state: 'stopped' })
   box.write(join(projects, slug(lost), 's-lost.jsonl'), `${JSON.stringify(user(min(700), 'Tidy the web build'))}\n`)
   writeFileSync(join(root, 'jobs.json'), JSON.stringify(jobs))
 
-  for (const name of ['dotfiles', 'gad-clone']) {
+  for (const name of ['dot-demo', 'gizmo-clone']) {
     const dir = join(box.home, 'projects', name)
     mkdirSync(dir, { recursive: true })
     spawnSync('git', ['init', '-q', dir])
-    spawnSync('git', ['-C', dir, 'remote', 'add', 'origin', `https://github.com/jl/${name.replace('-clone', '')}.git`])
+    spawnSync('git', ['-C', dir, 'remote', 'add', 'origin', `https://github.com/jd/${name.replace('-clone', '')}.git`])
   }
   box.write(join(box.claude, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { 'dominus@dominus': [{ scope: 'user' }] } })
 
@@ -334,11 +335,11 @@ export async function world({ pushesTo = '' } = {}) {
   writeFileSync(join(panes, '..', 'login.png'), PNG)
   writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1, kind: 'mermaid', source: 'flowchart LR\n  A-->B' }] }))
 
-  const gad = join(root, 'projects', 'gad')
-  const origin = join(root, 'remotes', 'gad.git')
-  const shas = repo(gad, origin)
-  const trusted = { [join(root, 'projects')]: { hasTrustDialogAccepted: true }, [api]: { hasTrustDialogAccepted: true }, [web]: { hasTrustDialogAccepted: true }, [gad]: { hasTrustDialogAccepted: true } }
-  for (const name of ['dotfiles', 'gad-clone']) {
+  const gizmo = join(root, 'projects', REPO_NAME)
+  const origin = join(root, 'remotes', 'gizmo.git')
+  const shas = repo(gizmo, origin)
+  const trusted = { [join(root, 'projects')]: { hasTrustDialogAccepted: true }, [api]: { hasTrustDialogAccepted: true }, [web]: { hasTrustDialogAccepted: true }, [gizmo]: { hasTrustDialogAccepted: true } }
+  for (const name of ['dot-demo', 'gizmo-clone']) {
     trusted[join(box.home, 'projects', name)] = { hasTrustDialogAccepted: true }
   }
   box.write(join(box.claude, '.claude.json'), { projects: trusted })
@@ -346,17 +347,17 @@ export async function world({ pushesTo = '' } = {}) {
   mkdirSync(approvals, { recursive: true })
   const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
   proposal({
-    id: '1001-push-gad',
+    id: '1001-push-gizmo',
     kind: 'push',
     at: min(9),
-    title: 'Push 2 commits to jl/sync-retry',
+    title: 'Push 2 commits to jd/sync-retry',
     claude_session: 's-mon',
-    pr: { url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', forge: 'github', repo: 'gad', ref: '#77' },
+    pr: { url: pullUrl(77), host: 'github.com', project: PROJECT, forge: 'github', repo: REPO_NAME, ref: '#77' },
     ...(pushesTo ? { pushes_to: pushesTo } : {}),
-    local: 'jl/sync-retry',
+    local: 'jd/sync-retry',
     remote: 'origin',
-    branch: 'jl/sync-retry',
-    worktree: gad,
+    branch: 'jd/sync-retry',
+    worktree: gizmo,
     lease: shas.lease,
     head: shas.head,
     commits: [
@@ -372,7 +373,7 @@ export async function world({ pushesTo = '' } = {}) {
     at: min(6),
     title: 'Reply to @amy on .gitlab-ci.yml:12',
     claude_session: 's-mon',
-    pr: { key: 'gitlab.example.com/jl/ci-playground#128', url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
+    pr: { key: 'gitlab.example.com/jd/ci-demo#128', url: 'https://gitlab.example.com/jd/ci-demo/-/merge_requests/128', host: GITLAB_HOST, project: 'jd/ci-demo', number: 128, forge: 'gitlab', repo: 'ci-demo', ref: '!128' },
     thread: { id: 'note:12', author: 'amy', where: '.gitlab-ci.yml:12', body: 'Cache it per branch?' },
     body: 'Done: the image is cached per branch.',
   })
@@ -383,7 +384,7 @@ export async function world({ pushesTo = '' } = {}) {
     title: 'Comment on .gitlab-ci.yml:12',
     claude_session: 's-mon',
     key: 'comment:RIGHT:.gitlab-ci.yml:12:0123456789ab',
-    pr: { key: 'gitlab.example.com/jl/ci-playground#128', url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
+    pr: { key: 'gitlab.example.com/jd/ci-demo#128', url: 'https://gitlab.example.com/jd/ci-demo/-/merge_requests/128', host: GITLAB_HOST, project: 'jd/ci-demo', number: 128, forge: 'gitlab', repo: 'ci-demo', ref: '!128' },
     comment: { path: '.gitlab-ci.yml', line: 12, side: 'RIGHT', sha: 'h1', refs: { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }, lines: [10, 12],
       around: [
         { old: 9, new: 11, kind: '', text: 'build:' },
@@ -394,14 +395,14 @@ export async function world({ pushesTo = '' } = {}) {
     body: '[nit] Cache the image per branch.',
   })
   proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
-  proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
+  proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jd/broken', claude_session: 's-mon', worktree: gizmo, lease: shas.lease, head: shas.head, commits: [] })
   proposal({
-    id: '1006-comment-gad',
+    id: '1006-comment-gizmo',
     kind: 'comment',
     at: min(1),
     title: 'Comment on src/sync.js:4',
     claude_session: 's-mon',
-    pr: { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', number: 77, forge: 'github', repo: 'gad', ref: '#77' },
+    pr: { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' },
     comment: { path: 'src/sync.js', line: 4, side: 'RIGHT', sha: 'abc1234' },
     body: 'This retries a 4xx too. Retry 5xx only.',
     context: 'The caller at lib/run.js:10-12 already retries. See https://example.com/retries.',

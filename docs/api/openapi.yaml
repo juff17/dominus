@@ -3311,7 +3311,7 @@ paths:
         for. A level that can't be read answers with its `problem` and no choices.
       tags: [Logs]
       parameters:
-        - { in: query, name: path, schema: { type: string }, example: prod-eu/photocraft }
+        - { in: query, name: path, schema: { type: string }, example: prod-1/petstore }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3337,7 +3337,7 @@ paths:
         The shapes are LogLine and LogStatus.
       tags: [Logs]
       parameters:
-        - { in: query, name: place, required: true, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+        - { in: query, name: place, required: true, schema: { type: string }, description: 'A place as a path, such as prod-1/petstore/upload-worker or local/petstore/api. A slash inside a name is %2F. Repeat it for several' }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3362,7 +3362,7 @@ paths:
         which gets what it reads. Only those two may read a `selection`.
       tags: [Logs]
       parameters:
-        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-1/petstore/upload-worker or local/petstore/api. A slash inside a name is %2F. Repeat it for several' }
         - { in: query, name: q, schema: { type: string, maxLength: 500 }, description: 'Words that must all be there, "a phrase", /regex/, -word, and fields such as status>=500 or job.scale:4' }
         - { in: query, name: level, schema: { type: string, enum: [error, warn, info, debug] }, description: This level and worse }
         - { in: query, name: levels, schema: { type: string }, description: 'These levels alone, split by commas' }
@@ -3396,7 +3396,7 @@ paths:
         what it holds and `details` is null.
       tags: [Logs]
       parameters:
-        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-eu/photocraft/upscale-worker or local/photocraft/api. A slash inside a name is %2F. Repeat it for several' }
+        - { in: query, name: place, schema: { type: string }, description: 'A place as a path, such as prod-1/petstore/upload-worker or local/petstore/api. A slash inside a name is %2F. Repeat it for several' }
         - { in: query, name: pods, schema: { type: boolean }, description: 'Group the pods by problem, 20 of each' }
         - { in: query, name: find, schema: { type: string }, description: 'Only pods whose name holds this' }
         - { in: query, name: events, schema: { type: boolean }, description: 'Recent Kubernetes events' }
@@ -3453,7 +3453,7 @@ paths:
               type: object
               required: [chatId]
               properties:
-                chatId: { type: string, description: 'The environment: local, or a kubectl context', example: prod-eu }
+                chatId: { type: string, description: 'The environment: local, or a kubectl context', example: prod-1 }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '413': { $ref: '#/components/responses/TooLarge' }

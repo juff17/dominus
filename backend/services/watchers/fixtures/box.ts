@@ -9,9 +9,9 @@ export const fixture = (name: string): Record<string, unknown> => JSON.parse(rea
 
 export const GH_SHA = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0'
 export const GL_SHA = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c'
-export const GH_URL = 'https://github.com/u/gad/pull/91'
-export const GL_URL = 'https://gitlab.com/grp/sub/gad/-/merge_requests/91'
-export const GL_PROJ = 'projects/grp%2Fsub%2Fgad'
+export const GH_URL = 'https://github.com/jd/gizmo/pull/91'
+export const GL_URL = 'https://gitlab.com/grp/sub/gizmo/-/merge_requests/91'
+export const GL_PROJ = 'projects/grp%2Fsub%2Fgizmo'
 
 export type Call = { cli: string; method: string; path: string; argv: string[] }
 

@@ -3,6 +3,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
 import { addLong, withLogs } from '../../tests/fixtures/logs/box.mjs'
 import { launch, until } from './harness.mjs'
+import { PROD, STAGE, STAGE_STORE, STAGE_WORKER, STORE_API, STORE_WORKER } from '../../tests/fixtures/names.ts'
 
 let t
 let d
@@ -10,8 +11,6 @@ let page
 let box
 let long
 const procs = []
-const WORKER = 'prod-eu/photocraft/upscale-worker'
-const BUSY = 'stage-eu/photocraft/upscale-worker'
 
 const line = text => page.locator('.log-line').filter({ hasText: text })
 const pops = () => page.locator('.log-pop')
@@ -19,7 +18,7 @@ const button = (name, inside = page) => inside.getByRole('button', { name, exact
 const toolbar = () => page.getByRole('toolbar', { name: 'Selected lines' })
 const typed = async () => (await page.locator('.log-chat .xterm-rows').innerText().catch(() => '')).replace(/\u00a0/g, ' ')
 const flood = (n, text) => {
-  for (let i = 0; i < n; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
+  for (let i = 0; i < n; i++) box.podLog(STAGE_STORE, 'upload-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
 }
 async function show(place) {
   await page.evaluate(path => localStorage.setItem('dominus.logs.live', JSON.stringify({ paths: [path], isSplit: false })), place.split('/').map(decodeURIComponent))
@@ -57,14 +56,14 @@ beforeEach(async () => {
 })
 
 test('earlier lines that arrive after a change of service stay out of the new one', async () => {
-  for (let i = 0; i < 40; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now() - 600_000 + i, `long ago ${i}`)
+  for (let i = 0; i < 40; i++) box.podLog(STAGE_STORE, 'upload-worker-aa11-zzzzz', 'worker', Date.now() - 600_000 + i, `long ago ${i}`)
   flood(1100, 'filler')
-  await open(BUSY)
+  await open(STAGE_WORKER)
   await line('filler 1099').waitFor()
   await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
   box.cluster(c => void (c.slowReads = 1500))
   await button('Show older lines').click()
-  await moveTo('prod-eu', 'photocraft', 'photocraft-api')
+  await moveTo(PROD, 'petstore', 'petstore-api')
   await line('GET /v1/renders').first().waitFor()
   box.cluster(c => void (c.slowReads = 0))
   await page.waitForTimeout(2500)
@@ -73,14 +72,14 @@ test('earlier lines that arrive after a change of service stay out of the new on
 })
 
 test('a place that is refused says so, and does not read for ever', async () => {
-  await open(WORKER)
-  await moveTo('prod-eu', 'Photo_Craft', 'x')
+  await open(STORE_WORKER)
+  await moveTo(PROD, 'Pet_Store', 'x')
   await page.getByRole('alert').waitFor()
   assert.equal(await page.getByText('Reading the logs…').count(), 0)
 })
 
 test('a comment being written keeps its words and its place while lines stream past', async () => {
-  await open(BUSY)
+  await open(STAGE_WORKER)
   await page.locator('.log-line').last().locator('.log-text').click()
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   const text = page.getByRole('textbox', { name: 'Comment on these lines' })
@@ -94,7 +93,7 @@ test('a comment being written keeps its words and its place while lines stream p
 })
 
 test('a comment that its filter hides does not take the toolbar away', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).waitFor()
@@ -104,7 +103,7 @@ test('a comment that its filter hides does not take the toolbar away', async () 
 })
 
 test('downloaded lines hold their stack traces', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await page.evaluate(() => {
     const make = URL.createObjectURL
     URL.createObjectURL = blob => {
@@ -121,25 +120,25 @@ test('downloaded lines hold their stack traces', async () => {
 })
 
 test('picked lines go to the chat of the environment they are from, wherever the user is by then', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Ask' }).click()
-  await moveTo('stage-eu', 'photocraft', 'upscale-worker')
+  await moveTo(STAGE, 'petstore', 'upload-worker')
   await line('passing').first().waitFor()
-  await until('the prod chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === 'prod-eu' && c.agentId), 20000)
+  await until('the prod chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === PROD && c.agentId), 20000)
   if (await button('Start the chat').count()) await button('Start the chat').click()
-  await until('the stage chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === 'stage-eu' && c.agentId), 20000)
+  await until('the stage chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === STAGE && c.agentId), 20000)
   await page.waitForTimeout(3000)
   assert.doesNotMatch(await typed(), /#k\d+/, 'nothing of prod in the stage chat')
-  await moveTo('prod-eu', 'photocraft', 'upscale-worker')
+  await moveTo(PROD, 'petstore', 'upload-worker')
   await until('them in the prod chat', async () => /\[7 lines · p8mbb .* #k\d+\]/.test(await typed()), 20000)
 })
 
 let chat
 test('a comment sent while leaving the screen is still sent', async () => {
-  chat = await asAgent(t.w, d, (await d.get('/v1/logs/chats')).body.chats.find(c => c.id === 'prod-eu').jobId)
+  chat = await asAgent(t.w, d, (await d.get('/v1/logs/chats')).body.chats.find(c => c.id === PROD).jobId)
   procs.push(chat.proc)
-  await open(WORKER)
+  await open(STORE_WORKER)
   await line('worker killed').locator('.log-text').click()
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('Was this the limit?')
@@ -182,10 +181,10 @@ test('starting a watcher does not pull the user back from another screen', async
 
 test('Open in Logs reaches a line inside a folded trace, and the right service when a report has no line', async () => {
   const report = body => d.call('POST', '/v1/reports', { kind: 'needs_you', why: 'because', ...body }, watcher.headers)
-  await d.call('PATCH', '/v1/watchers/me', { reads: [WORKER] }, watcher.headers)
-  const { lines } = (await d.get(`/v1/logs/search?place=${encodeURIComponent(WORKER)}&q=step3`)).body
+  await d.call('PATCH', '/v1/watchers/me', { reads: [STORE_WORKER] }, watcher.headers)
+  const { lines } = (await d.get(`/v1/logs/search?place=${encodeURIComponent(STORE_WORKER)}&q=step3`)).body
   assert.equal((await report({ title: 'Deep in a trace', lines: [lines[0].ref] })).status, 201)
-  assert.equal((await report({ title: 'No line for this', services: ['prod-eu/photocraft/photocraft-api'] })).status, 201)
+  assert.equal((await report({ title: 'No line for this', services: [STORE_API] })).status, 201)
   await t.nav('logs')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
   if (await button(/^Overview/).count()) await button(/^Overview/).click()
@@ -210,7 +209,7 @@ test('in a narrow window, a level hidden behind “…” opens its own menu', a
 })
 
 test('a comment being written stays when a second stream opens beside it', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('keep me')
@@ -234,7 +233,7 @@ test('+ on the Overview keeps what was typed in the watch box', async () => {
 })
 
 test('Open in Logs for a report without lines clears the filter it would hide behind', async () => {
-  await open(WORKER)
+  await open(STORE_WORKER)
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('nothing-matches-this')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
   if (await button(/^Overview/).count()) await button(/^Overview/).click()

@@ -5,8 +5,8 @@ import { defaultRows, draftOptions, settingOptions, splitFields, teamsNote, with
 import type { FieldSpec, TicketFields } from './draft-model.ts'
 
 const TEAM: FieldSpec = { id: 'customfield_1', name: 'Team', required: false, multi: false, options: [], kind: 'team' }
-const OWN: FieldSpec = { id: 'customfield_2', name: 'Potato Squad', required: true, multi: false, options: [{ id: '7', name: 'Payments' }, { id: '8', name: 'Growth' }], kind: 'choice' }
-const FIELDS: TicketFields = { project: 'TB', types: [{ id: '1', name: 'Story', fields: [TEAM, OWN] }], sprints: [], teams: [{ id: 'a', name: 'Alpha' }], defaults: {} }
+const OWN: FieldSpec = { id: 'customfield_2', name: 'Demo Squad', required: true, multi: false, options: [{ id: '7', name: 'Payments' }, { id: '8', name: 'Growth' }], kind: 'choice' }
+const FIELDS: TicketFields = { project: 'AB', types: [{ id: '1', name: 'Story', fields: [TEAM, OWN] }], sprints: [], teams: [{ id: 'a', name: 'Alpha' }], defaults: {} }
 const labels = (list: { label: string }[]) => list.map(o => o.label)
 
 test('a draft’s dropdown shows names, and says when the value comes from Settings', () => {
@@ -50,9 +50,9 @@ test('Settings lists a default for each required list field once, and offers the
   const severity: FieldSpec = { ...OWN, id: 'customfield_3', name: 'Severity', required: false, options: [{ id: '1', name: 'High' }] }
   const types = [...FIELDS.types, { id: '2', name: 'Bug', fields: [bug, severity] }]
   const { rows, rest } = defaultRows(types, ['customfield_2=17'], [])
-  assert.deepEqual(rows, [{ id: 'customfield_2', name: 'Potato Squad', value: '7', options: [{ id: '7', name: 'Payments' }, { id: '8', name: 'Growth' }, { id: '19', name: 'Search' }] }])
+  assert.deepEqual(rows, [{ id: 'customfield_2', name: 'Demo Squad', value: '7', options: [{ id: '7', name: 'Payments' }, { id: '8', name: 'Growth' }, { id: '19', name: 'Search' }] }])
   assert.deepEqual(rest, [{ id: 'customfield_3', name: 'Severity' }])
-  assert.deepEqual(defaultRows(types, [], ['customfield_3']).rows.map(r => r.name), ['Potato Squad', 'Severity'])
+  assert.deepEqual(defaultRows(types, [], ['customfield_3']).rows.map(r => r.name), ['Demo Squad', 'Severity'])
   assert.deepEqual(defaultRows([], ['customfield_9=4'], []).rows, [{ id: 'customfield_9', name: 'customfield_9', value: '4', options: [] }])
   assert.deepEqual(withDefault(['customfield_2=7', 'customfield_3=1'], 'customfield_2', '8'), ['customfield_3=1', 'customfield_2=8'])
   assert.deepEqual(withDefault(['customfield_2=7'], 'customfield_2', ''), [])

@@ -14,11 +14,11 @@ import { draftOf, draftStore, newDraft, saveByAgent } from './drafts.ts'
 import type { NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
 
 const FIELDS: TicketFields = {
-  project: 'TB',
+  project: 'AB',
   types: [{ id: '10012', name: 'Story', fields: [{ id: 'priority', name: 'Priority', required: false, multi: false, options: [{ id: '3', name: 'Medium' }] }] }],
   sprints: [
-    { id: '7', name: 'TB Sprint 2', state: 'active' },
-    { id: '8', name: 'TB Sprint 3', state: 'future' },
+    { id: '7', name: 'AB Sprint 2', state: 'active' },
+    { id: '8', name: 'AB Sprint 3', state: 'future' },
   ],
   teams: [],
   defaults: {},
@@ -35,7 +35,7 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
     fields: async () => ({ ok: true, value: FIELDS }),
     file: async t => {
       filed.push(t)
-      return o.file ? o.file(t) : { ok: true, value: { key: 'TB-71', url: 'https://x/browse/TB-71', attached: t.images.length, warnings: [] } }
+      return o.file ? o.file(t) : { ok: true, value: { key: 'AB-71', url: 'https://x/browse/AB-71', attached: t.images.length, warnings: [] } }
     },
   }
   const w: DraftWorld = {
@@ -52,7 +52,7 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
     },
     hasSession: () => o.hasSession ?? true,
     writer: () => writer,
-    board: () => ({ id: '3', name: 'TB board', sprint: { id: '7', name: 'TB Sprint 2' } }),
+    board: () => ({ id: '3', name: 'AB board', sprint: { id: '7', name: 'AB Sprint 2' } }),
     provider: 'jira',
     settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', automations: rulesWith({ 'jira-filed-draft-close': { isOn: o.closeFiled ?? false } }) }) as unknown as Settings,
     folder: () => repo,
@@ -70,7 +70,7 @@ test('Create ticket starts a read-only writer in the repo with the skill and the
   const spec = started[0]
   assert.deepEqual([spec.cwd, spec.readOnly, spec.sandbox, spec.revise, spec.skill], [repo, undefined, undefined, false, undefined])
   const plan = launch(spec)
-  assert.match(plan.argv.at(-1) ?? '', new RegExp(`^/dominus:ticket-write write draft ${r.value.id}\\nDraft: ${r.value.id} \\(jira\\)\\nBoard: TB board\\nRepo: .*\\nAsked: gates show their wait\\n`))
+  assert.match(plan.argv.at(-1) ?? '', new RegExp(`^/dominus:ticket-write write draft ${r.value.id}\\nDraft: ${r.value.id} \\(jira\\)\\nBoard: AB board\\nRepo: .*\\nAsked: gates show their wait\\n`))
   assert.match(plan.argv[plan.argv.indexOf('--append-system-prompt') + 1], /You write a ticket draft and never touch the repo/)
   assert.equal(plan.sandboxed, false)
   const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1])
@@ -228,10 +228,10 @@ test('filing sends the current version to the active sprint, with images in plac
   svc.saveFromAgent(id, bg('job1'), { title: 'T', body: 'See [Image #1]', version: 0, fields: { type: '10012', priority: '3' } })
   const r = await svc.file(id, 1)
   assert.ok(r.ok)
-  assert.deepEqual(filed[0], { project: 'TB', type: '10012', title: 'T', body: 'See ![](/img/a.png)', priority: '3', sprint: '7', images: ['/img/a.png'] })
+  assert.deepEqual(filed[0], { project: 'AB', type: '10012', title: 'T', body: 'See ![](/img/a.png)', priority: '3', sprint: '7', images: ['/img/a.png'] })
   assert.equal(svc.get(id).state, 'filed')
-  assert.equal(svc.get(id).filed?.key, 'TB-71')
-  assert.throws(() => svc.edit(id, { body: 'x', version: 1 }), /filed as TB-71/)
+  assert.equal(svc.get(id).filed?.key, 'AB-71')
+  assert.throws(() => svc.edit(id, { body: 'x', version: 1 }), /filed as AB-71/)
 })
 
 test('a note from an older version gives the writer that version, and filing sends it', async () => {
@@ -321,7 +321,7 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
         name: 'Story',
         fields: [
           { id: 'customfield_10001', name: 'Team', required: false, multi: false, options: [], kind: 'team' },
-          { id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'choice' },
+          { id: 'customfield_10050', name: 'Demo Squad', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'choice' },
           { id: 'customfield_10060', name: 'Areas', required: false, multi: true, options: [{ id: '9', name: 'UI' }], kind: 'choice' },
         ],
       },
@@ -337,12 +337,12 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
   }
   assert.deepEqual(customOf(), { customfield_10001: 'team-a', customfield_10050: { id: '1' } })
   assert.deepEqual(customOf({ customfield_10001: 'none', customfield_10050: '2', customfield_10060: '9' }), { customfield_10050: { id: '2' }, customfield_10060: [{ id: '9' }] })
-  assert.equal(customOf({ customfield_10050: 'none' }), 'set Potato Squad first')
-  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Potato Squad first')
+  assert.equal(customOf({ customfield_10050: 'none' }), 'set Demo Squad first')
+  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Demo Squad first')
 })
 
-test('a bug is filed with its own Potato Squad option and the sprint in the create call', () => {
-  const own = (id: string) => ({ id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'choice' as const })
+test('a bug is filed with its own Demo Squad option and the sprint in the create call', () => {
+  const own = (id: string) => ({ id: 'customfield_10050', name: 'Demo Squad', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'choice' as const })
   const fields: TicketFields = {
     ...FIELDS,
     types: [

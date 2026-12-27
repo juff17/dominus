@@ -25,7 +25,7 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
   const sessions = []
   /** @type {(name: string, s: Record<string, unknown>, entries: unknown[], options?: { project?: string }) => Record<string, unknown>} */
   const session = (name, s, entries, { project } = {}) => {
-    const file = { sessionId: name, cwd: cwd('dotfiles'), kind: 'interactive', status: 'idle', startedAt: ms(120), statusUpdatedAt: ms(30), ...s }
+    const file = { sessionId: name, cwd: cwd('dot-demo'), kind: 'interactive', status: 'idle', startedAt: ms(120), statusUpdatedAt: ms(30), ...s }
     sessions.push(file)
     box.write(join(box.claude, 'sessions', `${name}.json`), file)
     if (entries) box.write(join(projects, project ?? slug(file.cwd), `${name}.jsonl`), `${entries.map(e => JSON.stringify(e)).join('\n')}\n`)
@@ -38,8 +38,8 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
   ])
   session(
     'busy',
-    { pid: runner, status: 'busy', cwd: cwd('jstack'), statusUpdatedAt: ms(12) },
-    [{ type: 'custom-title', customTitle: 'Parser work', timestamp: iso(13) }, user(12, 'Refactor the parser'), assistant(2, [tool('r1', 'Read', { file_path: join(cwd('jstack'), 'src', 'parse.js') })])],
+    { pid: runner, status: 'busy', cwd: cwd('jigsaw'), statusUpdatedAt: ms(12) },
+    [{ type: 'custom-title', customTitle: 'Parser work', timestamp: iso(13) }, user(12, 'Refactor the parser'), assistant(2, [tool('r1', 'Read', { file_path: join(cwd('jigsaw'), 'src', 'parse.js') })])],
     { project: 'elsewhere' },
   )
   session('done', { pid: runner, statusUpdatedAt: ms(15) }, [user(20, 'Fix the login bug'), assistant(15, text('**Merged** the fix.'), { stop_reason: 'end_turn' })])
@@ -54,10 +54,10 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
     assistant(28, text('Started.'), { stop_reason: 'end_turn' }),
   ])
   box.write(
-    join(projects, slug(cwd('dotfiles')), 'subperm', 'subagents', 'agent-x.jsonl'),
+    join(projects, slug(cwd('dot-demo')), 'subperm', 'subagents', 'agent-x.jsonl'),
     `${JSON.stringify(assistant(3, [tool('s1', 'Bash', { command: 'npm test' })]))}\n`,
   )
-  box.write(join(projects, slug(cwd('dotfiles')), 'subperm', 'subagents', 'agent-x.meta.json'), { description: 'Run the tests' })
+  box.write(join(projects, slug(cwd('dot-demo')), 'subperm', 'subagents', 'agent-x.meta.json'), { description: 'Run the tests' })
   session('ask', { pid: runner, status: 'waiting', statusUpdatedAt: ms(4) }, [
     user(5, 'Add a cache'),
     assistant(4, [tool('q1', 'AskUserQuestion', { questions: [{ question: 'Which database?\nPick one.' }] })]),

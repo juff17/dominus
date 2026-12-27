@@ -1,23 +1,23 @@
 {
   "data": {
     "viewer": {
-      "login": "jl"
+      "login": "jd"
     },
     "mine": {
       "nodes": [
         {
           "number": 44,
           "title": "Tidy the install script",
-          "url": "https://github.com/jl/dotfiles/pull/44",
+          "url": "https://github.com/jd/dot-demo/pull/44",
           "isDraft": false,
           "createdAt": "@-3d",
-          "headRefName": "jl/tidy-install",
+          "headRefName": "jd/tidy-install",
           "baseRefName": "main",
           "author": {
-            "login": "jl"
+            "login": "jd"
           },
           "repository": {
-            "nameWithOwner": "jl/dotfiles"
+            "nameWithOwner": "jd/dot-demo"
           },
           "mergeable": "MERGEABLE",
           "mergeStateStatus": "BEHIND",
@@ -82,16 +82,16 @@
         {
           "number": 77,
           "title": "Retry the sync job",
-          "url": "https://github.com/jl/gad/pull/77",
+          "url": "https://github.com/jd/gizmo/pull/77",
           "isDraft": false,
           "createdAt": "@-1d",
-          "headRefName": "jl/sync-retry",
+          "headRefName": "jd/sync-retry",
           "baseRefName": "main",
           "author": {
-            "login": "jl"
+            "login": "jd"
           },
           "repository": {
-            "nameWithOwner": "jl/gad"
+            "nameWithOwner": "jd/gizmo"
           },
           "mergeable": "MERGEABLE",
           "mergeStateStatus": "CLEAN",
@@ -149,16 +149,16 @@
         {
           "number": 9,
           "title": "Parser rewrite",
-          "url": "https://github.com/jl/jstack/pull/9",
+          "url": "https://github.com/jd/jigsaw/pull/9",
           "isDraft": false,
           "createdAt": "@-5h",
-          "headRefName": "jl/parser",
+          "headRefName": "jd/parser",
           "baseRefName": "main",
           "author": {
-            "login": "jl"
+            "login": "jd"
           },
           "repository": {
-            "nameWithOwner": "jl/jstack"
+            "nameWithOwner": "jd/jigsaw"
           },
           "mergeable": "MERGEABLE",
           "mergeStateStatus": "CLEAN",
@@ -258,16 +258,16 @@
         {
           "number": 3,
           "title": "Weekly report script",
-          "url": "https://github.com/jl/notes/pull/3",
+          "url": "https://github.com/jd/notes/pull/3",
           "isDraft": false,
           "createdAt": "@-2h",
-          "headRefName": "jl/weekly",
+          "headRefName": "jd/weekly",
           "baseRefName": "main",
           "author": {
-            "login": "jl"
+            "login": "jd"
           },
           "repository": {
-            "nameWithOwner": "jl/notes"
+            "nameWithOwner": "jd/notes"
           },
           "mergeable": "MERGEABLE",
           "mergeStateStatus": "CLEAN",
@@ -334,7 +334,7 @@
             "nodes": [
               {
                 "requestedReviewer": {
-                  "login": "jl"
+                  "login": "jd"
                 }
               }
             ]

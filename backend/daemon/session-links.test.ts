@@ -8,6 +8,7 @@ import type { Past } from '../agents/history.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import type { LinkedPr } from '../services/approval-history.ts'
+import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-daemon-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -19,10 +20,10 @@ const { logger } = await import('../core/log.ts')
 const { createContext } = await import('./context.ts')
 const { openSessionLinks } = await import('./session-links.ts')
 
-const url = (n: number) => `https://github.com/jl/app/pull/${n}`
+const url = (n: number) => pullUrl(n, APP_PROJECT)
 const agent = (id: string, o: Partial<Agent> = {}) => ({ id, kind: 'bg', title: id, jobId: `job-${id}`, cwd: root, branch: '', repo: '', prompt: '', monitors: [], state: 'idle', since: 1, ...o }) as unknown as Agent
 const past = (id: string, o: Partial<Past> = {}) => ({ id, jobId: `job-${id}`, title: id, cwd: root, branch: '', ticket: '', prompt: '', ...o }) as Past
-const listed = (n: number) => [{ forge: 'gh', host: 'github.com', ok: false, prs: [{ forge: 'gh', host: 'github.com', repo: 'jl/app', number: n, url: url(n), title: 'Fix', head: 'x' }] }] as unknown as HostResult[]
+const listed = (n: number) => [{ forge: 'gh', host: 'github.com', ok: false, prs: [{ forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: n, url: url(n), title: 'Fix', head: 'x' }] }] as unknown as HostResult[]
 
 function started(o: { hosts?: HostResult[]; linked?: LinkedPr[]; projects?: string } = {}) {
   const ctx = createContext(logger('dominusd'), () => [])
@@ -40,14 +41,14 @@ function started(o: { hosts?: HostResult[]; linked?: LinkedPr[]; projects?: stri
 test('a session stopped and resumed under a new job keeps its PR, ticket and monitor after they ended', async () => {
   const one = started({ hosts: listed(4) })
   one.ctx.openedFrom(id => (id === 's' ? [{ url: url(4), ticket: '', at: 1 }] : []))
-  one.ctx.ticketsFrom(() => ({ s: ['TB-1'] }))
+  one.ctx.ticketsFrom(() => ({ s: ['AB-1'] }))
   one.show(agent('s', { monitors: [{ key: 'k', task: 't', description: 'api logs', kind: 'log-watcher', command: '', state: 'watching', startedAt: 1, history: [], event: null }] as unknown as Agent['monitors'] }))
   await one.links.step()
 
   const two = started()
   two.show(agent('s', { jobId: 'job-new' }))
-  assert.deepEqual(two.seen(), { prs: ['#4'], tickets: ['TB-1'], monitors: ['api logs'] })
-  assert.deepEqual(two.links.of(past('s')).tickets, ['TB-1'], 'and its Past page has them too')
+  assert.deepEqual(two.seen(), { prs: ['#4'], tickets: ['AB-1'], monitors: ['api logs'] })
+  assert.deepEqual(two.links.of(past('s')).tickets, ['AB-1'], 'and its Past page has them too')
 })
 
 test('an older session, never saved, gets its links from approvals and its transcript, and keeps them when reopened', () => {
@@ -61,12 +62,12 @@ test('an older session, never saved, gets its links from approvals and its trans
   ]
   writeFileSync(join(dir, 'old.jsonl'), `${[...arm('m1', 'PR 8', `dominus-watch-pr ${url(8)}`), ...arm('m2', 'worker logs', 'tail -f x')].join('\n')}\n`)
 
-  const one = started({ projects, linked: [{ url: url(7), title: 'Old', ticket: 'TB-7' }] })
-  const old = past('old', { ticket: 'TB-6' })
+  const one = started({ projects, linked: [{ url: url(7), title: 'Old', ticket: 'AB-7' }] })
+  const old = past('old', { ticket: 'AB-6' })
   one.links.carry(old)
 
   const two = started()
   two.show(agent('old', { jobId: 'job-new' }))
   const seen = two.seen()
-  assert.deepEqual([seen.prs.sort(), seen.tickets, seen.monitors], [['#7', '#8'], ['TB-6', 'TB-7'], ['worker logs']])
+  assert.deepEqual([seen.prs.sort(), seen.tickets, seen.monitors], [['#7', '#8'], ['AB-6', 'AB-7'], ['worker logs']])
 })

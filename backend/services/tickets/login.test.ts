@@ -6,6 +6,7 @@ import { test } from 'node:test'
 
 import type { FetchLike } from './jira.ts'
 import { saveLogin } from './login.ts'
+import { ACCOUNT_EMAIL } from '../../../tests/fixtures/names.ts'
 
 function jira(status: number, body: unknown) {
   const urls: string[] = []
@@ -66,7 +67,7 @@ test(
   'a key the environment sets is the one checked, since it wins over .env',
   withDir(async file => {
     const j = jira(200, { displayName: 'Env' })
-    await saveLogin({ JIRA_SITE: 'https://file.test', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'tok', JIRA_TOKEN_KIND: 'classic' }, { file, environ: { JIRA_SITE: 'https://env.test' }, fetch: j.fetch })
+    await saveLogin({ JIRA_SITE: 'https://file.test', JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'tok', JIRA_TOKEN_KIND: 'classic' }, { file, environ: { JIRA_SITE: 'https://env.test' }, fetch: j.fetch })
     assert.deepEqual(j.urls, ['https://env.test/rest/api/3/myself'])
   }),
 )

@@ -6,6 +6,7 @@ import { test } from 'node:test'
 
 import { envFile, envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv, kibanaKey } from './env.ts'
 import { type Keyring, type Spawn, secretTool, systemKeyring } from './keyring.ts'
+import { ACCOUNT_EMAIL, SITE_URL } from '../../tests/fixtures/names.ts'
 
 test('.env lines: comments, quotes, export and a trailing comment', () => {
   const env = parseEnv(
@@ -22,8 +23,8 @@ test('.env lines: comments, quotes, export and a trailing comment', () => {
     ].join('\n'),
   )
   assert.deepEqual(env, {
-    JIRA_SITE: 'https://acme.atlassian.net',
-    JIRA_EMAIL: 'me@acme.test',
+    JIRA_SITE: SITE_URL,
+    JIRA_EMAIL: ACCOUNT_EMAIL,
     JIRA_API_TOKEN: 'abc # not a comment',
     JIRA_TOKEN_KIND: 'scoped',
     EMPTY: '',
@@ -45,7 +46,7 @@ test('envSet says only whether each key has a value', () => {
 
 test('writing a Jira key replaces its line in place and leaves every other line as it was', () => {
   const before = '# keep me\nJIRA_SITE=\nexport JIRA_EMAIL=old@acme.test\nOTHER=1\n'
-  const after = setEnvLines(before, { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'abc' })
+  const after = setEnvLines(before, { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'abc' })
   assert.equal(after, '# keep me\nJIRA_SITE=https://acme.atlassian.net\nJIRA_EMAIL=me@acme.test\nOTHER=1\nJIRA_API_TOKEN=abc\n')
   assert.equal(setEnvLines(after, { JIRA_API_TOKEN: null, JIRA_SITE: undefined }), after.replace('JIRA_API_TOKEN=abc', 'JIRA_API_TOKEN='))
 })
@@ -62,7 +63,7 @@ test('.env is written at 0600, from .env.example when there is none yet', () => 
     const file = join(dir, 'sub', '.env')
     const example = join(dir, '.env.example')
     writeFileSync(example, '# a comment\nJIRA_SITE=\nJIRA_TOKEN_KIND=scoped\n')
-    writeEnv({ JIRA_SITE: 'https://acme.atlassian.net', JIRA_API_TOKEN: 'tok' }, file, example)
+    writeEnv({ JIRA_SITE: SITE_URL, JIRA_API_TOKEN: 'tok' }, file, example)
     assert.equal(statSync(file).mode & 0o777, 0o600)
     assert.equal(readFileSync(file, 'utf8'), '# a comment\nJIRA_SITE=https://acme.atlassian.net\nJIRA_TOKEN_KIND=scoped\nJIRA_API_TOKEN=tok\n')
     chmodSync(file, 0o644)
@@ -195,7 +196,7 @@ test('saving through a link writes the file it points to and keeps the link', ()
   const link = join(dir, '.env')
   writeFileSync(file, 'KIBANA_API_KEY=k\n')
   symlinkSync(file, link)
-  writeEnv({ JIRA_SITE: 'https://acme.atlassian.net' }, link, join(dir, 'none'), null)
+  writeEnv({ JIRA_SITE: SITE_URL }, link, join(dir, 'none'), null)
   assert.ok(lstatSync(link).isSymbolicLink())
   assert.equal(readFileSync(file, 'utf8'), 'KIBANA_API_KEY=k\nJIRA_SITE=https://acme.atlassian.net\n')
 })
@@ -206,7 +207,7 @@ test('a .env that cannot be read is left as it is, and says so', { skip: process
   try {
     writeFileSync(file, 'OTHER_LOGIN=keep\n')
     chmodSync(file, 0o200)
-    assert.throws(() => writeEnv({ JIRA_SITE: 'https://acme.atlassian.net' }, file, join(dir, 'none'), null), /Couldn’t read .*nothing was saved/)
+    assert.throws(() => writeEnv({ JIRA_SITE: SITE_URL }, file, join(dir, 'none'), null), /Couldn’t read .*nothing was saved/)
     chmodSync(file, 0o600)
     assert.equal(readFileSync(file, 'utf8'), 'OTHER_LOGIN=keep\n')
   } finally {

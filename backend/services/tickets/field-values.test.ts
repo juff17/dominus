@@ -32,7 +32,7 @@ test('each kind is sent in the shape Jira takes', () => {
   assert.deepEqual(sent('date', '2027-01-15'), { value: '2027-01-15' })
   assert.deepEqual(sent('datetime', '2027-01-15T09:30Z'), { value: '2027-01-15T09:30:00.000+0000' })
   assert.deepEqual(sent('words', 'a  b, c'), { value: ['a', 'b', 'c'] })
-  assert.deepEqual(sent('issue', 'tb-7'), { value: { key: 'TB-7' } })
+  assert.deepEqual(sent('issue', 'ab-7'), { value: { key: 'AB-7' } })
   assert.deepEqual(sent('number', 'many'), { err: 'Potato must be a number' })
   assert.match(JSON.stringify(sent('date', 'soon')), /Potato must be a date/)
   assert.match(JSON.stringify(sent('datetime', 'soon')), /Potato must be a date and time/)

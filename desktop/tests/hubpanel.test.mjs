@@ -179,9 +179,9 @@ test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async
   const babysit = from => until('the babysitter', async () => w.calls('claude-calls').slice(from).find(c => c.args[0] === '--session-id'))
 
   await add()
-  const pr = panel.locator('[data-pr="https://github.com/jl/dotfiles/pull/44"]')
+  const pr = panel.locator('[data-pr="https://github.com/jd/dot-demo/pull/44"]')
   await pr.waitFor()
-  assert.equal(await panel.locator('[data-pr="https://github.com/jl/gad/pull/77"]').count(), 0, 'a watched PR is offered again')
+  assert.equal(await panel.locator('[data-pr="https://github.com/jd/gizmo/pull/77"]').count(), 0, 'a watched PR is offered again')
   await shot('hub-add-monitor')
   await pr.getByRole('checkbox').check()
   const form = panel.getByRole('complementary', { name: 'Add a monitor' })
@@ -189,14 +189,14 @@ test('Hub: Monitors adds a monitor from its menu, for a PR or a pipeline', async
   await shot('hub-add-monitor-picked')
   const first = w.calls('claude-calls').length
   await form.getByRole('button', { name: 'Add monitor' }).click()
-  assert.match((await babysit(first)).args.at(-1), /dotfiles\/pull\/44/)
+  assert.match((await babysit(first)).args.at(-1), /dot-demo\/pull\/44/)
   await panel.waitFor({ state: 'detached' })
 
   await add()
   const second = w.calls('claude-calls').length
-  await panel.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
+  await panel.getByLabel('Pipeline to watch').fill('github.com/jd/dot-demo@main')
   await panel.getByRole('button', { name: 'Add monitor' }).click()
-  assert.match((await babysit(second)).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
+  assert.match((await babysit(second)).args.at(-1), /pr-babysit github\.com\/jd\/dot-demo@main/)
   await panel.waitFor({ state: 'detached' })
 })
 

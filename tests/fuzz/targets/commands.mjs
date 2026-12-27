@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream'
 import { BIN } from '../../harness.mjs'
 import { manyLines } from '../clean.mjs'
 import { bent, text } from '../junk.mjs'
+import { pullUrl } from '../../fixtures/names.ts'
 
 const SCRIPT_CHANCE = 0.004
 const WATCH_CHANCE = 0.04
@@ -13,7 +14,7 @@ const SPAWN_MS = 20_000
 const TODO = ['add', 'list', 'done', 'undo', 'rm', 'edit', 'repos', 'help', 'file', 'constructor']
 const FLAGS = ['--cat', '--cat=bug', '--type', '--type=none', '--note', '--dir', '--dir=none', '--by', '--by=claude', '--filing', '--title', '--all', '--done', '--json', '--retry', '--image', '--', '--constructor', '--__proto__=x']
 const WORDS = ['abc', 'ab', 'fix it', 'bug', 'constructor', '/nowhere', '.', 'you']
-const WATCH = ['--once', '--session', '--session=x', '--interval', '--interval=5', '-C', '--stuck-after', '--set', 'worktree=/x', 'lease_sha=abc', '--until', '--forge=github', 'https://github.com/jl/gad/pull/77', 'https://github.com/jl/gad/actions/runs/601', 'gitlab.example.com/a/b@main', 'https://gitlab.example.com/a/b/-/merge_requests/1', '-h', '--']
+const WATCH = ['--once', '--session', '--session=x', '--interval', '--interval=5', '-C', '--stuck-after', '--set', 'worktree=/x', 'lease_sha=abc', '--until', '--forge=github', pullUrl(77), 'https://github.com/jd/gizmo/actions/runs/601', 'gitlab.example.com/a/b@main', 'https://gitlab.example.com/a/b/-/merge_requests/1', '-h', '--']
 const LOGS = ['docker', 'k8s', '--context', 'prod', '-n', 'payments', '--deployment', 'web', '-l', 'app=web', '--match', 'boom', '--since', '5m', '--dedup', '3', 'web', '--only-match', '--kubeconfig=/x']
 const RUNS = ['use', 'version', 'rollback', 'help', '--help', 'constructor', 'restrat']
 const STAMP = 1_700_000_000_000

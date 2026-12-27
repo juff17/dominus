@@ -12,7 +12,7 @@ import { ProposeError } from './types.ts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'ui-shots-log-'))
 const { uiShots } = await import('./ui-shots.ts')
 
-const TO = { repo: repoAt(ForgeKind.Gitlab, 'gitlab.com', 'g/gad'), body: '' }
+const TO = { repo: repoAt(ForgeKind.Gitlab, 'gitlab.com', 'g/gizmo'), body: '' }
 
 const PNG = Buffer.from('89504e470d0a1a0a00', 'hex')
 

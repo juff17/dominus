@@ -61,7 +61,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
   })
   return { w, at, calls, state, dir, notes }
 }
-const ask = { prompt: 'Tell me if payments break', place: 'prod-eu/ns/api', until: null, lines: [] }
+const ask = { prompt: 'Tell me if payments break', place: 'prod-1/ns/api', until: null, lines: [] }
 
 test('after a reboot it resumes in its own session, once, and is told to wait again', async () => {
   const a = setup()
@@ -208,7 +208,7 @@ test('a place it can’t read is told to the user after a while, and taken back 
   const s = setup()
   await s.w.start(ask)
   await s.w.step()
-  for (const l of listeners) l({ type: 'problem', problem: 'Log in to prod-eu again' })
+  for (const l of listeners) l({ type: 'problem', problem: 'Log in to prod-1 again' })
   await s.w.step()
   assert.match(s.w.views()[0]?.say ?? '', /^Can’t read /)
   assert.deepEqual(s.notes, [])
@@ -216,7 +216,7 @@ test('a place it can’t read is told to the user after a while, and taken back 
   await s.w.step()
   await s.w.step()
   assert.equal(s.notes.length, 1)
-  assert.match(s.notes[0] ?? '', /can’t read .*: Log in to prod-eu again/)
+  assert.match(s.notes[0] ?? '', /can’t read .*: Log in to prod-1 again/)
   for (const l of listeners) l({ type: 'problem', problem: null })
   await s.w.step()
   assert.deepEqual(s.calls.filter(c => c[0] === 'dropNote'), [['dropNote', 'n1']])

@@ -6,15 +6,12 @@ import { test } from 'node:test'
 
 import { type EnvironmentInput, EnvironmentProblem, type Place, fillEnvironment, listEnvironments, removeEnvironment, saveEnvironment, secretsFile } from './environments.ts'
 import type { Keyring } from './keyring.ts'
+import { QA_SECRET, QA_URL, QA_VALUES } from '../../tests/fixtures/names.ts'
 
-const SECRET = 'hunter2-not-real'
 const QA: EnvironmentInput = {
   name: ' QA ',
   instructions: 'Use the tenant "qa-bots".\r\nDelete what you create.',
-  variables: [
-    { name: 'BASE_URL', value: 'https://qa.acme.example', isSecret: false },
-    { name: 'PASSWORD', value: SECRET, isSecret: true },
-  ],
+  variables: QA_VALUES,
 }
 
 function fakeKeyring(takes = true): Keyring & { held: Map<string, string> } {
@@ -36,7 +33,7 @@ const saved = (p: Place, input = QA, id: string | null = null) => {
 const refused = (p: Place, change: Partial<EnvironmentInput>, field: string, id: string | null = null) =>
   assert.throws(
     () => saveEnvironment(id, { ...QA, name: 'Other', ...change }, p),
-    (err: unknown) => err instanceof EnvironmentProblem && err.field === field && !err.message.includes(SECRET),
+    (err: unknown) => err instanceof EnvironmentProblem && err.field === field && !err.message.includes(QA_SECRET),
     JSON.stringify(change).slice(0, 80),
   )
 
@@ -49,12 +46,12 @@ test('a secret goes to the keyring and never to the file or the view', () => {
     name: 'QA',
     instructions: 'Use the tenant "qa-bots".\nDelete what you create.',
     variables: [
-      { name: 'BASE_URL', value: 'https://qa.acme.example', isSecret: false },
+      { name: 'BASE_URL', value: QA_URL, isSecret: false },
       { name: 'PASSWORD', isSecret: true },
     ],
   })
-  assert.deepEqual([...ring.held.values()], [SECRET])
-  assert.ok(!text(p.file).includes(SECRET))
+  assert.deepEqual([...ring.held.values()], [QA_SECRET])
+  assert.ok(!text(p.file).includes(QA_SECRET))
   assert.deepEqual(listEnvironments(p), { environments: [e], store: 'keyring', hasKeyring: true })
   assert.deepEqual(fillEnvironment(e.id, p), { id: e.id, name: 'QA', instructions: e.instructions, values: QA.variables })
 })
@@ -63,7 +60,7 @@ test('with no keyring, or one that refuses, secrets go to a private file beside 
   for (const ring of [null, fakeKeyring(false)]) {
     const p = place(ring)
     const e = saved(p)
-    assert.ok(!text(p.file).includes(SECRET))
+    assert.ok(!text(p.file).includes(QA_SECRET))
     assert.equal(statSync(secretsFile(p.file)).mode & 0o777, 0o600)
     assert.equal(dirname(secretsFile(p.file)), dirname(p.file))
     assert.equal(listEnvironments(p).store, 'file')
@@ -76,9 +73,9 @@ test('saving again keeps a secret that was not typed again, follows a rename, an
   const p = place(ring)
   const { id } = saved(p)
   saved(p, { ...QA, variables: [{ name: 'PASSWORD', isSecret: true }] }, id)
-  assert.deepEqual(fillEnvironment(id, p), { id, name: 'QA', instructions: 'Use the tenant "qa-bots".\nDelete what you create.', values: [{ name: 'PASSWORD', value: SECRET, isSecret: true }] })
+  assert.deepEqual(fillEnvironment(id, p), { id, name: 'QA', instructions: 'Use the tenant "qa-bots".\nDelete what you create.', values: [{ name: 'PASSWORD', value: QA_SECRET, isSecret: true }] })
   saved(p, { ...QA, variables: [{ name: 'LOGIN_PASSWORD', from: 'PASSWORD', isSecret: true }] }, id)
-  assert.deepEqual([...ring.held], [[`test-env:${id}:LOGIN_PASSWORD`, SECRET]])
+  assert.deepEqual([...ring.held], [[`test-env:${id}:LOGIN_PASSWORD`, QA_SECRET]])
   saved(p, { ...QA, variables: [] }, id)
   assert.equal(ring.held.size, 0)
 })
@@ -102,7 +99,7 @@ test('a refused save changes nothing', () => {
   const before = text(p.file)
   refused(p, { variables: [{ name: 'PASSWORD', value: 'another-one', isSecret: true }, { name: 'TOKEN', isSecret: true }] }, 'variables[1]', id)
   assert.equal(text(p.file), before)
-  assert.deepEqual([...ring.held.values()], [SECRET])
+  assert.deepEqual([...ring.held.values()], [QA_SECRET])
 })
 
 test('what can’t be a nickname, a variable or a secret is refused with the field it is in', () => {

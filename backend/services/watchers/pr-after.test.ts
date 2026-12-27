@@ -9,8 +9,9 @@ import { type MergeRun, ASK_MS, MOST_MS, START_MS } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
 import { type PrDeps, main } from './pr.ts'
 import type { Job } from './forge.ts'
+import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
-const URL = 'https://github.com/u/gad/pull/91'
+const URL = pullUrl(91)
 const HEAD = 'a'.repeat(40)
 const MERGE = 'c'.repeat(40)
 const merged: Snap = { state: 'merged', url: URL, title: 'Add pagination', branch: 'feat', base: 'main', sha: HEAD, fork: false, checks: [], comments: [], reviews: [], merged_sha: MERGE }
@@ -41,7 +42,7 @@ async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tic
   const asked: string[] = []
   const forge: PrForge = {
     host: 'github.com',
-    project: 'u/gad',
+    project: PROJECT,
     cli: 'gh',
     me: async () => 'me',
     problem: () => null,
@@ -57,7 +58,7 @@ async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tic
   return [code, c.lines.filter(l => !/^\[(watch|settings)\]/.test(l)), asked]
 }
 
-const notes = () => loadNotes(notesPath(prBase({ host: 'github.com', project: 'u/gad' }, 91), session))
+const notes = () => loadNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), session))
 
 test('off, the watch ends at the merge as before', async () => {
   rule({ isOn: false })

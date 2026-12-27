@@ -10,7 +10,7 @@
       "status": "completed",
       "conclusion": "failure",
       "run_number": 88,
-      "html_url": "https://github.com/jl/dotfiles/actions/runs/501",
+      "html_url": "https://github.com/jd/dot-demo/actions/runs/501",
       "run_started_at": "@-7h",
       "created_at": "@-7h"
     },
@@ -22,7 +22,7 @@
       "event": "schedule",
       "status": "completed",
       "conclusion": "success",
-      "html_url": "https://github.com/jl/dotfiles/actions/runs/499",
+      "html_url": "https://github.com/jd/dot-demo/actions/runs/499",
       "run_started_at": "@-1d",
       "created_at": "@-1d"
     }

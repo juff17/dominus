@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Arrow, COLS, type Cell, Grid, type Layout, MAX_WIDGETS, START, WIDGETS, addWidget, cellsOf, check, defaultOption, editLayout, kindOf, normalize, nudge, setOption, setSpan, sizeFor } from './layout.ts'
+import { PROD } from '../../../tests/fixtures/names.ts'
 
 const overlap = (a: Cell, b: Cell) => a.id !== b.id && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -133,11 +134,11 @@ test('ids and options from the file must be plain names, and object keys are nev
 
 test('Log tail follows one service, kept as its place, and refuses anything wider or misspelled', () => {
   const base = { id: 't', type: 'log-tail', wide: { x: 0, y: 0, w: 8, h: 10 } }
-  for (const option of ['prod-eu/ns/api', 'local/shop', 'local/shop/api', 'arn:aws:eks:eu-1:1:cluster%2Fprod/ns/statefulset:db']) {
+  for (const option of ['prod-1/ns/api', 'local/shop', 'local/shop/api', 'arn:aws:eks:eu-1:1:cluster%2Fprod/ns/statefulset:db']) {
     assert.deepEqual(check({ version: 1, widgets: [{ ...base, option }] }).problems, [], option)
     assert.equal(normalize({ version: 1, widgets: [{ ...base, option }] })?.widgets[0]?.option, option)
   }
-  for (const option of ['prod-eu', 'prod-eu/ns', 'local', 'prod-eu/ns/api/', 'prod-eu / ns / api', 'prod-eu/ns/Not OK', '-x/ns/api', '%zz/ns/api']) {
+  for (const option of [PROD, 'prod-1/ns', 'local', 'prod-1/ns/api/', 'prod-1 / ns / api', 'prod-1/ns/Not OK', '-x/ns/api', '%zz/ns/api']) {
     assert.ok(check({ version: 1, widgets: [{ ...base, option }] }).problems.length > 0, option)
     assert.equal(normalize({ version: 1, widgets: [{ ...base, option }] })?.widgets[0]?.option, undefined, option)
   }
@@ -146,8 +147,8 @@ test('Log tail follows one service, kept as its place, and refuses anything wide
 
 test('a time span is one the widget offers, leaves the file at its default, and survives a change of service', () => {
   const layout = addWidget({ version: 1, widgets: [] }, 'log-tail', 't')
-  const set = setOption(setSpan(layout, 't', '4h'), 't', 'prod-eu/ns/api')
-  assert.deepEqual([set.widgets[0]?.span, set.widgets[0]?.option], ['4h', 'prod-eu/ns/api'])
+  const set = setOption(setSpan(layout, 't', '4h'), 't', 'prod-1/ns/api')
+  assert.deepEqual([set.widgets[0]?.span, set.widgets[0]?.option], ['4h', 'prod-1/ns/api'])
   assert.deepEqual(check(set).problems, [])
   assert.equal(normalize(set)?.widgets[0]?.span, '4h')
   assert.equal(setSpan(set, 't', '1m').widgets[0]?.span, undefined)

@@ -1,17 +1,17 @@
 {
   "proposals": [
     {
-      "id": "1001-push-gad",
+      "id": "1001-push-gizmo",
       "kind": "push",
       "status": "pending",
       "at": "@-9.5m",
-      "title": "Push 2 commits to jl/sync-retry",
-      "claude_session": "s-gad",
-      "pr": { "url": "https://github.com/jl/gad/pull/77", "host": "github.com", "project": "jl/gad", "forge": "github", "repo": "gad", "ref": "#77" },
-      "pushes_to": "github.com/jl/gad",
-      "local": "jl/sync-retry",
+      "title": "Push 2 commits to jd/sync-retry",
+      "claude_session": "s-gizmo",
+      "pr": { "url": "https://github.com/jd/gizmo/pull/77", "host": "github.com", "project": "jd/gizmo", "forge": "github", "repo": "gizmo", "ref": "#77" },
+      "pushes_to": "github.com/jd/gizmo",
+      "local": "jd/sync-retry",
       "remote": "origin",
-      "branch": "jl/sync-retry",
+      "branch": "jd/sync-retry",
       "lease": "1111111aaaaaaa",
       "head": "2222222bbbbbbb",
       "remote_head": "1111111aaaaaaa",
@@ -21,7 +21,7 @@
       ],
       "checks": [{ "name": "lint", "ok": true }, { "name": "tests", "ok": true }],
       "removes": [],
-      "command": "git push --force-with-lease=jl/sync-retry:1111111 origin jl/sync-retry"
+      "command": "git push --force-with-lease=jd/sync-retry:1111111 origin jd/sync-retry"
     },
     {
       "id": "1002-reply-ci",
@@ -30,7 +30,7 @@
       "at": "@-6.5m",
       "title": "Reply to @amy on .gitlab-ci.yml:12",
       "claude_session": "s-ci",
-      "pr": { "url": "https://gitlab.example.com/jl/ci-playground/-/merge_requests/128", "project": "jl/ci-playground", "forge": "gitlab", "repo": "ci-playground", "ref": "!128" },
+      "pr": { "url": "https://gitlab.example.com/jd/ci-demo/-/merge_requests/128", "project": "jd/ci-demo", "forge": "gitlab", "repo": "ci-demo", "ref": "!128" },
       "thread": { "id": "note:12", "author": "amy", "where": ".gitlab-ci.yml:12", "body": "Cache it per branch?" },
       "body": "Done: the image is cached per branch."
     },
@@ -41,7 +41,7 @@
       "at": "@-3.5m",
       "title": "Retry test:unit",
       "claude_session": "s-ci",
-      "pr": { "url": "https://gitlab.example.com/jl/ci-playground/-/merge_requests/128", "project": "jl/ci-playground", "forge": "gitlab", "repo": "ci-playground", "ref": "!128" },
+      "pr": { "url": "https://gitlab.example.com/jd/ci-demo/-/merge_requests/128", "project": "jd/ci-demo", "forge": "gitlab", "repo": "ci-demo", "ref": "!128" },
       "job": { "id": "99812", "name": "test:unit", "reason": "runner lost", "stage": "test" }
     },
     {
@@ -51,7 +51,7 @@
       "at": "@-4.5m",
       "title": "Reply to @amy on README.md:3",
       "claude_session": "s-dot",
-      "pr": { "url": "https://github.com/jl/dotfiles/pull/41", "project": "jl/dotfiles", "forge": "github", "repo": "dotfiles", "ref": "#41" },
+      "pr": { "url": "https://github.com/jd/dot-demo/pull/41", "project": "jd/dot-demo", "forge": "github", "repo": "dot-demo", "ref": "#41" },
       "thread": { "id": "rc:41", "author": "amy", "where": "README.md:3", "body": "Typo here." },
       "body": "Fixed, thanks."
     },
@@ -62,7 +62,7 @@
       "at": "@-30.5m",
       "title": "Retry lint",
       "claude_session": "s-gone",
-      "pr": { "url": "https://github.com/jl/notes/pull/3", "project": "jl/notes", "forge": "github", "repo": "notes", "ref": "#3" },
+      "pr": { "url": "https://github.com/jd/notes/pull/3", "project": "jd/notes", "forge": "github", "repo": "notes", "ref": "#3" },
       "job": { "id": "77", "name": "lint", "reason": "", "stage": "check" },
       "result": { "message": "runner gone", "at": "@-20.5m" }
     }

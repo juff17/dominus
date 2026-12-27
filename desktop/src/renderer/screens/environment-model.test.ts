@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Environment, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import { QA_URL } from '../../../../tests/fixtures/names.ts'
 
 const QA: Environment = {
   id: 'a1',
@@ -61,7 +62,7 @@ test('an environment made on the tester card keeps its password a secret, leaves
     name: 'QA',
     instructions: '',
     variables: [
-      { name: 'URL', isSecret: false, value: 'https://qa.acme.example' },
+      { name: 'URL', isSecret: false, value: QA_URL },
       { name: 'USERNAME', isSecret: false, value: 'sam' },
       { name: 'PASSWORD', isSecret: true, value: ' pa ss ' },
     ],

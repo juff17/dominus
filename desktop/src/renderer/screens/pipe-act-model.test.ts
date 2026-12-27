@@ -3,10 +3,11 @@ import { test } from 'node:test'
 import { noTally } from '../../../../backend/services/monitors/tally.ts'
 import type { Pipeline } from './monitors.tsx'
 import { actOf, callsOf, isLive, pipesAt, pipesOfPr, saidOf } from './pipe-act-model.ts'
+import { APP_PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
 const t = (o: object) => ({ ...noTally(), ...o })
 const broken = (id: string, more: object = {}) => ({ id, name: id, stage: '', isProduction: false, scheduled: null, ...more })
-const pipe = (key: string, more: Partial<Pipeline> = {}): Pipeline => ({ key, forge: 'gh', project: 'jl/app', url: '', ref: 'main', state: 'failed', stages: [], gates: [], broken: [], from: ['mine'], ...more })
+const pipe = (key: string, more: Partial<Pipeline> = {}): Pipeline => ({ key, forge: 'gh', project: APP_PROJECT, url: '', ref: 'main', state: 'failed', stages: [], gates: [], broken: [], from: ['mine'], ...more })
 const calls = (tally: object, ...pipes: Pipeline[]) => {
   const act = actOf(t(tally), pipes)
   return act && callsOf(act)
@@ -40,7 +41,7 @@ test('nothing to press when it passes, runs, or its pipeline isn’t listed', ()
 })
 
 test('pipelines are found by PR and by commit, and a held GitHub run is still live', () => {
-  const all = [pipe('p', { pr: 'https://github.com/jl/app/pull/1', sha: 'abcdef1234' }), pipe('q')]
-  assert.deepEqual([pipesOfPr(all, 'https://github.com/JL/app/pull/1').length, pipesAt(all, 'abcdef12').length, pipesAt(all, '').length], [1, 1, 0])
+  const all = [pipe('p', { pr: pullUrl(1, APP_PROJECT), sha: 'abcdef1234' }), pipe('q')]
+  assert.deepEqual([pipesOfPr(all, 'https://github.com/JD/app/pull/1').length, pipesAt(all, 'abcdef12').length, pipesAt(all, '').length], [1, 1, 0])
   assert.deepEqual([isLive({ state: 'manual', forge: 'gh' }), isLive({ state: 'manual', forge: 'gl' }), isLive({ state: 'failed', forge: 'gh' })], [true, false, false])
 })

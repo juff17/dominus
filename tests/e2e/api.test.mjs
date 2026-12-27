@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { request } from 'node:http'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,9 +7,9 @@ import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF } from '../harness.mjs'
 import { BOUND_ROUTES } from '../../backend/daemon/auth.ts'
-import { request } from 'node:http'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
+import { GITLAB_HOST, LOGIN, REPO_NAME } from '../fixtures/names.ts'
 
 
 let w
@@ -41,7 +42,7 @@ async function until(what, fn, ms = 15000) {
 }
 
 before(async () => {
-  w = await world({ pushesTo: 'github.com/jl/gad' })
+  w = await world({ pushesTo: 'github.com/jd/gizmo' })
   d = await w.dominusd()
 })
 after(async () => {
@@ -61,7 +62,7 @@ test('health and the snapshot: every agent in its state, the proposals and the n
   assert.equal(byId['s-stopped'].isStopped, true)
   assert.equal(byId['s-mon'].monitors.length, 1)
   assert.equal(byId['s-mon'].isWatcher, true)
-  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail', '1006-comment-gad', '1007-comment-ci'])
+  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gizmo', '1002-reply-ci', '1003-retry', '1004-push-fail', '1006-comment-gizmo', '1007-comment-ci'])
   assert.equal(s.notes[0].title, 'Pipeline passed')
   assert.equal(s.counts.proposals, 6)
   assert.deepEqual(s.handed.map(p => [p.id, p.status, p.agentId]), [['1005-jira-handed', 'handed', 's-mon']])
@@ -277,64 +278,64 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   const list = (await get('/v1/proposals')).body.proposals
   assert.equal(list.length, 6)
   const sha1 = createHash('sha1').update('.gitlab-ci.yml').digest('hex')
-  assert.equal((await get('/v1/proposals/1007-comment-ci')).body.comment.url, `https://gitlab.example.com/jl/ci-playground/-/merge_requests/128/diffs#${sha1}_10_12`)
-  const comment = (await get('/v1/proposals/1006-comment-gad')).body
+  assert.equal((await get('/v1/proposals/1007-comment-ci')).body.comment.url, `https://gitlab.example.com/jd/ci-demo/-/merge_requests/128/diffs#${sha1}_10_12`)
+  const comment = (await get('/v1/proposals/1006-comment-gizmo')).body
   assert.deepEqual([comment.context, comment.comment.sha], ['The caller at lib/run.js:10-12 already retries. See https://example.com/retries.', 'abc1234'])
-  const push = (await get('/v1/proposals/1001-push-gad')).body
+  const push = (await get('/v1/proposals/1001-push-gizmo')).body
   assert.deepEqual([push.context, push.push.commits.length, push.agentId], [null, 2, 's-mon'])
-  const whole = (await get('/v1/proposals/1001-push-gad/diff')).body
+  const whole = (await get('/v1/proposals/1001-push-gizmo/diff')).body
   assert.deepEqual(whole.files.map(f => f.path).sort(), ['log.js', 'sync.js'])
   assert.match(whole.diff, /\+export const log/)
-  const one = (await get(`/v1/proposals/1001-push-gad/diff?commit=${w.shas.first}`)).body
-  assert.equal((await get('/v1/proposals/1001-push-gad/diff?commit=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
+  const one = (await get(`/v1/proposals/1001-push-gizmo/diff?commit=${w.shas.first}`)).body
+  assert.equal((await get('/v1/proposals/1001-push-gizmo/diff?commit=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
   assert.deepEqual(one.files.map(f => f.path), ['sync.js'])
-  const file = (await get('/v1/proposals/1001-push-gad/diff?path=log.js')).body
+  const file = (await get('/v1/proposals/1001-push-gizmo/diff?path=log.js')).body
   assert.deepEqual(file.files.map(f => f.path).sort(), ['log.js', 'sync.js'], 'the file list stays whole')
   assert.match(file.diff, /\+export const log/)
   assert.doesNotMatch(file.diff, /sync\.js/)
-  assert.equal((await get('/v1/proposals/1001-push-gad/diff?path=nope.js')).body.diff, '')
-  assert.match((await get('/v1/proposals/1001-push-gad/diff?path=sync.js&full=true')).body.diff, /^@@ -1,3 \+1,7 @@$/m)
+  assert.equal((await get('/v1/proposals/1001-push-gizmo/diff?path=nope.js')).body.diff, '')
+  assert.match((await get('/v1/proposals/1001-push-gizmo/diff?path=sync.js&full=true')).body.diff, /^@@ -1,3 \+1,7 @@$/m)
   assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
 
   assert.deepEqual(whole.files.map(f => f.viewed), [false, false])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js' })).body, { path: 'log.js', viewed: true })
-  const viewedNow = async () => (await get('/v1/proposals/1001-push-gad/diff')).body.files.filter(f => f.viewed).map(f => f.path)
+  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js' })).body, { path: 'log.js', viewed: true })
+  const viewedNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.filter(f => f.viewed).map(f => f.path)
   assert.deepEqual(await viewedNow(), ['log.js'])
-  const log = join(w.root, 'projects', 'gad', 'log.js')
+  const log = join(w.root, 'projects', REPO_NAME, 'log.js')
   const kept = readFileSync(log, 'utf8')
   writeFileSync(log, 'changed since\n')
   try {
     assert.deepEqual(await viewedNow(), [])
-    assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js' })).status, 409)
+    assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js' })).status, 409)
   } finally {
     writeFileSync(log, kept)
   }
   assert.deepEqual(await viewedNow(), ['log.js'])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js', viewed: false })).body, { path: 'log.js', viewed: false })
+  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js', viewed: false })).body, { path: 'log.js', viewed: false })
   assert.deepEqual(await viewedNow(), [])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['log.js', 'sync.js'] })).body, { paths: ['log.js', 'sync.js'], viewed: true })
+  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['log.js', 'sync.js'] })).body, { paths: ['log.js', 'sync.js'], viewed: true })
   assert.deepEqual((await viewedNow()).sort(), ['log.js', 'sync.js'])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['log.js', 'sync.js'], viewed: false })).body, { paths: ['log.js', 'sync.js'], viewed: false })
+  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['log.js', 'sync.js'], viewed: false })).body, { paths: ['log.js', 'sync.js'], viewed: false })
   writeFileSync(log, 'changed since\n')
   try {
-    assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['sync.js', 'log.js'] })).status, 409)
+    assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['sync.js', 'log.js'] })).status, 409)
   } finally {
     writeFileSync(log, kept)
   }
   assert.deepEqual(await viewedNow(), [])
-  for (const bad of [{ paths: ['sync.js', '../api/x'] }, { path: '../api/x' }, {}]) assert.equal((await put('/v1/proposals/1001-push-gad/viewed', bad)).status, 422, JSON.stringify(bad))
+  for (const bad of [{ paths: ['sync.js', '../api/x'] }, { path: '../api/x' }, {}]) assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', bad)).status, 422, JSON.stringify(bad))
   assert.deepEqual(await viewedNow(), [])
   for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await put(`/v1/proposals/${of}/viewed`, { path: 'x' })).status, status, of)
 
   await patch('/v1/settings', { 'approvals.flags': true })
   w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
-  const flagNow = async () => (await get('/v1/proposals/1001-push-gad/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
+  const flagNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
   const { id } = await flagNow()
-  assert.deepEqual((await put('/v1/proposals/1001-push-gad/flags/reviewed', { id })).body, { id, reviewed: true })
+  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/flags/reviewed', { id })).body, { id, reviewed: true })
   assert.equal((await flagNow()).isReviewed, true)
   assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })
   assert.equal((await flagNow()).isReviewed, false)
-  for (const [at, status] of Object.entries({ 'proposals/1001-push-gad': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/flags/reviewed`, { id: 'gone' })).status, status, at)
+  for (const [at, status] of Object.entries({ 'proposals/1001-push-gizmo': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/flags/reviewed`, { id: 'gone' })).status, status, at)
   await del('/v1/settings/approvals.flags')
   for (const gone of ['/v1/proposals/nope', '/v1/proposals/nope/diff']) assert.equal((await get(gone)).status, 404, gone)
 })
@@ -354,13 +355,13 @@ test('approve with an edited reply: dominusd posts the new text to its thread, a
 })
 
 test('approve a push without a commit, and always: the commit is dropped and its rule is automatic', async () => {
-  const before = (await get('/v1/proposals/1001-push-gad')).body.alwaysPlaces
+  const before = (await get('/v1/proposals/1001-push-gizmo')).body.alwaysPlaces
   assert.equal(before.length, 1)
   const gates = async () => (await get('/v1/automations')).body.rules.filter(r => r.gate === 'auto').map(r => r.id)
   const auto = await gates()
-  const r = await call('POST', '/v1/proposals/1001-push-gad/approve?wait=true', { drop: [w.shas.head], always: true })
+  const r = await call('POST', '/v1/proposals/1001-push-gizmo/approve?wait=true', { drop: [w.shas.head], always: true })
   assert.equal(r.body.isOk, true, r.body.message)
-  const handed = (await get('/v1/proposals/1001-push-gad')).body
+  const handed = (await get('/v1/proposals/1001-push-gizmo')).body
   assert.equal(handed.status, 'handed')
   assert.ok(!w.calls('forge-calls').some(c => c.includes('push')), 'nothing was pushed')
   assert.match((await gates()).filter(id => !auto.includes(id)).join(), /^git(hub|lab)-byhand-rest-push$/)
@@ -369,7 +370,7 @@ test('approve a push without a commit, and always: the commit is dropped and its
 test('a hand-back: listed apart, whole among the records, never approved, and dismissable', async () => {
   const list = (await get('/v1/proposals')).body
   assert.ok(!list.proposals.some(p => p.id === '1005-jira-handed'))
-  assert.deepEqual(list.handed.map(p => p.id).sort(), ['1001-push-gad', '1005-jira-handed'])
+  assert.deepEqual(list.handed.map(p => p.id).sort(), ['1001-push-gizmo', '1005-jira-handed'])
   const records = (await get('/v1/proposal-records')).body.proposals
   const rec = records.find(p => p.id === '1005-jira-handed')
   assert.equal(rec.body, 'Tested: it works.')
@@ -399,18 +400,15 @@ test('reject turns one down; a failing approval says why; dismiss clears it', as
 
 test('PRs from every host, and babysitting one', async () => {
   const prs = (await get('/v1/prs?refresh=true')).body
-  assert.deepEqual(prs.hosts.map(h => [h.host, h.isOk]), [
-    ['github.com', true],
-    ['gitlab.example.com', true],
-  ])
-  const pr = prs.prs.find(p => p.url === 'https://github.com/jl/dotfiles/pull/44')
+  assert.deepEqual(prs.hosts.map(h => [h.host, h.isOk]), [['github.com', true], [GITLAB_HOST, true]])
+  const pr = prs.prs.find(p => p.url === 'https://github.com/jd/dot-demo/pull/44')
   assert.ok(pr)
   assert.equal(pr.monitorKey, null)
   const r = await call('POST', '/v1/monitors/pr?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
   assert.equal(r.body.isOk, true, r.body.message)
-  const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dotfiles/pull/44'), 'pr-babysit')
+  const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo/pull/44'), 'pr-babysit')
   assert.match(bg.args.at(-1), /pr-babysit/)
-  assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
+  assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
   assert.equal((await post('/v1/monitors/pr', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
   assert.equal((await post('/v1/monitors/pr', { prUrls: [pr.url], until: 'forever' })).status, 422)
@@ -439,11 +437,11 @@ test('pipelines, their gates, and watching one', async () => {
   list = (await get('/v1/pipelines')).body
   assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed], [true, []])
   assert.equal((await post('/v1/pipelines/nope/dismiss')).status, 404)
-  const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
+  const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jd/dot-demo@main' })
   assert.equal(watch.body.isOk, true, watch.body.message)
-  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dotfiles@main'), 'pipeline babysit')).args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo@main'), 'pipeline babysit')).args.at(-1), /pr-babysit github\.com\/jd\/dot-demo@main/)
   assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
-  for (const target of ['main', 'https://github.com/jl/dotfiles/pull/3', 'github.com/jl/dotfiles@main\nrm -rf ~']) {
+  for (const target of ['main', 'https://github.com/jd/dot-demo/pull/3', 'github.com/jd/dot-demo@main\nrm -rf ~']) {
     assert.equal((await post('/v1/monitors/pipeline', { target })).status, 422, target)
   }
 })
@@ -488,12 +486,12 @@ test('logins: each GitHub host checked with gh, and checked again on asking', as
   })
   const gh = logins.find(x => x.cli === 'gh' && x.host === 'github.com')
   assert.ok(gh, JSON.stringify(logins))
-  assert.deepEqual([gh.state, gh.account, gh.source, gh.missingScopes], ['in', 'jl', 'keyring', []])
+  assert.deepEqual([gh.state, gh.account, gh.source, gh.missingScopes], ['in', LOGIN, 'keyring', []])
   assert.deepEqual(gh.argv, ['gh', 'auth', 'login', '--hostname', 'github.com'])
   const again = await post('/v1/logins/check?cli=gh&host=github.com&wait=true')
   assert.equal(again.status, 200)
   assert.equal(again.body.isOk, true, again.body.message)
-  assert.match(again.body.message, /logged in to github\.com as jl/)
+  assert.match(again.body.message, /logged in to github\.com as jd/)
   assert.equal((await post('/v1/logins/check?cli=gh')).status, 422)
   assert.equal((await post('/v1/logins/check?cli=svn&host=x')).status, 422)
 })
@@ -709,15 +707,15 @@ test('history: past agents are listed and searched, read, reopened in place, ref
     return r.agents.length >= 2 ? r : null
   })
   const byId = Object.fromEntries(listed.agents.map(p => [p.id, p]))
-  assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'TB-61', true])
-  assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'TB-62-lost', false])
+  assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'AB-61', true])
+  assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'AB-62-lost', false])
   assert.ok(!byId['s-done'], 'a live agent is not in History')
   assert.ok(!byId['s-watched'], 'a past monitor is left out by default')
   assert.ok(listed.helpers >= 1, 'a past monitor is counted')
   const helpers = (await get('/v1/history?helpers=1')).body.agents.find(p => p.id === 's-watched')
   assert.equal(helpers?.kind, 'monitor')
   assert.equal((await get('/v1/history?ids=s-watched')).body.agents[0]?.kind, 'monitor')
-  for (const [query, id] of [['q=tb-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
+  for (const [query, id] of [['q=ab-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
 
   const page = (await get('/v1/history/s-past/transcript')).body
   assert.equal(page.turns[0].text, 'Done: it retries twice.')
@@ -841,12 +839,12 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     assert.equal((await call('DELETE', '/v1/notes/note-perm', undefined, mcp)).status, 404)
     assert.ok(readdirSync(join(run, 'notes')).includes('note-perm.json'))
 
-    const made = await call('POST', '/v1/notes', { title: 'gad #77', message: 'Pipeline failed\non test:unit', detail: 'failed "CI" on main', url: 'https://gitlab.com/gad/-/pipelines/9' }, mcp)
-    assert.deepEqual([made.status, made.body.message, made.body.detail, made.body.url], [201, 'Pipeline failed on test:unit', 'failed "CI" on main', 'https://gitlab.com/gad/-/pipelines/9'])
+    const made = await call('POST', '/v1/notes', { title: 'gizmo #77', message: 'Pipeline failed\non test:unit', detail: 'failed "CI" on main', url: 'https://gitlab.com/gizmo/-/pipelines/9' }, mcp)
+    assert.deepEqual([made.status, made.body.message, made.body.detail, made.body.url], [201, 'Pipeline failed on test:unit', 'failed "CI" on main', 'https://gitlab.com/gizmo/-/pipelines/9'])
     const written = JSON.parse(readFileSync(join(run, 'notes', `${made.body.id}.json`), 'utf8'))
-    assert.deepEqual([written.session, written.title], ['s-mon', 'gad #77'])
+    assert.deepEqual([written.session, written.title], ['s-mon', 'gizmo #77'])
     const shown = (await call('GET', '/v1/snapshot', undefined, mcp)).body.notes.find(n => n.file === made.body.id)
-    assert.deepEqual([shown?.detail, shown?.url], ['failed "CI" on main', 'https://gitlab.com/gad/-/pipelines/9'])
+    assert.deepEqual([shown?.detail, shown?.url], ['failed "CI" on main', 'https://gitlab.com/gizmo/-/pipelines/9'])
     assert.equal((await call('DELETE', `/v1/notes/${made.body.id}`, undefined, mcp)).status, 204)
     for (const body of [{ title: 't', message: 'm', session: 's-perm' }, { title: 'x'.repeat(121), message: 'm' }, { title: 't', message: '' }, { message: 'm' }, { title: 't', message: 'm', url: 'file:///etc/passwd' }, { title: 't', message: 'm', detail: 'd'.repeat(501) }]) {
       assert.equal((await call('POST', '/v1/notes', body, mcp)).status, 422, JSON.stringify(body))

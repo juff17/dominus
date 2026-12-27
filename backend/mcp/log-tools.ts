@@ -18,7 +18,7 @@ const OPS = {
   listReports: { id: 'listReports', method: 'GET', path: '/v1/reports' },
 } as const satisfies Record<string, Op>
 
-const PLACE = 'where the logs are, as a path such as prod-eu/photocraft/upscale-worker (context, namespace, workload, then a pod and a container) or local/photocraft/api (Docker: project, service)'
+const PLACE = 'where the logs are, as a path such as prod-1/petstore/upload-worker (context, namespace, workload, then a pod and a container) or local/petstore/api (Docker: project, service)'
 const ASKED_MOST = 50
 const PICKED_MOST = 200
 const LINE_MOST = 600

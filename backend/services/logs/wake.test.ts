@@ -6,7 +6,7 @@ import type { Listener } from './stream.ts'
 import type { Status } from './types.ts'
 import { type Marks, RuleError, Watch, type WakeEvent, type WakeRule, readRules, sayRule } from './wake.ts'
 
-const PLACE = 'prod-eu/ns/api'
+const PLACE = 'prod-1/ns/api'
 const START = Date.parse('2026-12-16T12:00:00')
 const MIN = 60_000
 const live: Watch[] = []
@@ -169,7 +169,7 @@ test('rules are read strictly and said in words', () => {
   for (const bad of [null, [], [{}], [{ on: 'lines', level: 'loud' }], [{ on: 'digest', everyMins: 1 }], [{ on: 'lines', level: 'error', query: 5 }], [{ on: 'pods', at: [] }], [{ on: 'pods', everyMins: 'x' }], [{ on: 'digest', fields: ['a', 'b', 'c', 'd'] }], Array(11).fill({ on: 'pods' })]) assert.throws(() => readRules(bad), RuleError)
 })
 
-const B = 'prod-eu/ns/pay'
+const B = 'prod-1/ns/pay'
 const ERRORS: WakeRule[] = [{ on: 'lines', level: 'error' }]
 
 test('each place keeps its own mark: what one says late is not lost because another went on', async () => {
