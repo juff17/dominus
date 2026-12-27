@@ -2,6 +2,22 @@
   "number": 77,
   "head": {
     "ref": "jd/sync-retry",
-    "sha": "4f2a1c9b8e7d6c5b4a39281706f5e4d3c2b1a090"
+    "sha": "4f2a1c9b8e7d6c5b4a39281706f5e4d3c2b1a090",
+    "repo": {
+      "full_name": "jd/gizmo"
+    }
+  },
+  "state": "open",
+  "merged": false,
+  "title": "Retry the sync job",
+  "html_url": "https://github.com/jd/gizmo/pull/77",
+  "mergeable": true,
+  "mergeable_state": "clean",
+  "merge_commit_sha": null,
+  "base": {
+    "ref": "main",
+    "repo": {
+      "full_name": "jd/gizmo"
+    }
   }
 }

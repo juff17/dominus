@@ -1,0 +1,333 @@
+{
+  "compared": "2026-12-27",
+  "versions": {
+    "gh": "2.46.0",
+    "glab": "1.53.0",
+    "docker": "29.7.2",
+    "kubectl": "1.37.4"
+  },
+  "flags": {
+    "gh api": [
+      "--cache",
+      "--field",
+      "--header",
+      "--help",
+      "--hostname",
+      "--include",
+      "--input",
+      "--jq",
+      "--method",
+      "--paginate",
+      "--preview",
+      "--raw-field",
+      "--silent",
+      "--template",
+      "--verbose",
+      "-F",
+      "-H",
+      "-X",
+      "-f",
+      "-i",
+      "-p",
+      "-q",
+      "-t"
+    ],
+    "glab api": [
+      "--field",
+      "--header",
+      "--help",
+      "--hostname",
+      "--include",
+      "--input",
+      "--method",
+      "--paginate",
+      "--raw-field",
+      "--silent",
+      "-F",
+      "-H",
+      "-X",
+      "-f",
+      "-i"
+    ],
+    "gh auth status": [
+      "--help",
+      "--hostname",
+      "--show-token",
+      "-h",
+      "-t"
+    ],
+    "glab auth status": [
+      "--help",
+      "--hostname",
+      "--show-token",
+      "-h",
+      "-t"
+    ],
+    "docker ps": [
+      "--all",
+      "--filter",
+      "--format",
+      "--last",
+      "--latest",
+      "--no-trunc",
+      "--quiet",
+      "--size",
+      "-a",
+      "-f",
+      "-l",
+      "-n",
+      "-q",
+      "-s"
+    ],
+    "docker inspect": [
+      "--format",
+      "--size",
+      "--type",
+      "-f",
+      "-s"
+    ],
+    "docker logs": [
+      "--details",
+      "--follow",
+      "--since",
+      "--tail",
+      "--timestamps",
+      "--until",
+      "-f",
+      "-n",
+      "-t"
+    ],
+    "kubectl get": [
+      "--all-namespaces",
+      "--allow-missing-template-keys",
+      "--chunk-size",
+      "--field-selector",
+      "--filename",
+      "--ignore-not-found",
+      "--kustomize",
+      "--label-columns",
+      "--no-headers",
+      "--output",
+      "--output-watch-events",
+      "--raw",
+      "--recursive",
+      "--selector",
+      "--server-print",
+      "--show-kind",
+      "--show-labels",
+      "--show-managed-fields",
+      "--sort-by",
+      "--subresource",
+      "--template",
+      "--watch",
+      "--watch-only",
+      "-A",
+      "-L",
+      "-R",
+      "-f",
+      "-k",
+      "-l",
+      "-o",
+      "-w"
+    ],
+    "kubectl logs": [
+      "--all-containers",
+      "--all-pods",
+      "--container",
+      "--follow",
+      "--ignore-errors",
+      "--insecure-skip-tls-verify-backend",
+      "--limit-bytes",
+      "--max-log-requests",
+      "--pod-running-timeout",
+      "--prefix",
+      "--previous",
+      "--selector",
+      "--since",
+      "--since-time",
+      "--tail",
+      "--timestamps",
+      "-c",
+      "-f",
+      "-l",
+      "-p"
+    ],
+    "kubectl config get-contexts": [
+      "--no-headers",
+      "--output",
+      "-o"
+    ],
+    "kubectl options": [
+      "--as",
+      "--as-group",
+      "--as-uid",
+      "--as-user-extra",
+      "--cache-dir",
+      "--certificate-authority",
+      "--client-certificate",
+      "--client-key",
+      "--cluster",
+      "--context",
+      "--disable-compression",
+      "--insecure-skip-tls-verify",
+      "--kubeconfig",
+      "--kuberc",
+      "--log-flush-frequency",
+      "--match-server-version",
+      "--namespace",
+      "--password",
+      "--profile",
+      "--profile-output",
+      "--proxy-url",
+      "--request-timeout",
+      "--server",
+      "--tls-server-name",
+      "--token",
+      "--user",
+      "--username",
+      "--v",
+      "--vmodule",
+      "--warnings-as-errors",
+      "-n",
+      "-s",
+      "-v"
+    ]
+  },
+  "errors": {
+    "gh missing": {
+      "exit": 1,
+      "out": "{\"message\":\"Not Found\",\"documentation_url\":\"https://docs.github.com/rest/repos/repos#get-a-repository\",\"status\":\"404\"}",
+      "err": "gh: Not Found (HTTP 404)\n"
+    },
+    "glab missing": {
+      "exit": 1,
+      "out": "{\"message\":\"404 Project Not Found\"}",
+      "err": "glab: 404 Project Not Found (HTTP 404)\n"
+    },
+    "gh logged out": {
+      "exit": 4,
+      "out": "",
+      "err": "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.\n"
+    },
+    "glab logged out": {
+      "exit": 1,
+      "out": "{\"message\":\"401 Unauthorized\"}",
+      "err": "glab: 401 Unauthorized (HTTP 401)\n"
+    }
+  },
+  "enums": {
+    "github": {
+      "CheckStatusState": [
+        "COMPLETED",
+        "IN_PROGRESS",
+        "PENDING",
+        "QUEUED",
+        "REQUESTED",
+        "WAITING"
+      ],
+      "CheckConclusionState": [
+        "ACTION_REQUIRED",
+        "CANCELLED",
+        "FAILURE",
+        "NEUTRAL",
+        "SKIPPED",
+        "STALE",
+        "STARTUP_FAILURE",
+        "SUCCESS",
+        "TIMED_OUT"
+      ],
+      "MergeStateStatus": [
+        "BEHIND",
+        "BLOCKED",
+        "CLEAN",
+        "DIRTY",
+        "HAS_HOOKS",
+        "UNKNOWN",
+        "UNSTABLE"
+      ],
+      "PullRequestReviewDecision": [
+        "APPROVED",
+        "CHANGES_REQUESTED",
+        "REVIEW_REQUIRED"
+      ],
+      "StatusState": [
+        "ERROR",
+        "EXPECTED",
+        "FAILURE",
+        "PENDING",
+        "SUCCESS"
+      ],
+      "MergeableState": [
+        "CONFLICTING",
+        "MERGEABLE",
+        "UNKNOWN"
+      ],
+      "PullRequestReviewState": [
+        "APPROVED",
+        "CHANGES_REQUESTED",
+        "COMMENTED",
+        "DISMISSED",
+        "PENDING"
+      ]
+    },
+    "gitlab": {
+      "PipelineStatusEnum": [
+        "CANCELED",
+        "CANCELING",
+        "CREATED",
+        "FAILED",
+        "MANUAL",
+        "PENDING",
+        "PREPARING",
+        "RUNNING",
+        "SCHEDULED",
+        "SKIPPED",
+        "SUCCESS",
+        "WAITING_FOR_CALLBACK",
+        "WAITING_FOR_RESOURCE"
+      ],
+      "CiJobStatus": [
+        "CANCELED",
+        "CANCELING",
+        "CREATED",
+        "FAILED",
+        "MANUAL",
+        "PENDING",
+        "PREPARING",
+        "RUNNING",
+        "SCHEDULED",
+        "SKIPPED",
+        "SUCCESS",
+        "WAITING_FOR_CALLBACK",
+        "WAITING_FOR_RESOURCE"
+      ],
+      "DetailedMergeStatus": [
+        "APPROVALS_SYNCING",
+        "BLOCKED_STATUS",
+        "CHECKING",
+        "CI_MUST_PASS",
+        "CI_STILL_RUNNING",
+        "COMMITS_STATUS",
+        "CONFLICT",
+        "DISCUSSIONS_NOT_RESOLVED",
+        "DRAFT_STATUS",
+        "EXTERNAL_STATUS_CHECKS",
+        "JIRA_ASSOCIATION",
+        "LOCKED_LFS_FILES",
+        "LOCKED_PATHS",
+        "MERGEABLE",
+        "MERGE_TIME",
+        "MISSING_LINKED_WORK_ITEM",
+        "NEED_REBASE",
+        "NOT_APPROVED",
+        "NOT_OPEN",
+        "PREPARING",
+        "REQUESTED_CHANGES",
+        "SECURITY_POLICIES_VIOLATIONS",
+        "SECURITY_POLICY_PIPELINE_CHECK",
+        "TITLE_NOT_MATCHING",
+        "UNCHECKED"
+      ]
+    }
+  }
+}

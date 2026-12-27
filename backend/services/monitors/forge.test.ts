@@ -75,6 +75,7 @@ test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', 
   assert.deepEqual([...prs.keys()].sort(), ['jd/ci-demo!128', 'platform/api!512', 'platform/api!520', 'platform/web!88'])
   const api = prs.get('platform/api!512')!
   assert.deepEqual([api.mine, api.review, api.asked, api.title, api.url], [true, false, false, 'Rate-limit the export endpoint', mrUrl(512, TEAM_PROJECT, GITLAB_HOST)])
+  assert.deepEqual([api.head, api.base, api.author, api.number], ['jd/rate-limit', 'main', LOGIN, 512])
   assert.deepEqual(api.branch, { state: 'conflict', behind: null })
   assert.deepEqual(api.pipeline.state, 'passed')
   assert.deepEqual(api.reviews, { approvedBy: [], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['raj', 'mei'] })

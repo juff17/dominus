@@ -6,6 +6,17 @@
     "status": "created",
     "commit": {
       "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/1204",
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
     }
   },
   {
@@ -15,6 +26,17 @@
     "status": "created",
     "commit": {
       "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/1203",
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
     }
   },
   {
@@ -24,6 +46,17 @@
     "status": "failed",
     "commit": {
       "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/1202",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
     }
   },
   {
@@ -33,6 +66,17 @@
     "status": "success",
     "commit": {
       "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    },
+    "allow_failure": false,
+    "web_url": "https://gitlab.example.com/jd/ci-demo/-/jobs/1201",
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 902,
+      "ref": "refs/merge-requests/128/head",
+      "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
     }
   }
 ]

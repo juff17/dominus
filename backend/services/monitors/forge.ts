@@ -238,7 +238,7 @@ export const GITLAB_PAGES = { mrs: 1, discussions: 5, jobs: 5 }
 const PER = 100
 const WATCHED_DAYS = 30
 export const GITLAB_REUSE_MS = 5 * 60_000
-const GL_MOVING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled'])
+const GL_MOVING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'waiting_for_callback', 'scheduled', 'canceling'])
 
 const SEARCHES = {
   mine: 'is:pr is:open archived:false author:@me',

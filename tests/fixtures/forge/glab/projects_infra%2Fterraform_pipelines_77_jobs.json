@@ -8,6 +8,15 @@
     "web_url": "https://gitlab.example.com/infra/terraform/-/jobs/703",
     "commit": {
       "id": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
+    },
+    "started_at": null,
+    "finished_at": null,
+    "duration": null,
+    "queued_duration": null,
+    "pipeline": {
+      "id": 77,
+      "ref": "main",
+      "sha": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
     }
   },
   {
@@ -18,6 +27,16 @@
     "web_url": "https://gitlab.example.com/infra/terraform/-/jobs/702",
     "commit": {
       "id": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
+    },
+    "allow_failure": false,
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 77,
+      "ref": "main",
+      "sha": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
     }
   },
   {
@@ -28,6 +47,16 @@
     "web_url": "https://gitlab.example.com/infra/terraform/-/jobs/701",
     "commit": {
       "id": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
+    },
+    "allow_failure": false,
+    "started_at": "2026-11-20T10:00:00Z",
+    "finished_at": "2026-11-20T10:01:00Z",
+    "duration": 60,
+    "queued_duration": 1.5,
+    "pipeline": {
+      "id": 77,
+      "ref": "main",
+      "sha": "77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd"
     }
   }
 ]

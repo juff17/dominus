@@ -24,7 +24,12 @@
       }
     ],
     "has_conflicts": true,
-    "detailed_merge_status": "conflict"
+    "detailed_merge_status": "conflict",
+    "state": "opened",
+    "sha": "7722f51a7ee0c3a406e0c66ed9d216c0623d82ba",
+    "updated_at": "2026-11-20T10:05:00Z",
+    "user_notes_count": 0,
+    "work_in_progress": false
   },
   {
     "id": 12128,
@@ -48,7 +53,12 @@
       }
     ],
     "has_conflicts": false,
-    "detailed_merge_status": "need_rebase"
+    "detailed_merge_status": "need_rebase",
+    "state": "opened",
+    "sha": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+    "updated_at": "2026-11-20T10:05:00Z",
+    "user_notes_count": 0,
+    "work_in_progress": false
   },
   {
     "id": 13088,
@@ -68,6 +78,11 @@
     },
     "reviewers": [],
     "has_conflicts": false,
-    "detailed_merge_status": "draft_status"
+    "detailed_merge_status": "draft_status",
+    "state": "opened",
+    "sha": "c9b51fd1de15fcef37068b566a22d84aea52db93",
+    "updated_at": "2026-11-20T10:05:00Z",
+    "user_notes_count": 0,
+    "work_in_progress": true
   }
 ]

@@ -21,6 +21,11 @@
       }
     ],
     "has_conflicts": false,
-    "detailed_merge_status": "mergeable"
+    "detailed_merge_status": "mergeable",
+    "state": "opened",
+    "sha": "54e374023dba53f940129646a1fb3cba595569ad",
+    "updated_at": "2026-11-20T10:05:00Z",
+    "user_notes_count": 0,
+    "work_in_progress": false
   }
 ]

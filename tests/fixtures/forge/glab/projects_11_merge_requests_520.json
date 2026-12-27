@@ -1,9 +1,28 @@
 {
   "head_pipeline": {
     "id": 903,
-    "status": "running"
+    "status": "running",
+    "ref": "refs/merge-requests/520/head",
+    "sha": "54e374023dba53f940129646a1fb3cba595569ad",
+    "updated_at": "2026-11-20T10:02:00Z"
   },
   "diverged_commits_count": 0,
   "has_conflicts": false,
-  "detailed_merge_status": "mergeable"
+  "detailed_merge_status": "mergeable",
+  "iid": 520,
+  "title": "Bump the client",
+  "state": "opened",
+  "web_url": "https://gitlab.example.com/platform/api/-/merge_requests/520",
+  "sha": "54e374023dba53f940129646a1fb3cba595569ad",
+  "source_branch": "raj/bump",
+  "target_branch": "main",
+  "source_project_id": 11,
+  "target_project_id": 11,
+  "merge_commit_sha": null,
+  "squash_commit_sha": null,
+  "diff_refs": {
+    "base_sha": "c66f3627b8f805e85cccd886530eebea52f57309",
+    "head_sha": "54e374023dba53f940129646a1fb3cba595569ad",
+    "start_sha": "c66f3627b8f805e85cccd886530eebea52f57309"
+  }
 }

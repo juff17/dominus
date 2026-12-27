@@ -9,5 +9,25 @@
   "conclusion": null,
   "html_url": "https://github.com/jd/gizmo/actions/runs/601",
   "run_started_at": "@-9m",
-  "created_at": "@-9m"
+  "created_at": "@-9m",
+  "updated_at": "2026-11-20T10:05:00Z",
+  "actor": {
+    "login": "jd"
+  },
+  "triggering_actor": {
+    "login": "jd"
+  },
+  "pull_requests": [
+    {
+      "number": 77
+    }
+  ],
+  "repository": {
+    "id": 42,
+    "full_name": "jd/gizmo"
+  },
+  "head_repository": {
+    "id": 42,
+    "full_name": "jd/gizmo"
+  }
 }

@@ -168,9 +168,11 @@ const GL_STATE: Record<string, PipeState> = {
   created: PipeState.Pending,
   preparing: PipeState.Pending,
   waiting_for_resource: PipeState.Pending,
+  waiting_for_callback: PipeState.Pending,
   scheduled: PipeState.Pending,
   manual: PipeState.Manual,
   canceled: PipeState.Canceled,
+  canceling: PipeState.Canceled,
   skipped: PipeState.Skipped,
 }
 
@@ -350,7 +352,7 @@ function isUnchanged(forge: ForgeId, had: Pipe, f: Found): boolean {
   const x = f.raw
   if (!x) return true
   if (!had.tally || had.pr !== f.pr || !had.updated || had.updated !== str(x.updated_at) || !SETTLED.has(had.state)) return false
-  if (forge === ForgeId.Gl) return own(GL_STATE, str(x.status)) === had.state
+  if (forge === ForgeId.Gl) return str(x.status) !== 'canceling' && own(GL_STATE, str(x.status)) === had.state
   return str(x.status) === 'completed' && githubState(x) === had.state
 }
 

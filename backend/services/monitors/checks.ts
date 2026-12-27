@@ -57,7 +57,7 @@ function githubRollup(rollup: JsonRecord, checks: readonly Check[]): Pipeline {
   return str(rollup.state) === 'PENDING' ? { state: PipelineState.Pending, job: '', done, total } : NO_PIPELINE
 }
 
-const GL_RUNNING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled'])
+const GL_RUNNING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'waiting_for_callback', 'scheduled'])
 const GL_DONE = new Set(['success', 'failed', 'canceled'])
 
 type GitlabJob = { name: string; status: string; state: JobState; optional: boolean }
@@ -80,7 +80,7 @@ function gitlabStatus(status: string, all: readonly GitlabJob[]): Pipeline {
     const job = all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed')
     return { state: PipelineState.Failed, job: job?.name ?? '', done, total }
   }
-  if (status === 'canceled') return { state: PipelineState.Canceled, job: '', done, total }
+  if (status === 'canceled' || status === 'canceling') return { state: PipelineState.Canceled, job: '', done, total }
   const manual = all.find(j => j.status === 'manual')
   if (status === 'manual' || (manual && !all.some(j => j.status === 'running'))) return { state: PipelineState.Manual, job: manual?.name ?? '', done, total }
   if (status === 'running') return { state: PipelineState.Running, job: '', done, total }

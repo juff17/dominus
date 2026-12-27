@@ -1,0 +1,314 @@
+{
+  "gh": {
+    "user": { "read": "user", "shape": { "login": "string" } },
+    "repo": { "read": "repos/{repo}", "fake": "^repos_[^_]+_[^_]+$", "shape": { "id": "number", "full_name": "string", "default_branch": "string" } },
+    "runs": {
+      "read": "repos/{repo}/actions/runs?per_page=30",
+      "fake": "_actions_runs(_pr)?$",
+      "shape": { "total_count": "number", "workflow_runs": ["@run"] }
+    },
+    "run": { "read": "repos/{repo}/actions/runs/{run}", "fake": "_actions_runs_\\d+$", "shape": "@run" },
+    "jobs": {
+      "read": "repos/{repo}/actions/runs/{run}/jobs?per_page=100",
+      "fake": "_actions_runs_\\d+_jobs$",
+      "shape": {
+        "total_count": "number",
+        "jobs": [
+          {
+            "id": "number",
+            "name": "string",
+            "status": "word:github.CheckStatusState",
+            "conclusion": "word:github.CheckConclusionState|null",
+            "started_at": "time",
+            "completed_at": "time|null",
+            "html_url": "string",
+            "steps": [{ "name": "string", "number": "number", "status": "word:github.CheckStatusState", "conclusion": "word:github.CheckConclusionState|null" }]
+          }
+        ]
+      }
+    },
+    "pending": {
+      "read": "repos/{repo}/actions/runs/{run}/pending_deployments",
+      "fake": "_pending_deployments$",
+      "shape": [{ "environment": { "id": "number", "name": "string" }, "current_user_can_approve": "boolean", "wait_timer": "number" }]
+    },
+    "pull": {
+      "read": "repos/{repo}/pulls/{pull}",
+      "fake": "_pulls_\\d+$",
+      "shape": {
+        "number": "number",
+        "state": "string",
+        "merged": "boolean",
+        "title": "string",
+        "html_url": "string",
+        "mergeable": "boolean|null",
+        "mergeable_state": "string",
+        "merge_commit_sha": "string|null",
+        "head": { "ref": "string", "sha": "string", "repo": { "full_name": "string", "$": "null" } },
+        "base": { "ref": "string", "repo": { "full_name": "string" } }
+      }
+    },
+    "checks": {
+      "read": "repos/{repo}/commits/{sha}/check-runs?per_page=100",
+      "shape": {
+        "check_runs": [
+          { "id": "number", "name": "string", "status": "word:github.CheckStatusState", "conclusion": "word:github.CheckConclusionState|null", "html_url": "string|null", "details_url": "string|null", "started_at": "time|null", "completed_at": "time|null" }
+        ]
+      }
+    },
+    "status": {
+      "read": "repos/{repo}/commits/{sha}/status",
+      "shape": { "total_count": "number", "statuses": [{ "id": "number", "state": "word:github.StatusState", "context": "string", "target_url": "string|null", "created_at": "time", "updated_at": "time" }] }
+    },
+    "compare": { "read": "repos/{repo}/compare/{base}...{sha}", "shape": { "behind_by": "number" } },
+    "comments": { "read": "repos/{repo}/issues/{pull}/comments?per_page=100", "shape": [{ "id": "number", "user": { "login": "string", "$": "null" }, "body": "string", "html_url": "string" }] },
+    "reviews": {
+      "read": "repos/{repo}/pulls/{pull}/reviews?per_page=100",
+      "shape": [{ "id": "number", "user": { "login": "string", "$": "null" }, "state": "enum:github.PullRequestReviewState", "body": "string", "html_url": "string" }]
+    },
+    "rate": { "read": "rate_limit", "shape": { "resources": { "core": "@bucket", "search": "@bucket", "graphql": "@bucket" } } },
+    "prs": {
+      "query": "prs",
+      "fake": "^graphql$",
+      "shape": { "data": { "viewer": { "login": "string" }, "mine": "@found", "review": "@found", "reviewed": "@found", "assigned": "@found" } }
+    },
+    "threads": {
+      "query": "threads",
+      "shape": {
+        "data": {
+          "repository": {
+            "pullRequest": {
+              "reviewThreads": {
+                "pageInfo": "@page",
+                "nodes": [
+                  {
+                    "id": "string",
+                    "isResolved": "boolean",
+                    "path": "string",
+                    "line": "number|null",
+                    "originalLine": "number|null",
+                    "comments": { "pageInfo": "@page", "nodes": [{ "databaseId": "number", "author": { "login": "string", "__typename": "string", "$": "null" }, "body": "string", "url": "string" }] }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "glab": {
+    "user": { "read": "user", "fake": "^user$", "needsLogin": true, "shape": { "id": "number", "username": "string" } },
+    "mrs": {
+      "read": "projects/{project}/merge_requests?state=opened&per_page=30",
+      "fake": "^merge_requests_(mine|review|assigned)$",
+      "shape": [
+        {
+          "id": "number",
+          "iid": "number",
+          "project_id": "number",
+          "title": "string",
+          "state": "string",
+          "web_url": "string",
+          "draft": "boolean",
+          "work_in_progress": "boolean",
+          "sha": "string|null",
+          "source_branch": "string",
+          "target_branch": "string",
+          "created_at": "time",
+          "updated_at": "time",
+          "user_notes_count": "number",
+          "author": { "username": "string" },
+          "references": { "full": "string" },
+          "reviewers": [{ "username": "string" }],
+          "has_conflicts": "boolean",
+          "detailed_merge_status": "word:gitlab.DetailedMergeStatus"
+        }
+      ]
+    },
+    "mr": {
+      "read": "projects/{project}/merge_requests/{mr}?include_diverged_commits_count=true",
+      "fake": "_merge_requests_\\d+$",
+      "shape": {
+        "iid": "number",
+        "title": "string",
+        "state": "string",
+        "web_url": "string",
+        "sha": "string|null",
+        "source_branch": "string",
+        "target_branch": "string",
+        "source_project_id": "number|null",
+        "target_project_id": "number",
+        "merge_commit_sha": "string|null",
+        "squash_commit_sha": "string|null",
+        "diverged_commits_count": "number",
+        "diff_refs": { "base_sha": "string", "head_sha": "string", "start_sha": "string", "$": "null" },
+        "has_conflicts": "boolean",
+        "detailed_merge_status": "word:gitlab.DetailedMergeStatus",
+        "head_pipeline": { "id": "number", "ref": "string", "sha": "string", "status": "word:gitlab.PipelineStatusEnum", "updated_at": "time", "$": "null" }
+      }
+    },
+    "approvals": {
+      "read": "projects/{project}/merge_requests/{mr}/approvals",
+      "fake": "_approvals$",
+      "shape": { "approved_by": [{ "user": { "username": "string" } }], "approvals_required": "number", "approvals_left": "number" }
+    },
+    "discussions": {
+      "read": "projects/{project}/merge_requests/{mr}/discussions?per_page=100",
+      "fake": "_discussions$",
+      "needsLogin": true,
+      "shape": [
+        {
+          "id": "string",
+          "notes": [
+            {
+              "id": "number",
+              "body": "string",
+              "author": { "username": "string" },
+              "system": "boolean",
+              "resolvable": "boolean",
+              "resolved": "boolean|absent",
+              "position": { "new_path": "string", "old_path": "string", "new_line": "number|null", "old_line": "number|null", "$": "absent" }
+            }
+          ]
+        }
+      ]
+    },
+    "mrPipelines": { "read": "projects/{project}/merge_requests/{mr}/pipelines?per_page=5", "fake": "_merge_requests_\\d+_pipelines$", "shape": ["@pipeline"] },
+    "project": { "read": "projects/{project}", "fake": "^projects_[^_]+$", "shape": { "id": "number", "path_with_namespace": "string", "default_branch": "string" } },
+    "pipelines": { "read": "projects/{project}/pipelines?per_page=30", "fake": "%2F[^_]+_pipelines(_tags)?$", "shape": ["@pipeline"] },
+    "pipeline": { "read": "projects/{project}/pipelines/{pipeline}", "fake": "_pipelines_\\d+$", "shape": "@pipeline" },
+    "jobs": { "read": "projects/{project}/pipelines/{pipeline}/jobs?per_page=100", "fake": "_pipelines_\\d+_jobs$", "shape": ["@job"] },
+    "job": { "read": "projects/{project}/jobs/{job}", "fake": "_jobs_\\d+$", "needsLogin": true, "shape": "@job" },
+    "bridges": {
+      "read": "projects/{project}/pipelines/{pipeline}/bridges",
+      "shape": [{ "id": "number", "name": "string", "stage": "string", "status": "word:gitlab.CiJobStatus", "web_url": "string", "allow_failure": "boolean", "downstream_pipeline": { "web_url": "string", "$": "null" } }]
+    },
+    "commit": { "read": "projects/{project}/repository/commits/{sha}", "shape": { "id": "string", "parent_ids": ["string"] } }
+  },
+  "writes": {
+    "gh": [
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls$", "fields": ["title", "head", "base", "body"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments$", "fields": ["body", "commit_id", "path", "side", "line"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/pulls/\\d+/comments/\\d+/replies$", "fields": ["body"] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/issues/\\d+/comments$", "fields": ["body"] },
+      { "method": "DELETE", "path": "^repos/[^/]+/[^/]+/pulls/comments/\\d+$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/jobs/\\d+/rerun$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/runs/\\d+/(approve|cancel|rerun-failed-jobs)$", "fields": [] },
+      { "method": "POST", "path": "^repos/[^/]+/[^/]+/actions/runs/\\d+/pending_deployments$", "fields": ["environment_ids[]", "state", "comment"] },
+      { "method": "POST", "path": "^https://uploads\\.[^/]+/user-attachments/assets\\?", "fields": [] }
+    ],
+    "glab": [
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests$", "fields": ["title", "source_branch", "target_branch", "description"] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/notes$", "fields": ["body"] },
+      { "method": "DELETE", "path": "^projects/[^/]+/merge_requests/\\d+/notes/\\d+$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions$", "fields": ["body", "position"] },
+      { "method": "POST", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+/notes$", "fields": ["body"] },
+      { "method": "PUT", "path": "^projects/[^/]+/merge_requests/\\d+/discussions/[^/]+$", "fields": ["resolved"] },
+      { "method": "POST", "path": "^projects/[^/]+/uploads$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/jobs/\\d+/(play|retry|cancel)$", "fields": [] },
+      { "method": "POST", "path": "^projects/[^/]+/pipelines/\\d+/(retry|cancel)$", "fields": [] }
+    ]
+  },
+  "parts": {
+    "page": { "hasNextPage": "boolean", "endCursor": "string|null" },
+    "bucket": { "limit": "number", "remaining": "number", "reset": "number" },
+    "run": {
+      "id": "number",
+      "name": "string|null",
+      "run_number": "number",
+      "head_branch": "string|null",
+      "head_sha": "string",
+      "event": "string",
+      "status": "word:github.CheckStatusState",
+      "conclusion": "word:github.CheckConclusionState|null",
+      "html_url": "string",
+      "created_at": "time",
+      "updated_at": "time",
+      "run_started_at": "time",
+      "actor": { "login": "string" },
+      "triggering_actor": { "login": "string" },
+      "pull_requests": [{ "number": "number" }],
+      "repository": { "id": "number", "full_name": "string" },
+      "head_repository": { "id": "number", "full_name": "string" }
+    },
+    "pipeline": {
+      "id": "number",
+      "name": "string|null|absent",
+      "ref": "string",
+      "sha": "string",
+      "status": "word:gitlab.PipelineStatusEnum",
+      "source": "string",
+      "web_url": "string",
+      "created_at": "time",
+      "updated_at": "time"
+    },
+    "job": {
+      "id": "number",
+      "name": "string",
+      "stage": "string",
+      "status": "word:gitlab.CiJobStatus",
+      "allow_failure": "boolean",
+      "web_url": "string",
+      "started_at": "time|null",
+      "finished_at": "time|null",
+      "duration": "number|null",
+      "queued_duration": "number|null",
+      "commit": { "id": "string" },
+      "pipeline": { "id": "number", "ref": "string", "sha": "string" }
+    },
+    "found": { "pageInfo": "@page", "nodes": ["@pr"] },
+    "pr": {
+      "id": "string",
+      "number": "number",
+      "title": "string",
+      "url": "string",
+      "isDraft": "boolean",
+      "state": "string",
+      "createdAt": "time",
+      "updatedAt": "time",
+      "headRefName": "string",
+      "baseRefName": "string",
+      "headRefOid": "string",
+      "baseRef": { "target": { "oid": "string" }, "$": "null" },
+      "comments": { "totalCount": "number" },
+      "reviews": { "totalCount": "number" },
+      "author": { "__typename": "string", "login": "string", "$": "null" },
+      "repository": { "nameWithOwner": "string" },
+      "mergeable": "enum:github.MergeableState",
+      "mergeStateStatus": "enum:github.MergeStateStatus",
+      "reviewDecision": "enum:github.PullRequestReviewDecision|null",
+      "reviewRequests": { "nodes": [{ "requestedReviewer": { "login": "string|absent", "slug": "string|absent", "$": "null" } }] },
+      "latestOpinionatedReviews": { "nodes": [{ "state": "enum:github.PullRequestReviewState", "author": { "login": "string", "$": "null" } }] },
+      "reviewThreads": { "pageInfo": "@page", "nodes": [{ "isResolved": "boolean" }] },
+      "commits": {
+        "nodes": [
+          {
+            "commit": {
+              "id": "string",
+              "statusCheckRollup": {
+                "$": "null",
+                "state": "enum:github.StatusState",
+                "contexts": {
+                  "pageInfo": "@page",
+                  "nodes": [
+                    {
+                      "__typename": "string",
+                      "databaseId": "number|null|absent",
+                      "name": "string|absent",
+                      "status": "enum:github.CheckStatusState|absent",
+                      "conclusion": "enum:github.CheckConclusionState|null|absent",
+                      "context": "string|absent",
+                      "state": "enum:github.StatusState|absent",
+                      "createdAt": "time|absent"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

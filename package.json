@@ -20,7 +20,8 @@
     "check:links": "node scripts/links/run.ts",
     "look": "./scripts/look.sh",
     "property": "node scripts/property/run.ts",
-    "fuzz": "node tests/fuzz/run.mjs"
+    "fuzz": "node tests/fuzz/run.mjs",
+    "fakes": "node scripts/fakes/run.ts"
   },
   "dominus": {
     "shots": [

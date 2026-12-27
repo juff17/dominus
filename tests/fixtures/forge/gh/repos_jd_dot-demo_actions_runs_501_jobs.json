@@ -3,17 +3,33 @@
     {
       "name": "lint",
       "status": "completed",
-      "conclusion": "success"
+      "conclusion": "success",
+      "id": 5011,
+      "started_at": "2026-11-20T09:03:10Z",
+      "completed_at": "2026-11-20T09:04:00Z",
+      "html_url": "https://github.com/jd/dot-demo/actions/runs/501/job/5011",
+      "steps": []
     },
     {
       "name": "e2e",
       "status": "completed",
-      "conclusion": "failure"
+      "conclusion": "failure",
+      "id": 5012,
+      "started_at": "2026-11-20T09:03:10Z",
+      "completed_at": "2026-11-20T09:04:00Z",
+      "html_url": "https://github.com/jd/dot-demo/actions/runs/501/job/5012",
+      "steps": []
     },
     {
       "name": "publish",
       "status": "completed",
-      "conclusion": "skipped"
+      "conclusion": "skipped",
+      "id": 5013,
+      "started_at": "2026-11-20T09:03:10Z",
+      "completed_at": "2026-11-20T09:04:00Z",
+      "html_url": "https://github.com/jd/dot-demo/actions/runs/501/job/5013",
+      "steps": []
     }
-  ]
+  ],
+  "total_count": 3
 }
