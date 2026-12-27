@@ -573,7 +573,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, after `npm run setup` |
 | `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
 | `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
-| `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
+| `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml`. It fails when an operation has no test for its normal case or for an error the spec names (`tests/e2e/coverage.mjs`) | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, after `npm run setup` |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |

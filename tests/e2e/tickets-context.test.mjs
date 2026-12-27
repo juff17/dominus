@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body) {
   const res = await d.call(method, path, body)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -48,8 +45,4 @@ test('tickets: details give the text as Markdown, links and comments, and say wh
   assert.equal(none.details, null)
   assert.match(none.err, /404/)
   assert.equal((await get('/v1/tickets/ENG-99/details')).status, 404)
-})
-
-test('every ticket context and details operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/tickets\/\{[^}]+\}\/(context|details)/.test(k) && !called.has(k)), [])
 })

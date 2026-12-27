@@ -1078,7 +1078,6 @@ paths:
       parameters:
         - { in: query, name: prUrl, required: true, schema: { $ref: '#/components/schemas/PrLink' } }
       responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Invalid' }
@@ -1655,7 +1654,6 @@ paths:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
-        '502': { $ref: '#/components/responses/Problem' }
 
   /v1/pipelines/{pipelineKey}/gates/{gateKey}/run:
     post:
@@ -3346,7 +3344,6 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
-        '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/logs/search:

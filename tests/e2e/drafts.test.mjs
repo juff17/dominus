@@ -3,17 +3,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, operationOf, operations } from './openapi.mjs'
+import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
-const called = new Set()
 
 async function call(method, path, body, headers) {
   const res = await d.call(method, path, body, headers)
-  const o = operationOf(method, path)
-  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -97,8 +94,4 @@ test('a hosted draft writer reads and saves its own draft', async () => {
   const saved = await call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Let the writer in', body: 'As a user' }, mcp)
   assert.ok(saved.status < 300, JSON.stringify(saved.body))
   assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
-})
-
-test('every ticket draft operation in the spec was called', () => {
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/tickets\/(drafts|fields)/.test(k) && !called.has(k)), [])
 })

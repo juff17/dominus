@@ -26,11 +26,6 @@ if (args[0] === 'auth' && args[1] === 'status') {
 const UNIT = { m: 60e3, h: 3600e3, d: 86400e3 }
 const times = text => text.replace(/"@-(\d+)([mhd])"/g, (_, n, u) => JSON.stringify(new Date(Date.now() - Number(n) * UNIT[u]).toISOString()))
 
-if (args.includes('-X')) {
-  process.stdout.write('{}')
-  process.exit(0)
-}
-
 function file() {
   if (cli === 'gh' && args.includes('graphql')) return 'gh-graphql.json'
   const path = args.at(-1) ?? ''
@@ -42,11 +37,21 @@ function file() {
 }
 
 const name = file()
-if (!name || !existsSync(join(HERE, name))) {
+const said = join(process.env.FAKE_FORGE_SAID ?? HERE, name)
+if (existsSync(`${said}.err`)) {
+  process.stderr.write(readFileSync(`${said}.err`, 'utf8'))
+  process.exit(1)
+}
+if (args.includes('-X')) {
+  process.stdout.write('{}')
+  process.exit(0)
+}
+const path = existsSync(said) ? said : join(HERE, name)
+if (!name || !existsSync(path)) {
   process.stderr.write(`${cli}: 404 Not Found\n`)
   process.exit(1)
 }
-let body = times(readFileSync(join(HERE, name), 'utf8'))
+let body = times(readFileSync(path, 'utf8'))
 const many = Number(process.env.FAKE_FORGE_MANY ?? 0)
 if (cli === 'gh' && many) {
   const json = JSON.parse(body)
