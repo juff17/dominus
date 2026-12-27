@@ -3,9 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
+import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
-const PR = 'https://github.com/jl/gad/pull/77'
-const OTHER = 'https://github.com/jl/dotfiles/pull/44'
+const PR = pullUrl(77)
+const OTHER = 'https://github.com/jd/dot-demo/pull/44'
 const opened = (id, agentId, agent, over = {}) => ({
   id,
   kind: 'open',
@@ -16,15 +17,15 @@ const opened = (id, agentId, agent, over = {}) => ({
   title: 'Open a PR',
   url: PR,
   agentId,
-  work: { repo: 'gad', forge: 'github', mr: { ref: '#77', title: 'Retry the sync', url: PR }, ticket: 'ENG-1', branch: 'ENG-1-retry', base: 'main', worktree: '', agent },
+  work: { repo: REPO_NAME, forge: 'github', mr: { ref: '#77', title: 'Retry the sync', url: PR }, ticket: 'ENG-1', branch: 'ENG-1-retry', base: 'main', worktree: '', agent },
   ...over,
 })
 
 const KEPT = {
   at: Date.now(),
   prs: [
-    { url: 'https://github.com/jl/gad/pull/61', title: 'Cache the lookup', part: 'author', state: 'merged' },
-    { url: 'https://github.com/jl/gad/pull/58', title: 'Old try', part: 'author', state: 'closed' },
+    { url: pullUrl(61), title: 'Cache the lookup', part: 'author', state: 'merged' },
+    { url: pullUrl(58), title: 'Old try', part: 'author', state: 'closed' },
   ],
   tickets: ['ENG-7'],
   monitors: [{ description: 'staging api logs', kind: 'log-watcher', url: '', startedAt: 1 }],
@@ -42,7 +43,7 @@ before(async () => {
       mkdirSync(state, { recursive: true })
       mkdirSync(join(state, 'monitors'), { recursive: true })
       writeFileSync(join(state, 'monitors', 'session-links.json'), JSON.stringify({ v: 1, sessions: { 's-stopped': KEPT, 's-past': KEPT } }))
-      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [opened('a1', 's-done', 'login-bug'), opened('a2', 's-past', 'login-retry'), opened('a3', 's-work', 'parser', { url: OTHER, work: { repo: 'dotfiles', forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' } })] }))
+      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [opened('a1', 's-done', 'login-bug'), opened('a2', 's-past', 'login-retry'), opened('a3', 's-work', 'parser', { url: OTHER, work: { repo: 'dot-demo', forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' } })] }))
     },
   })
   ;({ page, shot, nav } = t)

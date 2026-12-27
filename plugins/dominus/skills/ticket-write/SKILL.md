@@ -24,7 +24,7 @@ The hub starts you with a facts block:
 ```
 /dominus:ticket-write write draft d0mz3k1a2b3c4
 Draft: d0mz3k1a2b3c4 (jira)
-Board: TB board
+Board: AB board
 Repo: ~/projects/payments
 Asked: <what the user typed in Create ticket>
 ```

@@ -11,6 +11,7 @@ import type { Settings } from '../settings/catalog.ts'
 import { rulesWith } from '../settings/rule-fixtures.test.ts'
 import type { PrMark } from '../services/tickets/trail.ts'
 import type { Tickets } from './tickets.ts'
+import { LOGIN, ticketUrl } from '../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'opened-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -25,18 +26,18 @@ const { mergeCleanup } = await import('../services/merge-cleanup.ts')
 const { reviewedUrls } = await import('../services/tickets/trail.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
-const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
-const hosts = [{ forge: 'gl', host: 'gitlab.com', me: 'jl', at: 1, ms: 1, ok: true, prs: [mr('o/api', 4), mr('o/web', 5), mr('o/other', 6)] }] as unknown as HostResult[]
+const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `AB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
+const hosts = [{ forge: 'gl', host: 'gitlab.com', me: LOGIN, at: 1, ms: 1, ok: true, prs: [mr('o/api', 4), mr('o/web', 5), mr('o/other', 6)] }] as unknown as HostResult[]
 const opened = [
-  { url: mr('o/api', 4).url, ticket: 'TB-4', at: 0 },
-  { url: mr('o/web', 5).url, ticket: 'TB-5', at: 0 },
-  { url: mr('o/web', 7).url, ticket: 'TB-5', at: 0 },
+  { url: mr('o/api', 4).url, ticket: 'AB-4', at: 0 },
+  { url: mr('o/web', 5).url, ticket: 'AB-5', at: 0 },
+  { url: mr('o/web', 7).url, ticket: 'AB-5', at: 0 },
   { url: mr('o/web', 8).url, ticket: '', at: 0 },
 ]
 const openedBy = (id: string) => (id === 'a1' ? opened : [])
 
 test('a session outside a git repo lists the PRs it opened in the repos below it, and its next proposal is not filed under one of them', () => {
-  const next: Proposal = { id: 'p', kind: 'open', status: 'pending', title: 'p', at: 1, claude_session: 'a1', pr: { forge: 'gitlab', repo: 'docs', ref: 'TB-9-x', number: '' } }
+  const next: Proposal = { id: 'p', kind: 'open', status: 'pending', title: 'p', at: 1, claude_session: 'a1', pr: { forge: 'gitlab', repo: 'docs', ref: 'AB-9-x', number: '' } }
   const ctx = createContext(logger('dominusd'), () => [next])
   ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
   ctx.prsFrom(() => hosts)
@@ -50,19 +51,19 @@ test('a session outside a git repo lists the PRs it opened in the repos below it
 test("a session's opened tickets are listed once each, without the one it was started on", () => {
   const tickets = (links: object) => ({ m: { links, agents: [parent] }, svc: { url: (key: string) => `https://acme.atlassian.net/browse/${key}` } }) as unknown as Tickets
   const keys = (links: object) => openedTickets(tickets(links), [parent, { id: 'a2' }], openedBy)
-  assert.deepEqual(keys({}), { a1: [{ key: 'TB-4', url: 'https://acme.atlassian.net/browse/TB-4' }, { key: 'TB-5', url: 'https://acme.atlassian.net/browse/TB-5' }] })
-  assert.deepEqual(keys({ 'TB-4': { work: { name: 'x', at: 1, jobId: 'job-1' } } }).a1.map(x => x.key), ['TB-5'])
+  assert.deepEqual(keys({}), { a1: [{ key: 'AB-4', url: ticketUrl('AB-4') }, { key: 'AB-5', url: ticketUrl('AB-5') }] })
+  assert.deepEqual(keys({ 'AB-4': { work: { name: 'x', at: 1, jobId: 'job-1' } } }).a1.map(x => x.key), ['AB-5'])
 })
 
 test("each agent carries its ticket first, then the ones it opened, once each, and the snapshot lists them", () => {
-  const links = { 'TB-9': { work: { name: 'x', at: 1, jobId: 'job-1' } }, 'TB-4': { review: { name: 'x', at: 1, jobId: 'job-2' } } }
+  const links = { 'AB-9': { work: { name: 'x', at: 1, jobId: 'job-1' } }, 'AB-4': { review: { name: 'x', at: 1, jobId: 'job-2' } } }
   const other = { ...parent, id: 'a2', jobId: 'job-3' }
-  assert.deepEqual(agentTickets(links, [parent, other], openedBy), { a1: ['TB-9', 'TB-4', 'TB-5'] })
+  assert.deepEqual(agentTickets(links, [parent, other], openedBy), { a1: ['AB-9', 'AB-4', 'AB-5'] })
   const ctx = createContext(logger('dominusd'))
   ctx.setState({ at: 1, agents: [parent, other] } as unknown as AgentdState)
   assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [[], []])
   ctx.ticketsFrom(() => agentTickets(links, [parent, other], openedBy))
-  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [['TB-9', 'TB-4', 'TB-5'], []])
+  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [['AB-9', 'AB-4', 'AB-5'], []])
 })
 
 test('a session that opened PRs on several branches closes only once every one of them merged', async () => {
@@ -100,7 +101,7 @@ test('a session whose first PR merged stays open while its other PRs wait in App
   const MIN = 60_000
   const proposal = (id: string, more: Partial<Proposal> = {}): Proposal => ({ id, kind: 'open', status: 'pending', title: id, at: 1, claude_session: 'a1', ...more })
   let waiting: Proposal[] = [proposal('p1')]
-  const mine = [{ url: mr('o/api', 4).url, ticket: 'TB-4', at: MIN }]
+  const mine = [{ url: mr('o/api', 4).url, ticket: 'AB-4', at: MIN }]
   let read = { ...hosts[0], at: 10 * MIN, prs: [mr('o/api', 4)] } as unknown as HostResult
   const ctx = createContext(logger('dominusd'), () => waiting)
   ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
@@ -131,7 +132,7 @@ test('a session whose first PR merged stays open while its other PRs wait in App
   assert.deepEqual(closed, [], 'a PR waits in Approvals')
 
   waiting = []
-  mine.push({ url: mr('o/web', 5).url, ticket: 'TB-5', at: 11 * MIN })
+  mine.push({ url: mr('o/web', 5).url, ticket: 'AB-5', at: 11 * MIN })
   await c.tick()
   assert.deepEqual(closed, [], 'approved, and the last read is older than the PR')
 
@@ -162,12 +163,12 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   const started = (id: string, prompt: string) => ({ ...parent, id, jobId: `job-${id}`, prompt }) as Agent
   const agents = [
     started('by-pr', `/dominus:check ${mr('o/api', 4).url} --review-only --feedback`),
-    started('by-ticket', '/dominus:check https://acme.atlassian.net/browse/TB-4'),
+    started('by-ticket', '/dominus:check https://acme.atlassian.net/browse/AB-4'),
     started('other-pr', `/dominus:check ${mr('o/web', 5).url} --review-only`),
     started('never-listed', `/dominus:check ${mr('o/api', 99).url} --review-only`),
   ]
   const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
-  const links = { 'TB-4': { work: { name: 'w', at: 1, jobId: 'gone', prs: [mark] }, review: { name: 'r', at: 1, jobId: 'job-by-ticket' } } }
+  const links = { 'AB-4': { work: { name: 'w', at: 1, jobId: 'gone', prs: [mark] }, review: { name: 'r', at: 1, jobId: 'job-by-ticket' } } }
   const ctx = createContext(logger('dominusd'))
   ctx.setState({ at: 1, agents } as unknown as AgentdState)
   ctx.prsFrom(() => hosts)
@@ -201,6 +202,6 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
 
 test('a ticket’s worker is not counted as a reviewer of its PRs', () => {
   const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
-  const links = { 'TB-4': { work: { name: 'parent', at: 1, jobId: 'job-1', prs: [mark] } } }
+  const links = { 'AB-4': { work: { name: 'parent', at: 1, jobId: 'job-1', prs: [mark] } } }
   assert.deepEqual(reviewedUrls(links, parent), [])
 })

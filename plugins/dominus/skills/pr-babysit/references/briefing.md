@@ -87,7 +87,7 @@ that goes out under their name still goes through a proposal.
 Failed job, fixed:
 
 ```
-**ci-playground #1: `test` failed, fix committed** · 1 needs you
+**ci-demo #1: `test` failed, fix committed** · 1 needs you
 - scenario ✓ · lint ✓ · test ✗
 
 7. [test failed](<job url>)
@@ -100,7 +100,7 @@ Committed locally. Waiting for approval: push.
 Failed job, flaky (Retry) or unclear (Decide):
 
 ```
-**ci-playground #1: `lint` failed, cause unclear** · 1 needs you
+**ci-demo #1: `lint` failed, cause unclear** · 1 needs you
 - scenario ✓ · lint ✗ · test ✓
 
 9. [lint failed](<job url>)
@@ -113,7 +113,7 @@ Waiting for approval: retry.
 Approval waiting, and a stuck job:
 
 ```
-**ci-playground #1: `approval` waiting for approval** · 1 needs you
+**ci-demo #1: `approval` waiting for approval** · 1 needs you
 - scenario ✓ · lint ✓ · test ✓ · approval ⏸
 
 10. [approval · environment Approval](<run url>)
@@ -123,11 +123,11 @@ Waiting for approval: approve the deployment.
 ```
 
 ```
-**ci-playground #1: `stuck` has no runner** · 1 needs you
+**ci-demo #1: `stuck` has no runner** · 1 needs you
 - scenario ✓ · lint ✓ · test ✓ · stuck ⏳
 
 11. [stuck · waiting 12 min](<job url>)
-    - **Decide**: no runner has the `self-hosted, ci-playground-no-such-runner` labels. The other jobs got runners. I'd cancel it.
+    - **Decide**: no runner has the `self-hosted, ci-demo-no-such-runner` labels. The other jobs got runners. I'd cancel it.
 
 Want me to cancel it?
 ```
@@ -135,7 +135,7 @@ Want me to cancel it?
 Pipeline finished with failures: no new item; point at the open numbers.
 
 ```
-**ci-playground #1: pipeline failed** · 1 needs you (7)
+**ci-demo #1: pipeline failed** · 1 needs you (7)
 - scenario ✓ · lint ✓ · test ✗ · approval ✓ · 6m
 ```
 
@@ -143,7 +143,7 @@ Changes requested: the title names the reviewer; the review's comments follow
 as comment items.
 
 ```
-**ci-playground #1: changes requested by @alice** · 2 need you
+**ci-demo #1: changes requested by @alice** · 2 need you
 
 12. [@alice · review summary](<url>)
     > `mean([])` raises ZeroDivisionError. Raise ValueError with a clear message instead.
@@ -161,7 +161,7 @@ Committed locally. Waiting for approval: push.
 Rebases:
 
 ```
-**ci-playground #1: rebased on main, 1 conflict resolved** · 1 needs you
+**ci-demo #1: rebased on main, 1 conflict resolved** · 1 needs you
 
 15. [rebased onto main `4f2a9c1` · 1 conflict](<pr url>)
     > `calc/__init__.py`: main renamed `values` to `nums` in `mean`. This PR added a `ValueError` check.
@@ -173,7 +173,7 @@ Rebased locally. Waiting for approval: push.
 A clean rebase has no quote: `- **Push**: no conflicts. lint ✓ tests ✓`.
 
 ```
-**ci-playground #1: conflict with main, rebase stopped** · 1 needs you
+**ci-demo #1: conflict with main, rebase stopped** · 1 needs you
 
 16. [conflict with main](<pr url>)
     > `calc/__init__.py`: main deleted `subtract`, and this PR still changes it.
@@ -185,7 +185,7 @@ Want me to keep it or drop it?
 Someone pushed over local commits:
 
 ```
-**ci-playground #1: @alice pushed a commit to your PR** · 1 needs you
+**ci-demo #1: @alice pushed a commit to your PR** · 1 needs you
 
 17. [PR updated to `a41c0e2` by @alice](<pr url>)
     - **Decide**: my local commits for 7 and 12 are based on the old head `8b1d731`. Pushing them now would overwrite @alice's commit.
@@ -208,7 +208,7 @@ Waiting for approval: move my commits onto `a41c0e2`.
 | `merged, watcher stopped` | `[merged]` or `[closed]`. Body: unanswered comment numbers, and what happened to the worktree. When the `[merged]` line ends with `\| worktree ... removed`, say the worktree and its branch were removed. When it ends with `\| worktree ... kept`, say what it holds and that a note in Approvals asks the user. With neither, say whether the worktree is safe to remove | No |
 
 ```
-**ci-playground #1: pipeline passed** · no action needed
+**ci-demo #1: pipeline passed** · no action needed
 - CI ✓ · QA ✓ · Stage ✓ · EU ✓ · US ✓ · CA ✓ · 1h 42m
 ```
 

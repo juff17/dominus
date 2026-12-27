@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'notice-'))
 
@@ -45,9 +46,9 @@ test('a notice holds its pipeline, job, cause and fix, and one about the same jo
     cause: 'ERROR: AWS_ROLE_ARN is not set',
     fix: 'Set AWS_ROLE_ARN in Settings › CI/CD › Variables for main',
   })
-  const released = await notice.build({ ...ask, category: 'released', prUrl: 'https://github.com/u/gad/pull/9', pipelineUrl: undefined }, who, cx)
+  const released = await notice.build({ ...ask, category: 'released', prUrl: pullUrl(9), pipelineUrl: undefined }, who, cx)
   assert.equal(released.title, 'deploy:prod needs a fix in code already merged')
-  assert.equal(released.pr.key, 'github.com/u/gad#9')
+  assert.equal(released.pr.key, 'github.com/jd/gizmo#9')
 })
 
 test('a notice without its category, job, cause or fix, or with a cause too long, is refused', async () => {

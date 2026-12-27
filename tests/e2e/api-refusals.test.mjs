@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test'
 import { SPELLINGS } from '../fuzz/spellings.mjs'
 import { check, operationOf, resolve, spec } from './openapi.mjs'
 import { world } from './world.mjs'
+import { pullUrl } from '../fixtures/names.ts'
 
 let w
 let d
@@ -127,7 +128,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['POST', '/v1/agents/s-done/close', { place: 'x'.repeat(81) }],
       ['POST', '/v1/agents/s-perm/answer', { decision: 'allow', since: false }],
       ['POST', `/v1/tickets/drafts/${draft}/notes`, { text: 'x', quote: ['x'] }],
-      ['POST', '/v1/monitors/pr', { prUrls: ['https://github.com/jl/gad/pull/77'], watch: [] }],
+      ['POST', '/v1/monitors/pr', { prUrls: [pullUrl(77)], watch: [] }],
       ['PUT', '/v1/tickets/board', { boardId: '42', project: {} }],
       ['PUT', '/v1/tickets/board', { boardId: '42', name: 1 }],
       ['PUT', '/v1/jira', { token: null, constructor: [] }],

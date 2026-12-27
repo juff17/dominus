@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Level, type LogLine, envOfLine, fieldTree, hasLines, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayCut, sayField, termFor, withNotes, withTerm } from './model.ts'
+import { PROD } from '../../../../../tests/fixtures/names.ts'
 
 let n = 0
 const line = (text: string, o: Partial<LogLine> = {}): LogLine => ({ ref: `L${++n}`, at: n * 1000, place: 'p', pod: 'a-1', short: 'a', container: 'c', level: 'info', text, kind: 'line', head: null, ...o })
@@ -111,8 +112,8 @@ test('lines someone is commenting on or has picked stay when older lines are tri
 })
 
 test('a line knows the environment it came from, so a comment goes to that chat', () => {
-  assert.equal(envOfLine({ place: 'prod-eu/photocraft/api/api-1/api' }), 'prod-eu')
-  assert.equal(envOfLine({ place: 'arn:aws:eks:eu-west-1:1:cluster%2Fprod/ns/api' }), 'arn:aws:eks:eu-west-1:1:cluster/prod')
+  assert.equal(envOfLine({ place: 'prod-1/petstore/api/api-1/api' }), PROD)
+  assert.equal(envOfLine({ place: 'arn:aws:eks:us-east-1:1:cluster%2Fprod/ns/api' }), 'arn:aws:eks:us-east-1:1:cluster/prod')
 })
 
 test('a restart event alone does not count as a line that matches', () => {

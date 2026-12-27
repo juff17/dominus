@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'approval-history-'))
 
@@ -20,15 +21,15 @@ const stored = (over: Record<string, unknown> = {}): Stored =>
     kind: 'push',
     status: 'done',
     at: NOW - 60_000,
-    title: 'TB-61 · Push: 1 commit',
-    subject: 'TB-61',
+    title: 'AB-61 · Push: 1 commit',
+    subject: 'AB-61',
     action: 'Push',
     detail: '1 commit',
     key: 'push',
     session: 's-1',
     claude_session: 's-1',
-    branch: 'TB-61-retry',
-    pr: { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', number: 77, forge: 'github', repo: 'gad', ref: '#77' },
+    branch: 'AB-61-retry',
+    pr: { key: 'github.com/jd/gizmo#77', url: pullUrl(77), number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' },
     commits: [
       { sha: 'aaaaaaa1', subject: 'Retry payouts', added: 4, removed: 1 },
       { sha: 'bbbbbbb2', subject: 'Log attempts', added: 2, removed: 0 },
@@ -53,14 +54,14 @@ test('a settled push keeps its work, its result and which commits were dropped',
   const e = settled({ status: 'handed', result: { ok: true, message: 'Approved without 1 commit(s)', at: NOW, drop: ['bbbbbbb2'] } })
   assert.deepEqual([e.outcome, e.by, e.title, e.settledAt, e.agentId], ['handed', 'user', 'Push · 1 commit', NOW, 's-1'])
   assert.deepEqual(e.commits.map(c => c.isDropped), [false, true])
-  assert.deepEqual([e.work.repo, e.work.mr?.ref, e.work.ticket, e.work.branch], ['gad', '#77', 'TB-61', 'TB-61-retry'])
+  assert.deepEqual([e.work.repo, e.work.mr?.ref, e.work.ticket, e.work.branch], [REPO_NAME, '#77', 'AB-61', 'AB-61-retry'])
 })
 
 test('an opened PR is filed under the PR it made, on GitHub and GitLab', () => {
-  const open = { kind: 'open', pr_title: 'Retry payouts', pr: { key: 'k', url: '', number: '', forge: 'github', repo: 'gad', ref: 'TB-61-retry' } }
-  const gh = settled({ ...open, result: { ok: true, message: 'Opened', at: NOW, url: 'https://github.com/jl/gad/pull/78' } })
-  assert.deepEqual(gh.work.mr, { ref: '#78', title: 'Retry payouts', url: 'https://github.com/jl/gad/pull/78' })
-  const gl = settled({ ...open, result: { ok: true, message: 'Opened', at: NOW, url: 'https://gitlab.com/jl/gad/-/merge_requests/9' } })
+  const open = { kind: 'open', pr_title: 'Retry payouts', pr: { key: 'k', url: '', number: '', forge: 'github', repo: REPO_NAME, ref: 'AB-61-retry' } }
+  const gh = settled({ ...open, result: { ok: true, message: 'Opened', at: NOW, url: pullUrl(78) } })
+  assert.deepEqual(gh.work.mr, { ref: '#78', title: 'Retry payouts', url: pullUrl(78) })
+  const gl = settled({ ...open, result: { ok: true, message: 'Opened', at: NOW, url: 'https://gitlab.com/jd/gizmo/-/merge_requests/9' } })
   assert.equal(gl.work.mr?.ref, '!9')
   assert.equal(settled({ ...open, status: 'rejected' }).work.mr, null)
 })
@@ -97,7 +98,7 @@ test('search reads names, results, text and commits, and a limit keeps the whole
     past.add([settled(), settled({ id: '2-reply', kind: 'reply', body: 'Same idempotency key', commits: [], result: { ok: true, message: 'Posted', at: NOW - 1 } })])
     assert.deepEqual(past.list(' IDEMPOTENCY ').approvals.map(e => e.id), ['2-reply'])
     assert.deepEqual(past.list('log attempts').approvals.map(e => e.id), ['1-push'])
-    assert.equal(past.list('tb-61').total, 2)
+    assert.equal(past.list('ab-61').total, 2)
     assert.equal(past.list('PR!77').total, 2)
     assert.equal(past.list('#77').total, 2)
     const one = past.list('', 1)
@@ -138,20 +139,20 @@ test('a broken or tampered file reads as what is still good in it', () => {
 test('openedBy names the PRs a session opened and their tickets, and nothing that was not opened', () => {
   const s = store()
   const open = (id: string, session: string, n: number, over: Record<string, unknown> = {}) =>
-    settled({ id, kind: 'open', claude_session: session, branch: `TB-${n}-x`, pr: { key: 'k', url: '', number: '', forge: 'github', repo: 'gad', ref: `TB-${n}-x` }, result: { ok: true, message: 'Opened', at: NOW - n, url: `https://github.com/jl/gad/pull/${n}` }, ...over })
+    settled({ id, kind: 'open', claude_session: session, branch: `AB-${n}-x`, pr: { key: 'k', url: '', number: '', forge: 'github', repo: REPO_NAME, ref: `AB-${n}-x` }, result: { ok: true, message: 'Opened', at: NOW - n, url: `https://github.com/jd/gizmo/pull/${n}` }, ...over })
   const past = s.open()
   past.add([open('1', 's-1', 1), open('2', 's-1', 2), open('3', 's-2', 3), open('4', 's-1', 4, { status: 'rejected' }), settled({ id: '5' })])
   assert.deepEqual(past.openedBy('s-1'), [
-    { url: 'https://github.com/jl/gad/pull/1', ticket: 'TB-1', at: NOW - 1 },
-    { url: 'https://github.com/jl/gad/pull/2', ticket: 'TB-2', at: NOW - 2 },
+    { url: pullUrl(1), ticket: 'AB-1', at: NOW - 1 },
+    { url: pullUrl(2), ticket: 'AB-2', at: NOW - 2 },
   ])
   assert.deepEqual(past.openedBy('s-9'), [])
-  assert.deepEqual(past.openersOf('http://github.com/JL/gad/pull/3/').map(o => [o.session, o.ticket]), [['s-2', 'TB-3']])
-  assert.deepEqual(past.openersOf('https://github.com/jl/gad/pull/4'), [], 'a rejected opening opened nothing')
+  assert.deepEqual(past.openersOf('http://github.com/JD/gizmo/pull/3/').map(o => [o.session, o.ticket]), [['s-2', 'AB-3']])
+  assert.deepEqual(past.openersOf(pullUrl(4)), [], 'a rejected opening opened nothing')
   past.add([open('6', 's-9', 6)])
-  assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['TB-6'])
-  assert.deepEqual(past.linkedTo('s-9'), [{ url: 'https://github.com/jl/gad/pull/6', ticket: 'TB-6', title: '' }])
-  assert.deepEqual(past.linkedTo('s-1').map(l => l.ticket), ['TB-61', 'TB-1', 'TB-2'], 'a PR it pushed to is linked too')
+  assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['AB-6'])
+  assert.deepEqual(past.linkedTo('s-9'), [{ url: pullUrl(6), ticket: 'AB-6', title: '' }])
+  assert.deepEqual(past.linkedTo('s-1').map(l => l.ticket), ['AB-61', 'AB-1', 'AB-2'], 'a PR it pushed to is linked too')
   s.done()
 })
 
@@ -160,7 +161,7 @@ test('a whole page brings the older approvals of the work it shows, and leaves o
   try {
     const past = s.open()
     const at = (id: string, ago: number, over: Record<string, unknown> = {}) => settled({ id, result: { ok: true, message: 'ok', at: NOW - ago }, ...over })
-    const other = { branch: 'TB-9-other', subject: 'TB-9', pr: { key: 'k', url: 'https://github.com/jl/gad/pull/9', number: 9, forge: 'github', repo: 'gad', ref: '#9' } }
+    const other = { branch: 'AB-9-other', subject: 'AB-9', pr: { key: 'k', url: pullUrl(9), number: 9, forge: 'github', repo: REPO_NAME, ref: '#9' } }
     past.add([at('1', 0), at('2', 10, other), at('3', 20)])
     const ids = (limit: number, isWhole?: boolean) => past.list('', limit, isWhole).approvals.map(e => e.id)
     assert.deepEqual(ids(1), ['1'])
@@ -180,11 +181,11 @@ test('the comments posted on a PR are the line comments that went out there, wha
     h.add([
       comment('1-comment-a'),
       comment('2-comment-b', { status: 'rejected' }),
-      comment('3-comment-c', { pr: { url: 'https://github.com/jl/gad/pull/78', forge: 'github', repo: 'gad', ref: '#78' } }),
+      comment('3-comment-c', { pr: { url: pullUrl(78), forge: 'github', repo: REPO_NAME, ref: '#78' } }),
       comment('4-general-d', { kind: 'general' }),
       comment('5-comment-e', { posted_body: 'see ![a](https://up/a.png)' }),
     ])
-    assert.deepEqual([...h.postedOn('https://github.com/JL/gad/pull/77/files')].sort(), ['1-comment-a body', 'see ![a](https://up/a.png)'])
+    assert.deepEqual([...h.postedOn('https://github.com/JD/gizmo/pull/77/files')].sort(), ['1-comment-a body', 'see ![a](https://up/a.png)'])
     assert.equal(h.postedOn('not a link').size, 0)
   } finally {
     s.done()

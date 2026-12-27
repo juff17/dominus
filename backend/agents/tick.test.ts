@@ -347,8 +347,8 @@ test('with tmux failing, a tick still classifies, and no tab is linked or unlink
 
 const JOBS = [
   { id: 'stop1', sessionId: 'stopped-session', kind: 'background', name: 'nightly fix', cwd: '/p/dominus/.claude/worktrees/fix-it', startedAt: BASE - 3_600_000, state: 'blocked' },
-  { id: 'job1', sessionId: 'bgjob', kind: 'background', name: 'nightly', cwd: '/p/dotfiles', startedAt: BASE, pid: process.pid, state: 'working' },
-  { id: 'tab1', sessionId: 'tabperm', kind: 'interactive', cwd: '/p/dotfiles', startedAt: BASE, pid: process.pid },
+  { id: 'job1', sessionId: 'bgjob', kind: 'background', name: 'nightly', cwd: '/p/dot-demo', startedAt: BASE, pid: process.pid, state: 'working' },
+  { id: 'tab1', sessionId: 'tabperm', kind: 'interactive', cwd: '/p/dot-demo', startedAt: BASE, pid: process.pid },
 ]
 
 const listedTick = async (d: ReturnType<typeof agentd>['d']) => {

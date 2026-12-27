@@ -5,6 +5,7 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { clickInRow, isHeadless, launch, until } from './harness.mjs'
+import { REPO_NAME } from '../../tests/fixtures/names.ts'
 
 let w
 let d
@@ -377,7 +378,7 @@ const readEveryFile = async () => {
 
 test('approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed', async () => {
   await nav('approvals')
-  await page.locator('[data-proposal="1001-push-gad"]').click()
+  await page.locator('[data-proposal="1001-push-gizmo"]').click()
   await Promise.all([page.getByTestId('proposal-title').waitFor(), page.getByTestId('diff').first().waitFor()])
   const push = page.getByRole('button', { name: 'Push', exact: true })
   const files = page.locator('section[aria-label=Diff] [data-diff-file]')
@@ -396,8 +397,8 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await readEveryFile()
   await until('Push to unlock once every file was viewed', async () => !(await push.isDisabled()))
   await push.click()
-  await until('1001 pushed', async () => (await d.get('/v1/proposals/1001-push-gad')).body.status === 'done')
-  const landed = spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jl/sync-retry'], { encoding: 'utf8' }).stdout.trim()
+  await until('1001 pushed', async () => (await d.get('/v1/proposals/1001-push-gizmo')).body.status === 'done')
+  const landed = spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim()
   assert.equal(landed, w.shas.head)
 
   await page.locator('[data-proposal="1002-reply-ci"]').click()
@@ -406,7 +407,7 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await page.getByTestId('proposal-title').filter({ hasText: 'Retry' }).waitFor()
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await until('the edited reply back', async () => (await page.getByLabel('Body').inputValue()) === 'Fixed in the next commit, thanks.')
-  assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /CI-PLAYGROUND › !128/)
+  assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /CI-DEMO › !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
   const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
   assert.ok(reply.includes('body=Fixed in the next commit, thanks.'))
@@ -449,7 +450,7 @@ test('approvals: a comment shows its context under it, its code and links openin
     })
   })
   await nav('approvals')
-  await page.locator('[data-proposal="1006-comment-gad"]').click()
+  await page.locator('[data-proposal="1006-comment-gizmo"]').click()
   const context = page.getByTestId('comment-context')
   await context.waitFor()
   assert.match(await context.innerText(), /^Why\s+The caller at lib\/run\.js:10-12 already retries\./i)
@@ -461,7 +462,7 @@ test('approvals: a comment shows its context under it, its code and links openin
     const all = await t.app.evaluate(() => globalThis.openedUrls ?? [])
     return all.length >= 3 && all
   })
-  assert.deepEqual(urls.slice(-3), ['https://github.com/jl/gad/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', `https://github.com/jl/gad/pull/77/files#diff-${createHash('sha256').update('src/sync.js').digest('hex')}R4`])
+  assert.deepEqual(urls.slice(-3), ['https://github.com/jd/gizmo/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', `https://github.com/jd/gizmo/pull/77/files#diff-${createHash('sha256').update('src/sync.js').digest('hex')}R4`])
   assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })
 
@@ -472,7 +473,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'PRs' }).click()
   await page.getByRole('button', { name: 'Refresh' }).click()
-  const row = page.locator('tr[data-pr="https://github.com/jl/dotfiles/pull/44"]')
+  const row = page.locator('tr[data-pr="https://github.com/jd/dot-demo/pull/44"]')
   await row.waitFor()
   await row.locator('input[type=checkbox]').check()
   const drawer = page.locator('aside[aria-label="Add a monitor"]')
@@ -483,21 +484,21 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   await drawer.getByRole('button', { name: 'Add monitor' }).click()
   const bg = await until('pr-babysit', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
   assert.match(bg.args.at(-1), /pr-babysit/)
-  assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
+  assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await page.locator('[data-pipeline]').filter({ hasText: 'gad' }).first().getByRole('button', { name: /^Jobs of/ }).click()
+  await page.locator('[data-pipeline]').filter({ hasText: REPO_NAME }).first().getByRole('button', { name: /^Jobs of/ }).click()
   const gate = page.locator('[data-pipeline-jobs] [data-job="deploy:staging"]')
   await gate.waitFor()
   await shot('monitors-pipelines')
   await gate.getByRole('button', { name: 'Run deploy:staging' }).click()
   await until('the gate’s result', async () => (await toast().count()) > 0)
   const pipesBefore = w.calls('claude-calls').length
-  await page.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
+  await page.getByLabel('Pipeline to watch').fill('github.com/jd/dot-demo@main')
   await page.getByRole('button', { name: 'Add monitor' }).click()
   const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--session-id'))
-  assert.match(watch.args.at(-1), /pr-babysit github\.com\/jl\/dotfiles@main/)
+  assert.match(watch.args.at(-1), /pr-babysit github\.com\/jd\/dot-demo@main/)
 
   await nav('monitors')
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Running' }).click()

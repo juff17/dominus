@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import type { Rule } from '../../settings/automations.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { SAFE_GIT } from '../proposals/forge.ts'
+import { GITLAB_HOST, LOGIN, mrUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
@@ -32,14 +33,14 @@ const PR: Pr = {
   base: 'main',
   createdAt: NOW,
   pipeline: { state: 'passed', job: '', done: 1, total: 1 },
-  reviews: { approvedBy: [], required: 1, changes: false, waiting: true, threads: 0, reviewers: ['jl'] },
+  reviews: { approvedBy: [], required: 1, changes: false, waiting: true, threads: 0, reviewers: [LOGIN] },
   branch: { state: 'ok', behind: 0 },
   mine: false,
   review: true,
   asked: true,
 }
-const GL_PR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platform/api', number: 5, url: 'https://gitlab.example.com/platform/api/-/merge_requests/5' }
-const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
+const GL_PR: Pr = { ...PR, forge: 'gl', host: GITLAB_HOST, repo: TEAM_PROJECT, number: 5, url: mrUrl(5, TEAM_PROJECT, GITLAB_HOST) }
+const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: LOGIN, at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
 function box({ on = true, asked = {} as Parameters<typeof aRule>[4], failStart = '', extra = [] as readonly Rule[], world = {} as Partial<Parameters<typeof reviewAgents>[0]> } = {}) {
@@ -53,7 +54,7 @@ function box({ on = true, asked = {} as Parameters<typeof aRule>[4], failStart =
   const agents = reviewAgents({
     run: async args => {
       gitCalls.push(args.slice(1))
-      const out = args.includes('remote') ? 'upstream\tgit@github.com:amy/site.git (fetch)\norigin\tgit@github.com:jl/site.git (fetch)\n' : args.includes('rev-parse') ? 'abc123def4567890\n' : ''
+      const out = args.includes('remote') ? 'upstream\tgit@github.com:amy/site.git (fetch)\norigin\tgit@github.com:jd/site.git (fetch)\n' : args.includes('rev-parse') ? 'abc123def4567890\n' : ''
       return { ok: true, out, err: '', exit: 0 }
     },
     start: async spec => (starts.push(spec), { err: failStart, jobId: failStart ? '' : 'job1' }),
@@ -251,7 +252,7 @@ test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with 
 })
 
 test('only a reviewer that tests your own new PR is told to propose its proof', async () => {
-  const mine = { ...PR, mine: true, asked: false, author: 'jl', createdAt: NOW - 1000 }
+  const mine = { ...PR, mine: true, asked: false, author: LOGIN, createdAt: NOW - 1000 }
   const theirs = { ...PR, asked: false, createdAt: NOW - 1000 }
   const linesFor = async (pr: Pr, which: string, scope: 'both' | 'review' | 'test', isOn = true) => {
     const b = box({ on: false, extra: [{ ...aRule('github', 'opened', which, 'review'), scope, isOn }] })

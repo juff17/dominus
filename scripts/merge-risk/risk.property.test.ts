@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 
 import { fc, holds } from '../../tests/property.ts'
 import { type PrFile, Risk, judge, mainIsGreen } from './risk.ts'
+import { LOGIN } from '../../tests/fixtures/names.ts'
 
 const BOT = 'dependabot[bot]'
-const author = fc.constantFrom('juff17', BOT)
+const author = fc.constantFrom(LOGIN, BOT)
 const name = fc.string({ unit: fc.constantFrom('a', 'b', 'z', '-', '1'), minLength: 1, maxLength: 5 })
 const within = (...folders: string[]) => (end: string) => fc.tuple(fc.constantFrom(...folders), name).map(([folder, n]) => `${folder}${n}${end}`)
 

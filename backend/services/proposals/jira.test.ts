@@ -9,6 +9,7 @@ import { config, jira, wiki } from './jira.ts'
 import { names } from './pictures.ts'
 import type { Exec, Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
+import { ticketUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-jira-'))
 
@@ -74,7 +75,7 @@ test('approving posts the approved text and its screenshots, from dominusd’s o
   const fake = b.jira()
   const p = await b.propose({ body: 'Tested on 3f9a1c2: 12/12 pass.', images: [b.shot] })
   assert.deepEqual([p.kind, p.title, p.key, p.where, p.body], ['jira', 'ENG-412 · Jira comment: 1 screenshot', 'jira:test-ENG-412', 'ENG-412', 'Tested on 3f9a1c2: 12/12 pass.'])
-  assert.deepEqual(p.pr, { key: 'jira:ENG-412', url: 'https://acme.atlassian.net/browse/ENG-412', number: 'ENG-412', forge: 'jira', repo: 'ENG-412', ref: '' })
+  assert.deepEqual(p.pr, { key: 'jira:ENG-412', url: ticketUrl('ENG-412'), number: 'ENG-412', forge: 'jira', repo: 'ENG-412', ref: '' })
   const [copy] = p.images as string[]
   assert.ok(copy.startsWith(join(b.root, 'state', 'agent-hub', 'images', 'proposals')), copy)
   assert.equal(basename(copy), '01-upload.png', 'kept under its own name, which it is attached under')
@@ -143,7 +144,7 @@ test('a scoped token goes through the gateway, and tenant_info is asked without 
   const b = box(t, 'JIRA_SITE=acme.atlassian.net\nJIRA_EMAIL=me@example.com\nJIRA_API_TOKEN=fake\n')
   const fake = b.jira({ '/_edge/tenant_info': { cloudId: 'c-123' }, '/ex/jira/c-123/rest/api/2/issue/ENG-412/comment': { id: '7' } })
   const p = await b.propose({ body: 'Tested.' })
-  assert.equal(p.pr.url, 'https://acme.atlassian.net/browse/ENG-412')
+  assert.equal(p.pr.url, ticketUrl('ENG-412'))
   assert.deepEqual(await b.approve(p), { message: 'Posted to ENG-412', extra: { url: 'https://acme.atlassian.net/browse/ENG-412?focusedCommentId=7' } })
   assert.deepEqual(
     fake.calls.map(c => c.url),
@@ -198,7 +199,7 @@ test('only pictures go up, only from a test run’s folder or the images store, 
 
 test('it needs a ticket key and a body', async t => {
   const b = box(t)
-  await assert.rejects(b.propose({ ticket: 'https://acme.atlassian.net/browse/ENG-412', body: 'x' }), refused('invalid', /Jira key/))
+  await assert.rejects(b.propose({ ticket: ticketUrl('ENG-412'), body: 'x' }), refused('invalid', /Jira key/))
   await assert.rejects(b.propose({ ticket: 'eng-412', body: 'x' }), refused('invalid', /Jira key/))
   await assert.rejects(b.propose({}), refused('invalid', /needs body/))
   await assert.rejects(b.propose({ body: 'x', images: 'a.png' }), refused('invalid', /list of screenshot paths/))

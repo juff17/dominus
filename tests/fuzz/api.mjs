@@ -6,6 +6,7 @@ import { SPEC_FILE, operations } from '../e2e/openapi.mjs'
 import { world } from '../e2e/world.mjs'
 import { withLogs } from '../fixtures/logs/box.mjs'
 import { STUBS, offlineEnv } from './box.mjs'
+import { REPO_NAME } from '../fixtures/names.ts'
 
 const HERE = import.meta.dirname
 const SCHEMATHESIS = join(HERE, '.venv/bin/schemathesis')
@@ -77,7 +78,7 @@ export function hiddenErrors(dir) {
 }
 
 async function open() {
-  const w = await world({ pushesTo: 'github.com/jl/gad' })
+  const w = await world({ pushesTo: 'github.com/jd/gizmo' })
   withLogs(w)
   for (const name of STUBS) writeFileSync(join(w.bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
   const home = join(w.root, 'dominus-home')
@@ -109,7 +110,7 @@ export function problemsOf({ token, isOk, sent, asked, died = '', logged = [] })
 const reachedBy = sent => [...new Set(sent.filter(([, status]) => status < 300).map(([label]) => label))]
 const nameOf = o => `${o.method} ${o.path}`
 
-const placesOf = w => [join(w.root, 'projects', 'gad'), join(w.root, 'projects', 'api'), join(w.root, 'no-such-folder'), join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.token')]
+const placesOf = w => [join(w.root, 'projects', REPO_NAME), join(w.root, 'projects', 'api'), join(w.root, 'no-such-folder'), join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.token')]
 
 async function sweepWorld({ token, seed, examples, phases }) {
   const asked = token === 'stranger' ? operations.filter(o => BOUND_ROUTES.has(nameOf(o))) : operations

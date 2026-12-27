@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { type PrFile, judge, mainIsGreen } from './risk.ts'
+import { LOGIN } from '../../tests/fixtures/names.ts'
 
 const file = (filename: string, o: Partial<PrFile> = {}): PrFile => ({ filename, status: 'modified', additions: 3, deletions: 0, patch: '+x', ...o })
-const kind = (files: PrFile[], author = 'juff17') => {
+const kind = (files: PrFile[], author = LOGIN) => {
   const v = judge(files, author)
   return v.risk === 'low' ? v.kind : `high: ${v.why}`
 }

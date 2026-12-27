@@ -5,6 +5,7 @@ import type { RunResult, Runner } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
 import { GITHUB_PAGES, forgeClient } from './forge.ts'
 import { JOB_PAGES, pipelinesClient } from './pipelines.ts'
+import { LOGIN } from '../../../tests/fixtures/names.ts'
 
 const ok = (v: unknown): RunResult => ({ ok: true, out: JSON.stringify(v), err: '', exit: 0 })
 const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + i)
@@ -45,7 +46,7 @@ const quiet = () => {
   return { logged, log: { debug: at('debug'), info: at('info'), warn: at('warn'), error: at('error') } }
 }
 
-const ghPr = (i: number) => ({ id: `PR${i + 1}`, number: i + 1, url: `https://github.com/jl/x/pull/${i + 1}`, repository: { nameWithOwner: 'jl/x' }, commits: { nodes: [] } })
+const ghPr = (i: number) => ({ id: `PR${i + 1}`, number: i + 1, url: `https://github.com/jd/x/pull/${i + 1}`, repository: { nameWithOwner: 'jd/x' }, commits: { nodes: [] } })
 
 test('GitHub: a search with more than one page of PRs is followed to the end', async () => {
   const calls: string[][] = []
@@ -54,7 +55,7 @@ test('GitHub: a search with more than one page of PRs is followed to the end', a
     const query = args.find(a => a.startsWith('query=')) ?? ''
     if (query.includes('viewer { login }')) {
       const empty = { nodes: [], pageInfo: { hasNextPage: false } }
-      return ok({ data: { viewer: { login: 'jl' }, mine: { nodes: range(50).map(ghPr), pageInfo: { hasNextPage: true, endCursor: 'p2' } }, review: empty, reviewed: empty } })
+      return ok({ data: { viewer: { login: LOGIN }, mine: { nodes: range(50).map(ghPr), pageInfo: { hasNextPage: true, endCursor: 'p2' } }, review: empty, reviewed: empty } })
     }
     return ok({ data: { search: { nodes: range(7, 50).map(ghPr), pageInfo: { hasNextPage: false } } } })
   }
@@ -74,7 +75,7 @@ test('GitHub: a search past its cap stops there and logs it at debug', async () 
     const query = args.find(a => a.startsWith('query=')) ?? ''
     const page = { nodes: range(50, n).map(ghPr), pageInfo: { hasNextPage: true, endCursor: `c${n}` } }
     n += 50
-    if (query.includes('viewer { login }')) return ok({ data: { viewer: { login: 'jl' }, mine: page, review: { nodes: [] }, reviewed: { nodes: [] } } })
+    if (query.includes('viewer { login }')) return ok({ data: { viewer: { login: LOGIN }, mine: page, review: { nodes: [] }, reviewed: { nodes: [] } } })
     return ok({ data: { search: page } })
   }
   const { log, logged } = quiet()
@@ -90,7 +91,7 @@ test('GitHub: a later page that fails keeps the first page’s PRs and logs the 
     const query = args.find(a => a.startsWith('query=')) ?? ''
     if (!query.includes('viewer { login }')) return { ok: false, out: '', err: 'HTTP 502', exit: 1 }
     const pr = { ...ghPr(0), reviewThreads: { nodes: [{ isResolved: false }], pageInfo: more } }
-    return ok({ data: { viewer: { login: 'jl' }, mine: { nodes: [pr, ghPr(1)], pageInfo: more }, review: { nodes: [] }, reviewed: { nodes: [] } } })
+    return ok({ data: { viewer: { login: LOGIN }, mine: { nodes: [pr, ghPr(1)], pageInfo: more }, review: { nodes: [] }, reviewed: { nodes: [] } } })
   }
   const { log, logged } = quiet()
   const r = await forgeClient({ run, log }).fetch('gh', 'github.com')
@@ -106,7 +107,7 @@ test('GitLab: a list past its cap says some PRs may be missing, and one that jus
   const read = async (total: number) => {
     const run: Runner = async args => {
       const path = args.at(-1) ?? ''
-      if (path === 'user') return ok({ username: 'jl' })
+      if (path === 'user') return ok({ username: LOGIN })
       if (!path.includes('reviewer_username=')) return ok(path.startsWith('merge_requests') ? [] : {})
       const q = new URLSearchParams(path.split('?')[1])
       const per = Number(q.get('per_page'))
@@ -124,9 +125,9 @@ test('GitLab: a list past its cap says some PRs may be missing, and one that jus
 test('GitLab: when only the PRs assigned to you can’t be read, the rest still show, marked as maybe not all', async () => {
   const run: Runner = async args => {
     const path = args.at(-1) ?? ''
-    if (path === 'user') return ok({ username: 'jl' })
+    if (path === 'user') return ok({ username: LOGIN })
     if (path.includes('scope=assigned_to_me')) return { ok: false, out: '', err: 'glab: 502 Bad Gateway', exit: 1 }
-    if (path.includes('scope=created_by_me')) return ok([{ iid: 1, project_id: 4, web_url: 'https://gl.example/a/b/-/merge_requests/1', author: { username: 'jl' }, references: { full: 'a/b!1' } }])
+    if (path.includes('scope=created_by_me')) return ok([{ iid: 1, project_id: 4, web_url: 'https://gl.example/a/b/-/merge_requests/1', author: { username: LOGIN }, references: { full: 'a/b!1' } }])
     return ok(path.startsWith('merge_requests') ? [] : {})
   }
   const r = await forgeClient({ run, log: quiet().log }).fetch('gl', 'gl.example')
@@ -142,7 +143,7 @@ test('a pipeline with more than a page of jobs reads them all, up to the cap', a
     return ok(range(page < 3 ? 100 : 20).map(i => ({ id: page * 1000 + i, name: `j${i}`, stage: 'test', status: 'success' })))
   }
   const { log } = quiet()
-  const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', me: 'jl', started: [], projects: ['a/b'], refs: ['default branch'], prs: [] })
+  const r = await pipelinesClient({ run, log }).fetch({ forge: 'gl', host: 'gl.example', me: LOGIN, started: [], projects: ['a/b'], refs: ['default branch'], prs: [] })
   assert.equal(r.ok, true)
   assert.equal(r.pipes[0].stages[0].total, 220)
   assert.ok(JOB_PAGES >= 3)

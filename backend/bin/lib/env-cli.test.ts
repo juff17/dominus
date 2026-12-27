@@ -8,17 +8,17 @@ import { fileURLToPath } from 'node:url'
 
 import { openTestRun } from '../../agents/test-env.ts'
 import { file } from '../../core/contract.ts'
+import { QA_SECRET, QA_URL } from '../../../tests/fixtures/names.ts'
 
 const BIN = fileURLToPath(new URL('../dominus-env', import.meta.url))
-const SECRET = 'hunter2-not-real'
 const root = mkdtempSync(join(tmpdir(), 'env-cli-'))
 const run = openTestRun(
   {
     name: 'QA',
     values: [
-      { name: 'BASE_URL', value: 'https://qa.acme.example', isSecret: false },
+      { name: 'BASE_URL', value: QA_URL, isSecret: false },
       { name: 'USERNAME', value: 'bot@acme.example', isSecret: false },
-      { name: 'PASSWORD', value: SECRET, isSecret: true },
+      { name: 'PASSWORD', value: QA_SECRET, isSecret: true },
     ],
   },
   { runs: file('testEnvs', { XDG_RUNTIME_DIR: root }), slots: join(root, 'slots') },
@@ -32,7 +32,7 @@ const sh = (script: string) => dominusEnv(['--', 'bash', '-c', script])
 
 test('the command gets the variables, and its output shows a secret as its name', () => {
   assert.deepEqual(sh('echo "$BASE_URL $PASSWORD"'), { out: 'https://qa.acme.example <PASSWORD>\n', err: '', exit: 0 })
-  assert.equal(sh(`[ "$PASSWORD" = ${SECRET} ] && echo yes`).out, 'yes\n')
+  assert.equal(sh(`[ "$PASSWORD" = ${QA_SECRET} ] && echo yes`).out, 'yes\n')
   assert.equal(sh('env | grep -c -e DOMINUS_TEST_ENV= -e PLAYWRIGHT_MCP_SECRETS_FILE').out, '0\n')
 })
 
@@ -40,8 +40,8 @@ test('a command that fails, traces itself or writes to stderr leaks no secret, a
   const r = sh('set -x; curl -s -u "$USERNAME:$PASSWORD" http://127.0.0.1:1; printf %s "$USERNAME:$PASSWORD" | base64 >&2; exit 7')
   assert.equal(r.exit, 7)
   assert.match(r.err, /bot@acme\.example:<PASSWORD>/)
-  assert.ok(!(r.out + r.err).includes(SECRET))
-  assert.ok(!(r.out + r.err).includes(Buffer.from(`bot@acme.example:${SECRET}`).toString('base64')))
+  assert.ok(!(r.out + r.err).includes(QA_SECRET))
+  assert.ok(!(r.out + r.err).includes(Buffer.from(`bot@acme.example:${QA_SECRET}`).toString('base64')))
 })
 
 test('input, large output and a missing command work as without it', () => {
@@ -88,8 +88,8 @@ test('a session started without a place for one names its run, and only a run’
 
 test('the log says what ran without the command or a value', () => {
   const dir = join(root, 'logs')
-  dominusEnv(['--', 'echo', SECRET], { env: { ...env, AGENT_HUB_LOG_DIR: dir } })
+  dominusEnv(['--', 'echo', QA_SECRET], { env: { ...env, AGENT_HUB_LOG_DIR: dir } })
   const log = readFileSync(join(dir, 'environments.log'), 'utf8')
   assert.match(log, /INFO environments: command ran \{"env":"QA","exit":0,"ms":\d+/)
-  assert.ok(!log.includes(SECRET))
+  assert.ok(!log.includes(QA_SECRET))
 })

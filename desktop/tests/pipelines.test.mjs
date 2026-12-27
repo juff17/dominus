@@ -3,12 +3,13 @@ import { appendFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { launch, until } from './harness.mjs'
+import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
-const PR = 'https://github.com/jl/gad/pull/77'
+const PR = pullUrl(77)
 const A = 'a'.repeat(40)
 const C = 'c'.repeat(40)
 const LINES = [
-  `[watch] attached ${PR} "Retry the sync", branch jl/sync-retry -> main, head ${A}, remote origin, 0 open comment(s), polling every 60s`,
+  `[watch] attached ${PR} "Retry the sync", branch jd/sync-retry -> main, head ${A}, remote origin, 0 open comment(s), polling every 60s`,
   '[pipeline] passed for aaaaaaaa in 5m, 0 of 3 checks failed | lint ✓ · unit ✓ · e2e ✓',
   `[merged] ${PR}`,
   '[after] following main for cccccccc until it finishes',
@@ -30,7 +31,7 @@ before(async () => {
       const content = `<task-notification>\n<task-id>t1</task-id>\n<summary>Monitor event: "PR #77 pipeline"</summary>\n<event>${LINES.join('\n').replaceAll('>', '&gt;')}</event>\n</task-notification>`
       appendFileSync(join(projects, file), `${JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content } })}\n`)
       const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
-      const pr = { key: 'github.com/jl/gad/pipelines/5', url: 'https://github.com/jl/gad/actions/runs/5', host: 'github.com', project: 'jl/gad', forge: 'github', repo: 'gad', ref: 'run #5', isPipeline: true }
+      const pr = { key: 'github.com/jd/gizmo/pipelines/5', url: 'https://github.com/jd/gizmo/actions/runs/5', host: 'github.com', project: PROJECT, forge: 'github', repo: REPO_NAME, ref: 'run #5', isPipeline: true }
       writeFileSync(join(approvals, '1010-deploy.json'), JSON.stringify({ status: 'pending', session: 's-mon', claude_session: 's-mon', id: '1010-deploy', kind: 'deploy', at: Date.now() - 60_000, title: 'run #5 · Deploy: production', subject: 'run #5', action: 'Deploy', detail: 'production', pr, job: { id: '9', name: 'production', sha: C } }))
     },
   })
@@ -86,14 +87,14 @@ test('Monitors › Pipelines: a pipeline has its number, and its jobs open with 
   await page.getByRole('group', { name: 'Show' }).getByLabel('Started by you').check()
   const row = page.locator('section[aria-label="Started by you"] [data-pipeline]').filter({ hasText: 'v2.14.0' })
   await row.waitFor()
-  assert.match(await row.innerText(), /3\/6[\s\S]*deploy:prod-eu and 1 more wait for you[\s\S]*#4512/)
+  assert.match(await row.innerText(), /3\/6[\s\S]*deploy:prod-1 and 1 more wait for you[\s\S]*#4512/)
   await shot('pipelines-rows')
   await row.getByRole('button', { name: /^Jobs of/ }).click()
   const jobs = page.locator('[data-pipeline-jobs="gl:gitlab.example.com:platform/api:4512"]')
-  const deploy = jobs.getByRole('region', { name: 'deploy:prod-eu' })
+  const deploy = jobs.getByRole('region', { name: 'deploy:prod-1' })
   await deploy.waitFor()
   await jobs.getByRole('button', { name: 'scan, passed' }).click()
-  assert.equal(await jobs.locator('[data-job="deploy:prod-eu"]').getByRole('button', { name: 'Run deploy:prod-eu' }).count(), 1, 'its button stays when another job is shown')
+  assert.equal(await jobs.locator('[data-job="deploy:prod-1"]').getByRole('button', { name: 'Run deploy:prod-1' }).count(), 1, 'its button stays when another job is shown')
   await jobs.getByRole('log').getByText('ERROR: Job failed: exit code 1').waitFor()
   await shot('pipelines-jobs')
 })
@@ -101,13 +102,13 @@ test('Monitors › Pipelines: a pipeline has its number, and its jobs open with 
 test('a production job asks once more, and No leaves it waiting', async () => {
   const jobs = page.locator('[data-pipeline-jobs]')
   await page.locator('[data-pipeline]').filter({ hasText: 'v2.14.0' }).locator('.pipe-row').getByRole('button', { name: 'Run', exact: true }).click()
-  const deploy = jobs.getByRole('region', { name: 'deploy:prod-eu' })
+  const deploy = jobs.getByRole('region', { name: 'deploy:prod-1' })
   await deploy.getByText('Run on production?').waitFor()
   await shot('pipelines-jobs-ask')
   const played = () => t.w.calls('forge-calls').filter(c => JSON.stringify(c).includes('/play')).length
   await deploy.getByRole('button', { name: 'No' }).click()
   assert.equal(played(), 0)
-  await deploy.getByRole('button', { name: 'Run deploy:prod-eu' }).click()
+  await deploy.getByRole('button', { name: 'Run deploy:prod-1' }).click()
   await deploy.getByRole('button', { name: 'Run it' }).click()
   await until('the job played', async () => played() === 1)
 })

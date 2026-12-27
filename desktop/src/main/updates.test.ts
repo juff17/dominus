@@ -6,7 +6,7 @@ const latest = (body: unknown, status = 200) => (async () => new Response(JSON.s
 
 test('a newer release is named; the same, an older or a broken one is not', async () => {
   const sha256 = 'f'.repeat(64)
-  const url = 'https://github.com/juff17/dominus/releases/download/v2.2.0/dominus-2.2.0-linux-x64.tar.gz'
+  const url = 'https://github.com/acme/dominus/releases/download/v2.2.0/dominus-2.2.0-linux-x64.tar.gz'
   assert.equal(await newerRelease('2.1.0', latest({ version: '2.2.0', url, sha256 })), '2.2.0')
   assert.equal(await newerRelease('2.2.0', latest({ version: '2.2.0', url, sha256 })), null)
   assert.equal(await newerRelease('2.3.0', latest({ version: '2.2.0', url, sha256 })), null)

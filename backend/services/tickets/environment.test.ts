@@ -12,6 +12,7 @@ import { startModel } from './board.ts'
 import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import { useEnvironment } from './environment.ts'
 import { ticketsService } from './service.ts'
+import { QA_VALUES } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 const sandboxedArgs = (args: readonly string[]): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
@@ -22,10 +23,7 @@ const QA = {
   id: '0123456789ab',
   name: 'QA',
   instructions: 'Use the tenant "qa-bots".\nDelete what you create.',
-  values: [
-    { name: 'BASE_URL', value: 'https://qa.acme.example', isSecret: false },
-    { name: 'PASSWORD', value: 'hunter2-not-real', isSecret: true },
-  ],
+  values: QA_VALUES,
 }
 
 function environmentWorld(t: { after(fn: () => void): void }, settings: Partial<Record<string, unknown>> = {}) {
@@ -142,7 +140,7 @@ const RUN_ID = '0123456789abcdef'
 function chat(o: { hasSlot?: boolean; restart?: () => Promise<number> } = {}) {
   const done: string[] = []
   const io = {
-    list: () => [{ id: QA.id, name: 'QA' }, { id: 'ffffffffffff', name: 'QA EU' }],
+    list: () => [{ id: QA.id, name: 'QA' }, { id: 'ffffffffffff', name: 'QA 2' }],
     environment: (id: string) => (id === QA.id ? QA : { gone: true as const }),
     set: (owner: { id: string }, e: { name: string }) => {
       done.push(`set ${owner.id} ${e.name}`)
@@ -185,7 +183,7 @@ test('a name that isn’t exactly one of the environments sets nothing and lists
   const { use, done, io } = chat()
   const r = await useEnvironment(caller, 'prod', SETTINGS as Settings, io)
   assert.ok('isOk' in r)
-  assert.match(r.message, /No environment is called prod\. There are: QA, QA EU\./)
+  assert.match(r.message, /No environment is called prod\. There are: QA, QA 2\./)
   assert.equal(await use('QA E'), 'not-found')
   assert.equal(await use('QA', { 'sandbox.agents': 'all' }), 'sandboxed')
   assert.deepEqual(done, [])

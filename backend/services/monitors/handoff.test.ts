@@ -8,8 +8,9 @@ import { ticketSessionOf } from '../../agents/launch.ts'
 import { handoffEvents, handoffPart, typedByUser } from '../../core/prompts/monitor.ts'
 import type { Stored } from '../proposals/types.ts'
 import { type SavedHandoff, readHandoffs, recordHandoff, settledHandoff } from './handoff.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
 
-const URL = 'https://github.com/u/gad/pull/7'
+const URL = pullUrl(7)
 const DAY = 86400e3
 const note = (at: number, text: string, isOpening = false): SavedHandoff => ({ at, session: 's1', isOpening, text })
 
@@ -36,24 +37,24 @@ test('later handoffs join the first in order, under any spelling of the link', t
   assert.deepEqual(readHandoffs(URL, file), [])
   recordHandoff(URL, note(1, 'first', true), 1, file)
   recordHandoff(`${URL}/`, note(2, 'second'), 2, file)
-  recordHandoff('https://github.com/u/gad/pull/8', note(3, 'other'), 3, file)
+  recordHandoff(pullUrl(8), note(3, 'other'), 3, file)
   assert.deepEqual(readHandoffs(URL, file).map(h => h.text), ['first', 'second'])
 })
 
 test('the opening handoff outlives many pushes, and a PR quiet for 90 days is dropped', t => {
   const file = fileIn(t)
-  recordHandoff('https://github.com/u/gad/pull/1', note(1, 'old', true), 1, file)
+  recordHandoff(pullUrl(1), note(1, 'old', true), 1, file)
   recordHandoff(URL, note(100 * DAY, 'first', true), 100 * DAY, file)
   for (let i = 1; i <= 25; i++) recordHandoff(URL, note(100 * DAY + i, `push ${i}`), 100 * DAY + i, file)
   const texts = readHandoffs(URL, file).map(h => h.text)
   assert.deepEqual([texts.length, texts[0], texts[1], texts.at(-1)], [21, 'first', 'push 6', 'push 25'])
-  assert.deepEqual(readHandoffs('https://github.com/u/gad/pull/1', file), [])
+  assert.deepEqual(readHandoffs(pullUrl(1), file), [])
 })
 
 test('a broken file reads as no handoffs', t => {
   const file = fileIn(t)
   recordHandoff(URL, note(1, 'first', true), 1, file)
-  writeFileSync(file, '{"https://github.com/u/gad/pull/7": [{"at": "x"}, 4]}')
+  writeFileSync(file, '{"https://github.com/jd/gizmo/pull/7": [{"at": "x"}, 4]}')
   assert.deepEqual(readHandoffs(URL, file), [])
 })
 

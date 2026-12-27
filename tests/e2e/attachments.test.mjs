@@ -51,7 +51,7 @@ test('proposals: a Jira comment’s screenshots, only dominusd’s own copies of
     assert.deepEqual(img.raw, readFileSync(p.images[n]))
   }
   for (const n of ['2', '-1', '1.0', 'x']) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, n)
-  assert.equal((await get('/v1/proposals/1001-push-gad/images/0')).status, 404)
+  assert.equal((await get('/v1/proposals/1001-push-gizmo/images/0')).status, 404)
   assert.equal((await get('/v1/proposals/nope/images/0')).status, 404)
   const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
   const file = join(approvals, '1005-jira-handed.json')

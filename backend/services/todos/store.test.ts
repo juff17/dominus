@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { launch } from '../../agents/launch.ts'
 import { chosenFolderSetting } from '../../settings/settings.ts'
 import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, category, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, taskType, update } from './store.ts'
+import { REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -170,8 +171,8 @@ test('fill turns a filing item into a real one, once', () => {
 })
 
 test('the filer knows the listed repos and the git repos beside them', () => {
-  const tree: Record<string, string[]> = { '/p': ['dot', 'jstack', 'notes'], '/w': ['solo'] }
-  const gits = new Set(['/p/dot/.git', '/p/jstack/.git', '/w/solo/.git'])
+  const tree: Record<string, string[]> = { '/p': ['dot', 'jigsaw', 'notes'], '/w': ['solo'] }
+  const gits = new Set(['/p/dot/.git', '/p/jigsaw/.git', '/w/solo/.git'])
   const opts = { exists: (path: string) => gits.has(path), list: (dir: string) => tree[dir] ?? [] }
   const items = [
     { repo: 'dot', root: '/p/dot' },
@@ -181,7 +182,7 @@ test('the filer knows the listed repos and the git repos beside them', () => {
   ]
   assert.deepEqual(knownRepos(items, opts), [
     { repo: 'dot', root: '/p/dot' },
-    { repo: 'jstack', root: '/p/jstack' },
+    { repo: 'jigsaw', root: '/p/jigsaw' },
     { repo: 'solo', root: '/w/solo' },
   ])
   assert.deepEqual(knownRepos([], opts), [])
@@ -233,7 +234,7 @@ test('an item outside git is handed off in the folder chosen for it', () => {
   assert.equal(handoffSpec(placed, {}, all)!.note?.split('. ')[0], 'This is todo xp9 from my todo list, a feature in dot', 'no branch it was never added on')
   const plain = handoffPlace(loose, { folder: '/home/me/notes', root: '/home/me/notes', repo: 'none', worktree: '', branch: '' }, all)
   assert.deepEqual([plain.cwd, inGit(plain, all)], ['/home/me/notes', false], 'an open folder outside git, as it is')
-  const own = { ...loose, repo: 'gad', root: '/r/gad', cwd: '/r/gad' }
+  const own = { ...loose, repo: REPO_NAME, root: '/r/gizmo', cwd: '/r/gizmo' }
   assert.equal(handoffPlace(own, dot, all), own, 'an item in git keeps its repo')
   assert.equal(handoffPlace(loose, { folder: '' } as Here, all), loose, 'nothing open: its own folder')
 })
@@ -251,10 +252,10 @@ test('a hand-off sends todos without a repo to the Default repo, else the open f
 })
 
 test('the filer is sent the todo skill with the filing id, where it was typed and the message', () => {
-  const item = { id: 'f7q', title: 'the rail is too wide in the hub', repo: 'dotfiles', root: '/home/u/p/dotfiles' }
+  const item = { id: 'f7q', title: 'the rail is too wide in the hub', repo: 'dot-demo', root: '/home/u/p/dot-demo' }
   assert.equal(
     filerMessage(item),
-    '/dominus:todo File this todo from the Todo screen as filing f7q. It was typed in the dotfiles repo (/home/u/p/dotfiles). The message: the rail is too wide in the hub',
+    '/dominus:todo File this todo from the Todo screen as filing f7q. It was typed in the dot-demo repo (/home/u/p/dot-demo). The message: the rail is too wide in the hub',
   )
   assert.match(filerMessage({ ...item, repo: 'none', root: '/home/u' }), /typed in \/home\/u, outside any repo\./)
   assert.doesNotMatch(filerMessage(item, INSTALLED_CLI), /Run dominus-todo as/)

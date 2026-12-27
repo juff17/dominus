@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import type { Proposal } from '../agents/proposals.ts'
+import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'snapshot-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -51,31 +52,31 @@ test("the rows are stale once the watch's last step is a few ticks old", () => {
 })
 
 test("each agent carries the PRs its prsOf finds, and none without one", () => {
-  const agent = { id: 'a1', cwd: '/r/app', branch: 'TB-1-fix', monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
+  const agent = { id: 'a1', cwd: '/r/app', branch: 'AB-1-fix', monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
   const state = { at: 1, agents: [agent] } as unknown as import('../agents/tick.ts').AgentdState
-  const found = [{ forge: 'gh' as const, host: 'github.com', repo: 'jl/app', number: 9, url: 'https://github.com/jl/app/pull/9', title: 't', ref: '#9' }]
-  assert.deepEqual(buildSnapshot(state, () => [], 0, undefined, a => (a.branch === 'TB-1-fix' ? found : [])).agents[0].prs, found)
+  const found = [{ forge: 'gh' as const, host: 'github.com', repo: APP_PROJECT, number: 9, url: pullUrl(9, APP_PROJECT), title: 't', ref: '#9' }]
+  assert.deepEqual(buildSnapshot(state, () => [], 0, undefined, a => (a.branch === 'AB-1-fix' ? found : [])).agents[0].prs, found)
   assert.deepEqual(buildSnapshot(state, () => [], 0).agents[0].prs, [])
 })
 
 test('the snapshot groups the author and the babysit of one PR', () => {
-  const url = 'https://github.com/jl/app/pull/9'
-  const writer = { id: 'w1', title: 'Fix login', cwd: '/r/app', branch: 'TB-1-fix', since: 1, prompt: 'fix it', monitors: [], state: 'idle', role: 'worker' } as unknown as import('../agents/classify.ts').Agent
+  const url = pullUrl(9, APP_PROJECT)
+  const writer = { id: 'w1', title: 'Fix login', cwd: '/r/app', branch: 'AB-1-fix', since: 1, prompt: 'fix it', monitors: [], state: 'idle', role: 'worker' } as unknown as import('../agents/classify.ts').Agent
   const mon = { key: 'k1', task: 't', description: 'babysit #9', kind: 'pr-babysit', command: `dominus-watch-pr ${url}`, state: 'watching', busy: false, event: null, startedAt: 1, ended: null, history: [] }
   const sitter = { id: 'b1', title: 'monitor #9', cwd: '/r/clone', branch: 'main', since: 2, prompt: `/dominus:pr-babysit ${url}`, monitors: [mon], state: 'idle', role: 'monitor' } as unknown as import('../agents/classify.ts').Agent
   const state = { at: 1, agents: [writer, sitter] } as unknown as import('../agents/tick.ts').AgentdState
-  const found = [{ forge: 'gh' as const, host: 'github.com', repo: 'jl/app', number: 9, url, title: 'Fix the login', ref: '#9' }]
-  const snap = buildSnapshot(state, () => [], 0, undefined, a => (a.id === 'w1' ? found : []), undefined, () => ({ w1: ['TB-1'] }))
+  const found = [{ forge: 'gh' as const, host: 'github.com', repo: APP_PROJECT, number: 9, url, title: 'Fix the login', ref: '#9' }]
+  const snap = buildSnapshot(state, () => [], 0, undefined, a => (a.id === 'w1' ? found : []), undefined, () => ({ w1: ['AB-1'] }))
   assert.deepEqual(snap.families, [
     {
       key: url,
       url,
       forge: 'gh',
-      repo: 'jl/app',
+      repo: APP_PROJECT,
       ref: '#9',
       title: 'Fix the login',
       state: 'open',
-      ticket: 'TB-1',
+      ticket: 'AB-1',
       agents: [
         { id: 'w1', title: 'Fix login', role: 'worker', part: 'author', isLive: true },
         { id: 'b1', title: 'monitor #9', role: 'monitor', part: 'watcher', isLive: true },
@@ -86,17 +87,17 @@ test('the snapshot groups the author and the babysit of one PR', () => {
 })
 
 test('each proposal names its work: the PR from the agent PR list, the ticket from the branch, and the worktree', () => {
-  const agent = { id: 'a1', title: 'TB-80 ticket agent', repo: '/r/dominus', worktree: '/r/dominus/.claude/worktrees/TB-80-names', cwd: '/r/dominus', branch: 'TB-80-names', pane: null, monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
+  const agent = { id: 'a1', title: 'AB-80 ticket agent', repo: '/r/dominus', worktree: '/r/dominus/.claude/worktrees/AB-80-names', cwd: '/r/dominus', branch: 'AB-80-names', pane: null, monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
   const state = { at: 1, agents: [agent] } as unknown as import('../agents/tick.ts').AgentdState
   const found = [{ forge: 'gh' as const, host: 'github.com', repo: 'o/dominus', number: 42, url: 'https://github.com/o/dominus/pull/42', title: 'Clearer names', ref: '#42' }]
-  const push: Proposal = { ...proposal('p', 'push'), claude_session: 'a1', branch: 'TB-80-names', base: 'main', pr: { forge: 'github', repo: 'dominus', ref: '#42', number: 42, url: 'https://github.com/o/dominus/pull/42' } }
-  const open: Proposal = { ...proposal('o', 'open'), pr: { forge: 'github', repo: 'dominus', ref: 'TB-81-group', number: '' } }
-  const jira: Proposal = { ...proposal('j', 'jira'), claude_session: 'a1', pr: { forge: 'jira', repo: 'TB-80', number: 'TB-80', ref: '' } }
+  const push: Proposal = { ...proposal('p', 'push'), claude_session: 'a1', branch: 'AB-80-names', base: 'main', pr: { forge: 'github', repo: 'dominus', ref: '#42', number: 42, url: 'https://github.com/o/dominus/pull/42' } }
+  const open: Proposal = { ...proposal('o', 'open'), pr: { forge: 'github', repo: 'dominus', ref: 'AB-81-group', number: '' } }
+  const jira: Proposal = { ...proposal('j', 'jira'), claude_session: 'a1', pr: { forge: 'jira', repo: 'AB-80', number: 'AB-80', ref: '' } }
   const snap = buildSnapshot(state, () => [push, open, jira], 0, undefined, () => found)
   const work = Object.fromEntries(snap.proposals.map(p => [p.id, p.work]))
-  assert.deepEqual(work.p, { repo: 'dominus', forge: 'github', mr: { ref: '#42', title: 'Clearer names', url: 'https://github.com/o/dominus/pull/42' }, ticket: 'TB-80', branch: 'TB-80-names', base: 'main', worktree: '/r/dominus/.claude/worktrees/TB-80-names', agent: 'TB-80 ticket agent' })
-  assert.deepEqual(work.o, { repo: 'dominus', forge: 'github', mr: null, ticket: 'TB-81', branch: 'TB-81-group', base: '', worktree: '', agent: '' })
-  assert.deepEqual([work.j.repo, work.j.mr?.ref, work.j.ticket, work.j.branch], ['dominus', '#42', 'TB-80', 'TB-80-names'])
+  assert.deepEqual(work.p, { repo: 'dominus', forge: 'github', mr: { ref: '#42', title: 'Clearer names', url: 'https://github.com/o/dominus/pull/42' }, ticket: 'AB-80', branch: 'AB-80-names', base: 'main', worktree: '/r/dominus/.claude/worktrees/AB-80-names', agent: 'AB-80 ticket agent' })
+  assert.deepEqual(work.o, { repo: 'dominus', forge: 'github', mr: null, ticket: 'AB-81', branch: 'AB-81-group', base: '', worktree: '', agent: '' })
+  assert.deepEqual([work.j.repo, work.j.mr?.ref, work.j.ticket, work.j.branch], ['dominus', '#42', 'AB-80', 'AB-80-names'])
 })
 
 test('an approval whose result was written wrong still has a summary', () => {

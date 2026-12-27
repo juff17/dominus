@@ -21,6 +21,7 @@ import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup } from '.
 import type { JiraConfig } from './jira.ts'
 import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
+import { ACCOUNT_EMAIL, SITE_URL, ticketUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'tickets-settings-')), 'settings.json')
@@ -426,7 +427,7 @@ test('the Atlassian MCP counts as set up under its own name or as the Atlassian 
 
 test('the token kind and board come from .env and Settings', () => {
   const c = configOf({ ...ENV, JIRA_TOKEN_KIND: 'classic', JIRA_SITE: 'https://acme.atlassian.net/' }, SETTINGS)
-  assert.deepEqual(c, { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 'secret-token', kind: 'classic', cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] })
+  assert.deepEqual(c, { site: SITE_URL, email: ACCOUNT_EMAIL, token: 'secret-token', kind: 'classic', cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] })
   assert.equal(configOf(ENV, SETTINGS).kind, 'scoped')
 })
 
@@ -589,7 +590,7 @@ test('a started agent is linked by its job, and the session finds its ticket by 
   s.links['GONE-9'] = { work: { name: 'GONE-9-old', at: 1 } }
   s.agents.push(bgAgent('a3', 'GONE-9-old', 'job-3'))
   assert.deepEqual(ticketsOfAgents(s).a3, { key: 'GONE-9', role: 'work' })
-  assert.equal(fx.url('GONE-9'), 'https://acme.atlassian.net/browse/GONE-9')
+  assert.equal(fx.url('GONE-9'), ticketUrl('GONE-9'))
 })
 
 test('a link past 30 days is dropped once its agent is gone, and kept while it is listed', async t => {

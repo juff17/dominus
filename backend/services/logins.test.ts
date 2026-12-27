@@ -3,9 +3,10 @@ import { test } from 'node:test'
 
 import type { RunResult, Runner } from '../core/proc.ts'
 import { checkLogin, logins, parseStatus, viewOf } from './logins.ts'
+import { LOGIN } from '../../tests/fixtures/names.ts'
 
 const GH_IN = `github.com
-  ✓ Logged in to github.com account juff17 (keyring)
+  ✓ Logged in to github.com account jd (keyring)
   - Active account: true
   - Git operations protocol: https
   - Token: gho_************************************
@@ -16,20 +17,20 @@ const GH_TWO = `github.com
   ✓ Logged in to github.com account old-me (keyring)
   - Active account: false
   - Token scopes: 'repo'
-  ✓ Logged in to github.com account juff17 (GH_TOKEN)
+  ✓ Logged in to github.com account jd (GH_TOKEN)
   - Active account: true
   - Token scopes: 'gist'
 `
 
 const GH_FAILED = `github.com
-  X Failed to log in to github.com account juff17 (keyring)
+  X Failed to log in to github.com account jd (keyring)
   - Active account: true
   - The token in keyring is invalid.
   - To re-authenticate, run: gh auth login -h github.com
 `
 
 const GLAB_IN = `gitlab.com
-  ✓ Logged in to gitlab.com as juff17 (keyring)
+  ✓ Logged in to gitlab.com as jd (keyring)
   ✓ Git operations for gitlab.com configured to use ssh protocol.
   ✓ Token: **************************
 `
@@ -37,21 +38,21 @@ const GLAB_IN = `gitlab.com
 const said = (r: Partial<RunResult>): Runner => async () => ({ ok: true, out: '', err: '', exit: 0, ...r })
 
 test('gh status: the active account, where its token lives and its scopes', () => {
-  assert.deepEqual(parseStatus(GH_IN), { isOk: true, account: 'juff17', where: 'keyring', isActive: true, scopes: ['gist', 'read:org', 'repo', 'workflow'], said: '' })
+  assert.deepEqual(parseStatus(GH_IN), { isOk: true, account: LOGIN, where: 'keyring', isActive: true, scopes: ['gist', 'read:org', 'repo', 'workflow'], said: '' })
   const two = parseStatus(GH_TWO)
-  assert.equal(two?.account, 'juff17')
+  assert.equal(two?.account, LOGIN)
   assert.equal(two?.where, 'GH_TOKEN')
 })
 
 test('a refused login keeps the reason gh gives', () => {
   const b = parseStatus(GH_FAILED)
   assert.equal(b?.isOk, false)
-  assert.equal(b?.said, 'Failed to log in to github.com account juff17 (keyring)')
+  assert.equal(b?.said, 'Failed to log in to github.com account jd (keyring)')
 })
 
 test('logged in with a keyring token and every scope', async () => {
   const l = await checkLogin(said({ out: GH_IN }), 'gh', 'github.com', () => 5)
-  assert.deepEqual(l, { cli: 'gh', host: 'github.com', state: 'in', account: 'juff17', source: 'keyring', envVar: '', missingScopes: [], err: '', at: 5 })
+  assert.deepEqual(l, { cli: 'gh', host: 'github.com', state: 'in', account: LOGIN, source: 'keyring', envVar: '', missingScopes: [], err: '', at: 5 })
 })
 
 test('an exported token that wins over the keyring is named, and a missing scope is listed', async () => {
@@ -65,7 +66,7 @@ test('an exported token that wins over the keyring is named, and a missing scope
 test('glab logged in, from its stderr', async () => {
   const l = await checkLogin(said({ ok: false, exit: 1, err: GLAB_IN }), 'glab', 'gitlab.com')
   assert.equal(l.state, 'in')
-  assert.equal(l.account, 'juff17')
+  assert.equal(l.account, LOGIN)
   assert.equal(l.source, 'keyring')
 })
 
@@ -110,7 +111,7 @@ test('the first read checks every host once, and shows them as checking until it
   finish()
   const [after] = await l.check()
   assert.equal(after.state, 'in')
-  assert.equal(l.view()[0].account, 'juff17')
+  assert.equal(l.view()[0].account, LOGIN)
   assert.ok(changes >= 2)
 })
 

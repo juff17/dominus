@@ -1,5 +1,6 @@
 import { resolve } from '../e2e/openapi.mjs'
 import { text } from './junk.mjs'
+import { pullUrl } from '../fixtures/names.ts'
 
 const PATTERNS = [
   ['rc|ic|rv|note', ['rc:1', 'note:9']],
@@ -30,7 +31,7 @@ export function sample(r, schema, depth = 0) {
 }
 
 function textFor(r, s) {
-  if (s.format === 'uri') return r.pick(['https://github.com/jl/gad/pull/77', 'https://gitlab.example.com/a/b/-/merge_requests/1'])
+  if (s.format === 'uri') return r.pick([pullUrl(77), 'https://gitlab.example.com/a/b/-/merge_requests/1'])
   const known = s.pattern ? PATTERNS.find(([part]) => s.pattern.includes(part)) : undefined
   if (known) return r.pick(known[1])
   if (s.pattern) return r.pick(['a1', '1003-retry', '1'])

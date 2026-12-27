@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { RunResult } from './proc.ts'
 import { EDITORS } from '../settings/apps.ts'
 import { type Backend, type Win, backendOf, editorTarget, folderTarget, kwinMatches, openOrFocus, pageHints, pageTarget, swayWindows, wmctrlWindows } from './windows.ts'
+import { ticketUrl } from '../../tests/fixtures/names.ts'
 
 const log = { info: () => {}, warn: () => {}, debug: () => {} }
 const ok = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
@@ -65,23 +66,23 @@ test('a folder is its file manager window, an editor its folder’s window', () 
 })
 
 test("a page is the browser's window showing its ticket or PR", () => {
-  assert.deepEqual(pageHints('https://acme.atlassian.net/browse/ENG-412'), ['[ENG-412]'])
+  assert.deepEqual(pageHints(ticketUrl('ENG-412')), ['[ENG-412]'])
   assert.deepEqual(pageHints('https://acme.atlassian.net/jira/software/projects/ENG/boards/8?selectedIssue=ENG-9'), ['[ENG-9]'])
   assert.deepEqual(pageHints('https://gitlab.com/platform/api/-/merge_requests/512'), ['!512'])
-  assert.deepEqual(pageHints('https://github.com/acme/gad/pull/77'), ['#77', 'acme/gad'])
+  assert.deepEqual(pageHints('https://github.com/acme/gizmo/pull/77'), ['#77', 'acme/gizmo'])
   assert.deepEqual(pageHints('https://gitlab.com/platform/api/-/pipelines/4512'), [])
   assert.deepEqual(pageHints('not a url'), [])
-  const p = pageTarget('https://acme.atlassian.net/browse/ENG-412', 'Zen Browser')
-  assert.ok(p.is({ id: '1', title: '[ENG-412] Fix login - Jira — Zen Browser' }))
+  const p = pageTarget(ticketUrl('ENG-412'), 'Google Chrome')
+  assert.ok(p.is({ id: '1', title: '[ENG-412] Fix login - Jira — Google Chrome' }))
   assert.ok(!p.is({ id: '2', title: 'ENG-412 · work' }), 'a terminal tab named for it is not the page')
-  assert.ok(!pageTarget('https://acme.atlassian.net/browse/ENG-41', 'Zen Browser').is({ id: '4', title: '[ENG-412] Fix login - Jira — Zen Browser' }), 'ENG-41 is not ENG-412')
-  assert.ok(!p.is({ id: '5', title: 'ENG-412: fix login · Pull Request #77 · acme/gad · GitHub — Zen Browser' }), 'a PR named for the ticket')
-  const pr = pageTarget('https://github.com/acme/gad/pull/12', 'Zen Browser')
-  assert.ok(pr.is({ id: '6', title: 'Fix by jl · Pull Request #12 · acme/gad · GitHub — Zen Browser' }))
-  assert.ok(!pr.is({ id: '7', title: 'Fix by jl · Pull Request #123 · acme/gad · GitHub — Zen Browser' }), '#12 is not #123')
-  assert.ok(!pr.is({ id: '8', title: 'Fix by jl · Pull Request #12 · acme/gad-tools · GitHub — Zen Browser' }), 'nor another repo')
-  assert.ok(!pr.is({ id: '9', title: 'Fix by jl · Pull Request #12 · acme/gad.js · GitHub — Zen Browser' }), 'nor one with a dot in its name')
-  assert.ok(!pageTarget('https://gitlab.com/x/-/pipelines/1', 'Zen Browser').is({ id: '3', title: 'Pipeline — Zen Browser' }), 'no hint, never already open')
+  assert.ok(!pageTarget(ticketUrl('ENG-41'), 'Google Chrome').is({ id: '4', title: '[ENG-412] Fix login - Jira — Google Chrome' }), 'ENG-41 is not ENG-412')
+  assert.ok(!p.is({ id: '5', title: 'ENG-412: fix login · Pull Request #77 · acme/gizmo · GitHub — Google Chrome' }), 'a PR named for the ticket')
+  const pr = pageTarget('https://github.com/acme/gizmo/pull/12', 'Google Chrome')
+  assert.ok(pr.is({ id: '6', title: 'Fix by jd · Pull Request #12 · acme/gizmo · GitHub — Google Chrome' }))
+  assert.ok(!pr.is({ id: '7', title: 'Fix by jd · Pull Request #123 · acme/gizmo · GitHub — Google Chrome' }), '#12 is not #123')
+  assert.ok(!pr.is({ id: '8', title: 'Fix by jd · Pull Request #12 · acme/gizmo-tools · GitHub — Google Chrome' }), 'nor another repo')
+  assert.ok(!pr.is({ id: '9', title: 'Fix by jd · Pull Request #12 · acme/gizmo.js · GitHub — Google Chrome' }), 'nor one with a dot in its name')
+  assert.ok(!pageTarget('https://gitlab.com/x/-/pipelines/1', 'Google Chrome').is({ id: '3', title: 'Pipeline — Google Chrome' }), 'no hint, never already open')
 })
 
 function fake(lists: Win[][]): Backend & { activated: string[] } {
@@ -109,9 +110,9 @@ test('with none, it opens, then raises the window once it shows', async () => {
 })
 
 test("a page with no hint raises the browser window whose title changed: where the tab went", async () => {
-  const b = fake([[{ id: 'a', title: 'Hulu — Zen' }, { id: 'b', title: 'Mail — Zen' }], [{ id: 'a', title: 'Hulu — Zen' }, { id: 'b', title: 'Pipeline · api — Zen' }]])
-  await openOrFocus(target('', '— Zen'), async () => '', deps(b))
-  assert.deepEqual(b.activated, ['Pipeline · api — Zen'])
+  const b = fake([[{ id: 'a', title: 'Hulu — Chrome' }, { id: 'b', title: 'Mail — Chrome' }], [{ id: 'a', title: 'Hulu — Chrome' }, { id: 'b', title: 'Pipeline · api — Chrome' }]])
+  await openOrFocus(target('', '— Chrome'), async () => '', deps(b))
+  assert.deepEqual(b.activated, ['Pipeline · api — Chrome'])
 })
 
 test('without a backend it only opens, and an open that fails says why', async () => {

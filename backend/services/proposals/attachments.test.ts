@@ -12,12 +12,13 @@ import { fileOf } from './pictures.ts'
 import { comment, general } from './review.ts'
 import type { Fetch, Kind, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-attachments-'))
 
-const GH = 'https://github.com/u/gad/pull/91'
-const GL = 'https://gitlab.com/g/gad/-/merge_requests/5'
-const GL_PR = 'projects/g%2Fgad/merge_requests/5'
+const GH = pullUrl(91)
+const GL = 'https://gitlab.com/g/gizmo/-/merge_requests/5'
+const GL_PR = 'projects/g%2Fgizmo/merge_requests/5'
 const ASSET = 'https://github.com/user-attachments/assets/1a2b'
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0x00, 0xff, 0x0d, 0x0a, 0x80])])
 const who = { session: 's', pane: '', tmux: '' }
@@ -27,9 +28,9 @@ const noFetch: Fetch = async () => {
 const upload = (name: string, id = 77) => `https://uploads.github.com/user-attachments/assets?name=${name}&content_type=image%2Fpng&repository_id=${id}`
 
 const ROUTES = {
-  'repos/u/gad': { id: 77, permissions: { push: true } },
-  'repos/u/gad/pulls/91': { head: { sha: 'abc1234', ref: 'ENG-1-x' } },
-  'repos/u/gad/pulls/comments/8': { id: 8, body: 'Why?', user: { login: 'alice' }, path: 'a.ts', line: 3, pull_request_url: 'https://api.github.com/repos/u/gad/pulls/91' },
+  'repos/jd/gizmo': { id: 77, permissions: { push: true } },
+  'repos/jd/gizmo/pulls/91': { head: { sha: 'abc1234', ref: 'ENG-1-x' } },
+  'repos/jd/gizmo/pulls/comments/8': { id: 8, body: 'Why?', user: { login: 'alice' }, path: 'a.ts', line: 3, pull_request_url: 'https://api.github.com/repos/jd/gizmo/pulls/91' },
   [GL_PR]: { diff_refs: { base_sha: 'b', start_sha: 's', head_sha: 'h' }, source_branch: 'ENG-1-x' },
   [`${GL_PR}/diffs?per_page=100&page=1`]: [],
   [`${GL_PR}/discussions`]: [{ id: 'd1', notes: [{ id: 8, body: 'Why?', author: { username: 'alice' } }] }],
@@ -76,7 +77,7 @@ test('a picture on a GitHub inline comment is uploaded once you approve, and sho
   const [up, post] = b.forge.posts()
   assert.deepEqual([up.cli, up.path], ['gh', upload('menu.png')])
   assert.deepEqual(b.sent, [{ data: PNG, headers: ['Content-Type: application/octet-stream'] }], 'the raw bytes')
-  assert.deepEqual([post.path, post.fields.body, post.fields.line], ['repos/u/gad/pulls/91/comments', `Overlaps:\n\n![The menu](${ASSET})`, '3'])
+  assert.deepEqual([post.path, post.fields.body, post.fields.line], ['repos/jd/gizmo/pulls/91/comments', `Overlaps:\n\n![The menu](${ASSET})`, '3'])
   assert.equal(p.posted_body, post.fields.body)
 })
 
@@ -96,13 +97,13 @@ test('replies take pictures on both forges', async t => {
   const b = box(t)
   const image = b.write('fixed.png')
   await b.approve(reply, await b.propose(reply, { prUrl: GH, threadId: 'rc:8', body: 'Fixed.', images: [image] }))
-  assert.deepEqual([b.forge.posts().at(-1)?.path, b.forge.posts().at(-1)?.fields.body], ['repos/u/gad/pulls/91/comments/8/replies', `Fixed.\n\n![fixed.png](${ASSET})`])
+  assert.deepEqual([b.forge.posts().at(-1)?.path, b.forge.posts().at(-1)?.fields.body], ['repos/jd/gizmo/pulls/91/comments/8/replies', `Fixed.\n\n![fixed.png](${ASSET})`])
   await b.approve(reply, await b.propose(reply, { prUrl: GL, threadId: 'note:8', body: 'Fixed.', images: [image] }))
   assert.deepEqual([b.forge.posts().at(-1)?.path, b.forge.posts().at(-1)?.fields.body], [`${GL_PR}/discussions/d1/notes`, 'Fixed.\n\n![fixed.png](/uploads/abc/fixed.png)'])
 })
 
 test('GitHub without write access, or on Enterprise Server, posts the text and only shows you the pictures', async t => {
-  const b = box(t, { 'repos/u/gad': { id: 77, permissions: { push: false } } })
+  const b = box(t, { 'repos/jd/gizmo': { id: 77, permissions: { push: false } } })
   const image = b.write('01.png')
   await assert.rejects(b.propose(general, { prUrl: GH, body: '![a](01.png)', images: [image] }), refused('body', /takes no pictures from you/))
   const p = await b.propose(general, { prUrl: GH, body: 'PASS 1/1', images: [image] })
@@ -111,14 +112,14 @@ test('GitHub without write access, or on Enterprise Server, posts the text and o
   await b.approve(general, p)
   assert.deepEqual([b.sent.length, b.forge.posts().map(c => c.fields.body)], [0, ['PASS 1/1']])
   b.forge.reset()
-  const onServer = await b.propose(general, { prUrl: 'https://github.acme.dev/u/gad/pull/91', body: 'PASS 1/1', images: [image] })
+  const onServer = await b.propose(general, { prUrl: 'https://github.acme.dev/jd/gizmo/pull/91', body: 'PASS 1/1', images: [image] })
   assert.deepEqual([onServer.is_shown_only, b.forge.calls], [true, []])
 })
 
 test('a refused GitHub upload posts no comment and says why, and a retry uses what already went up', async t => {
   const b = box(t, { [`POST ${upload('b.png')}`]: { _exit: 1, _stderr: 'gh: Not Found (HTTP 404)' } })
   const p = await b.propose(comment, { prUrl: GH, path: 'a.ts', line: 3, body: 'Overlaps.', images: [b.write('a.png'), b.write('b.png')] })
-  await assert.rejects(b.approve(comment, p), /GitHub refused b\.png, so nothing was posted: a picture needs write access to u\/gad/)
+  await assert.rejects(b.approve(comment, p), /GitHub refused b\.png, so nothing was posted: a picture needs write access to jd\/gizmo/)
   assert.equal(b.forge.posts().some(c => c.path.endsWith('/comments')), false)
   b.forge.serve({ [`POST ${upload('b.png')}`]: { url: 'javascript:x' } })
   await assert.rejects(b.approve(comment, p), /gave no link for b\.png/)
@@ -170,22 +171,22 @@ test('pictures you paste while approving are uploaded with the comment, and only
   assert.match(stray.message, /wasn’t pasted into a comment/)
   assert.equal(b.forge.posts().length, 0)
   assert.equal((await e.approve(p.id, { body: 'Overlaps: ![](image-1.png)', images: [shot] })).ok, true)
-  assert.deepEqual(b.forge.posts().map(c => c.path), [upload('image-1.png'), 'repos/u/gad/pulls/91/comments'])
+  assert.deepEqual(b.forge.posts().map(c => c.path), [upload('image-1.png'), 'repos/jd/gizmo/pulls/91/comments'])
   assert.equal(b.forge.posts().at(-1)?.fields.body, `Overlaps: ![](${ASSET})`)
-  b.forge.serve({ 'repos/u/gad': { id: 77, permissions: { push: false } } })
+  b.forge.serve({ 'repos/jd/gizmo': { id: 77, permissions: { push: false } } })
   const shown = await e.propose({ kind: 'general', prUrl: GH, body: 'y', images: [b.write('01.png')] }, who)
   assert.match((await e.approve(shown.p.id, { images: [shot] })).message, /takes no pictures from you/)
 })
 
 test('trying a failed comment again with the same pasted picture adds it once', async t => {
-  const b = box(t, { 'POST repos/u/gad/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
+  const b = box(t, { 'POST repos/jd/gizmo/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
   const e = engine({ store: fileStore(join(b.root, 'approvals')), kind: name => [comment].find(k => k.kinds.includes(name)), exec: b.cx.exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env: b.env, now: () => 1000, clock: s => realClock(s) })
   const pasted = join(b.root, 'state', 'agent-hub', 'images', 'comment')
   mkdirSync(pasted, { recursive: true })
   const shot = b.write('image-1.png', PNG, pasted)
   const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'x' }, who)
   assert.equal((await e.approve(p.id, { images: [shot] })).ok, false)
-  b.forge.serve({ 'POST repos/u/gad/pulls/91/comments': { id: 1 } })
+  b.forge.serve({ 'POST repos/jd/gizmo/pulls/91/comments': { id: 1 } })
   assert.equal((await e.approve(p.id, { images: [shot] })).ok, true)
   assert.equal(b.forge.posts().filter(c => c.path.startsWith('https://uploads.')).length, 1)
   assert.equal(b.forge.posts().at(-1)?.fields.body, `x\n\n![image-1.png](${ASSET})`)
