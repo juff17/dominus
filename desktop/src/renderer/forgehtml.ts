@@ -1,6 +1,9 @@
+import { own } from '../../../backend/core/own.ts'
+
 const FENCE = /^\s*(```|~~~)/
 const CODE_SPAN = /`[^`\n]+`/g
 const KEPT = /\uE002(\d+)\uE003/g
+const OUR_MARKS = /[\uE002\uE003]/g
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g
 const TAGS = 'a|abbr|b|blockquote|br|center|code|dd|del|details|div|dl|dt|em|font|h[1-6]|hr|i|img|ins|kbd|li|ol|p|picture|pre|q|s|samp|source|span|strike|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|video'
 const BLOCKS = 'blockquote|br|center|dd|details|div|dl|dt|hr|li|ol|p|picture|tbody|td|tfoot|th|thead|tr|ul|video'
@@ -17,9 +20,9 @@ const oneLine = (html: string): string => html.replace(BLOCK_TAG, ' ').replace(/
 
 function decode(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m
+    if (e[0] !== '#') return own(ENTITIES, e.toLowerCase()) ?? m
     const n = e[1] === 'x' || e[1] === 'X' ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1))
-    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n).replace(OUR_MARKS, '') : m
   })
 }
 
@@ -64,7 +67,7 @@ function prose(text: string, kept: string[]): string {
 }
 
 export function forgeMarkdown(text: string): string {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const lines = text.replace(OUR_MARKS, '').replace(/\r\n?/g, '\n').split('\n')
   const kept: string[] = []
   const out: string[] = []
   let chunk: string[] = []

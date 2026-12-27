@@ -19,15 +19,16 @@ const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function argsProblem(schema: Record<string, unknown>, args: Args): string | null {
-  const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>
+  const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[]; items?: { type?: string } }>
   for (const k of (schema.required ?? []) as string[]) if (args[k] === undefined || args[k] === null) return `${k} is required`
   for (const [k, v] of Object.entries(args)) {
-    const p = props[k]
+    const p = Object.hasOwn(props, k) ? props[k] : undefined
     if (!p) return `${k} is not one of this tool's arguments`
     if (v === undefined || v === null) continue
     const ok =
       p.type === 'string' ? typeof v === 'string' : p.type === 'integer' ? Number.isInteger(v) : p.type === 'boolean' ? typeof v === 'boolean' : p.type === 'array' ? Array.isArray(v) : p.type === 'object' ? isObj(v) : true
     if (!ok) return `${k} must be ${p.type === 'integer' ? 'an integer' : `a${p.type === 'array' || p.type === 'object' ? 'n' : ''} ${p.type}`}`
+    if (p.items?.type === 'string' && Array.isArray(v) && !v.every(x => typeof x === 'string')) return `${k} must hold only strings`
     if (p.enum && !p.enum.includes(v)) return `${k} must be one of ${p.enum.join(', ')}`
   }
   return null

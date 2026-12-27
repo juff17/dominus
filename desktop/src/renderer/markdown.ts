@@ -24,7 +24,7 @@ const WRAPPED = /^\s{2,}\S/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
-const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
+const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
 const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}_])/gu
 
 function emphasis(text: string): Inline[] {
@@ -42,12 +42,14 @@ function emphasis(text: string): Inline[] {
 }
 
 const KEPT = /\uE000(\d+)\uE001/g
+const OUR_MARKS = /[\uE000\uE001]/g
 
 function restore(list: Inline[], kept: readonly string[]): Inline[] {
   return list.map(x => (x.t === 'text' ? { t: 'text', v: x.v.replace(KEPT, (_m, n: string) => kept[Number(n)]) } : x.t === 'b' || x.t === 'i' || x.t === 'a' ? { ...x, c: restore(x.c, kept) } : x))
 }
 
-export function inline(text: string): Inline[] {
+export function inline(said: string): Inline[] {
+  const text = said.replace(OUR_MARKS, '')
   const out: Inline[] = []
   const kept: string[] = []
   let at = 0

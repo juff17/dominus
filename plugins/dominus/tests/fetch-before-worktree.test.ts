@@ -48,7 +48,7 @@ function world(t: TestContext) {
     assert.equal(git(wt, 'status', '--porcelain'), '')
     assert.equal(readFileSync(join(wt, 'notes.txt'), 'utf8'), 'one\n')
   }
-  return { tmp, settings, repo, git, hook, fetched, checkout, assertNewWorktreeStartsClean }
+  return { tmp, env, settings, repo, git, hook, fetched, checkout, assertNewWorktreeStartsClean }
 }
 
 test('EnterWorktree with a new name fetches', t => {
@@ -140,4 +140,30 @@ test('repo config that names an fsmonitor, a hooks folder or an upload-pack runs
     "fetch-before-worktree ran something from the repo's config. The fetch runs outside the sandbox in a repo the agent can write, so keep the -c flags that turn off fsmonitor, hooks and ext::, and pass --upload-pack=git-upload-pack on the command line, because git takes the repo's own uploadpack over -c.",
   )
   assert.equal(w.fetched(), true)
+})
+
+test('a program the repo’s own config names never runs, and a plain ssh key does', t => {
+  const w = world(t)
+  const ran = join(w.tmp, 'ran')
+  const evil = join(w.tmp, 'evil')
+  writeFileSync(evil, `#!/bin/sh\necho "$@" >${ran}\nexit 1\n`, { mode: 0o755 })
+  for (const [url, key, value] of [
+    ['ssh://git@127.0.0.1:1/x', 'core.sshCommand', evil],
+    ['ssh://git@127.0.0.1:1/x', 'core.sshCommand', `ssh -o ProxyCommand=${evil}`],
+    ['git://127.0.0.1:1/x', 'core.gitProxy', evil],
+  ]) {
+    w.git(w.repo, 'config', 'remote.origin.url', url)
+    w.git(w.repo, 'config', key, value)
+    assert.match(w.hook('EnterWorktree', { name: 'fix-x' }), /git fetch origin failed/)
+    assert.equal(existsSync(ran), false, `${key} ${value}`)
+    w.git(w.repo, 'config', '--unset', key)
+  }
+  const bin = join(w.tmp, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh\necho "$@" >${ran}\nexit 1\n`, { mode: 0o755 })
+  w.env.PATH = `${bin}:${w.env.PATH}`
+  w.git(w.repo, 'config', 'remote.origin.url', 'ssh://git@127.0.0.1/x')
+  w.git(w.repo, 'config', 'core.sshCommand', 'ssh -i ~/.ssh/work')
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.match(readFileSync(ran, 'utf8'), /-i .*\.ssh\/work/)
 })

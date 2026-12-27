@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { BOUND_ROUTES, BOUND_SCOPES, UNWATCHED_ROUTE } from '../../backend/daemon/auth.ts'
 import { SPEC_FILE, operations } from '../e2e/openapi.mjs'
 import { world } from '../e2e/world.mjs'
 import { withLogs } from '../fixtures/logs/box.mjs'
+import { STUBS, offlineEnv } from './box.mjs'
 
 const HERE = import.meta.dirname
 const SCHEMATHESIS = join(HERE, '.venv/bin/schemathesis')
-const STUBS = ['ssh', 'curl', 'wget', 'secret-tool', 'xdg-open', 'xdg-mime', 'notify-send', 'gdbus', 'hyprctl', 'swaymsg', 'wmctrl', 'konsole', 'systemctl', 'code']
 const EXAMPLES = 40
 const SLOW_SECONDS = 20
 const CHECKS = ['not_a_server_error', 'status_code_conformance', 'content_type_conformance', 'response_schema_conformance', 'negative_data_rejection', 'no_token_in_answer', 'scope_is_kept', 'stranger_is_refused', 'good_token_is_known', 'good_caller_is_known']
@@ -77,14 +76,6 @@ export function hiddenErrors(dir) {
   return lines.filter(l => / (ERROR dominusd: (action failed|request failed|crashed)|(ERROR|WARN) dominusd: snapshot failed) /.test(l) || (/ (ERROR|WARN) /.test(l) && /\b(TypeError|RangeError|ReferenceError)\b/.test(l)))
 }
 
-export const offlineEnv = (root, port) => ({
-  NODE_OPTIONS: `--import=${pathToFileURL(join(HERE, 'offline.mjs')).href}`,
-  FUZZ_ONLY_PORT: String(port),
-  GIT_ALLOW_PROTOCOL: 'file',
-  GIT_TERMINAL_PROMPT: '0',
-  GIT_CEILING_DIRECTORIES: root,
-})
-
 async function open() {
   const w = await world({ pushesTo: 'github.com/jl/gad' })
   withLogs(w)
@@ -144,37 +135,25 @@ export async function round({ seed, examples, phases }) {
   })
 }
 
-function numberArg(name) {
-  const text = process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1]
-  if (text !== undefined && !/^[1-9]\d*$/.test(text)) {
-    console.error(`--${name} is a whole number from 1, not ${JSON.stringify(text)}`)
-    process.exit(2)
-  }
-  return text === undefined ? undefined : Number(text)
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const first = (numberArg('seed') ?? Date.now()) % 1e9
-  const until = performance.now() + (numberArg('seconds') ?? 0) * 1000
-  const examples = numberArg('examples')
+/** @param {{ seed: number, cases?: number, seconds?: number, at?: number }} o */
+export async function runRounds({ seed: first, cases = 1, seconds = 0, at }) {
   const why = missing()
-  if (why) {
-    console.error(why)
-    process.exit(2)
-  }
-  let seed = first
+  if (why) throw new Error(why)
+  const until = performance.now() + seconds * 1000
+  let seed = at ?? first
   let failed = 0
+  let n = 0
   do {
-    const sweeps = await round({ seed, examples })
+    const sweeps = await round({ seed })
     const bad = sweeps.filter(s => s.problems.length)
     for (const s of bad) console.log(`${s.output}\n${s.problems.join('\n')}\n`)
     console.log(`seed ${seed}: ${sweeps.map(s => `${s.token} ${s.sent.length} requests, ${s.reached.length} operations answered 2xx`).join('; ')}`)
+    n += sweeps.reduce((sum, s) => sum + s.sent.length, 0)
     if (bad.length) {
       failed++
-      console.log(`To see this again: npm run fuzz:api -- --seed=${seed}${examples ? ` --examples=${examples}` : ''}\n`)
+      console.log(`To see this again: npm run fuzz -- api --seed=${seed} --cases=1\n`)
     }
     seed++
-  } while (performance.now() < until)
-  console.log(`${failed} of ${seed - first} rounds failed`)
-  process.exit(failed ? 1 : 0)
+  } while (at === undefined && (n < cases || performance.now() < until))
+  return { n, failed }
 }

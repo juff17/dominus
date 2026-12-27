@@ -17,7 +17,7 @@ export function codeUrl(pr: Pr | null, sha: string | undefined, path: string, st
 }
 
 const URL_SOURCE = String.raw`https?:\/\/[^\s<>()\`]*[^\s<>()\`.,;:!?'"]`
-const TOKEN = new RegExp(String.raw`\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\`([^\`\n]+)\`|(${URL_SOURCE})|(?<![\w/.:@-])([\w.@-]+(?:\/[\w.@-]+)*):(\d+)(?:-(\d+))?(?![\w])`, 'g')
+const TOKEN = new RegExp(String.raw`\[([^[\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\`([^\`\n]+)\`|(${URL_SOURCE})|(?<![\w/.:@-])([\w.@-]+(?:\/[\w.@-]+)*):(\d+)(?:-(\d+))?(?![\w])`, 'g')
 
 const isPath = (p: string): boolean => /[./]/.test(p) && !/^\.+$/.test(p)
 

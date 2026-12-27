@@ -1,5 +1,5 @@
 import { list, text as str } from '../../core/coerce.ts'
-import { rec } from '../../core/json.ts'
+import { num, rec } from '../../core/json.ts'
 import { adfMarkdown } from './adf-markdown.ts'
 import { type Result, type TicketComment, type TicketLink, type TicketText, type Tracker, Why } from './tracker.ts'
 
@@ -34,7 +34,7 @@ export function parseText(issue: unknown, comments: unknown, browse: (key: strin
     reporter: str(rec(f.reporter).displayName),
     links: list(f.issuelinks).map(l => linkOf(l, browse)).filter((l): l is TicketLink => l !== null),
     comments: comments === null ? null : said,
-    commentCount: Math.max(said.length, Number(rec(comments).total) || 0),
+    commentCount: Math.max(said.length, num(rec(comments).total)),
   }
 }
 

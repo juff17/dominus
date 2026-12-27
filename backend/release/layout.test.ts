@@ -98,3 +98,7 @@ test('the app: a release runs its own Electron, a checkout the one npm installed
   const release = join(box, 'install', 'versions', '2.9.0')
   assert.deepEqual(appCommand(release), { cmd: join(release, 'desktop', 'electron', 'electron'), args: [join(release, 'desktop', 'app')] })
 })
+
+test('a release description’s version loses the space around it', () => {
+  assert.equal(parseLatest({ version: ' v1.2.3\n', url: 'https://a.dev/x', sha256: 'a'.repeat(64) })?.version, '1.2.3')
+})

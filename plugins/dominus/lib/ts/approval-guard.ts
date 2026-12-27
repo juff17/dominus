@@ -30,6 +30,7 @@ const SETTINGS_WORD = /agent-hub(?:\/\.?)*\/settings\.json\b|\bAGENT_HUB_SETTING
 const SETTINGS_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/settings\.json(?=\n?$)/
 const STORE_WORD = /agent-hub(?:\/\.?)*\/api-tokens\.json\b/
 const STORE_PATH = /(?:^|[/=])agent-hub(?:\/\.?)*\/api-tokens\.json(?=\n?$)/
+const LONGEST_PATH = 4096
 const FILE_TOOLS = new Map([
   ['Read', 'file_path'],
   ['Grep', 'path'],
@@ -193,6 +194,7 @@ function fileRefusal(tool: string, toolInput: unknown, field: string): string | 
   const value = get(dictOr(toolInput), field)
   const raw = truthy(value) ? value : ''
   if (typeof raw !== 'string' || !raw) return null
+  if (raw.length > LONGEST_PATH) return CANT_READ_REASON
   const path = pathExpanduser(raw)
   let real = path
   try {

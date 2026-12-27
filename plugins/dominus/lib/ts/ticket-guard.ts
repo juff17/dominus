@@ -76,14 +76,14 @@ function parsed(value: unknown): unknown {
 
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('__') < 0 ? 0 : name.lastIndexOf('__') + 2)
 
+const isWrite = (name: string): boolean => name === MOVE || name === EDIT || COMMENTS.has(name)
+
 function unwrap(tool: string, args: Args): [string, Args] {
   const name = lastPart(tool)
   if (!EXECUTE.has(name)) return [name, args]
-  const innerKey = INNER_NAME.find(k => typeof get(args, k) === 'string')
-  const inner = innerKey === undefined ? '' : (get(args, innerKey) as string)
-  const argsKey = INNER_ARGS.find(k => Object.hasOwn(args, k))
-  const innerArgs = argsKey === undefined ? {} : parsed(args[argsKey])
-  return [lastPart(inner), isDict(innerArgs) ? innerArgs : {}]
+  const named = INNER_NAME.map(k => get(args, k)).filter(v => typeof v === 'string').map(lastPart)
+  const inner = named.find(isWrite) ?? named[0] ?? ''
+  return [inner, Object.assign({}, ...INNER_ARGS.map(k => parsed(get(args, k))).filter(isDict))]
 }
 
 function entries(path: string): Record<string, unknown>[] {
@@ -209,7 +209,7 @@ function check(event: Record<string, unknown>, started: number, env: NodeJS.Proc
   const input = get(event, 'tool_input')
   if (typeof tool !== 'string' || !isDict(input)) throw new TypeError('tool_name or tool_input missing')
   const [name, args] = unwrap(tool, input)
-  if (name !== MOVE && name !== EDIT && !COMMENTS.has(name)) return null
+  if (!isWrite(name)) return null
   const role = sessionRole(event, env, read)
   if (!role) {
     LOG.debug('not a ticket session', { tool })

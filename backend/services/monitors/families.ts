@@ -1,3 +1,4 @@
+import { own } from '../../core/own.ts'
 import { monitorsOf, startedToWatch } from '../../agents/board.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { AgentRole } from '../../agents/roles.ts'
@@ -67,8 +68,8 @@ function endedAs(key: string, members: readonly Member[], kept: readonly KeptPr[
   const said = monitorsOf(members)
     .filter(m => sameUrl(monitorUrl(m)) === key)
     .sort((a, b) => b.startedAt - a.startedAt)
-    .flatMap(m => tagsOf(m).findLast(tag => ENDED_AS[tag]) ?? [])
-  return ENDED_AS[said[0] ?? ''] ?? kept.find(p => ENDED_AS[p.state])?.state ?? FamilyState.Unknown
+    .flatMap(m => tagsOf(m).findLast(tag => own(ENDED_AS, tag)) ?? [])
+  return own(ENDED_AS, said[0] ?? '') ?? kept.find(p => own(ENDED_AS, p.state))?.state ?? FamilyState.Unknown
 }
 
 export function prFamilies(agents: readonly Member[], from: FamilySources): PrFamily[] {

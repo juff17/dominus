@@ -48,8 +48,8 @@ export function emptyTranscript(): Transcript {
     baseCtx: 0,
     model: '',
     branch: '',
-    monitors: {},
-    armed: {},
+    monitors: Object.create(null),
+    armed: Object.create(null),
     queued: [],
     names: { custom: '', agent: '', ai: '', auto: '', prev: '' },
   }
@@ -222,7 +222,7 @@ function dropUnshownRuns(t: Transcript, description: string): void {
 }
 
 const ENDED_KEPT_MS = 2 * 3600_000
-const RECAP_HINT = /\s*\(turn off recaps in \/config\)\s*$/
+const RECAP_HINT = /\(turn off recaps in \/config\)$/
 
 function addUser(t: Transcript, content: unknown, at: number): void {
   if (typeof content === 'string' && content.startsWith('<task-notification>')) {
@@ -273,7 +273,7 @@ export function addEntry(t: Transcript, entry: unknown): void {
     return
   }
   if (entry.type === 'system' && entry.subtype === 'away_summary') {
-    const recap = str(entry.content).replace(RECAP_HINT, '').trim()
+    const recap = str(entry.content).trim().replace(RECAP_HINT, '').trim()
     if (recap) t.recap = { text: recap, at }
     return
   }

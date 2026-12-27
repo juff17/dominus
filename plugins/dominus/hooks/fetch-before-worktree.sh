@@ -25,8 +25,14 @@ else
   exit 0
 fi
 
-safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.ext.allow=never)
-if ! err=$(GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet --upload-pack=git-upload-pack "$remote" </dev/null 2>&1); then
+users() { git -C / config "$@" 2>/dev/null; }
+plain_ssh='^ssh( (-[46]|-p [0-9]+|-i [A-Za-z0-9_./~+@-]+|-o IdentitiesOnly=(yes|no)))*$'
+ssh=$(git config core.sshCommand)
+[[ $ssh =~ $plain_ssh ]] || ssh=$(users core.sshCommand)
+
+safe=(-c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.ext.allow=never -c protocol.git.allow=never -c core.askPass="$(users core.askPass)" -c credential.helper=)
+while IFS= read -r helper; do safe+=(-c credential.helper="$helper"); done < <(users --get-all credential.helper)
+if ! err=$(GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-${ssh:-ssh}} GIT_TERMINAL_PROMPT=0 timeout 30 git "${safe[@]}" fetch --quiet --upload-pack=git-upload-pack "$remote" </dev/null 2>&1); then
   msg="git fetch $remote failed before making the worktree, so it starts from the last fetch: ${err:-timed out}"
   jq -n --arg m "$msg" '{systemMessage: $m}'
 fi

@@ -27,3 +27,7 @@ test('the dominus plugin Claude Code installed for the user, from installed_plug
   assert.equal(pluginVersion(JSON.stringify({ plugins: {} })), '')
   assert.equal(pluginVersion('not json'), '')
 })
+
+test('a plugins file of the wrong shape names no version', () => {
+  for (const text of ['null', '[]', '{"plugins":null}', '{"plugins":{"dominus@dominus":{}}}', '{"plugins":{"dominus@dominus":[null,{"version":[1]}]}}']) assert.equal(pluginVersion(text), '', text)
+})

@@ -60,3 +60,9 @@ test('a toast with no URL, or only code references, stays one piece of text', ()
   assert.deepEqual(links('Sent to login-bug: see src/a.ts:3 and `x`'), [{ text: 'Sent to login-bug: see src/a.ts:3 and `x`' }])
   assert.deepEqual(links('ftp://x.dev/a and https:// alone'), [{ text: 'ftp://x.dev/a and https:// alone' }])
 })
+
+test('a long run of open brackets is read at once', () => {
+  const started = performance.now()
+  assert.equal(pieces('[:'.repeat(30_000), () => null).length, 1)
+  assert.ok(performance.now() - started < 1000)
+})

@@ -285,3 +285,10 @@ test('the list moves from its old folder once, and never over a newer one', () =
   assert.equal(moveOldStore(from, to), false)
   assert.equal(readFileSync(to, 'utf8'), '{"v":1,"items":[]}')
 })
+
+test('a stored todo with fields of the wrong type is read with them empty', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'todo-odd-')), 'todos.json')
+  writeFileSync(file, JSON.stringify({ v: 1, items: [{ id: 'abc', title: 't', created: 1, done: null, cat: -1, note: [1], type: { toString: 1 }, root: null }] }))
+  const [item] = load(file)
+  assert.deepEqual([item.cat, item.note, item.type, item.root, item.repo], ['follow-up', '', null, '', 'none'])
+})

@@ -1,3 +1,4 @@
+import { own } from '../../../backend/core/own.ts'
 import type { Parsed } from './diffrows.ts'
 
 export type Token = [text: string, cls: string]
@@ -51,12 +52,12 @@ const BY_SHEBANG: Record<string, string> = {
 
 export function langOf(path: string, firstLine = ''): string | null {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-  const byName = BY_NAME[name] ?? (name.startsWith('dockerfile.') || name.startsWith('containerfile.') ? 'dockerfile' : undefined)
+  const byName = own(BY_NAME, name) ?? (name.startsWith('dockerfile.') || name.startsWith('containerfile.') ? 'dockerfile' : undefined)
   if (byName) return byName
   const dot = name.lastIndexOf('.')
-  if (dot > 0) return BY_EXT[name.slice(dot + 1)] ?? null
+  if (dot > 0) return own(BY_EXT, name.slice(dot + 1)) ?? null
   const m = /^#!\s*(?:\/usr\/bin\/env\s+(?:-\S+\s+)*)?(?:\S*\/)?([\w.-]+)/.exec(firstLine)
-  return m ? (BY_SHEBANG[m[1].replace(/[\d.]+$/, '')] ?? null) : null
+  return m ? (own(BY_SHEBANG, m[1].replace(/[\d.]+$/, '')) ?? null) : null
 }
 
 export function filesOf(p: Parsed): { old: string; new: string } {

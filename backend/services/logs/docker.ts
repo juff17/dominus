@@ -1,3 +1,4 @@
+import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
 import { type Place, LOOSE, PlaceError, placeText, sayPath } from './place.ts'
 import { type Origin, type Status, Tone, type Unit } from './types.ts'
@@ -40,7 +41,7 @@ const STATE_TONE: Record<string, Tone> = { running: Tone.Ok, restarting: Tone.Ba
 export function toneOf(c: Pick<Container, 'state' | 'says'>): Tone {
   if (c.state === 'exited') return /^Exited \((0|143|137|130)\)/.test(c.says) ? Tone.Off : Tone.Bad
   if (c.state === 'running' && c.says.includes('(unhealthy)')) return Tone.Bad
-  return STATE_TONE[c.state] ?? Tone.Off
+  return own(STATE_TONE, c.state) ?? Tone.Off
 }
 
 export const shortOf = (c: Container, all: readonly Container[]): string => (all.filter(x => x.project === c.project && x.service === c.service).length > 1 && c.n ? `${c.service}-${c.n}` : c.service)
@@ -63,7 +64,7 @@ function ageOf(says: string): number {
 }
 
 export function unitOf(c: Container, all: readonly Container[], restarts = 0): Unit {
-  const [group, groupName] = GROUPS[c.state] ?? ['other', c.state]
+  const [group, groupName] = own(GROUPS, c.state) ?? ['other', c.state]
   const isSick = c.says.includes('(unhealthy)')
   return {
     pod: c.name,
@@ -119,7 +120,7 @@ export async function inspect(w: Pick<LogWorld, 'run'>, ids: readonly string[]):
   if (!r.ok && !r.out.trim() && !/no such/i.test(r.err)) throw new LogProblem(`Docker: ${lastLine(r.err) || 'it can’t be reached'}`)
   for (const l of r.out.split('\n').filter(Boolean)) {
     const [id = '', status = '', startedAt = '', exit = '0', oom = '', restarts = '0'] = l.split('|')
-    out.set(id, { status, startedAt, exit: Number(exit) || 0, oom: oom === 'true', restarts: Number(restarts) || 0 })
+    out.set(id, { status, startedAt, exit: Number.parseInt(exit, 10) || 0, oom: oom === 'true', restarts: Number.parseInt(restarts, 10) || 0 })
   }
   return out
 }

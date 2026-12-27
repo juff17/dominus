@@ -30,7 +30,7 @@ export function parseNumstat(text: string): Map<string, Counts> {
     const [add, del, path] = parts[i].split('\t')
     if (del === undefined) continue
     const key = path || (i++, parts[++i])
-    counts.set(key, { add: Number(add) || 0, del: Number(del) || 0, binary: add === '-' })
+    if (key) counts.set(key, { add: Number.parseInt(add, 10) || 0, del: Number.parseInt(del, 10) || 0, binary: add === '-' })
   }
   return counts
 }

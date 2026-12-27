@@ -23,7 +23,7 @@ const LEVEL_NAMES: Record<SourceId, readonly string[]> = {
 }
 const SERVICE_DEPTH: Record<SourceId, number> = { docker: 2, kubernetes: 3 }
 
-const CONTEXT = /^[^\s-][^\s\p{Cc}]{0,252}$/u
+const CONTEXT = /^[^\s\p{Cc}-][^\s\p{Cc}]{0,252}$/u
 const KUBE_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/
 const DOCKER_NAME = /^[A-Za-z0-9_][\w.-]{0,127}$/
 const MOST = 1000

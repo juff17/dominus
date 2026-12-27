@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
+import { rec, records, str } from '../../../backend/core/json.ts'
 import { CLAUDE_DIR } from '../../../backend/core/paths.ts'
 import { isNewer, latestUrl, parseLatest } from '../../../backend/release/layout.ts'
 import type { Notice } from './notices.ts'
@@ -51,8 +52,8 @@ export function skewStep(app: string, daemon: string, restarted: boolean): SkewS
 
 export function pluginVersion(text: string, id = 'dominus@dominus'): string {
   try {
-    const list = (JSON.parse(text) as { plugins?: Record<string, { scope?: string; version?: string }[]> }).plugins?.[id] ?? []
-    return list.find(p => (p.scope ?? 'user') === 'user')?.version ?? ''
+    const list = records(rec(rec(JSON.parse(text)).plugins)[id])
+    return str(list.find(p => (p.scope ?? 'user') === 'user')?.version)
   } catch (err) {
     log.warn('installed plugins unparsable', { err: errorMessage(err) })
     return ''

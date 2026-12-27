@@ -424,3 +424,9 @@ test('save_ticket_draft posts the version to its draft, with the id kept to one 
   assert.equal(bad.isError, true)
   assert.equal(api.calls[1].path, '/v1/tickets/drafts/..%2Fx/versions')
 })
+
+test('an argument a tool doesn’t have is refused even when every object has one by that name, and a list of strings holds only strings', () => {
+  const schema = toolNamed('list_agents')?.inputSchema ?? {}
+  for (const name of ['constructor', 'toString', '__proto__']) assert.equal(argsProblem(schema, JSON.parse(`{"${name}":1}`)), `${name} is not one of this tool's arguments`)
+  assert.equal(argsProblem(toolNamed('finish_todo')?.inputSchema ?? {}, { ids: ['a', {}] }), 'ids must hold only strings')
+})

@@ -56,7 +56,7 @@ export function withTyped(head: string, label: string, typed: string): string {
 }
 
 export function typedPart(s: unknown): string {
-  const text = String(s ?? '')
+  const text = typeof s === 'string' ? s : ''
   if (!text.startsWith(HUB)) return text
   const at = text.indexOf('\n\n')
   return at < 0 ? '' : text.slice(at + 2).replace(/^[^\n]*:\n/, '')

@@ -26,6 +26,8 @@ import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
 import { RouteScope } from './auth.ts'
 
+const MOST_PASTED = 20
+
 export function fullProposal(p: Proposal, ctx: Context) {
   return {
     ...summary(p, ctx.agents(), ctx.prsOf),
@@ -294,7 +296,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       const always = bool(o, 'always') ?? false
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       const drop = strings(o, 'drop')
-      const images = strings(o, 'images')
+      const images = strings(o, 'images', MOST_PASTED)
       const skipImages = bool(o, 'skipImages')
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
         svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),

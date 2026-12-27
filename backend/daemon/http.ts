@@ -211,10 +211,11 @@ export function limitOf(q: URLSearchParams, or: number, most: number): number {
   return n
 }
 
-export function strings(o: Obj, key: string): string[] | undefined {
+export function strings(o: Obj, key: string, most = Number.POSITIVE_INFINITY): string[] | undefined {
   const v = o[key]
   if (v === undefined || v === null) return undefined
   if (!Array.isArray(v) || !v.every(x => typeof x === 'string')) throw invalid(key, `${key} must be a list of strings`)
+  if (v.length > most) throw invalid(key, `${key} holds ${most} at most`)
   return v
 }
 

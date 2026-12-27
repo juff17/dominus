@@ -1,6 +1,7 @@
 import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { file } from '../core/contract.ts'
+import { text } from '../core/coerce.ts'
 import { isRecord, readJsonFile, str, writeAtomic } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -68,7 +69,7 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
     try {
       if (typeof n !== 'object' || n === null) throw new Error('not a note')
       const { title, message, detail, url, session, pane, tmux, at }: Partial<Record<keyof Note, unknown>> = n
-      const when = Number(at) || 0
+      const when = Number(text(at)) || 0
       if (now - when > most) unlinkSync(path)
       else
         notes.push({

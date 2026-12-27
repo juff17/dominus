@@ -155,3 +155,7 @@ test('an ended monitor that left keeps its proposals in reach while its session 
   const row = runRows(left, hosts, '', proposals).find(r => r.key === 'left:s-dot')
   assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['needs', 'left', 'dotfiles #41', 's-dot', 'action'])
 })
+
+test('a PR link whose project leads elsewhere is no PR', () => {
+  for (const url of ['https://github.com/a/../b/pull/1', 'https://github.com/a/b%2F..%2Fc/pull/1', `https://github.com/a/${'b'.repeat(5000)}/pull/1`]) assert.equal(parsePrUrl(url), null)
+})

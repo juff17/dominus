@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
+import { str } from '../../../backend/core/json.ts'
 import { P } from '../../../backend/core/palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
@@ -130,7 +131,7 @@ function guardPermissions(): void {
 }
 
 ipcMain.on('win:minimize', e => asker(e)?.minimize())
-ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: String(id).slice(0, 40), type: String(type).slice(0, 40), err: String(err).slice(0, 500), stack: String(stack).slice(0, 4000) }))
+ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: str(id).slice(0, 40), type: str(type).slice(0, 40), err: str(err).slice(0, 500), stack: str(stack).slice(0, 4000) }))
 ipcMain.on('win:maximize', e => {
   const win = asker(e)
   if (!win) return
@@ -168,7 +169,9 @@ ipcMain.on('terminals:typed', (e, req: unknown, why: unknown) => {
   if (win && typeof req === 'number' && typeof why === 'string') relay.answer(win.id, req, why)
 })
 
-ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown, key?: string) => {
+const NOT_A_REQUEST = { status: 0, type: '', body: { title: 'not a request' } }
+ipcMain.handle('api:call', async (_e, method: unknown, path: unknown, body?: unknown, key?: unknown) => {
+  if (typeof method !== 'string' || typeof path !== 'string') return NOT_A_REQUEST
   const t0 = Date.now()
   try {
     const r = await call(method, path, body, undefined, typeof key === 'string' ? key : undefined)
@@ -180,7 +183,8 @@ ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unkno
   }
 })
 
-ipcMain.handle('api:upload', async (_e, path: string, bytes: Uint8Array, type: string) => {
+ipcMain.handle('api:upload', async (_e, path: unknown, bytes: unknown, type: unknown) => {
+  if (typeof path !== 'string' || !(bytes instanceof Uint8Array) || typeof type !== 'string') return NOT_A_REQUEST
   try {
     return await call('POST', path, undefined, { bytes, type })
   } catch (e) {
@@ -189,16 +193,18 @@ ipcMain.handle('api:upload', async (_e, path: string, bytes: Uint8Array, type: s
   }
 })
 
-ipcMain.handle('pty:open', (e, id: string, argv: string[], cwd: string, cols: number, rows: number) => {
+const isSize = (cols: unknown, rows: unknown): boolean => Number.isInteger(cols) && Number.isInteger(rows)
+ipcMain.handle('pty:open', (e, id: unknown, argv: unknown, cwd: unknown, cols: unknown, rows: unknown) => {
+  if (typeof id !== 'string' || !Array.isArray(argv) || !argv.every(a => typeof a === 'string') || typeof cwd !== 'string' || !isSize(cols, rows)) throw new Error('not a terminal')
   const sender = e.sender
-  pty.open(sender.id, id, argv, cwd, cols, rows, {
+  pty.open(sender.id, id, argv, cwd, cols as number, rows as number, {
     data: (tid, text) => !sender.isDestroyed() && sender.send('pty:data', tid, text),
     exit: (tid, code) => !sender.isDestroyed() && sender.send('pty:exit', tid, code),
   })
 })
-ipcMain.on('pty:write', (e, id: string, data: string) => pty.write(e.sender.id, id, data))
-ipcMain.on('pty:resize', (e, id: string, cols: number, rows: number) => pty.resize(e.sender.id, id, cols, rows))
-ipcMain.on('pty:close', (e, id: string) => pty.close(e.sender.id, id))
+ipcMain.on('pty:write', (e, id: unknown, data: unknown) => typeof id === 'string' && typeof data === 'string' && pty.write(e.sender.id, id, data))
+ipcMain.on('pty:resize', (e, id: unknown, cols: unknown, rows: unknown) => typeof id === 'string' && isSize(cols, rows) && pty.resize(e.sender.id, id, cols as number, rows as number))
+ipcMain.on('pty:close', (e, id: unknown) => typeof id === 'string' && pty.close(e.sender.id, id))
 
 ipcMain.on('logs:open', (e, id: unknown, place: unknown) => {
   const sender = e.sender
@@ -244,7 +250,7 @@ async function openUrl(url: string): Promise<string> {
     }
   })
 }
-ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
+ipcMain.handle('open:url', (_e, url: unknown) => (typeof url === 'string' && /^https?:/.test(url) ? openUrl(url) : 'not a web link'))
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor({ dir: path })))
 ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor({ file: path, line: Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0 })))
 async function inEditor(place: Place): Promise<string> {

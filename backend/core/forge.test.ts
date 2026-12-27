@@ -109,3 +109,19 @@ test('a git remote names its host and project, without a port', () => {
   assert.deepEqual(parseRemote('ssh://git@host:2222/a/b'), ['host', 'a/b'])
   assert.deepEqual(parseRemote('nonsense'), ['', ''])
 })
+
+test('a link whose project leads elsewhere in the forge’s API is no PR or pipeline', () => {
+  for (const project of ['a/b%2F..%2F..%2Fuser', 'a/b%3Fx=1', 'a/b%23x', 'a//b', 'a/b%20c', 'a/b%2525']) {
+    assert.equal(parsePrUrl(`https://github.com/${project}/pull/1`), null, project)
+    assert.equal(parsePrUrl(`https://gitlab.com/${project}/-/merge_requests/1`), null, project)
+    assert.equal(parsePipelineUrl(`https://gitlab.com/${project}/-/pipelines/1`), null, project)
+  }
+  assert.equal(parsePrUrl('https://gitlab.com/a/b.c/d_e-f/-/merge_requests/1')?.repo.project, 'a/b.c/d_e-f')
+})
+
+test('a very long link is no link, and is read at once', () => {
+  const started = performance.now()
+  assert.equal(parsePrUrl(`https://github.com/${'/ '.repeat(40_000)}a/b/pull/1`), null)
+  assert.ok(performance.now() - started < 500)
+  assert.equal(quote('a\ud800'), 'a%EF%BF%BD')
+})

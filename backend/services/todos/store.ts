@@ -8,7 +8,7 @@ import { todoFiler } from '../../core/prompts/todo-filer.ts'
 import { handoffNote, handoffRules } from '../../core/prompts/todo-handoff.ts'
 import { type Image, Kind, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
 import { dir, file } from '../../core/contract.ts'
-import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
+import { isRecord, readJson, str, writeAtomic } from '../../core/json.ts'
 import { LockHeld, lockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { t, text } from '../../core/text.ts'
@@ -185,6 +185,8 @@ export function age(ms: number): string {
 const isItem = (v: unknown): v is Item =>
   isRecord(v) && typeof v.id === 'string' && typeof v.title === 'string' && typeof v.created === 'number'
 
+const whole = (i: Item): Item => ({ ...i, ...(i.type === undefined ? {} : { type: str(i.type) || null }), cat: str(i.cat) || DEFAULT_CATEGORY, note: str(i.note), root: str(i.root), repo: str(i.repo) || 'none' })
+
 function read(file: string): { items: Item[]; other: unknown[] } {
   const r = readJson(file)
   if (!r.found && r.missing) return { items: [], other: [] }
@@ -194,7 +196,7 @@ function read(file: string): { items: Item[]; other: unknown[] } {
     throw new Error(t('todo.store.unreadable', { file, err: 'not a todo list this version can read' }))
   }
   const entries: unknown[] = data.items
-  const items = entries.filter(isItem)
+  const items = entries.filter(isItem).map(whole)
   const other = entries.filter(e => !isItem(e))
   if (other.length) warnOnce(log, 'store entries skipped', new Error('not todo entries'), { path: file, n: other.length })
   return { items, other }

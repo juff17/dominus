@@ -19,6 +19,7 @@ import {
   installedReleases,
   isCheckout,
   isNewer,
+  isRelease,
   kept,
   latestUrl,
   parseLatest,
@@ -75,20 +76,20 @@ async function sha256Of(path: string): Promise<string> {
   return hash.digest('hex')
 }
 
-function unpack(tarball: string): string {
-  mkdirSync(versionsDir(root), { recursive: true })
-  const into = mkdtempSync(join(versionsDir(root), '.unpack-'))
+export function unpack(tarball: string, at = root): string {
+  mkdirSync(versionsDir(at), { recursive: true })
+  const into = mkdtempSync(join(versionsDir(at), '.unpack-'))
   const r = spawnSync('tar', ['-xzf', tarball, '-C', into, '--strip-components=1'], { encoding: 'utf8' })
   if (r.status !== 0) {
     rmSync(into, { recursive: true, force: true })
     throw new Error(`tar couldn’t unpack ${tarball}: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim()}`)
   }
   const version = readVersion(into)
-  if (!version) {
+  if (!isRelease(version)) {
     rmSync(into, { recursive: true, force: true })
-    throw new Error(`${tarball} has no VERSION: not a Dominus release`)
+    throw new Error(version ? `${tarball} says its version is ${JSON.stringify(version.slice(0, 40))}: not a Dominus release` : `${tarball} has no VERSION: not a Dominus release`)
   }
-  const dest = versionDir(root, version)
+  const dest = versionDir(at, version)
   if (existsSync(dest)) renameSync(dest, `${dest}.replaced-${Date.now()}`)
   renameSync(into, dest)
   chmodSync(dest, 0o755)

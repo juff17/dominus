@@ -31,3 +31,7 @@ test('logs can be read from one service down, and levels are named', () => {
   assert.equal(hasBelow(parsePlace('prod-eu/ns/w/p/c')), false)
   assert.equal(textOf(serviceOf(parsePlace('prod-eu/ns/w/p/c'))), 'prod-eu/ns/w')
 })
+
+test('a place that starts with a control character is refused', () => {
+  for (const place of ['%00', '%00/ns/web', '%1b']) assert.throws(() => parsePlace(place), PlaceError)
+})

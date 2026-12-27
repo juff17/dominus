@@ -1,3 +1,4 @@
+import { trimEnds } from '../../core/trim.ts'
 import { isRecord, readPlain, rec } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
@@ -86,7 +87,7 @@ const HEADING = re(`^(#{1,6})${S}+(.*)$`)
 const BULLET = re(`^(${S}*)[-*+]${S}+(.*)$`)
 const NUMBERED = re(`^(${S}*)${D}+[.)]${S}+(.*)$`)
 const IMAGE = re(`!\\[([^\\]]*)\\]\\(([^)${S.slice(1, -1)}]+)\\)`, 'g')
-const LINK = re(`(?<!!)\\[([^\\]]+)\\]\\((https?://[^)${S.slice(1, -1)}]+)\\)`, 'g')
+const LINK = re(`(?<!!)\\[([^[\\]]+)\\]\\((https?://[^)${S.slice(1, -1)}]+)\\)`, 'g')
 const CODE = re('`([^`]+)`', 'g')
 const WIKI_SPECIAL = re('([{}\\[\\]|])', 'g')
 const MD_ESCAPE = re('\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~^])', 'g')
@@ -99,6 +100,8 @@ const BOLD_ITALIC = re(`\\*\\*\\*(?!${S})(.+?)(?<!${S})\\*\\*\\*`, 'g')
 const BOLD = re('\\*\\*(.+?)\\*\\*|__(.+?)__', 'g')
 const ITALIC = re(`(?<![${W}*\\x00])\\*(?!${S})(.+?)(?<!${S})\\*(?![${W}*])`, 'g')
 const EDGE_SPACE = re(`^${S}+|${S}+$`, 'g')
+
+const OUR_MARKS = re('[\\x00\\x01]', 'g')
 
 const wikiEscape = (text: string): string => text.replace(WIKI_SPECIAL, '\\$1')
 const strip = (text: string): string => text.replace(EDGE_SPACE, '')
@@ -152,7 +155,7 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
     used.push(name)
     return `!${name}|thumbnail!${caption ? ` _${wikiEscape(caption)}_` : ''}`
   }
-  const rows = lines(markdown)
+  const rows = lines(markdown.replace(OUR_MARKS, ''))
   const out: string[] = []
   let fence: string | null = null
   for (const [at, line] of rows.entries()) {
@@ -187,7 +190,7 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
   if (fence !== null) out.push('{code}')
   const rest = [...new Set(attached.values())].filter(name => !used.includes(name))
   if (rest.length) out.push('', ...rest.map(name => `!${name}|thumbnail!`))
-  return out.join('\n').replace(/^\n+|\n+$/g, '')
+  return trimEnds(out.join('\n'), '\n')
 }
 
 export function ticketKey(url: string, c: Pick<JiraLogin, 'site'>): string {

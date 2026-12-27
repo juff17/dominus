@@ -58,7 +58,7 @@ info:
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
       this file, and fails when a route is missing from it. `npm run
-      fuzz:api` has Schemathesis send every operation generated requests,
+      fuzz -- api` has Schemathesis send every operation generated requests,
       good and bad.
 servers:
   - url: http://localhost

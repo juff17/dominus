@@ -1,9 +1,10 @@
+import { own } from '../../core/own.ts'
 import { type Agent, AgentKind, AgentState, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../owner.ts'
 import { ForgeId } from '../../core/forge.ts'
-import { prRef, sameUrl } from '../../core/pr-label.ts'
+import { LONGEST_LINK, isProject, prRef, sameUrl } from '../../core/pr-label.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { parsePipeTarget, targetLabel } from './pipelines.ts'
@@ -13,10 +14,11 @@ export { sameUrl }
 export type PrRef = { forge: ForgeId; host: string; repo: string; number: number }
 
 export function parsePrUrl(url: string): PrRef | null {
+  if (url.length > LONGEST_LINK) return null
   const gh = /^https?:\/\/([^/]+)\/([^?#]+?)\/pull\/(\d+)/i.exec(url)
-  if (gh) return { forge: ForgeId.Gh, host: gh[1].toLowerCase(), repo: gh[2], number: Number(gh[3]) }
+  if (gh) return !isProject(gh[2]) ? null : { forge: ForgeId.Gh, host: gh[1].toLowerCase(), repo: gh[2], number: Number(gh[3]) }
   const gl = /^https?:\/\/([^/]+)\/([^?#]+?)(?:\/-)?\/merge_requests\/(\d+)/i.exec(url)
-  return gl ? { forge: ForgeId.Gl, host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
+  return gl && isProject(gl[2]) ? { forge: ForgeId.Gl, host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
 }
 
 export function refLabel(forge: ForgeId, repo: string, number: number, me = ''): string {
@@ -101,7 +103,7 @@ export const pipeTargetOf = (prompt: string, command = ''): string => pipeOnly((
 
 type Kinded = Pick<StripMonitor<Agent>, 'kind'> & { command?: string; agent: Pick<Agent, 'prompt'> }
 export function kindOf(m: Kinded): MonitorKind {
-  const kind = KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? MonitorKind.Other
+  const kind = own(KIND, m.kind) ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? MonitorKind.Other
   return kind === MonitorKind.Pr && pipeTargetOf(m.agent.prompt, m.command) ? MonitorKind.Pipe : kind
 }
 

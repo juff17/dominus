@@ -11,7 +11,7 @@ export function open(owner: number, id: string, place: string, onEvent: (e: ApiE
     onEvent({ type: 'connection', data: { isUp: false, status: 429, err: 'Too many logs are open at once. Close one first' } })
     return
   }
-  streams.set(owner, id, follow(onEvent, `/v1/logs/stream?place=${encodeURIComponent(place)}`))
+  streams.set(owner, id, follow(onEvent, `/v1/logs/stream?place=${encodeURIComponent(place.toWellFormed())}`))
 }
 
 export const { close, closeOwned, closeAll } = streams

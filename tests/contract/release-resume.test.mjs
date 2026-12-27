@@ -19,18 +19,25 @@ const jq = data => {
   process.stdout.write(at < 0 ? JSON.stringify(data) : execFileSync('jq', ['-r', args[at + 1]], { input: JSON.stringify(data) }))
 }
 const did = args.slice(0, 2).join(' ')
+const next = list => (list.length > 1 ? list.shift() : list[0])
+const titleOf = tree => 'Fuzz ' + tree + ' with 100000 cases'
 if (did === 'pr list') jq(w.pr ? [w.pr] : [])
 else if (did === 'pr create') {
   w.pr = { url: 'https://pr/1', state: 'OPEN', headRefOid: 'abc', mergeCommit: null, body: fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8') }
   console.log(w.pr.url)
 } else if (did === 'pr view') jq(w.pr)
-else if (did === 'run list') jq(w.runs.length > 1 ? w.runs.shift() : w.runs[0])
+else if (did === 'run list' && args.includes('fuzz.yml')) jq(w.fuzz.filter(f => !f.isLater).map(f => ({ ...next(f.states), displayTitle: titleOf(f.tree) })))
+else if (did === 'workflow run') {
+  const given = name => args.find(a => a.startsWith(name + '='))?.slice(name.length + 1)
+  w.fuzz.push({ tree: given('tree'), commit: given('commit'), states: w.starts })
+} else if (did === 'run list') jq(next(w.runs))
 else if (did === 'pr merge') Object.assign(w.pr, { state: 'MERGED', mergeCommit: { oid: w.squash } })
 else if (did === 'release view' && w.release) jq(w.release)
 else process.exitCode = 1
 fs.writeFileSync(file, JSON.stringify(w))
 `
 const run = (status, conclusion = '') => [{ status, conclusion, url: 'https://run/1' }]
+const state = (status, conclusion = '') => ({ status, conclusion, url: 'https://fuzz/1' })
 
 const dirs = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
@@ -66,7 +73,7 @@ function repo(world = {}) {
   const squash = commit('VERSION', '1.1.0\n')
   const later = commit('later', 'merged after the release\n')
   git('push', '-q', 'origin', 'main')
-  writeFileSync(file, JSON.stringify({ calls: [], pr: null, release: null, squash, runs: [run('completed', 'success')], ...world }))
+  writeFileSync(file, JSON.stringify({ calls: [], pr: null, release: null, squash, runs: [run('completed', 'success')], fuzz: [], starts: [state('in_progress'), state('completed', 'success')], ...world }))
   const release = (...args) => {
     const r = spawnSync(join(root, 'scripts/release.sh'), args, {
       encoding: 'utf8',
@@ -75,14 +82,16 @@ function repo(world = {}) {
     })
     return { status: r.status, said: r.stdout + r.stderr, world: JSON.parse(readFileSync(file, 'utf8')) }
   }
-  return { root, git, squash, later, release, tags: () => ({ here: git('tag', '-l'), pushed: git('ls-remote', '--tags', 'origin') }) }
+  const treeOf = ref => git('rev-parse', `${ref}^{tree}`)
+  const setWorld = change => writeFileSync(file, JSON.stringify(Object.assign(JSON.parse(readFileSync(file, 'utf8')), change)))
+  return { root, git, squash, later, release, treeOf, setWorld, tags: () => ({ here: git('tag', '-l'), pushed: git('ls-remote', '--tags', 'origin') }) }
 }
 const did = (world, what) => world.calls.filter(c => c.startsWith(what)).length
 
 test('a release waits while its PR has no test run yet, then tags the merged commit and not a later one', () => {
   const r = repo({ runs: [[], run('queued'), run('in_progress'), run('completed', 'success')] })
   const { said, world } = r.release('--resume', 'v1.1.0')
-  assert.equal(did(world, 'run list'), 4, said)
+  assert.equal(world.calls.filter(c => c.startsWith('run list') && c.includes('tests.yml')).length, 4, said)
   assert.equal(did(world, 'pr merge'), 1, said)
   assert.equal(world.pr.body.trim(), '- new')
   assert.equal(r.git('rev-parse', 'v1.1.0^{commit}'), r.squash)
@@ -127,4 +136,44 @@ test('a published release is never built, uploaded or deleted again', () => {
     assert.equal(did(world, 'release delete') + did(world, 'release create'), 0)
   }
   assert.equal(existsSync(join(r.root, 'dist')), false)
+})
+
+test('a release starts a fuzz run on its PR’s code and on the merged code, waits for each, and only then tags', () => {
+  const r = repo()
+  const { said, world } = r.release('--resume', 'v1.1.0')
+  assert.deepEqual(world.fuzz.map(f => [f.commit, f.tree]), [[r.git('rev-parse', 'release-v1.1.0'), r.treeOf('release-v1.1.0')], [r.squash, r.treeOf(r.squash)]], said)
+  assert.ok(world.calls.findLastIndex(c => c.startsWith('workflow run')) > world.calls.findIndex(c => c.startsWith('pr merge')))
+  assert.equal(r.tags().here, 'v1.1.0')
+})
+
+test('merged code that is the PR’s code to the byte isn’t fuzzed twice', () => {
+  const r = repo()
+  r.git('switch', '-q', 'release-v1.1.0')
+  r.git('commit', '-q', '--allow-empty', '-m', 'same')
+  r.setWorld({ squash: r.git('rev-parse', 'HEAD~1') })
+  assert.equal(r.release('--resume', 'v1.1.0').world.fuzz.length, 1)
+})
+
+test('a fuzz run that failed or was cut off stops a release before it is merged or tagged, even when another one passed', () => {
+  for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
+    const r = repo()
+    const tree = r.treeOf('release-v1.1.0')
+    r.setWorld({ fuzz: [{ tree, states: [state('completed', 'success')] }, { tree, states: [state('completed', conclusion)] }] })
+    const { status, said, world } = r.release('--resume', 'v1.1.0')
+    assert.equal(status, 1)
+    assert.match(said, new RegExp(`didn't pass \\(${conclusion} https://fuzz/1\\), so nothing is published`))
+    assert.equal(did(world, 'pr merge') + did(world, 'workflow run'), 0)
+    assert.deepEqual(r.tags(), { here: '', pushed: '' })
+  }
+})
+
+test('a fuzz run on other code doesn’t count, and publishing again needs one too', () => {
+  const r = repo({ fuzz: [{ tree: 'a'.repeat(40), states: [state('completed', 'success')] }], starts: [state('completed', 'failure')] })
+  r.git('tag', 'v1.1.0', r.squash)
+  const { status, said, world } = r.release('--publish-only', 'v1.1.0')
+  assert.equal(status, 1)
+  assert.match(said, /nothing is published/)
+  assert.equal(world.fuzz.at(-1).tree, r.treeOf(r.squash))
+  assert.equal(did(world, 'release create'), 0)
+  assert.equal(r.tags().pushed, '')
 })

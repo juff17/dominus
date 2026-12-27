@@ -1,6 +1,7 @@
 import { loginCommand } from './cli.ts'
 import { type Fields, Level, type Logger, errorMessage } from './log.ts'
 import { inPath, isRunnable } from './paths.ts'
+import { LONGEST_LINK, isProject } from './pr-label.ts'
 import type { RunResult, Runner } from './proc.ts'
 
 export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
@@ -85,6 +86,7 @@ export type Repo = { kind: ForgeKind; cli: 'gh' | 'glab'; host: string; project:
 export const repoAt = (kind: ForgeKind, host: string, project: string): Repo => ({ kind, cli: KIND_CLI[kind], host, project })
 
 export function splitUrl(url: string): [string, string] | null {
+  if (url.length > LONGEST_LINK) return null
   let u: URL
   try {
     u = new URL(url.trim())
@@ -112,18 +114,18 @@ export function forHost(host: string): ForgeKind | null {
 export function parsePrUrl(url: string): { repo: Repo; number: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^(.+?)\/pull\/(\d+)/.exec(path)
-  if (gh) return { repo: repoAt(ForgeKind.Github, host, gh[1]), number: Number(gh[2]) }
+  if (gh && isProject(gh[1])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), number: Number(gh[2]) }
   const gl = /^(.+?)\/-\/merge_requests\/(\d+)/.exec(path)
-  if (gl) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), number: Number(gl[2]) }
+  if (gl && isProject(gl[1])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), number: Number(gl[2]) }
   return null
 }
 
 export function parsePipelineUrl(url: string): { repo: Repo; id: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(path)
-  if (gh) return { repo: repoAt(ForgeKind.Github, host, gh[1]), id: Number(gh[2]) }
+  if (gh && isProject(gh[1])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), id: Number(gh[2]) }
   const gl = /^(.+?)\/-\/pipelines\/(\d+)/.exec(path)
-  if (gl) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), id: Number(gl[2]) }
+  if (gl && isProject(gl[1])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), id: Number(gl[2]) }
   return null
 }
 
@@ -141,7 +143,7 @@ export function loginHint(cli: string, host: string): string {
   return `${cli} isn’t logged in${where}, or its token lacks a permission this needs. Run \`${login}\` in a terminal${page} (the README’s Tokens section lists the permissions), then try again`
 }
 
-export const quote = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+export const quote = (s: string): string => encodeURIComponent(s.toWellFormed()).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 export const projectPath = (r: Pick<Repo, 'project'>): string => `projects/${quote(r.project)}`
 
 export const MERGE_REF = /^refs\/merge-requests\/(\d+)\/(?:merge|train)$/

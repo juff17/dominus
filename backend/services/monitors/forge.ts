@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { ApiError, CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
-import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
+import { type JsonRecord, isRecord, maybeNum, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { type Runner, pool } from '../../core/proc.ts'
 import { type Pipeline, githubPipeline, gitlabPipeline } from './checks.ts'
@@ -139,7 +139,7 @@ function gitlabBranch(mr: JsonRecord, detail: JsonRecord): Branch {
   const conflicts = detail.has_conflicts ?? mr.has_conflicts
   const status = str(detail.detailed_merge_status || mr.detailed_merge_status)
   if (conflicts === true || status === 'conflict') return { state: BranchState.Conflict, behind: null }
-  const behind = typeof detail.diverged_commits_count === 'number' ? detail.diverged_commits_count : null
+  const behind = maybeNum(detail.diverged_commits_count) ?? null
   if ((behind ?? 0) > 0 || status === 'need_rebase') return { state: BranchState.Behind, behind }
   return behind === 0 || status === 'mergeable' ? { state: BranchState.Ok, behind: 0 } : { state: BranchState.Unknown, behind }
 }

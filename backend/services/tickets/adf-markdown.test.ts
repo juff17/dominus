@@ -51,3 +51,15 @@ test('no description is empty, and plain text is kept', () => {
   assert.equal(adfMarkdown(null), '')
   assert.equal(adfMarkdown('  plain  '), 'plain')
 })
+
+test('an attribute of a type Jira never sends is left out', () => {
+  const odd = { toString: 1 }
+  const doc = { content: [{ type: 'orderedList', attrs: { order: [odd] }, content: [{ type: 'listItem', content: [{ type: 'text', text: 'a' }] }] }, { type: 'heading', attrs: { level: odd }, content: [{ type: 'text', text: 'b' }] }, { type: 'paragraph', content: [{ type: 'date', attrs: { timestamp: odd } }, { type: 'text', text: 'c' }] }] }
+  assert.equal(adfMarkdown(doc), '1. a\n\n# b\n\nc')
+})
+
+test('a code block of blank lines is read at once', () => {
+  const started = performance.now()
+  adfMarkdown({ content: [{ type: 'codeBlock', content: [{ type: 'text', text: '\n '.repeat(30_000) }] }] })
+  assert.ok(performance.now() - started < 1000)
+})

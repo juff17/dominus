@@ -1,3 +1,5 @@
+/** @typedef {ReturnType<typeof rng>} Rng */
+
 export function rng(seed) {
   let s = seed >>> 0 || 1
   const next = () => {
@@ -13,3 +15,12 @@ export function rng(seed) {
     chance: p => next() < p,
   }
 }
+
+const mixed = n => {
+  let h = n >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return (h ^ (h >>> 16)) >>> 0
+}
+
+export const caseRng = (seed, at) => rng(mixed(mixed(seed) ^ Math.imul(at + 1, 0x9e3779b1)))

@@ -1,4 +1,5 @@
 import { basename, relative } from 'node:path'
+import { text as asText } from '../core/coerce.ts'
 import { CoderId } from './coders/coder.ts'
 import * as text from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -88,7 +89,7 @@ const ARG_MOST = 120
 
 const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unknown> = {
   Bash: i => {
-    const lines = String(i.command ?? '').split('\n').filter(l => l.trim()).length
+    const lines = asText(i.command).split('\n').filter(l => l.trim()).length
     if (lines < 2) return firstLine(i.command)
     const more = ` ${MORE_LINES}${lines - 1}`
     return `${short(firstLine(i.command), ARG_MOST - more.length)}${more}`

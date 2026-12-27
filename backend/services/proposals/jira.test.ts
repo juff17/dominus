@@ -264,3 +264,11 @@ test('an unclosed fence is closed, tabs nest bullets two columns a level, and ed
   assert.equal(wiki('\t- deep\n \t- deeper', {}), '** deep\n** deeper')
   assert.equal(wiki('~~~js\nx\n~~~', {}), '{code:js}\nx\n{code}')
 })
+
+test('wiki: characters it marks its own places with are dropped, and long runs are read at once', () => {
+  assert.equal(wiki('a \x019\x01 `b`', {}), 'a 9 {{b}}')
+  const started = performance.now()
+  assert.equal(wiki(`a${'\n'.repeat(50_000)}b\n\n`, {}).length, 50_002)
+  wiki('['.repeat(50_000), {})
+  assert.ok(performance.now() - started < 2000)
+})

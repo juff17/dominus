@@ -47,7 +47,7 @@ function inlineOf(n: Node): string {
     case 'emoji':
       return escaped(str(attrs.text) || str(attrs.shortName))
     case 'date': {
-      const at = new Date(Number(attrs.timestamp))
+      const at = new Date(Number(str(attrs.timestamp) || Number.NaN))
       return Number.isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 10)
     }
     case 'inlineCard':
@@ -83,7 +83,7 @@ function itemOf(n: Node): string {
 
 function listOf(n: Node): string {
   const isOrdered = str(n.type) === 'orderedList'
-  const first = Number(rec(n.attrs).order ?? 1)
+  const first = Number(str(rec(n.attrs).order) || 1) || 1
   return list(n.content)
     .map(rec)
     .map((item, i) => {
@@ -120,12 +120,12 @@ function blockOf(n: Node): string {
     case 'paragraph':
       return lines(n.content)
     case 'heading':
-      return `${'#'.repeat(Math.min(6, Math.max(1, Number(attrs.level) || 1)))} ${inlines(n.content).replace(/\n/g, ' ')}`
+      return `${'#'.repeat(Math.min(6, Math.max(1, Number(str(attrs.level)) || 1)))} ${inlines(n.content).replace(/\n/g, ' ')}`
     case 'codeBlock': {
       const body = list(n.content)
         .map(c => str(rec(c).text))
         .join('')
-      const fence = /^\s*```/m.test(body) ? '~~~' : '```'
+      const fence = /^[^\S\n]*```/m.test(body) ? '~~~' : '```'
       return `${fence}${str(attrs.language).replace(/[^\w+-]/g, '')}\n${body}\n${fence}`
     }
     case 'blockquote':

@@ -62,3 +62,7 @@ test('an indented line under a bullet continues it, bold and all; an unindented 
     { t: 'p', lines: [[{ t: 'text', v: 'after' }]] },
   ])
 })
+
+test('text holding the characters it marks its own places with never shows undefined', () => {
+  assert.deepEqual(inline('a \uE0009\uE001 b'), [{ t: 'text', v: 'a 9 b' }])
+})
