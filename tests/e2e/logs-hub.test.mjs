@@ -134,7 +134,7 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
     await until('the restart', () => s.seen.lines.some(l => l.kind === 'event' && /k2xaa restarted: OOMKilled, exit 137/.test(l.text)))
     await sleep(500)
     clearInterval(writing)
-    await until('the last line', () => s.seen.lines.some(l => l.text === sent.at(-1)))
+    await until('the last line of each pod', () => sent.slice(-2).every(text => s.seen.lines.some(l => l.text === text)))
     const got = s.seen.lines.filter(l => l.kind === 'line' && l.text.startsWith('roll ')).map(l => l.text)
     assert.deepEqual([...got].sort(), [...sent].sort())
     const events = s.seen.lines.filter(l => l.kind === 'event').map(l => l.text)
