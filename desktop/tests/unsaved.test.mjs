@@ -97,11 +97,11 @@ test('Approvals: an edited reply and an unticked commit outlive a read on window
   await body.fill('Half a thought')
   await refocus('1002-reply-ci')
   assert.equal(await body.inputValue(), 'Half a thought')
-  await page.locator('[data-proposal="1001-push-gad"]').click()
+  await page.locator('[data-proposal="1001-push-gizmo"]').click()
   const commits = page.locator('.ap-detail input[type=checkbox]')
   await until('the commits', async () => (await commits.count()) > 1)
   await commits.first().uncheck()
-  await refocus('1001-push-gad')
+  await refocus('1001-push-gizmo')
   assert.equal(await commits.first().isChecked(), false)
 })
 
