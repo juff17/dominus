@@ -56,7 +56,7 @@ const placed = (id: string, t: Tree, asks: ReturnType<typeof ask>[]) => {
 
 test('a session’s approvals hang off its own row, and stand alone only when the tree has no row for it', () => {
   const asks = [ask('a', 'w'), ask('b', 'm'), ask('c', null)]
-  const pr = { forge: 'gh', host: 'github.com', repo: 'jl/app', number: 4, url: 'U4', title: 't', ref: '#4' } as AgentPr
+  const pr = { forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: 4, url: 'U4', title: 't', ref: '#4' } as AgentPr
   assert.deepEqual(placed('w', treeOf('w', none, [], [agent('w')]), asks), { under: {}, loose: ['a'] })
   assert.deepEqual(placed('w', treeOf('w', { tickets: [], prs: [pr] }, [], [agent('w')]), asks), { under: {}, loose: ['a'] })
   assert.deepEqual(placed('w', treeOf('w', { tickets: ['TB-1'], prs: [] }, [], [agent('w', ['TB-1'])]), asks), { under: { [rowKey('TB-1', 'w')]: ['a'] }, loose: [] })
