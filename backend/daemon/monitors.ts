@@ -3,7 +3,6 @@ import { createHost } from '../agents/coders/host.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
-import { rec, str as textOf } from '../core/json.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
@@ -30,6 +29,7 @@ import { type Monitors, monitors, monitorsWorld } from '../services/monitors/mod
 import { attachDefaults, effortChoices } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
 import { dropNote, readNotes, writeNote } from '../services/notes.ts'
+import { openedPr } from '../services/monitors/opened.ts'
 import { redMain } from '../services/monitors/red-main.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
@@ -87,11 +87,12 @@ export function openMonitors(ctx: Context): Monitors {
     recordHandoff(settled.url, settled.handoff, Date.now(), handoffsFile(), log)
     log.info('handoff saved', { id: p.id, kind: p.kind, chars: settled.handoff.text.length })
   })
-  sharedEngine().onSettled((p, status) => {
-    const forge = p.pr?.forge === 'github' ? 'gh' : p.pr?.forge === 'gitlab' ? 'gl' : null
-    if (p.kind !== 'open' || status !== 'done' || !forge) return
+  sharedEngine().onSettled(p => {
+    const opened = openedPr(p)
+    if (!opened) return
+    const { forge, url } = opened
     log.info('prs read after open', { id: p.id, forge })
-    void m.readOpened(forge, textOf(rec(p.result).url)).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
+    void m.readOpened(forge, url).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
   resumeMonitors(ctx, log)

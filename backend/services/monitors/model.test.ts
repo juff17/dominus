@@ -778,18 +778,20 @@ test('a PR just opened is read again until its forge lists it, then its monitor 
   }
 })
 
-test('a PR just opened that another read listed during the wait is not read again', async () => {
+test('a PR just opened that a read without auto-start listed during the wait still gets its monitor', async () => {
   const { dir, done } = fresh()
   try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
     const { w, calls } = autoWorld(dir, [])
     w.forge = listedFrom(2, calls)
     const m = monitors(w, () => [], () => [])
     w.sleep = async ms => {
       calls.push(['sleep', ms])
-      await m.refreshForge('gh')
+      await m.refreshPrs()
     }
     await m.readOpened('gh', PR.url)
-    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read'])
+    assert.deepEqual(readsAndWaits(calls), ['read', 2000, 'read', 'read'])
+    assert.deepEqual(spawnedFor(calls), [PR.url])
   } finally {
     done()
   }
