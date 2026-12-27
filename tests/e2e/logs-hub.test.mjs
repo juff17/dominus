@@ -33,7 +33,7 @@ async function until(what, fn, ms = 8000) {
 before(() => {
   box = fakeLogs()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
+  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 5000, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
   hub = logHub(world, () => '/home/me/projects')
   const now = Date.now()
   box.cluster(() => petstore(now))
