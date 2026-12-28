@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import { box } from '../fuzz/box.mjs'
@@ -7,7 +9,7 @@ import '../fuzz/stubs/register.mjs'
 
 const b = box()
 Object.assign(process.env, b.env, { DOMINUS_DEV: '1', NODE_OPTIONS: '' })
-const { BrowserWindow, app, seen } = await import('../fuzz/stubs/electron.mjs')
+const { BrowserWindow, app, clipboard, seen } = await import('../fuzz/stubs/electron.mjs')
 const { started } = await import('../fuzz/stubs/child-process.mjs')
 await fromDesktop('main/main.ts')
 after(() => {
@@ -40,4 +42,18 @@ test('a path that is not absolute is refused, as it would name a file relative t
   for (const channel of ['open:path', 'open:reveal', 'open:editor', 'open:file']) for (const path of ['work/a.ts', '../a', '~/a', '']) assert.equal(await seen.handlers.get(channel)(event, path), 'not a path', `${channel} ${path}`)
   seen.listeners.get('clipboard:write')(event, 'x'.repeat(1_000_001))
   assert.deepEqual(seen.opened, [])
+})
+
+test('a copied text reaches the clipboard, and a copy the system refuses is logged without the text', async t => {
+  const copy = text => seen.listeners.get('clipboard:write')(event, text)
+  await copy('first copy')
+  assert.deepEqual(seen.opened, [['clipboard', 'first copy']])
+  t.mock.method(clipboard, 'writeText', async () => {
+    throw new Error('the clipboard is busy')
+  })
+  await copy('private words')
+  const dir = b.env.AGENT_HUB_LOG_DIR
+  const logged = readdirSync(dir).map(f => readFileSync(join(dir, f), 'utf8')).join('')
+  assert.match(logged, /ERROR desktop: text not copied \{"chars":13,"err":"the clipboard is busy"[,}]/)
+  assert.doesNotMatch(logged, /private words/)
 })

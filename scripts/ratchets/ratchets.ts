@@ -47,11 +47,14 @@ const SUPPRESSIONS = [
   /#\s*noqa\b/,
   /#\s*type:\s*ignore\b/,
   /\bpyright:\s*ignore\b/,
-  /\bast-grep-ignore\b/,
 ]
 
+const MARKABLE = ['await-in-loop', 'fixed-wait', 'no-unawaited-async-map']
+const MARK = new RegExp(`^\\s*// ast-grep-ignore: (${MARKABLE.join('|')})$`)
+const reachesTooFar = (line: string, next: string | undefined): boolean => line.includes('ast-grep-ignore') && !(MARK.test(line) && next?.trim())
+
 export function countSuppressions(text: string): number {
-  return text.split('\n').filter(l => SUPPRESSIONS.some(re => re.test(l))).length
+  return text.split('\n').filter((l, i, all) => SUPPRESSIONS.some(re => re.test(l)) || reachesTooFar(l, all[i + 1])).length
 }
 
 export const fileSize: Ratchet = {
@@ -75,13 +78,13 @@ export const suppressions: Ratchet = {
   collect({ files }) {
     const out: Counts = new Map()
     for (const [path, text] of files) {
-      if (!isCode(path) || path.startsWith('scripts/ratchets/')) continue
+      if (!isCode(path) || /^scripts\/(ratchets|ast-grep)\//.test(path)) continue
       const n = countSuppressions(text)
       if (n > 0) out.set(path, n)
     }
     return out
   },
-  fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it.',
+  fix: `A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for.`,
 }
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { ROOT } from '../files.ts'
@@ -65,6 +65,13 @@ test('suppressions counts one per line of each directive kind', () => {
     'plain line',
   ].join('\n')
   assert.equal(countSuppressions(text), 5)
+})
+
+test('a mark on one line is free, and one that hides more than the next line is counted', () => {
+  const mark = '// ast-grep-ignore: await-in-loop'
+  assert.equal(countSuppressions(`${mark}\nawait save()`), 0)
+  assert.equal(countSuppressions(`  // ast-grep-ignore: no-unawaited-async-map\n  items.map(async save => save())`), 0)
+  for (const hides of [`${mark}\n\nawait save()`, mark, `await save() ${mark}`, '// ast-grep-ignore\nawait save()', '// ast-grep-ignore: no-shell-string\nrun()', '// ast-grep-ignore: no-async-foreach\nrun()', `${mark}, no-shell-string\nrun()`]) assert.equal(countSuppressions(hides), 1, hides)
 })
 
 test('suppressions leaves the ratchet folder and non-code files alone', async () => {
@@ -207,7 +214,7 @@ test('the effect messages name what to use instead', () => {
   for (const ratchet of [effects, layoutEffects]) for (const name of ['key=', 'useAdjust', 'changes()', 'useSync', 'useDom', 'effects.ts']) assert.ok(ratchet.fix.includes(name), `${ratchet.name} names ${name}`)
 })
 
-test('a wait of a fixed time in a test is counted, and a poll with a way out, a limit on a wait or the next turn is not', async t => {
+test('a wait of a fixed time is counted, in a test or in the app, and a poll with a way out, a limit on a wait or the next turn is not', async t => {
   const waits = [
     'await sleep(300)',
     'await sleep(POLL_MS + 300)',
@@ -260,11 +267,16 @@ test('a wait of a fixed time in a test is counted, and a poll with a way out, a 
   }
   write('wait', waits)
   write('allowed', allowed)
+  for (const [path, line] of [['backend/wait-app.ts', 'await sleep(300)'], ['desktop/src/renderer/toast.tsx', "setTimeout(() => setToast(''), 3000)"]] as const) {
+    mkdirSync(join(dir, dirname(path)), { recursive: true })
+    writeFileSync(join(dir, path), `async function body() { ${line} }\n`)
+    files.set(path, line)
+  }
   const tool = (bin: string, args: string[]): string => {
     const r = spawnSync(join(ROOT, 'node_modules', '.bin', bin), args.map(a => (a.endsWith('.yml') ? join(ROOT, a) : a)), { cwd: dir, encoding: 'utf8' })
     assert.equal(r.stderr, '')
     return r.stdout
   }
   const fixedWaits = RATCHETS.find(r => r.name === 'fixed-waits') ?? assert.fail()
-  assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.startsWith('tests/wait-')).sort().map(p => [p, 1]))
+  assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
 })

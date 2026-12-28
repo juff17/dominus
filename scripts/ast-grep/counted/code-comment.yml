@@ -7,5 +7,5 @@ rule:
   not:
     any:
       - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
-      - regex: ^//\s*ast-grep-ignore:\s*(await-in-loop|fixed-wait|no-unawaited-async-map)\s*$
+      - regex: '^// ast-grep-ignore: (await-in-loop|fixed-wait|no-unawaited-async-map)$'
       - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b

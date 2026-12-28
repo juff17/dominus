@@ -1,7 +1,7 @@
 id: no-unawaited-async-map
 language: Tsx
 severity: error
-message: "map with an async callback gives promises, not results. Write await Promise.all(items.map(async item => ...))."
+message: "map with an async callback gives promises, not results. Write await Promise.all(items.map(async item => ...)). When something else awaits the list, put // ast-grep-ignore: no-unawaited-async-map on the line above."
 note: Promise.allSettled, any and race count too, and so does passing the list to one of them further down in the same block.
 utils:
   a-function:

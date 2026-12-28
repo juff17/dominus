@@ -53,8 +53,8 @@ test('a promise nobody waits for fails and says what to do, and await or void le
 })
 
 test('a line marked as meant to be there is not counted, and an unmarked one beside it is', t => {
-  const loop = `${SAVE}for (const n of [1, 2]) {\n  // ast-grep-ignore: await-in-loop\n  await save(n)\n  await save(n + 1)\n}\n`
-  const r = lint(t, 'ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact'], loop)
-  const found = (JSON.parse(r.out) as { ruleId: string; text: string }[]).map(m => [m.ruleId, m.text])
-  assert.deepEqual(found, [['await-in-loop', 'await save(n + 1)']])
+  const code = `${SAVE}for (const n of [1, 2]) {\n  // ast-grep-ignore: await-in-loop\n  await save(n)\n  await save(n + 1)\n}\n// ast-grep-ignore: fixed-wait\nawait sleep(300)\nawait sleep(400)\n`
+  const r = lint(t, 'ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact'], code)
+  const found = (JSON.parse(r.out) as { ruleId: string; text: string }[]).map(m => [m.ruleId, m.text]).sort()
+  assert.deepEqual(found, [['await-in-loop', 'await save(n + 1)'], ['fixed-wait', 'sleep(400)']])
 })

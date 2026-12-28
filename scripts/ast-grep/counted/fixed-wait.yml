@@ -8,12 +8,19 @@ utils:
   a-timer:
     kind: call_expression
     all:
-      - has: { field: function, regex: ^(globalThis\.)?setTimeout$ }
+      - has: { field: function, regex: ^((globalThis|window)\.)?setTimeout$ }
       - has:
           field: arguments
           all:
             - has: { nthChild: 2, not: { regex: ^0$ } }
             - not: { has: { nthChild: 1, regex: \b(reject|throw|Error)\b } }
+  an-unref-timer:
+    kind: call_expression
+    has:
+      field: function
+      all:
+        - has: { field: object, matches: a-timer }
+        - has: { field: property, regex: ^unref$ }
   a-way-out:
     any: [{ kind: return_statement }, { kind: break_statement }]
 rule:
@@ -43,10 +50,11 @@ rule:
                     field: body
                     any:
                       - matches: a-timer
+                      - matches: an-unref-timer
                       - all:
                           - kind: statement_block
                           - not: { has: { nthChild: 2 } }
-                          - has: { kind: expression_statement, has: { matches: a-timer } }
+                          - has: { kind: expression_statement, has: { any: [{ matches: a-timer }, { matches: an-unref-timer }] } }
     - not:
         inside:
           kind: call_expression

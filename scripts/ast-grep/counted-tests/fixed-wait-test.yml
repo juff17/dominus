@@ -9,6 +9,9 @@ valid:
 invalid:
   - "await sleep(pace)"
   - "await setTimeout(300)"
+  - "await new Promise(done => window.setTimeout(done, 300))"
+  - "await new Promise(done => setTimeout(done, 300).unref())"
+  - "await new Promise(done => { setTimeout(done, 300).unref() })"
   - "await new Promise((done) => { setTimeout(done, 300) })"
   - "await sleep(500)"
   - "await new Promise(done => setTimeout(done, 1_000))"
