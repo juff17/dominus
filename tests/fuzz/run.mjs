@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { appendFileSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -116,16 +116,11 @@ async function runLocal(o) {
 }
 
 async function main() {
-  if (process.argv[2] === '--list') {
-    console.log(JSON.stringify(FUZZERS))
-    return 0
-  }
   const o = parseArgs(process.argv.slice(2))
   if (o.cases === undefined && o.at === undefined) o.seconds ??= DEFAULT_SECONDS
   const r = o.target === 'api' ? await api.runRounds(o) : await runLocal(o)
   const { text, exit } = verdictOf(o.target, { seed: o.seed, asked: o.at === undefined ? o.cases : 1, ...r })
   console.log(text)
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`)
   return exit
 }
 

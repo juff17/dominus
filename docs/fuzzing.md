@@ -4,8 +4,8 @@ A fuzzer sends the real code large amounts of random and broken input, and watch
 
 | When | How much | Where |
 |---|---|---|
-| Every night | 10 minutes for each fuzzer | [`fuzz.yml`](../.github/workflows/fuzz.yml) on main |
-| By hand | 100,000 cases for each, or the number you give | the same workflow: Actions › fuzz › Run workflow, or `gh workflow run fuzz.yml` |
+| Every night | 10 minutes for each fuzzer | [`nightly.yml`](../.github/workflows/nightly.yml) on main, with the other [nightly tests](../README.md#nightly-tests) |
+| By hand | the fuzzers you name, with the number of cases you give | the same workflow: Actions › nightly › Run workflow, or `gh workflow run nightly.yml -f tests=fuzz-forge -f cases=100000` |
 | On your machine | a minute, or what you ask for | `npm run fuzz -- <fuzzer>` |
 
 ## Run one
@@ -18,7 +18,7 @@ npm run fuzz -- forge --seed=7 --at=42 # one case again, as a failure prints it
 
 It exits 1 on a failure, or when it ran fewer cases than you asked for. The `api` fuzzer needs [uv](https://docs.astral.sh/uv) and, once per checkout, `npm run setup:fuzz`. A case there is one request.
 
-Fix what a fuzzer finds, and pin it with a normal test that has fixed input, beside the code. `./test.sh fuzz` checks the fuzzers themselves: it takes a line out of the real code and expects the fuzzer to notice. It runs in the fuzz workflow, not with the other suites.
+Fix what a fuzzer finds, and pin it with a normal test that has fixed input, beside the code. `./test.sh fuzz` checks the fuzzers themselves: it takes a line out of the real code and expects the fuzzer to notice. It runs every night as `fuzz-gaps`, not with the other suites.
 
 ## What takes outside input
 

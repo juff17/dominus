@@ -1,0 +1,103 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: The tests to run, such as "fuzz-api chaos". Empty runs them all
+        default: ""
+      cases:
+        description: How many cases each fuzzer runs. Empty runs each for ten minutes
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.list.outputs.tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - run: npm ci
+      - id: list
+        run: |
+          tests=$(npm run --silent nightly -- --list "$TESTS")
+          echo "tests=$tests" >>"$GITHUB_OUTPUT"
+        env:
+          TESTS: ${{ inputs.tests }}
+
+  run:
+    needs: list
+    name: ${{ matrix.test.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.test.limit }}
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(needs.list.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install uv==0.9.13
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run setup:fuzz
+      - run: npm run --silent nightly -- "$TEST" --seed="$SEED" --cases="$CASES" --out=nightly
+        env:
+          TEST: ${{ matrix.test.name }}
+          SEED: ${{ github.run_id }}
+          CASES: ${{ inputs.cases }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-${{ matrix.test.name }}
+          path: nightly/*.json
+          overwrite: true
+
+  report:
+    if: always()
+    needs: [list, run]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+      - run: npm ci
+      - run: mkdir -p results && gh run download "$GITHUB_RUN_ID" --repo "$REPO" --pattern 'nightly-*' --dir results || echo "No results to download"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+      - run: node tests/nightly/report.mjs results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          TESTS: ${{ inputs.tests }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly
+          path: nightly.json
+          overwrite: true
