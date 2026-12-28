@@ -56,7 +56,7 @@ test('a sandboxed agent may write the hub state folder but not the files that ru
 
 test('Unix sockets are closed unless Allow local sockets is on', () => {
   assert.equal(sandbox.network.allowAllUnixSockets, false)
-  assert.equal(sandboxSettings(false), SANDBOX_SETTINGS)
+  assert.equal(JSON.parse(sandboxSettings(false)).sandbox.network.allowAllUnixSockets, false)
 })
 
 test('with local sockets allowed, an agent gets the same settings with sockets open and nothing else changed', () => {

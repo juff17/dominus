@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { TERMINAL_TEXT } from '../../../backend/settings/terminal-size.ts'
 import { Zoom, termSize, zoomOf } from './termsize.ts'
 
 const key = (k: string, o: Partial<Parameters<typeof zoomOf>[0]> = {}) => ({ key: k, ctrlKey: true, altKey: false, metaKey: false, ...o })
@@ -38,19 +37,19 @@ test('several presses show at once and save once, and 0 goes back to the default
   assert.deepEqual(s.sent, [16])
   s.zoom(Zoom.Reset)
   await s.pass()
-  assert.deepEqual([s.now(), s.sent], [TERMINAL_TEXT.start, [16, TERMINAL_TEXT.start]])
+  assert.deepEqual([s.now(), s.sent], [13, [16, 13]])
 })
 
 test('the size stops at its smallest and largest', async () => {
   const s = sized()
-  s.heard(TERMINAL_TEXT.max)
+  s.heard(32)
   s.zoom(Zoom.In)
   await s.pass()
-  assert.deepEqual([s.now(), s.sent], [TERMINAL_TEXT.max, []])
-  s.heard(TERMINAL_TEXT.min)
+  assert.deepEqual([s.now(), s.sent], [32, []])
+  s.heard(8)
   s.zoom(Zoom.Out)
   await s.pass()
-  assert.deepEqual([s.now(), s.sent], [TERMINAL_TEXT.min, []])
+  assert.deepEqual([s.now(), s.sent], [8, []])
 })
 
 test('a change in Settings shows, but an older one never undoes a press still being saved', async () => {

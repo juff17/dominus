@@ -51,7 +51,8 @@ test('a burst bigger than what a stream keeps reaches every listener whole', asy
   }
 })
 
-test('a dead stream that was replaced does not take its replacement with it when its last reader leaves', async () => {
+test('a dead stream that was replaced does not take its replacement with it when its last reader leaves', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const run = async (cmd: readonly string[]) =>
     cmd[1] === 'ps'
       ? { ok: true, out: `${[ID, 'proj-api-1', 'running', 'Up 2 hours', 'api:1', 'proj', 'api', '/srv', '1'].join('\t')}\n`, err: '', code: undefined }
@@ -64,7 +65,7 @@ test('a dead stream that was replaced does not take its replacement with it when
     a.stream.isDead = true
     const b = hub.open(place, () => {})
     a.close()
-    await sleep(80)
+    t.mock.timers.tick(30)
     assert.equal(hub.streamOf(place), b.stream)
   } finally {
     hub.close()

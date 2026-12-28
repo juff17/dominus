@@ -717,7 +717,7 @@ describe('the command against a fake gh and glab', () => {
       const c = capture()
       assert.equal(await main([GH_URL, '--set', 'lease_sha=abc'], { write: c.write }), 0)
       assert.deepEqual(c.lines, ['[saved] lease_sha abc'])
-      assert.equal(existsSync(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 'claude-7')), true)
+      assert.equal(existsSync(join(b.cache, 'pr-babysit', 'github.com_jd_gizmo_91.claude-7.notes.json')), true)
     } finally {
       r()
     }

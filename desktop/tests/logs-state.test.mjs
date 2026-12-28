@@ -62,11 +62,13 @@ test('earlier lines that arrive after a change of service stay out of the new on
   await line('filler 1099').waitFor()
   await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
   box.cluster(c => void (c.slowReads = 1500))
+  const earlier = await t.heard('&before=')
   await button('Show older lines').click()
   await moveTo(PROD, 'petstore', 'petstore-api')
   await line('GET /v1/renders').first().waitFor()
   box.cluster(c => void (c.slowReads = 0))
-  await page.waitForTimeout(2500)
+  await until('the older lines to come back', async () => (await t.heard('&before=')) > earlier)
+  await t.painted()
   await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
   assert.deepEqual([await line('long ago').count(), await line('stage line').count()], [0, 0])
 })
@@ -84,12 +86,13 @@ test('a comment being written keeps its words and its place while lines stream p
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   const text = page.getByRole('textbox', { name: 'Comment on these lines' })
   await text.fill('half a thought')
+  const tall = () => page.locator('.vlist').evaluate(el => el.scrollHeight)
+  const was = await tall()
   flood(400, 'passing')
-  await page.waitForTimeout(1500)
+  await until('the lines to stream past', async () => (await tall()) >= was + 399 * 20)
   assert.equal(await text.inputValue(), 'half a thought')
   await button('Follow new lines').click()
   await line('passing 399').waitFor()
-  await button('Cancel').click({ timeout: 500 }).catch(() => {})
 })
 
 test('a comment that its filter hides does not take the toolbar away', async () => {
@@ -126,12 +129,17 @@ test('picked lines go to the chat of the environment they are from, wherever the
   await moveTo(STAGE, 'petstore', 'upload-worker')
   await line('passing').first().waitFor()
   await until('the prod chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === PROD && c.agentId), 20000)
-  if (await button('Start the chat').count()) await button('Start the chat').click()
+  await button('Start the chat').click()
   await until('the stage chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === STAGE && c.agentId), 20000)
-  await page.waitForTimeout(3000)
-  assert.doesNotMatch(await typed(), /#k\d+/, 'nothing of prod in the stage chat')
+  await line('passing').first().locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Ask' }).click()
+  await until('the stage line in the stage chat', async () => /#k\d+/.test(await typed()), 20000)
   await moveTo(PROD, 'petstore', 'upload-worker')
   await until('them in the prod chat', async () => /\[7 lines · p8mbb .* #k\d+\]/.test(await typed()), 20000)
+  await moveTo(STAGE, 'petstore', 'upload-worker')
+  await line('passing').first().waitFor()
+  await until('the stage chat drawn again', async () => /#k\d+/.test(await typed()), 20000)
+  assert.doesNotMatch(await typed(), /p8mbb/, 'nothing of prod in the stage chat')
 })
 
 let chat
@@ -160,7 +168,7 @@ test('Enter twice sends a reply once', async () => {
     for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   })
   await card.getByText('thanks').waitFor()
-  await page.waitForTimeout(500)
+  await t.settled()
   const thread = (await d.get('/v1/logs/comments')).body.comments[0].thread.map(s => s.text)
   assert.deepEqual(thread, ['Was this the limit?', 'Yes.', 'thanks'])
 })
@@ -169,10 +177,12 @@ test('lines the chat can’t take yet say so once, wait, and go when it can', as
   const calls = () => t.app.evaluate(() => globalThis.typedElsewhere)
   await t.app.evaluate(({ ipcMain }) => {
     globalThis.typedElsewhere = []
+    globalThis.typedOnce = 0
     globalThis.whyNotTyped = 'it has no terminal open'
     globalThis.realType = ipcMain._invokeHandlers.get('terminals:type')
     ipcMain._invokeHandlers.set('terminals:type', async (_e, _id, text) => {
       globalThis.typedElsewhere.push(text)
+      if (!globalThis.whyNotTyped) globalThis.typedOnce++
       return globalThis.whyNotTyped
     })
   })
@@ -188,12 +198,10 @@ test('lines the chat can’t take yet say so once, wait, and go when it can', as
     await until('two more tries', async () => (await calls()).length >= tried + 2, 20000)
     assert.equal(await t.toast().filter({ hasText: 'Couldn’t send that' }).count(), 0)
     await t.app.evaluate(() => void (globalThis.whyNotTyped = ''))
-    const sent = await until('it to go', async () => {
-      const n = (await calls()).length
-      await page.waitForTimeout(2500)
-      return (await calls()).length === n && n
-    }, 20000)
-    assert.ok(sent > tried)
+    const went = () => t.app.evaluate(() => globalThis.typedOnce)
+    await until('it to go', went, 20000)
+    await t.settled()
+    assert.equal(await went(), 1)
   } finally {
     await (await popped).close()
     await t.app.evaluate(({ ipcMain }) => void ipcMain._invokeHandlers.set('terminals:type', globalThis.realType))
@@ -208,7 +216,7 @@ test('starting a watcher does not pull the user back from another screen', async
   await button('Add watcher').click()
   await t.nav('board')
   const found = await until('the watcher', async () => (await d.get('/v1/watchers')).body.watchers[0]?.jobId && (await d.get('/v1/watchers')).body.watchers[0], 20000)
-  await page.waitForTimeout(2500)
+  await t.settled()
   assert.equal(await page.locator('[data-screen=board]').getAttribute('aria-current'), 'page')
   watcher = await asAgent(t.w, d, found.jobId)
   procs.push(watcher.proc)
@@ -222,12 +230,12 @@ test('Open in Logs reaches a line inside a folded trace, and the right service w
   assert.equal((await report({ title: 'No line for this', services: [STORE_API] })).status, 201)
   await t.nav('logs')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
-  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await button(/^Overview/).click()
   await page.getByRole('article', { name: 'Deep in a trace' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('TimeoutError').waitFor()
   await until('it in sight', () => line('TimeoutError').evaluate(el => el.getBoundingClientRect().top > 80 && el.getBoundingClientRect().bottom < innerHeight))
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
-  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()
 })
@@ -250,7 +258,7 @@ test('a comment being written stays when a second stream opens beside it', async
   await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('keep me')
   await page.getByRole('button', { name: 'Open a second stream beside this one' }).click()
   await page.getByRole('heading', { name: 'Choose the second stream' }).waitFor()
-  await page.waitForTimeout(300)
+  await t.settled()
   assert.equal(await page.getByRole('textbox', { name: 'Comment on these lines' }).inputValue(), 'keep me')
   await button('Cancel').click()
   await page.getByRole('button', { name: 'Close the right stream' }).click()
@@ -258,7 +266,7 @@ test('a comment being written stays when a second stream opens beside it', async
 
 test('+ on the Overview keeps what was typed in the watch box', async () => {
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
-  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await button(/^Overview/).click()
   const box_ = page.getByPlaceholder('What should I watch?')
   await box_.fill('half typed')
   await button('Add a watcher').click()
@@ -271,7 +279,7 @@ test('Open in Logs for a report without lines clears the filter it would hide be
   await open(STORE_WORKER)
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('nothing-matches-this')
   await page.getByRole('button', { name: /^Watchers/ }).first().click()
-  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()
   assert.equal(await page.getByRole('textbox', { name: 'Filter these logs' }).inputValue(), '')

@@ -22,8 +22,12 @@ let only = []
 let kubeconfig = ''
 let shift = 0
 let timing = { ...TIMING }
+/** @type {string[]} */
+let said = []
+let starts = 0
+const log = { ...logger('logs'), info: message => void said.push(message) }
 
-async function until(what, fn, ms = 8000) {
+async function until(what, fn, ms = 30_000) {
   const end = Date.now() + ms
   for (;;) {
     const v = await fn()
@@ -40,6 +44,13 @@ const isAlive = pid => {
     return false
   }
 }
+const looksOf = what => box.calls().filter(c => c.includes(what)).length
+const looks = (n, what = 'pods') => {
+  const was = looksOf(what)
+  return until(`${n} more looks`, () => looksOf(what) >= was + n)
+}
+const saidTimes = text => said.filter(m => m === text).length
+const allClosed = () => until('every stream to close', () => saidTimes('log stream closed') === saidTimes('log stream opened'))
 const logCalls = () => box.calls().filter(c => c.includes('logs'))
 const ask = (q, o = {}) => ({ query: parseQuery(q), levels: null, from: null, to: null, previous: false, limit: 50, ...o })
 
@@ -61,18 +72,23 @@ beforeEach(() => {
   only = []
   kubeconfig = ''
   shift = 0
+  said = []
+  starts = 0
   forgetContexts()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
   timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
-  hub = logHub({ run, start: startStream, now: () => Date.now() + shift, log: logger('logs'), kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
+  hub = logHub({ run, start: (...a) => (starts++, startStream(...a)), now: () => Date.now() + shift, log, kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
   box.cluster(() => petstore())
   box.docker(d => ({ ...d, containers: composeStack() }))
 })
 afterEach(async () => {
   hub.close()
-  await sleep(50)
-  process.env.PATH = path
-  box.cleanup()
+  try {
+    await allClosed()
+  } finally {
+    process.env.PATH = path
+    box.cleanup()
+  }
 })
 
 test('pods with init containers are followed, however many that makes', async () => {
@@ -89,9 +105,10 @@ test('logs that cannot be read are a problem, not an empty stream, and the probl
   box.podLog(STORE, POD, 'web', Date.now(), 'hidden for now')
   const s = watch(`${STORE}/web`)
   await until('the problem', () => /cannot get resource "pods\/log"/.test(s.stream.problem ?? ''))
-  await sleep(1500)
+  const [began, reads] = [Date.now(), logCalls().length]
+  await until('six more reads', () => logCalls().length >= reads + 6)
   assert.match(s.stream.problem, /forbidden/, 'a working pod list does not clear it')
-  assert.ok(logCalls().length < 8, `it backs off: ${logCalls().length} reads`)
+  assert.ok(Date.now() - began >= 1500, `it backs off: six more reads took ${Date.now() - began} ms`)
   box.cluster(c => void (c.noLogs = []))
   await until('its line', () => s.has('hidden for now'))
   await until('it to clear', () => s.stream.problem === null)
@@ -101,8 +118,9 @@ test('a Docker log driver that cannot be read is a problem too', async () => {
   box.docker(d => void (d.containers[0].noread = true))
   const s = watch('local/petstore/api')
   await until('the problem', () => /does not support reading/.test(s.stream.problem ?? ''))
-  await sleep(600)
+  await looks(4, 'ps')
   assert.match(s.stream.problem, /does not support reading/)
+  assert.deepEqual(s.seen.problems.filter(p => p === null), [], 'a look at the containers does not clear it')
 })
 
 test('a pod deleted and made again under the same name is followed', async () => {
@@ -113,11 +131,10 @@ test('a pod deleted and made again under the same name is followed', async () =>
   box.podLog(STORE, 'web-1', 'web', Date.now(), 'first life')
   await until('the first pod', () => s.has('first life'))
   box.cluster(c => void (c.workloads[STORE][0].pods[1].made = Date.now()))
-  await sleep(200)
+  await until('the change', () => s.has('1 was replaced'))
   box.podLog(STORE, 'web-1', 'web', Date.now(), 'second life')
   await until('the new pod', () => s.has('second life'))
   assert.equal(s.seen.lines.filter(l => l.text === 'first life').length, 1)
-  assert.ok(s.has('web-1 was replaced') || s.has('1 was replaced'))
 })
 
 test('a pod that could not pull its image is followed once it runs', async () => {
@@ -136,7 +153,7 @@ test('a crashed pod is read once, not over and over', async () => {
   box.podLog(STORE, POD, 'web', Date.now(), 'why it crashed')
   const s = watch(`${STORE}/web`)
   await until('its last words', () => s.has('why it crashed'))
-  await sleep(1500)
+  await looks(5)
   assert.equal(logCalls().length, 1)
 })
 
@@ -151,10 +168,11 @@ test('after the cluster was away nothing comes twice, and what was missed arrive
   for (const pid of box.pids()) process.kill(pid, 'SIGTERM')
   box.podLog(STORE, POD, 'web', Date.now(), 'said while away')
   shift = 15 * MIN
-  await sleep(700)
+  const tried = box.calls().length
+  await until('three more tries', () => box.calls().length >= tried + 3)
   box.cluster(c => void (c.down = []))
   await until('what was missed', () => s.has('said while away'))
-  await sleep(400)
+  await looks(2)
   const texts = s.stream.lines.map(l => l.text)
   assert.equal(new Set(texts).size, texts.length)
   const since = logCalls().at(-1).find(a => a.startsWith('--since-time='))
@@ -173,8 +191,11 @@ test('closing a stream stops its process, in the middle of a restart too', async
   await until('it to ask why', () => box.calls().some(c => c.some(a => a.includes('lastState'))))
   s.close()
   d.close()
-  await until('every process to end', () => !hub.opened().length && box.pids().every(pid => !isAlive(pid)))
-  await sleep(1300)
+  await until('both streams to be let go', () => !hub.opened().length)
+  const started = starts
+  await until('every process to end', () => box.pids().every(pid => !isAlive(pid)))
+  await allClosed()
+  assert.equal(starts, started, 'none is started after the close')
   assert.ok(box.pids().every(pid => !isAlive(pid)), 'none is started after the close')
 })
 
@@ -205,7 +226,7 @@ test('Docker: a container that starts and crashes between two looks is read in f
   box.docker(d => void Object.assign(d.containers[1], { state: 'exited', exit: 0, says: 'Exited (0) 1 hour ago' }))
   const s = watch('local/petstore/worker')
   await s.stream.settled()
-  await sleep(300)
+  await looks(2, 'ps')
   box.dockerLog('petstore-worker-1', Date.now(), 'Traceback: no database')
   box.docker(d => void Object.assign(d.containers[1], { startedAt: new Date().toISOString(), exit: 1, says: 'Exited (1) 1 second ago' }))
   await until('its last words', () => s.has('Traceback: no database'))
@@ -215,7 +236,7 @@ test('Docker: a container that starts and crashes between two looks is read in f
 test('Docker: a container made again is read from its first line', async () => {
   const s = watch('local/petstore/worker')
   await s.stream.settled()
-  await sleep(300)
+  await looks(2, 'ps')
   const at = Date.now()
   for (let i = 0; i < 2500; i++) box.dockerLog('petstore-worker-1', at + i / 10, `start ${i}`)
   box.docker(d => void Object.assign(d.containers[1], { id: 'b3'.padEnd(12, '0'), startedAt: new Date(at).toISOString() }))
@@ -287,9 +308,9 @@ test('a pod that can’t be read for a while gives all it said once it can, whil
   for (let i = 0; i < 12; i++) {
     shift += 30_000
     box.podLog(STORE, B, 'web', Date.now() + shift, `b ${i}`)
-    await sleep(150)
+    await until('b to go on', () => s.has(`b ${i}`))
+    await looks(1)
   }
-  await until('b to go on', () => s.has('b 11'))
   assert.ok(!s.has('a during'))
   box.cluster(c => void (c.lostPods = []))
   await until('what a said', () => s.has('a during'), 10_000)
@@ -303,7 +324,8 @@ test('a read that fails slowly stays a problem all the while', async () => {
   box.cluster(c => Object.assign(c, { lostPods: [POD], slowLoss: 600 }))
   const s = watch(`${STORE}/web`)
   await until('the problem', () => /i\/o timeout/.test(s.stream.problem ?? ''))
-  await sleep(2500)
+  const reads = logCalls().length
+  await until('three more reads', () => logCalls().length >= reads + 3)
   assert.deepEqual(s.seen.problems.filter(p => p === null), [])
   box.cluster(c => void (c.workloads[STORE][0].pods = []))
   await until('it to clear with nothing left to read', () => s.stream.problem === null)

@@ -144,7 +144,7 @@ test('on Ask me, one approval waits, and approving it starts the watch on main',
     seen = p.title
     void sharedEngine().approve(p.id)
   }
-  const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => { tick(); await new Promise(r => setTimeout(r, 5)) } })
+  const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => { tick(); await new Promise(setImmediate) } })
   assert.equal(code, 0)
   assert.equal(seen, 'feat · Watch main: until it passes')
   assert.equal(lines[1], '[after] waiting for the user in Approvals: watch main for cccccccc until it passes?')

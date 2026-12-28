@@ -1,0 +1,29 @@
+id: no-optional-action
+language: TypeScript
+severity: error
+message: Drop the ?. so the test fails when the element is missing.
+note: With button?.click() a missing button skips the step silently, and the test goes on as if it had been pressed.
+files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    all:
+      - has: { kind: optional_chain, stopBy: { any: [{ kind: arguments }, { kind: template_substitution }] } }
+      - has: { field: property, regex: ^(click|dblclick|tap|fill|clear|type|press|pressSequentially|check|uncheck|setChecked|selectOption|setInputFiles|hover|focus|dragTo|submit|requestSubmit|dispatchEvent|scrollIntoView|scrollIntoViewIfNeeded)$ }
+---
+id: no-optional-action-tsx
+language: Tsx
+severity: error
+message: Drop the ?. so the test fails when the element is missing.
+note: With button?.click() a missing button skips the step silently, and the test goes on as if it had been pressed.
+files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    all:
+      - has: { kind: optional_chain, stopBy: { any: [{ kind: arguments }, { kind: template_substitution }] } }
+      - has: { field: property, regex: ^(click|dblclick|tap|fill|clear|type|press|pressSequentially|check|uncheck|setChecked|selectOption|setInputFiles|hover|focus|dragTo|submit|requestSubmit|dispatchEvent|scrollIntoView|scrollIntoViewIfNeeded)$ }

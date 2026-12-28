@@ -37,9 +37,10 @@ function sessionHeaders() {
   })
 }
 
-function ask(method, params, headers) {
+function ask(method, params, headers, onAnswer = () => {}) {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { 'content-type': 'application/json', ...headers } }, res => {
+      onAnswer()
       let text = ''
       res.on('data', c => (text += c))
       res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(/^data: (.+)$/m.exec(text)?.[1] ?? text) }))
@@ -88,11 +89,12 @@ test('the same idempotency key gives each process its own token', { skip: blocke
 test('stopping dominusd ends a wait with a word to try again, and its next start refuses the old token', { skip: blocked }, async () => {
   const mine = await sessionHeaders()
   const made = JSON.parse((await tool(mine, 'propose_jira', { ticket: 'ENG-9', body: 'Tested.' })).content[0].text)
-  const waiting = tool(mine, 'wait_for_proposal', { id: made.id })
-  await new Promise(r => setTimeout(r, 500))
+  const underWay = Promise.withResolvers()
+  const waiting = ask('tools/call', { name: 'wait_for_proposal', arguments: { id: made.id } }, mine, () => underWay.resolve(undefined))
+  await underWay.promise
   const closed = new Promise(r => d.child.once('exit', r))
   d.child.kill('SIGTERM')
-  assert.match((await waiting).content[0].text, /restarting.*make the same call again/)
+  assert.match((await waiting).body.result.content[0].text, /restarting.*make the same call again/)
   await closed
   d = await w.dominusd()
   port = (await d.get('/v1/health')).body.mcpPort

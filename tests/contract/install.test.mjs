@@ -301,12 +301,18 @@ test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () 
 })
 
 function runningDaemon(box, isDominusd) {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', ...(isDominusd ? ['daemon/dominusd.ts'] : [])], { stdio: 'ignore' })
+  const child = spawn(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)', ...(isDominusd ? ['daemon/dominusd.ts'] : [])], { stdio: ['pipe', 'pipe', 'ignore'] })
+  child.stdin.on('error', () => {})
   box.write(join(box.runtime, 'agent-hub', 'dominusd.pid'), `${child.pid}\n`)
   return child
 }
 const isRunning = child => child.exitCode === null && child.signalCode === null
-const settled = () => new Promise(resolve => setTimeout(resolve, 300))
+const answers = child =>
+  new Promise(resolve => {
+    child.once('exit', () => resolve(false))
+    child.stdout.once('data', () => resolve(true))
+    child.stdin.write('still there?')
+  })
 const ended = child =>
   new Promise(resolve => {
     if (!isRunning(child)) return resolve(true)
@@ -320,8 +326,7 @@ test('a dry run leaves the running dominusd alone, and only a real run stops it 
   try {
     const dry = install(['--links'], { box, env: { DOMINUS_TARGET: join(box.root, 'target'), DOMINUS_ENV_FILE: undefined } })
     assert.equal(dry.r.status, 0, dry.r.stderr)
-    await settled()
-    assert.ok(isRunning(daemon), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. A dry run must never touch the user’s running service.')
+    assert.ok(await answers(daemon), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. A dry run must never touch the user’s running service.')
     const real = install(['--links'], { box })
     assert.equal(real.r.status, 0, real.r.stderr)
     assert.equal(await ended(daemon), true, 'a real run stops the old dominusd, so the next client starts the new one')
@@ -337,8 +342,7 @@ test('a real run leaves alone a process that now holds an old dominusd’s pid',
   try {
     const { r } = install(['--links'], { box })
     assert.equal(r.status, 0, r.stderr)
-    await settled()
-    assert.ok(isRunning(other), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. Check /proc/<pid>/cmdline before the kill, since the pid may belong to another program now.')
+    assert.ok(await answers(other), 'links.sh may stop dominusd only when DEST is the real home folder and the pid is still a dominusd. Check /proc/<pid>/cmdline before the kill, since the pid may belong to another program now.')
   } finally {
     other.kill()
     box.cleanup()

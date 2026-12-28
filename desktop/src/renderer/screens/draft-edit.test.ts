@@ -22,7 +22,7 @@ test('an untouched draft follows the newer version', () => {
 test('a saved edit becomes the new base, even when saving trimmed it', () => {
   const mine = { ...editOf(v1), title: ' Retry  the webhook', body: 'Three times.\n' }
   const after = followed(mine, v2)
-  assert.deepEqual(after, editOf(v2))
+  assert.deepEqual(after, { title: 'Retry the webhook', body: 'Three times.', base: { version: 2, title: 'Retry the webhook', body: 'Three times.' } })
 })
 
 test('a re-read of the same version keeps the edit', () => {

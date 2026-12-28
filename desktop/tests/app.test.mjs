@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { clickInRow, isHeadless, launch, until } from './harness.mjs'
@@ -354,8 +354,11 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await dialog.waitFor()
   await dialog.getByRole('combobox', { name: 'Model' }).selectOption('haiku')
   await dialog.getByRole('combobox', { name: 'Effort' }).selectOption('max')
+  await t.settled()
+  const reads = await t.heard('GET /v1/settings')
   await d.post('/v1/prs/refresh?wait=true')
-  await new Promise(r => setTimeout(r, 1000))
+  await until('the settings to be read again', async () => (await t.heard('GET /v1/settings')) > reads)
+  await t.settled()
   assert.equal(await dialog.getByRole('combobox', { name: 'Model' }).inputValue(), 'haiku')
   assert.equal(await dialog.getByRole('combobox', { name: 'Effort' }).inputValue(), 'max')
   for (let i = 0; i < 30; i++) await page.keyboard.press('Tab')
@@ -791,14 +794,14 @@ test('the terminal panel keeps one shell from your home folder across screens, a
   await page.keyboard.type('pwd; export PANEL=kept-$((6*7))\n')
   await until('the panel shell', async () => (await term.innerText()).includes(home))
   await shot('terminal-panel')
-  await page.keyboard.type('cd /tmp; for i in 1 2 3; do sleep 0.4; echo tick-$i; done\n')
+  await page.keyboard.type('cd /tmp; for i in 1 2 3; do sleep 0.4; echo tick-$i; done; touch ~/ticked\n')
   await page.keyboard.press('Control+Backquote')
   await until('the panel hidden', async () => !(await panel.evaluate(el => el.classList.contains('open'))))
   await page.getByRole('tab', { name: 'Shell', exact: true }).click()
   await page.locator('aside[aria-label=Agents] [data-agent=s-work]').click()
   await nav('settings')
   await nav('board')
-  await new Promise(r => setTimeout(r, 1600))
+  await until('the loop to end while hidden', () => existsSync(join(home, 'ticked')))
   await bar.getByRole('button', { name: 'Terminal' }).click()
   await panel.and(page.locator('.open')).waitFor()
   await until('the loop that ran while hidden', async () => /tick-1[\s\S]*tick-3/.test(await term.innerText()))

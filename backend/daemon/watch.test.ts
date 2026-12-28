@@ -4,16 +4,16 @@ import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import { retireAgentd, ticker } from './watch.ts'
 
 async function sleeper(arg: string): Promise<ChildProcess> {
-  const child = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", arg], { stdio: ['ignore', 'pipe', 'ignore'] })
+  const child = spawn(process.execPath, ['-e', "process.stdin.pipe(process.stdout); console.log('up')", arg], { stdio: ['pipe', 'pipe', 'ignore'] })
   await once(child.stdout, 'data')
   return child
 }
-const ended = (c: ChildProcess, ms: number) => Promise.race([new Promise(r => c.once('exit', () => r(true))), sleep(ms).then(() => false)])
+const ended = (c: ChildProcess) => new Promise(r => (c.once('exit', () => r('ended')), setTimeout(() => r('still running'), 20_000).unref()))
+const answers = (c: ChildProcess) => new Promise(r => (c.stdout?.once('data', () => r('answered')), c.stdin?.write('still there?')))
 
 test('an agentd from before the merge is stopped; a pid that is something else now is left alone', async () => {
   const run = mkdtempSync(join(tmpdir(), 'watch-'))
@@ -22,10 +22,10 @@ test('an agentd from before the merge is stopped; a pid that is something else n
   try {
     writeFileSync(join(run, 'agentd.pid'), String(old.pid))
     retireAgentd(run)
-    assert.equal(await ended(old, 3000), true, 'the old agentd got SIGTERM')
+    assert.equal(await ended(old), 'ended', 'the old agentd got SIGTERM')
     writeFileSync(join(run, 'agentd.pid'), String(other.pid))
     retireAgentd(run)
-    assert.equal(await ended(other, 300), false, 'a reused pid is not signalled')
+    assert.equal(await Promise.race([ended(other), answers(other)]), 'answered', 'a reused pid is not signalled')
     rmSync(join(run, 'agentd.pid'))
     retireAgentd(run)
   } finally {
@@ -37,17 +37,17 @@ test('an agentd from before the merge is stopped; a pid that is something else n
 
 test('stopping the ticker lets the tick in hand finish, and starts no other', async () => {
   let ticks = 0
-  let inTick = false
+  const inHand = Promise.withResolvers<void>()
+  let isOver = false
   const t = ticker(async () => {
-    inTick = true
     ticks++
-    await sleep(50)
-    inTick = false
+    await inHand.promise
   })
-  await sleep(10)
+  void t.ended.then(() => (isOver = true))
   t.stop()
-  assert.equal(inTick, true)
+  await new Promise(setImmediate)
+  assert.deepEqual([ticks, isOver], [1, false])
+  inHand.resolve()
   await t.ended
-  assert.equal(inTick, false)
   assert.equal(ticks, 1)
 })

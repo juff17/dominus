@@ -43,6 +43,13 @@ function entry({ name, body = '', link = '', type = '0' }) {
 }
 const tarball = entries => gzipSync(Buffer.concat([...entries.map(entry), Buffer.alloc(BLOCK * 2)]))
 
+const numbers = v => (/^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim()) ?? []).slice(1).map(Number)
+const isOlder = (a, b) => {
+  const [x, y] = [numbers(a), numbers(b)]
+  const at = x.findIndex((n, i) => n !== y[i])
+  return x.length === 3 && y.length === 3 && at >= 0 && x[at] < y[at]
+}
+
 export async function open(root) {
   const { compareVersions, isNewer, kept, parseLatest, parseVersion, previousRelease, resolveUse, toPrune } = await import('../../../backend/release/layout.ts')
   const { unpack } = await import('../../../backend/release/cli.ts')
@@ -83,7 +90,7 @@ export async function open(root) {
     const releases = names.filter(n => parseVersion(n) !== null).sort((a, b) => compareVersions(b, a))
     if (toPrune(names, kept(releases, current)).includes(current)) return 'removes the version in use'
     const back = previousRelease(releases, current)
-    if (back !== null && current !== 'dev' && !(compareVersions(back, current) < 0)) return 'rolls back to a version that is not older'
+    if (back !== null && current !== 'dev' && !isOlder(back, current)) return 'rolls back to a version that is not older'
     const want = r.pick([...VERSIONS, 'release', text(r)])
     const use = resolveUse(want, releases)
     if (use !== null && use !== 'dev' && !releases.includes(use)) return `uses ${JSON.stringify(use)}, which is not installed`

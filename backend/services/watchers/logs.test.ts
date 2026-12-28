@@ -320,7 +320,7 @@ describe('kubernetes', () => {
       const waits: number[] = []
       class Stop extends Error {}
       const sleep = async (s: number) => {
-        await new Promise(r => setTimeout(r, 20))
+        await new Promise(setImmediate)
         if (s >= 5) waits.push(s)
         if (waits.length === 7) throw new Stop()
       }

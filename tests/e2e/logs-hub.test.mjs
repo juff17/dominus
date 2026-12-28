@@ -20,7 +20,7 @@ let only = []
 const path = process.env.PATH
 const P = { k2x: 'upload-worker-7b9d4c5f6-k2xaa', p8m: 'upload-worker-7b9d4c5f6-p8mbb', tq7: 'upload-worker-7b9d4c5f6-tq7zz', hn4: 'upload-worker-3f2c1ab9d-hn4cc' }
 
-async function until(what, fn, ms = 8000) {
+async function until(what, fn, ms = 30_000) {
   const end = Date.now() + ms
   for (;;) {
     const v = await fn()
@@ -95,7 +95,9 @@ test('two readers share one stream, which closes once nobody reads it', async ()
   assert.equal(box.calls().filter(c => c.includes('logs')).length, before + 1)
   a.close()
   a.close()
-  await sleep(300)
+  const other = watch('local/petstore/api')
+  other.close()
+  await until('a stream nobody reads to close', () => !hub.opened().includes('local/petstore/api'))
   assert.ok(hub.opened().includes(STORE_API))
   b.close()
   await until('it to close', () => !hub.opened().includes(STORE_API))
@@ -117,7 +119,11 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
       send(P.k2x)
       send(P.p8m)
     }, 15)
-    await sleep(400)
+    const flows = () => {
+      const last = n + 2
+      return until('lines written from now on', () => [last - 1, last].every(i => s.seen.lines.some(l => l.text.startsWith(`roll ${i} `))))
+    }
+    await flows()
     const fresh = 'upload-worker-7b9d4c5f6-new77'
     box.podLog(STORE, fresh, 'worker', Date.now(), 'roll first line of the new pod')
     sent.push('roll first line of the new pod')
@@ -127,13 +133,13 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
       w.pods.push({ ...w.pods[0], name: fresh, made: Date.now() })
     })
     await until('the new pod', () => s.seen.lines.some(l => l.text.includes('first line of the new pod')))
-    await sleep(300)
+    await flows()
     box.cluster(c => {
       const p = c.workloads[STORE][0].pods.find(x => x.name === P.k2x)
       Object.assign(p, { restarts: 1, last: { reason: 'OOMKilled', exit: 137, at: Date.now() } })
     })
     await until('the restart', () => s.seen.lines.some(l => l.kind === 'event' && /k2xaa restarted: OOMKilled, exit 137/.test(l.text)))
-    await sleep(500)
+    await flows()
     clearInterval(writing)
     await until('the last line of each pod', () => sent.slice(-2).every(text => s.seen.lines.some(l => l.text === text)))
     const got = s.seen.lines.filter(l => l.kind === 'line' && l.text.startsWith('roll ')).map(l => l.text)

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { type IncomingHttpHeaders, createServer, request } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { type AddressInfo, Server } from 'node:net'
 import { type TestContext, test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
 import { type HttpMcpOptions, MAX_BODY, httpMcp } from './http.ts'
-import { POLL_MS } from './tool-kit.ts'
 
 type Got = { status: number; headers: IncomingHttpHeaders; text: string }
 type Ask = { method?: string; path?: string; headers?: Record<string, string>; body?: string }
@@ -122,13 +121,14 @@ test('a long call sends progress while it waits, with the token the client gave'
 })
 
 test('a client that hangs up ends its wait, so nothing polls for it', async t => {
-  const s = await started(t, { answer: () => PENDING })
+  let touches = 0
+  const s = await started(t, { answer: () => PENDING, touch: () => touches++ })
   const { req, reply } = s.send({ body: toolCall('wait_for_proposal', { id: '1-x' }) })
   reply.catch(() => {})
   await until(() => s.calls.length > 0)
-  await new Promise(r => setTimeout(r, 50))
+  assert.equal(touches, 1, 'the call is still under way')
   req.destroy()
-  await new Promise(r => setTimeout(r, POLL_MS + 300))
+  await until(() => touches === 2)
   assert.equal(s.calls.length, 1)
 })
 
@@ -161,8 +161,9 @@ test('a port another program holds is tried again until it is free', async t => 
   const { port } = other.address() as AddressInfo
   const mcp = httpMcp({ port, callerOf: () => 1, apiFor: () => ({ call: async () => ({ status: 200, body: {} }) }), retryMs: 20 })
   t.after(() => mcp.close())
+  const tries = t.mock.method(Server.prototype, 'listen')
   mcp.start()
-  await new Promise(r => setTimeout(r, 100))
+  await until(() => tries.mock.callCount() >= 3)
   assert.equal(mcp.port(), null)
   await new Promise(r => other.close(r))
   await until(() => mcp.port() === port)

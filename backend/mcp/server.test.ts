@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
 import { callerPid, claudePid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
-import { INSTRUCTIONS, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
+import { INSTRUCTIONS, type Reply, handle } from './server.ts'
 import type { ToolContext } from './tool-kit.ts'
 import { TOOLS, argsProblem, toolNamed } from './tools.ts'
 import { pullUrl } from '../../tests/fixtures/names.ts'
@@ -35,7 +35,7 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   assert.deepEqual(r.capabilities, { tools: { listChanged: false } })
   assert.equal((r.serverInfo as { name: string }).name, 'dominus')
   const newer = (await handle(rpc('initialize', { protocolVersion: '2099-01-01' }), cx(api)))?.result as Record<string, unknown>
-  assert.equal(newer.protocolVersion, PROTOCOLS[0])
+  assert.equal(newer.protocolVersion, '2025-06-18')
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
 })
 
@@ -66,13 +66,13 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
 
 test('what it refuses: not JSON, not a request, a method it lacks; a notification gets no answer', async () => {
   const api = fakeApi()
-  assert.equal((await handle('{oops', cx(api)))?.error?.code, PARSE_ERROR)
-  assert.equal((await handle('[1,2]', cx(api)))?.error?.code, INVALID_REQUEST)
-  assert.equal((await handle(JSON.stringify({ id: 3, method: 'ping' }), cx(api)))?.error?.code, INVALID_REQUEST)
+  assert.equal((await handle('{oops', cx(api)))?.error?.code, -32700)
+  assert.equal((await handle('[1,2]', cx(api)))?.error?.code, -32600)
+  assert.equal((await handle(JSON.stringify({ id: 3, method: 'ping' }), cx(api)))?.error?.code, -32600)
   const unknown = await handle(rpc('resources/list', undefined, 'x'), cx(api))
-  assert.deepEqual([unknown?.id, unknown?.error?.code], ['x', METHOD_NOT_FOUND])
+  assert.deepEqual([unknown?.id, unknown?.error?.code], ['x', -32601])
   assert.equal(await handle(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), cx(api)), null)
-  assert.equal((await handle(rpc('tools/call', { name: 'approve_proposal' }), cx(api)))?.error?.code, INVALID_PARAMS)
+  assert.equal((await handle(rpc('tools/call', { name: 'approve_proposal' }), cx(api)))?.error?.code, -32602)
   assert.deepEqual(api.calls, [])
 })
 

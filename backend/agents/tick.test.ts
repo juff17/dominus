@@ -20,7 +20,6 @@ after(() => box.cleanup())
 process.env.AGENT_HUB_SETTINGS = box.env.AGENT_HUB_SETTINGS
 process.env.AGENT_HUB_LOG_DIR ??= join(box.root, 'logs')
 const { createAgentd } = await import('./tick.ts')
-const { PANE_FORMAT } = await import('./panes.ts')
 const { lanes } = await import('./board.ts')
 
 const BASE = Date.UTC(2026, 10, 10, 12, 0, 0)
@@ -47,7 +46,7 @@ function fakeTmux({ fail = false, hosted = () => '' }: Fake = {}) {
     const sub = args[2]
     if (sub === 'list-panes' && args.at(-1)?.startsWith('#{session_name}')) return answer(hosted())
     if (sub === 'list-panes') {
-      assert.equal(args.at(-1), PANE_FORMAT)
+      assert.equal(args.at(-1), '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_active}\t#{session_attached}\t#{@agent} #{@agent_fg}\t#{pane_pid}\t#{start_time}')
       const row = (pane: string, session: string, win: string, index = '0') =>
         [pane, session, win, index, '1', '1', `${option(win, '@agent')} ${option(win, '@agent_fg')}`, String(process.pid)].join('\t')
       return answer(`${row('%1', 'ghostty-1', '@1')}\n${row('%9', 'term-x', '@9')}\n`)

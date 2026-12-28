@@ -1,0 +1,19 @@
+id: no-optional-action
+valid:
+  - "await button.click()"
+  - "await t?.close()"
+  - "const text = (await cell.innerText())?.trim()"
+  - "document.activeElement?.blur()"
+  - "waiting[0]?.('')"
+  - "await page.locator(`#${row?.id}`).click()"
+  - "await find(rows[0]?.id).click()"
+  - "await page.getByText(a?.name ?? 'x').click()"
+  - "await rows.filter(r => r?.ok)[0].click()"
+invalid:
+  - "await button?.click()"
+  - "await rows[0]?.locator('button').click()"
+  - "await page?.keyboard.press('Enter')"
+  - "input?.fill('x')"
+  - "document.querySelector('form')?.requestSubmit()"
+  - "await button?.first().click()"
+  - "await button?.clear()"

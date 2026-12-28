@@ -67,8 +67,7 @@ test('Hub: Log tail counts errors over the time you pick, and remembers it', asy
   assert.deepEqual(await span.locator('option').allInnerTexts(), ['1 min', '5 min', '15 min', '30 min', '1 hour', '4 hours', '1 day'])
   await span.selectOption('1d')
   await until('the last day to be counted', async () => (await errors()) > minute)
-  const all = (await d.get(`/v1/logs/search?place=${encodeURIComponent(STORE_WORKER)}&levels=error&from=${Date.now() - 1440 * MIN}&limit=5000`)).body.lines.filter(l => !l.head).length
-  assert.equal(await errors(), all)
+  assert.equal(await errors(), 8, 'two of two hours ago, two the service starts with, the newest and three more')
   await until('the span to be saved', async () => (await saved('log-tail'))?.span === '1d')
   await t.shot('hub-log-tail')
 })

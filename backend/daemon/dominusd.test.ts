@@ -36,7 +36,7 @@ test('a request whose client hung up counts as under way until its handler settl
     await hungUp
     let idle = false
     void requests.idle().then(() => (idle = true))
-    await new Promise(r => setTimeout(r, 20))
+    await new Promise(setImmediate)
     assert.equal(idle, false, 'the handler still runs')
     finish()
     await requests.idle()
@@ -44,6 +44,13 @@ test('a request whose client hung up counts as under way until its handler settl
     await new Promise(r => server.close(r))
   }
 })
+
+async function until(isSo: () => boolean, why: string): Promise<void> {
+  for (const end = Date.now() + 5000; !isSo(); ) {
+    if (Date.now() > end) assert.fail(why)
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
 
 const reader: Tokens = {
   grantOf: () => ({ scopes: new Set<Scope>(['read']), isCallerBound: false }),
@@ -77,12 +84,10 @@ test('a streaming reply leaves the in-flight count once it starts but still coun
     await streaming
     let idle = false
     void requests.idle().then(() => (idle = true))
-    await new Promise(r => setTimeout(r, 20))
-    assert.equal(idle, true, why)
+    await until(() => idle, why)
     assert.equal(ctx.streams(), 1, why)
     req.destroy()
-    await new Promise(r => setTimeout(r, 50))
-    assert.equal(ctx.streams(), 0, 'a stream whose client hung up stops keeping dominusd up')
+    await until(() => ctx.streams() === 0, 'a stream whose client hung up stops keeping dominusd up')
   } finally {
     server.closeAllConnections()
     await new Promise(r => server.close(r))

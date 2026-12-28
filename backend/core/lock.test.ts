@@ -13,6 +13,15 @@ const age = (path: string, ms: number) => {
   utimesSync(path, then, then)
 }
 
+const bornIn = (root: string): number => statSync(mkdtempSync(join(root, 'probe-'))).birthtimeMs
+async function newBirthtime(root: string): Promise<void> {
+  const born = bornIn(root)
+  for (const end = Date.now() + 5000; bornIn(root) === born; ) {
+    if (Date.now() > end) assert.fail('this disk gives every folder the same birth time')
+    await new Promise(setImmediate)
+  }
+}
+
 test('a lock is held until released, and a second taker waits at most its timeout', () => {
   const path = join(dir(), 'a.lock')
   const release = lockSync(path, { staleMs: 5000, log: quiet })
@@ -109,9 +118,10 @@ test('a live lock aside never goes back over one a third process took meanwhile'
 })
 
 test('a holder whose stale lock was taken over leaves the new one alone, which only a disk that reuses folder numbers, such as ext4, can break', async () => {
-  const path = join(dir(), 'a.lock')
+  const root = dir()
+  const path = join(root, 'a.lock')
   const first = lockSync(path, { staleMs: 5000, log: quiet })
-  await new Promise(resolve => setTimeout(resolve, 20))
+  await newBirthtime(root)
   age(path, 10_000)
   const second = lockSync(path, { staleMs: 5000, timeoutMs: 100, log: quiet })
   first()

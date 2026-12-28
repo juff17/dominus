@@ -275,7 +275,7 @@ test('the hand-off facts read the same for any tracker', () => {
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
-    `Status: ${meta.columns[0].name}`,
+    'Status: To Do',
     'Board: Payments, Sprint 42',
   ])
   assert.ok(!factLines(handoffFacts('jira', SITE_URL, { ...ticket, column: '99' }, board)).some(l => l.startsWith('Status:')))

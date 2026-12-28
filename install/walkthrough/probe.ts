@@ -88,8 +88,8 @@ const electronReady = (kind: Kind): boolean => (kind === Kind.Dev ? packagesCurr
 
 const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launcherFile()).includes(`"${dominusBin()}"`)
 
-export const needsProfile = (kind: Kind): boolean =>
-  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
+export const needsProfile = (kind: Kind, readFile = read): boolean =>
+  readFile('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !readFile(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
 
 const bytesOf = (file: string): Buffer | null => {
   try {

@@ -28,9 +28,9 @@ const setting = async key => (await d.get('/v1/settings')).body.sections.flatMap
 async function readAgain(ending, run) {
   const release = await t.holdReplies(ending)
   await run()
-  await page.waitForTimeout(300)
+  await release.isHeld()
   await release()
-  await page.waitForTimeout(300)
+  await t.painted()
 }
 
 test('Settings: a typed number outlives a reload, follows its own saved value, and is never drawn empty', async () => {
@@ -71,9 +71,11 @@ test('Settings: a saved prompt fills its box, and leaving the box untouched save
   await page.locator('[data-section=hub]').click()
   const box = page.locator(`[data-prompt="${id}"] textarea`)
   await until('the saved prompt', async () => (await box.inputValue()) === 'Keep it short.')
+  const saves = await t.asked('PUT /v1/prompts/')
   await box.focus()
   await box.blur()
-  await page.waitForTimeout(300)
+  await t.settled()
+  assert.equal(await t.asked('PUT /v1/prompts/'), saves)
   assert.equal((await d.get('/v1/prompts')).body.prompts.find(p => p.id === id).body, 'Keep it short.')
   await box.fill('Keep it shorter.')
   await readAgain('/v1/prompts', () => d.call('PATCH', '/v1/settings', { 'hub.groupMax': 4 }))
@@ -82,11 +84,10 @@ test('Settings: a saved prompt fills its box, and leaving the box untouched save
 })
 
 test('Settings: the Jira login shows what is saved', async () => {
-  const login = (await d.get('/v1/jira')).body
   await nav('settings')
   await page.locator('[data-section=jira]').click()
-  await until('the saved site', async () => (await page.getByLabel('Jira site').inputValue()) === login.site)
-  assert.equal(await page.getByLabel('Jira email').inputValue(), login.email)
+  await until('the saved site', async () => (await page.getByLabel('Jira site').inputValue()) === w.env.JIRA_SITE)
+  assert.equal(await page.getByLabel('Jira email').inputValue(), 'me@example.com')
 })
 
 test('Approvals: an edited reply and an unticked commit outlive a read on window focus', async () => {
@@ -127,8 +128,10 @@ test('Tickets: a draft card follows its writer until the user types, then keeps 
   await write(1, 'Second words')
   await until('the second version', async () => (await source.inputValue()) === 'Second words')
   await source.fill('My own words')
+  await t.settled()
+  const seen = await t.heard(`POST /v1/tickets/drafts/${id}/seen`)
   await write(2, 'Third words')
   await until('the third version', async () => (await d.get(`/v1/tickets/drafts/${id}`)).body.version === 3)
-  await page.waitForTimeout(800)
+  await until('the card to show the third version', async () => (await t.heard(`POST /v1/tickets/drafts/${id}/seen`)) > seen)
   assert.equal(await source.inputValue(), 'My own words')
 })

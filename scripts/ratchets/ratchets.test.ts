@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { ROOT } from '../files.ts'
 import {
   budgetFor,
   compare,
@@ -13,6 +18,7 @@ import {
   effects,
   failed,
   fileSize,
+  fixedWaits,
   formatBaseline,
   inlineStyles,
   layoutEffects,
@@ -197,4 +203,66 @@ test('direct effects are counted by hook, so useLayoutEffect is no way around us
 
 test('the effect messages name what to use instead', () => {
   for (const ratchet of [effects, layoutEffects]) for (const name of ['key=', 'useAdjust', 'changes()', 'useSync', 'useDom', 'effects.ts']) assert.ok(ratchet.fix.includes(name), `${ratchet.name} names ${name}`)
+})
+
+test('a wait of a fixed time in a test is counted, and a poll with a way out, a limit on a wait or the next turn is not', t => {
+  const waits = [
+    'await sleep(300)',
+    'await sleep(POLL_MS + 300)',
+    'const settled = () => sleep(300)',
+    'await setTimeout(300)',
+    'await page.waitForTimeout(300)',
+    'await new Promise(r => setTimeout(r, 300))',
+    'await new Promise(r => { setTimeout(r, 300) })',
+    'const nap = ms => new Promise(r => setTimeout(r, ms))',
+    'await new Promise((resolve, reject) => setTimeout(resolve, 300))',
+    'await new Promise(function (r) { setTimeout(r, 300) })',
+    'await new Promise(r => { setTimeout(() => r(), 300); })',
+    'await setTimeout(300, null)',
+    'await Promise.all([act(), sleep(300)])',
+    'const p = sleep(300); await p',
+    'return sleep(300)',
+    'for (const x of cases) { act(x); await sleep(300) }',
+    'for (let i = 12; i > 0; i--) { act(i); await sleep(150) }',
+    'for (let i = 0; i < 12; i++) { list.map(x => { return x }); await sleep(150) }',
+    'for (let i = 0; i < 12; i++) { act(i); await sleep(150) }',
+    "while (busy()) await until('it', async () => { await sleep(300) })",
+  ]
+  const allowed = [
+    'for (;;) { if (await isSo()) return; await sleep(20) }',
+    'while (Date.now() < end) { await sleep(20) }',
+    'for (let i = 0; i < 300; i++) { if (isSo()) return; await sleep(100) }',
+    'for (let i = 0; i < 50 && !says.length; i++) await sleep(10)',
+    'for (const end = Date.now() + 5000; !isSo(); ) { if (Date.now() > end) assert.fail(why); await new Promise(r => setTimeout(r, 5)) }',
+    'const shut = await Promise.race([app.close(), sleep(15000, false)])',
+    "await Promise.race([app.close(), new Promise((_, reject) => setTimeout(() => reject(new Error('too long')), 5000))])",
+    'await Promise.race([app.close(), new Promise(r => setTimeout(r, 5000))])',
+    'for (const x of places) { if (await isAt(x)) break; await sleep(20) }',
+    'await new Promise(done => requestAnimationFrame(() => setTimeout(done)))',
+    'await new Promise(setImmediate)',
+    't.mock.timers.tick(300)',
+    'await h.wait(60_000)',
+  ]
+  const dir = mkdtempSync(join(tmpdir(), 'fixed-waits-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, 'tests'))
+  const files = new Map<string, string>()
+  const write = (kind: string, lines: string[]) => {
+    for (const [i, line] of lines.entries()) {
+      for (const ext of ['test.ts', 'test.tsx', 'mjs']) {
+        const path = `tests/${kind}-${i}.${ext}`
+        writeFileSync(join(dir, path), `async function body() { ${line} }\n`)
+        files.set(path, line)
+      }
+    }
+  }
+  write('wait', waits)
+  write('allowed', allowed)
+  const tool = (bin: string, args: string[]): string => {
+    const r = spawnSync(join(ROOT, 'node_modules', '.bin', bin), args.map(a => (a.endsWith('.yml') ? join(ROOT, a) : a)), { cwd: dir, encoding: 'utf8' })
+    assert.equal(r.stderr, '')
+    return r.stdout
+  }
+  writeFileSync(join(dir, 'sgconfig.yml'), 'ruleDirs: []\nlanguageGlobs:\n  TypeScript: ["*.mjs"]\n')
+  assert.deepEqual([...fixedWaits.collect({ files, tool })].sort(), [...files.keys()].filter(p => p.startsWith('tests/wait-')).sort().map(p => [p, 1]))
 })

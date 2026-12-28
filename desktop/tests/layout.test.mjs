@@ -95,10 +95,8 @@ const STATES = [
     'session, details',
     async () => {
       const details = page.getByRole('button', { name: 'Details' })
-      if (await details.isVisible()) {
-        await details.click()
-        await page.locator('aside[aria-label=Inspector]').waitFor()
-      }
+      if (await details.isVisible()) await details.click()
+      await page.locator('aside[aria-label=Inspector]').waitFor()
     },
   ],
   ['monitors, running', async () => (await t.nav('monitors'), page.locator('[data-monitor="s-mon:t1"]').first().click())],

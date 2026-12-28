@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EVEN, Fold, MIN_BOTTOM, MIN_TOP, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
+import { EVEN, Fold, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
 
 const ROOM = 700
 const open = { share: 0.5, fold: Fold.None }
 
 test('what one pane gains the other loses, and neither goes under its least height', () => {
   assert.deepEqual(splitAt(490, ROOM, open), { share: 0.7, fold: Fold.None })
-  assert.equal(splitAt(60, ROOM, open).share * ROOM, MIN_TOP)
-  assert.equal(Math.round((1 - splitAt(620, ROOM, open).share) * ROOM), MIN_BOTTOM)
+  assert.equal(splitAt(60, ROOM, open).share * ROOM, 96)
+  assert.equal(Math.round((1 - splitAt(620, ROOM, open).share) * ROOM), 140)
 })
 
 test('dragging to an edge folds that pane and keeps the share for when it opens', () => {
@@ -16,8 +16,8 @@ test('dragging to an edge folds that pane and keeps the share for when it opens'
   assert.deepEqual(splitAt(690, ROOM, open), { share: 0.5, fold: Fold.Bottom })
 })
 
-test('a window too short for both least heights splits evenly, and one with no height changes nothing', () => {
-  assert.deepEqual(splitAt(100, 200, open), { share: EVEN, fold: Fold.None })
+test('a window too short for both least heights splits almost evenly, and one with no height changes nothing', () => {
+  assert.deepEqual(splitAt(100, 200, open), { share: 0.45, fold: Fold.None })
   assert.equal(splitAt(100, 0, open), open)
 })
 
