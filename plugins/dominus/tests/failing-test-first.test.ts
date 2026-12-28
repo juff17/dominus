@@ -27,3 +27,9 @@ test('the standards ask for tests that can fail', () => {
   ]
   for (const [path, rule] of rules) assert.ok(read(path).includes(rule), `${path} no longer says: ${rule}`)
 })
+
+test('the standards name each way to lie to the type checker, and still let the repo win', () => {
+  const standards = read('references/standards.md')
+  for (const rule of ['| `as any`, `as unknown as X` |', '| `@ts-ignore` |', '| `x!`, "trust me, it exists" |', '| Many optional fields for states |', '| The same type written twice |', 'patterns it already uses win over anything here'])
+    assert.ok(standards.includes(rule), `references/standards.md no longer says: ${rule}`)
+})

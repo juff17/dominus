@@ -16,6 +16,35 @@ each one is a [nit] unless it causes a bug.
 | MD or inline prompts | A very large system prompt is a string in code, or a short, frequent prompt is its own MD file | A large system prompt in an `.md` file, a small frequent one as an inline template with injected values |
 | Tool schema has one source | A prompt re-lists a tool's params, types or allowed values | The schema describes the tool, and the prompt says when to use it |
 | Options live in the schema | Allowed values or defaults are explained in prose, or checked by hand | `z.enum([...])`, `.describe()` and `.default()`, or pydantic's `Literal`, `Enum` and `Field(description=...)` |
+| No lying to the type checker | A cast, a directive or a loose type hides a mistake the checker would have caught: one of the five patterns under "The type checker rule" | What that table says to do instead |
+
+## The type checker rule
+
+A type error should show up in the checks, not when the code runs. These five
+patterns hide it. The examples are TypeScript, and the same holds in any typed
+language, such as `Any`, `cast()` and `# type: ignore` in Python.
+
+| Pattern | What goes wrong | Do instead | Fine when |
+| --- | --- | --- | --- |
+| `as any`, `as unknown as X` | Turns checking off for that value | Check the data where it enters | A library's types have a gap, which is rare |
+| `@ts-ignore` | Hides this error and every later one | Fix it, or use `@ts-expect-error` with a reason | Rarely |
+| `x!`, "trust me, it exists" | Crashes when it doesn't | Handle the missing case | Setup code and tests |
+| Many optional fields for states | Allows impossible mixes, such as loading and failed at once | One type per state, with a `kind` field | The options really are independent |
+| The same type written twice | The copies drift apart | Import it, or derive it from the schema | Two things only look alike today |
+
+```ts
+// Flag: loading and failed can both be set
+type Load = { isLoading?: boolean; error?: string; orders?: Order[] }
+
+// Prefer: one state at a time, and the compiler knows which fields it has
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'failed'; error: string }
+  | { kind: 'done'; orders: Order[] }
+```
+
+A linter usually catches the first three. The last two need a reader, so look
+for them in every new or changed type.
 
 ## The enum rule
 

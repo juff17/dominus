@@ -1,0 +1,19 @@
+id: no-any
+valid:
+  - "const x = JSON.parse(text) as unknown"
+  - "const x: unknown = read()"
+  - "const any = list.some(isOpen)"
+  - "rule({ any: [first, second] })"
+  - "const why = 'as any'"
+  - "Promise.any([first(), second()])"
+invalid:
+  - "const x = y as any"
+  - "const x = (y as any).name"
+  - "const x: any = y"
+  - "function f(x: any) {}"
+  - "function f(): any {}"
+  - "const x: any[] = []"
+  - "const x = new Map<string, any>()"
+  - "type X = { a?: any }"
+  - "const x = y satisfies any"
+  - "const x = <any>y; f()</any>"

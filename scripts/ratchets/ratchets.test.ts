@@ -32,6 +32,12 @@ import {
 const ctx = (files: Map<string, string>): Context => ({ files, tool: async () => '' })
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n\n')
 
+const toolIn = (dir: string): Context['tool'] => async (bin, args) => {
+  const r = spawnSync(join(ROOT, 'node_modules', '.bin', bin), args.map(a => (a.endsWith('.yml') ? join(ROOT, a) : a)), { cwd: dir, encoding: 'utf8' })
+  assert.equal(r.stderr, '')
+  return r.stdout
+}
+
 test('countLines skips blank lines', () => {
   assert.equal(countLines('a\n\n  \nb\n'), 2)
 })
@@ -57,7 +63,7 @@ test('file-size flags only code files past their budget', async () => {
 test('suppressions counts one per line of each directive kind', () => {
   const text = [
     '// biome-ignore lint/x: why',
-    '// @ts-expect-error why',
+    '// ast-grep-ignore: no-any',
     '# shellcheck disable=SC2046',
     'x = 1  # noqa: E501',
     '// ast-grep-ignore: secret-default',
@@ -78,9 +84,13 @@ test('suppressions leaves the ratchet folder and non-code files alone', async ()
   const files = new Map([
     ['scripts/ratchets/ratchets.ts', '// biome-ignore x'],
     ['README.md', '// biome-ignore x'],
-    ['backend/a.ts', '// biome-ignore x\n// @ts-ignore'],
+    ['backend/a.ts', '// biome-ignore x\n// ast-grep-ignore'],
   ])
   assert.deepEqual([...(await suppressions.collect(ctx(files)))], [['backend/a.ts', 2]])
+})
+
+test('type directives are left to the no-ts-ignore lint rule, so one with a reason passes', () => {
+  assert.equal(countSuppressions('// @ts-expect-error the types leave out the second argument'), 0)
 })
 
 test('the baseline round-trips, sorted by path', () => {
@@ -279,4 +289,20 @@ test('a wait of a fixed time is counted, in a test or in the app, and a poll wit
   }
   const fixedWaits = RATCHETS.find(r => r.name === 'fixed-waits') ?? assert.fail()
   assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
+})
+
+test('x! is counted in the backend, the desktop app and the plugins, but not in tests or their setup', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'non-nulls-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const counted = ['backend/core/a.ts', 'desktop/src/main/a.ts', 'desktop/src/renderer/a.tsx', 'plugins/dominus/lib/a.ts', 'scripts/a.ts']
+  const allowed = ['backend/core/a.test.ts', 'desktop/src/renderer/a.test.tsx', 'tests/fixtures/a.ts', 'desktop/tests/a.ts', 'plugins/dominus/tests/a.ts']
+  const files = new Map<string, string>()
+  for (const path of [...counted, ...allowed]) {
+    const text = 'export const f = (x?: string[]) => x![0]!.length\n'
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+    files.set(path, text)
+  }
+  const nonNulls = RATCHETS.find(r => r.name === 'non-nulls') ?? assert.fail()
+  assert.deepEqual([...(await nonNulls.collect({ files, tool: toolIn(dir) }))].sort(), counted.sort().map(p => [p, 2]))
 })
