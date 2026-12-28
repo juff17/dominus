@@ -1,0 +1,30 @@
+id: no-unawaited-async-map
+valid:
+  - "items.map(item => item.id)"
+  - "await Promise.all(items.map(async item => save(item)))"
+  - "const saved = await Promise.allSettled(items.map(async item => save(item)))"
+  - "return Promise.all([first(), ...items.map(async item => save(item))])"
+  - "const byId = new Map(await Promise.all(items.map(async item => [item.id, await read(item)])))"
+  - |
+    async function saveAll() {
+      const saving = items.map(async item => save(item))
+      show('saving')
+      await Promise.all(saving)
+    }
+  - |
+    async function saveAll() {
+      const saving = items.map(async item => save(item))
+      const [first, ...rest] = await Promise.all([other(), ...saving])
+    }
+invalid:
+  - "items.map(async item => save(item))"
+  - "const saved = items.map(async item => save(item))"
+  - "const saved = await items.map(async item => save(item))"
+  - "const saved = items.map(async function (item) { return save(item) })"
+  - "const saved = items?.map(async item => save(item)).filter(Boolean)"
+  - "await Promise.all(lists.map(async list => { list.map(async item => save(item)) }))"
+  - |
+    async function saveAll() {
+      const saving = items.map(async item => save(item))
+      await Promise.all(others)
+    }

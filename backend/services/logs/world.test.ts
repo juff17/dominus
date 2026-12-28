@@ -28,7 +28,7 @@ test('output still in the pipe is read to its end, however busy the loop was', a
     out.readableEnded = true
     end()
   }
-  s.exited.then(() => setImmediate(() => {
+  void s.exited.then(() => setImmediate(() => {
     block(700)
     setImmediate(read)
   }))

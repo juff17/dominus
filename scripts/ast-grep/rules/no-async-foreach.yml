@@ -1,0 +1,17 @@
+id: no-async-foreach
+language: Tsx
+severity: error
+message: "forEach throws away the promises of an async callback. Write await Promise.all(items.map(async item => ...)), or a for loop with await when the order matters."
+note: Nothing waits for the callbacks, so the next line runs too early, and an error in one is lost.
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        has: { field: property, regex: ^forEach$ }
+    - has:
+        field: arguments
+        has:
+          any: [{ kind: arrow_function }, { kind: function_expression }]
+          has: { regex: ^async$ }

@@ -1,0 +1,13 @@
+id: no-async-foreach
+valid:
+  - "items.forEach(item => list.push(item))"
+  - "await Promise.all(items.map(async item => save(item)))"
+  - "for (const item of items) await save(item)"
+  - "items.forEach(item => later.push(async () => save(item)))"
+  - "items.forEach(async)"
+invalid:
+  - "items.forEach(async item => { await save(item) })"
+  - "items.forEach(async item => save(item))"
+  - "items.forEach(async function (item) { await save(item) })"
+  - "items?.forEach(async item => save(item))"
+  - "listed().filter(Boolean).forEach(async (item, i) => save(item, i))"

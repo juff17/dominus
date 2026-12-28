@@ -456,7 +456,7 @@ export function openWhenListed(before: ReadonlySet<string>, started: unknown): v
   const look = setInterval(async () => {
     const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
     const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
-    if (found && currentNav().route === from && !asking()) openAgent(found)
+    if (found && currentNav().route === from && !asking()) void openAgent(found)
     if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
   }, 700)
 }

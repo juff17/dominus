@@ -76,7 +76,7 @@ export const shell = {
   showItemInFolder: path => void seen.opened.push(['path', path]),
   openExternal: async url => void seen.opened.push(['url', url]),
 }
-export const clipboard = { writeText: text => void seen.opened.push(['clipboard', text]), write: async () => {} }
+export const clipboard = { writeText: async text => void seen.opened.push(['clipboard', text]), write: async () => {} }
 export class ClipboardItem {}
 export class Tray extends EventEmitter {
   setToolTip() {}

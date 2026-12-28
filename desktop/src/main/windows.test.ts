@@ -54,7 +54,7 @@ const session = { kind: 'agent', id: 's-1' }
 
 test('every live window hears an update, and a closed one hears nothing', async () => {
   const { windows, at } = desk()
-  windows.openMain()
+  await windows.openMain()
   await windows.openPopout(session)
   windows.send('api:event', 1)
   at(1).close()
@@ -65,7 +65,7 @@ test('every live window hears an update, and a closed one hears nothing', async 
 
 test('only the window that was maximized hears about it', async () => {
   const { windows, at } = desk()
-  windows.openMain()
+  await windows.openMain()
   await windows.openPopout(session)
   at(1).emit('maximize')
   assert.deepEqual(at(0).heard, [])
@@ -74,7 +74,7 @@ test('only the window that was maximized hears about it', async () => {
 
 test('a reload, a crash and a close each let go of that window’s own things', async () => {
   const { windows, gone, at } = desk()
-  windows.openMain()
+  await windows.openMain()
   await windows.openPopout(session)
   at(1).webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
   at(1).webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
@@ -119,7 +119,7 @@ test('a window closed while it is coming forward stays closed', async () => {
 
 test('an unknown address and one window too many are refused with a reason', async () => {
   const { windows, made } = desk()
-  windows.openMain()
+  await windows.openMain()
   assert.match(await windows.openPopout({ kind: 'page', page: 'settings' }), /can’t open/)
   for (let i = 0; i < MOST_POPOUTS; i++) assert.equal(await windows.openPopout({ kind: 'agent', id: `s-${i}` }), '')
   assert.match(await windows.openPopout({ kind: 'agent', id: 's-new' }), /12 windows are open/)
@@ -129,13 +129,13 @@ test('an unknown address and one window too many are refused with a reason', asy
 
 test('the main window opens again once it is gone, and pop-outs stay', async () => {
   const { windows, made, at } = desk()
-  windows.openMain()
+  await windows.openMain()
   await windows.openPopout(session)
   at(0).close()
   assert.deepEqual(windows.list(), [{ id: at(1).id, address: session }])
-  windows.openMain()
+  await windows.openMain()
   assert.equal(made.length, 3)
-  windows.openMain()
+  await windows.openMain()
   assert.equal(made.length, 3)
   assert.equal(at(1).asked, 'pop/agent/s-1')
   assert.equal(at(2).asked, undefined)

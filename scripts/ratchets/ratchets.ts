@@ -47,11 +47,14 @@ const SUPPRESSIONS = [
   /#\s*noqa\b/,
   /#\s*type:\s*ignore\b/,
   /\bpyright:\s*ignore\b/,
-  /\bast-grep-ignore\b/,
 ]
 
+const MARKABLE = ['await-in-loop', 'fixed-wait', 'no-unawaited-async-map']
+const MARK = new RegExp(`^\\s*// ast-grep-ignore: (${MARKABLE.join('|')})$`)
+const reachesTooFar = (line: string, next: string | undefined): boolean => line.includes('ast-grep-ignore') && !(MARK.test(line) && next?.trim())
+
 export function countSuppressions(text: string): number {
-  return text.split('\n').filter(l => SUPPRESSIONS.some(re => re.test(l))).length
+  return text.split('\n').filter((l, i, all) => SUPPRESSIONS.some(re => re.test(l)) || reachesTooFar(l, all[i + 1])).length
 }
 
 export const fileSize: Ratchet = {
@@ -75,13 +78,13 @@ export const suppressions: Ratchet = {
   collect({ files }) {
     const out: Counts = new Map()
     for (const [path, text] of files) {
-      if (!isCode(path) || path.startsWith('scripts/ratchets/')) continue
+      if (!isCode(path) || /^scripts\/(ratchets|ast-grep)\//.test(path)) continue
       const n = countSuppressions(text)
       if (n > 0) out.set(path, n)
     }
     return out
   },
-  fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it.',
+  fix: `A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for.`,
 }
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
@@ -104,7 +107,9 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait' } as const
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop' } as const
+
+const allowed = (ruleId: string, when: string): string => `When ${when}, put // ast-grep-ignore: ${ruleId} on the line above.`
 
 const counted = (ruleId: (typeof COUNTED)[keyof typeof COUNTED]) => async (ctx: Context): Promise<Counts> =>
   countMatches(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
@@ -178,7 +183,14 @@ const fixedWaits: Ratchet = {
   name: 'fixed-waits',
   baseline: 'scripts/ratchets/fixed-waits.txt',
   collect: counted(COUNTED.FixedWait),
-  fix: 'A test waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself (an event, a promise, or a loop with a deadline), use t.mock.timers, or show that something stays true with stays() from tests/stays.ts.',
+  fix: `Code waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself: an event, a promise, or a loop with a deadline. In a test, use t.mock.timers, or show that something stays true with stays() from tests/stays.ts. ${allowed(COUNTED.FixedWait, 'the delay itself is the point')}`,
+}
+
+const awaitsInLoops: Ratchet = {
+  name: 'awaits-in-loops',
+  baseline: 'scripts/ratchets/awaits-in-loops.txt',
+  collect: counted(COUNTED.AwaitInLoop),
+  fix: `An await inside a loop appeared, so the steps run one at a time. Run them together with await Promise.all(items.map(async item => ...)). ${allowed(COUNTED.AwaitInLoop, 'the order or a rate limit matters, or the loop polls')}`,
 }
 
 const DOUBLE_CAST = /\bas unknown as\b/g
@@ -222,7 +234,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, doubleCasts, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, doubleCasts, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

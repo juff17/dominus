@@ -413,7 +413,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    openAgent(a)
+                    void openAgent(a)
                   }
                 }}
               >
