@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -8,25 +8,12 @@ import { after, test } from 'node:test'
 const root = mkdtempSync(join(tmpdir(), 'probe-'))
 process.env.AGENT_HUB_LOG_DIR = root
 after(() => rmSync(root, { recursive: true, force: true }))
-const { aptListsEmpty, electronGlob, needsProfile, packagesCurrent, userPlugins } = await import('./probe.ts')
+const { aptListsEmpty, electronGlob, needsProfile, userPlugins } = await import('./probe.ts')
 const logged = (): string => (existsSync(join(root, 'install.log')) ? readFileSync(join(root, 'install.log'), 'utf8') : '')
 
-test('packages and apt lists that aren’t there yet log nothing', () => {
-  assert.equal(packagesCurrent(join(root, 'none')), false)
+test('apt lists that aren’t there yet log nothing', () => {
   assert.equal(aptListsEmpty(join(root, 'none')), false)
   assert.equal(logged(), '')
-})
-
-test('packages are current only when they were installed after the lockfile last changed', () => {
-  const dir = join(root, 'desktop')
-  mkdirSync(join(dir, 'node_modules'), { recursive: true })
-  const [lock, installed] = [join(dir, 'package-lock.json'), join(dir, 'node_modules', '.package-lock.json')]
-  for (const file of [lock, installed]) writeFileSync(file, '{}')
-  utimesSync(lock, 1000, 1000)
-  utimesSync(installed, 2000, 2000)
-  assert.equal(packagesCurrent(dir), true)
-  utimesSync(lock, 3000, 3000)
-  assert.equal(packagesCurrent(dir), false)
 })
 
 test('Electron needs a profile only where the system blocks its sandbox and no profile names this Electron', () => {

@@ -11,6 +11,7 @@ __pycache__/
 .ruff_cache/
 
 node_modules/
+.packages-*/
 .venv/
 
 plugins/diagram-pane/.claude-plugin/types/

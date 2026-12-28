@@ -59,7 +59,7 @@ backend/services/watchers/shared.ts 5
 backend/settings/settings.ts 2
 desktop/src/main/releasenotes.ts 1
 desktop/src/main/updates.ts 2
-install/walkthrough/probe.ts 4
+install/walkthrough/probe.ts 3
 install/walkthrough/terminal.ts 1
 plugins/diagram-pane/hooks/pane.tsx 2
 plugins/dominus/lib/ts/approval-guard.ts 2

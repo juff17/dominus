@@ -524,7 +524,8 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 - **Live.** `dominus`, the app menu, dominusd and the plugins run this checkout, so edits to the
   backend apply at once.
 - **Restarting.** `dominus restart` rebuilds the desktop app from the checkout and restarts it with
-  dominusd, for backend and desktop changes alike. `npm start` in `desktop/` with
+  dominusd, for backend and desktop changes alike. When a pull changed a lockfile, it installs those
+  npm packages first, and keeps the old ones if that fails. `npm start` in `desktop/` with
   `DOMINUS_REPO=<checkout>` is the fast loop.
 - **No surprise updates.** In dev mode the app doesn't check for updates, and `dominus update`
   refuses and says to `git pull`. `dominus use release` runs the newest installed release again,
