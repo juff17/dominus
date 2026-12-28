@@ -78,7 +78,7 @@ const session = tab => async t => {
 
 const monitorTab = name => async t => {
   await t.nav('monitors')
-  await t.page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: name }).click()
+  await t.view(name).click()
   await t.page.getByRole('button', { name: 'Refresh' }).click()
 }
 
@@ -88,7 +88,11 @@ export const FEATURES = [
     does: 'The home screen: a grid of widgets the user adds, moves and resizes, each a small live copy of another screen. A row opens its item in the side panel.',
     code: ['desktop/src/renderer/screens/hub/', 'backend/services/hub/'],
     routes: ['/v1/hub', '/v1/snapshot'],
-    tests: ['desktop/tests/hubpanel.test.mjs', 'desktop/tests/hublogs.test.mjs', 'tests/e2e/hub.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/hubpanel.test.mjs', 'desktop/tests/hublogs.test.mjs', 'tests/e2e/hub.test.mjs'],
+    tasks: [
+      { does: 'Arrange the widgets', file: 'desktop/tests/tasks.test.mjs', test: 'arrange the Hub: drag a widget, make it taller, remove one, undo, and find it so again' },
+      { does: 'Settle an approval or a note without leaving it', file: 'desktop/tests/hubpanel.test.mjs', test: 'Hub: the panel closes once its approval or note is settled, and stays while one still waits' },
+    ],
     views: { hub: nav('hub') },
   },
   {
@@ -97,6 +101,10 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/board.tsx', 'backend/agents/board.ts'],
     routes: ['/v1/snapshot', '/v1/events', '/v1/agents'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/boardtip.test.mjs'],
+    tasks: [
+      { does: 'See which agent needs you and open it', file: 'desktop/tests/app.test.mjs', test: 'a card opens its session: the sidebar as it was, live terminal, inspector' },
+      { does: 'Narrow the agents to the one you look for', file: 'desktop/tests/app.test.mjs', test: 'the filter narrows the board, and the list view orders by need' },
+    ],
     views: {
       board: async t => {
         await t.nav('board')
@@ -113,7 +121,14 @@ export const FEATURES = [
     does: 'One agent: its live terminal, a shell in its folder, its changes against a base with review flags, and its details.',
     code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/daemon/agents.ts'],
     routes: ['/v1/agents/{agentId}/terminal', '/v1/agents/{agentId}/changes', '/v1/agents/{agentId}/changes/diff', '/v1/history'],
-    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
+    tasks: [
+      { does: 'Answer an agent', file: 'desktop/tests/tasks.test.mjs', test: 'answer an agent: open the one that needs you from the Board, type, and it gets the words' },
+      { does: 'Read an agent’s changes and send it a note on a line', file: 'desktop/tests/app.test.mjs', test: 'Changes: the files against main, side by side or inline, another base, keys, a note typed into the agent' },
+      { does: 'Stop an agent', file: 'desktop/tests/app.test.mjs', test: 'Stop on a session row stops it, and Don’t ask again stops the next without asking' },
+      { does: 'Restart a stopped agent', file: 'desktop/tests/app.test.mjs', test: 'opening a finished agent marks it read, and a stopped one restarts' },
+      { does: 'Reopen a past agent', file: 'desktop/tests/tasks.test.mjs', test: 'reopen a past agent: find it in Past, read what it did, and carry on with it' },
+    ],
     views: { session: session('Terminal'), 'session-changes': session(/^Changes/) },
   },
   {
@@ -122,6 +137,11 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/logs/', 'backend/services/logs/'],
     routes: ['/v1/logs/stream', '/v1/logs/search', '/v1/logs/status', '/v1/watchers', '/v1/reports'],
     tests: ['desktop/tests/logs.test.mjs', 'desktop/tests/logs-state.test.mjs', 'tests/e2e/logs.test.mjs', 'tests/e2e/logs-follow.test.mjs'],
+    tasks: [
+      { does: 'Follow a service’s logs', file: 'desktop/tests/logs.test.mjs', test: 'from nothing to a live log: a context, a namespace, a service, and new lines as they come' },
+      { does: 'Ask about lines', file: 'desktop/tests/logs.test.mjs', test: 'Ask puts the picked lines at the prompt and does not send them' },
+      { does: 'Have an agent watch for a problem', file: 'desktop/tests/logs.test.mjs', test: 'Watch from picked lines starts a watcher with them, and opens it' },
+    ],
     views: { logs: nav('logs') },
   },
   {
@@ -129,7 +149,11 @@ export const FEATURES = [
     does: 'The agents that watch PRs and pipelines: their events, chat, approvals and pipelines. Also every PR and pipeline the user follows, on GitHub and GitLab alike.',
     code: ['desktop/src/renderer/screens/monitors.tsx', 'desktop/src/renderer/screens/pipelines-tab.tsx', 'backend/services/monitors/'],
     routes: ['/v1/monitors', '/v1/prs', '/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs'],
-    tests: ['desktop/tests/family.test.mjs', 'desktop/tests/monitorgroup.test.mjs', 'desktop/tests/pipelines.test.mjs', 'tests/e2e/pipeline-jobs.test.mjs'],
+    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/tasks.test.mjs', 'desktop/tests/family.test.mjs', 'desktop/tests/monitorgroup.test.mjs', 'desktop/tests/pipelines.test.mjs', 'tests/e2e/pipeline-jobs.test.mjs'],
+    tasks: [
+      { does: 'Watch a PR, then stop watching', file: 'desktop/tests/tasks.test.mjs', test: 'watch a PR: pick it, see its monitor run and what happens on it, then stop the monitor' },
+      { does: 'Run a pipeline’s waiting job', file: 'desktop/tests/app.test.mjs', test: 'monitors: a pipeline’s waiting job runs from its row, and a branch can be watched' },
+    ],
     views: {
       monitors: async t => {
         await t.nav('monitors')
@@ -151,6 +175,9 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
+    tasks: [
+      { does: 'Approve a push, edit and send a reply, reject a comment', file: 'desktop/tests/app.test.mjs', test: 'approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed' },
+    ],
     views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
   },
   {
@@ -158,7 +185,12 @@ export const FEATURES = [
     does: 'The Jira board: move tickets, open one to read it, start a worker, reviewer or tester on it, and write drafts that the user files.',
     code: ['desktop/src/renderer/screens/tickets.tsx', 'desktop/src/renderer/screens/ticket-sheet.tsx', 'backend/services/tickets/'],
     routes: ['/v1/tickets', '/v1/tickets/{ticketKey}/details', '/v1/tickets/{ticketKey}/agents', '/v1/tickets/drafts', '/v1/environments'],
-    tests: ['desktop/tests/tickets.test.mjs', 'tests/e2e/tickets-context.test.mjs', 'tests/e2e/drafts.test.mjs', 'tests/e2e/environments.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/tickets.test.mjs', 'tests/e2e/tickets-context.test.mjs', 'tests/e2e/drafts.test.mjs', 'tests/e2e/environments.test.mjs'],
+    tasks: [
+      { does: 'Start an agent on a ticket', file: 'desktop/tests/app.test.mjs', test: 'tickets: the sprint board from Jira, a ticket’s drawer, starting its worker' },
+      { does: 'Move a ticket', file: 'desktop/tests/tasks.test.mjs', test: 'move a ticket: drag its card to another column, Jira moves it, and it stays there' },
+      { does: 'Write a ticket and submit it', file: 'desktop/tests/tasks.test.mjs', test: 'write a ticket: ask for a draft, read it, fill what Jira needs and submit it' },
+    ],
     views: {
       tickets: async t => {
         await t.nav('tickets')
@@ -177,6 +209,9 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/todo.tsx', 'backend/services/todos/'],
     routes: ['/v1/todos', '/v1/todos/handoff'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/layout.test.mjs'],
+    tasks: [
+      { does: 'Add, finish and hand off a todo', file: 'desktop/tests/app.test.mjs', test: 'todo: add by hand, finish, undo, and hand one off' },
+    ],
     views: { todo: nav('todo') },
   },
   {
@@ -184,7 +219,10 @@ export const FEATURES = [
     does: 'The pictures agents draw with the diagram-pane plugin, by session, with zoom and the source.',
     code: ['desktop/src/renderer/screens/diagrams.tsx', 'backend/services/diagrams.ts'],
     routes: ['/v1/diagrams', '/v1/agents/{agentId}/diagrams/{diagramId}/image'],
-    tests: ['tests/e2e/diagrams.test.mjs', 'desktop/tests/layout.test.mjs'],
+    tests: ['desktop/tests/app.test.mjs', 'tests/e2e/diagrams.test.mjs', 'desktop/tests/layout.test.mjs'],
+    tasks: [
+      { does: 'Look at an agent’s diagram', file: 'desktop/tests/app.test.mjs', test: 'diagrams: the one the finished agent drew, drawn again from its Mermaid source' },
+    ],
     views: {
       diagrams: async t => {
         await t.nav('diagrams')
@@ -198,6 +236,9 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/automations.tsx', 'backend/settings/automations.ts'],
     routes: ['/v1/automations', '/v1/automations/{app}/{event}'],
     tests: ['desktop/tests/tickets.test.mjs', 'tests/e2e/api.test.mjs'],
+    tasks: [
+      { does: 'Turn a rule on, change it and turn it off', file: 'desktop/tests/tickets.test.mjs', test: 'Automations: turn a Jira column on, change its setting, turn it off, and Tickets has no Automation tab' },
+    ],
     views: {
       automations: nav('automations'),
       'automations-review': async t => {
@@ -213,7 +254,10 @@ export const FEATURES = [
     does: 'Every setting in sections, each saved as it changes, with logins, prompts, environments, dictation and the sandbox.',
     code: ['desktop/src/renderer/screens/settings.tsx', 'backend/settings/catalog.ts'],
     routes: ['/v1/settings', '/v1/settings/{key}', '/v1/prompts', '/v1/logins'],
-    tests: ['desktop/tests/layout.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/monitors-settings.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/layout.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/monitors-settings.test.mjs'],
+    tasks: [
+      { does: 'Change a setting', file: 'desktop/tests/tasks.test.mjs', test: 'change a setting: pick another model, and New agent starts with it, also after a restart' },
+    ],
     views: {
       settings: async t => {
         await t.nav('settings')
@@ -227,6 +271,10 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/services/launch.ts'],
     routes: ['/v1/agents', '/v1/folders', '/v1/images', '/v1/dictation/sessions'],
     tests: ['desktop/tests/newagent.test.mjs', 'desktop/tests/dictation.test.mjs', 'desktop/tests/app.test.mjs'],
+    tasks: [
+      { does: 'Start an agent', file: 'desktop/tests/app.test.mjs', test: 'New agent starts a background agent with what the form says' },
+      { does: 'Dictate the task', file: 'desktop/tests/dictation.test.mjs', test: 'the shortcut dictates at the cursor, words appear while recording, and nothing is sent' },
+    ],
     views: {
       'new-agent': async t => {
         await t.page.locator('nav[aria-label=Dominus]').getByRole('button', { name: 'New agent' }).click()
@@ -240,6 +288,9 @@ export const FEATURES = [
     code: ['desktop/src/renderer/screens/palette.tsx'],
     routes: ['/v1/prs', '/v1/tickets', '/v1/todos'],
     tests: ['desktop/tests/tickets.test.mjs', 'desktop/tests/app.test.mjs'],
+    tasks: [
+      { does: 'Find an agent and open it', file: 'desktop/tests/app.test.mjs', test: 'the palette finds agents and runs actions' },
+    ],
     views: {
       palette: async t => {
         await t.nav('board')

@@ -71,7 +71,7 @@ test('Maximize fills the screen and Restore gives the window its size back', { s
 
 test('the filter narrows the board, and the list view orders by need', async () => {
   await page.getByLabel('Filter agents').fill('parser')
-  await until('the filter', async () => (await page.locator('.lanes [data-agent]').count()) === 1)
+  await until('the filter', async () => (await page.locator('section [data-agent]').count()) === 1)
   await page.getByLabel('Filter agents').fill('')
   await page.getByRole('radio', { name: 'List' }).click()
   await page.locator('table[aria-label=Agents] [data-agent=s-done]').waitFor()
@@ -90,13 +90,13 @@ test('the sidebar folds to icons and opens again', async () => {
 
 test('a card opens its session: the sidebar as it was, live terminal, inspector', async () => {
   await nav('board')
+  await page.locator('section[aria-label=Working] [data-agent=s-work]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
+  await nav('board')
   await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
   assert.equal(await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width), 232)
   await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
-  await page.getByTestId('terminal').click()
-  await page.keyboard.type('yes please')
-  await until('the echo', async () => /yes please/.test(await page.getByTestId('terminal').innerText()))
   await shot('session-terminal')
   assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s*16% used/)
 })
@@ -165,6 +165,7 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
 })
 
 test('opening a finished agent marks it read, and a stopped one restarts', async () => {
+  await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await until('s-done to move to Idle', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === 's-done')?.state === 'idle')
@@ -427,6 +428,7 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await shot('approvals-comment-gitlab')
   await page.getByRole('button', { name: 'Reject' }).click()
   await until('1007 rejected', async () => (await d.get('/v1/proposals/1007-comment-ci')).body.status === 'rejected')
+  await page.locator('[data-proposal="1007-comment-ci"]').waitFor({ state: 'detached' })
 
   await page.locator('[data-proposal="1003-retry"]').click()
   await page.getByRole('button', { name: 'Reject' }).click()
@@ -469,51 +471,24 @@ test('approvals: a comment shows its context under it, its code and links openin
   assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })
 
-test('monitors: running, PRs with the attach drawer, pipelines and their gates, the way to Watchers', async () => {
+test('monitors: a pipeline’s waiting job runs from its row, and a branch can be watched', async () => {
   await nav('monitors')
   await page.locator('[data-monitor="s-mon:t1"]').waitFor()
   await shot('monitors-running')
 
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'PRs' }).click()
-  await page.getByRole('button', { name: 'Refresh' }).click()
-  const row = page.locator('tr[data-pr="https://github.com/jd/dot-demo/pull/44"]')
-  await row.waitFor()
-  await row.locator('input[type=checkbox]').check()
-  const drawer = page.locator('aside[aria-label="Add a monitor"]')
-  await drawer.waitFor()
-  await drawer.getByRole('radio', { name: '24h' }).click()
-  await shot('monitors-prs')
-  const before = w.calls('claude-calls').length
-  await drawer.getByRole('button', { name: 'Add monitor' }).click()
-  const bg = await until('pr-babysit', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
-  assert.match(bg.args.at(-1), /pr-babysit/)
-  assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
-
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+  await t.view('Pipelines').click()
   await page.getByRole('button', { name: 'Refresh' }).click()
   await page.locator('[data-pipeline]').filter({ hasText: REPO_NAME }).first().getByRole('button', { name: /^Jobs of/ }).click()
   const gate = page.locator('[data-pipeline-jobs] [data-job="deploy:staging"]')
   await gate.waitFor()
   await shot('monitors-pipelines')
   await gate.getByRole('button', { name: 'Run deploy:staging' }).click()
-  await until('the gate’s result', async () => (await toast().count()) > 0)
+  await until('the job to run', () => w.calls('forge-calls').some(c => c.includes('state=approved') && c.at(-1).endsWith('/pending_deployments')))
   const pipesBefore = w.calls('claude-calls').length
   await page.getByLabel('Pipeline to watch').fill('github.com/jd/dot-demo@main')
   await page.getByRole('button', { name: 'Add monitor' }).click()
   const watch = await until('the pipeline’s babysit', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--session-id'))
   assert.match(watch.args.at(-1), /pr-babysit github\.com\/jd\/dot-demo@main/)
-
-  await nav('monitors')
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Running' }).click()
-  await page.locator('[data-monitor="s-mon:t1"]').click()
-  const said = async () => ((await toast().count()) ? await toast().innerText() : '')
-  const saidBefore = await said()
-  await t.more('Stop monitor', page.locator('aside[aria-label="Selected monitor"]'))
-  await t.answer(true)
-  await until('the stop’s answer', async () => {
-    const now = await said()
-    return now && now !== saidBefore
-  })
 })
 
 test('a monitor asks before it stops', async () => {
@@ -738,17 +713,9 @@ test('session Diagrams tab: flips through that agent’s diagrams in place', asy
   await page.locator('aside[aria-label=Diagrams] [data-diagram][aria-current=page]').waitFor()
 })
 
-test('settings: change one, see it saved, reset it, search them all', async () => {
+test('settings: reset them all, and search them', async () => {
   await nav('settings')
-  await page.locator('[data-section=newAgent]').click()
-  const model = page.locator('[data-setting="newAgent.task.model"]')
-  await model.waitFor()
-  await model.getByRole('combobox', { name: 'Model' }).selectOption('sonnet')
-  await until('the setting saved', async () => {
-    const s = (await d.get('/v1/settings')).body
-    return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'sonnet'
-  })
-  await shot('settings')
+  await d.call('PATCH', '/v1/settings', { 'newAgent.task.model': 'sonnet' })
   await page.locator('[data-section=general]').click()
   await page.getByRole('button', { name: 'Reset all settings' }).click()
   assert.match(await t.answer(true), /every setting back to its default/)
@@ -765,8 +732,7 @@ test('Stop on a session row stops it, and Don’t ask again stops the next witho
   const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
-  await side.locator('[data-agent=s-done]').focus()
-  await page.getByRole('button', { name: 'Stop login-bug' }).click()
+  await clickInRow(side.locator('[data-agent=s-done]'), page.getByRole('button', { name: 'Stop login-bug' }))
   const q = page.getByRole('alertdialog')
   await q.getByLabel("Don’t ask again").check()
   await shot('stop-ask')

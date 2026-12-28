@@ -103,7 +103,7 @@ const STATES = [
   [
     'monitors, PRs with the attach drawer',
     async () => {
-      await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'PRs' }).click()
+      await t.view('PRs').click()
       await page.getByRole('button', { name: 'Refresh' }).click()
       const row = page.locator('tr[data-pr="https://github.com/jd/dot-demo/pull/44"]')
       await row.waitFor()
@@ -114,7 +114,7 @@ const STATES = [
   [
     'monitors, pipelines',
     async () => {
-      await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+      await t.view('Pipelines').click()
       await page.getByRole('button', { name: 'Refresh' }).click()
       await page.getByRole('button', { name: /^Jobs of/ }).first().click()
       await page.locator('[data-pipeline-jobs] [data-job]').first().waitFor()

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { launch, until } from './harness.mjs'
+import { draftWriter, launch, until } from './harness.mjs'
 
 let t
 let d
@@ -64,7 +62,7 @@ test('Settings: a typed number outlives a reload, follows its own saved value, a
 })
 
 test('Settings: a saved prompt fills its box, and leaving the box untouched saves nothing', async () => {
-  const [{ id }] = (await d.get('/v1/prompts')).body.prompts
+  const [{ id }, other] = (await d.get('/v1/prompts')).body.prompts
   await d.call('PUT', `/v1/prompts/${id}`, { body: 'Keep it short.' })
   await nav('board')
   await nav('settings')
@@ -78,9 +76,9 @@ test('Settings: a saved prompt fills its box, and leaving the box untouched save
   assert.equal(await t.asked('PUT /v1/prompts/'), saves)
   assert.equal((await d.get('/v1/prompts')).body.prompts.find(p => p.id === id).body, 'Keep it short.')
   await box.fill('Keep it shorter.')
-  await readAgain('/v1/prompts', () => d.call('PATCH', '/v1/settings', { 'hub.groupMax': 4 }))
+  await readAgain('/v1/prompts', () => d.call('PUT', `/v1/prompts/${other.id}`, { body: 'Say it twice.' }))
   assert.equal(await box.inputValue(), 'Keep it shorter.')
-  await d.call('DELETE', '/v1/settings/hub.groupMax')
+  await d.call('DELETE', `/v1/prompts/${other.id}`)
 })
 
 test('Settings: the Jira login shows what is saved', async () => {
@@ -109,14 +107,8 @@ test('Approvals: an edited reply and an unticked commit outlive a read on window
 test('Tickets: a draft card follows its writer until the user types, then keeps what was typed', async () => {
   await d.call('POST', '/v1/tickets/refresh?wait=true')
   const { id } = (await d.call('POST', '/v1/tickets/drafts', { ask: 'keep my edit' })).body
-  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
-  await until('the writer', async () => (await d.get('/v1/snapshot')).body.agents.some(a => a.id === args[1] && a.jobId))
-  const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
-  const { pid } = JSON.parse(readFileSync(join(w.box.claude, 'sessions', `${args[1]}.json`), 'utf8'))
-  const write = async (version, body) => {
-    const r = await d.call('POST', `/v1/tickets/drafts/${id}/versions`, { version, title: '[api] Keep my edit', body }, { authorization: `Bearer ${token}`, 'dominus-caller': String(pid) })
-    assert.ok(r.status < 300, JSON.stringify(r.body))
-  }
+  const save = await draftWriter(w, d, id)
+  const write = (version, body) => save(version, '[api] Keep my edit', body)
   await write(0, 'First words')
   await nav('tickets')
   await page.getByRole('tab', { name: /Drafts/ }).click()

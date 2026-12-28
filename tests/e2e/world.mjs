@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomInt } from 'node:crypto'
+import { once } from 'node:events'
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
@@ -63,7 +64,10 @@ if (args[0] === 'agents') {
   process.stdout.write('Respawned ' + j.id + '\\n')
 } else if (args[0] === 'attach') {
   process.stdout.write('attached to ' + args[1] + '\\r\\n> ')
-  process.stdin.on('data', d => process.stdout.write(d))
+  process.stdin.on('data', d => {
+    appendFileSync(join(W, 'typed'), JSON.stringify({ job: args[1], text: String(d) }) + '\\n')
+    process.stdout.write(d)
+  })
   setInterval(() => {}, 1000)
 } else if (args[0] === '--bg' && args[1] === '--resume') {
   const list = jobs()
@@ -91,6 +95,7 @@ if (args[0] === 'agents') {
   const prompt = args[0] === '--resume' ? 'carry on' : args.at(-2) === '--settings' || args.at(-2) === '--append-system-prompt-file' ? '' : args.at(-1)
   const asks = /^Ask to run (.+)$/.exec(prompt)?.[1]
   session(id, '', process.cwd(), name, prompt, process.pid)
+  process.stdout.write('hosting ' + id + '\\r\\n> ')
   if (asks) {
     const file = JSON.parse(readFileSync(join(claude, 'sessions', id + '.json'), 'utf8'))
     appendFileSync(join(claude, 'projects', slug(process.cwd()), id + '.jsonl'), JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'ask-1', name: 'Bash', input: { command: asks } }] } }) + '\\n')
@@ -103,6 +108,14 @@ if (args[0] === 'agents') {
   setInterval(() => {}, 1000)
 } else process.stdout.write('ok\\n')
 `
+
+function killGroup(pid) {
+  try {
+    process.kill(-pid, 'SIGTERM')
+  } catch (err) {
+    if (!(err instanceof Error && 'code' in err && err.code === 'ESRCH')) throw err
+  }
+}
 
 function program(dir, name, text) {
   const path = join(dir, name)
@@ -186,24 +199,43 @@ const JIRA = {
   '/rest/agile/1.0/board/42': { id: 42, name: 'Payments', location: { projectKey: 'ENG' } },
 }
 
+const NEW_ISSUE = 'ENG-5'
+
 function jiraServer(callsFile, said) {
+  const jira = structuredClone(JIRA)
+  const move = (key, id) => {
+    const to = jira['/transitions'].transitions.find(x => x.id === id)?.to
+    const issue = jira['/sprint/8/issue'].issues.find(x => x.key === key)
+    if (!to || !issue) return null
+    issue.fields.status = { id: to.id }
+    return {}
+  }
+  const answer = (method, url, body) => {
+    if (method === 'POST' && url.endsWith('/rest/api/2/issue')) return { id: '5', key: NEW_ISSUE }
+    const moved = method === 'POST' && /\/issue\/([^/]+)\/transitions$/.exec(url)?.[1]
+    if (moved) return move(moved, body.transition.id)
+    const key = Object.keys(jira).find(k => url.includes(k))
+    return key && !url.includes('/rest/software/') ? jira[key] : null
+  }
   const server = createServer(async (req, res) => {
     const url = req.url ?? ''
+    let sent
     if (req.method !== 'GET') {
       const parts = []
       for await (const part of req) parts.push(part)
       const text = Buffer.concat(parts).toString()
       const isJson = (req.headers['content-type'] ?? '').includes('json')
-      appendFileSync(callsFile, `${JSON.stringify({ method: req.method, url, body: isJson ? JSON.parse(text) : text.length })}\n`)
+      sent = isJson ? JSON.parse(text) : text.length
+      appendFileSync(callsFile, `${JSON.stringify({ method: req.method, url, body: sent })}\n`)
     }
     const other = [...said].find(([part]) => url.includes(part))?.[1]
-    const key = Object.keys(JIRA).find(k => url.includes(k))
-    if (!other && (!key || url.includes('/rest/software/'))) {
+    const found = other ? other.body : answer(req.method, url, sent)
+    if (!other && !found) {
       res.writeHead(404).end()
       return
     }
     await other?.after
-    res.writeHead(other?.status ?? 200, { 'content-type': 'application/json' }).end(JSON.stringify(other ? other.body : JIRA[key ?? '']))
+    res.writeHead(other?.status ?? 200, { 'content-type': 'application/json' }).end(JSON.stringify(found))
   })
   return new Promise((resolve, reject) => {
     server.once('error', reject)
@@ -244,9 +276,9 @@ export async function world({ pushesTo = '' } = {}) {
   const node = process.execPath
 
   const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
-  const monAgentProc = spawn('sleep', ['86402'], { stdio: 'ignore' })
-  const watching = `86401.${randomInt(1e9)}`
-  const monitorProc = spawn('sleep', [watching], { stdio: 'ignore' })
+  const monitorCommand = `sleep 3601.${randomInt(1e9)}; true`
+  const monAgentProc = spawn('sh', ['-c', `sh -c '${monitorCommand}' >/dev/null & echo $!; exec sleep 3602`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+  const monitorPid = Number(String((await once(monAgentProc.stdout, 'data'))[0]))
 
   program(bin, 'claude', `#!/bin/sh\nexec "${node}" "${join(root, 'claude.mjs')}" "$@"\n`)
   writeFileSync(join(root, 'claude.mjs'), CLAUDE)
@@ -334,7 +366,7 @@ export async function world({ pushesTo = '' } = {}) {
   ])
   agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20), pid: monAgentProc.pid }, [
     user(min(30), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77'),
-    assistant(min(29), [tool('m1', 'Monitor', { command: `sleep ${watching}`, description: 'PR #77 pipeline' })]),
+    assistant(min(29), [tool('m1', 'Monitor', { command: monitorCommand, description: 'PR #77 pipeline' })]),
     user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
     assistant(min(28), text('Watching PR #77.'), { stop_reason: 'end_turn' }),
   ])
@@ -467,8 +499,9 @@ export async function world({ pushesTo = '' } = {}) {
 
   const children = new Set()
   const close = async () => {
-    const procs = [...children, agentProc, monAgentProc, monitorProc]
+    const procs = [...children, agentProc, monAgentProc]
     for (const c of procs) c.kill('SIGTERM')
+    killGroup(monAgentProc.pid)
     for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
     jira.close()
     box.cleanup()
@@ -484,7 +517,7 @@ export async function world({ pushesTo = '' } = {}) {
     origin,
     monPid: monAgentProc.pid,
     agentPid: agentProc.pid,
-    monitorPid: monitorProc.pid,
+    monitorPid,
     jiraSaid,
     /** @param {string} name @param {unknown} answer */
     forgeSays: (name, answer) => box.write(join(root, 'forge-said', name), answer),

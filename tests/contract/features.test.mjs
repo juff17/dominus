@@ -31,3 +31,11 @@ test('the code, tests and routes it names exist', () => {
   const unknown = FEATURES.flatMap(f => f.routes.filter(r => !paths[r]).map(r => `${f.id}: ${r}`))
   assert.deepEqual(unknown, [], `These routes aren't in docs/api/openapi.yaml: fix them in ${MAP}.\n${unknown.join('\n')}`)
 })
+
+test('each main task of a feature names the desktop test that does it from start to finish', () => {
+  const titles = file => new Set([...readFileSync(join(REPO, file), 'utf8').matchAll(/^test\('((?:[^'\\]|\\.)*)', async/gm)].map(m => m[1]))
+  const bare = FEATURES.filter(f => !f.tasks.length).map(f => f.id)
+  assert.deepEqual(bare, [], `Add what the user does there to tasks in ${MAP}, with a test that does it.`)
+  const gone = FEATURES.flatMap(f => f.tasks.filter(t => !f.tests.includes(t.file) || !titles(t.file).has(t.test)).map(t => `${f.id}: ${t.does}`))
+  assert.deepEqual(gone, [], `These tasks name a test that isn't there, or a file missing from the feature's tests. Fix them in ${MAP}.\n${gone.join('\n')}`)
+})
