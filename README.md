@@ -674,7 +674,7 @@ Dominus recovers: it's killed in the middle of an approval, a write fails as on 
 `glab` or Jira hangs or answers rubbish, an agent or a watcher dies, or the computer sleeps.
 
 ```bash
-npm run chaos              # every case, in about 4 minutes
+npm run chaos              # every case, in about 3 minutes
 npm run chaos -- gh-hangs  # one case
 ```
 

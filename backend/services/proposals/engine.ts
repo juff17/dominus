@@ -183,6 +183,8 @@ export type Engine = {
   isBusy: (id: string) => boolean
   onSettled: (fn: OnSettled) => () => void
   settleCutOff: () => void
+  saveUnsaved: () => void
+  hasUnsaved: () => boolean
   tick: () => Promise<number>
 }
 
@@ -190,7 +192,7 @@ export function engine(w: World): Engine {
   const busy = new Set<string>()
   const running = new Set<Promise<unknown>>()
   const listeners = new Set<OnSettled>()
-  const unsaved = new Map<string, Stored>()
+  const unsaved = new Map<string, { p: Stored; running: unknown }>()
 
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, history: w.store.history, env: w.env })
 
@@ -199,25 +201,39 @@ export function engine(w: World): Engine {
   const approverOf = (by: unknown): By => Object.values(By).find(b => b === by) ?? By.User
   const isCutOff = (p: Stored): boolean => Boolean(p.running) && !isRunning(p) && !unsaved.has(p.id) && !w.kind(p.kind)?.handBack?.(p, [])
 
+  function claimCutOff(id: string): { p: Stored; by: By } | null {
+    const p = w.store.load(id)
+    if (!p || !isCutOff(p)) return null
+    const { at, by: said } = p.running as { at?: unknown; by?: unknown }
+    const by = approverOf(said)
+    log.warn('approval was cut off', { id, started: at })
+    p.running = runningHere(w.now(), by)
+    w.store.save(p)
+    return { p, by }
+  }
+
   function settleCutOff(): void {
-    for (const p of w.store.every()) {
+    for (const { id, running: was } of w.store.every()) {
+      if (!was) continue
       try {
-        if (!isCutOff(p)) continue
-        const { at, by } = p.running as { at?: unknown; by?: unknown }
-        log.warn('approval was cut off', { id: p.id, started: at })
-        finish(p, 'failed', false, CUT_OFF, approverOf(by))
+        const cut = w.store.locked(id, () => claimCutOff(id))
+        if (cut) finish(cut.p, 'failed', false, CUT_OFF, cut.by, { isCutOff: true })
       } catch (err) {
-        warnOnce(log, 'cut off approval not settled', err, { id: p.id })
+        warnOnce(log, 'cut off approval not settled', err, { id })
       }
     }
   }
 
   function saveUnsaved(): void {
-    for (const [id, p] of unsaved) {
+    for (const [id, { p, running: was }] of unsaved) {
       try {
-        saveSettled(p)
+        const isSaved = w.store.locked(id, () => {
+          const isSame = JSON.stringify(w.store.load(id)?.running) === JSON.stringify(was)
+          if (isSame) w.store.save(p)
+          return isSame
+        })
         unsaved.delete(id)
-        log.info('outcome saved late', { id, status: p.status })
+        log.info(isSaved ? 'outcome saved late' : 'late outcome dropped', { id, status: p.status })
       } catch (err) {
         warnOnce(log, 'outcome still not saved', err, { id })
       }
@@ -268,18 +284,18 @@ export function engine(w: World): Engine {
     const fields = { id: p.id, kind: p.kind, status, ok, auto, by }
     if (ok) log.info('proposal settled', fields)
     else log.error('proposal failed', { ...fields, err: message })
-    const wasRunning = Boolean(p.running)
+    const was = p.running
     p.status = status
     delete p.running
     p.result = { ok, message, at: w.now(), auto, ...extra }
     if (by === By.Agent) p.approved_by = 'agent'
-    p.reported = by === By.Agent
+    p.reported = by === By.Agent && !extra.isCutOff
     try {
       saveSettled(p)
     } catch (err) {
-      if (!wasRunning) throw err
+      if (!was) throw err
       log.error('outcome not saved', { id: p.id, status, err })
-      unsaved.set(p.id, p)
+      unsaved.set(p.id, { p, running: was })
     }
     if (status === 'done' || status === 'rejected') dropCopies(p)
     if (status === 'done' || status === 'failed') {
@@ -304,6 +320,7 @@ export function engine(w: World): Engine {
     if (!p) return { ok: false, message: 'That approval is gone', id }
     const isDue = a.isDue === true && p.status === 'scheduled'
     if (p.status !== 'pending' && p.status !== 'failed' && !isDue) return { ok: false, message: `Already ${p.status}`, id }
+    if (a.by !== undefined && a.by !== By.User && (p.result as { isCutOff?: unknown } | undefined)?.isCutOff) return { ok: false, message: CUT_OFF, id }
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
     if (a.by !== undefined && a.by !== By.User && MANUAL.has(p.kind) && !w.mayRunManual()) return { ok: false, message: t('monitors.pipes.notes.manualOff'), id }
@@ -352,7 +369,7 @@ export function engine(w: World): Engine {
     busy.add(id)
     const work = (async (): Promise<Settled> => {
       if (handed) return finish(p, 'handed', true, handed.message, by, handed.extra)
-      if (wasCutOff) return finish(p, 'failed', false, CUT_OFF, by)
+      if (wasCutOff) return finish(p, 'failed', false, CUT_OFF, by, { isCutOff: true })
       try {
         const done = await kind.run(p, runCx())
         if (done.isLater) {
@@ -482,6 +499,8 @@ export function engine(w: World): Engine {
       return () => listeners.delete(fn)
     },
     settleCutOff,
+    saveUnsaved,
+    hasUnsaved: () => unsaved.size > 0,
     tick,
   }
 }

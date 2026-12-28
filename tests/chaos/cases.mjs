@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
-import { asker, until } from '../e2e/ask.mjs'
+import { asAgentOf, asker, until } from '../e2e/ask.mjs'
 import { world } from '../e2e/world.mjs'
 import { GITLAB_HOST } from '../fixtures/names.ts'
 
@@ -16,7 +16,7 @@ import { GITLAB_HOST } from '../fixtures/names.ts'
 const PUSH = '1001-push-gizmo'
 const FAULTS = ['--import', join(import.meta.dirname, 'fault.mjs')]
 const DISK_FULL = /ENOSPC/
-const ALIVE_MS = 2000
+const ALIVE_MS = 8000
 
 /** @param {Gap} [gap] */
 async function harness(gap) {
@@ -25,6 +25,8 @@ async function harness(gap) {
   /** @type {Record<string, string | undefined>} */
   const env = w.env
   Object.assign(env, { CHAOS_PLAN: plan }, gap && { FUZZ_GAP: JSON.stringify({ file: gap.file, from: gap.from, to: gap.to }) })
+  const pushes = join(w.root, 'pushes')
+  writeFileSync(join(w.origin, 'hooks', 'post-receive'), `#!/bin/sh\necho pushed >>"${pushes}"\n`, { mode: 0o755 })
   const started = new Set()
   const start = async () => {
     const d = await w.dominusd({ nodeArgs: FAULTS })
@@ -48,13 +50,15 @@ async function harness(gap) {
     state: join(w.env.XDG_STATE_HOME, 'agent-hub'),
     approvals: join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals'),
     pushed: () => spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim() === w.shas.head,
+    pushes: () => (existsSync(pushes) ? readFileSync(pushes, 'utf8').trim().split('\n').length : 0),
     log: name => {
       const path = join(w.env.XDG_STATE_HOME, 'agent-hub', 'logs', `${name}.log`)
-      return existsSync(path) ? readFileSync(path, 'utf8') : ''
+      return textOf(path)
     },
   }
 }
 
+const textOf = path => (existsSync(path) ? readFileSync(path, 'utf8') : '')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 const dead = child => until('dominusd to die', () => child.exitCode !== null || child.signalCode !== null)
 
@@ -95,7 +99,7 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
     expected === 'unclear'
       ? [SETTLES_CUT]
       : expected === 'finished'
-        ? [{ file: '/services/proposals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!wasRunning)', to: '} catch (err) {\n      if (!wasRunning)', says: /timed out waiting for dominusd to die/ }]
+        ? [{ file: '/services/proposals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
         : [{ file: '/services/proposals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
   run: async h => {
     h.faults({ kill })
@@ -110,22 +114,55 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
     const p = (await api.get(`/v1/proposals/${PUSH}`)).body
     if (expected === 'finished') {
       assert.equal(p.status, 'done')
+      assert.equal(h.pushes(), 1)
       return
     }
     if (expected === 'waiting') {
       assert.deepEqual([p.status, p.isRunning], ['pending', false])
       assert.equal((await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)).body.isOk, true)
-      assert.ok(h.pushed())
+      assert.equal(h.pushes(), 1)
       return
     }
     assert.notEqual(p.status, 'pending', 'an approval cut off part way looks like it was never approved')
     assert.deepEqual([p.status, p.isRunning, p.result.isOk], ['failed', false, false])
     assert.match(p.result.message, /cut off part way; check the PR/)
     assert.ok((await api.snapshot()).proposals.some(x => x.id === PUSH), 'it is no longer in Approvals')
+    if (step === 'while-sending') await until('the push left running to land', () => h.pushes() > 0)
+    assert.equal(h.pushes(), step === 'after-send' || step === 'while-sending' ? 1 : 0)
   },
 }))
 
-const WRITES_ASIDE = { file: '/core/json.ts', from: 'const tmp = `${file}.${randomBytes(8).toString(\'hex\')}.tmp`\n  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL', to: 'const tmp = file\n  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC', says: /(JSON|ENOENT|unreadable|deepEqual|deepStrictEqual)/i }
+const WRITES_ASIDE = { file: '/core/json.ts', from: 'const tmp = `${file}.${randomBytes(8).toString(\'hex\')}.tmp`\n  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL', to: 'const tmp = file\n  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC', says: /what was saved is gone/ }
+
+/** @type {Case[]} */
+const ASKED_AGAIN = [
+  {
+    name: 'agent-asks-again-after-crash',
+    says: 'an agent whose own approval was cut off after it went out asks again, and nothing goes out twice',
+    gaps: [{ file: '/services/proposals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
+    run: async h => {
+      const first = await h.start()
+      const rules = (await first.get('/v1/automations')).body.rules.filter(x => x.app === 'gitlab' && x.event === 'flaky')
+      await first.put('/v1/automations/gitlab/flaky', { rules: rules.map(x => ({ ...x, gate: 'agent' })) })
+      const mine = asAgentOf(h.w)
+      const job = { id: '9000', name: 'scan', stage: 'test' }
+      const made = await first.call('POST', '/v1/proposals', { kind: 'retry', pipelineUrl: `https://${GITLAB_HOST}/platform/api/-/pipelines/4512`, job, reason: 'The runner died' }, mine)
+      const { id } = made.body
+      const sent = () => h.w.calls('forge-calls').filter(c => c.includes('-X')).length
+      h.faults({ kill: { on: 'save', match: `${id}\\.json$`, nth: 2, when: 'before' } })
+      first.call('POST', `/v1/proposals/${id}/self-approve`, {}, mine).catch(() => {})
+      await dead(first.child)
+      h.faults({})
+      assert.equal(sent(), 1)
+
+      const api = await h.start()
+      const again = await api.call('POST', `/v1/proposals/${id}/self-approve?wait=true`, {}, asAgentOf(h.w))
+      assert.equal(sent(), 1, 'it went out twice')
+      assert.equal(again.body.isOk, false)
+      assert.match(again.body.message, /cut off part way/)
+    },
+  },
+]
 
 /** @type {Case[]} */
 const DISK = [
@@ -137,13 +174,13 @@ const DISK = [
       const api = await h.start()
       assert.equal((await api.patch('/v1/settings', { 'approvals.flags': true })).status, 200)
       const files = [h.w.env.AGENT_HUB_SETTINGS, h.w.env.TODO_FILE]
-      const had = files.map(readJson)
+      const had = files.map(textOf)
       h.faults({ full: [h.w.env.XDG_STATE_HOME] })
       for (const r of [await api.raw('PATCH', '/v1/settings', { 'approvals.flags': false }), await api.raw('POST', '/v1/todos', { title: 'Lost', folder: join(h.w.root, 'projects', 'web') })]) {
         assert.ok(r.status >= 400, `a change that was not saved answered ${r.status}`)
         assert.match(JSON.stringify(r.body), DISK_FULL)
       }
-      assert.deepEqual(files.map(readJson), had)
+      assert.deepEqual(files.map(textOf), had, 'what was saved is gone')
       for (const file of files) assert.deepEqual(readdirSync(dirname(file)).filter(f => f.endsWith('.tmp')), [], 'a half-written file was left behind')
       await answersFast(api, 'the disk is full')
       h.faults({})
@@ -172,18 +209,19 @@ const DISK = [
     name: 'disk-full-after-send',
     says: 'an outcome a full disk refused is told, never sent again, and saved once there is room',
     isSlow: true,
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'unsaved.set(p.id, p)', to: '', says: /timed out waiting for the outcome/ }],
+    gaps: [{ file: '/services/proposals/engine.ts', from: 'unsaved.set(p.id, { p, running: was })', to: '', says: /timed out waiting for the outcome/ }],
     run: async h => {
       const hook = join(h.w.origin, 'hooks', 'post-receive')
       const filled = join(h.w.root, 'chaos-full.json')
       writeFileSync(filled, JSON.stringify({ full: [h.approvals] }))
-      writeFileSync(hook, `#!/bin/sh\ncp "${filled}" "${h.plan}"\n`, { mode: 0o755 })
+      appendFileSync(hook, `cp "${filled}" "${h.plan}"\n`)
       const api = await h.start()
       const r = await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)
       assert.ok(h.pushed())
       assert.equal(r.body.isOk, true, `it was pushed, and the answer was: ${r.body.message}`)
       assert.match(h.log('approvals'), / ERROR approvals: outcome not saved .*ENOSPC/)
       assert.equal((await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)).body.isOk, false)
+      assert.equal(h.pushes(), 1, 'it was pushed again')
       h.faults({})
       await until('the outcome to be saved', async () => (await api.get(`/v1/proposals/${PUSH}`)).body.status === 'done', 45_000)
     },
@@ -339,7 +377,7 @@ const DEATHS = [
       killAgents(h, agentPid)
       const respawns = () => h.w.calls('claude-calls').filter(c => c.args[0] === 'respawn' && c.args[1] === 'job-work').length
       await until('s-work to run again', async () => respawns() > 0 && (await agentIn(api, 's-work'))?.isStopped === false)
-      assert.equal(respawns(), 1)
+      await stays('it was restarted twice', () => respawns() === 1, 7000)
     },
   },
   {
@@ -386,7 +424,7 @@ const DEATHS = [
         await listen(port)
         await until('s-work to be told to carry on', () => told() > 0, 30_000)
         await until('it to be known', () => h.log('carry-on').includes('agent carried on'), 40_000)
-        assert.equal(told(), 1)
+        await stays('it was told twice', () => told() === 1, 7000)
       } finally {
         internet.close()
       }
@@ -395,7 +433,7 @@ const DEATHS = [
 ]
 
 /** @type {Case[]} */
-export const CASES = [...KILLED, ...DISK, ...ANSWERS, ...DEATHS]
+export const CASES = [...KILLED, ...ASKED_AGAIN, ...DISK, ...ANSWERS, ...DEATHS]
 
 /** @param {string} name */
 export const repeatOf = name => `npm run chaos -- ${name}`
