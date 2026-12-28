@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -125,6 +125,33 @@ test('update refuses in dev mode, and says why when it cannot reach GitHub', () 
   r = dominus(env, 'update')
   assert.equal(r.status, 1)
   assert.match(r.stderr, /couldn’t check for an update/)
+})
+
+test('restart in dev mode installs packages whose lockfile changed, and restart --daemon leaves them', () => {
+  const { root, env, home } = world()
+  const checkout = join(home, 'checkout')
+  const desktop = join(checkout, 'desktop')
+  mkdirSync(join(checkout, '.git'), { recursive: true })
+  mkdirSync(join(desktop, 'node_modules', 'electron'), { recursive: true })
+  for (const f of ['package.json', 'package-lock.json', 'node_modules/.package-lock.json']) writeFileSync(join(desktop, f), '{}')
+  utimesSync(join(desktop, 'node_modules', '.package-lock.json'), 1000, 1000)
+  writeFileSync(join(desktop, 'build.mjs'), "import { existsSync } from 'node:fs'\nconsole.log('built with', existsSync('node_modules/new') ? 'new' : 'old')\n")
+  mkdirSync(join(root, 'versions'), { recursive: true })
+  symlinkSync(checkout, join(root, 'versions', 'dev'))
+  symlinkSync(join('versions', 'dev'), join(root, 'current'))
+  const bin = join(home, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'npm'), "#!/bin/sh\nmkdir -p node_modules/electron\ntouch node_modules/new node_modules/electron/install.js node_modules/.package-lock.json\n")
+  chmodSync(join(bin, 'npm'), 0o755)
+  const dev = { ...env, PATH: `${bin}:${env.PATH}` }
+
+  assert.equal(dominus(dev, 'restart', '--daemon').status, 0)
+  assert.ok(!existsSync(join(desktop, 'node_modules', 'new')))
+
+  const first = dominus(dev, 'restart')
+  assert.equal(first.status, 0, first.stderr)
+  assert.match(first.stdout, /installing the npm packages of desktop\/: its lockfile changed[\s\S]*built with new/)
+  assert.doesNotMatch(dominus(dev, 'restart').stdout, /installing/)
 })
 
 test('a tarball without VERSION is refused and leaves nothing behind', () => {

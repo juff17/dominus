@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { after, test } from 'node:test'
+
+const box = mkdtempSync(join(tmpdir(), 'packages-'))
+process.env.AGENT_HUB_LOG_DIR = join(box, 'logs')
+const { packagesCurrent, stagePackages, swapPackages } = await import('./packages.ts')
+
+const bin = join(box, 'bin')
+const calls = join(box, 'npm.log')
+const realPath = process.env.PATH
+process.env.PATH = `${bin}${delimiter}${realPath}`
+after(() => {
+  process.env.PATH = realPath
+  rmSync(box, { recursive: true, force: true })
+})
+
+function npm(then = ''): void {
+  mkdirSync(bin, { recursive: true })
+  rmSync(calls, { force: true })
+  writeFileSync(
+    join(bin, 'npm'),
+    `#!/bin/sh
+echo "$*" >> "${calls}"
+mkdir -p node_modules/electron
+${then}
+echo new > node_modules/which
+echo "require('node:fs').writeFileSync('node_modules/electron/ran', '')" > node_modules/electron/install.js
+echo '{}' > node_modules/.package-lock.json
+`,
+  )
+  chmodSync(join(bin, 'npm'), 0o755)
+}
+
+const npmCalls = (): string[] => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [])
+const which = (dir: string): string => readFileSync(join(dir, 'node_modules', 'which'), 'utf8').trim()
+const stages = (dir: string): string[] => readdirSync(dir).filter(n => n.startsWith('.packages-'))
+
+function installed(dir: string, { isStale }: { isStale: boolean }): string {
+  mkdirSync(join(dir, 'node_modules'), { recursive: true })
+  writeFileSync(join(dir, 'package.json'), '{}')
+  writeFileSync(join(dir, 'node_modules', 'which'), 'old')
+  const [lock, mark] = [join(dir, 'package-lock.json'), join(dir, 'node_modules', '.package-lock.json')]
+  for (const file of [lock, mark]) writeFileSync(file, '{}')
+  utimesSync(mark, 2000, 2000)
+  utimesSync(lock, isStale ? 3000 : 1000, isStale ? 3000 : 1000)
+  return dir
+}
+
+function checkout(stale: { root?: boolean; desktop?: boolean; diagrams?: boolean }) {
+  const root = mkdtempSync(join(box, 'checkout-'))
+  installed(root, { isStale: stale.root ?? false })
+  const desktop = installed(join(root, 'desktop'), { isStale: stale.desktop ?? false })
+  const diagrams = installed(join(root, 'plugins', 'diagram-pane'), { isStale: stale.diagrams ?? false })
+  return { root, desktop, diagrams }
+}
+
+test('packages are current only when they were installed after the lockfile last changed', () => {
+  assert.equal(packagesCurrent(join(box, 'none')), false)
+  assert.equal(packagesCurrent(installed(join(box, 'fresh'), { isStale: false })), true)
+  assert.equal(packagesCurrent(installed(join(box, 'stale'), { isStale: true })), false)
+})
+
+test('packages that match their lockfile are left alone, and npm never runs', () => {
+  npm()
+  const said: string[] = []
+  assert.deepEqual(stagePackages(checkout({}).root, l => said.push(l)), [])
+  assert.deepEqual([npmCalls(), said], [[], []])
+})
+
+test('a folder whose packages were never installed is left to the installer', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  rmSync(join(desktop, 'node_modules'), { recursive: true })
+  assert.deepEqual(stagePackages(root, () => {}), [])
+  assert.deepEqual(npmCalls(), [])
+})
+
+test('stale packages are installed beside the old ones, which stay until the switch', () => {
+  npm()
+  const { root, desktop, diagrams } = checkout({ root: true, desktop: true, diagrams: true })
+  const staged = stagePackages(root, () => {})
+  assert.deepEqual(npmCalls(), ['ci --no-audit --no-fund', 'ci --no-audit --no-fund', 'ci --omit=dev --no-audit --no-fund'])
+  for (const dir of [root, desktop, diagrams]) assert.equal(which(dir), 'old')
+  swapPackages(staged, () => {})
+  for (const dir of [root, desktop, diagrams]) {
+    assert.equal(which(dir), 'new')
+    assert.deepEqual(stages(dir), [])
+    assert.equal(packagesCurrent(dir), true)
+  }
+  assert.deepEqual([root, desktop, diagrams].map(d => existsSync(join(d, 'node_modules', 'electron', 'ran'))), [false, true, false], 'only desktop/ fetches Electron')
+})
+
+test('an install that fails keeps the old packages, leaves nothing behind and says why', () => {
+  npm('echo "network is down" >&2; exit 1')
+  const { root, desktop } = checkout({ desktop: true })
+  const said: string[] = []
+  swapPackages(stagePackages(root, l => said.push(l)), l => said.push(l))
+  assert.equal(which(desktop), 'old')
+  assert.deepEqual(stages(desktop), [])
+  assert.match(said.join('\n'), /couldn’t install the npm packages of desktop\/, so the old ones stay: network is down/)
+})
+
+test('a switch that fails puts the old packages back', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  const staged = stagePackages(root, () => {})
+  rmSync(join(staged[0].stage, 'node_modules'), { recursive: true })
+  const said: string[] = []
+  swapPackages(staged, l => said.push(l))
+  assert.equal(which(desktop), 'old')
+  assert.match(said.join('\n'), /couldn’t switch to the new npm packages of desktop\//)
+})
+
+test('a second restart that finds the packages already switched drops its own copy', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  const [first, second] = [stagePackages(root, () => {}), stagePackages(root, () => {})]
+  swapPackages(first, () => {})
+  writeFileSync(join(desktop, 'node_modules', 'which'), 'first')
+  swapPackages(second, () => {})
+  assert.equal(which(desktop), 'first')
+  assert.deepEqual(stages(desktop), [])
+})
+
+test('a copy left by a restart that died goes after an hour', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  for (const name of ['.packages-dead', '.packages-busy']) mkdirSync(join(desktop, name))
+  utimesSync(join(desktop, '.packages-dead'), 1000, 1000)
+  swapPackages(stagePackages(root, () => {}), () => {})
+  assert.deepEqual(stages(desktop), ['.packages-busy'])
+})

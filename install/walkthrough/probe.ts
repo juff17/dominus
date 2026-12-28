@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BWRAP, bwrapAllowed, nestedUsernsBlocked, realHost } from '../../backend/agents/sandbox-host.ts'
 import { logger, warnOnce } from '../../backend/core/log.ts'
+import { packagesCurrent } from '../../backend/release/packages.ts'
 import { type AptInfo, Kind, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 const log = logger('install')
@@ -63,15 +64,6 @@ export function userPlugins(claude: string | null): Set<string> {
   } catch (err) {
     log.warn('plugin list unreadable, so every plugin counts as missing', { cmd: [claude, 'plugin', 'list', '--json'], exit: r.exit, err: r.err || err })
     return new Set()
-  }
-}
-
-export function packagesCurrent(dir: string): boolean {
-  try {
-    return statSync(join(dir, 'node_modules', '.package-lock.json')).mtimeMs >= statSync(join(dir, 'package-lock.json')).mtimeMs
-  } catch (err) {
-    warnOnce(log, 'installed packages unreadable', err, { path: dir })
-    return false
   }
 }
 

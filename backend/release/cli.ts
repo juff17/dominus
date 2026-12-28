@@ -30,6 +30,7 @@ import {
   versionDir,
   versionsDir,
 } from './layout.ts'
+import { stagePackages, swapPackages } from './packages.ts'
 
 const log = logger('dominus')
 const say = (s: string): void => void process.stdout.write(`${s}\n`)
@@ -48,7 +49,8 @@ export const USAGE = `usage: dominus [command]
 
   (none)            open the app on the version in use; the app says when an update is out
   update            install the newest release, then restart
-  restart           restart dominusd and the app (in dev mode, rebuild the app first)
+  restart           restart dominusd and the app (in dev mode, install npm packages
+                    whose lockfile changed and rebuild the app first)
   restart --daemon  restart dominusd only
   rollback          go back to the previous installed release
   use <release|dev|x.y.z>
@@ -204,13 +206,17 @@ export function startApp(dir = currentDir(root)): string {
 }
 
 export async function restart({ daemonOnly = false } = {}): Promise<number> {
+  const dir = currentDir(root)
+  const staged = !daemonOnly && dir && isCheckout(dir) ? stagePackages(dir, say) : []
   const daemon = await stopFrom(file('dominusdPid'), isDominusd, 'dominusd')
   say(`  dominusd: ${daemon === StopResult.None ? 'not running' : daemon}`)
   if (daemonOnly) return 0
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
   if (app !== StopResult.None) say(`  desktop app: ${app}`)
-  const dir = currentDir(root)
-  if (dir && isCheckout(dir)) rebuildApp(dir)
+  if (dir && isCheckout(dir)) {
+    swapPackages(staged, say)
+    rebuildApp(dir)
+  }
   const why = startApp(dir)
   say(`  desktop app: ${why || 'started'}`)
   return 0
