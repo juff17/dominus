@@ -1,0 +1,12 @@
+id: non-null
+language: Tsx
+severity: info
+message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
+ignores: ["**/*.test.*", "**/tests/**", "**/fixtures/**"]
+rule:
+  any:
+    - kind: non_null_expression
+    - kind: variable_declarator
+      has: { regex: ^!$ }
+    - kind: public_field_definition
+      has: { regex: ^!$ }

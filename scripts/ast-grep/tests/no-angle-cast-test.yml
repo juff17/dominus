@@ -1,0 +1,17 @@
+id: no-angle-cast
+valid:
+  - "const x = y as Foo"
+  - "const f = <T>(x: T): T => x"
+  - "const f = <T, U>(x: T, y: U): T => x"
+  - "const f = <T extends string>(x: T): T => x"
+  - "const x = new Map<string, number>()"
+  - "const x = a < b || a > c"
+  - "const x = 1 << 2"
+invalid:
+  - "const x = <Foo>y\nconst z = y as any"
+  - "const x = <any>y\nconst z = y as any"
+  - "const x = <any[]>y\nconst z = y as any"
+  - "const x = <any | null>y\nconst z = y as any"
+  - "const x = <{ a: any }>y\nconst z = y as any"
+  - "const x = <Map<string, any>>y\nconst z = y as any"
+  - "const x = f(<() => void>y)\nconst z = y as any"

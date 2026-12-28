@@ -1,0 +1,17 @@
+id: non-null
+valid:
+  - "const x = !y"
+  - "if (a != b) go()"
+  - "if (a !== b) go()"
+  - "const x = !!y"
+  - "const q = 'query($id: ID!)'"
+  - "const x = y ?? fail()"
+  - "let x: string"
+invalid:
+  - "const x = y!"
+  - "const x = y!.name"
+  - "const x = list[0]!"
+  - "const x = parts.pop()!"
+  - "f(y!)"
+  - "let x!: string"
+  - "class A { x!: string }"

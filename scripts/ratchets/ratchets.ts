@@ -41,7 +41,6 @@ export function countLines(text: string): number {
 
 const SUPPRESSIONS = [
   /biome-ignore(-all|-start)?\b/,
-  /@ts-(ignore|expect-error|nocheck)\b/,
   /\bshellcheck\s+disable=/,
   /(eslint|oxlint)-disable/,
   /#\s*noqa\b/,
@@ -84,7 +83,7 @@ export const suppressions: Ratchet = {
     }
     return out
   },
-  fix: `A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for.`,
+  fix: `A new biome-ignore, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for.`,
 }
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
@@ -107,7 +106,7 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop' } as const
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop', NonNull: 'non-null' } as const
 
 const allowed = (ruleId: string, when: string): string => `When ${when}, put // ast-grep-ignore: ${ruleId} on the line above.`
 
@@ -210,6 +209,13 @@ export const doubleCasts: Ratchet = {
   fix: "A new 'as unknown as' appeared. It turns the type checker off for that value. Check the value's shape with a small function that returns the type, or give the parameter the type it really takes.",
 }
 
+const nonNulls: Ratchet = {
+  name: 'non-nulls',
+  baseline: 'scripts/ratchets/non-nulls.txt',
+  collect: counted(COUNTED.NonNull),
+  fix: "A new x! appeared. It tells the type checker the value is there, and the code crashes when it isn't. Handle the missing case: return early, give a default with ??, or throw an error that says what is missing. Tests may use it.",
+}
+
 const usesOf = (hook: string): RegExp => new RegExp(`\\b${hook}\\b(?!\\s*[,}])`, 'g')
 
 const INSTEAD = `Use what fits:
@@ -234,7 +240,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, doubleCasts, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, doubleCasts, nonNulls, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

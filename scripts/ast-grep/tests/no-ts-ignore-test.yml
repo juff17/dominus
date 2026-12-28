@@ -1,0 +1,21 @@
+id: no-ts-ignore
+valid:
+  - "// @ts-expect-error the types leave out the second argument\nopen(path, 'r')"
+  - "// @ts-expect-error: wrong types upstream\nopen(path)"
+  - "/* @ts-expect-error wrong types upstream */\nopen(path)"
+  - "const x = <div>{/* @ts-expect-error wrong types upstream */}</div>"
+  - "const why = '@ts-ignore'"
+  - "// biome-ignore lint/x: not a type directive\nopen(path)"
+invalid:
+  - "// @ts-ignore\nopen(path)"
+  - "// @ts-ignore the types are wrong here\nopen(path)"
+  - "//@ts-ignore\nopen(path)"
+  - "/// @ts-ignore\nopen(path)"
+  - "/* @ts-ignore */\nopen(path)"
+  - "/*\n * @ts-ignore\n */\nopen(path)"
+  - "const x = <div>{/* @ts-ignore */}</div>"
+  - "// @ts-nocheck\nopen(path)"
+  - "// @ts-expect-error\nopen(path)"
+  - "// @ts-expect-error:\nopen(path)"
+  - "// @ts-expect-error TS2345\nopen(path)"
+  - "/* @ts-expect-error */\nopen(path)"

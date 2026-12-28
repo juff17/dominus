@@ -1,0 +1,12 @@
+id: no-ts-ignore
+language: Tsx
+severity: error
+message: "Fix the type error. If a library's types are wrong, use @ts-expect-error and say why on the same line: // @ts-expect-error the types leave out the second argument."
+note: "@ts-ignore and @ts-nocheck hide this error and every later one. @ts-expect-error fails once the error is gone, and its reason, two words or more, tells the next reader when to drop it."
+rule:
+  kind: comment
+  any:
+    - regex: (?m)^[\s/*]*@ts-(ignore|nocheck)\b
+    - all:
+        - regex: (?m)^[\s/*]*@ts-expect-error\b
+        - not: { regex: '(?m)^[\s/*]*@ts-expect-error\b[^\w\n]*\w\S*[ \t]+\w' }
