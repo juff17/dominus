@@ -1,0 +1,23 @@
+id: type-field
+language: Tsx
+severity: info
+message: A ratchet compares these. Its message is in scripts/ratchets/ratchets.ts.
+utils:
+  a-field:
+    any:
+      - kind: property_signature
+      - kind: method_signature
+      - kind: index_signature
+      - kind: call_signature
+      - kind: construct_signature
+rule:
+  matches: a-field
+  inside:
+    any:
+      - kind: object_type
+        inside: { kind: type_alias_declaration, field: value, has: { field: name, pattern: $NAME } }
+      - kind: interface_body
+        inside:
+          kind: interface_declaration
+          has: { field: name, pattern: $NAME }
+          not: { has: { kind: extends_type_clause } }

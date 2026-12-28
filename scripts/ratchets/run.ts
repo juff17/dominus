@@ -34,7 +34,7 @@ async function check(ratchet: Ratchet): Promise<{ isOk: boolean; lines: string[]
   const kept = pruning ? prune(current, baseline) : baseline
   if (pruning) writeFileSync(file, formatBaseline(kept))
   const diff = compare(current, kept)
-  if (!failed(diff)) return { isOk: true, lines: [`${ratchet.name}: ok, ${kept.size} files grandfathered`] }
+  if (!failed(diff)) return { isOk: true, lines: [`${ratchet.name}: ok, ${kept.size} grandfathered`] }
   const worse = worseFiles(diff)
   const places = worse.length > 0 ? await ratchet.places?.(ctx, worse) : []
   return { isOk: false, lines: report(ratchet, diff, places) }

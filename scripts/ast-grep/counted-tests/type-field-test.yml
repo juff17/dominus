@@ -1,0 +1,13 @@
+id: type-field
+valid:
+  - "type Id = string"
+  - "type Row = Base & { id: string }"
+  - "type Rows = { id: string }[]"
+  - "interface Row extends Base { id: string }"
+  - "function show(row: { id: string }) {}"
+invalid:
+  - "type Row = { id: string }"
+  - "export type Row<T> = { id: T }"
+  - "interface Row { id: string }"
+  - "type Row = { read(): string }"
+  - "type Row = { [id: string]: number }"

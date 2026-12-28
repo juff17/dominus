@@ -284,13 +284,33 @@ test('a wait of a fixed time is counted, in a test or in the app, and a poll wit
     writeFileSync(join(dir, path), `async function body() { ${line} }\n`)
     files.set(path, line)
   }
-  const tool = (bin: string, args: string[]): string => {
-    const r = spawnSync(join(ROOT, 'node_modules', '.bin', bin), args.map(a => (a.endsWith('.yml') ? join(ROOT, a) : a)), { cwd: dir, encoding: 'utf8' })
-    assert.equal(r.stderr, '')
-    return r.stdout
-  }
   const fixedWaits = RATCHETS.find(r => r.name === 'fixed-waits') ?? assert.fail()
-  assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
+  assert.deepEqual([...(await fixedWaits.collect({ files, tool: toolIn(dir) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
+})
+
+test('types with the same fields are paired by name, and a different, small or extended one is not', async t => {
+  const files = new Map([
+    ['a.ts', 'export type Row = { id: string; at: number; tags: { name: string; on: boolean }[] }\ntype Pair = { x: number; y: number }\n'],
+    ['b.tsx', "interface Line {\n  tags: {\n    name: string\n    on: boolean\n  }[]\n  at: number\n  id: string\n}\ntype Point = { x: number; y: number }\n"],
+    ['c.ts', 'type Loose = { id?: string; at: number; tags: { name: string; on: boolean }[] }\ntype Fixed = { readonly id: string; at: number; tags: { name: string; on: boolean }[] }\n'],
+    ['d.ts', 'interface More extends Base { id: string; at: number; tags: { name: string; on: boolean }[] }\ntype Mixed = Base & { id: string; at: number; tags: { name: string; on: boolean }[] }\n'],
+    ['e.ts', "type How = { a: 'x' | 'y'; b: () => void; c: number }\ntype Way = {\n  c: number\n  b: () => void\n  a:\n    'x'\n    | 'y'\n}\n"],
+  ])
+  const dir = mkdtempSync(join(tmpdir(), 'same-types-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const [path, text] of files) writeFileSync(join(dir, path), text)
+  const copiedTypes = RATCHETS.find(r => r.name === 'same-types') ?? assert.fail()
+  const collect = () => copiedTypes.collect({ files, tool: toolIn(dir) })
+  assert.deepEqual(await collect(), new Map([['a.ts Row = b.tsx Line', 1], ['e.ts How = e.ts Way', 1]]))
+
+  const before = await collect()
+  files.set('z.ts', 'type Third = { at: number; id: string; tags: { name: string; on: boolean }[] }\n')
+  writeFileSync(join(dir, 'z.ts'), files.get('z.ts')!)
+  const diff = compare(await collect(), before)
+  assert.deepEqual(diff, { added: [['a.ts Row = z.ts Third', 1], ['b.tsx Line = z.ts Third', 1]], grown: [], stale: [] })
+
+  files.delete('b.tsx')
+  assert.deepEqual([...(await collect()).keys()], ['a.ts Row = z.ts Third', 'e.ts How = e.ts Way'], 'an untracked file is left out')
 })
 
 test('x! is counted in the backend, the desktop app and the plugins, but not in tests or their setup', async t => {
