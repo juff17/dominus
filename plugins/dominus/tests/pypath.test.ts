@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, rmdirSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
-import { here, joinPath, realpath } from '../lib/ts/pypath.ts'
+import { expanduser, hasCode, here, isOsError, isdir, joinPath, lexists, normpath, parentName, parentOf, pathExpanduser, pyName, realpath, split } from '../lib/ts/pypath.ts'
+import { within } from '../../../tests/guard-box.ts'
 
 const WHY = 'Join paths without collapsing `..`, because the guard resolves links afterwards and `link/..` is the parent of the link’s target. A removed working folder must resolve to /.'
 
@@ -41,4 +42,76 @@ test('here() is / once the working folder is removed, so the guard still decides
   } finally {
     process.chdir(back)
   }
+})
+
+const table = <T>(read: (path: string) => T, cases: [string, T][]): void => {
+  for (const [path, want] of cases) assert.deepEqual(read(path), want, JSON.stringify(path))
+}
+
+test('normpath tidies a path as os.path.normpath does', () =>
+  table(normpath, [['', '.'], ['a/./b/../c', 'a/c'], ['/a//b/', '/a/b'], ['//a', '//a'], ['///a', '/a'], ['../../a', '../../a'], ['/../a', '/a'], ['a/../..', '..'], ['a/..', '.'], ['a/../b', 'b']]))
+
+test('split and names are read as Python reads them, and the folder above a bare name is /', () => {
+  table(split, [['a/b', ['a', 'b']], ['/a', ['/', 'a']], ['a//b', ['a', 'b']], ['//', ['//', '']], ['a', ['', 'a']], ['a/', ['a', '']]])
+  table(pyName, [['a/b', 'b'], ['a/./', 'a'], ['/', '']])
+  table(parentName, [['/a/b', 'a'], ['a/b', 'a'], ['/b', ''], ['b', '']])
+  table(parentOf, [['/a/b', '/a'], ['/a', '/'], ['a', '/']])
+})
+
+test('a home folder is filled in for ~ and ~user, and nowhere else', () => {
+  const me = userInfo()
+  const at = (home: string | undefined, path: string): string => within(home === undefined ? {} : { HOME: home }, () => expanduser(path))
+  assert.deepEqual(['~', '~/x', 'x~', '/~/x'].map(p => at('/h/', p)), ['/h', '/h/x', 'x~', '/~/x'])
+  assert.equal(at('/', '~'), '/')
+  assert.equal(at(undefined, '~/x'), `${me.homedir}/x`)
+  assert.equal(at('/h', '~root/x'), '/root/x')
+  assert.equal(at('/h', '~no-such-user/x'), '~no-such-user/x')
+})
+
+test('a file tool’s path is tidied but keeps its .., and an unknown user is an error', () => {
+  within({ HOME: '/h' }, () => {
+    table(pathExpanduser, [['', '.'], ['~/a', '/h/a'], ['./~/a', '/h/a'], ['/~/a', '/~/a'], ['/a/./b/', '/a/b'], ['//a', '//a'], ['///a', '/a'], ['a/../b', 'a/../b'], ['~root/a', '/root/a']])
+    assert.throws(() => pathExpanduser('~no-such-user/a'), /home directory/)
+  })
+})
+
+test('realpath follows links in a row, twice, in a circle and past names that are not there', t => {
+  const dir = folder(t)
+  mkdirSync(join(dir, 'real', 'sub'), { recursive: true })
+  symlinkSync('real', join(dir, 'one'))
+  symlinkSync('one', join(dir, 'two'))
+  symlinkSync(join(dir, 'real'), join(dir, 'full'))
+  symlinkSync('real/sub', join(dir, 'deep'))
+  symlinkSync('b', join(dir, 'a'))
+  symlinkSync('a', join(dir, 'b'))
+  for (const [path, want] of [
+    ['two/f', 'real/f'],
+    ['full/f', 'real/f'],
+    ['deep/f', 'real/sub/f'],
+    ['one/../one/f', 'real/f'],
+    ['.//one/./f', 'real/f'],
+    ['none/../one', 'real'],
+    ['a/f', 'a/f'],
+  ] as const) {
+    assert.equal(realpath(`${dir}/${path}`), `${dir}/${want}`, path)
+  }
+  assert.equal(realpath('/..'), '/')
+  assert.equal(within({}, () => realpath('x')), join(within({}, () => process.cwd()), 'x'))
+})
+
+test('whether a path is there or a folder, without failing, and logging only what is odd', t => {
+  const dir = folder(t)
+  writeFileSync(join(dir, 'f'), '')
+  symlinkSync('gone', join(dir, 'dangling'))
+  assert.deepEqual(['f', 'dangling', 'none', 'f/x'].map(p => lexists(join(dir, p))), [true, true, false, false])
+  assert.deepEqual(['.', 'f', 'dangling', 'none'].map(p => isdir(join(dir, p))), [true, false, false, false])
+  const long = join(dir, 'x'.repeat(300))
+  within({ AGENT_HUB_LOG_DIR: join(dir, 'logs'), AGENT_HUB_LOG_LEVEL: 'debug' }, () => [lexists(join(dir, 'none')), isdir(join(dir, 'none')), lexists(long), isdir(long)])
+  const lines = readFileSync(join(dir, 'logs', 'approval_guard.log'), 'utf8').trim().split('\n')
+  assert.equal(lines.length, 2)
+  for (const line of lines) assert.match(line, /DEBUG approval_guard: path not checked .*"err":"ENAMETOOLONG"/)
+})
+
+test('a system error is told from another coded one, and from a value with no code', () => {
+  for (const [value, os, coded] of [[{ code: 'ENOENT' }, true, true], [{ code: 'ERR_X' }, false, true], [{ code: 5 }, false, false], [{}, false, false], [null, false, false], ['ENOENT', false, false]] as const) assert.deepEqual([isOsError(value), hasCode(value)], [os, coded], JSON.stringify(value))
 })

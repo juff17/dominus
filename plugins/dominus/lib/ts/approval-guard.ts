@@ -213,7 +213,7 @@ function fileRefusal(tool: string, toolInput: unknown, field: string): string | 
   if (testEnv.some(f => real === f || real.startsWith(`${f}/`)) || (tool === 'Grep' && under(real, testEnv))) return TEST_ENV_REASON
   if (WRITERS.has(tool) && (protectedFiles('apiTokens').includes(real) || (hubFolder && name === 'api-tokens.json'))) return API_REASON
   if (WRITERS.has(tool) && (protectedFiles('settings').includes(real) || (hubFolder && name === 'settings.json'))) return SETTINGS_REASON
-  if (name === '.env' && jiraEnv().includes(real)) return JIRA_REASON
+  if (jiraEnv().includes(real)) return JIRA_REASON
   return null
 }
 

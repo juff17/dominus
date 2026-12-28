@@ -1,0 +1,556 @@
+[
+  {
+    "file": "plugins/dominus/lib/ts/approval-guard.ts",
+    "was": "if (!files.length) return false",
+    "now": "if (!files.length) return true",
+    "why": "Every list passed in has at least one path, so this return is never taken."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/approval-guard.ts",
+    "was": "if (k >= 0) {",
+    "now": "if (k > 0) {",
+    "why": "words[0] is git here, so grep is never at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/approval-guard.ts",
+    "was": "if (args.some(w => hits(w, there, files) || near(w, there, files) || (!hasSpace(w) && pathWord.test(w)))) return true",
+    "now": "if (args.some(w => hits(w, there, files) || near(w, there, files) || (hasSpace(w) && pathWord.test(w)))) return true",
+    "why": "The line before already refuses every word that pathWord matches, because word matches it too."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/approval-guard.ts",
+    "was": "return []",
+    "now": "return undefined",
+    "why": "The calls inside handle every error the system gives, and paths with a null byte are dropped before. Only a relative path in a deleted working folder could get here."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/approval-guard.ts",
+    "was": "if (!env.length) return false",
+    "now": "if (!env.length) return true",
+    "why": "envFiles always gives at least one path, so this return is never taken."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "while (j < n && s[j] !== \"'\") j += s[j] === '\\\\' ? 2 : 1",
+    "now": "while (j <= n && s[j] !== \"'\") j += s[j] === '\\\\' ? 2 : 1",
+    "why": "One step past the end is still at least n, so the same error is thrown."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (j < 0) throw new LexError(\"unclosed '\", i)",
+    "now": "if (j <= 0) throw new LexError(\"unclosed '\", i)",
+    "why": "The search starts after the first letter, so it never finds position 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "i = j < 0 ? n : j",
+    "now": "i = j <= 0 ? n : j",
+    "why": "The newline is looked for from a #, so it is never at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "i += s.startsWith('>>', i + 1) ? 3 : 2",
+    "now": "i += s.startsWith('>>', i - 1) ? 3 : 2",
+    "why": "The second > left over is read as one more redirect to the same file."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "} else if (c === '(' && st.word !== null && !st.quoted && s.indexOf(')', i) > i) {",
+    "now": "} else if (c === '(' && st.word !== null && !st.quoted && s.indexOf(')', i) >= i) {",
+    "why": "The letter at i is an opening bracket, so the closing one is never at i."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "i += DOUBLE_OPS.has(s.slice(i, i + 2)) ? 2 : 1",
+    "now": "i += DOUBLE_OPS.has(s.slice(i, i - 2)) ? 2 : 1",
+    "why": "An operator of two letters read as two of one letter ends the same command, and the empty one between them is dropped."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "return n",
+    "now": "return undefined",
+    "why": "Only run() gets here, and it ignores the value."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "while (j < n) {",
+    "now": "while (j <= n) {",
+    "why": "It moves a limit on work by one, and what is past the limit is only skipped sooner or later."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (j < 0) return true",
+    "now": "if (j <= 0) return true",
+    "why": "The search starts after the first letter, so it never finds position 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "while (i < n) {",
+    "now": "while (i <= n) {",
+    "place": "quoted, after let i = start",
+    "why": "One step past the end adds undefined, which joins as nothing, and the end returned is n either way."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (c === '\\\\' && i + 1 < n) {",
+    "now": "if (c === '\\\\' && i - 1 < n) {",
+    "why": "It differs only for a backslash at the very end, which is kept as it is on both paths."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (c === '\\\\' && i + 1 < n) {",
+    "now": "if (c === '\\\\' && i + 1 <= n) {",
+    "why": "It differs only for a backslash at the very end, which is kept as it is on both paths."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "while (i < n) {",
+    "now": "while (i <= n) {",
+    "place": "arithmetic, after this.deeper(opened)",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "while (j < n && s[j] !== '`') j += s[j] === '\\\\' ? 2 : 1",
+    "now": "while (j <= n && s[j] !== '`') j += s[j] === '\\\\' ? 2 : 1",
+    "why": "One step past the end is still at least n, so the same error is thrown."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (j < 0) j = n",
+    "now": "if (j <= 0) j = n",
+    "why": "The search starts after the first letter, so it never finds position 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (j < 0) throw new ShlexError('No closing quotation')",
+    "now": "if (j <= 0) throw new ShlexError('No closing quotation')",
+    "why": "The search starts after the first letter, so it never finds position 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/bash.ts",
+    "was": "if (i >= n) throw new ShlexError('No closing quotation')",
+    "now": "if (i > n) throw new ShlexError('No closing quotation')",
+    "why": "At n it adds undefined to text that is thrown away one step later with the same error."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "for (let x = k; x < end; x++) {",
+    "now": "for (let x = k; x <= end; x++) {",
+    "why": "The letter at end is the closing bracket, never a dash."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (found < 0) break",
+    "now": "if (found <= 0) break",
+    "why": "The search starts after the first letter, so a dash is never found at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (!left.length || !right.length) throw new Error('bracket class with an empty range')",
+    "now": "if (!left.length && !right.length) throw new Error('bracket class with an empty range')",
+    "why": "Neither side can be empty: each part has at least one letter, and a part in the middle at least two."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "const size = chunks.reduce((n, c) => n + c.length, 0) + chunks.length - 1",
+    "now": "const size = chunks.reduce((n, c) => n + c.length, 0) + chunks.length + 1",
+    "why": "An empty class then goes on with no letters and no ranges, which matches nothing as well."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (chunks.length === 1 && chunks[0].length === 1 && chunks[0][0] === '!') return { kind: 'any' }",
+    "now": "if (chunks.length !== 1 && chunks[0].length === 1 && chunks[0][0] === '!') return { kind: 'any' }",
+    "why": "A class of only ! then goes on as the negation of nothing, which matches any letter as well."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "} else singles.add(cp('-'))",
+    "now": "} else ;",
+    "why": "The part to the left is never empty: the first has at least one letter, two with a !, and merging leaves one."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (j < n && p[j] === '!') j += 1",
+    "now": "if (j <= n && p[j] === '!') j += 1",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (j < n && p[j] === ']') j += 1",
+    "now": "if (j <= n && p[j] === ']') j += 1",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (j < n && p[j] === ']') j += 1",
+    "now": "if (j < n || p[j] === ']') j += 1",
+    "why": "It skips one letter that isn’t the closing bracket, which the loop after it would skip too."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "while (j < n && p[j] !== ']') j += 1",
+    "now": "while (j <= n && p[j] !== ']') j += 1",
+    "why": "One step past the end is still at least n, so the bracket is a plain letter either way."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (compiled.size > 4096) compiled.clear()",
+    "now": "if (compiled.size > 4096) ;",
+    "why": "It only changes how much is looked up again, never the answer."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "if (compiled.size > 4096) compiled.clear()",
+    "now": "if (compiled.size >= 4096) compiled.clear()",
+    "why": "It only changes how much is looked up again, never the answer."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "compiled.set(pattern, t)",
+    "now": ";",
+    "why": "It only changes how much is looked up again, never the answer."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "const dirs: Iterable<string> = dirname !== pathname && hasMagic(dirname) ? iglob(dirname, true) : [dirname]",
+    "now": "const dirs: Iterable<string> = dirname !== pathname && hasMagic(dirname) ? iglob(dirname, false) : [dirname]",
+    "why": "A file taken for a folder holds nothing, so it adds no result."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/fnmatch.ts",
+    "was": "const dirs: Iterable<string> = dirname !== pathname && hasMagic(dirname) ? iglob(dirname, true) : [dirname]",
+    "now": "const dirs: Iterable<string> = dirname !== pathname || hasMagic(dirname) ? iglob(dirname, true) : [dirname]",
+    "why": "A folder without wildcards comes back as itself, or not at all when it is missing and would hold nothing."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "if (cut <= 0) return [[], text + rest]",
+    "now": "if (cut < 0) return [[], text + rest]",
+    "why": "With a cut of 0 the next round reads an empty text and hands back the same rest."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "} else if (e instanceof RangeError) {",
+    "now": "} else if (!(e instanceof RangeError)) {",
+    "why": "The lexer stops at 40 levels, so the stack never overflows, and it throws nothing but LexError."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "return [[], text + rest]",
+    "now": "return undefined",
+    "place": "commands, after LOG.debug('command unparsable', { err: e })",
+    "why": "The lexer stops at 40 levels, so the stack never overflows and this return is never taken."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "if (o.startsWith('-C') && o.length > 2) return folderAt(o.slice(2), cwd)",
+    "now": "if (o.startsWith('-C') && o.length >= 2) return folderAt(o.slice(2), cwd)",
+    "why": "A -C with nothing after it gives an empty path, and the folder stays the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "while (k < words.length && RESERVED.has(words[k])) k += 1",
+    "now": "while (k <= words.length && RESERVED.has(words[k])) k += 1",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-commands.ts",
+    "was": "while (k < words.length && ASSIGNMENT.test(words[k])) {",
+    "now": "while (k <= words.length && ASSIGNMENT.test(words[k])) {",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (lo > hi) [lo, hi] = [hi, lo]",
+    "now": "if (lo >= hi) [lo, hi] = [hi, lo]",
+    "why": "It swaps two equal numbers."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (cap < hi) top = cap",
+    "now": "if (cap <= hi) top = cap",
+    "why": "It sets the top to the number it already is."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "const key = a * (parts.length + 1) + b",
+    "now": "const key = a * (parts.length - 1) + b",
+    "why": "Two places can share a key, but 16 million random patterns and paths gave no different answer."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (++seen >= 2000) break",
+    "now": "if (++seen > 2000) break",
+    "why": "It moves a limit on work by one, and what is past the limit is only skipped sooner or later."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "globHits, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "return false",
+    "now": "return true",
+    "place": "globHits, after LOG.debug('glob unreadable', { err: e })",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (literal && need <= tail.length && tail.length <= fparts.length && componentMatch(tail, fparts.slice(-tail.length))) return true",
+    "now": "if (literal && need <= tail.length && tail.length < fparts.length && componentMatch(tail, fparts.slice(-tail.length))) return true",
+    "why": "It differs only when a wildcard stands for the nothing before a path’s first slash, which no real path has."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "hits, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "near, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-paths.ts",
+    "was": "return false",
+    "now": "return true",
+    "place": "near, after LOG.debug('path unresolvable', { err: e })",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if ((flag === '-d' || flag === '--directories') && !a.includes('=') && i + 1 < args.length) recursive = recursive || args[i + 1] === 'recurse'",
+    "now": "if ((flag === '-d' || flag === '--directories') && !a.includes('=') && i + 1 <= args.length) recursive = recursive || args[i + 1] === 'recurse'",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if ((flag === '-d' || flag === '--directories') && !a.includes('=') && i + 1 < args.length) recursive = recursive || args[i + 1] === 'recurse'",
+    "now": "if ((flag === '-d' || flag === '--directories') && !a.includes('=') && i - 1 < args.length) recursive = recursive || args[i + 1] === 'recurse'",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "searchReads, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (!path || !/[*?[]/.test(path)) return [path]",
+    "now": "if (!path && !/[*?[]/.test(path)) return [path]",
+    "why": "A path without wildcards comes back as itself from the search below."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (const m of iglob(path, true)) if (found.push(m) >= MOST_ROOTS) break",
+    "now": "for (const m of iglob(path, true)) if (found.push(m) > MOST_ROOTS) break",
+    "why": "It moves a limit on work by one, and what is past the limit is only skipped sooner or later."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (const m of iglob(path, true)) if (found.push(m) >= MOST_ROOTS) break",
+    "now": "for (const m of iglob(path, false)) if (found.push(m) >= MOST_ROOTS) break",
+    "why": "It adds files to the folders searched, and a file holds nothing."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "rootsOf, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "const negated = new Set(named.filter(j => j > 0 && (args[j - 1] === '!' || args[j - 1] === '-not')))",
+    "now": "const negated = new Set(named.filter(j => j >= 0 && (args[j - 1] === '!' || args[j - 1] === '-not')))",
+    "why": "Before 0 there is no word, so nothing negates it."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "(!tests.length && args.some(a => a === '!' || a === '-not')) ||",
+    "now": "(!tests.length && args.some(a => a !== '!' || a === '-not')) ||",
+    "why": "It only counts when find has no name test, and then the next check takes the same branch without it."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "(!tests.length && args.some(a => a === '!' || a === '-not')) ||",
+    "now": "(!tests.length && args.some(a => a === '!' || a !== '-not')) ||",
+    "why": "It only counts when find has no name test, and then the next check takes the same branch without it."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "(!tests.length && args.some(a => a === '!' || a === '-not')) ||",
+    "now": "(!tests.length && args.some(a => a === '!' && a === '-not')) ||",
+    "why": "It only counts when find has no name test, and then the next check takes the same branch without it."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "(!tests.length && args.some(a => a === '!' || a === '-not')) ||",
+    "now": "(!tests.length && args.every(a => a === '!' || a === '-not')) ||",
+    "why": "It only counts when find has no name test, and then the next check takes the same branch without it."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (let j = 0; j < args.length - 1; j++) {",
+    "now": "for (let j = 0; j <= args.length - 1; j++) {",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (let j = 0; j < args.length - 1; j++) {",
+    "now": "for (let j = 0; j < args.length + 1; j++) {",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (let j = k; j < args.length; j++) {",
+    "now": "for (let j = k; j <= args.length; j++) {",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "top.some(j => j < acts && args[j] === '-type' && j + 1 < args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "now": "top.some(j => j <= acts && args[j] === '-type' && j + 1 < args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "why": "The word at acts is an action, never -type."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "top.some(j => j < acts && args[j] === '-type' && j + 1 < args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "now": "top.some(j => j < acts && args[j] === '-type' && j + 1 <= args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "top.some(j => j < acts && args[j] === '-type' && j + 1 < args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "now": "top.some(j => j < acts && args[j] === '-type' && j - 1 < args.length && args[j + 1] === 'f' && args.at(j - 1) !== '!' && args.at(j - 1) !== '-not')",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "const chain = rel.length ? [pyName(root), ...rel] : [pyName(root) || pyName(f)]",
+    "now": "const chain = rel.length ? [pyName(root), ...rel] : [pyName(root) && pyName(f)]",
+    "why": "The root is the file itself here, so both names are the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (level === 0) top.push(j)",
+    "now": "if (level !== 0) top.push(j)",
+    "place": "findTop, after if (FIND_RUNS.has(a)) {",
+    "why": "The word is an -exec, and only -type and -o are looked for in this list."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (level === 0) top.push(j)",
+    "now": "if (level === 0) ;",
+    "place": "findTop, after if (FIND_RUNS.has(a)) {",
+    "why": "The word is an -exec, and only -type and -o are looked for in this list."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "while (j < args.length && !(args[j] === ';' || (batches && args[j] === '+' && args[j - 1] === '{}'))) j += 1",
+    "now": "while (j <= args.length && !(args[j] === ';' || (batches && args[j] === '+' && args[j - 1] === '{}'))) j += 1",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "const flag = eq < 0 ? w : w.slice(0, eq)",
+    "now": "const flag = eq <= 0 ? w : w.slice(0, eq)",
+    "why": "The word starts with --, so the = is never at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "if (listed && eq >= 0) out.push(w.slice(eq + 1))",
+    "now": "if (listed && eq > 0) out.push(w.slice(eq + 1))",
+    "why": "The word starts with --, so the = is never at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "} else if (w.startsWith('-') && w.length > 1) {",
+    "now": "} else if (w.startsWith('-') && w.length >= 1) {",
+    "why": "A lone dash has no letters for the loop to read."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/guard-searches.ts",
+    "was": "for (let n = 1; n < w.length; n++) {",
+    "now": "for (let n = 1; n <= w.length; n++) {",
+    "why": "One step past the end reads undefined, which matches nothing here, so the answer is the same."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/log.ts",
+    "was": "writes.set(component, count + 1)",
+    "now": "writes.set(component, count - 1)",
+    "why": "It counts down, so every hundredth write is still a multiple of 100."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/protected.ts",
+    "was": "if (!hasCode(e)) throw e",
+    "now": "if (hasCode(e)) throw e",
+    "place": "protectedFiles, after } catch (e) {",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/protected.ts",
+    "was": "return []",
+    "now": "return undefined",
+    "place": "protectedFiles, after LOG.warn('contract unreadable', { err: e })",
+    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/protected.ts",
+    "was": "const linked = protectedFiles('testEnvSlots', true)",
+    "now": "const linked = protectedFiles('testEnvSlots', false)",
+    "why": "It adds a folder that isn’t there, which lists nothing."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/pypath.ts",
+    "was": "if (fields.length >= 6 && !passwd.has(fields[0])) passwd.set(fields[0], fields[5])",
+    "now": "if (fields.length >= 6 || !passwd.has(fields[0])) passwd.set(fields[0], fields[5])",
+    "why": "Every line of /etc/passwd has seven fields and a user of its own."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/pypath.ts",
+    "was": "if (fields.length >= 6 && !passwd.has(fields[0])) passwd.set(fields[0], fields[5])",
+    "now": "if (fields.length > 6 && !passwd.has(fields[0])) passwd.set(fields[0], fields[5])",
+    "why": "Every line of /etc/passwd has seven fields."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/pypath.ts",
+    "was": "if (i < 0) i = path.length",
+    "now": "if (i <= 0) i = path.length",
+    "why": "The slash is looked for from 1, so it is never at 0."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/pypath.ts",
+    "was": "count -= 1",
+    "now": "count += 1",
+    "why": "The loop also ends when no name is left."
+  },
+  {
+    "file": "plugins/dominus/lib/ts/ticket-guard.ts",
+    "was": "if (lines.at(-1) === '') lines.pop()",
+    "now": "if (lines.at(-1) === '') ;",
+    "why": "An empty last line names no command."
+  },
+  {
+    "file": "backend/core/redact.ts",
+    "was": "for (let at = Math.max(from, text.length - longest + 1); at < text.length; at++) {",
+    "now": "for (let at = Math.max(from, text.length - longest + 1); at <= text.length; at++) {",
+    "why": "At the end the rest is empty, and the end is what is returned without it too."
+  },
+  {
+    "file": "backend/core/redact.ts",
+    "was": "for (let at = Math.max(from, text.length - longest + 1); at < text.length; at++) {",
+    "now": "for (let at = Math.max(from, text.length - longest - 1); at < text.length; at++) {",
+    "why": "It looks two letters further back, where the rest is as long as the longest secret and can’t be the start of one."
+  }
+]

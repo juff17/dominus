@@ -146,7 +146,8 @@ export class Lexer {
         i += op.length
       } else if (c === '(' && st.word !== null && !st.quoted && s.indexOf(')', i) > i) {
         const j = s.indexOf(')', i)
-        add(`{${s.slice(i + 1, j).replaceAll('|', ',')},}`)
+        const sign = '@?+*!'.includes(st.word.at(-1) ?? '') ? st.word.pop() : undefined
+        add(sign !== undefined && '+*!'.includes(sign) ? '*' : `{${s.slice(i + 1, j).replaceAll('|', ',')},}`)
         i = j + 1
       } else if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')') {
         endCommand()
@@ -261,9 +262,10 @@ export class Lexer {
       while (i < n) {
         let j = s.indexOf('\n', i)
         if (j < 0) j = n
-        const line = s.slice(i, j)
+        const whole = s.slice(i, j)
+        const line = doc.stripTabs ? whole.replace(/^\t+/, '') : whole
         i = Math.min(j + 1, n)
-        if ((doc.stripTabs ? line.replace(/^\t+/, '') : line) === doc.delimiter) break
+        if (line === doc.delimiter) break
         lines.push(line)
       }
       let body = lines.join('\n')
