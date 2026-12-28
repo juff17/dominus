@@ -1,9 +1,11 @@
+import { Outcome } from './result.mjs'
+
 /** @typedef {import('./result.mjs').Result} Result */
 /** @typedef {{ id: number, status: string, conclusion: string | null, event: string, created_at: string, html_url: string, head_sha: string }} Run */
 
 const DAY_MS = 24 * 3600_000
 const TONIGHT_MS = DAY_MS / 2
-const MARKS = { passed: '✅', failed: '❌', 'timed out': '⏱️', 'did not run': '⚠️' }
+const MARKS = { [Outcome.Passed]: '✅', [Outcome.Failed]: '❌', [Outcome.TimedOut]: '⏱️', [Outcome.DidNotRun]: '⚠️' }
 
 /** @param {readonly string[]} names @param {readonly Result[]} results @param {string} commit @returns {Result[]} */
 export function settle(names, results, commit) {
@@ -11,7 +13,7 @@ export function settle(names, results, commit) {
     const r = results.find(x => x.test === test)
     if (r?.commit === commit) return r
     const said = r ? `Its result is for another commit, ${r.commit}.` : 'It left no result: its job stopped, or never started. Its log says why.'
-    return { test, commit, outcome: 'did not run', seconds: 0, repeat: [`npm run nightly -- ${test}`], said }
+    return { test, commit, outcome: Outcome.DidNotRun, seconds: 0, repeat: [`npm run nightly -- ${test}`], said }
   })
 }
 
@@ -22,10 +24,10 @@ export const newestFull = (runs, now) => runs.filter(r => (r.event === 'schedule
 export function suitesResult(run, commit) {
   const base = { test: 'tests.yml', commit: run?.head_sha ?? commit, seconds: 0, url: run?.html_url }
   const repeat = ['gh workflow run tests.yml --ref main']
-  if (!run) return { ...base, outcome: 'did not run', repeat, said: 'No nightly or hand-started run of tests.yml in the last 12 hours.' }
-  if (run.status !== 'completed') return { ...base, outcome: 'timed out', repeat, said: `Still ${run.status} when this report was made.` }
-  if (run.conclusion === 'success') return { ...base, outcome: 'passed', repeat: [], said: '' }
-  return { ...base, outcome: run.conclusion === 'timed_out' ? 'timed out' : 'failed', repeat, said: `Ended with ${run.conclusion}.` }
+  if (!run) return { ...base, outcome: Outcome.DidNotRun, repeat, said: 'No nightly or hand-started run of tests.yml in the last 12 hours.' }
+  if (run.status !== 'completed') return { ...base, outcome: Outcome.TimedOut, repeat, said: `Still ${run.status} when this report was made.` }
+  if (run.conclusion === 'success') return { ...base, outcome: Outcome.Passed, repeat: [], said: '' }
+  return { ...base, outcome: run.conclusion === 'timed_out' ? Outcome.TimedOut : Outcome.Failed, repeat, said: `Ended with ${run.conclusion}.` }
 }
 
 /** @param {readonly Run[]} runs @param {number} now @param {{ days: number, own: number }} o */
@@ -38,7 +40,7 @@ export function nights(runs, now, { days, own }) {
     .filter(day => day >= dayOf(first))
     .map(day => {
       const run = scheduled.find(r => dayOf(r.created_at) === day)
-      return { day, outcome: !run ? 'did not run' : run.id === own ? 'this run' : run.status !== 'completed' ? 'still running' : run.conclusion === 'success' ? 'passed' : (run.conclusion ?? 'unknown').replaceAll('_', ' '), commit: run?.head_sha ?? '', url: run?.html_url ?? '' }
+      return { day, outcome: !run ? Outcome.DidNotRun : run.id === own ? 'this run' : run.status !== 'completed' ? 'still running' : run.conclusion === 'success' ? Outcome.Passed : (run.conclusion ?? 'unknown').replaceAll('_', ' '), commit: run?.head_sha ?? '', url: run?.html_url ?? '' }
     })
 }
 
@@ -54,7 +56,7 @@ function fenced(text) {
 
 /** @param {readonly Result[]} results @param {string} commit @param {ReturnType<typeof nights>} past */
 export function summary(results, commit, past) {
-  const bad = results.filter(r => r.outcome !== 'passed')
+  const bad = results.filter(r => r.outcome !== Outcome.Passed)
   return [
     `## ${bad.length ? `${bad.length} of ${results.length} did not pass` : `All ${results.length} passed`}`,
     `On commit \`${commit}\``,

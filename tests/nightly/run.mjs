@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { REPO } from '../harness.mjs'
-import { resultOf } from './result.mjs'
+import { Outcome, resultOf } from './result.mjs'
 import { commandOf, pick } from './tests.mjs'
 
 const SPARE_MINUTES = 20
@@ -33,7 +33,7 @@ async function main() {
   }
   console.log(`${t.name}: ${result.outcome} in ${result.seconds} s on ${commit}`)
   for (const again of result.repeat) console.log(`To see this again: ${again}`)
-  return result.outcome === 'passed' ? 0 : 1
+  return result.outcome === Outcome.Passed ? 0 : 1
 }
 
 try {

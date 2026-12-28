@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isResult } from './result.mjs'
+import { Outcome, isResult } from './result.mjs'
 import { newestFull, nights, settle, suitesResult, summary } from './summary.mjs'
 import { pick } from './tests.mjs'
 
@@ -35,4 +35,4 @@ const text = summary(results, commit, nights(runsOf('nightly.yml'), Date.now(), 
 writeFileSync('nightly.json', `${JSON.stringify({ commit, results }, null, 2)}\n`)
 if (page) appendFileSync(page, text)
 console.log(text)
-process.exitCode = results.every(r => r.outcome === 'passed') ? 0 : 1
+process.exitCode = results.every(r => r.outcome === Outcome.Passed) ? 0 : 1
