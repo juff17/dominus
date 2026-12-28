@@ -19,6 +19,7 @@ import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import type { CarryOn } from '../services/carry-on.ts'
+import { sharedEngine } from '../services/proposals/kinds.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { openCarryOn } from './carry-on.ts'
@@ -387,6 +388,7 @@ async function main(): Promise<void> {
       letGo()
     }
     await ctx.settled()
+    sharedEngine().saveUnsaved()
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
   }
@@ -399,7 +401,7 @@ async function main(): Promise<void> {
       if (!stopping && still()) void stop(reason)
     })
   }
-  const idleNow = () => !stay && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const idleNow = () => !stay && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()

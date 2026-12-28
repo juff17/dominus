@@ -564,8 +564,8 @@ there's no need to run them all before each commit. Pre-commit runs `unit` and `
 npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
 npm run check            # types, ratchets, knip, lint rules, links and constraints, in about 2 s
 ./test.sh changed        # the unit and hub tests this branch's changes reach
-./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz, property
-./test.sh                # every suite but fuzz, and property, which unit and hub hold
+./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz, property, chaos
+./test.sh                # every suite but fuzz and chaos, and property, which unit and hub hold
 ```
 
 | Suite | Covers | Runner |
@@ -579,6 +579,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 | `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and in `fuzz.yml` | `node --test` |
 | `property` | only the [property-based tests](#property-based-tests), which `unit` and `hub` run too | `node --test` |
+| `chaos` | every [chaos test](#chaos-tests), slow ones too, and that each fails without its recovery code. Only runs when you name it. `api` runs the quick ones | `node --test` |
 
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
@@ -665,6 +666,27 @@ npm run property -- --seed=123 --times=200  # a seed and a size of your own
 It exits non-zero on a failure and prints the command that repeats it. When you fix what one found,
 add that input as a normal test beside the others, because a later change to the generator can stop
 reaching it. Break the rule on purpose once to see a new test fail.
+
+### Chaos tests
+
+A chaos test breaks something on purpose, in the fake world of `tests/e2e/world.mjs`, and checks that
+Dominus recovers: it's killed in the middle of an approval, a write fails as on a full disk, `gh`,
+`glab` or Jira hangs or answers rubbish, an agent or a watcher dies, or the computer sleeps.
+
+```bash
+npm run chaos              # every case, in about 3 minutes
+npm run chaos -- gh-hangs  # one case
+```
+
+It exits non-zero on a failure and names the case to run again. A name that isn't a case lists them
+all.
+
+The cases are in [`tests/chaos/cases.mjs`](tests/chaos/cases.mjs). Each one names the recovery code
+it covers in `gaps`, and `npm run chaos` runs it again with that code taken out and expects it to
+fail. Mark a case that waits for a real timeout `isSlow`, so `./test.sh api` leaves it out. dominusd
+runs with [`fault.mjs`](tests/chaos/fault.mjs) loaded, which kills it at a named save or command, or
+fails the writes under a folder. No real disk is filled. A restart of the computer is covered by
+`tests/e2e/monitors-restart.test.mjs`.
 
 ### Seeing your change
 

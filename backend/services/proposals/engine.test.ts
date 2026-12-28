@@ -183,6 +183,103 @@ test('one found running was cut off by a crash: approving it fails it rather tha
   }
 })
 
+test('what a crash cut off is settled as failed with who approved it; what runs, waits or is only handed back is left', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    const e = engine(w)
+    const heard: string[] = []
+    e.onSettled((p, status, by) => heard.push(`${p.id} ${status} ${by}`))
+    const dead = { at: 1, pid: 999_999_999, by: 'auto' }
+    const save = async (thing: number, kind: string, over: Record<string, unknown>) => {
+      const { p } = await e.propose({ kind, thing }, who)
+      w.store.save({ ...p, ...over })
+      return p.id
+    }
+    const cut = await save(1, 'reply', { running: dead })
+    const reused = await save(2, 'reply', { status: 'scheduled', running: { at: 1, pid: process.ppid, start: '1' } })
+    const live = await save(3, 'reply', { running: { at: 1, pid: process.ppid } })
+    const waits = await save(4, 'reply', {})
+    const handed = await save(5, 'move', { running: dead })
+    e.settleCutOff()
+    const statusOf = (id: string) => w.store.load(id)?.status
+    assert.deepEqual([cut, reused, live, waits, handed].map(statusOf), ['failed', 'failed', 'pending', 'pending', 'pending'])
+    assert.match(JSON.stringify(w.store.load(cut)?.result), /cut off part way/)
+    assert.deepEqual(heard.sort(), [`${cut} failed auto`, `${reused} failed user`].sort())
+  } finally {
+    done()
+  }
+})
+
+test('an agent that asks again after a crash cut its approval off sends nothing and is told why; you can still try again', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  try {
+    const { p } = await engine(w).propose({ kind: 'reply' }, who)
+    w.store.save({ ...p, running: { at: 1, pid: 999_999_999, by: 'agent' } })
+    const e = engine(w)
+    e.settleCutOff()
+    assert.equal(w.store.load(p.id)?.reported, false, 'its watcher would never tell the agent')
+    const again = await e.approve(p.id, { by: 'agent' })
+    assert.deepEqual([again.ok, kind.ran.length], [false, 0])
+    assert.match(again.message, /cut off part way/)
+    await e.tick()
+    assert.equal(kind.ran.length, 0, 'a tick sent it again')
+    assert.equal((await e.approve(p.id)).ok, true)
+    assert.equal(kind.ran.length, 1)
+  } finally {
+    done()
+  }
+})
+
+test('an outcome saved late never overwrites what you decided meanwhile', async () => {
+  const { w, done } = world(fakeKind())
+  const { save } = w.store
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    save({ ...p, running: { at: 1, pid: 999_999_999, by: 'user' } })
+    w.store.save = () => {
+      throw new Error('ENOSPC')
+    }
+    e.settleCutOff()
+    w.store.save = save
+    assert.equal((await e.reject(p.id)).ok, true)
+    await e.tick()
+    assert.equal(w.store.load(p.id)?.status, 'rejected')
+  } finally {
+    done()
+  }
+})
+
+test('an outcome that can’t be saved is still told, never sent again, and saved by a later tick; a reject that can’t be saved is refused', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  const { save } = w.store
+  let isFull = false
+  w.store.save = p => {
+    if (isFull) throw new Error('ENOSPC')
+    save(p)
+  }
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    const other = (await e.propose({ kind: 'reply', thing: 2 }, who)).p
+    kind.run = async () => {
+      isFull = true
+      return { message: 'Did reply' }
+    }
+    assert.deepEqual(await e.approve(p.id), { ok: true, message: 'Did reply', id: p.id, status: 'done' })
+    await assert.rejects(e.reject(other.id), /ENOSPC/)
+    await e.tick()
+    assert.deepEqual([w.store.load(p.id)?.status, (await e.approve(p.id)).message], ['pending', 'Already running'])
+    isFull = false
+    await e.tick()
+    assert.deepEqual([w.store.load(p.id)?.status, w.store.load(p.id)?.running, w.store.load(other.id)?.status], ['done', undefined, 'pending'])
+  } finally {
+    done()
+  }
+})
+
 async function elsewhere(dir: string, id: string, change: string): Promise<ChildProcess> {
   const code = `
     import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'

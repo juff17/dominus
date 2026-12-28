@@ -52,6 +52,11 @@ function file() {
 
 const name = file()
 const said = join(process.env.FAKE_FORGE_SAID ?? HERE, name)
+if (existsSync(`${said}.hang`)) {
+  process.on('SIGTERM', () => {})
+  const parent = process.ppid
+  await new Promise(() => setInterval(() => process.ppid !== parent && process.exit(1), 500))
+}
 if (existsSync(`${said}.err`)) {
   process.stderr.write(readFileSync(`${said}.err`, 'utf8'))
   process.exit(1)

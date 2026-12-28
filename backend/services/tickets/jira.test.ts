@@ -150,6 +150,13 @@ test('tickets to reconcile go to Jira as the issue ids read before, and a key no
   assert.equal(sent(), '10002,10001')
 })
 
+test('an answer with no list of tickets is a failure, never an empty board', async () => {
+  const { fetch } = fakeFetch({ ...ANSWERS, '/rest/software/1.0/board/42/sprint/8/issue': { message: 'Bad Gateway' } })
+  const r = await jiraClient({ config: CONFIG, fetch, log: quiet }).board()
+  assert.ok(!r.ok)
+  assert.match(r.err, /No list of tickets/)
+})
+
 test('a site without the new endpoint falls back to the agile one', async () => {
   const answers: Record<string, unknown> = { ...ANSWERS, '/rest/agile/1.0/board/42/sprint/8/issue': { issues: ISSUES, total: 4 } }
   delete answers['/rest/software/1.0/board/42/sprint/8/issue']

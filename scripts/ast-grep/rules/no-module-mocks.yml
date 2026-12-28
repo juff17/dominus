@@ -4,7 +4,7 @@ severity: error
 message: Test the real module, not a mock of it. Fake only the outside world, such as gh, the clock or the network, through a parameter or a fixture.
 note: A test with a mocked module checks the mock, so it stays green when the real code breaks. mock.fn, mock.method and mock.timers are fine.
 files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
-ignores: [tests/fuzz/worker.mjs, tests/fuzz/stubs/**]
+ignores: [tests/chaos/fault.mjs, tests/fuzz/worker.mjs, tests/fuzz/stubs/**]
 rule:
   kind: call_expression
   any:

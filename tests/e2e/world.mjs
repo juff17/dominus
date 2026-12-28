@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
@@ -244,7 +245,8 @@ export async function world({ pushesTo = '' } = {}) {
 
   const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
   const monAgentProc = spawn('sleep', ['86402'], { stdio: 'ignore' })
-  const monitorProc = spawn('sleep', ['86401'], { stdio: 'ignore' })
+  const watching = `86401.${randomInt(1e9)}`
+  const monitorProc = spawn('sleep', [watching], { stdio: 'ignore' })
 
   program(bin, 'claude', `#!/bin/sh\nexec "${node}" "${join(root, 'claude.mjs')}" "$@"\n`)
   writeFileSync(join(root, 'claude.mjs'), CLAUDE)
@@ -332,7 +334,7 @@ export async function world({ pushesTo = '' } = {}) {
   ])
   agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20), pid: monAgentProc.pid }, [
     user(min(30), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/77'),
-    assistant(min(29), [tool('m1', 'Monitor', { command: 'sleep 86401', description: 'PR #77 pipeline' })]),
+    assistant(min(29), [tool('m1', 'Monitor', { command: `sleep ${watching}`, description: 'PR #77 pipeline' })]),
     user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
     assistant(min(28), text('Watching PR #77.'), { stop_reason: 'end_turn' }),
   ])
@@ -481,6 +483,8 @@ export async function world({ pushesTo = '' } = {}) {
     shas,
     origin,
     monPid: monAgentProc.pid,
+    agentPid: agentProc.pid,
+    monitorPid: monitorProc.pid,
     jiraSaid,
     /** @param {string} name @param {unknown} answer */
     forgeSays: (name, answer) => box.write(join(root, 'forge-said', name), answer),
@@ -497,8 +501,9 @@ export async function world({ pushesTo = '' } = {}) {
     addTodos: (...added) => update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE),
     sock,
     close,
-    async dominusd() {
-      const child = spawn(node, [join(CONF, 'daemon/dominusd.ts'), '--stay'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    /** @param {{ nodeArgs?: string[] }} [o] */
+    async dominusd({ nodeArgs = [] } = {}) {
+      const child = spawn(node, [...nodeArgs, join(CONF, 'daemon/dominusd.ts'), '--stay'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
       let stderr = ''
       child.stderr.on('data', d => (stderr += d))
       children.add(child)
