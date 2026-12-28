@@ -141,9 +141,11 @@ test('a copy runs a test in a world of its own, and leaves nothing running, on t
     [`test('x', () => { if (!process.env.HOME?.startsWith('${dir}')) throw new Error('not its own home') })`, 60_000, 'passed'],
   ] as const) {
     copy.write('backend/probe.test.ts', `${helper}${body}\n`)
+    // ast-grep-ignore: await-in-loop
     assert.equal((await copy.run('backend/probe.test.ts', ms)).outcome, want, body)
     assert.ok(existsSync(pidFile))
     const pid = Number(readFileSync(pidFile, 'utf8'))
+    // ast-grep-ignore: await-in-loop
     for (const end = Date.now() + 5000; !isGone(pid) && Date.now() < end; ) await new Promise(resolve => setImmediate(resolve))
     assert.ok(isGone(pid), `${body} left its helper running`)
     rmSync(pidFile)
