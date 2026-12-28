@@ -709,8 +709,9 @@ npm run mutation -- guard --file <path>     # only one file of an area
 npm run mutation -- guard --save            # keeps a higher score as the new baseline
 ```
 
-The times are for 16 CPUs, where it uses 5. `--workers` sets another number, but a busy machine makes
-tests run out of time, and that counts as caught. Nothing runs it on a commit or a PR.
+The times are for 16 CPUs, where it uses 5. `--workers` sets another number. A break that makes a test
+run out of time twice, the second time with three times as long, counts as caught, so don't fill the
+machine. Nothing runs it on a commit or a PR.
 
 The score is the share of breaks that a test caught. Each area's lowest allowed score is in
 [`baseline.json`](scripts/mutation/baseline.json), and the command exits with 1 when one scores

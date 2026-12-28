@@ -16,6 +16,7 @@ const BASELINE = join(ROOT, 'scripts/mutation/baseline.json')
 const HARMLESS = join(ROOT, 'scripts/mutation/harmless.json')
 const SLOWEST = 4
 const SPARE_MS = 5000
+const PATIENCE = 3
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -108,7 +109,8 @@ async function isCaught(mutant: Mutant, tests: readonly string[], copy: Copy): P
     for (const test of tests) {
       const limit = (took.get(test) ?? 0) * SLOWEST + SPARE_MS
       const { outcome } = await copy.run(test, limit)
-      if (outcome !== 'passed') return outcome
+      const sure = outcome === 'timed out' ? (await copy.run(test, limit * PATIENCE)).outcome : outcome
+      if (sure !== 'passed') return sure
     }
     return null
   } finally {
