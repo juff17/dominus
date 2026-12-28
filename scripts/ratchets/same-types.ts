@@ -9,12 +9,23 @@ type Match = {
 
 type Shape = { at: string; fields: string[] }
 
-const plain = (field: string): string =>
-  field
-    .replace(/\s*[;,\n]\s*/g, ';')
+const inOrder = (text: string, by: string): string => text.split(by).sort().join(by)
+
+function plain(field: string): string {
+  let text = field
+    .replace(/\s*[;,\n][;,\s]*/g, ';')
     .replace(/\s+/g, ' ')
-    .replace(/[; ]*([{}()[\]<>|&:?=])[; ]*/g, '$1')
-    .replace(/;+$/, '')
+    .replace(/[; ]*([{}()[\]<>|&:?=])/g, '$1')
+    .replace(/([{([<|&:?=])[; ]+/g, '$1')
+    .replace(/> /g, '>')
+    .replace(/([:(<=[])\|/g, '$1')
+    .replace(/'[^']*'(?:\|'[^']*')+/g, union => inOrder(union, '|'))
+  for (let was = ''; was !== text; ) {
+    was = text
+    text = text.replace(/\{([^{}]*)\}/g, (_, body: string) => `\u0001${inOrder(body, ';')}\u0002`)
+  }
+  return text
+}
 
 export function sameTypes(json: string, tracked: Map<string, string>, ruleId: string): Map<string, number> {
   const shapes = new Map<string, Shape>()

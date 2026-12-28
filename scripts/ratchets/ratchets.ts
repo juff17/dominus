@@ -200,7 +200,7 @@ const copiedTypes: Ratchet = {
   name: 'same-types',
   baseline: 'scripts/ratchets/same-types.txt',
   collect: counted(COUNTED.TypeField, sameTypes),
-  fix: 'Two types have the same fields, whatever their names or order. Keep one and import it with import type, which works from backend/ into the desktop app too. If they only match by chance and will change apart, add the line above to scripts/ratchets/same-types.txt with its count.',
+  fix: `Two types have the same fields, whatever their names or order. If a field's type is itself a name, check first that both sides mean the same type. Then keep one, export it and bring it in with import type. Between backend/ and the desktop app, keep the one in backend/. If that import breaks the desktop type check, move the type to a small file of its own. When the two only match by chance, or can't share a type, add a line to scripts/ratchets/same-types.txt, such as: a.ts Row = b.ts Line 1`,
 }
 
 const DOUBLE_CAST = /\bas unknown as\b/g

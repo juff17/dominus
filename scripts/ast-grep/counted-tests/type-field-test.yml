@@ -11,3 +11,5 @@ invalid:
   - "interface Row { id: string }"
   - "type Row = { read(): string }"
   - "type Row = { [id: string]: number }"
+  - "type Row = { (): void }"
+  - "type Row = { new (): Row }"
