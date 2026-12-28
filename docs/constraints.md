@@ -26,11 +26,6 @@ Sandboxed agents can write their own working folder, git config included, and th
 - `backend/agents/proposals.ts`: `withProposalLock` works only for short, synchronous work. Give it an async function, take it again inside itself, or run an approval under it, and the lock is lost without an error.
 - `backend/core/prompts/shared.ts`, `backend/core/prompts/ticket.ts`: the user can swap the work skill, so a fixed rule here says only what must come out, and where. How to do the work goes in the skill, and advice the user may drop goes in `GENERAL`, which they can edit.
 
-## Waiting for a test
-
-- `install/get.sh`: under curl | bash, stdin is the script itself, so install.sh must take its answers from the terminal.
-- `backend/bin/dominus-watch-*`, `backend/services/watchers/shared.ts`: stopping a watcher must reach Node and leave through its `onExit` cleanups, or its lock stays behind.
-
 ## Tests
 
 - `tests/e2e/`, `desktop/tests/`: add todos to a running world with `addTodos`, never by writing the file. The filer is its own process, and its next write drops an item added without the store's lock.
