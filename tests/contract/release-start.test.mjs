@@ -15,6 +15,11 @@ const value = name => args[args.indexOf(name) + 1]
 const has = name => args.includes(name)
 const runs = JSON.parse(fs.readFileSync(process.env.GH_RUNS, 'utf8'))
 if (args.slice(0, 2).join(' ') !== 'run list') process.exit(1)
+if (value('--workflow') === 'release.yml') {
+  const pushed = execFileSync('git', ['ls-remote', '--tags', 'origin', value('--branch')], { encoding: 'utf8' })
+  process.stdout.write(pushed ? '7 1 completed https://release/7 success' : '')
+  process.exit(0)
+}
 const shown = runs.filter(r => (!has('--commit') || r.headSha === value('--commit')) && (!has('--event') || r.event === value('--event')))
 process.stdout.write(execFileSync('jq', ['-r', value('--jq')], { input: JSON.stringify(shown) }))
 `
@@ -22,7 +27,7 @@ process.stdout.write(execFileSync('jq', ['-r', value('--jq')], { input: JSON.str
 const dirs = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
 
-function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)] } = {}) {
+function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)], branch = 'main', tests = 'fail' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'release-start-'))
   dirs.push(dir)
   const [root, bin, origin, file] = ['repo', 'bin', 'origin.git', 'runs.json'].map(p => join(dir, p))
@@ -40,7 +45,7 @@ function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)] 
   for (const p of ['dominus/.claude-plugin', 'diagram-pane/.claude-plugin', 'antigravity']) write(join(root, 'plugins', p, 'plugin.json'), versioned(plugin))
   write(join(root, 'CHANGELOG.md'), '# Changelog\n\n## [0.4.6] - 2026-01-01\n\n### Fixed\n- **Old.** Old.\n')
   write(join(root, 'changelog.d/new.md'), '### Fixed\n- **New.** New.\n')
-  write(join(root, 'test.sh'), '#!/bin/sh\necho "FAILED: api"\necho "  ✖ the board loads (tests/e2e/api.test.mjs)"\nexit 1\n', 0o755)
+  write(join(root, 'test.sh'), tests === 'pass' ? '#!/bin/sh\n' : '#!/bin/sh\necho "FAILED: api"\necho "  ✖ the board loads (tests/e2e/api.test.mjs)"\nexit 1\n', 0o755)
   write(join(bin, 'gh'), GH, 0o755)
   symlinkSync(process.execPath, join(bin, 'node'))
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
@@ -49,9 +54,13 @@ function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)] 
   git('add', '-A')
   git('commit', '-qm', 'one')
   git('push', '-q', 'origin', 'main')
+  if (branch !== 'main') {
+    git('switch', '-qc', branch)
+    git('push', '-q', 'origin', branch)
+  }
   writeFileSync(file, JSON.stringify(runs(git('rev-parse', 'HEAD'))))
   const release = (...args) => {
-    const r = spawnSync(join(root, 'scripts/release.sh'), args, { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_RUNS: file, DOMINUS_RELEASE_REPO: 'o/r' } })
+    const r = spawnSync(join(root, 'scripts/release.sh'), args, { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, DOMINUS_RELEASE_POLL: '0', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'tag.gpgsign', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'commit.gpgsign', GIT_CONFIG_VALUE_1: 'false', PATH: `${bin}:${process.env.PATH}`, GH_RUNS: file, DOMINUS_RELEASE_REPO: 'o/r' } })
     return { status: r.status, said: r.stdout + r.stderr }
   }
   return { root, git, release, version: () => readFileSync(join(root, 'VERSION'), 'utf8').trim() }
@@ -97,4 +106,13 @@ test('when the tests fail, the last lines name them and nothing is changed', () 
   assert.match(said, /✖ the board loads \(tests\/e2e\/api\.test\.mjs\)\nrelease: the tests above failed: nothing was committed\n$/)
   assert.equal(r.version(), '0.4.6')
   assert.equal(r.git('status', '--porcelain'), '')
+})
+
+test('a hotfix pushes its branch and tag, and the same workflow publishes it', () => {
+  const r = repo({ branch: 'release-0.4', tests: 'pass' })
+  const { status, said } = r.release('patch')
+  assert.equal(status, 0, said)
+  assert.match(said, /https:\/\/release\/7[\s\S]*Live: .*v0\.4\.7/)
+  const pushed = r.git('ls-remote', 'origin', 'refs/heads/release-0.4', 'refs/tags/v0.4.7^{}').split('\n').map(l => l.split('\t')[0])
+  assert.deepEqual(pushed, [r.git('rev-parse', 'HEAD'), r.git('rev-parse', 'HEAD')])
 })

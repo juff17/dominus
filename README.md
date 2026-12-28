@@ -931,7 +931,7 @@ The `unit` suite fails on a file that breaks this format, and on an `## [Unrelea
 A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
 user until a release is made. Go through the steps that need a desktop or a login first, as
 [docs/release-testing.md](docs/release-testing.md) says. Then one command makes it, on main and up
-to date, with Docker running:
+to date:
 
 ```bash
 scripts/release.sh minor      # or patch, major, 0.3.0
@@ -948,25 +948,35 @@ What it does, in order:
    group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, and commits. On `main`, it opens a `release-vX.Y.Z` PR,
-   brings it up to date if `main` moved, waits for its `tests` run to pass, and squash-merges it
-   before tagging `vX.Y.Z` on the merged commit.
-4. Builds the release from the tag, Node 24.24 and Electron included.
-5. Runs `scripts/release-test.sh` on that build. In new Ubuntu containers it installs the build,
+   brings it up to date if `main` moved, waits for its `tests` run to pass, and squash-merges it.
+4. Pushes the tag `vX.Y.Z` on the merged commit (and the branch on `release-*` hotfixes), then waits
+   for the workflow the tag starts and says how it went, with a link to the run.
+
+The workflow, `.github/workflows/release.yml`, does the rest on GitHub:
+
+1. Builds the release from the tag, Node 24.24 and Electron included.
+2. Runs `scripts/release-test.sh` on that build. In new Ubuntu containers it installs the build,
    upgrades to it from the previous release and rolls back, and checks that settings, todos and
-   `.env` stay the same. If it fails, the tag isn't pushed and nothing is published.
-6. Pushes the tag (and the branch on `release-*` hotfixes), uploads a draft GitHub Release, and
-   publishes it last, so nobody sees a half-uploaded one.
+   `.env` stay the same.
+3. Checks that the files are the ones it tested, uploads them to a draft GitHub Release, and
+   publishes it last, so nobody sees a half-uploaded one. Only this job can write to releases.
+
+When the workflow fails, the tag stays on GitHub with nothing published:
+
+- **The network, Docker or GitHub was at fault:** run `scripts/release.sh --publish-only vX.Y.Z`.
+- **The build is at fault:** leave the tag, fix the build and release the next version.
 
 Other modes:
 
 - `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub. `--local minor`
   gives the build the next version, so the release test upgrades to it from the newest release.
   `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
-- `scripts/release-test.sh` runs step 5 on what is in `dist/`. The nightly `tests.yml` run does it too.
+- `scripts/release-test.sh` runs the release test on what is in `dist/`, with Docker running. The
+  nightly `tests.yml` run does it too.
 - `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,
   such as when a test failed on the PR. It skips what is already done.
-- `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
-  upload failed.
+- `scripts/release.sh --publish-only vX.Y.Z` follows the workflow of a pushed tag, and starts its
+  failed jobs again. A build that was already made is kept. A published release is refused.
 - **A hotfix while main has unreleased work:**
   1. Fix it on main first.
   2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`.

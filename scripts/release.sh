@@ -8,6 +8,8 @@ NODE_VERSION=24.24.0
 DIST=$ROOT/dist
 POLL=${DOMINUS_RELEASE_POLL:-15}
 CI_WAIT=3600
+RELEASE_WAIT=7200
+START_WAIT=${DOMINUS_RELEASE_START_WAIT:-120}
 
 usage() {
   cat <<'EOF'
@@ -19,27 +21,28 @@ scripts/release.sh: make a Dominus release, or a local build of one.
       bumps VERSION, the desktop app's and both plugins' versions,
       gathers changelog.d/ into the new version's section of CHANGELOG.md,
       runs ./test.sh, and commits. On main it opens a release-vX.Y.Z PR, waits
-      for its tests run to pass, and squash-merges it; then it tags vX.Y.Z on
-      the merged commit, builds the release from the tag, installs, upgrades
-      and rolls back that build (scripts/release-test.sh), pushes the tag,
-      uploads a draft GitHub Release and publishes it last. On a release-*
-      branch it pushes the branch and tag directly.
+      for its tests run to pass, squash-merges it, and pushes the tag vX.Y.Z on
+      the merged commit. On a release-* branch it pushes the branch and tag
+      directly. The tag starts .github/workflows/release.yml, which builds the
+      release, installs, upgrades and rolls back that build
+      (scripts/release-test.sh) and publishes it. This waits for that run and
+      says how it went.
   scripts/release.sh --resume vX.Y.Z
       Picks up a release from main that stopped after its commit: waits for the
-      release-vX.Y.Z PR, merges it, tags, builds and publishes, and skips what
-      is already done.
+      release-vX.Y.Z PR, merges it, pushes the tag and has it published, and
+      skips what is already done.
   scripts/release.sh --local [patch|minor|major|x.y.z]
       Builds a release from the working tree into dist/, as it is or with
       that version in the build only: no git, no GitHub. Install it with
       dominus install dist/dominus-<version>-linux-x64.tar.gz.
   scripts/release.sh --publish-only vX.Y.Z
-      Builds the tag again and uploads and publishes it: for a release whose
-      upload failed after the tag was pushed.
+      Has a pushed tag published: follows its release run, and starts a failed
+      one again. A build that is already made is tested and published as it is.
 
 Nothing is published until scripts/release-test.sh passes on its build.
 
-Needs git, gh (logged in), curl, tar, sha256sum, npm, Node 24.15 or later and
-docker (not for --local).
+Needs git, gh (logged in), npm and Node 24.15 or later. --local needs curl,
+tar and sha256sum too.
 EOF
 }
 
@@ -105,9 +108,7 @@ changelog_release() {
 }
 
 changelog_section() {
-  git -C "$ROOT" show "$1:CHANGELOG.md" | awk -v want="$2" '
-    /^## \[/ { on = index($0, "## [" want "]") == 1; next }
-    on' | sed -e '/./,$!d'
+  git -C "$ROOT" show "$1:CHANGELOG.md" | "$ROOT/scripts/changelog/section.sh" "$2"
 }
 
 check_branch() {
@@ -174,50 +175,56 @@ build() {
   say "Built $DIST/$tgz ($(du -h "$DIST/$tgz" | cut -f1))"
 }
 
-build_tag() {
-  local tag=$1 again=$2 src
-  src=$(mktemp -d "${TMPDIR:-/tmp}/dominus-src.XXXXXX")
-  git -C "$ROOT" archive "$tag" | tar -x -C "$src"
-  build "$src" "${tag#v}"
-  rm -rf "$src"
-  say "Installing, upgrading and rolling back $tag"
-  "$ROOT/scripts/release-test.sh" "$DIST" || die "$tag failed its release test, so it is not published. If the network or Docker was at fault, run $again. If the build is, fix it and release the next version"
-}
-
-check_docker() {
-  docker info >/dev/null 2>&1 || die "Docker isn't running, or this user can't use it: scripts/release-test.sh needs it before anything is published"
-}
-
-is_draft() {
-  gh release view "$1" --repo "$SLUG" --json isDraft --jq .isDraft 2>/dev/null || true
-}
-
 check_unpublished() {
-  [[ $(is_draft "$1") != false ]] || die "$1 is already published"
+  local draft
+  draft=$(gh release list --repo "$SLUG" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$1\") | .isDraft") || die "couldn't read the releases from GitHub"
+  [[ $draft != *false* ]] || die "$1 is already published"
 }
 
-drop_draft() {
-  [[ $(is_draft "$1") != true ]] || gh release delete "$1" --repo "$SLUG" --yes >/dev/null 2>&1 || true
+newest_run() {
+  gh run list --repo "$SLUG" --workflow release.yml --branch "$1" --limit 1 --json databaseId,attempt,status,conclusion,url \
+    --jq '.[0] // empty | "\(.databaseId) \(.attempt) \(.status) \(.url) \(.conclusion)"'
 }
 
-publish() {
-  local tag=$1 notes
-  notes=$(mktemp)
-  changelog_section "$tag" "${tag#v}" >"$notes"
-  say "Draft release $tag"
-  gh release create "$tag" --repo "$SLUG" --verify-tag --draft --title "Dominus ${tag#v}" --notes-file "$notes" \
-    "$DIST/dominus-${tag#v}-$ARCH.tar.gz" "$DIST/SHA256SUMS" "$DIST/latest.json" "$DIST/install.sh" || {
-    rm -f "$notes"
-    drop_draft "$tag"
-    die "the upload failed; the draft is deleted and $tag stays: run scripts/release.sh --publish-only $tag"
-  }
-  rm -f "$notes"
-  say "Publishing $tag"
-  gh release edit "$tag" --repo "$SLUG" --draft=false || {
-    drop_draft "$tag"
-    die "publishing failed; the draft is deleted and $tag stays: run scripts/release.sh --publish-only $tag"
-  }
-  say "Live: https://github.com/$SLUG/releases/tag/$tag"
+start_run() {
+  say "Starting the release run of $1"
+  gh workflow run release.yml --repo "$SLUG" --ref "$1" || die "couldn't start the release run of $1: run scripts/release.sh --publish-only $1"
+}
+
+follow_run() {
+  local tag=$1 before=$2 old='' started='' seen='' run id attempt status url conclusion
+  local again="scripts/release.sh --publish-only $tag" start_by=$((SECONDS + START_WAIT)) end=$((SECONDS + RELEASE_WAIT))
+  read -r id attempt status url conclusion <<<"$before"
+  if [[ $status == completed ]]; then
+    old="$id $attempt"
+    say "Starting what didn't pass in $url again"
+    gh run rerun "$id" --repo "$SLUG" --failed || start_run "$tag"
+    started=1
+  fi
+  while ((SECONDS < end)); do
+    run=$(newest_run "$tag") || run=''
+    read -r id attempt status url conclusion <<<"$run"
+    if [[ -n $id && "$id $attempt" != "$old" ]]; then
+      [[ $seen == "$id $attempt" ]] || say "GitHub builds, tests and publishes $tag: $url"
+      seen="$id $attempt"
+      case "$status $conclusion" in
+        'completed success')
+          say "Live: https://github.com/$SLUG/releases/tag/$tag"
+          return
+          ;;
+        completed*) die "the release run of $tag ended in $conclusion, so $tag is a tag with nothing published: $url
+If the network, Docker or GitHub was at fault, run $again
+If the build is, leave the tag, fix the build and release the next version" ;;
+      esac
+    elif [[ -z $seen ]] && ((SECONDS >= start_by)); then
+      [[ -z $started ]] || die "GitHub shows no new release run of $tag: look at https://github.com/$SLUG/actions/workflows/release.yml, then run $again"
+      start_run "$tag"
+      started=1
+      start_by=$((SECONDS + START_WAIT))
+    fi
+    sleep "$POLL"
+  done
+  die "the release run of $tag didn't finish in $((RELEASE_WAIT / 60)) minutes: to follow it again, run $again"
 }
 
 wait_for_tests() {
@@ -279,8 +286,7 @@ release_pr() {
 }
 
 ship() {
-  local tag=$1 pr merged
-  check_docker
+  local tag=$1 pr merged before
   check_unpublished "$tag"
   say "The release PR for $tag"
   pr=$(release_pr "$tag") || exit 1
@@ -297,15 +303,14 @@ ship() {
   else
     git -C "$ROOT" tag -a "$tag" -m "Dominus ${tag#v}" "$merged"
   fi
-  build_tag "$tag" "scripts/release.sh --resume $tag"
+  before=$(newest_run "$tag") || die "couldn't read the release runs from GitHub: run scripts/release.sh --resume $tag"
   say "Pushing $tag"
-  git -C "$ROOT" push origin "$tag"
-  publish "$tag"
+  git -C "$ROOT" push origin "refs/tags/$tag" || die "couldn't push $tag: run scripts/release.sh --resume $tag"
+  follow_run "$tag" "$before"
 }
 
 release() {
   local old v tag
-  check_docker
   check_branch
   check_tested
   old=$(cat "$ROOT/VERSION")
@@ -329,10 +334,9 @@ release() {
     git -C "$ROOT" merge --quiet --ff-only origin/main
   else
     git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
-    build_tag "$tag" "git push --atomic origin $branch $tag, then scripts/release.sh --publish-only $tag, which tests it again"
     say "Pushing $branch and $tag"
-    git -C "$ROOT" push --atomic origin "$branch" "$tag"
-    publish "$tag"
+    git -C "$ROOT" push --atomic origin "$branch" "$tag" || die "couldn't push them: run git push --atomic origin $branch $tag, then scripts/release.sh --publish-only $tag"
+    follow_run "$tag" ''
   fi
   say "Done: Dominus $old -> $v"
 }
@@ -355,11 +359,10 @@ case ${1:-} in
     ;;
   --publish-only)
     [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v0.1.0"
-    git -C "$ROOT" rev-parse -q --verify "refs/tags/$2" >/dev/null || die "no tag $2 here"
-    check_docker
     check_unpublished "$2"
-    build_tag "$2" "scripts/release.sh --publish-only $2"
-    publish "$2"
+    git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$2" >/dev/null || die "couldn't find the tag $2 on GitHub: push it first"
+    before=$(newest_run "$2") || die "couldn't read the release runs from GitHub"
+    follow_run "$2" "$before"
     ;;
   -*) die "unknown option: $1 (scripts/release.sh --help)" ;;
   *) release "$1" ;;
