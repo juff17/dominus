@@ -3,16 +3,16 @@ import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { decide } from '../lib/ts/approval-guard.ts'
+import { decide } from '../plugins/dominus/lib/ts/approval-guard.ts'
 
 type Box = { root: string; home: string; runtime: string; state: string; config: string; env: Record<string, string>; cleanup(): void }
-export const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
+export const { sandbox }: { sandbox(name: string): Box } = await import(new URL('./harness.mjs', import.meta.url).href)
 
 export type Env = Record<string, string>
 export type Input = Record<string, unknown>
 export type Decision = 'allow' | 'deny'
 
-export const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
+export const PLUGIN = fileURLToPath(new URL('../plugins/dominus/', import.meta.url))
 
 export const payloadOf = (command: string, tool = 'Bash', toolInput?: Input, cwd?: string): string =>
   JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput ?? { command }, ...(cwd ? { cwd } : {}) })

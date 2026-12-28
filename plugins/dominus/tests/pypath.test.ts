@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { expanduser, hasCode, here, isOsError, isdir, joinPath, lexists, normpath, parentName, parentOf, pathExpanduser, pyName, realpath, split } from '../lib/ts/pypath.ts'
-import { within } from './guard-box.ts'
+import { within } from '../../../tests/guard-box.ts'
 
 const WHY = 'Join paths without collapsing `..`, because the guard resolves links afterwards and `link/..` is the parent of the link’s target. A removed working folder must resolve to /.'
 

@@ -71,6 +71,7 @@ const tallies = new Map<Area, Tally>()
 for (const area of areas) {
   const code = codeOf(area)
   const all = find(code)
+  if (all.length === 0) fail(`Nothing to break was found in ${area.name}, so its score would mean nothing. Check its paths in scripts/mutation/areas.ts and the rules in scripts/mutation/mutants.ts.`)
   const aside = setAside(all, harmless.filter(h => area.code.test(h.file)))
   problems.push(...aside.problems)
   const testsOf = new Map(code.map(path => [path, affectedTests(files, [path]).filter(t => area.tests.test(t))]))

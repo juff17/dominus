@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 
 import { ROOT, trackedPaths } from '../files.ts'
 
-export type Outcome = 'passed' | 'failed' | 'timed out'
+type Outcome = 'passed' | 'failed' | 'timed out'
 export type Copy = { write: (file: string, text: string) => void; run: (test: string, ms: number, coverage?: string) => Promise<{ outcome: Outcome; out: string }>; root: string }
 
 const MODULES = ['node_modules', 'desktop/node_modules']

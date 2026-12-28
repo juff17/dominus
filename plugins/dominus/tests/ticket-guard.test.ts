@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test'
 
 import { SITE_URL } from '../../../tests/fixtures/names.ts'
 import { main } from '../lib/ts/ticket-guard.ts'
-import { type Env, type Input, PLUGIN, sandbox, within } from './guard-box.ts'
+import { type Env, type Input, PLUGIN, sandbox, within } from '../../../tests/guard-box.ts'
 
 const HOOK = join(PLUGIN, 'hooks', 'ticket-guard.ts')
 const HANDOFF = `/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { fnmatchcase } from '../lib/ts/fnmatch.ts'
-import { type Decision, type Env, type Guard, type Input, PLUGIN, decideIn, guard, payloadOf, sandbox } from './guard-box.ts'
+import { type Decision, type Env, type Guard, type Input, PLUGIN, decideIn, guard, payloadOf, sandbox } from '../../../tests/guard-box.ts'
 import { cpuMs } from '../../../tests/cpu.ts'
 
 const HOOK = join(PLUGIN, 'hooks', 'approval-guard.ts')

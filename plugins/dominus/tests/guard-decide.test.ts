@@ -7,7 +7,7 @@ import { API_REASON, CANT_READ_REASON, JIRA_REASON, SETTINGS_REASON } from '../l
 import { dir, file } from '../lib/ts/contract.ts'
 import { envFiles } from '../lib/ts/envfile.ts'
 import { TEST_ENV_REASON, testEnvFiles } from '../lib/ts/protected.ts'
-import { type Env, type Input, guard, payloadOf, reasonIn, within } from './guard-box.ts'
+import { type Env, type Input, guard, payloadOf, reasonIn, within } from '../../../tests/guard-box.ts'
 
 const bash = (env: Env, command: string, cwd = '/tmp'): string | null => reasonIn(env, payloadOf(command, 'Bash', undefined, cwd))
 const tool = (env: Env, name: string, input: Input): string | null => reasonIn(env, payloadOf('', name, input, '/tmp'))

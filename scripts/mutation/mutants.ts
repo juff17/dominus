@@ -6,23 +6,23 @@ export type Match = { file: string; ruleId: string; text: string; range: Span; m
 const SWAPS: Record<string, string> = {
   '&&': '||', '||': '&&', '??': '&&', '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '+': '-', '-': '+', '+=': '-=', '-=': '+=', some: 'every', every: 'some',
 }
-const swapRule = (op: string): object => ({ id: op, language: 'ts', rule: { pattern: `$A ${op} $B` } })
+const swapRule = (op: string): object => ({ id: op, language: 'tsx', rule: { pattern: `$A ${op} $B` } })
 const LOG_CALL = '^((LOG|log)\\.(debug|info|warn|error)|warnOnce)\\('
 const LITERAL = '^(undefined|null|true|false)$'
 
 export const RULES: string = [
   ...['&&', '||', '??', '===', '!==', '<', '<=', '>', '>='].map(swapRule),
-  ...['+', '-', '+=', '-='].map(op => ({ id: op, language: 'ts', constraints: { B: { kind: 'number' } }, rule: { pattern: `$A ${op} $B` } })),
-  { id: 'drop-left', language: 'ts', rule: { pattern: '$A ?? $B' } },
-  ...['some', 'every'].map(id => ({ id, language: 'ts', rule: { kind: 'property_identifier', regex: `^${id}$`, inside: { kind: 'member_expression', inside: { kind: 'call_expression' } } } })),
-  ...['true', 'false'].map(id => ({ id, language: 'ts', rule: { kind: id, not: { inside: { kind: 'literal_type' } } } })),
-  { id: 'negate', language: 'ts', rule: { any: ['if_statement', 'while_statement'].map(kind => ({ kind, has: { field: 'condition', pattern: '($A)' } })) } },
-  { id: 'negate-ternary', language: 'ts', rule: { pattern: '$A ? $B : $C' } },
-  { id: 'drop-not', language: 'ts', rule: { pattern: '!$A' } },
-  { id: 'drop-call', language: 'ts', rule: { kind: 'expression_statement', has: { any: [{ kind: 'call_expression' }, { kind: 'await_expression' }] }, not: { regex: LOG_CALL } } },
-  { id: 'return', language: 'ts', constraints: { A: { not: { regex: LITERAL } } }, rule: { pattern: 'return $A' } },
-  { id: 'return-arrow', language: 'ts', constraints: { A: { not: { regex: LITERAL } } }, rule: { kind: 'arrow_function', inside: { kind: 'variable_declarator' }, has: { field: 'body', pattern: '$A', not: { kind: 'statement_block' } } } },
-  { id: 'logged', language: 'ts', rule: { kind: 'call_expression', regex: LOG_CALL } },
+  ...['+', '-', '+=', '-='].map(op => ({ id: op, language: 'tsx', constraints: { B: { kind: 'number' } }, rule: { pattern: `$A ${op} $B` } })),
+  { id: 'drop-left', language: 'tsx', rule: { pattern: '$A ?? $B' } },
+  ...['some', 'every'].map(id => ({ id, language: 'tsx', rule: { kind: 'property_identifier', regex: `^${id}$`, inside: { kind: 'member_expression', inside: { kind: 'call_expression' } } } })),
+  ...['true', 'false'].map(id => ({ id, language: 'tsx', rule: { kind: id, not: { inside: { kind: 'literal_type' } } } })),
+  { id: 'negate', language: 'tsx', rule: { any: ['if_statement', 'while_statement'].map(kind => ({ kind, has: { field: 'condition', pattern: '($A)' } })) } },
+  { id: 'negate-ternary', language: 'tsx', rule: { pattern: '$A ? $B : $C' } },
+  { id: 'drop-not', language: 'tsx', rule: { pattern: '!$A' } },
+  { id: 'drop-call', language: 'tsx', rule: { kind: 'expression_statement', has: { any: [{ kind: 'call_expression' }, { kind: 'await_expression' }] }, not: { regex: LOG_CALL } } },
+  { id: 'return', language: 'tsx', constraints: { A: { not: { regex: LITERAL } } }, rule: { pattern: 'return $A' } },
+  { id: 'return-arrow', language: 'tsx', constraints: { A: { not: { regex: LITERAL } } }, rule: { kind: 'arrow_function', inside: { kind: 'variable_declarator' }, has: { field: 'body', pattern: '$A', not: { kind: 'statement_block' } } } },
+  { id: 'logged', language: 'tsx', rule: { kind: 'call_expression', regex: LOG_CALL } },
 ]
   .map(rule => JSON.stringify(rule))
   .join('\n---\n')
