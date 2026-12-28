@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -125,9 +125,19 @@ test('a second restart that finds the packages already switched drops its own co
   assert.deepEqual(stages(desktop), [])
 })
 
-test('a copy left by a restart that died goes after an hour', () => {
+test('packages linked from another checkout are replaced here and left whole there', () => {
   npm()
   const { root, desktop } = checkout({ desktop: true })
+  const other = installed(join(box, 'other'), { isStale: false })
+  rmSync(join(desktop, 'node_modules'), { recursive: true })
+  symlinkSync(join(other, 'node_modules'), join(desktop, 'node_modules'))
+  swapPackages(stagePackages(root, () => {}), () => {})
+  assert.deepEqual([which(desktop), which(other)], ['new', 'old'])
+})
+
+test('a copy left by a restart that died goes after an hour', () => {
+  npm()
+  const { root, desktop } = checkout({})
   for (const name of ['.packages-dead', '.packages-busy']) mkdirSync(join(desktop, name))
   utimesSync(join(desktop, '.packages-dead'), 1000, 1000)
   swapPackages(stagePackages(root, () => {}), () => {})

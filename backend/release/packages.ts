@@ -40,8 +40,15 @@ function dropLeftovers(dir: string): void {
   }
 }
 
+function dropStage(stage: string): void {
+  try {
+    rmSync(stage, { recursive: true, force: true })
+  } catch (err) {
+    log.warn('old packages not removed', { path: stage, err: errorMessage(err) })
+  }
+}
+
 function install(dir: string, part: Part): string {
-  dropLeftovers(dir)
   const stage = mkdtempSync(join(dir, STAGE))
   try {
     for (const file of ['package.json', 'package-lock.json', '.npmrc']) if (existsSync(join(dir, file))) copyFileSync(join(dir, file), join(stage, file))
@@ -49,7 +56,7 @@ function install(dir: string, part: Part): string {
     if (part.hasElectron) run(process.execPath, [join('node_modules', 'electron', 'install.js')], stage)
     return stage
   } catch (err) {
-    rmSync(stage, { recursive: true, force: true })
+    dropStage(stage)
     throw err
   }
 }
@@ -58,8 +65,10 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
   const staged: Staged[] = []
   for (const part of PARTS) {
     const dir = join(checkout, part.path)
+    if (!existsSync(dir)) continue
     const t0 = Date.now()
     try {
+      dropLeftovers(dir)
       if (!isStale(dir)) continue
       say(`  installing the npm packages of ${part.name}: its lockfile changed`)
       staged.push({ dir, stage: install(dir, part), name: part.name })
@@ -88,11 +97,12 @@ export function swapPackages(staged: Staged[], say: Say): void {
   for (const one of staged) {
     try {
       if (!packagesCurrent(one.dir)) swap(one)
-      rmSync(one.stage, { recursive: true, force: true })
       log.info('packages switched', { path: one.dir })
     } catch (err) {
       log.error('packages not switched', { path: one.dir, err: errorMessage(err) })
       say(`  couldn’t switch to the new npm packages of ${one.name}: ${errorMessage(err)}. Run npm run setup in the checkout.`)
+      continue
     }
+    dropStage(one.stage)
   }
 }
