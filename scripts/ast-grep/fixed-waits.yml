@@ -1,83 +1,131 @@
 id: fixed-wait
 language: TypeScript
 files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+utils:
+  a-function:
+    any: [{ kind: arrow_function }, { kind: function_expression }, { kind: function_declaration }, { kind: method_definition }]
+  a-timer:
+    kind: call_expression
+    all:
+      - has: { field: function, regex: ^(globalThis\.)?setTimeout$ }
+      - has:
+          field: arguments
+          all:
+            - has: { nthChild: 2, not: { regex: ^0$ } }
+            - not: { has: { nthChild: 1, regex: \b(reject|throw|Error)\b } }
+  a-way-out:
+    any: [{ kind: return_statement }, { kind: break_statement }]
 rule:
-  any:
-    - all:
-        - any:
-            - pattern: $PAGE.waitForTimeout($$$REST)
-            - pattern: $WAIT($$$REST)
-        - any:
-            - inside: { kind: await_expression }
-            - inside: { kind: arrow_function, field: body }
-    - pattern: await setTimeout($MS)
-    - all:
-        - kind: new_expression
-        - any:
-            - pattern: new Promise($DONE => setTimeout($DONE, $MS))
-            - pattern: new Promise(($DONE) => setTimeout($DONE, $MS))
-            - pattern: "new Promise($DONE => { setTimeout($DONE, $MS) })"
-            - pattern: new Promise<$T>($DONE => setTimeout($DONE, $MS))
-            - pattern: "new Promise<$T>($DONE => { setTimeout($DONE, $MS) })"
-            - pattern: new Promise($DONE => setTimeout(() => $DONE($$$), $MS))
-  not:
-    inside:
-      any:
-        - kind: while_statement
-        - kind: do_statement
-        - kind: for_statement
-          not:
-            all:
-              - has: { field: condition, regex: '^\s*\w+\s*<=?\s*[\w.]+;?\s*$' }
-              - not: { has: { any: [{ kind: return_statement }, { kind: break_statement }], stopBy: end } }
-      stopBy:
-        any:
-          - kind: arrow_function
-          - kind: function_expression
-          - kind: function_declaration
-          - kind: method_definition
-constraints:
-  WAIT: { regex: ^(sleep|delay|nap|pause)$ }
-  MS: { not: { regex: ^0$ } }
+  all:
+    - any:
+        - pattern: $PAGE.waitForTimeout($$$)
+        - pattern: await setTimeout($MS)
+        - pattern: await setTimeout($MS, $$$)
+        - pattern: await timers.setTimeout($$$)
+        - all:
+            - kind: call_expression
+            - has: { field: function, regex: ^(sleep|delay|nap|pause)$ }
+            - any:
+                - inside: { kind: await_expression }
+                - inside: { kind: arrow_function, field: body }
+                - inside: { kind: return_statement }
+                - inside: { kind: variable_declarator }
+                - inside: { kind: array, inside: { kind: arguments, inside: { kind: call_expression, has: { field: function, regex: ^Promise\.all }  } } }
+        - all:
+            - kind: new_expression
+            - has: { field: constructor, regex: ^Promise$ }
+            - has:
+                field: arguments
+                has:
+                  any: [{ kind: arrow_function }, { kind: function_expression }]
+                  has:
+                    field: body
+                    any:
+                      - matches: a-timer
+                      - all:
+                          - kind: statement_block
+                          - not: { has: { nthChild: 2 } }
+                          - has: { kind: expression_statement, has: { matches: a-timer } }
+    - not:
+        inside:
+          kind: call_expression
+          has: { field: function, regex: ^Promise\.race$ }
+          stopBy: { matches: a-function }
+    - not:
+        inside:
+          any:
+            - kind: while_statement
+            - kind: do_statement
+            - kind: for_in_statement
+              has: { matches: a-way-out, stopBy: { matches: a-function } }
+            - kind: for_statement
+              any:
+                - not: { has: { field: condition, regex: '^\s*\w+\s*[<>]=?\s*[\w.]+(\s*[-+]\s*\w+)?;?\s*$' } }
+                - has: { matches: a-way-out, stopBy: { matches: a-function } }
+          stopBy: { matches: a-function }
 ---
 id: fixed-wait
 language: Tsx
 files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+utils:
+  a-function:
+    any: [{ kind: arrow_function }, { kind: function_expression }, { kind: function_declaration }, { kind: method_definition }]
+  a-timer:
+    kind: call_expression
+    all:
+      - has: { field: function, regex: ^(globalThis\.)?setTimeout$ }
+      - has:
+          field: arguments
+          all:
+            - has: { nthChild: 2, not: { regex: ^0$ } }
+            - not: { has: { nthChild: 1, regex: \b(reject|throw|Error)\b } }
+  a-way-out:
+    any: [{ kind: return_statement }, { kind: break_statement }]
 rule:
-  any:
-    - all:
-        - any:
-            - pattern: $PAGE.waitForTimeout($$$REST)
-            - pattern: $WAIT($$$REST)
-        - any:
-            - inside: { kind: await_expression }
-            - inside: { kind: arrow_function, field: body }
-    - pattern: await setTimeout($MS)
-    - all:
-        - kind: new_expression
-        - any:
-            - pattern: new Promise($DONE => setTimeout($DONE, $MS))
-            - pattern: new Promise(($DONE) => setTimeout($DONE, $MS))
-            - pattern: "new Promise($DONE => { setTimeout($DONE, $MS) })"
-            - pattern: new Promise<$T>($DONE => setTimeout($DONE, $MS))
-            - pattern: "new Promise<$T>($DONE => { setTimeout($DONE, $MS) })"
-            - pattern: new Promise($DONE => setTimeout(() => $DONE($$$), $MS))
-  not:
-    inside:
-      any:
-        - kind: while_statement
-        - kind: do_statement
-        - kind: for_statement
-          not:
-            all:
-              - has: { field: condition, regex: '^\s*\w+\s*<=?\s*[\w.]+;?\s*$' }
-              - not: { has: { any: [{ kind: return_statement }, { kind: break_statement }], stopBy: end } }
-      stopBy:
-        any:
-          - kind: arrow_function
-          - kind: function_expression
-          - kind: function_declaration
-          - kind: method_definition
-constraints:
-  WAIT: { regex: ^(sleep|delay|nap|pause)$ }
-  MS: { not: { regex: ^0$ } }
+  all:
+    - any:
+        - pattern: $PAGE.waitForTimeout($$$)
+        - pattern: await setTimeout($MS)
+        - pattern: await setTimeout($MS, $$$)
+        - pattern: await timers.setTimeout($$$)
+        - all:
+            - kind: call_expression
+            - has: { field: function, regex: ^(sleep|delay|nap|pause)$ }
+            - any:
+                - inside: { kind: await_expression }
+                - inside: { kind: arrow_function, field: body }
+                - inside: { kind: return_statement }
+                - inside: { kind: variable_declarator }
+                - inside: { kind: array, inside: { kind: arguments, inside: { kind: call_expression, has: { field: function, regex: ^Promise\.all }  } } }
+        - all:
+            - kind: new_expression
+            - has: { field: constructor, regex: ^Promise$ }
+            - has:
+                field: arguments
+                has:
+                  any: [{ kind: arrow_function }, { kind: function_expression }]
+                  has:
+                    field: body
+                    any:
+                      - matches: a-timer
+                      - all:
+                          - kind: statement_block
+                          - not: { has: { nthChild: 2 } }
+                          - has: { kind: expression_statement, has: { matches: a-timer } }
+    - not:
+        inside:
+          kind: call_expression
+          has: { field: function, regex: ^Promise\.race$ }
+          stopBy: { matches: a-function }
+    - not:
+        inside:
+          any:
+            - kind: while_statement
+            - kind: do_statement
+            - kind: for_in_statement
+              has: { matches: a-way-out, stopBy: { matches: a-function } }
+            - kind: for_statement
+              any:
+                - not: { has: { field: condition, regex: '^\s*\w+\s*[<>]=?\s*[\w.]+(\s*[-+]\s*\w+)?;?\s*$' } }
+                - has: { matches: a-way-out, stopBy: { matches: a-function } }
+          stopBy: { matches: a-function }

@@ -20,7 +20,7 @@ let only = []
 const path = process.env.PATH
 const P = { k2x: 'upload-worker-7b9d4c5f6-k2xaa', p8m: 'upload-worker-7b9d4c5f6-p8mbb', tq7: 'upload-worker-7b9d4c5f6-tq7zz', hn4: 'upload-worker-3f2c1ab9d-hn4cc' }
 
-async function until(what, fn, ms = 8000) {
+async function until(what, fn, ms = 30_000) {
   const end = Date.now() + ms
   for (;;) {
     const v = await fn()

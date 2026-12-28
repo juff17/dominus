@@ -38,8 +38,14 @@ test('a new skip or only is flagged at its line with what makes it fine or not, 
   assert.deepEqual(now("test('adds', { skip: true }, () => {"), plain)
   assert.deepEqual(now("test('adds', { skip: 'flaky' }, () => {"), plain)
   assert.deepEqual(now("test('adds', { skip: 'ENG-412, back by 2027-01-31' }, () => {"), ['a.test.ts:1 a test is newly skipped, with a ticket and a date. Check both'])
-  assert.deepEqual(now("test('adds', { skip: !hasTmux && 'no tmux' }, () => {"), ['a.test.ts:1 a test is newly skipped on a condition. Check that CI still runs it'])
-  for (const line of ["test.only('adds', () => {", "test('adds', { only: true }, () => {"]) assert.deepEqual(now(line), ['a.test.ts:1 a test runs alone, so the others in its file are off'])
+  const byLine = (path: string, line: string) => says(change(path, ['x', ...CART], [line, 'x', ...CART]))
+  const conditions = ["test('adds', { skip: !hasTmux && 'no tmux' }, () => {", "test('adds', { skip }, () => {", "if (process.env.CI) t.skip('flaky')", 'describe.skipIf(CI)(', "test.skip(!tmux, 'no tmux')"]
+  for (const line of conditions) assert.deepEqual(byLine('a.test.ts', line), ['a.test.ts:1 a test is newly skipped on a condition. Check that CI still runs it'], line)
+  for (const line of ["@pytest.mark.skipif(sys.platform == 'win32')", '@unittest.skipUnless(HAS_DB)']) assert.deepEqual(byLine('a_test.py', line), ['a_test.py:1 a test is newly skipped on a condition. Check that CI still runs it'], line)
+  for (const line of ['t.skip()', "test('adds', { todo: true }, () => {", "test.skip('a .only call', () => {", "test('adds', { skip: 1 }, () => {"]) assert.deepEqual(byLine('a.test.ts', line), plain, line)
+  assert.deepEqual(byLine('a_test.py', "pytest.skip('no db')"), ['a_test.py:1 a test is newly skipped, with no ticket and date'])
+  for (const line of ["const SWITCH = { task: 'a', todo: 'b' }", 'const o = { skip: null }', 'const o = { skip: undefined }']) assert.deepEqual(byLine('a.test.ts', line), [], line)
+  for (const line of ["test.only('adds', () => {", "test('adds', { only: true }, () => {", "fit('adds', () => {"]) assert.deepEqual(now(line), ['a.test.ts:1 a test runs alone, so the others in its file are off'])
   assert.deepEqual(says(change('a_test.py', ['@pytest.mark.skip', 'def test_a():'], ['', '@pytest.mark.skip', 'def test_a():'])), [])
   assert.deepEqual(says(change('a.test.ts', ['const o = { skip: false }'], ['const o = { skip:  false }'])), [])
 })
@@ -53,9 +59,10 @@ test('only a timeout that went up is flagged', () => {
 
 test('more time given to an existing test is flagged once', () => {
   const was = ['test.setTimeout(30_000)', ...CART]
-  assert.deepEqual(says(change('a.test.ts', CART, was)), ['a.test.ts:1 a test was given more time'])
-  assert.deepEqual(says(change('a.test.ts', CART, ['test.slow()', ...CART])), ['a.test.ts:1 a test was given more time'])
+  assert.deepEqual(says(change('a.test.ts', CART, was)), ['a.test.ts:1 a test asks for more time'])
+  assert.deepEqual(says(change('a.test.ts', CART, ['test.slow()', ...CART])), ['a.test.ts:1 a test asks for more time'])
   assert.deepEqual(says(change('a.test.ts', was, ['test.setTimeout(60_000)', ...CART])), ['a.test.ts:1 a timeout went up from 30000 to 60000'])
+  assert.deepEqual(says(change('a.test.ts', ['test.setTimeout(60_000)', ...CART], was)), [], 'less time is no weaker')
   assert.deepEqual(says(change('a.test.ts', CART, ['const timer = setTimeout(done, 5)', ...CART])), [])
   assert.deepEqual(says(change('new.test.ts', null, was)), [])
 })

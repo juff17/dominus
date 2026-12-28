@@ -12,7 +12,7 @@ async function sleeper(arg: string): Promise<ChildProcess> {
   await once(child.stdout, 'data')
   return child
 }
-const ended = (c: ChildProcess) => new Promise(r => c.once('exit', () => r('ended')))
+const ended = (c: ChildProcess) => new Promise(r => (c.once('exit', () => r('ended')), setTimeout(() => r('still running'), 20_000).unref()))
 const answers = (c: ChildProcess) => new Promise(r => (c.stdout?.once('data', () => r('answered')), c.stdin?.write('still there?')))
 
 test('an agentd from before the merge is stopped; a pid that is something else now is left alone', async () => {

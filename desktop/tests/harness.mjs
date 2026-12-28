@@ -108,8 +108,10 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     heard,
     settled: () =>
       until('the app to hear back on all it asked', async () => {
+        const quiet = () => app.evaluate(() => (globalThis.apiCalls.every(c => c.isDone) ? globalThis.apiCalls.length : -1))
+        const n = await quiet()
         await painted()
-        return app.evaluate(() => globalThis.apiCalls.every(c => c.isDone))
+        return n >= 0 && (await quiet()) === n
       }),
     holdReplies: async (ending, verb = 'GET') => {
       await app.evaluate(({ ipcMain }, { end, only }) => {

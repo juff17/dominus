@@ -16,7 +16,10 @@ const age = (path: string, ms: number) => {
 const bornIn = (root: string): number => statSync(mkdtempSync(join(root, 'probe-'))).birthtimeMs
 async function newBirthtime(root: string): Promise<void> {
   const born = bornIn(root)
-  for (const end = Date.now() + 5000; bornIn(root) === born && Date.now() < end; ) await new Promise(setImmediate)
+  for (const end = Date.now() + 5000; bornIn(root) === born; ) {
+    if (Date.now() > end) assert.fail('this disk gives every folder the same birth time')
+    await new Promise(setImmediate)
+  }
 }
 
 test('a lock is held until released, and a second taker waits at most its timeout', () => {

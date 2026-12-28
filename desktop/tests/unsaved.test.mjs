@@ -128,6 +128,7 @@ test('Tickets: a draft card follows its writer until the user types, then keeps 
   await write(1, 'Second words')
   await until('the second version', async () => (await source.inputValue()) === 'Second words')
   await source.fill('My own words')
+  await t.settled()
   const seen = await t.heard(`POST /v1/tickets/drafts/${id}/seen`)
   await write(2, 'Third words')
   await until('the third version', async () => (await d.get(`/v1/tickets/drafts/${id}`)).body.version === 3)

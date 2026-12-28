@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -39,8 +39,9 @@ test('a crash rejects what was waiting, and the next audio starts a new process'
 
 test('audio sent to a process that just died costs one try, before its exit is seen', async () => {
   const e = engine()
-  process.kill(Number(await e.hear(Buffer.from('pid'))), 'SIGKILL')
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+  const pid = Number(await e.hear(Buffer.from('pid')))
+  process.kill(pid, 'SIGKILL')
+  for (const end = Date.now() + 5000; !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); ) if (Date.now() > end) assert.fail('the engine is still running')
   await assert.rejects(e.hear(Buffer.from('lost')))
   assert.equal(await e.hear(Buffer.from('again')), 'again!')
   e.stop('test')

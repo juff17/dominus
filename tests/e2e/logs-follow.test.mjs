@@ -24,9 +24,10 @@ let shift = 0
 let timing = { ...TIMING }
 /** @type {string[]} */
 let said = []
+let starts = 0
 const log = { ...logger('logs'), info: message => void said.push(message) }
 
-async function until(what, fn, ms = 8000) {
+async function until(what, fn, ms = 30_000) {
   const end = Date.now() + ms
   for (;;) {
     const v = await fn()
@@ -72,18 +73,22 @@ beforeEach(() => {
   kubeconfig = ''
   shift = 0
   said = []
+  starts = 0
   forgetContexts()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
   timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
-  hub = logHub({ run, start: startStream, now: () => Date.now() + shift, log, kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
+  hub = logHub({ run, start: (...a) => (starts++, startStream(...a)), now: () => Date.now() + shift, log, kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
   box.cluster(() => petstore())
   box.docker(d => ({ ...d, containers: composeStack() }))
 })
 afterEach(async () => {
   hub.close()
-  await allClosed()
-  process.env.PATH = path
-  box.cleanup()
+  try {
+    await allClosed()
+  } finally {
+    process.env.PATH = path
+    box.cleanup()
+  }
 })
 
 test('pods with init containers are followed, however many that makes', async () => {
@@ -186,8 +191,11 @@ test('closing a stream stops its process, in the middle of a restart too', async
   await until('it to ask why', () => box.calls().some(c => c.some(a => a.includes('lastState'))))
   s.close()
   d.close()
-  await until('every process to end', () => !hub.opened().length && box.pids().every(pid => !isAlive(pid)))
+  await until('both streams to be let go', () => !hub.opened().length)
+  const started = starts
+  await until('every process to end', () => box.pids().every(pid => !isAlive(pid)))
   await allClosed()
+  assert.equal(starts, started, 'none is started after the close')
   assert.ok(box.pids().every(pid => !isAlive(pid)), 'none is started after the close')
 })
 

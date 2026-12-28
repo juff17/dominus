@@ -10,6 +10,9 @@ valid:
   - "test('a', t => t.skip('ENG-412, back by 2027-01-31'))"
   - "const o = { skip: true }"
   - "list.only(1)"
+  - "test('a', t => { try { need() } catch { t.skip('not here') } })"
+  - "test('a', t => { switch (os) { case 'win32': t.skip('posix only') } })"
+  - "test('a', { skip: null }, () => {})"
 invalid:
   - "test.skip('a', () => {})"
   - "test.todo('a')"
@@ -24,3 +27,8 @@ invalid:
   - "test('a', { todo: true }, () => {})"
   - "test('a', { only: true }, () => {})"
   - "test('a', t => { t.skip() })"
+  - "await t.test('a', { skip: true }, () => {})"
+  - "test('a', { 'skip': true }, () => {})"
+  - "test('a', { skip: 1 }, () => {})"
+  - "test.describe.only('a', () => {})"
+  - "fit('a', () => {})"
