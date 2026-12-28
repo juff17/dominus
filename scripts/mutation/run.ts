@@ -9,7 +9,7 @@ import { ROOT, trackedFiles } from '../files.ts'
 import { AREAS, type Area } from './areas.ts'
 import { type Copy, makeCopy } from './copy.ts'
 import { type Reached, reachedIn, reaches } from './coverage.ts'
-import { type Match, type Mutant, RULES, linesIn, mutantsOf, onLines } from './mutants.ts'
+import { type Match, type Mutant, RULES, inOrder, linesIn, mutantsOf, onLines } from './mutants.ts'
 import { type Baseline, type Harmless, type Tally, drops, raised, report, scoreOf, setAside } from './score.ts'
 
 const BASELINE = join(ROOT, 'scripts/mutation/baseline.json')
@@ -135,7 +135,7 @@ if (jobs.length > 0) {
 }
 
 const results = [...tallies.values()]
-for (const t of results) t.survivors.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))
+for (const t of results) t.survivors.sort(inOrder)
 for (const t of results) if (!partial || t.caught + t.survivors.length > 0) console.log(report(t))
 if (partial && jobs.length === 0) console.log(`Nothing to break in those lines of ${areas.map(a => a.name).join(', ')}.`)
 console.log(`${jobs.length} breaks in ${Math.round((performance.now() - started) / 1000)} s`)

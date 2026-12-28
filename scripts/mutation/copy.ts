@@ -7,12 +7,13 @@ import { ROOT, trackedPaths } from '../files.ts'
 export type Outcome = 'passed' | 'failed' | 'timed out'
 export type Copy = { write: (file: string, text: string) => void; run: (test: string, ms: number, coverage?: string) => Promise<{ outcome: Outcome; out: string }>; root: string }
 
+const MODULES = ['node_modules', 'desktop/node_modules']
 const KEPT = ['PATH', 'USER', 'LOGNAME', 'SHELL', 'SANDBOX_RUNTIME']
 
 export function makeCopy(dir: string): Copy {
   const repo = join(dir, 'repo')
-  for (const path of trackedPaths()) cpSync(join(ROOT, path), join(repo, path), { recursive: true, verbatimSymlinks: true, force: true })
-  for (const modules of ['node_modules', 'desktop/node_modules']) symlinkSync(join(ROOT, modules), join(repo, modules))
+  for (const path of trackedPaths().filter(p => !MODULES.includes(p))) cpSync(join(ROOT, path), join(repo, path), { recursive: true, verbatimSymlinks: true, force: true })
+  for (const modules of MODULES) symlinkSync(join(ROOT, modules), join(repo, modules))
   execFileSync('git', ['init', '-q'], { cwd: repo })
   const folder = (name: string): string => {
     const path = join(dir, name)

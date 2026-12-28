@@ -4,15 +4,16 @@ type Span = { byteOffset: { start: number; end: number }; start: { line: number 
 export type Match = { file: string; ruleId: string; text: string; range: Span; metaVariables?: { single?: Record<string, { text: string; range: Span } | undefined> } }
 
 const SWAPS: Record<string, string> = {
-  '&&': '||', '||': '&&', '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '+': '-', '-': '+', '+=': '-=', '-=': '+=', some: 'every', every: 'some',
+  '&&': '||', '||': '&&', '??': '&&', '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '+': '-', '-': '+', '+=': '-=', '-=': '+=', some: 'every', every: 'some',
 }
 const swapRule = (op: string): object => ({ id: op, language: 'ts', rule: { pattern: `$A ${op} $B` } })
 const LOG_CALL = '^((LOG|log)\\.(debug|info|warn|error)|warnOnce)\\('
 const LITERAL = '^(undefined|null|true|false)$'
 
 export const RULES: string = [
-  ...['&&', '||', '===', '!==', '<', '<=', '>', '>='].map(swapRule),
+  ...['&&', '||', '??', '===', '!==', '<', '<=', '>', '>='].map(swapRule),
   ...['+', '-', '+=', '-='].map(op => ({ id: op, language: 'ts', constraints: { B: { kind: 'number' } }, rule: { pattern: `$A ${op} $B` } })),
+  { id: 'drop-left', language: 'ts', rule: { pattern: '$A ?? $B' } },
   ...['some', 'every'].map(id => ({ id, language: 'ts', rule: { kind: 'property_identifier', regex: `^${id}$`, inside: { kind: 'member_expression', inside: { kind: 'call_expression' } } } })),
   ...['true', 'false'].map(id => ({ id, language: 'ts', rule: { kind: id, not: { inside: { kind: 'literal_type' } } } })),
   { id: 'negate', language: 'ts', rule: { any: ['if_statement', 'while_statement'].map(kind => ({ kind, has: { field: 'condition', pattern: '($A)' } })) } },
@@ -45,6 +46,7 @@ function changeOf(m: Match, code: Buffer): Change | null {
   if (m.ruleId === 'drop-not') return whole(a.text)
   if (m.ruleId === 'return-arrow') return { kind: 'return', ...inner, text: 'undefined' }
   if (m.ruleId === 'negate' || m.ruleId === 'negate-ternary') return COMPARES.test(a.text) || a.text.startsWith('!') ? null : { kind: 'negate', ...inner, text: `!(${a.text})` }
+  if (m.ruleId === 'drop-left') return whole(b?.text ?? '')
   const swap = SWAPS[m.ruleId]
   if (!b || swap === undefined) return null
   const between = { start: inner.end, end: b.range.byteOffset.start }
@@ -68,6 +70,8 @@ function mutantOf(file: string, before: Buffer, change: Change): Mutant {
   return { file, at: before.subarray(0, change.start).toString().length, line: at + 1, lastLine, kind: change.kind, was: (old[at] ?? '').trim(), now: (lines[at] ?? '').trim(), place: placeOf(old, at), code }
 }
 
+export const inOrder = (a: Mutant, b: Mutant): number => (a.file === b.file ? a.at - b.at || (a.now < b.now ? -1 : 1) : a.file < b.file ? -1 : 1)
+
 export function mutantsOf(files: ReadonlyMap<string, string>, matches: readonly Match[]): Mutant[] {
   const logged = matches.filter(m => m.ruleId === 'logged')
   const inLog = (m: Match): boolean =>
@@ -82,7 +86,7 @@ export function mutantsOf(files: ReadonlyMap<string, string>, matches: readonly 
     const mutant = mutantOf(m.file, before, change)
     if (mutant.line > 0) out.set(`${m.file}\0${mutant.code}`, mutant)
   }
-  return [...out.values()].sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))
+  return [...out.values()].sort(inOrder)
 }
 
 export type Lines = ReadonlyMap<string, readonly (readonly [number, number])[]>

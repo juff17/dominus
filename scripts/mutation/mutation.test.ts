@@ -28,6 +28,7 @@ test('each kind of code is broken in its own way', t => {
   const broken = (code: string): string[] => nows(mutantsIn(t, code))
   assert.deepEqual(broken('f(a >= b)\n'), [';', 'f(a > b)'])
   assert.deepEqual(broken('const x = a && b\n'), ['const x = a || b'])
+  assert.deepEqual(broken('const x = a ?? b\n'), ['const x = a && b', 'const x = b'])
   assert.deepEqual(broken('const x = a - 1\n'), ['const x = a + 1'])
   assert.deepEqual(broken('const x = a + b\n'), [])
   assert.deepEqual(broken('const x = !a.some(p)\n'), ['const x = !a.every(p)', 'const x = a.some(p)'])

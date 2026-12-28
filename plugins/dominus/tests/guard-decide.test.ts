@@ -67,6 +67,12 @@ test('the token is seen in a redirect, a feed, a folder or text the guard can’
     assert.equal(bash(g.env, command), null, command)
 })
 
+test('the MCP port is out of reach where it is by default and where the user moved it', t => {
+  const g = guard(t, { DOMINUS_MCP_PORT: '18123' })
+  for (const port of [17377, 18123]) assert.equal(bash(g.env, `curl http://127.0.0.1:${port}/mcp`), API_REASON, String(port))
+  assert.equal(bash(g.env, 'curl http://127.0.0.1:18124/mcp'), null)
+})
+
 test('settings are kept from a write made in their folder, or in text the guard can’t read', t => {
   const g = guard(t)
   const link = join(g.box.root, 'link')

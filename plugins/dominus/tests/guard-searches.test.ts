@@ -117,6 +117,7 @@ test('a find that can’t reach the file, by its name, depth or folder, goes thr
     'find /srv -maxdepth 1 -name key.pem',
     'find /srv -maxdepth 1 -type f',
     'find /srv -maxdepth 1 -type f -newermt -o',
+    'find /srv -maxdepth 1 -type f -user -o',
     'find /srv -maxdepth 1 -type f -exec echo a + -o {} \\;',
     'find /srv -maxdepth 1 -type f -exec echo + {} -o \\;',
     'find /srv -maxdepth 1 -type f -ok echo {} + -o \\;',

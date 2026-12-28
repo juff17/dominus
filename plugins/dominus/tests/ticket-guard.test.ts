@@ -142,6 +142,8 @@ test('the role is the command the prompt runs, not one it mentions', t => {
   denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
   g.start('<command-message>dominus:ticket-work</command-message>\n<command-name>/dominus:ticket-work</command-name>')
   assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'typed as a slash command')
+  g.start('<command-message>dominus:check</command-message>\n<command-name>/dominus:check</command-name>')
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
 })
 
 test('an assignee-only edit is allowed', t => {
@@ -282,7 +284,7 @@ test('fields sent as text are read, and text that is no JSON counts as a field',
 
 test('the other fields are named in order', t => {
   const g = guard(t)
-  denied(g.hook('editJiraIssue', edit({ b: 1, ab: 1, assignee: 1, a: 1, B: 1 })), 'also sets B, a, ab, b.')
+  for (const names of [['b', 'ab', 'assignee', 'a', 'B'], ['B', 'a', 'ab', 'b'], ['b', 'a', 'B', 'ab']]) denied(g.hook('editJiraIssue', edit(Object.fromEntries(names.map(name => [name, 1])))), 'also sets B, a, ab, b.')
 })
 
 test('an empty comment id is a new comment, and any other is an edit', t => {
@@ -315,6 +317,8 @@ test('a decision is logged with the ticket and how long it took, and bad input w
   }
   g.hook('transitionJiraIssue', { issueKey: 'ENG-7' })
   assert.deepEqual([last('move denied').id, typeof last('move denied').ms], ['ENG-7', 'number'])
+  g.hook('transitionJiraIssue', { issueIdOrKey: 'ENG-8' })
+  assert.equal(last('move denied').id, 'ENG-8')
   g.hook('executeWrite', { name: 'getJiraIssue', inputs: 'not json' }, 's1', 't1', debug)
   assert.equal(last('argument kept as text').err, 'SyntaxError')
   for (const input of [{ tool_input: MOVE }, { tool_name: 'transitionJiraIssue' }]) {
