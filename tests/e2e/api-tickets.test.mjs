@@ -143,8 +143,8 @@ test('a note on a draft whose writer is resting brings that writer back', async 
   const { id } = (await api.post('/v1/tickets/drafts', { ask: 'Round the totals' })).body
   const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
   const session = join(w.box.claude, 'sessions', `${args[1]}.json`)
-  const was = JSON.parse(readFileSync(session, 'utf8'))
   await until('the writer on the board', async () => (await api.snapshot()).agents.find(a => a.id === args[1]))
+  const was = JSON.parse(readFileSync(session, 'utf8'))
   const saved = await api.call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Round the totals', body: 'x' }, asAgentOf(w, was.pid))
   assert.equal(saved.status, 201)
   w.box.write(session, { ...was, status: 'idle', statusUpdatedAt: Date.now() })
