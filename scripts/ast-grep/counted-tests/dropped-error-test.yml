@@ -10,6 +10,7 @@ valid:
   - "read().catch((err: unknown) => { show(err) })"
   - "read().catch(err => err)"
   - "read().catch(err => { throw new Error('no file') })"
+  - "read().catch(() => { throw new Error('no file') })"
   - "read().catch(show)"
 invalid:
   - "try { read() } catch {}"
@@ -22,6 +23,8 @@ invalid:
   - "try { read() } catch (err: unknown) { return null }"
   - "try { read() } catch (err) { later(() => { throw new Error('no file') }) }"
   - "read().catch(() => null)"
+  - "read().catch(() => {})"
+  - "read().catch((): null => null)"
   - "read().catch(async () => null)"
   - "read().catch(function () { return null })"
   - "read().catch(err => null)"

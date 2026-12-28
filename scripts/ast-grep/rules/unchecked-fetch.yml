@@ -33,6 +33,9 @@ utils:
       - not:
           has:
             any:
+              - kind: call_expression
+                has: { field: arguments, has: { pattern: $RES } }
+                not: { matches: logging-call }
               - kind: member_expression
                 all:
                   - has: { field: object, pattern: $RES }

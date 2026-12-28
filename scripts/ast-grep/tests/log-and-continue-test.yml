@@ -8,6 +8,10 @@ valid:
   - "try { save() } catch (err) { if (isGone(err)) console.error(err); else setError(String(err)) }"
   - "save().catch(err => say({ isOk: false, message: String(err) }))"
   - "save().catch(err => { console.error(err); setError(String(err)) })"
+  - "try { save() } catch (err) { console.error(err); return fallback }"
+  - "try { save() } catch (err) { console.error(err); return 'Could not save' }"
+  - "try { save() } catch (err) { console.error(err); return { ok: false } }"
+  - "try { save() } catch (err) { console.error(err); return <Failed /> }"
 invalid:
   - "try { save() } catch (err) { console.error(err) }"
   - "try { save() } catch (err) { log.warn('save failed', { err: errorMessage(err) }) }"

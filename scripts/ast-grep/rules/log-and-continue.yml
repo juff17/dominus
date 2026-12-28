@@ -20,7 +20,7 @@ utils:
               - kind: update_expression
               - kind: await_expression
               - kind: return_statement
-                has: { kind: expression, not: { matches: empty-value } }
+                has: { nthChild: 1, not: { matches: empty-value } }
               - kind: call_expression
                 not:
                   any:
