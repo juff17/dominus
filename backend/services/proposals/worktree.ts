@@ -1,4 +1,5 @@
 import { basename, isAbsolute, join } from 'node:path'
+import { SAFE_GIT } from '../../core/git.ts'
 import { t } from '../../core/text.ts'
 import { headed } from './headline.ts'
 import { type Exec, type Kind, ProposeError, type Stored } from './types.ts'
@@ -32,7 +33,7 @@ const treeOf = (p: Stored): TreeInfo => {
 }
 
 async function git(exec: Exec, args: string[]): Promise<string> {
-  const r = await exec(['git', ...args], { timeoutMs: 60_000 })
+  const r = await exec(['git', ...SAFE_GIT, ...args], { timeoutMs: 60_000 })
   if (!r.ok) throw new Error((r.err || r.out).trim() || `git ${args.join(' ')} failed`)
   return r.out
 }

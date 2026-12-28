@@ -9,7 +9,7 @@ import { illustrated } from './attachments.ts'
 import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { checkHeadings } from './pr-body.ts'
-import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
+import { type Caller, type Sender, GitError, call, git, isDirty, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 import { uiShots } from './ui-shots.ts'
@@ -86,7 +86,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   if (branch === base) throw invalid(`${branch} is the default branch: commit on the ticket’s own branch`, 'worktree')
   const open = await openFor(cx, f, branch)
   if (open) throw invalid(`${open} is already open for ${branch}: propose a push to it with propose_push`, 'worktree')
-  if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
+  if (await isDirty(cx, wt)) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
   const baseRef = `refs/remotes/${remote}/${base}`
   try {
     await git(cx, wt, 'rev-parse', '--verify', '--quiet', baseRef)

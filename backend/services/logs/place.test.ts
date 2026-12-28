@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PlaceError, hasBelow, isReadable, kindSegment, levelOf, parsePlace, sayPath, serviceOf, textOf } from './place.ts'
+import { PlaceError, hasBelow, isReadable, kindSegment, levelOf, parsePlace, sayPath, textOf } from './place.ts'
 import { PROD, STORE, STORE_WORKER } from '../../../tests/fixtures/names.ts'
 
 test('a place reads back as it was written, whichever way the slashes are spaced', () => {
@@ -30,7 +30,6 @@ test('logs can be read from one service down, and levels are named', () => {
   assert.deepEqual(['local', PROD, 'prod-1/ns'].map(s => isReadable(parsePlace(s))), [false, false, false])
   assert.equal(levelOf(parsePlace('prod-1/ns'), 1), 'Workload')
   assert.equal(hasBelow(parsePlace('prod-1/ns/w/p/c')), false)
-  assert.equal(textOf(serviceOf(parsePlace('prod-1/ns/w/p/c'))), 'prod-1/ns/w')
 })
 
 test('a place that starts with a control character is refused', () => {

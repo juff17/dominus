@@ -12,7 +12,7 @@ const CHECKS: readonly RegExp[] = [
   /(^|\/)(\.eslintrc[^/]*|eslint\.config\.[^/]+)$/,
   /(^|\/)\.?ruff\.toml$/,
   /(^|\/)tsconfig[^/]*\.json$/,
-  /(^|\/)sgconfig\.yml$|(^|\/)(ast-grep|\.?semgrep)\//,
+  /(^|\/)sgconfig[^/]*\.yml$|(^|\/)(ast-grep|\.?semgrep)\//,
   /(^|\/)(\.golangci\.ya?ml|\.shellcheckrc|CODEOWNERS|codecov\.ya?ml|pytest\.ini|tox\.ini)$/,
   /(^|\/)(jest|vitest|playwright)\.config\.[^/]+$/,
   /(^|\/)scripts\/(ci-[^/]+|check\.sh|ratchets\/[^/]+)$|^test\.sh$/,

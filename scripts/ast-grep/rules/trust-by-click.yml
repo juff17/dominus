@@ -1,0 +1,17 @@
+id: trust-by-click
+language: Tsx
+severity: error
+message: Only a click may trust a repo. Hold the start with heldStarts.hold and let the user trust it on the Board.
+note: Trusting a repo lets its hooks and MCP servers run, so no agent or rule may do it.
+files:
+  - backend/**
+ignores:
+  - "**/*.test.*"
+  - backend/agents/trust.ts
+  - backend/agents/holds.ts
+  - backend/daemon/agents.ts
+rule:
+  any:
+    - pattern: trustFolder($$$)
+    - pattern: $O.trustFolder($$$)
+    - pattern: $O.trust($$$)

@@ -1,15 +1,25 @@
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ROOT as root, trackedFiles } from '../files.ts'
 import { compare, type Context, failed, formatBaseline, parseBaseline, prune, RATCHETS, report } from './ratchets.ts'
 
-function tool(bin: string, args: string[]): string {
-  const r = spawnSync(join(root, 'node_modules', '.bin', bin), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  if (r.error) throw new Error(`${bin} did not run: ${r.error.message}. Run npm ci first.`)
-  if (r.status !== 0 && !r.stdout.trim()) throw new Error(`${bin} failed with exit ${r.status}: ${r.stderr.trim()}`)
-  return r.stdout
+const start = (bin: string, args: string[]): Promise<string> =>
+  new Promise((resolve, reject) => {
+    execFile(join(root, 'node_modules', '.bin', bin), args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (err, out, said) => {
+      if (typeof err?.code === 'string') reject(new Error(`${bin} did not run: ${err.message}. Run npm ci first.`))
+      else if (err && !out.trim()) reject(new Error(`${bin} failed with exit ${err.code ?? err.signal}: ${said.trim()}`))
+      else resolve(out)
+    })
+  })
+
+const runs = new Map<string, Promise<string>>()
+function tool(bin: string, args: string[]): Promise<string> {
+  const key = [bin, ...args].join(' ')
+  const run = runs.get(key) ?? start(bin, args)
+  runs.set(key, run)
+  return run
 }
 
 const pruning = process.argv.includes('--prune')
@@ -17,10 +27,10 @@ const annotate = process.env.GITHUB_ACTIONS === 'true'
 const ctx: Context = { files: trackedFiles(), tool }
 let bad = false
 
-for (const ratchet of RATCHETS) {
+const counts = await Promise.all(RATCHETS.map(async ratchet => [ratchet, await ratchet.collect(ctx)] as const))
+for (const [ratchet, current] of counts) {
   const file = join(root, ratchet.baseline)
   const baseline = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
-  const current = ratchet.collect(ctx)
   const kept = pruning ? prune(current, baseline) : baseline
   if (pruning) writeFileSync(file, formatBaseline(kept))
   const diff = compare(current, kept)

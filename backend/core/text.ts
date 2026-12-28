@@ -1,7 +1,7 @@
 import { logger } from './log.ts'
 import textFile from './text.json' with { type: 'json' }
 
-export type Plural = { one?: string; other: string }
+type Plural = { one?: string; other: string }
 export type TextNode = string | boolean | readonly TextNode[] | Plural | TextTree
 export type TextTree = { [key: string]: TextNode }
 export type Vars = Record<string, string | number>

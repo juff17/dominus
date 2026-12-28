@@ -9,7 +9,7 @@ import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
-import { type Caller, type Sender, GitError, call, forgeOf, git, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
+import { type Caller, type Sender, GitError, call, forgeOf, git, isDirty, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { uiShots } from './ui-shots.ts'
@@ -365,7 +365,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const { ahead, shas, base, rebase, fresh, removes: gone } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, facts))
   const described = await newDescription(cx, url, req.body)
   if (!ahead && (gone.length || described.body === undefined)) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
-  if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
+  if (await isDirty(cx, wt)) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
   const notesFor = new Map<string, string>()
   for (const n of notesIn) notesFor.set(n.sha, n.note)
   const commits: CommitInfo[] = []

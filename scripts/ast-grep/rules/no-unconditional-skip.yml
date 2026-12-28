@@ -1,44 +1,4 @@
 id: no-unconditional-skip
-language: TypeScript
-severity: error
-message: "Fix the cause, don't skip the test. A test that can't run everywhere skips on a condition: { skip: !hasTmux && 'no tmux here' }."
-note: "A skipped test leaves the check weaker and the run green. One that must wait names its ticket and the date to have it back: { skip: 'ENG-412, back by 2027-01-31: why' }. only is never fine: it switches off every other test in the file."
-files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
-rule:
-  any:
-    - kind: call_expression
-      has:
-        field: function
-        regex: ^((test|it|describe|suite)(\.\w+)*\.(skip|todo|only|fixme)(\.each)?|x(it|test|describe)|f(it|describe))$
-    - kind: pair
-      all:
-        - any:
-            - all:
-                - has: { field: key, regex: "^[\\x27\\x22]?(skip|todo)[\\x27\\x22]?$" }
-                - has:
-                    field: value
-                    any: [{ kind: "true" }, { kind: number, regex: "[1-9]" }, { kind: string }, { kind: template_string }]
-                    not: { regex: "[A-Z][A-Z0-9]+-\\d+.*\\d{4}-\\d{2}-\\d{2}" }
-            - all:
-                - has: { field: key, regex: "^[\\x27\\x22]?only[\\x27\\x22]?$" }
-                - has: { field: value, kind: "true" }
-        - inside:
-            kind: object
-            inside:
-              kind: arguments
-              inside:
-                kind: call_expression
-                has: { field: function, regex: ^(t\.)?(test|it|describe|suite)$ }
-    - all:
-        - kind: call_expression
-        - has: { field: function, regex: ^(t|ctx|context)\.(skip|todo)$ }
-        - not: { has: { field: arguments, regex: "[A-Z][A-Z0-9]+-\\d+.*\\d{4}-\\d{2}-\\d{2}" } }
-        - not:
-            inside:
-              any: [{ kind: if_statement }, { kind: ternary_expression }, { kind: binary_expression }, { kind: catch_clause }, { kind: switch_case }]
-              stopBy: { any: [{ kind: arrow_function }, { kind: function_expression }] }
----
-id: no-unconditional-skip-tsx
 language: Tsx
 severity: error
 message: "Fix the cause, don't skip the test. A test that can't run everywhere skips on a condition: { skip: !hasTmux && 'no tmux here' }."

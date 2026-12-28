@@ -767,7 +767,7 @@ test('a PR just opened gets its monitor at once, with no read, and the reads tha
     await Promise.all([m.startOpened(OPENED), m.startOpened(OPENED)])
     assert.deepEqual(spawnedFor(calls), [PR.url])
     assert.match((calls.find(c => c[0] === 'spawn')![2] as string[]).at(-1)!, /^Opened by: writer\.$/m)
-    assert.equal(calls.filter(c => c[0] === 'fetch').length, 0)
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 0, 'GitHub’s search can leave out a new PR for some seconds, so don’t wait for a list')
     await m.refreshForge('gh')
     assert.deepEqual(spawnedFor(calls), [PR.url])
   } finally {

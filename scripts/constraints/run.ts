@@ -8,7 +8,7 @@ const args = process.argv.slice(2)
 const rules = rulesIn(readFileSync(join(ROOT, DOC), 'utf8'))
 
 if (args.includes('--check')) {
-  const bad = problems(rules, trackedPaths())
+  const bad = problems(rules, trackedPaths(), path => readFileSync(join(ROOT, path), 'utf8'))
   for (const line of bad) console.error(process.env.GITHUB_ACTIONS === 'true' ? `::error::${line}` : line)
   if (bad.length > 0) process.exit(1)
   console.log(`constraints: ok, ${rules.length} rules`)

@@ -1,14 +1,14 @@
 id: token-fetch-manual-redirect
-language: TypeScript
+language: Tsx
 severity: error
 message: A request that can carry a token must not follow redirects. Pass redirect 'manual' in its options.
-note: A followed redirect sends the token to another host and turns a POST into a GET. See docs/constraints.md, Secrets and tokens.
+note: A followed redirect sends the token to another host and turns a POST into a GET.
 files:
   - backend/services/tickets/**
   - backend/services/proposals/**
   - backend/mcp/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
 rule:
   any:
     - pattern: fetch($URL)

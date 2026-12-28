@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Rule } from '../../settings/automations.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
-import { SAFE_GIT } from '../proposals/forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import { GITLAB_HOST, LOGIN, mrUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
@@ -113,10 +113,10 @@ test('asked to review: fetches the head from the PR’s own remote, makes a deta
     await b.agents.check([host([PR])], b.checkouts)
     const wt = prWorktree(b.clone, PR)
     assert.deepEqual(b.gitCalls, [
-      ['-C', b.clone, 'remote', '-v'],
+      [...SAFE_GIT, '-C', b.clone, 'remote', '-v'],
       [...SAFE_GIT, '-C', b.clone, 'fetch', '--quiet', '--upload-pack=git-upload-pack', '--end-of-options', 'upstream', 'refs/pull/12/head'],
-      ['-C', b.clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'],
-      ['-C', b.clone, 'worktree', 'add', '--quiet', '--detach', wt, 'abc123def4567890'],
+      [...SAFE_GIT, '-C', b.clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'],
+      [...SAFE_GIT, '-C', b.clone, 'worktree', 'add', '--quiet', '--detach', wt, 'abc123def4567890'],
     ])
     assert.equal(b.starts.length, 1)
     const [spec] = b.starts

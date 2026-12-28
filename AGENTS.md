@@ -21,19 +21,16 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 
 ## Where things go
 
-- `backend/` is layered: core < settings < agents < services < bin, daemon, mcp, release. Imports point down only.
-- `desktop/src/main` is Electron, `desktop/src/renderer` is the app. The renderer talks to dominusd only through its API.
-- `docs/api/openapi.yaml` is the API's contract. Change it in the same commit as the route.
+- `backend/` is layered, lowest first: core, settings, agents, services, then bin, daemon, mcp and release.
+- `desktop/src/main` is Electron, `desktop/src/renderer` is the app, and `docs/api/openapi.yaml` is the contract of the API between it and dominusd.
 - Every word a user reads is in `backend/core/text.json`, or in the component that shows it.
-- Colors, text sizes and corners come from `theme/verdigris.json`. Shared parts are in `desktop/src/renderer/parts.tsx`.
+- Colors, text sizes and corners are in `theme/verdigris.json`, shared parts in `desktop/src/renderer/parts.tsx`, and hooks to use in place of `useEffect` in `desktop/src/renderer/effects.ts`.
 - Tests use made-up names only, imported from `tests/fixtures/names.ts`: never a real repo, login, ticket key, team or environment.
-- Use what's there before you write a helper: `backend/core/json.ts`, `lock.ts`, `log.ts` and `proc.ts`.
+- Use what's there before you write a helper: `backend/core/json.ts`, `lock.ts`, `log.ts`, `git.ts` and `proc.ts`.
 
 ## Habits
 
-- No code comments. A rule the code can't show goes in `docs/constraints.md`.
-- Log through `backend/core/log.ts`: fixed words, then one JSON object. Never drop an error silently.
+- Code carries no comments. A trap the code can't show, and no tool can check, goes in `docs/constraints.md`. A rule there that is wrong or in the way of a better change goes too: say why in the PR.
 - Add or change the test that pins a behavior in the same commit as the behavior.
-- Delete what your change leaves unused. The next agent copies what it finds.
 - Each change adds a file to `changelog.d/`. See [Changelog](README.md#changelog).
 - A mistake made twice becomes a lint rule in `scripts/ast-grep/rules` or a ratchet, not another line here.

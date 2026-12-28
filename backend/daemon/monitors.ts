@@ -3,13 +3,14 @@ import { createHost } from '../agents/coders/host.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
+import { gitSync } from '../core/git.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
 import { jsonCall } from '../core/forge.ts'
-import { run, runSync } from '../core/proc.ts'
+import { run } from '../core/proc.ts'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
@@ -159,15 +160,13 @@ function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
   setInterval(() => void resumer.step().catch(err => log.error('monitors not resumed', { err: errorMessage(err) })), POLL_TICK_MS).unref()
 }
 
-const GIT_MS = 30_000
-
 function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
   const svc = servicesOf(ctx)
   const call = forgeCall(jsonCall(run, 30_000))
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json') })
   const cleanup = mergeCleanup({
     settings,
-    git: args => runSync(['git', ...args], { timeout: GIT_MS }),
+    git: gitSync,
     note: (title, message, session) => {
       const a = ctx.agent(session)
       writeNote(title, message, { session, pane: a?.pane?.pane ?? '', pid: a?.pid ?? process.pid })

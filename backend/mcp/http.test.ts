@@ -63,7 +63,7 @@ test('initialize and tools/list answer as JSON, a notification gets 202, and a c
   assert.ok(JSON.parse((await s.ask({ body: rpc('tools/list') })).text).result.tools.length > 40)
   assert.equal((await s.ask({ body: rpc('notifications/initialized', undefined, null) })).status, 202)
   const called = await s.ask({ body: toolCall('list_agents') })
-  assert.deepEqual([called.status, called.headers['content-type']], [200, 'text/event-stream'])
+  assert.deepEqual([called.status, called.headers['content-type']], [200, 'text/event-stream'], 'Answer a tool call as a stream: Claude Code gives up on a plain reply that takes about a minute')
   assert.equal(events(called.text)[0].result.isError, false)
   assert.deepEqual(s.calls, [{ caller: 77, path: '/v1/agents' }])
 })

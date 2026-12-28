@@ -2,11 +2,9 @@ import { skillAt } from '../core/hub-skills.ts'
 import { WATCHER_HEAD } from '../core/prompts/logs.ts'
 import { t } from '../core/text.ts'
 import { type Agent, AgentKind, AgentState, type Monitor, MonitorState } from './classify.ts'
-import { laneOrder } from './order.ts'
 import { isHiddenRole } from './roles.ts'
 
 export type Lane = AgentState
-export type Lanes<A> = Record<Lane, A[]>
 export type StripMonitor<A> = Monitor & { agent: A }
 export type Counts = Record<Lane, number> & { watching: number; monitors: number }
 
@@ -22,11 +20,6 @@ export const startedToDraft = (prompt: string | undefined): boolean => DRAFT_WRI
 const writesDraft = (a: Placed): boolean => Boolean(a.draftWriter) || startedToDraft(a.prompt)
 
 export const laneOf = (a: Placed): Lane | null => (isHiddenRole(a.role) ? null : a.state === AgentState.Needs || !(watches(a) || writesDraft(a)) ? a.state : null)
-
-export function lanes<A extends Placed & Pick<Agent, 'id' | 'title'>>(agents: readonly A[]): Lanes<A> {
-  const by = (state: Lane) => agents.filter(a => laneOf(a) === state).sort(laneOrder(state))
-  return { needs: by(AgentState.Needs), working: by(AgentState.Working), done: by(AgentState.Done), idle: by(AgentState.Idle) }
-}
 
 const STRIP_RANK: Record<MonitorState, number> = { action: 0, stale: 1, watching: 2, ended: 3 }
 

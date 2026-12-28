@@ -1,5 +1,6 @@
 import { lstat, open, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { LIST_FILTERS, withoutRepoFilters } from '../core/git.ts'
 import { Level, errorMessage, logger } from '../core/log.ts'
 import { type DiffFile, type Git, isGitFailure, parseNameStatus, parseNumstat } from './diff.ts'
 
@@ -50,19 +51,11 @@ const maybe = async (git: Git, cwd: string, args: string[]): Promise<string | nu
 async function guarded(git: Git, root: string): Promise<Git> {
   let listed = ''
   try {
-    listed = await git(root, ['config', '-z', '--show-scope', '--includes', '--get-regexp', '^filter\\.'])
+    listed = await git(root, LIST_FILTERS)
   } catch (err) {
     if (!(isGitFailure(err) && err.exit === 1)) throw err
   }
-  const parts = listed.split('\0')
-  const drivers = new Set<string>()
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const [scope, entry] = [parts[i], parts[i + 1]]
-    const key = entry.split('\n')[0]
-    if (scope !== 'system' && scope !== 'global') drivers.add(key.slice('filter.'.length, key.lastIndexOf('.')))
-  }
-  const off = [...drivers].flatMap(d => ['clean', 'smudge', 'process'].flatMap(k => ['-c', `filter.${d}.${k}=`]).concat('-c', `filter.${d}.required=false`))
-  const pre = ['-c', 'core.hooksPath=/dev/null', ...off]
+  const pre = ['-c', 'core.hooksPath=/dev/null', ...withoutRepoFilters(listed)]
   return (cwd, args) => git(cwd, [...pre, ...args])
 }
 

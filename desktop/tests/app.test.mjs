@@ -298,7 +298,7 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   await task.fill('Fix this')
   await task.press('Control+V')
   const open = dialog.getByRole('button', { name: 'Open Image #1' })
-  await open.waitFor()
+  await until('the pasted image: read clipboardData before the first await, because it is empty afterwards', () => open.count())
   assert.equal(await task.inputValue(), 'Fix this')
   await until('the thumbnail to load', async () => (await open.locator('img').evaluate(i => i.naturalWidth)) > 0)
   assert.equal(await toast().filter({ hasText: "wasn’t added" }).count(), 0)

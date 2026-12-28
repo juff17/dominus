@@ -30,7 +30,7 @@ test('only an empty prompt box counts as empty', () => {
 test('a background agent gets the message through a hidden Claude Code client, which is closed after', async () => {
   const { w, calls } = world()
   assert.equal((await nudge(w, agent({ jobId: 'j1' }), 'go on')).how, Nudged.Sent)
-  assert.deepEqual(calls[0]?.slice(-4), ['/bin/claude', '--resume', 's1', 'go on'])
+  assert.deepEqual(calls[0]?.slice(-4), ['/bin/claude', '--resume', 's1', 'go on'], '--bg --resume on a running session starts a copy of it')
   assert.equal(calls.at(-1)?.[1], 'kill-session')
   assert.ok(calls.every(c => c[0] === 'hidden'))
 })

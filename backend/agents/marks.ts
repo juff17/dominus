@@ -19,15 +19,9 @@ export function reviews(dir: string, ids: Iterable<string>): Map<string, number>
 
 const REVIEW_KEEP_MS = 24 * 60 * 60 * 1000
 
-export const pruneReviews = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number => pruneMarks(dir, id => live.has(id), now, keep)
-
-export const pruneStopped = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number =>
-  pruneMarks(dir, name => live.has(name.split('.')[0] ?? ''), now, keep)
-
 const STOP_REQUEST_KEEP_MS = 60 * 60 * 1000
-export const pruneStopRequests = (dir: string, now = Date.now(), keep = STOP_REQUEST_KEEP_MS): number => pruneMarks(dir, () => false, now, keep)
 
-function pruneMarks(dir: string, kept: (name: string) => boolean, now = Date.now(), keep = REVIEW_KEEP_MS): number {
+export function pruneStopRequests(dir: string, now = Date.now(), keep = STOP_REQUEST_KEEP_MS): number {
   let names: string[] = []
   try {
     names = readdirSync(dir)
@@ -37,7 +31,6 @@ function pruneMarks(dir: string, kept: (name: string) => boolean, now = Date.now
   }
   let removed = 0
   for (const id of names) {
-    if (kept(id)) continue
     const path = join(dir, id)
     try {
       if (now - statSync(path).mtimeMs < keep) continue

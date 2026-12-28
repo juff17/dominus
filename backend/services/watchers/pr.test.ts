@@ -14,7 +14,9 @@ import type { Job } from './forge.ts'
 import type { HostResult, Pr } from '../monitors/forge.ts'
 import { recordHandoff } from '../monitors/handoff.ts'
 import { type PrForge, type Snap, LOG, PrGitHub, PrGitLab } from './pr-forge.ts'
-import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
+import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, loadPrState, main, report, savePrState } from './pr.ts'
+import { isWatcher, takeLock } from './pr-lock.ts'
+import { findRemote } from './pr-remote.ts'
 import { ShapeError } from './reply.ts'
 import { emitter } from './shared.ts'
 import { CLONE_URL, GROUP_PROJECT, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
@@ -353,9 +355,9 @@ describe('the watch loop', () => {
     const real = realpathSync(worktree)
     setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
     const ran: string[] = []
-    const git = (args: string[]) => {
-      ran.push(args.slice(2).join(' '))
-      const out = args[2] === 'worktree' && args[3] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[2] === 'rev-list' ? '0\n' : ''
+    const git = (_cwd: string, args: string[]) => {
+      ran.push(args.join(' '))
+      const out = args[0] === 'worktree' && args[1] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[0] === 'rev-list' ? '0\n' : ''
       return { ok: true, out, err: '', exit: 0 }
     }
     const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
@@ -461,7 +463,11 @@ describe('the watch loop', () => {
       assert.deepEqual([told.length, existsSync(removed)], [1, true])
     })
     assert.equal(JSON.parse(readFileSync(kept, 'utf8')).reported, true)
-    assert.equal(outcomes(key, 's1', () => seen.push(free('5-reply-done'))).length, 1)
+    const settled = outcomes(key, 's1', () => {
+      assert.ok(existsSync(removed), 'Tell the outcome before its proposal is removed, or a watcher stopped in between never tells it')
+      seen.push(free('5-reply-done'))
+    })
+    assert.equal(settled.length, 1)
     assert.deepEqual([seen, existsSync(removed), free('5-reply-done'), free('6-reply-failed')], [[false, false], false, true, true])
   })
 
@@ -749,6 +755,19 @@ describe('the forge side', () => {
     const done = await gh.snapshot(91)
     assert.deepEqual([done.state, done.merged_sha], ['merged', 'c'.repeat(40)])
     assert.deepEqual(b.paths(), [['gh', 'GET', 'repos/jd/gizmo/pulls/91']])
+  })
+
+  test('a commit with more than 30 statuses has them all read, because GitHub’s combined status lists only 30', async () => {
+    const at = `repos/jd/gizmo/commits/${GH_SHA}`
+    const all = Array.from({ length: 31 }, (_, n) => ({ context: `ci/${n}`, state: n === 30 ? 'failure' : 'success' }))
+    b.routes({
+      [`${at}/check-runs`]: { check_runs: [] },
+      [`${at}/status`]: { total_count: 31, statuses: all.slice(0, 30) },
+      [`${at}/status?per_page=100&page=1`]: { total_count: 31, statuses: all },
+      [`repos/jd/gizmo/actions/runs?head_sha=${GH_SHA}&per_page=100`]: { workflow_runs: [] },
+    })
+    const checks = await new PrGitHub('github.com', PROJECT, LOG).checks(GH_SHA)
+    assert.deepEqual([checks.length, checks.at(-1)?.status], [31, 'failed'])
   })
 
   test('a GitLab snapshot of a merged-results pipeline lists its jobs', async () => {

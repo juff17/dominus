@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import { skillCommand } from '../../core/hub-skills.ts'
+import { NO_FSMONITOR } from '../../core/git.ts'
 import { todoFiler } from '../../core/prompts/todo-filer.ts'
 import { handoffNote, handoffRules } from '../../core/prompts/todo-handoff.ts'
 import { type Image, Kind, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
@@ -306,7 +307,7 @@ export function replaceFiling(id: string, fields: Fields, file = STORE): Item | 
 const GIT_TIMEOUT_MS = 10000
 
 const git = (args: string[], cwd: string): Promise<string> =>
-  new Promise<string>(done => void execFile('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }, (error, out) => done(error ? '' : out.trim()))).catch((err: unknown) => {
+  new Promise<string>(done => void execFile('git', [...NO_FSMONITOR, ...args], { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }, (error, out) => done(error ? '' : out.trim()))).catch((err: unknown) => {
     log.warn('git not started', { cwd: cwd.slice(0, 200), err: errorMessage(err) })
     return ''
   })

@@ -10,9 +10,9 @@ writeFileSync(ENV_FILE, 'JIRA_API_TOKEN=x\n')
 process.env.DOMINUS_ENV_FILE = ENV_FILE
 const { launch } = await import('./launch.ts')
 const { file: contractFile } = await import('../core/contract.ts')
-const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, isSecretName, prepareSandbox, sandboxRefusal, sandboxRules, sandboxSettings, secretReadDenies } = await import('./sandbox.ts')
+const { checkoutDenies, isSecretName, prepareSandbox, sandboxRefusal, sandboxRules, secretReadDenies } = await import('./sandbox.ts')
 
-const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
+const file = JSON.parse(readFileSync(new URL('./sandbox.json', import.meta.url), 'utf8'))
 const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
@@ -20,9 +20,9 @@ test('a sandboxed agent can still read outside its repo: only secret files are c
   const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
-  const sent = JSON.parse(sandboxSettings(false, undefined, mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))))
+  const sent = sandboxRules(false, undefined, mkdtempSync(join(tmpdir(), 'sandbox-checkout-')))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
-  assert.equal(sent.sandbox.filesystem.allowRead, undefined)
+  assert.ok(!('allowRead' in sent.sandbox.filesystem))
 })
 
 test('a checkout’s .env that links to the moved file closes the file it links to', () => {
@@ -30,13 +30,13 @@ test('a checkout’s .env that links to the moved file closes the file it links 
   const moved = join(realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-moved-'))), '.env')
   writeFileSync(moved, 'JIRA_API_TOKEN=x\n')
   symlinkSync(moved, join(checkout, '.env'))
-  const sent = JSON.parse(sandboxSettings(false, undefined, checkout))
+  const sent = sandboxRules(false, undefined, checkout)
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE, moved])
 })
 
 test('the user’s API and MCP tokens stay unreadable at both places the runtime folder can be', () => {
   const message = 'api.token or mcp.token left the sandbox’s denyRead. Agents must never hold the user’s token, so both files stay unreadable in backend/agents/sandbox.json and the approval guard keeps refusing commands that name them.'
-  const sent: string[] = JSON.parse(sandboxSettings(false, '/p')).sandbox.filesystem.denyRead
+  const sent: string[] = sandboxRules(false, '/p').sandbox.filesystem.denyRead
   for (const name of ['apiToken', 'mcpToken'] as const) {
     for (const env of [{ XDG_RUNTIME_DIR: '/run/user/*', HOME: '/h' }, { HOME: '/h' }]) {
       const path = contractFile(name, env)
@@ -56,18 +56,17 @@ test('a sandboxed agent may write the hub state folder but not the files that ru
 
 test('Unix sockets are closed unless Allow local sockets is on', () => {
   assert.equal(sandbox.network.allowAllUnixSockets, false)
-  assert.equal(JSON.parse(sandboxSettings(false)).sandbox.network.allowAllUnixSockets, false)
 })
 
 test('with local sockets allowed, an agent gets the same settings with sockets open and nothing else changed', () => {
-  const open = JSON.parse(sandboxSettings(true))
+  const open = sandboxRules(true)
   assert.equal(open.sandbox.network.allowAllUnixSockets, true)
   open.sandbox.network.allowAllUnixSockets = false
-  assert.deepEqual(open, JSON.parse(SANDBOX_SETTINGS))
+  assert.deepEqual(open, sandboxRules(false))
 })
 
 test('a sandboxed agent may not write the checkout the hub runs from, nor the logs and caches unsandboxed processes trust', () => {
-  const s = JSON.parse(SANDBOX_SETTINGS)
+  const s = sandboxRules(false)
   const deny: string[] = s.sandbox.filesystem.denyWrite
   for (const live of ['ghostty', 'plugins', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
   for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
@@ -76,7 +75,7 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
 })
 
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-const SANDBOX = JSON.parse(sandboxSettings(false, '/p')).sandbox
+const SANDBOX = sandboxRules(false, '/p').sandbox
 
 test('what the sandbox denies is made before an agent starts, as what it is, and nothing there is touched', () => {
   const home = mkdtempSync(join(tmpdir(), 'sandbox-made-'))

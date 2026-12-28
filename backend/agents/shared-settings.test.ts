@@ -11,7 +11,7 @@ process.env.DOMINUS_HOME = root
 process.env.AGENT_HUB_PROMPTS = join(root, 'prompts')
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
 const { APPEND_SYSTEM, launch } = await import('./launch.ts')
-const { SANDBOX_SETTINGS, sandboxSettings } = await import('./sandbox.ts')
+const { sandboxRules } = await import('./sandbox.ts')
 const { LogsRole, logsSettings, sharedSettings, withSandbox } = await import('./shared-settings.ts')
 const { PromptFile, instructions } = await import('../settings/prompts.ts')
 const { GENERAL } = await import('../core/prompts/shared.ts')
@@ -20,7 +20,7 @@ const FILE = fileURLToPath(new URL('./claude-settings.json', import.meta.url))
 const raw = readFileSync(FILE, 'utf8')
 const file = JSON.parse(raw)
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-const RULES = JSON.parse(SANDBOX_SETTINGS)
+const RULES = sandboxRules(false)
 
 test('the shipped file works on any machine: no secrets, env, home paths, or marketplace that others can’t add', () => {
   assert.equal(file.env, undefined, 'no environment values')
@@ -83,7 +83,7 @@ test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
     const s = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true, localSockets }).argv)
     assert.equal(s.sandbox.network.allowAllUnixSockets, localSockets, 'sockets closed unless Allow local sockets is on')
     s.sandbox.network.allowAllUnixSockets = false
-    assert.deepEqual(s.sandbox, JSON.parse(sandboxSettings(false, '/p')).sandbox)
+    assert.deepEqual(s.sandbox, sandboxRules(false, '/p').sandbox)
     assert.deepEqual(s.env, { ...RULES.env, DOMINUS_ROLE: 'new' })
     for (const list of ['allow', 'ask', 'deny'] as const) for (const rule of RULES.permissions[list]) assert.ok(s.permissions[list].includes(rule), `${list} ${rule}`)
   }
@@ -91,7 +91,7 @@ test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
 
 test('the merge never loosens the sandbox: its keys win, and the shared file can’t allow writes past it', () => {
   const shared = { model: 'opus', sandbox: { enabled: false }, env: { DOMINUS_SANDBOX: '0', OTHER: '1' }, permissions: { defaultMode: 'auto', allow: ['Read', 'Edit', 'Write(/etc/**)', 'MultiEdit', 'NotebookEdit', 'Bash(git commit:*)'], ask: ['Bash(git push)'], deny: ['Read(~/.ssh/**)'] } }
-  const m = withSandbox(shared, RULES) as typeof RULES & { model: string }
+  const m = withSandbox(shared, RULES) as typeof RULES & { model: string; permissions: { defaultMode: string } }
   assert.deepEqual(m.sandbox, RULES.sandbox)
   assert.equal(m.env.DOMINUS_SANDBOX, '1')
   assert.equal(m.env.OTHER, '1')
@@ -127,7 +127,7 @@ test('a logs watcher that is resumed keeps every read-only flag it started with'
   assert.equal(again[again.indexOf('--resume') + 1], 'session-1')
   assert.deepEqual([first.includes('dontAsk'), first.includes('--tools=Read,Grep,Glob,Bash')], [true, true])
   const s = JSON.parse(first[first.indexOf('--settings') + 1] ?? '')
-  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "'/a b/gate'\\''s' watcher 'wait w1' || exit 2")
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "'/a b/gate'\\''s' watcher 'wait w1' || exit 2", 'Keep the PreToolUse gate and its || exit 2. Claude Code merges allow rules from the user’s and the project’s settings with ours, so the allow list alone does not hold a logs agent to its tools.')
 })
 
 test('every agent’s settings go inline as one JSON value, never as a file the next agent would read', () => {

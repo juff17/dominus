@@ -1,0 +1,10 @@
+id: trust-by-click
+valid:
+  - "heldStarts.hold(repo, start)"
+  - "if (isTrusted(repo)) start()"
+  - "const isTrusting = bool(o, 'trustFolder')"
+invalid:
+  - "trustFolder(repo)"
+  - "heldStarts.trustFolder(spec.cwd)"
+  - "await heldStarts.trust(repoId)"
+  - "await held.trust(id)"

@@ -1,0 +1,13 @@
+id: fixed-wait
+valid:
+  - "for (const end = Date.now() + 5000; Date.now() < end; ) await sleep(50)"
+  - "while (!found) { await new Promise(done => setTimeout(done, 50)) }"
+  - "await page.waitForSelector('.row')"
+invalid:
+  - "await sleep(pace)"
+  - "await new Promise((done) => { setTimeout(done, 300) })"
+  - "await sleep(500)"
+  - "await new Promise(done => setTimeout(done, 1_000))"
+  - "await new Promise((done) => setTimeout(done, 300))"
+  - "await new Promise<void>(done => { setTimeout(done, 300) })"
+  - "await page.waitForTimeout(700)"

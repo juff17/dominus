@@ -1,0 +1,10 @@
+id: code-comment
+language: Tsx
+severity: info
+message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
+      - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b

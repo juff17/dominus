@@ -1,0 +1,9 @@
+id: code-comment
+valid:
+  - "// biome-ignore lint/x: why"
+  - "/** @type {string[]} */ const a = []"
+  - "const url = 'https://acme.example//a'"
+invalid:
+  - "// reads the file"
+  - "/* reads the file */"
+  - "const App = () => <p>{/* later */}</p>"

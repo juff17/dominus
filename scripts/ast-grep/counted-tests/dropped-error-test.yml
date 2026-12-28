@@ -1,0 +1,9 @@
+id: dropped-error
+valid:
+  - "try { read() } catch (err) { log.warn('read failed', { err }) }"
+  - "try { read() } catch { throw new Error('no file') }"
+  - "read().catch(err => log.warn('read failed', { err }))"
+invalid:
+  - "try { read() } catch {}"
+  - "try { read() } catch { return null }"
+  - "read().catch(() => null)"

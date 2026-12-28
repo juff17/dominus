@@ -1,6 +1,6 @@
-export const Group = { New: 'New', Improved: 'Improved', Fixed: 'Fixed', Internal: 'Internal' } as const
+const Group = { New: 'New', Improved: 'Improved', Fixed: 'Fixed', Internal: 'Internal' } as const
 type Group = (typeof Group)[keyof typeof Group]
-export const GROUPS: readonly Group[] = Object.values(Group)
+const GROUPS: readonly Group[] = Object.values(Group)
 type Entry = Map<Group, string[]>
 
 const MAX_BULLET = 240

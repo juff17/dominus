@@ -1,0 +1,27 @@
+id: git-safe-options
+language: Tsx
+severity: error
+message: Start git's arguments with ...SAFE_GIT from backend/core/git.ts, or ...NO_FSMONITOR where the user's own hooks should run.
+note: git runs the programs a repo's config names, such as core.fsmonitor on a plain git status. Agents can write that config, and dominusd runs outside their sandbox.
+files:
+  - backend/**
+ignores:
+  - "**/*.test.*"
+  - "**/fixtures/**"
+rule:
+  any:
+    - kind: array
+      all:
+        - regex: ^\[\s*['"]git['"]
+        - not: { regex: "^\\[\\s*['\"]git['\"]\\s*,\\s*\\.\\.\\.(SAFE_GIT|NO_FSMONITOR)\\b" }
+        - any:
+            - inside: { kind: arguments }
+            - inside: { kind: variable_declarator }
+            - inside: { kind: return_statement }
+            - inside: { kind: arrow_function }
+            - inside: { kind: ternary_expression }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: ^(\w+\.)?(execFile|execFileSync|spawn|spawnSync)$ }
+        - has: { field: arguments, regex: "^\\(\\s*['\"]git['\"]" }
+        - not: { has: { field: arguments, regex: "^\\(\\s*['\"]git['\"]\\s*,\\s*\\[\\s*\\.\\.\\.(SAFE_GIT|NO_FSMONITOR)\\b" } }

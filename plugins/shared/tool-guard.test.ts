@@ -52,7 +52,7 @@ test('a call the guard can’t read or run is refused, and an MCP call goes on',
   assert.equal(guard(t).ask('run_command', {}, { toolCall: null }).decision, 'deny')
   const gone = guard(t, { isInstalled: false })
   const refused = gone.ask('run_command', { CommandLine: 'echo hi' })
-  assert.equal(refused.decision, 'deny')
+  assert.equal(refused.decision, 'deny', 'Antigravity runs the tool when a hook fails, so hooks.json must print the refusal itself')
   assert.match(refused.reason ?? '', /reinstall Dominus/)
   assert.deepEqual(gone.ask('call_mcp_tool', { ServerName: 'x', ToolName: 'y', Arguments: {} }), {})
 })

@@ -7,7 +7,7 @@ import { type TestContext, test } from 'node:test'
 import { CLONE_URL, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 import { clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { push } from './babysit.ts'
-import { SAFE_GIT } from './forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import { type Exec, type Fetch, ProposeError, type Stored } from './types.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-description-'))

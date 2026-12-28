@@ -13,7 +13,6 @@ export const promptsDir = (): string =>
 
 export const PromptId = { Task: 'task', TodoHandoff: 'todo-handoff', Ticket: 'ticket', Review: 'review', Logs: 'logs' } as const
 export type PromptId = (typeof PromptId)[keyof typeof PromptId]
-export const AGENTS: readonly PromptId[] = Object.values(PromptId)
 
 export const PromptFile = { General: 'general', Flags: 'flags', ...PromptId } as const
 export type PromptFile = (typeof PromptFile)[keyof typeof PromptFile]

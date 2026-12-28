@@ -4,11 +4,8 @@
     ".": {
       "entry": [
         "backend/daemon/dominusd.ts",
-        "backend/daemon/auth.ts",
         "backend/mcp/server.ts",
         "backend/release/cli.ts",
-        "backend/core/paths.ts",
-        "backend/core/text.ts",
         "backend/services/watchers/{logs,watch}.ts",
         "backend/services/dictation/engine.ts",
         "backend/bin/lib/todo-cli.ts",
@@ -18,7 +15,9 @@
         "theme/build.mjs",
         "plugins/dominus/hooks/*.ts",
         "plugins/shared/tool-guard.ts",
-        "scripts/**/*.ts",
+        "scripts/*/run.ts",
+        "scripts/failed-tests.ts",
+        "scripts/ratchets/knip-shipped.ts",
         "**/*.test.{ts,mjs}",
         "tests/**/*.mjs"
       ],
@@ -35,6 +34,6 @@
       "ignoreDependencies": ["mermaid"]
     }
   },
-  "ignoreBinaries": ["jq", "gdbus", "uv", "openssl"],
+  "ignoreBinaries": ["flock", "jq", "gdbus", "uv", "openssl"],
   "ignoreDependencies": ["claude-code", "electron", "sherpa-onnx-node"]
 }

@@ -181,7 +181,7 @@ test('the login id holds until the runtime folder is cleared', () => {
 
 test('the resume keeps the session and names the monitors that stopped', () => {
   const argv = resumeArgv('s1', ['PR #7', 'PR #8'])
-  assert.deepEqual(argv.slice(0, 4), ['claude', '--bg', '--resume', 's1'])
+  assert.deepEqual(argv.slice(0, 4), ['claude', '--bg', '--resume', 's1'], 'claude respawn brings the session back idle, with its Monitor gone, so a prompt must re-arm it')
   assert.match(argv[4], /Monitors: PR #7; PR #8\./)
 })
 

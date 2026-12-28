@@ -179,7 +179,7 @@ test('an agent that is not waiting is stopped, started again and told so, and ne
   await s.w.step()
   s.at.now += 61_000
   await s.w.step()
-  assert.deepEqual(s.calls.map(c => c.slice(0, 2)), [['close', 's1'], ['resume', 's1']])
+  assert.deepEqual(s.calls.map(c => c.slice(0, 2)), [['close', 's1'], ['resume', 's1']], 'Close first: --resume on a running session starts a second copy of it')
   assert.match(String(s.calls[1]?.[2]), /without the waiting command running.*: wait wabcde$/)
   s.w.close()
 })

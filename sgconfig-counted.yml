@@ -1,0 +1,6 @@
+ruleDirs:
+  - scripts/ast-grep/counted
+testConfigs:
+  - testDir: scripts/ast-grep/counted-tests
+languageGlobs:
+  tsx: ["*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs"]

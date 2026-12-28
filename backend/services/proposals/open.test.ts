@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { open, openReview } from './open.ts'
-import { SAFE_GIT } from './forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import type { Exec, Fetch, ProposeCx, RunCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 import { CLONE_URL, mrUrl, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'

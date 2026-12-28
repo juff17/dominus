@@ -3,7 +3,7 @@ source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 agent=${1:-} dir=${2:-} view=${3:-}
 if [[ -z $agent || -z $view ]]; then
-  sed -n '2,3s/^# \{0,1\}//p' "$0"
+  echo 'usage: dominus-term <agent> <folder> <view>' >&2
   exit 2
 fi
 name=term-$agent

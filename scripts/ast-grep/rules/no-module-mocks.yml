@@ -1,19 +1,4 @@
 id: no-module-mocks
-language: TypeScript
-severity: error
-message: Test the real module, not a mock of it. Fake only the outside world, such as gh, the clock or the network, through a parameter or a fixture.
-note: A test with a mocked module checks the mock, so it stays green when the real code breaks. mock.fn, mock.method and mock.timers are fine.
-files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
-ignores: [tests/fuzz/worker.mjs, tests/fuzz/stubs/**]
-rule:
-  kind: call_expression
-  any:
-    - has:
-        field: function
-        regex: ^((\w+\.)?mock\.module|(jest|vi)\.(mock|doMock|unstable_mockModule|setMock))$
-    - has: { field: function, regex: ^(module\.)?registerHooks$ }
----
-id: no-module-mocks-tsx
 language: Tsx
 severity: error
 message: Test the real module, not a mock of it. Fake only the outside world, such as gh, the clock or the network, through a parameter or a fixture.

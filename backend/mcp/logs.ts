@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, logger, warnOnce } from '../core/log.ts'
+import { NO_FSMONITOR } from '../core/git.ts'
 import { type RunResult, run } from '../core/proc.ts'
 import { kibanaKey } from '../settings/env.ts'
 
@@ -67,11 +68,11 @@ export function markers(lines: readonly Line[]): Marker[] {
 export type Git = (cwd: string, args: string[]) => Promise<RunResult>
 
 const gitIn: Git = async (cwd, args) => {
-  const base = ['git', '-c', 'core.fsmonitor=', '-C', cwd]
+  const base = ['git', ...NO_FSMONITOR, '-C', cwd]
   const listed = await run([...base, 'config', '--null', '--name-only', '--get-regexp', '^filter\\.'], { timeout: GIT_MS })
   const drivers = new Set(listed.out.split('\0').map(k => /^filter\.(.+)\.[^.]+$/.exec(k)?.[1]).filter((d): d is string => Boolean(d)))
   const off = [...drivers].flatMap(d => ['-c', `filter.${d}.clean=`, '-c', `filter.${d}.smudge=`, '-c', `filter.${d}.process=`, '-c', `filter.${d}.required=false`])
-  return run(['git', '-c', 'core.fsmonitor=', ...off, '-C', cwd, ...args], { timeout: GIT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
+  return run(['git', ...NO_FSMONITOR, ...off, '-C', cwd, ...args], { timeout: GIT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
 }
 
 export class MarkerError extends Error {}

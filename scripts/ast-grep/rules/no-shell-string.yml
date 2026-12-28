@@ -1,5 +1,5 @@
 id: no-shell-string
-language: TypeScript
+language: Tsx
 severity: error
 message: Run a program with its arguments in an array, never through a shell.
 note: Branch names, titles and paths come from agents and forges. In a shell string they can run a command of their own. Use run() from backend/core/proc.ts, or spawn(program, [args]).
@@ -10,10 +10,19 @@ files:
   - install/**
   - scripts/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
 rule:
   any:
     - pattern: execSync($$$)
+    - pattern: $O.execSync($$$)
     - pattern: child_process.exec($$$)
+    - kind: import_specifier
+      regex: ^exec(Sync)?\b
+      inside:
+        kind: import_statement
+        stopBy: end
+        has:
+          field: source
+          regex: child_process
     - kind: pair
       regex: ^shell\s*:\s*(true|['"])

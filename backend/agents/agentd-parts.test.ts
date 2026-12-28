@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { claim, holds, release } from './lifetime.ts'
-import { MARK_STALE_MS, goneMarks, moveOld, pruneReviews, pruneStopRequests, pruneStopped, review, reviews, stoppedTasks } from './marks.ts'
+import { MARK_STALE_MS, goneMarks, moveOld, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { sessions } from './sessions.ts'
 import { paneOf, parsePanes, tabMarkArgs, type MarkedAgent, type Pane } from './panes.ts'
 import { findTranscript, readLines, transcriptReader } from './tail.ts'
@@ -421,23 +421,8 @@ test('review touches a file per session and reviews reads back when, for the ses
   review(join(dir, 'missing'), 's2')
 })
 
-test('pruneReviews removes the marks of sessions gone a day, and keeps live and recent ones', () => {
-  const dir = tmp()
+test('a stop request goes after an hour', () => {
   const now = Date.now()
-  for (const id of ['live', 'recent', 'old']) review(dir, id)
-  for (const id of ['live', 'old']) age(join(dir, id), 2 * 86400000)
-  assert.equal(pruneReviews(dir, new Set(['live']), now), 1)
-  assert.deepEqual(readdirSync(dir).sort(), ['live', 'recent'])
-  assert.equal(pruneReviews(join(dir, 'missing'), new Set(), now), 0)
-})
-
-test('stop marks go a day after their session, and stop requests after the hour stops.py honours', () => {
-  const dir = tmp()
-  const now = Date.now()
-  for (const name of ['live.t1', 'gone.t1', 'gone.t2', 'fresh.t1']) writeFileSync(join(dir, name), '')
-  for (const name of ['live.t1', 'gone.t1', 'gone.t2']) age(join(dir, name), 2 * 86400000)
-  assert.equal(pruneStopped(dir, new Set(['live']), now), 2)
-  assert.deepEqual(readdirSync(dir).sort(), ['fresh.t1', 'live.t1'])
   const requests = tmp()
   for (const name of ['a.t1', 'b.t1']) writeFileSync(join(requests, name), 'cmd')
   age(join(requests, 'a.t1'), 2 * 3600000)

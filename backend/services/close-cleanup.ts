@@ -49,7 +49,7 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
     w.log.info('session worktree kept', { id: a.id, path, why: 'another session uses it' })
     return { kind: TreeOutcomeKind.Shared }
   }
-  const list = w.git(['-C', repo, 'worktree', 'list', '--porcelain'])
+  const list = w.git(repo, ['worktree', 'list', '--porcelain'])
   const branch = list.ok ? branchAt(list.out, path) : null
   if (!branch) {
     w.log.info('session worktree kept', { id: a.id, path, why: list.ok ? 'not a worktree on a branch' : 'worktrees unreadable' })
@@ -74,12 +74,12 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
       return { kind: 'failed', path, err: errorMessage(err) }
     }
   }
-  const removed = w.git(['-C', repo, 'worktree', 'remove', path])
+  const removed = w.git(repo, ['worktree', 'remove', path])
   if (!removed.ok) {
     w.log.error('session worktree not removed', { id: a.id, path, err: removed.err.trim() })
     return { kind: 'failed', path, err: removed.err.trim() }
   }
-  const deleted = w.git(['-C', repo, 'branch', '-D', branch])
+  const deleted = w.git(repo, ['branch', '-D', branch])
   if (!deleted.ok) w.log.warn('session branch not deleted', { id: a.id, branch, err: deleted.err.trim() })
   w.log.info('session worktree removed', { id: a.id, path, branch, ok: deleted.ok })
   return { kind: 'removed', path, branch }

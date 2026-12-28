@@ -127,7 +127,7 @@ test('GitLab: a refresh reuses an unchanged PR’s approvals, threads and finish
     assert.deepEqual(marks(second.prs), marks(first.prs))
     now += 6 * 60_000
     await client.fetch('gl', GITLAB_HOST, second)
-    assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8)
+    assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8, 'Read approvals again even when updated_at is unchanged: a GitLab approval may not touch it')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

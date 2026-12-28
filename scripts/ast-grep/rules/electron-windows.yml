@@ -1,12 +1,12 @@
 id: electron-windows
-language: TypeScript
+language: Tsx
 severity: error
 message: Make windows only through createWindow in desktop/src/main/main.ts, with sandbox and contextIsolation on and nodeIntegration off.
 note: createWindow denies window.open and keeps navigation on index.html, so a page can't reach Node or load another site.
 files:
   - desktop/src/main/**
 ignores:
-  - "**/*.test.ts"
+  - "**/*.test.*"
 rule:
   any:
     - all:

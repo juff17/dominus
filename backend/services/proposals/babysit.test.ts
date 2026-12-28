@@ -10,7 +10,7 @@ import { BABYSIT_KINDS, handBack, loadNotes, mustAsk, notesPath, pushCommand } f
 import { job } from './job.ts'
 import { decide } from './policy.ts'
 import { parsePrUrl } from '../../core/forge.ts'
-import { SAFE_GIT } from './forge.ts'
+import { SAFE_GIT } from '../../core/git.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
 import { OutdatedError, ProposeError } from './types.ts'
 import { CLONE_URL, GROUP_PROJECT, mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'

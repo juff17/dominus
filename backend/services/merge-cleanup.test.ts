@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../agents/classify.ts'
+import { gitSync } from '../core/git.ts'
 import { runSync } from '../core/proc.ts'
 import type { Settings } from '../settings/catalog.ts'
 import type { Closable } from './agents.ts'
@@ -22,7 +23,7 @@ process.env.XDG_CACHE_HOME = join(root, 'cache')
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 const prefs = (o: { sessions?: boolean; worktree?: boolean; closed?: boolean } = {}) => () =>
   ({ automations: rulesWith({ 'github-merged-session-close': { isOn: o.sessions ?? false }, 'github-merged-monitor-clean': { isOn: o.worktree ?? false }, 'gitlab-merged-monitor-clean': { isOn: o.worktree ?? false } }, o.closed ? [aRule('github', 'closed', 'session', 'close')] : []) }) as unknown as Settings
-const git = (args: string[]) => runSync(['git', ...args])
+const git = (cwd: string, args: string[]) => runSync(['git', '-C', cwd, ...args])
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString().trim()
 
 const PR: MergedPr = { forge: 'gh', host: 'github.com', repo: 'u/app', number: 7, url: 'https://github.com/u/app/pull/7', head: 'feat' }
@@ -76,6 +77,24 @@ describe('babysit worktree', () => {
     assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), o)
     assert.equal(notes.length, 0)
     assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
+  })
+
+  test('cleaning up a worktree never runs the program or hook its config names, because the agent may have written that config', () => {
+    const b = babysat()
+    const ran = join(root, `ran-${n}`)
+    const program = join(root, `program-${n}`)
+    const hooks = join(root, `hooks-${n}`)
+    mkdirSync(hooks)
+    const filter = join(root, `filter-${n}`)
+    for (const path of [program, filter, join(hooks, 'reference-transaction')]) writeFileSync(path, `#!/bin/sh\necho "$0" >> '${ran}'\n`, { mode: 0o755 })
+    sh(b.clone, 'config', 'core.fsmonitor', program)
+    sh(b.clone, 'config', 'core.hooksPath', hooks)
+    sh(b.clone, 'config', 'filter.sly.clean', `${filter}; cat`)
+    writeFileSync(join(b.clone, '.git', 'info', 'attributes'), '*.txt filter=sly\n')
+    utimesSync(join(b.worktree, 'a.txt'), 1, 1)
+    rmSync(ran, { force: true })
+    assert.equal(cleanBabysitWorktree(PR, b.path, { ...world({ worktree: true }).w, git: gitSync }).kind, 'removed')
+    assert.equal(existsSync(ran) ? readFileSync(ran, 'utf8') : '', '')
   })
 
   test('a GitLab PR’s babysit branch is babysit-PR<n>', () => {
@@ -133,7 +152,7 @@ describe('babysit worktree', () => {
     for (const [broken, err] of [['status', undefined], ['rev-list', undefined], ['remove', 'locked']] as const) {
       const b = babysat()
       const { w } = world({ worktree: true })
-      const failing = (args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(args))
+      const failing = (cwd: string, args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(cwd, args))
       const o = cleanBabysitWorktree(PR, b.path, { ...w, git: failing })
       assert.equal(o.kind, 'failed', broken)
       if (err) assert.equal(o.kind === 'failed' && o.err, err)

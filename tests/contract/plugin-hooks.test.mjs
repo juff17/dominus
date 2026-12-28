@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -56,4 +56,40 @@ test('without an installed Dominus the guard refuses the call, and neither the t
   assert.equal(starts.length, 2)
   for (const r of starts) assert.notEqual(r.status, 2, 'exit 2 from a hook blocks Claude Code')
   assert.equal(starts[1].status, 0, starts[1].stderr)
+})
+
+test('a hook that crashes exits 2, the only exit code that makes Claude Code refuse the call', t => {
+  const box = sandbox('hook-crash')
+  t.after(() => box.cleanup())
+  const env = { ...box.env, PATH: `${dirname(process.execPath)}:${box.env.PATH}`, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
+  const r = spawnSync(join(REPO, 'backend', 'bin', 'dominus-hook'), [box.write('boom.ts', 'process.exit(1)\n')], { env, encoding: 'utf8', timeout: 30_000 })
+  assert.equal(r.status, 2, r.stderr)
+})
+
+test('a session start prints nothing and saves the claude link itself', t => {
+  const box = sandbox('claude-start')
+  t.after(() => box.cleanup())
+  const real = box.write('versions/1.0.0', '#!/bin/sh\n')
+  chmodSync(real, 0o755)
+  const bin = join(box.root, 'link-bin')
+  mkdirSync(bin)
+  symlinkSync(real, join(bin, 'claude'))
+  const env = { ...box.env, PATH: `${bin}:${dirname(process.execPath)}:${box.env.PATH}`, TMUX: `/tmp/tmux-1/${box.env.AGENT_HUB_TABS_SOCKET},1,0`, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
+  const r = spawnSync(join(REPO, 'backend', 'bin', 'dominus-claude-start'), [], { env, encoding: 'utf8', timeout: 30_000 })
+  assert.deepEqual([r.status, r.stdout], [0, ''], 'Claude Code adds what a SessionStart hook prints to the session’s context')
+  assert.equal(readFileSync(join(box.cache, 'ghostty-layout', 'claude'), 'utf8').trim(), join(bin, 'claude'), 'Save the link, not the versioned file it points at: an update removes that file')
+})
+
+test('the Antigravity session hook answers with JSON and exit 0 whatever it reads, and never with a decision', t => {
+  const box = sandbox('session-hook')
+  t.after(() => box.cleanup())
+  const env = { ...box.env, PATH: `${dirname(process.execPath)}:${box.env.PATH}`, AGENT_HUB_LOG_DIR: join(box.root, 'logs'), DOMINUS_RULES_FILE: box.write('rules.txt', 'be brief') }
+  const ask = input => {
+    const r = spawnSync(join(REPO, 'backend', 'bin', 'dominus-session-hook'), ['antigravity'], { env, input, encoding: 'utf8', timeout: 30_000 })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  assert.deepEqual(ask('not json'), {})
+  assert.deepEqual(ask(JSON.stringify({ hookEventName: 'Stop' })), {})
+  assert.deepEqual(ask(JSON.stringify({ hookEventName: 'SessionStart' })), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'be brief' } })
 })

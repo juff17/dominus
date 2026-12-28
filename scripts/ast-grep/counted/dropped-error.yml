@@ -1,0 +1,16 @@
+id: dropped-error
+language: Tsx
+severity: info
+message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
+files: ["backend/**", "desktop/src/**", "plugins/**", "install/**", "scripts/**", "theme/**"]
+ignores: ["**/*.test.*"]
+rule:
+  any:
+    - kind: catch_clause
+      all:
+        - not: { has: { field: parameter, regex: . } }
+        - not: { has: { kind: throw_statement, stopBy: { kind: arrow_function } } }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has: { field: arguments, regex: ^\(\(\) => }

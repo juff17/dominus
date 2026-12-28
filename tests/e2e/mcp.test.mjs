@@ -69,7 +69,7 @@ test("a session's header script gives it a token that acts as that session and n
 })
 
 test("the MCP server's own token opens nothing over HTTP, and a session's opens nothing on the API", { skip: blocked }, async () => {
-  assert.equal((await ask('tools/list', {}, { ...serverAuth(), 'dominus-caller': String(w.monPid) })).status, 403)
+  assert.equal((await ask('tools/list', {}, { ...serverAuth(), 'dominus-caller': String(w.monPid) })).status, 403, 'mcp.token can act as any session, so it must never work on, or be sent to, the TCP port')
   const { body } = await open(w.monPid)
   assert.equal((await d.call('GET', '/v1/agents', undefined, { authorization: `Bearer ${body.token}`, 'dominus-caller': String(w.monPid) })).status, 401)
 })

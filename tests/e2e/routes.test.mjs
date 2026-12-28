@@ -25,3 +25,8 @@ test('tokens: every operation names the scope its route declares', () => {
   for (const o of operations) assert.equal(o.op['x-scope'], declared.get(`${o.method} ${o.path}`), `${o.method} ${o.path}`)
   assert.equal(declared.size, operations.length)
 })
+
+test('trusting a repo needs the spawn scope, which no agent’s token has, because it lets the repo’s hooks run', () => {
+  for (const [method, path] of [['POST', '/v1/agents'], ['POST', '/v1/untrusted/{repoId}/trust']])
+    assert.equal(operations.find(o => o.method === method && o.path === path)?.op['x-scope'], 'spawn', path)
+})

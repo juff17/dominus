@@ -8,3 +8,4 @@ invalid:
   - "window.confirm('Stop the agent?')"
   - "alert('Saved')"
   - "const name = prompt('Name')"
+  - "const onSave = () => alert('Saved')"

@@ -9,7 +9,6 @@ import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 export type Watch = { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }
 export type WatchKey = keyof Watch
 export const WATCH_KEYS: readonly WatchKey[] = ['pipeline', 'comments', 'rebase', 'ping']
-export const DEFAULT_WATCH: Watch = { pipeline: true, comments: true, rebase: true, ping: false }
 
 export const UNTILS: readonly Until[] = Object.values(Until)
 

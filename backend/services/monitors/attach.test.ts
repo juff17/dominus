@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { row } from '../../settings/catalog.ts'
-import { type AttachOptions, DEFAULT_WATCH, WATCH_KEYS, attachLine, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
+import { type AttachOptions, UNTILS, WATCH_KEYS, attachLine, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
 
-const OPTIONS: AttachOptions = { watch: DEFAULT_WATCH, until: 'merged', model: 'sonnet', effort: 'medium', brief: '' }
+const OPTIONS: AttachOptions = { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: 'sonnet', effort: 'medium', brief: '' }
 
 test('the defaults: everything but pings, until merged', () => {
   assert.equal(attachLine(OPTIONS), 'Attach options: watch pipeline, comments, rebase; until merged or closed.')
@@ -43,8 +43,8 @@ test('records: written per PR, read back, old and broken ones left out', () => {
 
 test('Settings › Monitors’ Watch by default and Until are the drawer’s toggles and untils', () => {
   assert.deepEqual(row('monitors.watch').choices.map(c => c.value), [...WATCH_KEYS])
-  assert.deepEqual(row('monitors.until').choices.map(c => c.value), ['merged', 'pipeline', '8h', '24h'])
-  assert.deepEqual(watchOf(row('monitors.watch').default), DEFAULT_WATCH)
+  assert.deepEqual(row('monitors.until').choices.map(c => c.value), [...UNTILS])
+  assert.deepEqual(watchOf(row('monitors.watch').default), OPTIONS.watch)
   assert.deepEqual(watchOf(['ping']), { pipeline: false, comments: false, rebase: false, ping: true })
   assert.equal(untilOf('8h'), '8h')
   assert.equal(untilOf('soon'), 'merged')

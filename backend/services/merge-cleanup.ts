@@ -22,7 +22,7 @@ export type { MergedPr }
 
 const log = logger('monitors')
 type Log = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
-export type Git = (args: string[]) => RunResult
+export type Git = (cwd: string, args: string[]) => RunResult
 
 const WorktreeOutcomeKind = { Off: 'off', None: 'none' } as const
 type WorktreeOutcomeKind = (typeof WorktreeOutcomeKind)[keyof typeof WorktreeOutcomeKind]
@@ -63,7 +63,7 @@ export const notesSession = (path: string, pr: Pick<MergedPr, 'host' | 'repo' | 
 const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
 
 function listedBranch(git: Git, clone: string, worktree: string): string | null {
-  const r = git(['-C', clone, 'worktree', 'list', '--porcelain'])
+  const r = git(clone, ['worktree', 'list', '--porcelain'])
   if (!r.ok) return null
   let at: string | null = null
   for (const line of r.out.split('\n')) {
@@ -76,8 +76,8 @@ function listedBranch(git: Git, clone: string, worktree: string): string | null 
 const count = (r: RunResult): number => (r.ok ? Number(r.out.trim()) || 0 : 0)
 
 export function whatWouldBeLost(git: Git, worktree: string, lease: string | undefined): string[] | null {
-  const status = git(['-C', worktree, 'status', '--porcelain'])
-  const ahead = git(['-C', worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])])
+  const status = git(worktree, ['status', '--porcelain'])
+  const ahead = git(worktree, ['rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])])
   if (!status.ok || !ahead.ok) return null
   const dirty = status.out.split('\n').filter(l => l.trim()).length
   const unpushed = count(ahead)
@@ -125,12 +125,12 @@ function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutc
     w.log.info('babysit worktree kept', { id: pr.url, path: worktree, lost })
     return { kind: 'kept', worktree, lost }
   }
-  const removed = w.git(['-C', clone, 'worktree', 'remove', worktree])
+  const removed = w.git(clone, ['worktree', 'remove', worktree])
   if (!removed.ok) {
     w.log.error('babysit worktree not removed', { id: pr.url, path: worktree, err: removed.err.trim() })
     return { kind: 'failed', worktree, err: removed.err.trim() }
   }
-  const deleted = w.git(['-C', clone, 'branch', '-D', branch])
+  const deleted = w.git(clone, ['branch', '-D', branch])
   if (!deleted.ok) w.log.warn('babysit branch not deleted', { id: pr.url, branch, err: deleted.err.trim() })
   setNotes(path, ['cleanup=removed'])
   w.log.info('babysit worktree removed', { id: pr.url, path: worktree, branch, ok: deleted.ok })
