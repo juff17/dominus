@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -100,4 +100,33 @@ test('closing a tab that is gone leaves the active tab open, since tmux resolves
     'close_tab closed the active tab when it was given a tab that is gone. Look the tab up in list-windows, not display -t, because tmux resolves a missing window id to the session’s active window.',
   )
   tabs('kill-session', '-t', '=ghostty-gone')
+})
+
+test('the tab server never keeps the lock of the terminal that started it, or every later open would wait for it', { skip }, t => {
+  const own = sandbox('term-lock')
+  const server = (...args) => spawnSync('tmux', ['-L', own.env.AGENT_HUB_TABS_SOCKET, ...args], { env: own.env, encoding: 'utf8' })
+  t.after(() => {
+    server('kill-server')
+    own.cleanup()
+  })
+  const env = { ...own.env, SHELL: '/bin/sh', AGENT_HUB_LOG_DIR: join(own.root, 'logs') }
+  spawnSync('bash', [join(BIN, 'dominus-term'), 'job-9', own.home, 'desk-z'], { env, encoding: 'utf8', timeout: 30_000 })
+  assert.equal(server('has-session', '-t', '=term-job-9').status, 0, 'the terminal was not made, so this test shows nothing')
+  const [lock] = readdirSync(own.runtime, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('term-job-9.lock'))
+  assert.ok(lock, 'no lock was found')
+  assert.equal(spawnSync('flock', ['-n', join(own.runtime, lock), 'true']).status, 0, 'Close the lock’s file descriptor before any command that can start the tab server')
+})
+
+test('a layout session made before its window attaches is still there, so destroy-unattached is on only once a client is', { skip }, t => {
+  const own = sandbox('layout')
+  const layout = (...args) => spawnSync('tmux', ['-L', own.env.GHOSTTY_LAYOUT_SOCKET, ...args], { env: { ...own.env, SHELL: '/bin/sh' }, encoding: 'utf8' })
+  t.after(() => {
+    layout('kill-server')
+    own.cleanup()
+  })
+  const made = layout('-f', join(GHOSTTY, 'layout.conf'), 'new-session', '-d', '-s', 'layout-1')
+  assert.equal(made.status, 0, made.stderr)
+  const why = 'ghostty/layout.conf must turn destroy-unattached on from the client-attached hook. Set at start, it ends each layout session before its window attaches.'
+  assert.equal(layout('has-session', '-t', '=layout-1').status, 0, why)
+  assert.match(layout('show-hooks', '-g', 'client-attached').stdout, /destroy-unattached on/, why)
 })
