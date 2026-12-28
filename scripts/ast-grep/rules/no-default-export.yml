@@ -1,0 +1,20 @@
+id: no-default-export
+language: Tsx
+severity: error
+message: Export it by name and import it with { }. A default export takes another name in every file that imports it, so a search misses its uses.
+note: When a framework or tool only reads a default export, add the file to ignores in scripts/ast-grep/rules/no-default-export.yml.
+ignores:
+  - desktop/src/renderer/css.d.ts
+  - desktop/src/renderer/hljs-languages.d.ts
+  - scripts/failed-tests.ts
+  - scripts/ratchets/knip-shipped.ts
+rule:
+  any:
+    - kind: export_statement
+      regex: ^export\s+default\b
+    - kind: export_specifier
+      any:
+        - regex: \bas\s+(default|['"]default['"])$
+        - regex: ^default$
+    - kind: assignment_expression
+      has: { field: left, regex: ^(module\.)?exports(\.default)?$ }

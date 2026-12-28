@@ -35,5 +35,5 @@
     }
   },
   "ignoreBinaries": ["flock", "jq", "gdbus", "uv", "openssl"],
-  "ignoreDependencies": ["claude-code", "electron", "sherpa-onnx-node"]
+  "ignoreDependencies": ["claude-code", "electron", "jscpd", "sherpa-onnx-node"]
 }

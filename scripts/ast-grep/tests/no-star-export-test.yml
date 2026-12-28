@@ -1,0 +1,9 @@
+id: no-star-export
+valid:
+  - "export { LOG } from './guard-words.ts'"
+  - "export const area = 2 * 3"
+  - "import * as hooks from 'preact/hooks'"
+invalid:
+  - "export * from './board.ts'"
+  - "export * as board from './board.ts'"
+  - "export type * from './board.ts'"

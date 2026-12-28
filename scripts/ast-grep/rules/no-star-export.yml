@@ -1,0 +1,8 @@
+id: no-star-export
+language: Tsx
+severity: error
+message: Delete the export *, and import each name from the file that defines it.
+note: A star export hides where a name comes from and loads every file behind it, which slows startup and makes circular imports.
+rule:
+  kind: export_statement
+  regex: ^export\s+(type\s+)?\*
