@@ -1,0 +1,12 @@
+id: no-barrel-file
+valid:
+  - "export const board = 1"
+  - "export function open() { return null }"
+  - "import { board } from './board.ts'"
+invalid:
+  - "export { board } from './board.ts'"
+  - "export { board as main, type Board } from './board.ts'"
+  - "export type { Board } from './board.ts'"
+  - |
+    import { board } from './board.ts'
+    export { board }

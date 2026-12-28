@@ -9,6 +9,7 @@ export type Ratchet = {
   name: string
   baseline: string
   collect: (ctx: Context) => Counts | Promise<Counts>
+  places?: (ctx: Context, failing: string[]) => Promise<string[]>
   fix: string
 }
 
@@ -23,11 +24,11 @@ const CODE = /\.(ts|tsx|mts|cts|mjs|cjs|js|sh|py)$/
 const SOURCE_BUDGET = 500
 const TEST_BUDGET = 800
 
-function isCode(path: string): boolean {
+export function isCode(path: string): boolean {
   return CODE.test(path) && !path.endsWith('.d.ts')
 }
 
-function isTest(path: string): boolean {
+export function isTest(path: string): boolean {
   return /\.test\.[^/]+$/.test(path) || /(^|\/)tests\//.test(path)
 }
 
@@ -242,6 +243,8 @@ export const layoutEffects: Ratchet = {
 
 export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, doubleCasts, nonNulls, effects, layoutEffects]
 
+export const worseFiles = (diff: Diff): string[] => [...diff.added, ...diff.grown].map(([path]) => path)
+
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()
   for (const line of text.split('\n')) {
@@ -285,11 +288,12 @@ export function failed(diff: Diff): boolean {
   return diff.added.length + diff.grown.length + diff.stale.length > 0
 }
 
-export function report(ratchet: Ratchet, diff: Diff): string[] {
+export function report(ratchet: Ratchet, diff: Diff, places: string[] = []): string[] {
   const lines: string[] = []
   for (const [path, n] of diff.added) lines.push(`${ratchet.name}: ${path} is new to the baseline (${n})`)
   for (const [path, was, n] of diff.grown) lines.push(`${ratchet.name}: ${path} grew from ${was} to ${n}`)
   for (const [path, was, n] of diff.stale) lines.push(`${ratchet.name}: ${path} shrank from ${was} to ${n}, so the baseline can tighten`)
+  for (const place of places) lines.push(`${ratchet.name}: ${place}`)
   if (diff.added.length + diff.grown.length > 0) lines.push(ratchet.fix)
   if (diff.stale.length > 0) lines.push('Run npm run ratchets -- --prune to tighten the baseline, and commit it.')
   return lines

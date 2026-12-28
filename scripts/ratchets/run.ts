@@ -3,7 +3,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ROOT as root, trackedFiles } from '../files.ts'
-import { compare, type Context, failed, formatBaseline, parseBaseline, prune, RATCHETS, report } from './ratchets.ts'
+import { copies } from './copies.ts'
+import { compare, type Context, failed, formatBaseline, parseBaseline, prune, RATCHETS, report, worseFiles } from './ratchets.ts'
 
 const start = (bin: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -27,7 +28,7 @@ const annotate = process.env.GITHUB_ACTIONS === 'true'
 const ctx: Context = { files: trackedFiles(), tool }
 let bad = false
 
-const counts = await Promise.all(RATCHETS.map(async ratchet => [ratchet, await ratchet.collect(ctx)] as const))
+const counts = await Promise.all([...RATCHETS, copies].map(async ratchet => [ratchet, await ratchet.collect(ctx)] as const))
 for (const [ratchet, current] of counts) {
   const file = join(root, ratchet.baseline)
   const baseline = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
@@ -36,7 +37,9 @@ for (const [ratchet, current] of counts) {
   const diff = compare(current, kept)
   if (failed(diff)) {
     bad = true
-    for (const line of report(ratchet, diff)) console.error(annotate ? `::error::${line}` : line)
+    const worse = worseFiles(diff)
+    const places = worse.length > 0 ? await ratchet.places?.(ctx, worse) : []
+    for (const line of report(ratchet, diff, places)) console.error(annotate ? `::error::${line}` : line)
   } else {
     console.log(`${ratchet.name}: ok, ${kept.size} files grandfathered`)
   }

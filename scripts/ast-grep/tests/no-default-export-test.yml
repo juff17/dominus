@@ -1,0 +1,16 @@
+id: no-default-export
+valid:
+  - "export const board = 1"
+  - "export function Board() { return null }"
+  - "export { board, defaults }"
+  - "export { default as board } from './board.ts'"
+  - "import board from 'some-package'"
+  - "switch (kind) { default: break }"
+invalid:
+  - "export default function Board() { return null }"
+  - "export default class {}"
+  - "export default { a: 1 }"
+  - "export { board as default }"
+  - "export { default } from './board.ts'"
+  - "export { board as default } from './board.ts'"
+  - "module.exports = { a: 1 }"

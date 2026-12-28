@@ -1,0 +1,10 @@
+id: no-barrel-file
+language: Tsx
+severity: error
+message: Delete this index file's re-exports, and import each name from the file that defines it.
+note: An index file that re-exports its folder loads all of it for one name, which slows startup and makes circular imports. In an index file that holds code of its own, put export on the declaration.
+files:
+  - "**/index.*"
+rule:
+  kind: export_statement
+  has: { kind: export_clause }
