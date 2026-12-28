@@ -17,10 +17,10 @@ w.calls.push(args.join(' '))
 const did = args[1]
 if (w.fails === did) process.exitCode = 1
 else if (did === 'list') process.stdout.write(execFileSync('jq', ['-r', args[args.indexOf('--jq') + 1]], { input: JSON.stringify(w.releases) }))
-else if (did === 'delete') w.releases = []
-else if (did === 'edit') w.releases[0].isDraft = false
+else if (did === 'delete') w.releases = w.releases.filter(r => r.tagName !== args[2])
+else if (did === 'edit') w.releases.at(-1).isDraft = false
 if (w.lost === did) {
-  w.releases[0].isDraft = false
+  w.releases.at(-1).isDraft = false
   process.exitCode = 1
 }
 if (did === 'create') {
@@ -29,6 +29,7 @@ if (did === 'create') {
 }
 fs.writeFileSync(process.env.GH_WORLD, JSON.stringify(w))
 `
+const OLDER = { tagName: 'v1.0.0', isDraft: false }
 const dirs = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
 
@@ -42,12 +43,12 @@ function publish(args, world = {}) {
   writeFileSync(join(root, 'bin/gh'), GH)
   chmodSync(join(root, 'bin/gh'), 0o755)
   const file = join(root, 'world.json')
-  writeFileSync(file, JSON.stringify({ calls: [], releases: [], ...world }))
+  writeFileSync(file, JSON.stringify({ calls: [], releases: [OLDER], ...world }))
   const r = spawnSync(join(root, 'scripts/release-publish.sh'), args, { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, GH_WORLD: file, DOMINUS_RELEASE_REPO: 'o/r' } })
   const after = JSON.parse(readFileSync(file, 'utf8'))
   return { status: r.status, said: r.stdout + r.stderr, ...after, did: after.calls.map(c => c.split(' ')[1]).filter(c => c !== 'list') }
 }
-const release = isDraft => ({ releases: [{ tagName: 'v1.1.0', isDraft }] })
+const release = isDraft => ({ releases: [OLDER, { tagName: 'v1.1.0', isDraft }] })
 
 test('a release is a draft until every file is uploaded', () => {
   const r = publish(['v1.1.0', 'dist'])
@@ -55,6 +56,7 @@ test('a release is a draft until every file is uploaded', () => {
   assert.deepEqual(r.did, ['create', 'edit'])
   const create = r.calls.find(c => c.startsWith('release create')) ?? ''
   assert.match(create, / --draft /, 'Make the release as a draft with every file. Published at once, releases/latest could name one whose files are still uploading.')
+  assert.match(create, / --verify-tag /, 'Without --verify-tag, gh makes a missing tag itself.')
   assert.match(create, / dist\/dominus-1\.1\.0-linux-x64\.tar\.gz dist\/SHA256SUMS dist\/latest\.json dist\/install\.sh$/)
   assert.match(r.calls.at(-1) ?? '', / --draft=false$/)
   assert.equal(r.notes.trim(), '- new')
@@ -86,25 +88,36 @@ test('a draft that a stopped try left is replaced, and a failed upload leaves no
   for (const fails of ['create', 'edit']) {
     const r = publish(['v1.1.0', 'dist'], { fails })
     assert.equal(r.status, 1, fails)
-    assert.deepEqual(r.releases, [], fails)
+    assert.deepEqual(r.releases, [OLDER], fails)
   }
 })
 
 test('a release that went live counts as published even when GitHub’s answer got lost', () => {
   const r = publish(['v1.1.0', 'dist'], { lost: 'edit' })
   assert.equal(r.status, 0, r.said)
-  assert.equal(r.releases[0].isDraft, false)
+  assert.equal(r.releases.at(-1).isDraft, false)
 })
 
-const { on, permissions, jobs } = parse(readFileSync(join(REPO, '.github/workflows/release.yml'), 'utf8'))
+const { on, permissions, concurrency, jobs } = parse(readFileSync(join(REPO, '.github/workflows/release.yml'), 'utf8'))
 const steps = Object.entries(jobs).flatMap(([job, { steps }]) => steps.map(s => ({ job, ...s })))
 
 test('the workflow builds once, tests that build and publishes only what passed', () => {
   assert.deepEqual(on.push, { tags: ['v[0-9]+.[0-9]+.[0-9]+'] })
   assert.deepEqual([jobs.test.needs, jobs.publish.needs], ['build', 'test'])
   assert.deepEqual(steps.filter(s => /release\.sh --local|release-test\.sh|release-publish\.sh "/.test(s.run ?? '')).map(s => s.job), ['build', 'test', 'publish'])
+  assert.equal(jobs.test.steps.at(-1).run, 'scripts/release-test.sh dist')
+  const loose = [...Object.entries(jobs).filter(([name]) => name !== 'build').map(([job, j]) => ({ job, ...j })), ...steps].filter(s => s.if || s['continue-on-error'])
+  assert.deepEqual(loose.map(s => s.job), [], 'With a condition or continue-on-error, a build that failed its release test could be published.')
   const moved = steps.filter(s => /(up|down)load-artifact@/.test(s.uses ?? ''))
   assert.deepEqual(moved.map(s => [s.job, s.with.name]), [['build', 'release'], ['test', 'release'], ['publish', 'release']])
+})
+
+test('the workflow can be started again by hand, for a tag only, one run at a time, and checks the tag before it builds', () => {
+  assert.deepEqual(Object.keys(on).sort(), ['push', 'workflow_dispatch'])
+  assert.equal(jobs.build.if, "github.ref_type == 'tag'")
+  assert.deepEqual(concurrency, { group: 'release-${{ github.ref }}' })
+  const [check, build] = [/release-publish\.sh --check "\$TAG"$/, /release\.sh --local$/].map(re => jobs.build.steps.findIndex(s => re.test(s.run ?? '')))
+  assert.ok(check >= 0 && check < build)
 })
 
 test('files that changed since the test are not published', () => {

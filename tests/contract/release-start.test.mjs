@@ -64,7 +64,7 @@ function repo({ version = '0.4.6', plugin = version, runs = head => [run(head)],
     const r = spawnSync(join(root, 'scripts/release.sh'), args, { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, DOMINUS_RELEASE_POLL: '0', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'tag.gpgsign', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'commit.gpgsign', GIT_CONFIG_VALUE_1: 'false', PATH: `${bin}:${process.env.PATH}`, GH_RUNS: file, DOMINUS_RELEASE_REPO: 'o/r' } })
     return { status: r.status, said: r.stdout + r.stderr }
   }
-  return { root, git, release, version: () => readFileSync(join(root, 'VERSION'), 'utf8').trim() }
+  return { root, origin, git, release, version: () => readFileSync(join(root, 'VERSION'), 'utf8').trim() }
 }
 const run = (headSha, more = {}) => ({ headSha, event: 'workflow_dispatch', status: 'completed', conclusion: 'success', url: 'https://run/1', ...more })
 const OLD = 'f'.repeat(40)
@@ -116,4 +116,13 @@ test('a hotfix pushes its branch and tag, and the same workflow publishes it', (
   assert.match(said, /https:\/\/release\/7[\s\S]*Live: .*v0\.4\.7/)
   const pushed = r.git('ls-remote', 'origin', 'refs/heads/release-0.4', 'refs/tags/v0.4.7^{}').split('\n').map(l => l.split('\t')[0])
   assert.deepEqual(pushed, [r.git('rev-parse', 'HEAD'), r.git('rev-parse', 'HEAD')])
+})
+
+test('a hotfix whose branch GitHub refuses pushes no tag either', () => {
+  const r = repo({ branch: 'release-0.4', tests: 'pass' })
+  writeFileSync(join(r.origin, 'hooks/update'), '#!/bin/sh\ncase $1 in refs/heads/*) exit 1 ;; esac\n', { mode: 0o755 })
+  const { status, said } = r.release('patch')
+  assert.equal(status, 1)
+  assert.match(said, /git push --atomic origin release-0\.4 v0\.4\.7, then scripts\/release\.sh --publish-only v0\.4\.7/)
+  assert.equal(r.git('ls-remote', '--tags', 'origin'), '')
 })

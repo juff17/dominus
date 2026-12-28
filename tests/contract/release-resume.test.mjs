@@ -33,6 +33,7 @@ else if (args[1] === 'repos/o/r/actions/workflows/release.yml/runs?branch=v1.1.0
 else if (did === 'run list') jq(w.runs.length > 1 ? w.runs.shift() : w.runs[0])
 else if (did === 'pr update-branch') w.pr.headRefOid = 'def'
 else if (did === 'pr merge') Object.assign(w.pr, { state: 'MERGED', mergeCommit: { oid: w.squash } })
+else if (did === 'release list' && w.published === 'down') process.exitCode = 1
 else if (did === 'release list') jq(w.live && w.calls.filter(c => c.startsWith('release list')).length > 1 ? [{ tagName: 'v1.1.0', isDraft: false }] : w.published)
 else if ((did === 'run rerun' && !w.noRerun) || did === 'workflow run') w.releases.shift()
 else process.exitCode = 1
@@ -78,7 +79,7 @@ function repo(world = {}) {
   const squash = commit('VERSION', '1.1.0\n')
   const later = commit('later', 'merged after the release\n')
   git('push', '-q', 'origin', 'main')
-  writeFileSync(file, JSON.stringify({ calls: [], pr: null, published: [], releases: PASSES, behind: [0], squash, runs: [run('completed', 'success')], ...world }))
+  writeFileSync(file, JSON.stringify({ calls: [], pr: null, published: [{ tagName: 'v1.0.0', isDraft: false }], releases: PASSES, behind: [0], squash, runs: [run('completed', 'success')], ...world }))
   const release = (args, wait = '20') => {
     const r = spawnSync(join(root, 'scripts/release.sh'), args, {
       encoding: 'utf8',
@@ -142,6 +143,15 @@ test('a published release is never started again', () => {
     assert.match(said, /v1\.1\.0 is already published/)
     assert.equal(did(world, 'run rerun') + did(world, 'workflow run'), 0)
   }
+})
+
+test('a draft that a stopped upload left does not block a release, and an unreadable list does', () => {
+  const draft = repo({ published: [{ tagName: 'v1.1.0', isDraft: true }] }).release(['--resume', 'v1.1.0'])
+  assert.equal(draft.status, 0, draft.said)
+  const down = repo({ published: 'down' }).release(['--resume', 'v1.1.0'])
+  assert.equal(down.status, 1)
+  assert.match(down.said, /couldn't read the releases from GitHub/)
+  assert.equal(did(down.world, 'pr merge'), 0)
 })
 
 test('a release pushes its tag and waits for the workflow, with no build, test or upload here', () => {
