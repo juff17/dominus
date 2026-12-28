@@ -40,6 +40,7 @@ test('the hook Claude Code runs answers as the guard decides, for a command and 
   assert.match(JSON.parse(refused.stdout).hookSpecificOutput.permissionDecisionReason, /API socket and tokens are the user's/)
   assert.equal(decided(spawnHook(g.env, payloadOf('', 'Read', { file_path: token }))), 'deny')
   assert.equal(decided(spawnHook(g.env, payloadOf('ls'))), 'allow')
+  assert.equal(decided(spawnHook(g.env, payloadOf(`echo ${'x'.repeat(300_000)}; cat ${token}`))), 'deny', 'more than a pipe holds at once')
 })
 
 test('an error inside the guard refuses the command, because a hook that fails lets it run', t => {

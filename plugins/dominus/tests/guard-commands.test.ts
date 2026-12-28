@@ -38,13 +38,15 @@ test('what a shell, an eval or a source runs is read as commands of its own', ()
     ['eval bash -c ls', ['bash -c ls', 'ls']],
     ['source /dev/stdin <<< ls', ['ls']],
     ['. - <<< ls', ['ls']],
+    ['. -- /dev/stdin <<< ls', ['ls']],
+    ['source -- /dev/stdin <<< ls', ['ls']],
   ] as [string, string[]][]) {
     assert.deepEqual(run(command).slice(1), inner, command)
   }
 })
 
 test('a script file, and text that only mentions a shell, run nothing the guard can read', () => {
-  for (const command of ['bash x.sh <<< ls', 'bash x.sh bash -c ls', 'bash -- x.sh <<< ls', 'source x.sh <<< ls', 'source <<< ls', 'source bash <<< ls', '. bash <<< ls', 'echo bash -c ls', 'busybox ls sh', 'busybox', 'other sh', 'cat <<< ls'])
+  for (const command of ['bash x.sh <<< ls', 'bash x.sh bash -c ls', 'bash -- x.sh <<< ls', 'source x.sh <<< ls', 'source <<< ls', 'source -- <<< ls', 'source -- x.sh <<< ls', 'source bash <<< ls', '. bash <<< ls', 'echo bash -c ls', 'busybox ls sh', 'busybox', 'other sh', 'cat <<< ls'])
     assert.equal(run(command).length, 1, command)
 })
 
@@ -73,6 +75,10 @@ test('a command runs in the folder that env, git or an earlier cd gives it', () 
     ['env --chdir /a ls', '/a'],
     ['env --chdir=/a ls', '/a'],
     ['env -C/a ls', '/a'],
+    ['env --chdir=a=b ls', '/srv/a=b'],
+    ['env -C a=b ls', '/srv/a=b'],
+    ['env -Ca=b ls', '/srv/a=b'],
+    ['cd a=b; ls', '/srv/a=b'],
     ['env A=1 -C /a ls', '/a'],
     ['env ls -C /a', '/srv'],
     ['env --chdir= ls', '/srv'],
@@ -94,8 +100,11 @@ test('a command runs in the folder that env, git or an earlier cd gives it', () 
 
 test('a variable set by an assignment or an export is known to the commands after it', () => {
   const envAfter = (command: string): [string, string][] => [...(walk(`${command}; ls`, at('/srv'), null).at(-1)?.[1].env ?? [])]
-  assert.deepEqual(envAfter('A=/x B=$A/y'), [['A', '/x'], ['B', '$A/y']])
+  assert.deepEqual(envAfter('A=/x B=$A/y'), [['A', '/x'], ['B', '/x/y']])
   assert.deepEqual(envAfter('A=/x; export B=$A/y'), [['A', '/x'], ['B', '/x/y']])
+  assert.deepEqual(envAfter('export A=/x B=$NOT_SET_A/y$A'), [['A', '/x'], ['B', '$NOT_SET_A/y$A']], 'export expands all its words first')
+  assert.deepEqual(envAfter('A=/a; A+=/x'), [['A', '/a/x']])
+  assert.deepEqual(envAfter('A=/a A+=/x'), [['A', '/a/x']])
   assert.deepEqual(envAfter('A+=/x L[0]=z'), [['A', '/x'], ['L', 'z']])
   assert.deepEqual(envAfter('A=/x ls'), [], 'one set for a single command is gone after it')
 })
@@ -121,6 +130,7 @@ function readAndUnread(command: string): [string[], string[]] {
 test('the lines before one that can’t be read are read, and the rest is handed back', () => {
   assert.deepEqual(readAndUnread("a\nb 'c\nd"), [['a'], ["b 'c\nd"]])
   assert.deepEqual(readAndUnread('a\nb "\nc'), [['a'], ['b "\nc']])
+  assert.deepEqual(readAndUnread("\n`'`"), [[], ["\n`'`"]])
   assert.deepEqual(readAndUnread("'a"), [[], ["'a"]])
   assert.deepEqual(readAndUnread('a'), [['a'], []])
   const seven = `a\n${'$(\n'.repeat(7)}'`

@@ -101,8 +101,8 @@ test('a file written or read by a redirect is a target, and its number is not a 
   }
 })
 
-test('an extended glob becomes the braces that stand for its choices, unless it is quoted', () => {
-  assert.deepEqual(words('x@(b|c)d'), [['x@{b,c,}d']])
+test('an extended glob becomes the names or the star that stand for it, unless it is quoted', () => {
+  for (const [glob, want] of [['x@(b|c)d', 'x{b,c,}d'], ['x?(b)d', 'x{b,}d'], ['x(b|c)d', 'x{b,c,}d'], ['x+(b|c)d', 'x*d'], ['x!(b)d', 'x*d'], ['x*(b)d', 'x*d'], ['@(b|c)', '{b,c,}']] as const) assert.deepEqual(words(glob), [[want]], glob)
   assert.deepEqual(targets('a 2>x(b|c)'), [['x{b,c,}']])
   assert.deepEqual(words('"x"(b)'), [['x'], ['b']])
 })
@@ -114,7 +114,7 @@ test('a here-string and a here-document feed the command they follow', () => {
       ['<<<word', [['word']]],
       ['cat <<E\na\nb\nE\nls', [['a\nb'], []]],
       ['cat <<E\n\tE\nE', [['\tE']]],
-      ['cat <<-E\n\ta\n\tE\nls', [['\ta'], []]],
+      ['cat <<-E\n\ta\n\t\tb\n\tE\nls', [['a\nb'], []]],
       ['cat <<A <<B\n1\nA\n2\nB', [['1', '2']]],
       ["cat <<'E'\n\\$x $(ls)\nE", [['\\$x $(ls)']]],
       ['cat <<E\nno end', [['no end']]],

@@ -1,23 +1,26 @@
+import { stripTypeScriptTypes } from 'node:module'
+
 export type Mutant = { file: string; at: number; line: number; lastLine: number; kind: string; was: string; now: string; place: string; code: string }
 
 type Span = { byteOffset: { start: number; end: number }; start: { line: number }; end: { line: number } }
 export type Match = { file: string; ruleId: string; text: string; range: Span; metaVariables?: { single?: Record<string, { text: string; range: Span } | undefined> } }
 
 const SWAPS: Record<string, string> = {
-  '&&': '||', '||': '&&', '??': '&&', '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '+': '-', '-': '+', '+=': '-=', '-=': '+=', some: 'every', every: 'some',
+  '&&': '||', '||': '&&', '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '+': '-', '-': '+', '+=': '-=', '-=': '+=', some: 'every', every: 'some',
 }
 const swapRule = (op: string): object => ({ id: op, language: 'tsx', rule: { pattern: `$A ${op} $B` } })
 const LOG_CALL = '^((LOG|log)\\.(debug|info|warn|error)|warnOnce)\\('
+const UNLIKE_A_SWAP = { not: { any: ['===', '!==', '<', '<=', '>', '>='].map(op => ({ pattern: `$X ${op} $Y` })).concat({ pattern: '!$X' }) } }
 const LITERAL = '^(undefined|null|true|false)$'
 
 export const RULES: string = [
-  ...['&&', '||', '??', '===', '!==', '<', '<=', '>', '>='].map(swapRule),
+  ...['&&', '||', '===', '!==', '<', '<=', '>', '>='].map(swapRule),
   ...['+', '-', '+=', '-='].map(op => ({ id: op, language: 'tsx', constraints: { B: { kind: 'number' } }, rule: { pattern: `$A ${op} $B` } })),
-  { id: 'drop-left', language: 'tsx', rule: { pattern: '$A ?? $B' } },
+  ...['??', 'drop-left'].map(id => ({ id, language: 'tsx', rule: { pattern: '$A ?? $B' } })),
   ...['some', 'every'].map(id => ({ id, language: 'tsx', rule: { kind: 'property_identifier', regex: `^${id}$`, inside: { kind: 'member_expression', inside: { kind: 'call_expression' } } } })),
   ...['true', 'false'].map(id => ({ id, language: 'tsx', rule: { kind: id, not: { inside: { kind: 'literal_type' } } } })),
-  { id: 'negate', language: 'tsx', rule: { any: ['if_statement', 'while_statement'].map(kind => ({ kind, has: { field: 'condition', pattern: '($A)' } })) } },
-  { id: 'negate-ternary', language: 'tsx', rule: { pattern: '$A ? $B : $C' } },
+  { id: 'negate', language: 'tsx', constraints: { A: UNLIKE_A_SWAP }, rule: { any: ['if_statement', 'while_statement'].map(kind => ({ kind, has: { field: 'condition', pattern: '($A)' } })) } },
+  { id: 'negate-ternary', language: 'tsx', constraints: { A: UNLIKE_A_SWAP }, rule: { pattern: '$A ? $B : $C' } },
   { id: 'drop-not', language: 'tsx', rule: { pattern: '!$A' } },
   { id: 'drop-call', language: 'tsx', rule: { kind: 'expression_statement', has: { any: [{ kind: 'call_expression' }, { kind: 'await_expression' }] }, not: { regex: LOG_CALL } } },
   { id: 'return', language: 'tsx', constraints: { A: { not: { regex: LITERAL } } }, rule: { pattern: 'return $A' } },
@@ -26,8 +29,6 @@ export const RULES: string = [
 ]
   .map(rule => JSON.stringify(rule))
   .join('\n---\n')
-
-const COMPARES = /^[^&|?]*(===|!==|<=|>=|<|>)[^&|?]*$/
 
 type Change = { kind: string; start: number; end: number; text: string }
 
@@ -45,7 +46,8 @@ function changeOf(m: Match, code: Buffer): Change | null {
   const inner = a.range.byteOffset
   if (m.ruleId === 'drop-not') return whole(a.text)
   if (m.ruleId === 'return-arrow') return { kind: 'return', ...inner, text: 'undefined' }
-  if (m.ruleId === 'negate' || m.ruleId === 'negate-ternary') return COMPARES.test(a.text) || a.text.startsWith('!') ? null : { kind: 'negate', ...inner, text: `!(${a.text})` }
+  if (m.ruleId === 'negate' || m.ruleId === 'negate-ternary') return { kind: 'negate', ...inner, text: `!(${a.text})` }
+  if (m.ruleId === '??') return whole(`(${[a.text, b?.text ?? ''].map(side => (side.includes('??') ? `(${side})` : side)).join(' && ')})`)
   if (m.ruleId === 'drop-left') return whole(b?.text ?? '')
   const swap = SWAPS[m.ruleId]
   if (!b || swap === undefined) return null
@@ -70,6 +72,14 @@ function mutantOf(file: string, before: Buffer, change: Change): Mutant {
   return { file, at: before.subarray(0, change.start).toString().length, line: at + 1, lastLine, kind: change.kind, was: (old[at] ?? '').trim(), now: (lines[at] ?? '').trim(), place: placeOf(old, at), code }
 }
 
+function mustParse({ file, line, was, now, code }: Mutant): void {
+  try {
+    stripTypeScriptTypes(code)
+  } catch (err) {
+    throw new Error(`A break is no TypeScript, so any test would catch it. Fix its rule in scripts/mutation/mutants.ts: ${file}:${line} ${was} => ${now}`, { cause: err })
+  }
+}
+
 export const inOrder = (a: Mutant, b: Mutant): number => (a.file === b.file ? a.at - b.at || (a.now < b.now ? -1 : 1) : a.file < b.file ? -1 : 1)
 
 export function mutantsOf(files: ReadonlyMap<string, string>, matches: readonly Match[]): Mutant[] {
@@ -84,7 +94,9 @@ export function mutantsOf(files: ReadonlyMap<string, string>, matches: readonly 
     const change = changeOf(m, before)
     if (!change) continue
     const mutant = mutantOf(m.file, before, change)
-    if (mutant.line > 0) out.set(`${m.file}\0${mutant.code}`, mutant)
+    if (mutant.line === 0) continue
+    mustParse(mutant)
+    out.set(`${m.file}\0${mutant.code}`, mutant)
   }
   return [...out.values()].sort(inOrder)
 }

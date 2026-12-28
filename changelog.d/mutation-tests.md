@@ -1,7 +1,7 @@
 ### Fixed
 
-- **A script sourced with a dot is read by the approval guard.** `. /dev/stdin` could run commands the guard refuses after `source`.
-- **The Jira login can't be read under another name.** File tools could open it through a link, or when its file isn't called `.env`.
+- **The approval guard reads more commands the way bash does.** Scripts sourced with a dot, tabbed here-documents, variables built from others and extended globs could hide a file it protects.
+- **The Jira login stays closed under another name.** The Read tool opened it through a link, or when its file isn't called `.env`.
 
 ### Internal
 

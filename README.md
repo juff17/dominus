@@ -696,9 +696,9 @@ code and its tests, or before you trust a change in one of these areas:
 
 | Area | Code | Time |
 |---|---|---|
-| `guard` | `plugins/dominus/lib/ts` | 4 min |
+| `guard` | `plugins/dominus/lib/ts` | 5 min |
 | `sandbox` | `backend/agents/sandbox-policy.ts` | 3 s |
-| `proposals` | `backend/services/proposals` | 11 min |
+| `proposals` | `backend/services/proposals` | 20 min |
 | `redaction` | `backend/core/redact.ts` | 10 s |
 
 ```bash

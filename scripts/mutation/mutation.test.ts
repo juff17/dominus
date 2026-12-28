@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { ROOT } from '../files.ts'
 import { AREAS } from './areas.ts'
+import { makeCopy } from './copy.ts'
 import { reachedFrom, reaches } from './coverage.ts'
 import { type Match, type Mutant, RULES, linesIn, mutantsOf, onLines } from './mutants.ts'
 import { drops, raised, report, scoreOf, setAside, type Tally } from './score.ts'
@@ -28,12 +29,14 @@ test('each kind of code is broken in its own way', t => {
   const broken = (code: string): string[] => nows(mutantsIn(t, code))
   assert.deepEqual(broken('f(a >= b)\n'), [';', 'f(a > b)'])
   assert.deepEqual(broken('const x = a && b\n'), ['const x = a || b'])
-  assert.deepEqual(broken('const x = a ?? b\n'), ['const x = a && b', 'const x = b'])
+  assert.deepEqual(broken('const x = a ?? b\n'), ['const x = (a && b)', 'const x = b'])
+  assert.deepEqual(broken('const x = a ?? b ?? c\n'), ['const x = ((a ?? b) && c)', 'const x = (a && b) ?? c', 'const x = b ?? c', 'const x = c'])
   assert.deepEqual(broken('const x = a - 1\n'), ['const x = a + 1'])
   assert.deepEqual(broken('const x = a + b\n'), [])
   assert.deepEqual(broken('const x = !a.some(p)\n'), ['const x = !a.every(p)', 'const x = a.some(p)'])
   assert.deepEqual(broken('const x: true = true\n'), ['const x: true = false'])
   assert.deepEqual(broken('if (on) x = 1\n'), ['if (!(on)) x = 1'])
+  assert.deepEqual(broken('if (xs.some(x => x === 1)) y = 1\n'), ['if (!(xs.some(x => x === 1))) y = 1', 'if (xs.every(x => x === 1)) y = 1', 'if (xs.some(x => x !== 1)) y = 1'])
   assert.deepEqual(broken('const x = on ? 1 : 2\n'), ['const x = !(on) ? 1 : 2'])
   assert.deepEqual(broken('const f = () => name\n'), ['const f = () => undefined'])
   assert.deepEqual(broken('function f() {\n  return name\n}\n'), ['return undefined'])
@@ -114,4 +117,35 @@ test('a test file reaches a break when the innermost block around it ran, in any
   assert.deepEqual([5, 15, 25, 30, 100].map(at => reaches(from(0), 'a.ts', at)), [true, true, false, true, false])
   assert.equal(reaches(from(0, 1), 'a.ts', 25), true)
   assert.equal(reaches(from(1), 'b.ts', 25), false)
+})
+
+const isGone = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
+  }
+}
+
+test('a copy runs a test in a world of its own, and leaves nothing running, on time or late', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'copy-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const copy = makeCopy(dir)
+  const pidFile = join(dir, 'pid')
+  const helper = `import { spawn } from 'node:child_process'\nimport { writeFileSync } from 'node:fs'\nimport { test } from 'node:test'\nconst child = spawn('sleep', ['600'], { stdio: 'ignore' })\nchild.unref()\nwriteFileSync('${pidFile}', String(child.pid))\n`
+  for (const [body, ms, want] of [
+    ["test('x', () => {})", 60_000, 'passed'],
+    ["test('x', () => { throw new Error('no') })", 60_000, 'failed'],
+    ["test('x', () => { for (;;); })", 3000, 'timed out'],
+    [`test('x', () => { if (!process.env.HOME?.startsWith('${dir}')) throw new Error('not its own home') })`, 60_000, 'passed'],
+  ] as const) {
+    copy.write('backend/probe.test.ts', `${helper}${body}\n`)
+    assert.equal((await copy.run('backend/probe.test.ts', ms)).outcome, want, body)
+    assert.ok(existsSync(pidFile))
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+    for (const end = Date.now() + 5000; !isGone(pid) && Date.now() < end; ) await new Promise(resolve => setImmediate(resolve))
+    assert.ok(isGone(pid), `${body} left its helper running`)
+    rmSync(pidFile)
+  }
 })

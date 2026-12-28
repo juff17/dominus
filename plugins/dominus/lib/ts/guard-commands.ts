@@ -60,7 +60,10 @@ function inner(c: Command): string[] {
     args = args.slice(1)
   }
   if (name === 'eval') return [args.join(' ')]
-  if (name === 'source' || name === '.') return args.length && STDIN_NAMES.has(args[0]) ? [...c.stdin] : []
+  if (name === 'source' || name === '.') {
+    const script = args[0] === '--' ? args[1] : args[0]
+    return script !== undefined && STDIN_NAMES.has(script) ? [...c.stdin] : []
+  }
   if (!SHELLS.has(name)) return []
   let commandMode = false
   let i = 0
@@ -92,6 +95,8 @@ export function shellScript(args: string[]): number {
   return i < args.length && !STDIN_NAMES.has(args[i]) ? i : -1
 }
 
+const folderAt = (word: string, cwd: At): At => at(pathOf(/^\w/.test(word) ? `./${word}` : word, cwd) || cwd.path, cwd)
+
 function chdirOf(words: string[], cwd: At): At {
   for (let k = 0; k < words.length; k++) {
     const name = pyName(words[k])
@@ -107,9 +112,9 @@ function chdirOf(words: string[], cwd: At): At {
         skip = true
         continue
       }
-      if ((o === '-C' || o === '--chdir') && j + 1 < words.length) return at(pathOf(words[j + 1], cwd) || cwd.path, cwd)
-      if (o.startsWith('--chdir=')) return at(pathOf(o.slice(o.indexOf('=') + 1), cwd) || cwd.path, cwd)
-      if (o.startsWith('-C') && o.length > 2) return at(pathOf(o.slice(2), cwd) || cwd.path, cwd)
+      if ((o === '-C' || o === '--chdir') && j + 1 < words.length) return folderAt(words[j + 1], cwd)
+      if (o.startsWith('--chdir=')) return folderAt(o.slice(o.indexOf('=') + 1), cwd)
+      if (o.startsWith('-C') && o.length > 2) return folderAt(o.slice(2), cwd)
       if (!o.startsWith('-') && !ASSIGNMENT.test(o)) break
     }
     break
@@ -149,15 +154,18 @@ export function walk(command: string, start: At, unread: string[] | null, depth 
     const words = unwrap(c.words)
     if (!words.length || DECLARES.has(pyName(words[0]))) {
       const env = new Map(cwd.env)
+      const known = words.length ? cwd.env : env
       for (const a of assignments(c.words)) {
         const eq = a.indexOf('=')
-        const name = a.slice(0, eq).replace(/\++$/, '').split('[')[0]
-        env.set(name, expandVars(a.slice(eq + 1), cwd.env))
+        const added = a[eq - 1] === '+'
+        const name = a.slice(0, added ? eq - 1 : eq).split('[')[0]
+        const before = added ? (env.get(name) ?? process.env[name] ?? '') : ''
+        env.set(name, before + expandVars(a.slice(eq + 1), known))
       }
       cwd = { path: cwd.path, env }
     } else if (words[0] === 'cd' || words[0] === 'pushd') {
       const arg = words.slice(1).find(a => !a.startsWith('-'))
-      cwd = at((arg ? pathOf(arg, cwd) : expanduser('~')) || cwd.path, cwd)
+      cwd = folderAt(arg || expanduser('~'), cwd)
     }
   }
   return out

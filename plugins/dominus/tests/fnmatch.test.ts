@@ -45,6 +45,7 @@ test('a class can be negated', () => {
 
 test('a range written backwards is empty, and the rest of its class still counts', () => {
   matches('[c-a]', [], ['a', 'b', 'c', '-'])
+  matches('a[c-a]', [], ['a', 'ab'])
   matches('[!c-a]', ['a', 'c', '!'], [''])
   matches('[c-ax]', ['x'], ['a', 'b', 'c'])
   matches('[xc-a]', ['x'], ['a', 'b', 'c'])

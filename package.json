@@ -24,7 +24,7 @@
     "chaos": "node tests/chaos/run.mjs",
     "fuzz": "node tests/fuzz/run.mjs",
     "fakes": "node scripts/fakes/run.ts",
-    "mutation": "node scripts/mutation/run.ts"
+    "mutation": "node --disable-warning=ExperimentalWarning scripts/mutation/run.ts"
   },
   "dominus": {
     "shots": [

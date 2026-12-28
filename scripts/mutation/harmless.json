@@ -21,7 +21,7 @@
     "file": "plugins/dominus/lib/ts/approval-guard.ts",
     "was": "return []",
     "now": "return undefined",
-    "why": "Nothing reaches this catch: the calls inside handle every error the system gives, and paths with a null byte are dropped before."
+    "why": "The calls inside handle every error the system gives, and paths with a null byte are dropped before. Only a relative path in a deleted working folder could get here."
   },
   {
     "file": "plugins/dominus/lib/ts/approval-guard.ts",
@@ -159,12 +159,6 @@
   },
   {
     "file": "plugins/dominus/lib/ts/fnmatch.ts",
-    "was": "if (size === 0) return { kind: 'set', test: () => false }",
-    "now": "if (size === 0) return undefined",
-    "why": "A missing token matches no letter, as an empty class does."
-  },
-  {
-    "file": "plugins/dominus/lib/ts/fnmatch.ts",
     "was": "if (chunks.length === 1 && chunks[0].length === 1 && chunks[0][0] === '!') return { kind: 'any' }",
     "now": "if (chunks.length !== 1 && chunks[0].length === 1 && chunks[0][0] === '!') return { kind: 'any' }",
     "why": "A class of only ! then goes on as the negation of nothing, which matches any letter as well."
@@ -231,12 +225,6 @@
   },
   {
     "file": "plugins/dominus/lib/ts/guard-commands.ts",
-    "was": "const cut = (end > 0 ? text.lastIndexOf('\\n', end - 1) : -1) + 1",
-    "now": "const cut = (end >= 0 ? text.lastIndexOf('\\n', end - 1) : -1) + 1",
-    "why": "At 0 there is no newline before it, so the cut is 0 either way."
-  },
-  {
-    "file": "plugins/dominus/lib/ts/guard-commands.ts",
     "was": "if (cut <= 0) return [[], text + rest]",
     "now": "if (cut < 0) return [[], text + rest]",
     "why": "With a cut of 0 the next round reads an empty text and hands back the same rest."
@@ -256,14 +244,8 @@
   },
   {
     "file": "plugins/dominus/lib/ts/guard-commands.ts",
-    "was": "if (o.startsWith('--chdir=')) return at(pathOf(o.slice(o.indexOf('=') + 1), cwd) || cwd.path, cwd)",
-    "now": "if (o.startsWith('--chdir=')) return at(pathOf(o.slice(o.indexOf('=') - 1), cwd) || cwd.path, cwd)",
-    "why": "The r= left in front is taken for an assignment and dropped by pathOf."
-  },
-  {
-    "file": "plugins/dominus/lib/ts/guard-commands.ts",
-    "was": "if (o.startsWith('-C') && o.length > 2) return at(pathOf(o.slice(2), cwd) || cwd.path, cwd)",
-    "now": "if (o.startsWith('-C') && o.length >= 2) return at(pathOf(o.slice(2), cwd) || cwd.path, cwd)",
+    "was": "if (o.startsWith('-C') && o.length > 2) return folderAt(o.slice(2), cwd)",
+    "now": "if (o.startsWith('-C') && o.length >= 2) return folderAt(o.slice(2), cwd)",
     "why": "A -C with nothing after it gives an empty path, and the folder stays the same."
   },
   {

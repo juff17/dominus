@@ -67,6 +67,23 @@ test('the token is seen in a redirect, a feed, a folder or text the guard can’
     assert.equal(bash(g.env, command), null, command)
 })
 
+test('the token is seen behind a tabbed here-document, chained variables and extended globs', t => {
+  const g = guard(t)
+  const hub = `${g.run}/agent-hub`
+  for (const command of [
+    `bash <<-E\n\tcat <<X\n\thi\n\tX\n\tcat ${hub}/api.t*\n\tE`,
+    `A=${hub} B=$A; cat $B/api.t*`,
+    `d=${g.run}; d+=/agent-hub; cat $d/api.t*`,
+    'd=$XDG_RUNTIME_DIR; XDG_RUNTIME_DIR+=/agent-hub; cat $XDG_RUNTIME_DIR/api.t*',
+    `cat ${hub}/api.@(token|x)`,
+    `cat ${hub}/api.+(token|x)`,
+    `cat ${hub}/api.!(x)`,
+    `cat ${hub}/api.?(token)`,
+    `cat ${hub}/api.*(token)`,
+  ])
+    assert.equal(bash(g.env, command), API_REASON, command)
+})
+
 test('the MCP port is out of reach where it is by default and where the user moved it', t => {
   const g = guard(t, { DOMINUS_MCP_PORT: '18123' })
   for (const port of [17377, 18123]) assert.equal(bash(g.env, `curl http://127.0.0.1:${port}/mcp`), API_REASON, String(port))

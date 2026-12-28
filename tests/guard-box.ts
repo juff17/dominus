@@ -24,9 +24,9 @@ export function within<T>(env: Env, work: () => T): T {
     for (const name of Object.keys(process.env)) delete process.env[name]
     Object.assign(process.env, to)
   }
-  swap(env)
-  process.chdir(PLUGIN)
   try {
+    swap(env)
+    process.chdir(PLUGIN)
     return work()
   } finally {
     process.chdir(folder)

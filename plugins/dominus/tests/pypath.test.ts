@@ -51,7 +51,7 @@ const table = <T>(read: (path: string) => T, cases: [string, T][]): void => {
 test('normpath tidies a path as os.path.normpath does', () =>
   table(normpath, [['', '.'], ['a/./b/../c', 'a/c'], ['/a//b/', '/a/b'], ['//a', '//a'], ['///a', '/a'], ['../../a', '../../a'], ['/../a', '/a'], ['a/../..', '..'], ['a/..', '.'], ['a/../b', 'b']]))
 
-test('split, names and parents are read as Python reads them', () => {
+test('split and names are read as Python reads them, and the folder above a bare name is /', () => {
   table(split, [['a/b', ['a', 'b']], ['/a', ['/', 'a']], ['a//b', ['a', 'b']], ['//', ['//', '']], ['a', ['', 'a']], ['a/', ['a', '']]])
   table(pyName, [['a/b', 'b'], ['a/./', 'a'], ['/', '']])
   table(parentName, [['/a/b', 'a'], ['a/b', 'a'], ['/b', ''], ['b', '']])

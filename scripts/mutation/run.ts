@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { affectedTests } from '../affected/affected.ts'
 import { ROOT, trackedFiles } from '../files.ts'
 import { AREAS, type Area } from './areas.ts'
-import { type Copy, makeCopy } from './copy.ts'
+import { type Copy, killAll, makeCopy } from './copy.ts'
 import { type Reached, reachedIn, reaches } from './coverage.ts'
 import { type Match, type Mutant, RULES, inOrder, linesIn, mutantsOf, onLines } from './mutants.ts'
 import { type Baseline, type Harmless, type Tally, drops, raised, report, scoreOf, setAside } from './score.ts'
@@ -83,8 +83,11 @@ if (problems.length > 0) fail(problems.join('\n'))
 
 const started = performance.now()
 const dir = mkdtempSync(join(tmpdir(), 'dominus-mutation-'))
-process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(130))
+process.on('exit', () => {
+  killAll()
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+})
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(130))
 
 const took = new Map<string, number>()
 const reached = new Map<string, Reached>()
@@ -94,6 +97,13 @@ async function each<T>(items: readonly T[], copies: readonly Copy[], work: (item
   await Promise.all(copies.map(async copy => {
     for (const item of queue) await work(item, copy)
   }))
+}
+
+async function stillPasses(copy: Copy): Promise<void> {
+  for (const test of tests) {
+    const { outcome, out } = await copy.run(test, 300_000)
+    if (outcome !== 'passed') fail(`${test} ${outcome} once every break was undone, so a break left something behind and the scores can't be trusted:\n${out}`)
+  }
 }
 
 async function runUnbroken(test: string, copy: Copy): Promise<void> {
@@ -135,6 +145,7 @@ if (jobs.length > 0) {
     done += 1
     if (done % 100 === 0) console.error(`${done} of ${jobs.length}, ${Math.round((performance.now() - started) / 1000)} s`)
   })
+  await Promise.all(copies.map(stillPasses))
 }
 
 const results = [...tallies.values()]
@@ -143,12 +154,11 @@ for (const t of results) if (!partial || t.caught + t.survivors.length > 0) cons
 if (partial && jobs.length === 0) console.log(`Nothing to break in those lines of ${areas.map(a => a.name).join(', ')}.`)
 console.log(`${jobs.length} breaks in ${Math.round((performance.now() - started) / 1000)} s`)
 
+const saved = values.save ? raised(results, baseline) : baseline
 if (values.save) {
-  const saved = raised(results, baseline)
   writeFileSync(BASELINE, `${JSON.stringify(saved, null, 2)}\n`)
   for (const t of results) console.log(`${t.area}: saved ${saved[t.area]}, scored ${scoreOf(t)}`)
-} else {
-  const lower = drops(partial ? results.filter(t => t.caught + t.survivors.length > 0) : results, baseline)
-  for (const line of lower) console.error(line)
-  process.exitCode = lower.length > 0 ? 1 : 0
 }
+const lower = drops(partial ? results.filter(t => t.caught + t.survivors.length > 0) : results, saved)
+for (const line of lower) console.error(line)
+process.exitCode = lower.length > 0 ? 1 : 0
