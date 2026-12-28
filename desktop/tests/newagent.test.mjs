@@ -56,6 +56,8 @@ test('New agent starts with the Work skill, and the Skill menu can turn it off f
     await dialog.waitFor({ state: 'detached' })
     const { args } = await until('the start', async () => starts()[had])
     assert.equal(args.at(-1), prompt)
+    await page.getByTestId('session-title').filter({ hasText: prompt }).waitFor()
+    await nav('board')
     return readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8')
   }
   assert.match(await begin('tidy the page'), /load the dominus:work skill/)

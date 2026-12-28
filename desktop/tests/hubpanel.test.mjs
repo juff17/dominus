@@ -49,7 +49,7 @@ test('Hub: a session opens on its Terminal tab, with its changes one tab away', 
     await panel.getByRole('button', { name: /^Compare/ }).click()
     await shot('hub-panel-compare')
     await panel.getByRole('menu').waitFor()
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+    await t.painted()
     await page.keyboard.press('Escape')
     await until('the compare menu to close', async () => (await panel.getByRole('menu').count()) === 0)
     assert.equal(await panel.count(), 1)
@@ -82,7 +82,7 @@ test('Hub: a monitor opens in the panel, with its events and chat', async () => 
 test('Hub: a pipeline is a plain row with a wheel, and its Run asks in the row for production', async () => {
   await nav('monitors')
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+  await t.view('Pipelines').click()
   await page.locator('[data-pipeline]').first().waitFor()
   await nav('hub')
   const row = page.locator('[data-widget=pipelines]').getByRole('listitem').filter({ hasText: 'v2.14.0' })
@@ -116,7 +116,7 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   await page.mouse.down()
   await page.mouse.move(counts.x + 5, counts.y + 5, { steps: 4 })
   await page.mouse.up()
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+  await t.painted()
   assert.equal(await panel.count(), 1, 'a drag that began inside closed the panel')
 
   await page.mouse.click(counts.x + 5, counts.y + 5)

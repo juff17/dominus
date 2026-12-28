@@ -36,6 +36,17 @@ export const clickInRow = (row, button) =>
     )
   })
 
+export async function draftWriter(w, d, id) {
+  const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
+  await until('the writer', async () => (await d.get('/v1/snapshot')).body.agents.some(a => a.id === args[1] && a.jobId))
+  const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
+  const { pid } = JSON.parse(readFileSync(join(w.box.claude, 'sessions', `${args[1]}.json`), 'utf8'))
+  return async (version, title, body) => {
+    const r = await d.call('POST', `/v1/tickets/drafts/${id}/versions`, { version, title, body }, { authorization: `Bearer ${token}`, 'dominus-caller': String(pid) })
+    if (r.status >= 300) throw new Error(`the draft was not saved: ${JSON.stringify(r.body)}`)
+  }
+}
+
 export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   const w = await world()
   let d
@@ -103,6 +114,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
+    view: (name, screen = 'Monitor') => page.getByRole('navigation', { name: `${screen} views` }).getByRole('button', { name: new RegExp(`^${name}`) }),
     painted,
     asked,
     heard,

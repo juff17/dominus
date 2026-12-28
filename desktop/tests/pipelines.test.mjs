@@ -68,7 +68,7 @@ test('a monitor’s pipelines are plain rows: a wheel, how it stands, and nothin
 
 test('Monitors › Pipelines lists the kinds that are ticked, and reads one just ticked by itself', async () => {
   await nav('monitors')
-  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+  await t.view('Pipelines').click()
   await page.getByRole('button', { name: 'Refresh' }).click()
   const kinds = page.getByRole('group', { name: 'Show' })
   const list = name => page.locator(`section[aria-label="${name}"]`)
