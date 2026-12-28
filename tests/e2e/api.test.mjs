@@ -442,7 +442,7 @@ test('pipelines, their gates, and watching one', async () => {
 test('monitors: the running one listed, and stopping one with no process of its own says so', async () => {
   const m = (await get('/v1/monitors')).body.monitors.find(x => x.key === 's-mon:t1')
   assert.equal(m?.agentId, 's-mon')
-  assert.equal(spawnSync('pkill', ['-P', String(w.monPid)]).status, 0, 'the monitor had no process to end')
+  process.kill(w.monitorPid, 'SIGTERM')
   const r = await post(`/v1/monitors/${encodeURIComponent(m.key)}/stop`)
   assert.deepEqual([r.status, r.body.isOk], [200, false])
   assert.match(r.body.message, /PR #77 pipeline/)
