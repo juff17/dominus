@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -16,8 +16,9 @@ const FIX_BACKEND = `The app talks to dominusd over its API (desktop/src/main/ap
 const FIX_PAGE = "A page runs in the browser, where Node and Electron don't exist. For a type, write import type { … }, because import { type … } still loads the module. For a value, split the pure part into its own file and import that, as backend/services/monitors/tally.ts does. For work only the main process can do, call it through desktop/src/preload.ts."
 const FIX_MAIN = "The main process and the preload import nothing from the renderer, not even types. Move what both need to desktop/src/main, in a file that needs no Node or Electron, as desktop/src/main/popaddress.ts is, and import it from there on both sides."
 
-const STATIC = /(?:^|[\n;])\s*(?:import|export)\s*(type\b\s*)?(?:[\w$*\s,{}]+?\bfrom\s*)?['"]([^'"]+)['"]/g
-const DYNAMIC = /\b(?:import|require)\s*\(\s*['"`]([^'"`]+)['"`]/g
+const STATIC = /(?:^|[\n;])\s*(?:import|export)\s*(type\b(?!\s*(?:,|from\b))\s*)?(?:(?:[\w$]+\s*,?\s*)?(?:\{[^}]*\}|\*(?:\s*as\s+[\w$]+)?)?\s*from\s*)?['"]([^'"]+)['"]/g
+const DYNAMIC = /(?<!\btypeof\s+)\b(?:import|require)\s*\(\s*['"`]([^'"`]+)['"`]\s*\)(?!\s*\.\s*(?!(?:then|catch|finally)\b)\w)/g
+const CODE = /\.[mc]?[jt]sx?$/
 
 function importsOf(path) {
   const text = readFileSync(path, 'utf8')
@@ -31,7 +32,8 @@ const appFiles = root =>
 
 const isPage = f => f.startsWith(RENDERER) || f === PRELOAD
 const targetOf = (root, file, to) => (to.startsWith('.') ? relative(root, resolve(root, dirname(file), to)) : '')
-const sourceOf = (root, path) => [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`, `${path}/index.tsx`].find(p => /\.tsx?$/.test(p) && existsSync(join(root, p)))
+const isFile = path => existsSync(path) && statSync(path).isFile()
+const sourceOf = (root, path) => [path, `${path}.ts`, `${path}.tsx`, path.replace(/js(x?)$/, 'ts$1'), path.replace(/js$/, 'tsx'), `${path}/index.ts`, `${path}/index.tsx`].find(p => isFile(join(root, p)))
 
 function pagesReachingNode(root) {
   const bad = []
@@ -40,9 +42,11 @@ function pagesReachingNode(root) {
     const walk = (file, trail) => {
       for (const { to, isType } of importsOf(join(root, file))) {
         if (isType) continue
-        if (isBuiltin(to) || (/^electron(\/|$)/.test(to) && file !== PRELOAD)) bad.push(`${trail.join(' → ')} needs ${to}`)
-        const next = to.startsWith('.') && sourceOf(root, targetOf(root, file, to))
-        if (!next || next.startsWith(RENDERER) || seen.has(next)) continue
+        if (isBuiltin(to) || (/^electron(\/|$)/.test(to) && !(page === PRELOAD && file === PRELOAD))) bad.push(`${trail.join(' → ')} needs ${to}`)
+        if (!to.startsWith('.')) continue
+        const next = sourceOf(root, targetOf(root, file, to))
+        if (!next) bad.push(`${trail.join(' → ')} imports ${to}, and no such file was found`)
+        if (!next || !CODE.test(next) || next.startsWith(RENDERER) || seen.has(next)) continue
         seen.add(next)
         walk(next, [...trail, next])
       }
@@ -98,6 +102,8 @@ const SHARED = {
   'backend/core/bare.ts': "import fs, { existsSync } from 'fs/promises'\n",
   'backend/core/deep.ts': "export { read } from './disk.ts'\n",
   'backend/core/pure.ts': "import type { Disk } from './disk.ts'\nexport const twice = (d: Disk) => d + d\n",
+  'theme/load.mjs': "import { readFileSync } from 'node:fs'\n",
+  'desktop/src/preload.ts': "import { contextBridge } from 'electron'\nexport const CHANNEL = 'api'\n",
   'desktop/src/main/window.ts': "import {\n  BrowserWindow,\n} from 'electron'\nexport const make = () => new BrowserWindow()\n",
 }
 
@@ -113,6 +119,12 @@ test('a page that reaches Node or Electron is caught however it imports it', t =
     "import { make } from '../main/window.ts'": 'desktop/src/main/window.ts needs electron',
     "import { ipcRenderer } from 'electron'": 'needs electron',
     "import { join } from 'path'": 'needs path',
+    "import { CHANNEL } from '../preload.ts'": 'desktop/src/preload.ts needs electron',
+    "import { make } from '../main/window.js'": 'desktop/src/main/window.ts needs electron',
+    "import { load } from '../../../theme/load.mjs'": 'theme/load.mjs needs node:fs',
+    "import { gone } from '../main/gone.ts'": 'imports ../main/gone.ts, and no such file was found',
+    "type Local = string\nexport type { Local }\nimport { read } from '../../../backend/core/disk.ts'": 'backend/core/disk.ts needs node:fs',
+    "import('../../../backend/core/disk.ts').then(m => m.read())": 'backend/core/disk.ts needs node:fs',
   }
   for (const [line, why] of Object.entries(caught)) {
     const root = tree(t, { ...SHARED, 'desktop/src/renderer/page.tsx': `import { h } from 'preact'\n${line}\n` })
@@ -125,8 +137,8 @@ test('a page that reaches Node or Electron is caught however it imports it', t =
 test('a page may import types from anywhere, and values from modules that need no Node', t => {
   const root = tree(t, {
     ...SHARED,
-    'desktop/src/preload.ts': "import { contextBridge } from 'electron'\nimport type { make } from './main/window.ts'\n",
-    'desktop/src/renderer/page.tsx': "import { h } from 'preact'\nimport type { Disk } from '../../../backend/core/disk.ts'\nimport type {\n  make,\n} from '../main/window.ts'\nexport type { Disk as D } from '../../../backend/core/disk.ts'\nimport { twice } from '../../../backend/core/pure.ts'\n",
+    'desktop/src/renderer/page.tsx': "import { h } from 'preact'\nimport type { Disk } from '../../../backend/core/disk.ts'\nimport type {\n  make,\n} from '../main/window.ts'\nexport type { Disk as D } from '../../../backend/core/disk.ts'\nimport { twice } from '../../../backend/core/pure.ts'\nimport css from './page.css'\nconst local = 1\nexport { local }\nimport type { read } from '../../../backend/core/disk.ts'\ntype Late = import('../../../backend/core/disk.ts').Disk\ntype All = typeof import('../../../backend/core/disk.ts')\n",
+    'desktop/src/renderer/page.css': '',
   })
   assert.deepEqual(pagesReachingNode(root), [])
 })

@@ -7,4 +7,4 @@ files:
   - "**/index.*"
 rule:
   kind: export_statement
-  has: { kind: export_clause }
+  has: { kind: export_clause, has: { kind: export_specifier } }

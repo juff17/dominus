@@ -38,11 +38,34 @@ test('a line in several copies counts once', () => {
   assert.deepEqual(countCopiedLines(found), new Map([['a.ts', 12], ['b.ts', 10], ['c.ts', 7]]))
 })
 
-test('a new copy is named with both places, without the old copies of the same file', () => {
+test('every copy in a failing file is named, those between two failing files first', () => {
   const old = copy(['a.ts', 1, 10], ['b.ts', 21, 30])
+  const within = copy(['a.ts', 60, 69], ['a.ts', 80, 89])
   const added = copy(['a.ts', 40, 50], ['new.ts', 1, 11])
-  assert.deepEqual(describeCopies([old, added], ['a.ts', 'new.ts']), ['a.ts:40-50 is the same code as new.ts:1-11'])
-  assert.deepEqual(describeCopies([old, added], ['b.ts']), ['a.ts:1-10 is the same code as b.ts:21-30'])
+  const apart = copy(['x.ts', 1, 10], ['y.ts', 1, 10])
+  assert.deepEqual(describeCopies([old, within, added, apart], ['a.ts', 'new.ts']), ['a.ts:40-50 is the same code as new.ts:1-11', 'a.ts:1-10 is the same code as b.ts:21-30', 'a.ts:60-69 is the same code as a.ts:80-89'])
+})
+
+test('a file with an old copy inside itself still names the place a new copy came from', async t => {
+  const twice = `${block('price', 8)}\nconst between = 1\n${block('price', 8)}`
+  const files = { 'backend/a.ts': twice, 'backend/b.ts': block('weight', 8), 'backend/c.ts': block('weight', 8) }
+  const baseline = await copies.collect(project(t, files))
+  const more = project(t, { ...files, 'backend/a.ts': `${twice}\nconst after = 1\n${block('weight', 8)}` })
+  const diff = compare(await copies.collect(more), baseline)
+  assert.deepEqual(worseFiles(diff), ['backend/a.ts'])
+  const places = (await copies.places?.(more, worseFiles(diff))) ?? []
+  assert.ok(places.some(place => place.includes('backend/a.ts:') && /backend\/[bc]\.ts:/.test(place)), places.join('\n'))
+})
+
+test('a copy between a script and a typed file is found', async t => {
+  const ctx = project(t, { 'theme/a.mjs': block('price', 8).replaceAll(/: number(\[\])?/g, ''), 'backend/b.ts': block('price', 8) })
+  assert.deepEqual([...(await copies.collect(ctx)).keys()].sort(), ['backend/b.ts', 'theme/a.mjs'])
+})
+
+test('two files with the same imports and nothing else in common pass', async t => {
+  const imports = ["import { execFile } from 'node:child_process'", "import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'", "import { homedir, tmpdir } from 'node:os'", "import { dirname, join } from 'node:path'", "import {\n  type Log,\n  warnOnce,\n} from '../core/log.ts'", "import { readJson, writeJson } from '../core/json.ts'"].join('\n')
+  const ctx = project(t, { 'backend/a.ts': `${imports}\n${block('price', 8)}`, 'backend/b.ts': `${imports}\nexport const other = () => existsSync('x')` })
+  assert.deepEqual(await copies.collect(ctx), new Map())
 })
 
 test('a copy pasted into another file fails, names both places and says what to do', async t => {
