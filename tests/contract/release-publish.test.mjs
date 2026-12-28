@@ -19,6 +19,10 @@ if (w.fails === did) process.exitCode = 1
 else if (did === 'list') process.stdout.write(execFileSync('jq', ['-r', args[args.indexOf('--jq') + 1]], { input: JSON.stringify(w.releases) }))
 else if (did === 'delete') w.releases = []
 else if (did === 'edit') w.releases[0].isDraft = false
+if (w.lost === did) {
+  w.releases[0].isDraft = false
+  process.exitCode = 1
+}
 if (did === 'create') {
   w.releases.push({ tagName: args[2], isDraft: true })
   w.notes = fs.readFileSync(args[args.indexOf('--notes-file') + 1], 'utf8')
@@ -84,6 +88,12 @@ test('a draft that a stopped try left is replaced, and a failed upload leaves no
     assert.equal(r.status, 1, fails)
     assert.deepEqual(r.releases, [], fails)
   }
+})
+
+test('a release that went live counts as published even when GitHub’s answer got lost', () => {
+  const r = publish(['v1.1.0', 'dist'], { lost: 'edit' })
+  assert.equal(r.status, 0, r.said)
+  assert.equal(r.releases[0].isDraft, false)
 })
 
 const { on, permissions, jobs } = parse(readFileSync(join(REPO, '.github/workflows/release.yml'), 'utf8'))

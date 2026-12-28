@@ -52,7 +52,7 @@ publish() {
     die "the upload failed, so $tag is not published"
   }
   say "Publishing $tag"
-  gh release edit "$tag" --repo "$SLUG" --draft=false || {
+  gh release edit "$tag" --repo "$SLUG" --draft=false || [[ $(is_draft "$tag") == false ]] || {
     drop_draft "$tag" || true
     die "publishing $tag failed"
   }

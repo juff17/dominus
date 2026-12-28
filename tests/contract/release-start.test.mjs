@@ -14,12 +14,13 @@ const args = process.argv.slice(2)
 const value = name => args[args.indexOf(name) + 1]
 const has = name => args.includes(name)
 const runs = JSON.parse(fs.readFileSync(process.env.GH_RUNS, 'utf8'))
-if (args.slice(0, 2).join(' ') !== 'run list') process.exit(1)
-if (value('--workflow') === 'release.yml') {
-  const pushed = execFileSync('git', ['ls-remote', '--tags', 'origin', value('--branch')], { encoding: 'utf8' })
+const tag = /release\\.yml\\/runs\\?branch=([^&]+)/.exec(args[1])?.[1]
+if (tag) {
+  const pushed = execFileSync('git', ['ls-remote', '--tags', 'origin', tag], { encoding: 'utf8' })
   process.stdout.write(pushed ? '7 1 completed https://release/7 success' : '')
   process.exit(0)
 }
+if (args.slice(0, 2).join(' ') !== 'run list') process.exit(1)
 const shown = runs.filter(r => (!has('--commit') || r.headSha === value('--commit')) && (!has('--event') || r.event === value('--event')))
 process.stdout.write(execFileSync('jq', ['-r', value('--jq')], { input: JSON.stringify(shown) }))
 `

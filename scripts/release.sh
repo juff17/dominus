@@ -175,15 +175,19 @@ build() {
   say "Built $DIST/$tgz ($(du -h "$DIST/$tgz" | cut -f1))"
 }
 
+is_draft() {
+  gh release list --repo "$SLUG" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$1\") | .isDraft"
+}
+
 check_unpublished() {
   local draft
-  draft=$(gh release list --repo "$SLUG" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$1\") | .isDraft") || die "couldn't read the releases from GitHub"
+  draft=$(is_draft "$1") || die "couldn't read the releases from GitHub"
   [[ $draft != *false* ]] || die "$1 is already published"
 }
 
 newest_run() {
-  gh run list --repo "$SLUG" --workflow release.yml --branch "$1" --limit 1 --json databaseId,attempt,status,conclusion,url \
-    --jq '.[0] // empty | "\(.databaseId) \(.attempt) \(.status) \(.url) \(.conclusion)"'
+  gh api "repos/$SLUG/actions/workflows/release.yml/runs?branch=$1&per_page=1" \
+    --jq '.workflow_runs[0] // empty | "\(.id) \(.run_attempt) \(.status) \(.html_url) \(.conclusion)"'
 }
 
 start_run() {
@@ -192,7 +196,7 @@ start_run() {
 }
 
 follow_run() {
-  local tag=$1 before=$2 old='' started='' seen='' run id attempt status url conclusion
+  local tag=$1 before=$2 old='' started='' seen='' unread='' run id attempt status url conclusion draft
   local again="scripts/release.sh --publish-only $tag" start_by=$((SECONDS + START_WAIT)) end=$((SECONDS + RELEASE_WAIT))
   read -r id attempt status url conclusion <<<"$before"
   if [[ $status == completed ]]; then
@@ -202,7 +206,13 @@ follow_run() {
     started=1
   fi
   while ((SECONDS < end)); do
-    run=$(newest_run "$tag") || run=''
+    if ! run=$(newest_run "$tag"); then
+      unread=1
+      start_by=$((SECONDS + START_WAIT))
+      sleep "$POLL"
+      continue
+    fi
+    unread=''
     read -r id attempt status url conclusion <<<"$run"
     if [[ -n $id && "$id $attempt" != "$old" ]]; then
       [[ $seen == "$id $attempt" ]] || say "GitHub builds, tests and publishes $tag: $url"
@@ -212,9 +222,16 @@ follow_run() {
           say "Live: https://github.com/$SLUG/releases/tag/$tag"
           return
           ;;
-        completed*) die "the release run of $tag ended in $conclusion, so $tag is a tag with nothing published: $url
+        completed*)
+          draft=$(is_draft "$tag") || die "the release run of $tag ended in $conclusion, and GitHub didn't say whether $tag is published: look at $url, then run $again"
+          if [[ $draft == *false* ]]; then
+            say "Live, though its newest run ended in $conclusion ($url): https://github.com/$SLUG/releases/tag/$tag"
+            return
+          fi
+          die "the release run of $tag ended in $conclusion, so $tag is a tag with nothing published: $url
 If the network, Docker or GitHub was at fault, run $again
-If the build is, leave the tag, fix the build and release the next version" ;;
+If the build is, leave the tag, fix the build and release the next version"
+          ;;
       esac
     elif [[ -z $seen ]] && ((SECONDS >= start_by)); then
       [[ -z $started ]] || die "GitHub shows no new release run of $tag: look at https://github.com/$SLUG/actions/workflows/release.yml, then run $again"
@@ -224,6 +241,7 @@ If the build is, leave the tag, fix the build and release the next version" ;;
     fi
     sleep "$POLL"
   done
+  [[ -z $unread ]] || die "couldn't read the release runs of $tag from GitHub: check gh auth status, then run $again"
   die "the release run of $tag didn't finish in $((RELEASE_WAIT / 60)) minutes: to follow it again, run $again"
 }
 

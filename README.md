@@ -979,7 +979,8 @@ Other modes:
   failed jobs again. A build that was already made is kept. A published release is refused.
 - **A hotfix while main has unreleased work:**
   1. Fix it on main first.
-  2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`.
+  2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`. For a tag
+     without `.github/workflows/release.yml`, cherry-pick the commit that added it first.
   3. Push it, start `gh workflow run tests.yml --ref release-0.4` and wait for it to pass.
   4. Run `scripts/release.sh patch` on that branch.
   5. Don't merge the branch back. Delete it once the next release from main ships.
