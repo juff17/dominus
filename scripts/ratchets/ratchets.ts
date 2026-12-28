@@ -47,6 +47,7 @@ const SUPPRESSIONS = [
   /#\s*noqa\b/,
   /#\s*type:\s*ignore\b/,
   /\bpyright:\s*ignore\b/,
+  /\bast-grep-ignore\b/,
 ]
 
 export function countSuppressions(text: string): number {
@@ -80,7 +81,7 @@ export const suppressions: Ratchet = {
     }
     return out
   },
-  fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable or noqa appeared. Fix the code the rule flags instead of silencing it.',
+  fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it.',
 }
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
@@ -103,7 +104,7 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FixedWait: 'fixed-wait' } as const
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait' } as const
 
 const counted = (ruleId: (typeof COUNTED)[keyof typeof COUNTED]) => async (ctx: Context): Promise<Counts> =>
   countMatches(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
@@ -163,7 +164,14 @@ const droppedErrors: Ratchet = {
   name: 'dropped-errors',
   baseline: 'scripts/ratchets/dropped-errors.txt',
   collect: counted(COUNTED.DroppedError),
-  fix: "A catch throws its error away. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
+  fix: "A catch throws its error away, or names it and never uses it. Name it (catch (err)) and show it to the user, rethrow it, or log it: warnOnce(log, 'what failed', err, { path }) from backend/core/log.ts stays quiet about a missing file and says the rest once.",
+}
+
+const fallbackValues: Ratchet = {
+  name: 'fallback-values',
+  baseline: 'scripts/ratchets/fallback-values.txt',
+  collect: counted(COUNTED.FallbackValue),
+  fix: "A catch returns an empty value, so a failure looks the same as nothing found. Return a failure the caller has to handle, or rethrow. If empty is right for one expected error, check for it and rethrow the rest: if (errCode(err) === 'ENOENT') return [], then throw err.",
 }
 
 const fixedWaits: Ratchet = {
@@ -214,7 +222,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fixedWaits, doubleCasts, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, doubleCasts, effects, layoutEffects]
 
 export function parseBaseline(text: string): Counts {
   const out: Counts = new Map()

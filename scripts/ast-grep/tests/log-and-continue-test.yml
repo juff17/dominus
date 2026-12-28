@@ -1,0 +1,20 @@
+id: log-and-continue
+valid:
+  - "try { save() } catch (err) { log.warn('save failed', { err }); say({ isOk: false, message: String(err) }) }"
+  - "try { save() } catch (err) { console.error(err); throw err }"
+  - "try { save() } catch (err) { console.error(err); setError(String(err)) }"
+  - "try { save() } catch (err) { console.error(err); why = String(err) }"
+  - "try { save() } catch (err) { console.error(err); return { error: String(err) } }"
+  - "try { save() } catch (err) { if (isGone(err)) console.error(err); else setError(String(err)) }"
+  - "save().catch(err => say({ isOk: false, message: String(err) }))"
+  - "save().catch(err => { console.error(err); setError(String(err)) })"
+invalid:
+  - "try { save() } catch (err) { console.error(err) }"
+  - "try { save() } catch (err) { log.warn('save failed', { err: errorMessage(err) }) }"
+  - "try { save() } catch (err) { console.error(err); return }"
+  - "try { save() } catch (err) { console.error(err); return null }"
+  - "try { save() } catch (err) { if (!isGone(err)) console.error(err) }"
+  - "try { save() } catch (err) { const why = errorMessage(err); console.error(why) }"
+  - "save().catch(err => console.error(err))"
+  - "save().catch(err => { console.error('save failed', err) })"
+  - "save().catch(console.error)"

@@ -1,0 +1,5 @@
+id: empty-value
+language: Tsx
+rule:
+  not: { kind: statement_block }
+  regex: (?s)^\(*\s*(\[\s*\]|\{\s*\}|''|""|``|null|undefined|void 0|false|0)\s*\)*(\s+(as|satisfies)\s.*)?$

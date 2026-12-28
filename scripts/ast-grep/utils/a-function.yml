@@ -1,0 +1,10 @@
+id: a-function
+language: Tsx
+rule:
+  any:
+    - kind: arrow_function
+    - kind: function_expression
+    - kind: function_declaration
+    - kind: generator_function
+    - kind: generator_function_declaration
+    - kind: method_definition

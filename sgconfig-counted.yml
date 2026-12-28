@@ -1,5 +1,7 @@
 ruleDirs:
   - scripts/ast-grep/counted
+utilDirs:
+  - scripts/ast-grep/utils
 testConfigs:
   - testDir: scripts/ast-grep/counted-tests
 languageGlobs:

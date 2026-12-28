@@ -1,5 +1,7 @@
 ruleDirs:
   - scripts/ast-grep/rules
+utilDirs:
+  - scripts/ast-grep/utils
 testConfigs:
   - testDir: scripts/ast-grep/tests
 languageGlobs:

@@ -2,15 +2,45 @@ id: dropped-error
 language: Tsx
 severity: info
 message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
-files: ["backend/**", "desktop/src/**", "plugins/**", "install/**", "scripts/**", "theme/**"]
-ignores: ["**/*.test.*"]
+ignores: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+utils:
+  throws:
+    has: { matches: a-throw, stopBy: { matches: a-function } }
+  uses-the-error:
+    has:
+      any: [{ kind: identifier }, { kind: shorthand_property_identifier }]
+      pattern: $ERR
+      not: { inside: { kind: unary_expression, has: { field: operator, regex: ^void$ } } }
+      stopBy: end
 rule:
   any:
     - kind: catch_clause
       all:
         - not: { has: { field: parameter, regex: . } }
-        - not: { has: { kind: throw_statement, stopBy: { kind: arrow_function } } }
+        - not: { has: { field: body, matches: throws } }
+    - kind: catch_clause
+      all:
+        - has: { field: parameter, kind: identifier, pattern: $ERR }
+        - not: { has: { field: body, any: [{ matches: throws }, { matches: uses-the-error }] } }
     - kind: call_expression
       all:
         - has: { field: function, regex: \.catch$ }
-        - has: { field: arguments, regex: ^\(\(\) => }
+        - has: { field: arguments, regex: '^\(\s*(async\s*)?(\(\s*\)[^=]*=>|function\s*\w*\s*\(\s*\))' }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has:
+            field: arguments
+            has:
+              matches: a-function
+              all:
+                - any:
+                    - has: { field: parameter, pattern: $ERR }
+                    - has: { field: parameters, has: { nthChild: 1, has: { field: pattern, kind: identifier, pattern: $ERR } } }
+                - not:
+                    has:
+                      field: body
+                      any:
+                        - { matches: throws }
+                        - { matches: uses-the-error }
+                        - { kind: identifier, pattern: $ERR }

@@ -60,10 +60,11 @@ test('suppressions counts one per line of each directive kind', () => {
     '// @ts-expect-error why',
     '# shellcheck disable=SC2046',
     'x = 1  # noqa: E501',
+    '// ast-grep-ignore: secret-default',
     '# shellcheck source=lib.sh',
     'plain line',
   ].join('\n')
-  assert.equal(countSuppressions(text), 4)
+  assert.equal(countSuppressions(text), 5)
 })
 
 test('suppressions leaves the ratchet folder and non-code files alone', async () => {

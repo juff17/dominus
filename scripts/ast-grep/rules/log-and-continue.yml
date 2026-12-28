@@ -1,0 +1,45 @@
+id: log-and-continue
+language: Tsx
+severity: error
+message: 'This only logs the failure, so the user never sees it. Show it, for example with say({ isOk: false, message }), or rethrow it.'
+note: If one kind of failure is expected, check for it in code, such as by its error code, and show or rethrow the rest.
+files:
+  - desktop/src/renderer/**
+ignores:
+  - "**/*.test.*"
+utils:
+  only-logs:
+    all:
+      - has: { matches: logging-call, stopBy: end }
+      - not:
+          has:
+            any:
+              - kind: throw_statement
+              - kind: assignment_expression
+              - kind: augmented_assignment_expression
+              - kind: update_expression
+              - kind: await_expression
+              - kind: return_statement
+                has: { kind: expression, not: { matches: empty-value } }
+              - kind: call_expression
+                not:
+                  any:
+                    - matches: logging-call
+                    - inside: { matches: logging-call, stopBy: end }
+                    - inside: { kind: lexical_declaration, stopBy: end }
+                    - inside: { kind: if_statement, field: condition, stopBy: end }
+            stopBy: end
+rule:
+  any:
+    - kind: catch_clause
+      has: { field: body, matches: only-logs }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has:
+            field: arguments
+            has:
+              any:
+                - regex: (?i)^(.*\.)?(console|log|logger)(\(\))?\.(trace|debug|info|log|warn|error)$
+                - matches: a-function
+                  has: { field: body, any: [{ matches: logging-call }, { matches: only-logs }] }
