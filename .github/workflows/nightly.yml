@@ -85,10 +85,6 @@ jobs:
           node-version: "26"
           check-latest: true
       - run: npm ci
-      - run: mkdir -p results && gh run download "$GITHUB_RUN_ID" --repo "$REPO" --pattern 'nightly-*' --dir results || echo "No results to download"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
       - run: node tests/nightly/report.mjs results
         env:
           GH_TOKEN: ${{ github.token }}

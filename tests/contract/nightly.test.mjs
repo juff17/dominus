@@ -38,6 +38,7 @@ test('the workflow runs what the list holds, every night and by hand, and report
   assert.equal(flow.jobs.run.strategy['fail-fast'], false)
   assert.equal(flow.jobs.report.if, 'always()')
   assert.deepEqual(flow.jobs.report.needs, ['list', 'run'])
+  assert.equal(flow.jobs.run.steps.find(s => s.uses?.startsWith('actions/upload-artifact@')).if, 'always()')
   const listed = spawnSync(process.execPath, ['tests/nightly/run.mjs', '--list', 'chaos property'], { cwd: REPO, encoding: 'utf8' })
   assert.deepEqual(JSON.parse(listed.stdout).map(t => t.name), ['property', 'chaos'])
   assert.throws(() => pick('chaos nope'), /No nightly test is called nope/)
@@ -72,20 +73,30 @@ test('a test that hangs is stopped with all it started, and shows as timed out e
   assert.ok(state === '' || state.startsWith('Z'), `still there: ${state}`)
   assert.equal((await sh('trap "exit 0" TERM; sleep 300 & wait', { ms: 500 })).outcome, 'timed out')
   const stop = new AbortController()
-  const stopped = sh('trap "exit 0" TERM; sleep 300 & wait', { stop: stop.signal })
-  stop.abort()
-  assert.equal((await stopped).outcome, 'failed')
+  const stopped = await sh('trap "exit 0" TERM; echo ready; sleep 300 & wait', { stop: stop.signal, show: text => text.includes('ready') && stop.abort() })
+  assert.equal(stopped.outcome, 'failed')
+  assert.match(stopped.said, /Stopped from outside/)
 })
 
 test('a test with no result, or one from another commit, did not run', () => {
-  const settled = settle(['a', 'b', 'c'], [passed('a'), { ...passed('b'), commit: OTHER }], COMMIT)
+  const settled = settle(['a', 'b', 'c'], [passed('a'), { ...passed('b'), commit: OTHER }], COMMIT, [])
   assert.deepEqual(settled.map(r => r.outcome), ['passed', 'did not run', 'did not run'])
   assert.deepEqual(settled[2].repeat, ['npm run nightly -- c'])
+})
+
+test('a pass left by an earlier attempt does not count when the job then broke', () => {
+  const jobs = [{ name: 'a', conclusion: 'failure' }, { name: 'b', conclusion: 'success' }]
+  const settled = settle(['a', 'b'], [passed('a'), passed('b')], COMMIT, jobs)
+  assert.deepEqual(settled.map(r => r.outcome), ['did not run', 'passed'])
+  assert.match(settled[0].said, /earlier attempt/)
 })
 
 test('the tests workflow counts through its newest full run of the last 12 hours', () => {
   const runs = [run(1, '2026-12-26T06:00:00Z'), run(2, '2026-12-28T06:30:00Z'), run(3, '2026-12-28T07:00:00Z', { event: 'push', conclusion: 'failure' })]
   assert.equal(newestFull(runs, NOW)?.id, 2)
+  const going = run(4, '2026-12-28T17:50:00Z', { event: 'workflow_dispatch', status: 'in_progress', conclusion: null })
+  assert.equal(newestFull([...runs, going], NOW)?.id, 2)
+  assert.equal(newestFull([going], NOW)?.id, 4)
   assert.equal(suitesResult(newestFull([runs[0], runs[2]], NOW), COMMIT).outcome, 'did not run')
   assert.equal(suitesResult(runs[1], COMMIT).outcome, 'passed')
   assert.equal(suitesResult(run(4, '', { status: 'in_progress', conclusion: null }), COMMIT).outcome, 'timed out')
@@ -106,22 +117,53 @@ test('the page counts what did not pass, and output can’t break out of its blo
   assert.match(summary([passed('a')], COMMIT, []), /## All 1 passed/)
 })
 
+/** @param {string} name @param {string} gh */
+function reportWith(name, gh) {
+  const box = join(root, name)
+  mkdirSync(join(box, 'bin'), { recursive: true })
+  writeFileSync(join(box, 'bin', 'gh'), `#!/bin/sh\n${gh}\n`, { mode: 0o755 })
+  const env = { PATH: `${join(box, 'bin')}:${process.env.PATH}`, REPO: 'acme/web', COMMIT, GITHUB_RUN_ID: '9', GITHUB_STEP_SUMMARY: join(box, 'page') }
+  return {
+    box,
+    /** @param {string} tests */
+    report: tests => spawnSync(process.execPath, [join(REPO, 'tests/nightly/report.mjs'), join(box, 'results')], { cwd: box, env: { ...env, TESTS: tests }, encoding: 'utf8' }),
+  }
+}
+const JOBS = '{"jobs":[],"workflow_runs":[]}'
+
 test('the report fails on a missing or broken result, and passes only when every test did', () => {
-  const bin = join(root, 'bin')
-  const results = join(root, 'results', 'nightly-chaos')
-  for (const d of [bin, results]) mkdirSync(d, { recursive: true })
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '{"workflow_runs":[]}'\n`, { mode: 0o755 })
-  const page = join(root, 'page')
-  const report = tests => spawnSync(process.execPath, [join(REPO, 'tests/nightly/report.mjs'), join(root, 'results')], { cwd: root, env: { PATH: `${bin}:${process.env.PATH}`, REPO: 'acme/web', COMMIT, TESTS: tests, GITHUB_STEP_SUMMARY: page }, encoding: 'utf8' })
-  writeFileSync(join(results, 'chaos.json'), '{"test":"chaos"}')
-  assert.equal(report('chaos').status, 1)
-  writeFileSync(join(results, 'chaos.json'), JSON.stringify(passed('chaos')))
+  const { box, report } = reportWith('report', `echo '${JOBS}'`)
+  mkdirSync(join(box, 'results', 'nightly-chaos'), { recursive: true })
+  const file = join(box, 'results', 'nightly-chaos', 'chaos.json')
+  for (const broken of ['{"test":"chaos"}', '{"test":']) {
+    writeFileSync(file, broken)
+    const r = report('chaos')
+    assert.equal(r.status, 1)
+    assert.match(r.stdout, /\| chaos \| ⚠️ did not run/)
+    assert.match(r.stdout, /chaos\.json could not be read/)
+  }
+  writeFileSync(file, JSON.stringify(passed('chaos')))
   const ok = report('chaos')
   assert.equal(ok.status, 0, ok.stderr)
-  assert.match(readFileSync(page, 'utf8'), /All 1 passed/)
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'nightly.json'), 'utf8')), { commit: COMMIT, results: [passed('chaos')] })
-  assert.equal(report('chaos property').status, 1)
+  assert.match(readFileSync(join(box, 'page'), 'utf8'), /All 1 passed/)
+  assert.deepEqual(JSON.parse(readFileSync(join(box, 'nightly.json'), 'utf8')), { commit: COMMIT, results: [passed('chaos')] })
+  const missing = report('chaos property')
+  assert.equal(missing.status, 1)
+  assert.match(missing.stdout, /\| property \| ⚠️ did not run/)
   const all = report('')
   assert.equal(all.status, 1)
   assert.match(all.stdout, /tests\.yml \| ⚠️ did not run/)
+})
+
+test('when GitHub does not answer, the page still shows the results, says so, and is not green', () => {
+  const { box, report } = reportWith('offline', 'echo "HTTP 502" >&2; exit 1')
+  const none = report('chaos')
+  assert.equal(none.status, 1)
+  assert.match(none.stdout, /The results could not be downloaded/)
+  mkdirSync(join(box, 'results'))
+  writeFileSync(join(box, 'results', 'chaos.json'), JSON.stringify(passed('chaos')))
+  const r = report('chaos')
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /\| chaos \| ✅ passed/)
+  assert.match(r.stdout, /This run's jobs could not be read from GitHub/)
 })

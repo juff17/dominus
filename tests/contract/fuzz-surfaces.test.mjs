@@ -33,6 +33,7 @@ test('every command and hook is on the list', () => {
 })
 
 test('the fuzzers run every night and by hand, and never on a commit, a PR, a merge or a release', () => {
+  assert.ok(['fuzz-api', 'fuzz-forge', 'fuzz-guard'].every(name => NIGHTLY.some(t => t.name === name)))
   assert.deepEqual(FUZZERS.filter(f => !NIGHTLY.some(t => t.name === `fuzz-${f}`)), [])
   assert.doesNotMatch(read('scripts/release.sh'), /fuzz/)
   assert.doesNotMatch(read('.github/workflows/tests.yml'), /fuzz/)

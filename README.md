@@ -742,14 +742,14 @@ expressions and the entries of a list are never broken, so a perfect score says 
 ### Nightly tests
 
 [`nightly.yml`](.github/workflows/nightly.yml) runs every slow test on the newest `main` each night,
-each on a machine of its own: the property-based tests with 2000 times the inputs, the chaos tests,
+each on a machine of its own: the property-based tests with 400 times the inputs, the chaos tests,
 the API tests ten times under load, every fuzzer, and mutation tests for each area.
 
 ```bash
 gh workflow run nightly.yml                              # all of them now
 gh workflow run nightly.yml -f tests="chaos fuzz-api"    # the ones you name
 npm run nightly -- chaos                                 # one, on your machine, as the job runs it
-npm run nightly -- --list                                # their names and time limits in minutes
+npm run nightly -- --list                                # their names, and each job's limit: the test's own plus 20 minutes
 ```
 
 The run's page on GitHub is the one place to look. It has a table with each test's result, time and
@@ -761,6 +761,8 @@ it are the last 14 nights, those that didn't run included. The same results are 
 - A test that fails or runs out of time doesn't stop the others, and the run turns red.
 - A test that left no result counts as `did not run`, never as passed.
 - GitHub often starts scheduled runs hours late, and can skip one.
+- A run of a few tests by hand that passes also clears the note that `main` is red, so check the last
+  full night before you trust it.
 
 To add a slow test, add one entry to [`tests/nightly/tests.mjs`](tests/nightly/tests.mjs): its name,
 its command and its limit in minutes, at most 340. The command must exit with 0 only when it passed,
