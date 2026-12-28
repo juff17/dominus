@@ -94,13 +94,13 @@ test('stale packages are installed beside the old ones, which stay until the swi
 })
 
 test('an install that fails keeps the old packages, leaves nothing behind and says why', () => {
-  npm('echo "network is down" >&2; exit 1')
+  npm('echo "network is down" >&2; echo "at line 1" >&2; exit 1')
   const { root, desktop } = checkout({ desktop: true })
   const said: string[] = []
   swapPackages(stagePackages(root, l => said.push(l)), l => said.push(l))
   assert.equal(which(desktop), 'old')
   assert.deepEqual(stages(desktop), [])
-  assert.match(said.join('\n'), /couldn’t install the npm packages of desktop\/, so the old ones stay: network is down/)
+  assert.match(said.join('\n'), /couldn’t install the npm packages of desktop\/, so the old ones stay: network is down\. Run npm run setup/)
 })
 
 test('a switch that fails puts the old packages back', () => {

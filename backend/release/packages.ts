@@ -66,7 +66,7 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
       log.info('packages installed', { path: dir, ms: Date.now() - t0 })
     } catch (err) {
       log.error('packages not installed', { path: dir, err: errorMessage(err), ms: Date.now() - t0 })
-      say(`  couldn’t install the npm packages of ${part.name}, so the old ones stay: ${errorMessage(err)}. Run npm run setup in the checkout.`)
+      say(`  couldn’t install the npm packages of ${part.name}, so the old ones stay: ${errorMessage(err).split('\n')[0]}. Run npm run setup in the checkout.`)
     }
   }
   return staged
