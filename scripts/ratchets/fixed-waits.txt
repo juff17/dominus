@@ -1,0 +1,8 @@
+backend/bin/lib/logs-wait.ts 1
+backend/core/lock.ts 1
+backend/core/windows.ts 1
+backend/mcp/http.ts 1
+backend/release/cli.ts 1
+backend/services/logs/follow-kube.ts 1
+backend/services/watchers/shared.ts 1
+plugins/diagram-pane/render/draw.mjs 1

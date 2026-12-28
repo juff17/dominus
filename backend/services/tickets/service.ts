@@ -324,7 +324,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         log.debug('rule skipped', { id: key, role: rule.role, column, why: 'running' })
         continue
       }
-      work.track(fireOne(key, rule))
+      void work.track(fireOne(key, rule))
     }
   }
 

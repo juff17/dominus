@@ -1,0 +1,44 @@
+id: no-unawaited-async-map
+language: Tsx
+severity: error
+message: "map with an async callback gives promises, not results. Write await Promise.all(items.map(async item => ...))."
+note: Promise.allSettled, any and race count too, and so does passing the list to one of them further down in the same block.
+utils:
+  a-function:
+    any: [{ kind: arrow_function }, { kind: function_expression }, { kind: function_declaration }, { kind: method_definition }]
+  a-promise-group:
+    kind: call_expression
+    has: { field: function, regex: ^Promise\.(all|allSettled|any|race)$ }
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        has: { field: property, regex: ^map$ }
+    - has:
+        field: arguments
+        has:
+          any: [{ kind: arrow_function }, { kind: function_expression }]
+          has: { regex: ^async$ }
+    - not:
+        inside:
+          matches: a-promise-group
+          stopBy: { matches: a-function }
+    - not:
+        inside:
+          kind: variable_declarator
+          stopBy: { matches: a-function }
+          all:
+            - has: { field: name, pattern: $PROMISES }
+            - inside:
+                kind: lexical_declaration
+                precedes:
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    all:
+                      - matches: a-promise-group
+                      - has:
+                          field: arguments
+                          has: { stopBy: end, pattern: $PROMISES }

@@ -203,7 +203,7 @@ export function CreateTicket({ close }: { close: () => void }) {
       <TicketForm
         close={close}
         onWritten={() => {
-          go({ screen: Screen.Tickets, tab: 'drafts' })
+          void go({ screen: Screen.Tickets, tab: 'drafts' })
           close()
         }}
       />

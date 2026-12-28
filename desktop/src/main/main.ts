@@ -280,8 +280,13 @@ ipcMain.on('app:dismissUpdate', () => {
 })
 ipcMain.handle('app:restart', () => runCli(['restart']))
 
-ipcMain.on('clipboard:write', (_e, text: unknown) => {
-  if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text)
+ipcMain.on('clipboard:write', async (_e, text: unknown) => {
+  if (typeof text !== 'string' || text.length > 1_000_000) return
+  try {
+    await clipboard.writeText(text)
+  } catch (err) {
+    log.error('text not copied', { chars: text.length, err: errorMessage(err) })
+  }
 })
 
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024
@@ -336,7 +341,7 @@ app.whenReady().then(() => {
   guardPermissions()
   tray.sync()
   void windows.openMain()
-})
+}).catch(err => log.error('desktop start failed', { err: errorMessage(err), stack: err instanceof Error ? err.stack : undefined }))
 
 process.on('SIGTERM', () => app.quit())
 

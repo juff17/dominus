@@ -2,7 +2,6 @@ id: fixed-wait
 language: Tsx
 severity: info
 message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
-files: ["**/*.test.*", "tests/**", "desktop/tests/**"]
 utils:
   a-function:
     any: [{ kind: arrow_function }, { kind: function_expression }, { kind: function_declaration }, { kind: method_definition }]

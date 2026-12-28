@@ -117,6 +117,7 @@ jobs:
         working-directory: desktop
       - run: npm run ratchets
       - run: npm run knip
+      - run: npm run lint:promises
       - run: npm run lint:ast-grep
       - run: npm run test:ast-grep
       - run: npm run check:links
