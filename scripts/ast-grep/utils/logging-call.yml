@@ -1,0 +1,7 @@
+id: logging-call
+language: Tsx
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: (?i)^(.*\.)?((console|log|logger)(\(\))?\??\.(trace|debug|info|log|warn|error)|log|warnOnce)$

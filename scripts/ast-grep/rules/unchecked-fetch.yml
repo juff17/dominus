@@ -1,0 +1,87 @@
+id: unchecked-fetch
+language: Tsx
+severity: error
+message: This reads a response without checking that the request worked, so an error page is treated as data. Check it first, as in if (!res.ok) throw new Error(`${url} answered ${res.status}`).
+note: fetch only rejects when nothing answers. A 404 or a 500 is a normal response with ok false.
+ignores: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+utils:
+  a-fetch:
+    kind: call_expression
+    has: { field: function, regex: '^((globalThis|window|self|net)\.)?fetch$' }
+  a-response:
+    kind: await_expression
+    has:
+      any:
+        - matches: a-fetch
+        - kind: call_expression
+          has:
+            field: function
+            kind: member_expression
+            all:
+              - has: { field: object, matches: a-fetch }
+              - has: { field: property, regex: ^(catch|finally)$ }
+  read-name:
+    regex: ^(json|text|blob|arrayBuffer|bytes|formData|body)$
+  reads-unchecked:
+    all:
+      - has:
+          kind: member_expression
+          all:
+            - has: { field: object, pattern: $RES }
+            - has: { field: property, matches: read-name }
+          stopBy: end
+      - not:
+          has:
+            any:
+              - kind: call_expression
+                has: { field: arguments, has: { pattern: $RES } }
+                not: { matches: logging-call }
+              - kind: member_expression
+                all:
+                  - has: { field: object, pattern: $RES }
+                  - has: { field: property, regex: ^(ok|status)$ }
+                  - not: { inside: { matches: logging-call, stopBy: { matches: a-function } } }
+              - kind: variable_declarator
+                all:
+                  - has: { field: value, pattern: $RES }
+                  - has: { field: name, regex: \b(ok|status)\b }
+            stopBy: end
+rule:
+  any:
+    - kind: variable_declarator
+      all:
+        - has: { field: name, kind: identifier, pattern: $RES }
+        - has: { field: value, matches: a-response }
+        - inside:
+            any: [{ matches: a-function }, { kind: program }]
+            matches: reads-unchecked
+            stopBy: { any: [{ matches: a-function }, { kind: program }] }
+    - kind: assignment_expression
+      all:
+        - has: { field: left, kind: identifier, pattern: $RES }
+        - has: { field: right, matches: a-response }
+        - inside:
+            any: [{ matches: a-function }, { kind: program }]
+            matches: reads-unchecked
+            stopBy: { any: [{ matches: a-function }, { kind: program }] }
+    - kind: variable_declarator
+      all:
+        - has: { field: value, matches: a-response }
+        - has: { field: name, kind: object_pattern, regex: \b(json|text|blob|arrayBuffer|bytes|formData|body)\b, not: { regex: \b(ok|status)\b } }
+    - kind: member_expression
+      all:
+        - has: { field: object, kind: parenthesized_expression, has: { matches: a-response } }
+        - has: { field: property, matches: read-name }
+    - kind: call_expression
+      all:
+        - has: { field: function, kind: member_expression, all: [{ has: { field: object, matches: a-fetch } }, { has: { field: property, regex: ^then$ } }] }
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: a-function
+              all:
+                - any:
+                    - has: { field: parameter, pattern: $RES }
+                    - has: { field: parameters, has: { nthChild: 1, has: { field: pattern, kind: identifier, pattern: $RES } } }
+                - matches: reads-unchecked

@@ -1,0 +1,24 @@
+id: fallback-value
+language: Tsx
+severity: info
+message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
+ignores: ["**/*.test.*", "tests/**", "desktop/tests/**"]
+utils:
+  returns-empty:
+    all:
+      - has: { kind: return_statement, has: { matches: empty-value }, stopBy: { matches: a-function } }
+      - not: { has: { matches: a-throw, stopBy: { matches: a-function } } }
+rule:
+  any:
+    - kind: catch_clause
+      has: { field: body, matches: returns-empty }
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: \.catch$ }
+        - has:
+            field: arguments
+            has:
+              matches: a-function
+              has:
+                field: body
+                any: [{ matches: empty-value }, { matches: returns-empty }]

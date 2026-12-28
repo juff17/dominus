@@ -1,0 +1,4 @@
+id: a-throw
+language: Tsx
+rule:
+  kind: throw_statement
