@@ -28,6 +28,7 @@ import {
   report,
   suppressions,
 } from './ratchets.ts'
+import { sameTypes } from './same-types.ts'
 
 const ctx = (files: Map<string, string>): Context => ({ files, tool: async () => '' })
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n\n')
@@ -284,13 +285,33 @@ test('a wait of a fixed time is counted, in a test or in the app, and a poll wit
     writeFileSync(join(dir, path), `async function body() { ${line} }\n`)
     files.set(path, line)
   }
-  const tool = (bin: string, args: string[]): string => {
-    const r = spawnSync(join(ROOT, 'node_modules', '.bin', bin), args.map(a => (a.endsWith('.yml') ? join(ROOT, a) : a)), { cwd: dir, encoding: 'utf8' })
-    assert.equal(r.stderr, '')
-    return r.stdout
-  }
   const fixedWaits = RATCHETS.find(r => r.name === 'fixed-waits') ?? assert.fail()
-  assert.deepEqual([...(await fixedWaits.collect({ files, tool: async (bin, args) => tool(bin, args) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
+  assert.deepEqual([...(await fixedWaits.collect({ files, tool: toolIn(dir) }))].sort(), [...files.keys()].filter(p => p.includes('/wait-')).sort().map(p => [p, 1]))
+})
+
+test('types with the same fields are paired by name, and a different, small or extended one is not', async t => {
+  const files = new Map([
+    ['a.ts', 'export type Row = { id: string; at: number; tags: { name: string; on: boolean }[] }\ntype Pair = { x: number; y: number }\n'],
+    ['b.tsx', "interface Line {\n  tags: {\n    name: string\n    on: boolean\n  }[]\n  at: number\n  id: string\n}\ntype Point = { x: number; y: number }\n"],
+    ['c.ts', 'type Loose = { id?: string; at: number; tags: { name: string; on: boolean }[] }\ntype Fixed = { readonly id: string; at: number; tags: { name: string; on: boolean }[] }\n'],
+    ['d.ts', 'interface More extends Base { id: string; at: number; tags: { name: string; on: boolean }[] }\ntype Mixed = Base & { id: string; at: number; tags: { name: string; on: boolean }[] }\n'],
+    ['e.ts', "type How = { a: 'x' | 'y'; b: () => void; c: number }\ntype Way = {\n  c: number\n  b: () => void\n  a:\n    'x'\n    | 'y'\n}\n"],
+  ])
+  const dir = mkdtempSync(join(tmpdir(), 'same-types-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const [path, text] of files) writeFileSync(join(dir, path), text)
+  const copiedTypes = RATCHETS.find(r => r.name === 'same-types') ?? assert.fail()
+  const collect = () => copiedTypes.collect({ files, tool: toolIn(dir) })
+  assert.deepEqual(await collect(), new Map([['a.ts Row = b.tsx Line', 1], ['e.ts How = e.ts Way', 1]]))
+
+  const before = await collect()
+  files.set('z.ts', 'type Third = { at: number; id: string; tags: { name: string; on: boolean }[] }\n')
+  writeFileSync(join(dir, 'z.ts'), files.get('z.ts')!)
+  const diff = compare(await collect(), before)
+  assert.deepEqual(diff, { added: [['a.ts Row = z.ts Third', 1], ['b.tsx Line = z.ts Third', 1]], grown: [], stale: [] })
+
+  files.delete('b.tsx')
+  assert.deepEqual([...(await collect()).keys()], ['a.ts Row = z.ts Third', 'e.ts How = e.ts Way'], 'an untracked file is left out')
 })
 
 test('x! is counted in the backend, the desktop app and the plugins, but not in tests or their setup', async t => {
@@ -307,4 +328,32 @@ test('x! is counted in the backend, the desktop app and the plugins, but not in 
   }
   const nonNulls = RATCHETS.find(r => r.name === 'non-nulls') ?? assert.fail()
   assert.deepEqual([...(await nonNulls.collect({ files, tool: toolIn(dir) }))].sort(), counted.sort().map(p => [p, 2]))
+})
+
+test('how a type is laid out does not hide a copy, and what its fields hold does tell types apart', () => {
+  const pairs = (a: string[], b: string[]): number => {
+    const of = (file: string, fields: string[]) => fields.map(text => ({ file, ruleId: 'x', text, metaVariables: { single: { NAME: { text: 'T', range: { byteOffset: { start: 5 } } } } } }))
+    const both = [...of('a.ts', ['id: string', 'at: number', ...a]), ...of('b.ts', ['at: number', 'id: string', ...b])]
+    return sameTypes(JSON.stringify(both), new Map([['a.ts', ''], ['b.ts', '']]), 'x').size
+  }
+  for (const [a, b] of [
+    ["how: 'x' | 'y'", "how:\n    | 'x'\n    | 'y'"],
+    ["how: 'x' | 'y'", "how: 'y' | 'x'"],
+    ['in: { a: string; b: number }', 'in: {\n    b: number,\n    a: string,\n  }'],
+    ['in: { a: { c: X; d: Y }; b: number }', 'in: { b: number; a: { d: Y; c: X } }'],
+    ['on:  (a: X,  b: Y) => void', 'on: (a: X, b: Y) => void'],
+  ] as const) assert.equal(pairs([a], [b]), 1, `${a} is ${b}`)
+  for (const [a, b] of [
+    ["how: 'x' | 'y'", "how: 'x' | 'z'"],
+    ['in: { a: string; b: number }', 'in: { a: string; b?: number }'],
+    ['in: { a: string }[]', 'in: { a: string }'],
+    ['in: { a: { b: X; c: Y } }', 'in: { a: { b: X }; c: Y }'],
+    ['on: (a: X) => void', 'on: (a: Y) => void'],
+  ] as const) assert.equal(pairs([a], [b]), 0, `${a} is not ${b}`)
+})
+
+test('two types of one name in one file stay apart, and each copy of them counts', () => {
+  const of = (file: string, start: number, ruleId = 'x') => ['a: X', 'b: Y', 'c: Z'].map(text => ({ file, ruleId, text, metaVariables: { single: { NAME: { text: 'T', range: { byteOffset: { start } } } } } }))
+  const tracked = new Map([['a.ts', ''], ['b.ts', '']])
+  assert.deepEqual(sameTypes(JSON.stringify([...of('a.ts', 5), ...of('a.ts', 90), ...of('./b.ts', 5), ...of('b.ts', 200, 'other')]), tracked, 'x'), new Map([['a.ts T = a.ts T', 1], ['a.ts T = b.ts T', 2]]))
 })

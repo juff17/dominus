@@ -1,3 +1,5 @@
+import { sameTypes } from './same-types.ts'
+
 export type Counts = Map<string, number>
 
 export type Context = {
@@ -108,12 +110,12 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop', NonNull: 'non-null' } as const
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop', NonNull: 'non-null', TypeField: 'type-field' } as const
 
 const allowed = (ruleId: string, when: string): string => `When ${when}, put // ast-grep-ignore: ${ruleId} on the line above.`
 
-const counted = (ruleId: (typeof COUNTED)[keyof typeof COUNTED]) => async (ctx: Context): Promise<Counts> =>
-  countMatches(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
+const counted = (ruleId: (typeof COUNTED)[keyof typeof COUNTED], count = countMatches) => async (ctx: Context): Promise<Counts> =>
+  count(await ctx.tool('ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact', '.']), ctx.files, ruleId)
 
 const comments: Ratchet = {
   name: 'comments',
@@ -194,6 +196,13 @@ const awaitsInLoops: Ratchet = {
   fix: `An await inside a loop appeared, so the steps run one at a time. Run them together with await Promise.all(items.map(async item => ...)). ${allowed(COUNTED.AwaitInLoop, 'the order or a rate limit matters, or the loop polls')}`,
 }
 
+const copiedTypes: Ratchet = {
+  name: 'same-types',
+  baseline: 'scripts/ratchets/same-types.txt',
+  collect: counted(COUNTED.TypeField, sameTypes),
+  fix: `Two types have the same fields, whatever their names or order. If a field's type is itself a name, check first that both sides mean the same type. Then keep one, export it and bring it in with import type. Between backend/ and the desktop app, keep the one in backend/. If that import breaks the desktop type check, move the type to a small file of its own. When the two only match by chance, or can't share a type, add a line to scripts/ratchets/same-types.txt, such as: a.ts Row = b.ts Line 1`,
+}
+
 const DOUBLE_CAST = /\bas unknown as\b/g
 
 export const doubleCasts: Ratchet = {
@@ -242,7 +251,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, doubleCasts, nonNulls, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, copiedTypes, doubleCasts, nonNulls, effects, layoutEffects]
 
 export const worseFiles = (diff: Diff): string[] => [...diff.added, ...diff.grown].map(([path]) => path)
 
