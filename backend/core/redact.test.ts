@@ -52,3 +52,18 @@ test('bytes that are not text come out as they went in', () => {
   const r = redactor([{ name: 'S', value: 'zzzzzz' }])
   assert.deepEqual(Buffer.concat([r.push(bytes), r.end()]), bytes)
 })
+
+test('with no secrets, or only empty ones, every byte goes through at once', () => {
+  for (const secrets of [[], [{ name: 'EMPTY', value: '' }]]) {
+    const r = redactor(secrets)
+    assert.equal(r.push(Buffer.from('all of it')).toString(), 'all of it')
+    assert.equal(r.end().toString(), '')
+  }
+})
+
+test('only a tail that could still become a secret waits for the next write', () => {
+  const r = redactor([{ name: 'S', value: 'abcd' }])
+  assert.equal(r.push(Buffer.from('xabc')).toString(), 'x')
+  assert.equal(r.push(Buffer.from('dabcd')).toString(), '<S><S>')
+  assert.equal(r.end().toString(), '')
+})

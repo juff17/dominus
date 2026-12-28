@@ -688,6 +688,55 @@ runs with [`fault.mjs`](tests/chaos/fault.mjs) loaded, which kills it at a named
 fails the writes under a folder. No real disk is filled. A restart of the computer is covered by
 `tests/e2e/monitors-restart.test.mjs`.
 
+### Mutation tests
+
+A mutation test breaks the code on purpose, such as `>=` to `>`, and runs the tests that reach it. If
+they still pass, the break survived and the tests have a hole. Run it when an agent wrote both the
+code and its tests, or before you trust a change in one of these areas:
+
+| Area | Code | Time |
+|---|---|---|
+| `guard` | `plugins/dominus/lib/ts` | 4 min |
+| `sandbox` | `backend/agents/sandbox-policy.ts` | 3 s |
+| `proposals` | `backend/services/proposals` | 11 min |
+| `redaction` | `backend/core/redact.ts` | 10 s |
+
+```bash
+npm run mutation                            # all four areas
+npm run mutation -- guard redaction         # the ones you name
+npm run mutation -- --changed               # only the lines this branch changed since origin/main
+npm run mutation -- guard --file <path>     # only one file of an area
+npm run mutation -- guard --save            # keeps a higher score as the new baseline
+```
+
+The times are for 16 CPUs, where it uses 5. `--workers` sets another number, but a busy machine makes
+tests run out of time, and that counts as caught. Nothing runs it on a commit or a PR.
+
+The score is the share of breaks that a test caught. Each area's lowest allowed score is in
+[`baseline.json`](scripts/mutation/baseline.json), and the command exits with 1 when one scores
+less. With `--changed` or `--file` the same number holds for the breaks in those lines. `--save`
+never lowers it, so do that by hand and say why in the PR.
+
+A survivor is listed with its file, line and kind, then the line as it was and as it was broken:
+
+```
+  backend/services/proposals/policy.ts:23 [true]
+    - if (comment?.act === 'ignore') return { policy: Policy.Off, rules: [], isFixed: true, off: comment }
+    + if (comment?.act === 'ignore') return { policy: Policy.Off, rules: [], isFixed: false, off: comment }
+```
+
+Read it as a question: what would go wrong for a user if this line were the broken one?
+
+- **Something would:** add a test that fails on the broken line, and check that the survivor is gone.
+- **Nothing could,** because both lines always give the same answer: add the break to
+  [`harmless.json`](scripts/mutation/harmless.json) with the reason. It is then left out of the score.
+  The command stops when an entry no longer fits the code.
+
+It finds what to break with ast-grep and writes each break to a copy of the repo. StrykerJS was tried
+and doesn't fit: it switches its breaks on with an environment variable, which the programs a test
+starts with a clean environment never get, so it scored `protected.ts` 0 of 87. Texts, regular
+expressions and the entries of a list are never broken, so a perfect score says nothing about those.
+
 ### Seeing your change
 
 `npm run look` boots the app on fake data, on a display of its own, and takes screenshots. Nothing of

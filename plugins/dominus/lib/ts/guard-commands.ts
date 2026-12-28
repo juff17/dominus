@@ -41,10 +41,12 @@ function commands(whole: string): [Command[], string] {
   return [[], text + rest]
 }
 
+const programOf = (word: string): string => (word === '.' ? word : pyName(word))
+
 function inner(c: Command): string[] {
   let words = unwrap(c.words)
   if (!words.length) return []
-  let name = pyName(words[0])
+  let name = programOf(words[0])
   if (!SHELLS.has(name) && name !== 'eval' && name !== 'source' && name !== '.' && !TEXT_PROGRAMS.has(name)) {
     const k = runsFrom(words)
     if (k !== null) {

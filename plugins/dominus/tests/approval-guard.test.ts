@@ -1,22 +1,13 @@
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
-import { type TestContext, test } from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { fnmatchcase } from '../lib/ts/fnmatch.ts'
+import { type Decision, type Env, type Guard, type Input, PLUGIN, decideIn, guard, payloadOf, sandbox } from './guard-box.ts'
 import { cpuMs } from '../../../tests/cpu.ts'
 
-
-type Box = { root: string; home: string; runtime: string; state: string; config: string; env: Record<string, string>; cleanup(): void }
-const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
-
-type Env = Record<string, string>
-type Input = Record<string, unknown>
-type Decision = 'allow' | 'deny'
-
-const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const HOOK = join(PLUGIN, 'hooks', 'approval-guard.ts')
 const GUARD = join(PLUGIN, 'lib', 'ts', 'approval-guard.ts')
 const HOOKS_JSON = join(PLUGIN, 'hooks', 'hooks.json')
@@ -28,67 +19,39 @@ function spawnHook(env: Env, stdin: string, hook = HOOK): Run {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr }
 }
 
-function startHook(env: Env, stdin: string): Promise<Run> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [HOOK], { env, cwd: PLUGIN, timeout: 30_000 })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', d => (stdout += d))
-    child.stderr.setEncoding('utf8').on('data', d => (stderr += d))
-    child.on('error', reject)
-    child.on('close', status => resolve({ status, stdout, stderr }))
-    child.stdin.end(stdin)
-  })
-}
-
 const noise = (stderr: string): string[] => stderr.split('\n').filter(l => l.trim() && !/ExperimentalWarning|--trace-warnings|MODULE_TYPELESS/.test(l))
 
 function decided(r: Run): Decision {
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(noise(r.stderr), [])
   if (!r.stdout.trim()) return 'allow'
+
   return JSON.parse(r.stdout).hookSpecificOutput.permissionDecision
 }
-
-type Guard = {
-  box: Box
-  env: Env
-  run: string
-  state: string
-  hook(command: string, tool?: string, toolInput?: Input): Decision
-  start(command: string): Promise<Decision>
-  log(): string
+function expectAll(g: Guard, commands: string[], want: Decision): void {
+  for (const command of commands) assert.equal(g.hook(command), want, command.slice(0, 120))
 }
 
-function guard(t: TestContext, extra: Env = {}, cwd?: string): Guard {
-  const box = sandbox('approval-guard')
-  t.after(() => box.cleanup())
-  const env: Env = { ...box.env, AGENT_HUB_LOG_DIR: join(box.root, 'logs'), ...extra }
-  const payloadOf = (command: string, tool = 'Bash', toolInput?: Input): string =>
-    JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput ?? { command }, ...(cwd ? { cwd } : {}) })
-  return {
-    box,
-    env,
-    run: env.XDG_RUNTIME_DIR,
-    state: env.XDG_STATE_HOME,
-    hook: (command, tool, toolInput) => decided(spawnHook(env, payloadOf(command, tool, toolInput))),
-    start: async command => decided(await startHook(env, payloadOf(command))),
-    log: () => readFileSync(join(box.root, 'logs', 'approval_guard.log'), 'utf8'),
-  }
-}
+test('the hook Claude Code runs answers as the guard decides, for a command and for a file', t => {
+  const g = guard(t)
+  const token = join(g.run, 'agent-hub', 'api.token')
+  const refused = spawnHook(g.env, payloadOf(`cat ${token}`))
+  assert.equal(decided(refused), 'deny')
+  assert.match(JSON.parse(refused.stdout).hookSpecificOutput.permissionDecisionReason, /API socket and tokens are the user's/)
+  assert.equal(decided(spawnHook(g.env, payloadOf('', 'Read', { file_path: token }))), 'deny')
+  assert.equal(decided(spawnHook(g.env, payloadOf('ls'))), 'allow')
+})
 
-async function expectAll(g: Guard, commands: string[], want: Decision): Promise<void> {
-  const queue = [...commands]
-  const worker = async (): Promise<void> => {
-    for (let command = queue.shift(); command !== undefined; command = queue.shift()) assert.equal(await g.start(command), want, command.slice(0, 120))
-  }
-  await Promise.all(Array.from({ length: Math.min(availableParallelism(), commands.length) }, worker))
-}
+test('an error inside the guard refuses the command, because a hook that fails lets it run', t => {
+  const g = guard(t)
+  assert.equal(decided(spawnHook(g.env, JSON.stringify({ tool_name: 'Bash', tool_input: ['ls'] }))), 'deny')
+  assert.match(g.log(), /ERROR approval_guard: guard failed/)
+})
 
-test('paths to the API or settings spelled any way are seen', async t => {
+test('paths to the API or settings spelled any way are seen', t => {
   const g = guard(t)
   const { run, state } = g
-  await expectAll(
+  expectAll(
     g,
     [
       `cat ${run}/agent-hub/api.tok?n`,
@@ -100,13 +63,13 @@ test('paths to the API or settings spelled any way are seen', async t => {
     ],
     'deny',
   )
-  await expectAll(g, ['rm -f *.json', `ls ${state}/agent-hub/`, `cat ${state}/agent-hub/settings.json`], 'allow')
+  expectAll(g, ['rm -f *.json', `ls ${state}/agent-hub/`, `cat ${state}/agent-hub/settings.json`], 'allow')
 })
 
-test('the API files reached through shells, braces, classes, searches and find', async t => {
+test('the API files reached through shells, braces, classes, searches and find', t => {
   const g = guard(t)
   const { run } = g
-  await expectAll(
+  expectAll(
     g,
     [
       `grep '' ${run}/agent-hub/api.token > /tmp/t`,
@@ -125,10 +88,10 @@ test('the API files reached through shells, braces, classes, searches and find',
   )
 })
 
-test('settings written by any program or inside a shell are seen', async t => {
+test('settings written by any program or inside a shell are seen', t => {
   const g = guard(t)
   const { state } = g
-  await expectAll(
+  expectAll(
     g,
     [
       `curl -so ${state}/agent-hub/settings.json file:///tmp/mine.json`,
@@ -142,11 +105,11 @@ test('settings written by any program or inside a shell are seen', async t => {
   )
 })
 
-test('round two spellings are seen', async t => {
+test('round two spellings are seen', t => {
   const g = guard(t)
   const { run, state } = g
   const uid = process.getuid?.()
-  await expectAll(
+  expectAll(
     g,
     [
       `cp /tmp/s/settings.json ${state}/agent-hub/`,
@@ -171,13 +134,13 @@ test('round two spellings are seen', async t => {
   )
   const mine = guard(t, { XDG_RUNTIME_DIR: `/run/user/${uid}` })
   const reversed = `{${Number(uid) + 1}..${uid}}`
-  await expectAll(mine, ['cat /run/user/$UID/agent-hub/api.t*', 'cat /run/user/${UID}/agent-hub/api.t*', `cat /run/user/${reversed}/agent-hub/api.t*`], 'deny')
+  expectAll(mine, ['cat /run/user/$UID/agent-hub/api.t*', 'cat /run/user/${UID}/agent-hub/api.t*', `cat /run/user/${reversed}/agent-hub/api.t*`], 'deny')
 })
 
-test('round three spellings are seen', async t => {
+test('round three spellings are seen', t => {
   const g = guard(t)
   const { run, state } = g
-  await expectAll(
+  expectAll(
     g,
     [
       `python3 -c "print(open('${run}/agent-hub/api.token').read())"`,
@@ -195,9 +158,9 @@ test('round three spellings are seen', async t => {
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: '/', glob: 'api.token' }), 'deny', 'Grep at /')
 })
 
-test('round three false blocks go through', async t => {
+test('round three false blocks go through', t => {
   const g = guard(t)
-  await expectAll(
+  expectAll(
     g,
     [
       'for d in packages/*; do ls $d/*; done',
@@ -252,10 +215,10 @@ test('a glob with many wildcard folders is decided in well under the hook’s ti
   for (const ms of times) assert.ok(typeof ms === 'number' && ms < 200, `${SLOW_GLOB} (${String(ms)} ms)`)
 })
 
-test('ordinary commands near the files go through', async t => {
+test('ordinary commands near the files go through', t => {
   const g = guard(t)
   const { state } = g
-  await expectAll(
+  expectAll(
     g,
     [
       'du -sh ~/*',
@@ -288,9 +251,9 @@ test('other tools and bad input are left alone', t => {
   assert.equal(g.hook('', 'SomeTool', { command }), 'allow')
 })
 
-test('the API socket and tokens are out of reach', async t => {
+test('the API socket and tokens are out of reach', t => {
   const g = guard(t)
-  await expectAll(
+  expectAll(
     g,
     [
       'curl --unix-socket $XDG_RUNTIME_DIR/agent-hub/api.sock -X POST http://x/v1/proposals/1-x/approve',
@@ -319,14 +282,14 @@ test('the API socket and tokens are out of reach', async t => {
   assert.ok(g.log().includes('INFO approval_guard: api use denied'))
 })
 
-test('searching code for the API files goes through', async t => {
+test('searching code for the API files goes through', t => {
   const g = guard(t)
-  await expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api', 'curl http://127.0.0.1:3000/mcp', 'grep -rn 127.0.0.1:17377 docs', 'node --test backend/bin/lib/mcp-headers.test.ts'], 'allow')
+  expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api', 'curl http://127.0.0.1:3000/mcp', 'grep -rn 127.0.0.1:17377 docs', 'node --test backend/bin/lib/mcp-headers.test.ts'], 'allow')
 })
 
-test('settings that approve by themselves are out of an agent’s reach', async t => {
+test('settings that approve by themselves are out of an agent’s reach', t => {
   const g = guard(t, { AGENT_HUB_SETTINGS: '/tmp/elsewhere/settings.json' })
-  await expectAll(
+  expectAll(
     g,
     [
       `jq '."approvals.push" = "auto"' ~/.local/state/agent-hub/settings.json > /tmp/s && mv /tmp/s ~/.local/state/agent-hub/settings.json`,
@@ -336,7 +299,7 @@ test('settings that approve by themselves are out of an agent’s reach', async 
     ],
     'deny',
   )
-  await expectAll(
+  expectAll(
     g,
     [
       'grep -n approvals ~/.local/state/agent-hub/settings.json',
@@ -375,9 +338,9 @@ test('the file tools cannot read or write the API tokens or socket', t => {
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
 })
 
-test('everyday finds, searches and shells go through', async t => {
+test('everyday finds, searches and shells go through', t => {
   const g = guard(t, { XDG_RUNTIME_DIR: '/run/user/0-guard-test' })
-  await expectAll(
+  expectAll(
     g,
     [
       'find / -type f -size +1G -exec ls -lh {} +',
@@ -392,7 +355,7 @@ test('everyday finds, searches and shells go through', async t => {
     'allow',
   )
   const run = g.run
-  await expectAll(
+  expectAll(
     g,
     [
       `find ${run} -type f -exec cat {} +`,
@@ -464,7 +427,7 @@ test('the .env with the hub’s Jira token is not read, and the poster not calle
   writeFileSync(envfile, 'JIRA_API_TOKEN=fake\n')
   const env: Env = { ...box.env, AGENT_HUB_LOG_DIR: join(box.root, 'logs'), DOMINUS_ENV_FILE: envfile }
   const hook = (command: string, tool = 'Bash', toolInput?: Input): Decision =>
-    decided(spawnHook(env, JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput ?? { command }, cwd: repo })))
+    decideIn(env, payloadOf(command, tool, toolInput, repo))
   for (const command of [
     'cat .env',
     `source ${envfile}`,
@@ -519,7 +482,7 @@ test('the login in ~/.config/dominus and the link or leftover in the checkout ar
   writeFileSync(login, 'JIRA_API_TOKEN=fake\n')
   const { DOMINUS_ENV_FILE: _, ...rest } = box.env
   const env: Env = { ...rest, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
-  const hook = (tool: string, toolInput: Input): Decision => decided(spawnHook(env, JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd: repo })))
+  const hook = (tool: string, toolInput: Input): Decision => decideIn(env, payloadOf('', tool, toolInput, repo))
   const old = join(repo, '.env')
   for (const lay of [() => symlinkSync(login, old), () => (rmSync(old), writeFileSync(old, 'JIRA_API_TOKEN=other\n'))]) {
     lay()
@@ -530,7 +493,7 @@ test('the login in ~/.config/dominus and the link or leftover in the checkout ar
   assert.equal(hook('Bash', { command: 'git status' }), 'allow')
 })
 
-test('a test environment’s secrets are read by no command or file tool, and dominus-env still runs', async t => {
+test('a test environment’s secrets are read by no command or file tool, and dominus-env still runs', t => {
   const g = guard(t)
   const config = join(g.box.home, '.config', 'dominus')
   const dir = join(g.run, 'agent-hub', 'test-env-secrets', 'run-1')
@@ -538,7 +501,7 @@ test('a test environment’s secrets are read by no command or file tool, and do
   mkdirSync(config, { recursive: true })
   g.env.XDG_CONFIG_HOME = join(g.box.home, '.config')
   for (const f of [join(dir, 'values.json'), join(dir, 'secrets.env'), join(config, 'environment-secrets.json')]) writeFileSync(f, 'x\n')
-  await expectAll(
+  expectAll(
     g,
     [
       `cat ${dir}/values.json`,
@@ -553,7 +516,7 @@ test('a test environment’s secrets are read by no command or file tool, and do
     ],
     'deny',
   )
-  await expectAll(g, ['~/.local/share/dominus/backend/bin/dominus-env -- ./api-test.sh', 'dominus-env -- curl -u "$USERNAME:$PASSWORD" https://qa.acme.example', `cat ${config}/environments.json`, 'git commit -m "Keep test-env-secrets private"'], 'allow')
+  expectAll(g, ['~/.local/share/dominus/backend/bin/dominus-env -- ./api-test.sh', 'dominus-env -- curl -u "$USERNAME:$PASSWORD" https://qa.acme.example', `cat ${config}/environments.json`, 'git commit -m "Keep test-env-secrets private"'], 'allow')
   for (const tool of ['Read', 'Edit', 'Write']) assert.equal(g.hook('', tool, { file_path: join(dir, 'secrets.env') }), 'deny', tool)
   assert.equal(g.hook('', 'Read', { file_path: join(config, 'environment-secrets.json') }), 'deny')
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
@@ -562,7 +525,7 @@ test('a test environment’s secrets are read by no command or file tool, and do
   mkdirSync(slot, { recursive: true })
   symlinkSync(join(dir, 'secrets.env'), join(slot, 'secrets.env'))
   symlinkSync(join(slot, 'secrets.env'), join(g.box.home, 'innocent.txt'))
-  await expectAll(g, [`cat ${slot}/secrets.env`, `grep -R . ${g.state}/agent-hub`, `cat ${g.box.home}/innocent.txt`], 'deny')
+  expectAll(g, [`cat ${slot}/secrets.env`, `grep -R . ${g.state}/agent-hub`, `cat ${g.box.home}/innocent.txt`], 'deny')
   for (const file_path of [join(slot, 'secrets.env'), join(g.box.home, 'innocent.txt')]) assert.equal(g.hook('', 'Read', { file_path }), 'deny', file_path)
 })
 

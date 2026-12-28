@@ -3,16 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+
 import { SITE_URL } from '../../../tests/fixtures/names.ts'
+import { main } from '../lib/ts/ticket-guard.ts'
+import { type Env, type Input, PLUGIN, sandbox, within } from './guard-box.ts'
 
-type Box = { root: string; env: Record<string, string>; cleanup(): void }
-const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
-
-type Input = Record<string, unknown>
-type Out = { hookSpecificOutput: { hookEventName: string; permissionDecision: string; permissionDecisionReason: string } } | null
-
-const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const HOOK = join(PLUGIN, 'hooks', 'ticket-guard.ts')
 const HANDOFF = `/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412
 Ticket: ENG-412 (jira)
@@ -30,8 +25,9 @@ type Guard = {
   root: string
   logs: string
   start(prompt: string): void
-  runHook(stdin: string, extra?: Record<string, string>): Out
-  hook(tool: string, toolInput: Input, session?: string, toolUseId?: string, extra?: Record<string, string>): Out
+  env: Env
+  decide(stdin: string, extra?: Env): string | null
+  hook(tool: string, toolInput: Input, session?: string, toolUseId?: string, extra?: Env): string | null
   transcript: string
 }
 
@@ -39,13 +35,14 @@ function guard(t: TestContext): Guard {
   const box = sandbox('ticket-guard')
   t.after(() => box.cleanup())
   const logs = join(box.root, 'logs')
-  const env: Record<string, string> = { ...box.env, XDG_RUNTIME_DIR: join(box.root, 'run'), AGENT_HUB_LOG_DIR: logs }
+  const env: Env = { ...box.env, XDG_RUNTIME_DIR: join(box.root, 'run'), AGENT_HUB_LOG_DIR: logs }
   delete env.CLAUDE_CODE_SESSION_ID
   delete env.DOMINUS_TICKET_ROLE
   const transcript = join(box.root, 'session.jsonl')
   const g: Guard = {
     root: box.root,
     logs,
+    env,
     transcript,
     start(prompt) {
       const entries = [
@@ -54,13 +51,9 @@ function guard(t: TestContext): Guard {
       ]
       writeFileSync(transcript, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
     },
-    runHook(stdin, extra = {}) {
-      const r = spawnSync(process.execPath, [HOOK], { input: stdin, env: { ...env, ...extra }, encoding: 'utf8', timeout: 30_000 })
-      assert.equal(r.status, 0, r.stderr)
-      return r.stdout.trim() ? JSON.parse(r.stdout) : null
-    },
+    decide: (stdin, extra = {}) => within({ ...env, ...extra }, () => main(() => stdin)),
     hook(tool, toolInput, session = 's1', toolUseId = 'toolu_1', extra = {}) {
-      return g.runHook(
+      return g.decide(
         JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, tool_name: tool, tool_input: toolInput, tool_use_id: toolUseId }),
         extra,
       )
@@ -70,13 +63,24 @@ function guard(t: TestContext): Guard {
   return g
 }
 
-function denied(out: Out, says: string): void {
-  assert.ok(out, `denied, saying ${says}`)
-  const decision = out.hookSpecificOutput
-  assert.equal(decision.hookEventName, 'PreToolUse')
-  assert.equal(decision.permissionDecision, 'deny')
-  assert.ok(decision.permissionDecisionReason.includes(says), `${decision.permissionDecisionReason} says ${says}`)
+function denied(reason: string | null, says: string): void {
+  assert.ok(reason, `denied, saying ${says}`)
+  assert.ok(reason.includes(says), `${reason} says ${says}`)
 }
+
+test('the hook Claude Code runs denies with the reason, and prints nothing when it allows', t => {
+  const g = guard(t)
+  const run = (tool: string): string => {
+    const input = JSON.stringify({ hook_event_name: 'PreToolUse', transcript_path: g.transcript, tool_name: tool, tool_input: MOVE })
+    const r = spawnSync(process.execPath, [HOOK], { input, env: g.env, encoding: 'utf8', timeout: 30_000 })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout
+  }
+  const { hookSpecificOutput: out } = JSON.parse(run('mcp__atlassian__transitionJiraIssue'))
+  assert.deepEqual([out.hookEventName, out.permissionDecision], ['PreToolUse', 'deny'])
+  denied(out.permissionDecisionReason, 'Dominus moves the ticket')
+  assert.equal(run('mcp__atlassian__getJiraIssue'), '')
+})
 
 test('other sessions are left alone', t => {
   const g = guard(t)
@@ -205,7 +209,7 @@ test('other tools pass', t => {
 
 test('malformed input is allowed and logged', t => {
   const g = guard(t)
-  assert.equal(g.runHook('{not json'), null)
+  assert.equal(g.decide('{not json'), null)
   assert.ok(readFileSync(join(g.logs, 'ticket_guard.log'), 'utf8').includes('WARN ticket_guard: check failed'))
 })
 
@@ -265,4 +269,57 @@ test('a write is caught under any of the names a call gives, not only the first'
   const mine = { issueIdOrKey: 'ENG-1', fields: { assignee: 'me' } }
   denied(g.hook('mcp__atlassian__executeWrite', { name: 'editJiraIssue', inputs: { issueIdOrKey: 'ENG-1', fields: { summary: 'x' } }, arguments: mine }), 'also sets summary')
   assert.equal(g.hook('mcp__atlassian__executeWrite', { name: 'editJiraIssue', inputs: mine }), null)
+})
+
+const edit = (fields: unknown): Input => ({ issueIdOrKey: 'ENG-412', fields })
+
+test('fields sent as text are read, and text that is no JSON counts as a field', t => {
+  const g = guard(t)
+  denied(g.hook('editJiraIssue', edit(JSON.stringify({ summary: 'x' }))), 'also sets summary')
+  denied(g.hook('editJiraIssue', edit('summary=x')), 'also sets fields')
+  for (const empty of [null, '', [], {}]) assert.equal(g.hook('editJiraIssue', edit(empty)), null, JSON.stringify(empty))
+})
+
+test('the other fields are named in order', t => {
+  const g = guard(t)
+  denied(g.hook('editJiraIssue', edit({ b: 1, ab: 1, assignee: 1, a: 1, B: 1 })), 'also sets B, a, ab, b.')
+})
+
+test('an empty comment id is a new comment, and any other is an edit', t => {
+  const g = guard(t)
+  for (const commentId of [null, false, 0, '', [], {}]) denied(g.hook('addOrEditJiraIssueComment', { ...COMMENT, commentId }), 'propose the comment')
+  for (const commentId of [true, 5, '5', [5], { id: 5 }]) denied(g.hook('addOrEditJiraIssueComment', { ...COMMENT, commentId }), 'never edits a comment')
+})
+
+test('a prompt kept as blocks is read, and one of another shape is not', t => {
+  const g = guard(t)
+  const write = (content: unknown): void => writeFileSync(g.transcript, `not json\n${JSON.stringify({ type: 'user', message: { content } })}\n`)
+  write([{ type: 'image' }, { type: 'text', text: HANDOFF }])
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
+  write({ type: 'text', text: HANDOFF })
+  assert.equal(g.hook('transitionJiraIssue', MOVE), null)
+  assert.ok(!readFileSync(join(g.logs, 'ticket_guard.log'), 'utf8').includes('check failed'))
+})
+
+test('a tool is told by the name after its server’s, even with no server', t => {
+  denied(guard(t).hook('__transitionJiraIssue', MOVE), 'Dominus moves')
+})
+
+test('a decision is logged with the ticket and how long it took, and bad input with its error', t => {
+  const g = guard(t)
+  const debug = { AGENT_HUB_LOG_LEVEL: 'debug' }
+  const last = (message: string): Record<string, unknown> => {
+    const line = readFileSync(join(g.logs, 'ticket_guard.log'), 'utf8').split('\n').findLast(l => l.includes(message))
+    assert.ok(line, message)
+    return JSON.parse(line.slice(line.indexOf('{')))
+  }
+  g.hook('transitionJiraIssue', { issueKey: 'ENG-7' })
+  assert.deepEqual([last('move denied').id, typeof last('move denied').ms], ['ENG-7', 'number'])
+  g.hook('executeWrite', { name: 'getJiraIssue', inputs: 'not json' }, 's1', 't1', debug)
+  assert.equal(last('argument kept as text').err, 'SyntaxError')
+  for (const input of [{ tool_input: MOVE }, { tool_name: 'transitionJiraIssue' }]) {
+    assert.equal(g.decide(JSON.stringify(input)), null)
+    assert.equal(last('check failed').err, 'tool_name or tool_input missing')
+    rmSync(join(g.logs, 'ticket_guard.log'))
+  }
 })
