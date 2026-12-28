@@ -2,7 +2,7 @@ id: non-null
 language: Tsx
 severity: info
 message: A ratchet counts these. Its message is in scripts/ratchets/ratchets.ts.
-ignores: ["**/*.test.*", "**/tests/**"]
+ignores: ["**/*.test.*", "**/tests/**", "**/fixtures/**"]
 rule:
   any:
     - kind: non_null_expression

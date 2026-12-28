@@ -1,0 +1,12 @@
+id: no-angle-cast
+language: Tsx
+severity: error
+message: Write the cast as value as Type, not <Type>value.
+note: These rules read every script as TSX, where <Type>value opens an element that never closes. The code after it is no longer checked, so an any or an x! there passes unseen. Any other code the parser can't read fails here for the same reason.
+files: ["**/*.ts", "**/*.mts", "**/*.cts"]
+rule:
+  any:
+    - kind: jsx_opening_element
+    - kind: ERROR
+    - kind: binary_expression
+      regex: ^<

@@ -295,7 +295,7 @@ test('x! is counted in the backend, the desktop app and the plugins, but not in 
   const dir = mkdtempSync(join(tmpdir(), 'non-nulls-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const counted = ['backend/core/a.ts', 'desktop/src/main/a.ts', 'desktop/src/renderer/a.tsx', 'plugins/dominus/lib/a.ts', 'scripts/a.ts']
-  const allowed = ['backend/core/a.test.ts', 'desktop/src/renderer/a.test.tsx', 'tests/fixtures/a.ts', 'desktop/tests/a.ts', 'plugins/dominus/tests/a.ts']
+  const allowed = ['backend/core/a.test.ts', 'desktop/src/renderer/a.test.tsx', 'tests/fixtures/a.ts', 'desktop/tests/a.ts', 'plugins/dominus/tests/a.ts', 'backend/services/watchers/fixtures/a.ts']
   const files = new Map<string, string>()
   for (const path of [...counted, ...allowed]) {
     const text = 'export const f = (x?: string[]) => x![0]!.length\n'

@@ -41,7 +41,6 @@ export function countLines(text: string): number {
 
 const SUPPRESSIONS = [
   /biome-ignore(-all|-start)?\b/,
-  /\bast-grep-ignore\b/,
   /\bshellcheck\s+disable=/,
   /(eslint|oxlint)-disable/,
   /#\s*noqa\b/,

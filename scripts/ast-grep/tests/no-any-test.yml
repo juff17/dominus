@@ -16,4 +16,3 @@ invalid:
   - "const x = new Map<string, any>()"
   - "type X = { a?: any }"
   - "const x = y satisfies any"
-  - "const x = <any>y; f()</any>"

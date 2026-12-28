@@ -4,8 +4,5 @@ severity: error
 message: Say what the value is instead of any. If you don't know yet, take it as unknown and check its shape where it enters.
 note: any turns the type checker off for the value and for everything read from it, so a wrong guess shows up as a crash. Where a library's types fall short, write the small type you need from it.
 rule:
-  any:
-    - kind: predefined_type
-      regex: ^any$
-    - kind: jsx_opening_element
-      has: { field: name, regex: ^any$ }
+  kind: predefined_type
+  regex: ^any$
