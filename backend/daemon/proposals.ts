@@ -173,6 +173,7 @@ export function proposalRoutes(ctx: Context): Route[] {
   }
   const isProposalFile = (name: string) => name.endsWith('.json')
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
+  eng.settleCutOff()
   setInterval(() => {
     eng
       .tick()

@@ -101,6 +101,11 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
   }
 }
 
+function issuesIn(v: Record<string, unknown>, path: string): unknown[] {
+  if (!Array.isArray(v.issues)) throw new JiraFailed(Why.Failed, `No list of tickets from ${path}`)
+  return v.issues
+}
+
 export async function cloudBase(fetch: FetchLike, c: JiraLogin, timeoutMs?: number): Promise<{ base: string; cloudId: string }> {
   const info = rec(await jiraCall(fetch, c, `${trimSite(c.site)}/_edge/tenant_info`, { auth: false, timeoutMs }))
   const id = str(info.cloudId)
@@ -334,7 +339,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       let token = ''
       for (let page = 0; page < 20; page++) {
         const v = rec(await call(`${b}/rest/software/1.0/${path}?${q(token ? { nextPageToken: token } : {})}`))
-        out.push(...list(v.issues))
+        out.push(...issuesIn(v, path))
         token = str(v.nextPageToken)
         if (!token || v.isLast === true) return out
       }
@@ -347,7 +352,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     out.length = 0
     for (let at = 0, page = 0; page < 20; page++) {
       const v = rec(await call(`${b}/rest/agile/1.0/${path}?${q({ startAt: String(at) })}`))
-      const issues = list(v.issues)
+      const issues = issuesIn(v, path)
       out.push(...issues)
       at += issues.length
       if (!issues.length || at >= Number(v.total ?? 0)) break

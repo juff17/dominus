@@ -36,16 +36,21 @@ export async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => P
   return out
 }
 
+const KILL_AFTER_MS = 5000
+
 export const run: Runner = (args, opts = {}) =>
   new Promise<RunResult>(resolve => {
-    const child = execFile(args[0], args.slice(1), { ...opts, encoding: 'utf8' }, (err, out, errOut) =>
+    let forced: NodeJS.Timeout | undefined
+    const child = execFile(args[0], args.slice(1), { ...opts, encoding: 'utf8' }, (err, out, errOut) => {
+      clearTimeout(forced)
       resolve({
         ok: !err,
         out: out ?? '',
         err: (errOut || err?.message || '').trim(),
         exit: err ? (typeof err.code === 'number' ? err.code : null) : 0,
         ...(err?.killed && opts.timeout ? { code: 'ETIMEDOUT' } : {}),
-      }),
-    )
+      })
+    })
+    if (opts.timeout) forced = setTimeout(() => child.kill('SIGKILL'), opts.timeout + KILL_AFTER_MS)
     child.stdin?.end()
   }).catch(notStarted)

@@ -6,7 +6,7 @@ import { readJsonFile } from '../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
 import { withFileLock } from '../core/state-file.ts'
-import { alivePid } from '../core/procfs.ts'
+import { alivePid, ofProcess, procStart, readStat } from '../core/procfs.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 
 const log = logger('tray')
@@ -187,8 +187,13 @@ export const runGroup: Runner = (args, opts = {}) =>
 
 export type ApprovalResult = { ok: boolean; message: string }
 
+const startOf = (pid: number): string | undefined => ofProcess(pid, p => procStart(readStat(p)))
+
+export const runningHere = (at: number, by: string) => ({ at, by, pid: process.pid, start: startOf(process.pid) })
+
 export function runningNow(running: unknown): boolean {
   if (!running) return false
-  const pid = (running as { pid?: unknown }).pid
-  return typeof pid !== 'number' || alivePid(pid)
+  const { pid, start } = running as { pid?: unknown; start?: unknown }
+  if (typeof pid !== 'number') return true
+  return alivePid(pid) && (typeof start !== 'string' || startOf(pid) === start)
 }
