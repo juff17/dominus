@@ -77,6 +77,14 @@ test('a copy pasted into another file fails, names both places and says what to 
   assert.ok(said.includes(copies.fix))
 })
 
+test('a block marked as fine to repeat passes, and a new copy lower in that file still fails', async t => {
+  const marked = `// jscpd:ignore-start: each price changes on its own\n${block('price', 8)}\n// jscpd:ignore-end`
+  const files = { 'backend/a.ts': `${block('price', 8)}\nconst between = 1\n${block('weight', 8)}`, 'backend/b.ts': marked }
+  assert.deepEqual(await copies.collect(project(t, files)), new Map())
+  const more = await copies.collect(project(t, { ...files, 'backend/b.ts': `${marked}\nconst after = 1\n${block('weight', 8)}` }))
+  assert.deepEqual([...more.keys()].sort(), ['backend/a.ts', 'backend/b.ts'])
+})
+
 test('a path jscpd shortened stops the check, so no copy is missed', async t => {
   const ctx = project(t, { 'backend/a.ts': block('price', 8), 'backend/b.ts': block('price', 8) })
   ctx.files.delete('install/apart.ts')

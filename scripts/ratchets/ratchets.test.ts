@@ -67,10 +67,12 @@ test('suppressions counts one per line of each directive kind', () => {
     '# shellcheck disable=SC2046',
     'x = 1  # noqa: E501',
     '// ast-grep-ignore: secret-default',
+    '// jscpd:ignore-start: each forge changes its own reply',
+    '// jscpd:ignore-end',
     '# shellcheck source=lib.sh',
     'plain line',
   ].join('\n')
-  assert.equal(countSuppressions(text), 5)
+  assert.equal(countSuppressions(text), 6)
 })
 
 test('a mark on one line is free, and one that hides more than the next line is counted', () => {

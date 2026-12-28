@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { ROOT as root, trackedFiles } from '../files.ts'
 import { copies } from './copies.ts'
-import { compare, type Context, failed, formatBaseline, parseBaseline, prune, RATCHETS, report, worseFiles } from './ratchets.ts'
+import { compare, type Context, failed, formatBaseline, parseBaseline, prune, type Ratchet, RATCHETS, report, worseFiles } from './ratchets.ts'
 
 const start = (bin: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -26,23 +26,26 @@ function tool(bin: string, args: string[]): Promise<string> {
 const pruning = process.argv.includes('--prune')
 const annotate = process.env.GITHUB_ACTIONS === 'true'
 const ctx: Context = { files: trackedFiles(), tool }
-let bad = false
 
-const counts = await Promise.all([...RATCHETS, copies].map(async ratchet => [ratchet, await ratchet.collect(ctx)] as const))
-for (const [ratchet, current] of counts) {
+async function check(ratchet: Ratchet): Promise<{ isOk: boolean; lines: string[] }> {
+  const current = await ratchet.collect(ctx)
   const file = join(root, ratchet.baseline)
   const baseline = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
   const kept = pruning ? prune(current, baseline) : baseline
   if (pruning) writeFileSync(file, formatBaseline(kept))
   const diff = compare(current, kept)
-  if (failed(diff)) {
-    bad = true
-    const worse = worseFiles(diff)
-    const places = worse.length > 0 ? await ratchet.places?.(ctx, worse) : []
-    for (const line of report(ratchet, diff, places)) console.error(annotate ? `::error::${line}` : line)
-  } else {
-    console.log(`${ratchet.name}: ok, ${kept.size} files grandfathered`)
+  if (!failed(diff)) return { isOk: true, lines: [`${ratchet.name}: ok, ${kept.size} files grandfathered`] }
+  const worse = worseFiles(diff)
+  const places = worse.length > 0 ? await ratchet.places?.(ctx, worse) : []
+  return { isOk: false, lines: report(ratchet, diff, places) }
+}
+
+const results = await Promise.all([...RATCHETS, copies].map(check))
+for (const { isOk, lines } of results) {
+  for (const line of lines) {
+    if (isOk) console.log(line)
+    else console.error(annotate ? `::error::${line}` : line)
   }
 }
 
-process.exit(bad ? 1 : 0)
+process.exit(results.every(r => r.isOk) ? 0 : 1)

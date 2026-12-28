@@ -71,5 +71,5 @@ export const copies: Ratchet = {
   baseline: 'scripts/ratchets/copies.txt',
   collect: async ctx => countCopiedLines(await copiesIn(ctx)),
   places: async (ctx, failing) => describeCopies(await copiesIn(ctx), failing),
-  fix: `Code was copied: at least ${MIN_LINES} lines and ${MIN_TOKENS} tokens (${MIN_TOKENS_BETWEEN_TESTS} between two tests) that match another place, imports aside. Older copies in the same files may be listed too. Keep one copy, export it, and import it in the other place. If neither file may import the other, move it to a module both may import, such as one in backend/core or tests/fixtures. The count is each file's copied lines.`,
+  fix: `Code was copied: at least ${MIN_LINES} lines and ${MIN_TOKENS} tokens (${MIN_TOKENS_BETWEEN_TESTS} between two tests) that match another place, imports aside. Older copies in the same files may be listed too. If both places should always change together, keep one copy, export it, and import it in the other place. If neither file may import the other, move it to a module both may import, such as one in backend/core or tests/fixtures. If they only look alike and should change separately, don't force a shared helper: put // jscpd:ignore-start: and the reason above one of them, and // jscpd:ignore-end below it. The count is each file's copied lines.`,
 }

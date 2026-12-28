@@ -42,6 +42,7 @@ export function countLines(text: string): number {
 
 const SUPPRESSIONS = [
   /biome-ignore(-all|-start)?\b/,
+  /jscpd:ignore-start\b/,
   /\bshellcheck\s+disable=/,
   /(eslint|oxlint)-disable/,
   /#\s*noqa\b/,
@@ -84,7 +85,7 @@ export const suppressions: Ratchet = {
     }
     return out
   },
-  fix: `A new biome-ignore, shellcheck disable, noqa or ast-grep-ignore appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for.`,
+  fix: `A new biome-ignore, shellcheck disable, noqa, ast-grep-ignore or jscpd:ignore-start appeared. Fix the code the rule flags instead of silencing it. Only ${MARKABLE.join(', ')} may be marked, with // ast-grep-ignore: and one rule, alone on the line right above the code it is for. A jscpd:ignore-start may stay when the two places really should change separately: raise the count in scripts/ratchets/suppressions.txt, and say why in the PR.`,
 }
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
@@ -118,7 +119,7 @@ const comments: Ratchet = {
   name: 'comments',
   baseline: 'scripts/ratchets/comments.txt',
   collect: counted(COUNTED.Comment),
-  fix: 'A code comment appeared. Dominus code carries no comments: name things so the code explains itself, and put a rule the code cannot show in docs/constraints.md. Lint and type directives are fine.',
+  fix: 'A code comment appeared. Dominus code carries no comments: name things so the code explains itself, and put a rule the code cannot show in docs/constraints.md. Lint and type directives are fine, and jscpd:ignore-start is when a reason follows it: // jscpd:ignore-start: why the two change separately.',
 }
 
 const KNIP = ['--no-progress', '--no-exit-code', '--reporter', 'json']

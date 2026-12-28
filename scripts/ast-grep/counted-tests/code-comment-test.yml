@@ -6,7 +6,13 @@ valid:
   - "// ast-grep-ignore: fixed-wait"
   - "// ast-grep-ignore: no-unawaited-async-map"
   - "const url = 'https://acme.example//a'"
+  - "// jscpd:ignore-start: each forge changes its own reply"
+  - "const App = () => <p>{/* jscpd:ignore-start: each page changes its own row */}</p>"
+  - "// jscpd:ignore-end"
 invalid:
+  - "// jscpd:ignore-start"
+  - "// jscpd:ignore-start: ok"
+  - "/* jscpd:ignore-start: */"
   - "// reads the file"
   - "/* reads the file */"
   - "// ast-grep-ignore"
