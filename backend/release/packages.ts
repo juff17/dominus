@@ -1,59 +1,84 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { errorMessage, logger } from '../core/log.ts'
 
 const log = logger('dominus')
 
-const NPM_MS = 5 * 60_000
+const COMMAND_MS = 5 * 60_000
 const LEFTOVER_MS = 60 * 60_000
 const STAGE = '.packages-'
+const OLD = 'old'
+const MARK = join('node_modules', '.package-lock.json')
+const SETUP = 'npm run setup in the checkout'
 
-type Part = { path: string; name: string; args: string[]; hasElectron?: boolean }
+type Part = { path: string; name: string; args: string[]; fix: string; hasElectron?: boolean }
 type Say = (line: string) => void
-type Staged = { dir: string; stage: string; name: string }
+type Staged = { dir: string; stage: string; part: Part }
 
 const PARTS: Part[] = [
-  { path: '', name: 'the checkout', args: [] },
-  { path: 'desktop', name: 'desktop/', args: [], hasElectron: true },
-  { path: 'plugins/diagram-pane', name: 'plugins/diagram-pane/', args: ['--omit=dev'] },
+  { path: '', name: 'the checkout', args: [], fix: SETUP },
+  { path: 'desktop', name: 'desktop/', args: [], fix: SETUP, hasElectron: true },
+  { path: 'plugins/diagram-pane', name: 'plugins/diagram-pane/', args: ['--omit=dev'], fix: 'npm ci --omit=dev in plugins/diagram-pane' },
 ]
 
 export function packagesCurrent(dir: string): boolean {
-  const installed = statSync(join(dir, 'node_modules', '.package-lock.json'), { throwIfNoEntry: false })
+  const installed = statSync(join(dir, MARK), { throwIfNoEntry: false })
   const lockfile = statSync(join(dir, 'package-lock.json'), { throwIfNoEntry: false })
   return !!installed && !!lockfile && installed.mtimeMs >= lockfile.mtimeMs
 }
 
 const isStale = (dir: string): boolean => existsSync(join(dir, 'node_modules')) && existsSync(join(dir, 'package-lock.json')) && !packagesCurrent(dir)
 
-function run(cmd: string, args: string[], cwd: string): void {
-  const env = { ...process.env, PATH: `${process.env.PATH ?? ''}:${dirname(process.execPath)}` }
-  const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', timeout: NPM_MS, stdio: ['ignore', 'ignore', 'pipe'] })
-  if (r.status !== 0) throw new Error((r.error?.message || r.stderr || `exit ${r.status}`).trim().slice(0, 500))
+function reasonIn(stderr: string): string {
+  const lines = stderr
+    .split('\n')
+    .filter(l => !/^npm warn/i.test(l))
+    .map(l => l.replace(/^npm (error|ERR!)/, '').trim())
+    .filter(l => l && !/^(code|syscall|errno|path|dest|command|at) /.test(l))
+  return (lines.find(l => l.includes('Error: ')) ?? lines[0] ?? '').slice(0, 300)
 }
 
-function dropLeftovers(dir: string): void {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    if (name.startsWith(STAGE) && Date.now() - statSync(path).mtimeMs > LEFTOVER_MS) rmSync(path, { recursive: true, force: true })
-  }
+function run(cmd: string, args: string[], cwd: string): void {
+  const env = { ...process.env, PATH: `${process.env.PATH ?? ''}:${dirname(process.execPath)}` }
+  const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', timeout: COMMAND_MS, stdio: ['ignore', 'ignore', 'pipe'] })
+  if (r.status === 0) return
+  log.error('package command failed', { cmd: [cmd, ...args], path: cwd, exit: r.status, err: r.error?.message || r.stderr.trim().slice(-2000) })
+  throw new Error(r.error?.message || reasonIn(r.stderr) || `exit ${r.status}`)
 }
 
 function dropStage(stage: string): void {
   try {
     rmSync(stage, { recursive: true, force: true })
   } catch (err) {
-    log.warn('old packages not removed', { path: stage, err: errorMessage(err) })
+    log.warn('leftover packages not removed', { path: stage, err: errorMessage(err) })
+  }
+}
+
+function clearLeftovers(dir: string): void {
+  const live = join(dir, 'node_modules')
+  for (const name of readdirSync(dir).filter(n => n.startsWith(STAGE))) {
+    const stage = join(dir, name)
+    try {
+      if (!existsSync(live) && existsSync(join(stage, OLD))) {
+        renameSync(join(stage, OLD), live)
+        log.warn('old packages put back', { path: dir })
+      }
+      if (Date.now() - statSync(stage).mtimeMs > LEFTOVER_MS) dropStage(stage)
+    } catch (err) {
+      log.warn('leftover packages not cleared', { path: stage, err: errorMessage(err) })
+    }
   }
 }
 
 function install(dir: string, part: Part): string {
   const stage = mkdtempSync(join(dir, STAGE))
   try {
+    const lockedAt = Math.ceil(statSync(join(dir, 'package-lock.json')).mtimeMs) + 1
     for (const file of ['package.json', 'package-lock.json', '.npmrc']) if (existsSync(join(dir, file))) copyFileSync(join(dir, file), join(stage, file))
     run('npm', ['ci', ...part.args, '--no-audit', '--no-fund'], stage)
     if (part.hasElectron) run(process.execPath, [join('node_modules', 'electron', 'install.js')], stage)
+    utimesSync(join(stage, MARK), lockedAt / 1000, lockedAt / 1000)
     return stage
   } catch (err) {
     dropStage(stage)
@@ -68,14 +93,14 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
     if (!existsSync(dir)) continue
     const t0 = Date.now()
     try {
-      dropLeftovers(dir)
+      clearLeftovers(dir)
       if (!isStale(dir)) continue
       say(`  installing the npm packages of ${part.name}: its lockfile changed`)
-      staged.push({ dir, stage: install(dir, part), name: part.name })
+      staged.push({ dir, stage: install(dir, part), part })
       log.info('packages installed', { path: dir, ms: Date.now() - t0 })
     } catch (err) {
       log.error('packages not installed', { path: dir, err: errorMessage(err), ms: Date.now() - t0 })
-      say(`  couldn’t install the npm packages of ${part.name}, so the old ones stay: ${errorMessage(err).split('\n')[0]}. Run npm run setup in the checkout.`)
+      say(`  couldn’t install the npm packages of ${part.name}, so the old ones stay: ${errorMessage(err)}. Run ${part.fix}.`)
     }
   }
   return staged
@@ -83,26 +108,30 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
 
 function swap({ dir, stage }: Staged): void {
   const live = join(dir, 'node_modules')
-  const old = join(stage, 'old')
+  const old = join(stage, OLD)
   renameSync(live, old)
   try {
     renameSync(join(stage, 'node_modules'), live)
   } catch (err) {
-    renameSync(old, live)
+    try {
+      renameSync(old, live)
+    } catch (backErr) {
+      log.error('old packages not put back', { path: old, err: errorMessage(backErr) })
+    }
     throw err
   }
 }
 
 export function swapPackages(staged: Staged[], say: Say): void {
   for (const one of staged) {
+    const { dir, stage, part } = one
     try {
-      if (!packagesCurrent(one.dir)) swap(one)
-      log.info('packages switched', { path: one.dir })
+      if (!packagesCurrent(dir)) swap(one)
+      log.info('packages switched', { path: dir })
     } catch (err) {
-      log.error('packages not switched', { path: one.dir, err: errorMessage(err) })
-      say(`  couldn’t switch to the new npm packages of ${one.name}: ${errorMessage(err)}. Run npm run setup in the checkout.`)
-      continue
+      log.error('packages not switched', { path: dir, err: errorMessage(err) })
+      say(`  couldn’t switch to the new npm packages of ${part.name}: ${errorMessage(err)}. Run ${part.fix}.`)
     }
-    dropStage(one.stage)
+    if (existsSync(join(dir, 'node_modules'))) dropStage(stage)
   }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -94,13 +94,31 @@ test('stale packages are installed beside the old ones, which stay until the swi
 })
 
 test('an install that fails keeps the old packages, leaves nothing behind and says why', () => {
-  npm('echo "network is down" >&2; echo "at line 1" >&2; exit 1')
-  const { root, desktop } = checkout({ desktop: true })
+  npm(`cat >&2 <<'OUT'
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: 'dominus'
+npm error code ECONNREFUSED
+npm error syscall connect
+npm error errno ECONNREFUSED
+npm error FetchError: request to http://127.0.0.1:9/a.tgz failed, reason: connect ECONNREFUSED 127.0.0.1:9
+npm error     at ClientRequest.<anonymous> (index.js:130:14)
+OUT
+exit 1`)
+  const { root, desktop, diagrams } = checkout({ desktop: true, diagrams: true })
   const said: string[] = []
   swapPackages(stagePackages(root, l => said.push(l)), l => said.push(l))
-  assert.equal(which(desktop), 'old')
-  assert.deepEqual(stages(desktop), [])
-  assert.match(said.join('\n'), /couldn’t install the npm packages of desktop\/, so the old ones stay: network is down\. Run npm run setup/)
+  for (const dir of [desktop, diagrams]) {
+    assert.equal(which(dir), 'old')
+    assert.deepEqual(stages(dir), [])
+  }
+  const why = 'FetchError: request to http://127.0.0.1:9/a.tgz failed, reason: connect ECONNREFUSED 127.0.0.1:9'
+  assert.deepEqual(
+    said.filter(l => l.includes('couldn’t')),
+    [
+      `  couldn’t install the npm packages of desktop/, so the old ones stay: ${why}. Run npm run setup in the checkout.`,
+      `  couldn’t install the npm packages of plugins/diagram-pane/, so the old ones stay: ${why}. Run npm ci --omit=dev in plugins/diagram-pane.`,
+    ],
+  )
 })
 
 test('a switch that fails puts the old packages back', () => {
@@ -111,6 +129,7 @@ test('a switch that fails puts the old packages back', () => {
   const said: string[] = []
   swapPackages(staged, l => said.push(l))
   assert.equal(which(desktop), 'old')
+  assert.deepEqual(stages(desktop), [])
   assert.match(said.join('\n'), /couldn’t switch to the new npm packages of desktop\//)
 })
 
@@ -142,4 +161,38 @@ test('a copy left by a restart that died goes after an hour', () => {
   utimesSync(join(desktop, '.packages-dead'), 1000, 1000)
   swapPackages(stagePackages(root, () => {}), () => {})
   assert.deepEqual(stages(desktop), ['.packages-busy'])
+})
+
+test('a restart that died between the two renames gets its old packages back, then installs', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  mkdirSync(join(desktop, '.packages-dead'))
+  renameSync(join(desktop, 'node_modules'), join(desktop, '.packages-dead', 'old'))
+  utimesSync(join(desktop, '.packages-dead'), 1000, 1000)
+  const staged = stagePackages(root, () => {})
+  assert.equal(which(desktop), 'old')
+  swapPackages(staged, () => {})
+  assert.equal(which(desktop), 'new')
+})
+
+test('a lockfile pulled during the install still counts as changed at the next restart', () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  const staged = stagePackages(root, () => {})
+  writeFileSync(join(desktop, 'package-lock.json'), '{"pulled":true}')
+  swapPackages(staged, () => {})
+  assert.equal(packagesCurrent(desktop), false)
+})
+
+test('a leftover that can’t be removed doesn’t stop an install', { skip: process.getuid?.() === 0 && 'root can remove anything' }, () => {
+  npm()
+  const { root, desktop } = checkout({ desktop: true })
+  const stuck = join(desktop, '.packages-stuck')
+  mkdirSync(join(stuck, 'inner'), { recursive: true })
+  writeFileSync(join(stuck, 'inner', 'file'), '')
+  chmodSync(join(stuck, 'inner'), 0o500)
+  utimesSync(stuck, 1000, 1000)
+  swapPackages(stagePackages(root, () => {}), () => {})
+  chmodSync(join(stuck, 'inner'), 0o700)
+  assert.equal(which(desktop), 'new')
 })

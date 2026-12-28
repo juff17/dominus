@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { stopFrom, unpack } from './cli.ts'
 
@@ -127,7 +127,7 @@ test('update refuses in dev mode, and says why when it cannot reach GitHub', () 
   assert.match(r.stderr, /couldn’t check for an update/)
 })
 
-test('restart in dev mode installs packages whose lockfile changed, and restart --daemon leaves them', () => {
+function staleCheckout() {
   const { root, env, home } = world()
   const checkout = join(home, 'checkout')
   const desktop = join(checkout, 'desktop')
@@ -141,17 +141,42 @@ test('restart in dev mode installs packages whose lockfile changed, and restart 
   symlinkSync(join('versions', 'dev'), join(root, 'current'))
   const bin = join(home, 'bin')
   mkdirSync(bin)
-  writeFileSync(join(bin, 'npm'), "#!/bin/sh\nmkdir -p node_modules/electron\ntouch node_modules/new node_modules/electron/install.js node_modules/.package-lock.json\n")
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules/electron\ntouch node_modules/new node_modules/electron/install.js node_modules/.package-lock.json\n')
   chmodSync(join(bin, 'npm'), 0o755)
-  const dev = { ...env, PATH: `${bin}:${env.PATH}` }
+  return { desktop, home, env: { ...env, PATH: `${bin}:${env.PATH}` } }
+}
 
-  assert.equal(dominus(dev, 'restart', '--daemon').status, 0)
+test('restart in dev mode installs packages whose lockfile changed, once, and restart --daemon leaves them', () => {
+  const { desktop, env } = staleCheckout()
+  assert.equal(dominus(env, 'restart', '--daemon').status, 0)
   assert.ok(!existsSync(join(desktop, 'node_modules', 'new')))
 
-  const first = dominus(dev, 'restart')
+  const first = dominus(env, 'restart')
   assert.equal(first.status, 0, first.stderr)
   assert.match(first.stdout, /installing the npm packages of desktop\/: its lockfile changed[\s\S]*built with new/)
-  assert.doesNotMatch(dominus(dev, 'restart').stdout, /installing/)
+  assert.doesNotMatch(dominus(env, 'restart').stdout, /installing/)
+})
+
+test('the app runs until the new packages are ready, and they are switched only once it stopped', async () => {
+  const { desktop, home, env } = staleCheckout()
+  const seen = join(home, 'seen.json')
+  const app = `const fs = require('node:fs')
+process.on('SIGTERM', () => {
+  const stage = fs.readdirSync('.').find(n => n.startsWith('.packages-'))
+  fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ isReady: !!stage && fs.existsSync(stage + '/node_modules/new'), isSwitched: fs.existsSync('node_modules/new') }))
+  process.exit()
+})
+setInterval(() => {}, 1000)
+console.log('up')`
+  const child = spawn(process.execPath, ['-e', app, 'electron-stand-in'], { cwd: desktop, stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  const pidFile = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(join(import.meta.dirname, '..', 'core', 'contract.ts'))}).then(c => process.stdout.write(c.file('desktopPid')))`], { env, encoding: 'utf8' }).stdout
+  mkdirSync(dirname(pidFile), { recursive: true })
+  writeFileSync(pidFile, String(child.pid))
+  const cli = spawn(process.execPath, [CLI, 'restart'], { env, stdio: 'ignore' })
+  await once(cli, 'close')
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { isReady: true, isSwitched: false })
+  assert.ok(existsSync(join(desktop, 'node_modules', 'new')))
 })
 
 test('a tarball without VERSION is refused and leaves nothing behind', () => {
