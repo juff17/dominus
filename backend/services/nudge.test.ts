@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Agent } from '../agents/classify.ts'
-import { Nudged, isPromptEmpty, nudge } from './nudge.ts'
+import { Nudged, isPromptEmpty, nudge, runCommand } from './nudge.ts'
 
 const rule = '─'.repeat(60)
 const screen = (typed: string) => `● ready\n\n${rule} my-agent ─\n❯\u00a0${typed}\n${rule}\n  ⏵⏵ auto mode on\n`
@@ -59,4 +59,49 @@ test('an agent that isn’t Claude Code is never typed to, as its prompt box can
   const { w, calls } = world(screen(''))
   assert.deepEqual(await nudge(w, agent({ coder: 'antigravity', pane: { pane: '%3' } as Agent['pane'] }), 'go on'), { how: Nudged.NoWay, err: '' })
   assert.deepEqual(calls, [])
+})
+
+function typing(o: { draft?: string; answer?: string } = {}) {
+  const calls: string[][] = []
+  let typed = o.draft ?? ''
+  let said = ''
+  const tmux = (name: string) => async (...args: string[]) => {
+    calls.push([name, ...args])
+    if (args[0] === 'send-keys' && args[3] === '-l') typed += args[4]
+    if (args[0] === 'send-keys' && args[3] === 'Enter') {
+      typed = ''
+      said = o.answer ?? 'Done'
+    }
+    return { ok: true, out: args[0] === 'capture-pane' ? `${said}\n${screen(typed)}` : '', err: '', exit: 0 }
+  }
+  return { calls, w: { tabs: tmux('tabs'), hidden: tmux('hidden'), claude: '/bin/claude', sentMs: 1, readyMs: 1 } }
+}
+const isDone = (shown: string) => shown.includes('Done')
+
+test('a command is typed into a background agent’s attached screen, because --resume refuses commands', async () => {
+  const { w, calls } = typing()
+  assert.equal((await runCommand(w, agent({ jobId: 'j1' }), '/mcp', isDone)).how, Nudged.Sent)
+  assert.deepEqual(calls[0]?.slice(-3), ['/bin/claude', 'attach', 'j1'])
+  assert.deepEqual(calls.filter(c => c[1] === 'send-keys').map(c => c.slice(4)), [['-l', '/mcp'], ['Enter']])
+  assert.equal(calls.at(-1)?.[1], 'kill-session')
+  assert.ok(calls.every(c => c[0] === 'hidden'))
+})
+
+test('a command never touches what the user is typing', async () => {
+  for (const a of [agent({ jobId: 'j1' }), tab]) {
+    const { w, calls } = typing({ draft: 'half a thought' })
+    assert.equal((await runCommand(w, a, '/mcp', isDone)).how, Nudged.Busy)
+    assert.ok(!calls.some(c => c[1] === 'send-keys'))
+  }
+})
+
+test('an agent that isn’t Claude Code is never typed a command', async () => {
+  const { w, calls } = typing()
+  assert.equal((await runCommand(w, agent({ coder: 'antigravity', pane: { pane: '%3' } as Agent['pane'] }), '/mcp', isDone)).how, Nudged.NoWay)
+  assert.deepEqual(calls, [])
+})
+
+test('a command that does not finish is a failure, and a session with no way in is said so', async () => {
+  assert.equal((await runCommand(typing({ answer: 'Failed to reconnect' }).w, tab, '/mcp', isDone)).how, Nudged.Failed)
+  assert.equal((await runCommand(typing().w, agent({}), '/mcp', isDone)).how, Nudged.NoWay)
 })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Proc } from '../core/procfs.ts'
-import { playwrightServers, restartPlaywright } from './playwright.ts'
+import { playwrightServers } from './playwright.ts'
 
 const proc = (pid: number, ppid: number, cmdline: string): Proc => ({ pid, ppid, pgid: pid, start: 0, cmdline })
 const ALL = [
@@ -21,14 +21,4 @@ test('only this session’s own Playwright server is found, not a shell that nam
   assert.deepEqual(playwrightServers(10, ALL), [13])
   assert.deepEqual(playwrightServers(30, ALL), [31])
   assert.deepEqual(playwrightServers(99, ALL), [])
-})
-
-test('a server that ignores the stop is killed, and one that is already gone is no error', async () => {
-  const sent: string[] = []
-  const gone = Object.assign(new Error('gone'), { code: 'ESRCH' })
-  const io = { processes: () => ALL, sleep: async () => {}, kill: (pid: number, signal: string) => void sent.push(`${signal} ${pid}`), isAlive: () => true }
-  assert.equal(await restartPlaywright(10, io), 1)
-  assert.deepEqual(sent, ['SIGTERM 13', 'SIGKILL 13'])
-  assert.equal(await restartPlaywright(10, { ...io, isAlive: () => false, kill: () => { throw gone } }), 1)
-  await assert.rejects(restartPlaywright(10, { ...io, kill: () => { throw new Error('EPERM') } }), /EPERM/)
 })

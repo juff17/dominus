@@ -10,6 +10,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { startModel } from './board.ts'
 import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import { Nudged } from '../nudge.ts'
 import { useEnvironment } from './environment.ts'
 import { ticketsService } from './service.ts'
 import { QA_VALUES } from '../../../tests/fixtures/names.ts'
@@ -137,9 +138,9 @@ test('a column rule’s reviewer takes the rule’s environment, and one that is
   assert.deepEqual([gone.s.failed['ENG-1']?.role, gone.s.failed['ENG-1']?.message], ['review', 'That environment is gone.'])
 })
 
-const caller = { id: 's-1', jobId: 'job-1', pid: 42 }
+const caller = { id: 's-1', jobId: 'job-1', pid: 42, cwd: '/p/app', pane: null }
 const RUN_ID = '0123456789abcdef'
-function chat(o: { hasSlot?: boolean; restart?: () => Promise<number> } = {}) {
+function chat(o: { hasSlot?: boolean; reload?: () => Promise<Nudged> } = {}) {
   const done: string[] = []
   const io = {
     list: () => [{ id: QA.id, name: 'QA' }, { id: 'ffffffffffff', name: 'QA 2' }],
@@ -148,9 +149,9 @@ function chat(o: { hasSlot?: boolean; restart?: () => Promise<number> } = {}) {
       done.push(`set ${owner.id} ${e.name}`)
       return { id: RUN_ID, hasSlot: o.hasSlot ?? true }
     },
-    restart: async (pid: number) => {
-      done.push(`restart ${pid}`)
-      return o.restart?.()
+    reload: async (a: { pid: number }) => {
+      done.push(`reload ${a.pid}`)
+      return o.reload?.() ?? { how: Nudged.Sent, err: '' }
     },
   }
   const use = async (name: string, v: Record<string, unknown> = {}) => {
@@ -160,7 +161,7 @@ function chat(o: { hasSlot?: boolean; restart?: () => Promise<number> } = {}) {
   return { use, done, io }
 }
 
-test('an environment named in the chat is set, then the browser restarts, and the agent is told how to use it without a secret', async () => {
+test('an environment named in the chat is set, then the browser reloads, and the agent is told how to use it without a secret', async () => {
   const { use, done } = chat()
   const line = await use(' qa ')
   assert.match(line, /^You test on the QA environment, which I picked\./)
@@ -168,7 +169,7 @@ test('an environment named in the chat is set, then the browser restarts, and th
   assert.match(line, /type a secret's name exactly, such as PASSWORD/)
   assert.match(line, /replaces any environment/)
   assert.ok(!line.includes('hunter2'))
-  assert.deepEqual(done, ['set s-1 QA', 'restart 42'])
+  assert.deepEqual(done, ['set s-1 QA', 'reload 42'])
 })
 
 test('when the browser can’t get the new secrets, the agent is told never to type a name into it', async () => {
@@ -178,7 +179,8 @@ test('when the browser can’t get the new secrets, the agent is told never to t
   assert.match(line, new RegExp(`dominus-env --run ${RUN_ID} -- <command>`))
   assert.match(line, /never type a secret's name/, typed)
   assert.deepEqual(late.done, ['set s-1 QA'], 'its browser is left alone')
-  assert.match(await chat({ restart: async () => Promise.reject(new Error('no /proc')) }).use('QA'), /never type a secret's name/, typed)
+  assert.match(await chat({ reload: async () => Promise.reject(new Error('no /proc')) }).use('QA'), /never type a secret's name/, typed)
+  for (const how of [Nudged.Busy, Nudged.Failed, Nudged.NoWay]) assert.match(await chat({ reload: async () => ({ how, err: 'x' }) }).use('QA'), /never type a secret's name/, typed)
 })
 
 test('a name that isn’t exactly one of the environments sets nothing and lists them', async () => {

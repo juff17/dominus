@@ -72,6 +72,7 @@ export type Host = {
   restart(jobId: string): Promise<RunResult>
   remove(jobId: string): Promise<RunResult>
   has(jobId: string): boolean
+  type(jobId: string, text: string): Promise<RunResult>
   send(jobId: string, text: string): Promise<RunResult>
   answer(jobId: string, key: string): Promise<RunResult>
   capture(jobId: string): Promise<RunResult>
@@ -240,9 +241,13 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
 
   const leaveScroll = (jobId: string): Promise<RunResult> => tmux('if-shell', '-F', '-t', `${jobId}:`, '#{pane_in_mode}', `send-keys -t ${jobId}: -X cancel`)
 
-  async function send(jobId: string, text: string): Promise<RunResult> {
+  async function type(jobId: string, text: string): Promise<RunResult> {
     await leaveScroll(jobId)
-    const typed = await tmux('send-keys', '-t', `${jobId}:`, '-l', '--', text)
+    return tmux('send-keys', '-t', `${jobId}:`, '-l', '--', text)
+  }
+
+  async function send(jobId: string, text: string): Promise<RunResult> {
+    const typed = await type(jobId, text)
     if (!typed.ok) return typed
     return tmux('send-keys', '-t', `${jobId}:`, 'Enter')
   }
@@ -255,6 +260,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     restart,
     remove,
     has: jobId => readHostJob(dir, jobId, log) !== null,
+    type,
     send,
     answer: async (jobId, key) => {
       await leaveScroll(jobId)
