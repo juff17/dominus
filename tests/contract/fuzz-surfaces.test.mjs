@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { parse } from 'yaml'
 
 import { FUZZERS, parseArgs, repeatOf, verdictOf } from '../fuzz/run.mjs'
 import { BIN, REPO, failure } from '../harness.mjs'
+import { NIGHTLY } from '../nightly/tests.mjs'
 
 const read = path => readFileSync(join(REPO, path), 'utf8')
 const doc = read('docs/fuzzing.md')
@@ -15,7 +15,6 @@ const rows = doc
   .filter(l => l.startsWith('| '))
   .slice(1)
   .map(l => l.split('|').slice(1, -1).map(c => c.trim()))
-const { jobs, on } = parse(read('.github/workflows/fuzz.yml'))
 
 test('every surface has a fuzzer that exists or a reason it has none, and every fuzzer has a surface', () => {
   const named = rows.map(([, fuzzer]) => fuzzer.replaceAll('`', ''))
@@ -34,9 +33,8 @@ test('every command and hook is on the list', () => {
 })
 
 test('the fuzzers run every night and by hand, and never on a commit, a PR, a merge or a release', () => {
-  assert.deepEqual(Object.keys(on).sort(), ['schedule', 'workflow_dispatch'])
-  assert.match(jobs.fuzz.strategy.matrix.fuzzer, /fromJSON\(needs\.list\.outputs\.fuzzers\)/)
-  assert.equal(on.workflow_dispatch.inputs.cases.default, '100000')
+  assert.ok(['fuzz-api', 'fuzz-forge', 'fuzz-guard'].every(name => NIGHTLY.some(t => t.name === name)))
+  assert.deepEqual(FUZZERS.filter(f => !NIGHTLY.some(t => t.name === `fuzz-${f}`)), [])
   assert.doesNotMatch(read('scripts/release.sh'), /fuzz/)
   assert.doesNotMatch(read('.github/workflows/tests.yml'), /fuzz/)
   assert.doesNotMatch(read('.pre-commit-config.yaml'), /fuzz/)

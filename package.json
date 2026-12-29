@@ -23,6 +23,7 @@
     "property": "node scripts/property/run.ts",
     "chaos": "node tests/chaos/run.mjs",
     "fuzz": "node tests/fuzz/run.mjs",
+    "nightly": "node tests/nightly/run.mjs",
     "fakes": "node scripts/fakes/run.ts",
     "mutation": "node --disable-warning=ExperimentalWarning scripts/mutation/run.ts"
   },

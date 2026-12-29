@@ -578,7 +578,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, after `npm run setup` |
 | `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
-| `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and in `fuzz.yml` | `node --test` |
+| `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and every night | `node --test` |
 | `property` | only the [property-based tests](#property-based-tests), which `unit` and `hub` run too | `node --test` |
 | `chaos` | every [chaos test](#chaos-tests), slow ones too, and that each fails without its recovery code. Only runs when you name it. `api` runs the quick ones | `node --test` |
 
@@ -592,7 +592,7 @@ a checkout `.env` ([`tests/fixtures/checkout.env`](tests/fixtures/checkout.env))
 with the name and file of each failing test.
 
 `scripts/soak.sh api 20 --load` runs a suite 20 times in a row on your machine while every CPU is
-busy, which brings out most flaky tests. CI never runs it.
+busy, which brings out most flaky tests. `api` gets 10 such runs [every night](#nightly-tests).
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
@@ -712,7 +712,7 @@ npm run mutation -- guard --save            # keeps a higher score as the new ba
 
 The times are for 16 CPUs, where it uses 5. `--workers` sets another number. A break that makes a test
 run out of time twice, the second time with three times as long, counts as caught, so don't fill the
-machine. Nothing runs it on a commit or a PR.
+machine. Nothing runs it on a commit or a PR. Each area runs [every night](#nightly-tests).
 
 The score is the share of breaks that a test caught. Each area's lowest allowed score is in
 [`baseline.json`](scripts/mutation/baseline.json), and the command exits with 1 when one scores
@@ -738,6 +738,36 @@ It finds what to break with ast-grep and writes each break to a copy of the repo
 and doesn't fit: it switches its breaks on with an environment variable, which the programs a test
 starts with a clean environment never get, so it scored `protected.ts` 0 of 87. Texts, regular
 expressions and the entries of a list are never broken, so a perfect score says nothing about those.
+
+### Nightly tests
+
+[`nightly.yml`](.github/workflows/nightly.yml) runs every slow test on the newest `main` each night,
+each on a machine of its own: the property-based tests with 400 times the inputs, the chaos tests,
+the API tests ten times under load, every fuzzer, and mutation tests for each area.
+
+```bash
+gh workflow run nightly.yml                              # all of them now
+gh workflow run nightly.yml -f tests="chaos fuzz-api"    # the ones you name
+npm run nightly -- chaos                                 # one, on your machine, as the job runs it
+npm run nightly -- --list                                # their names, and each job's limit: the test's own plus 20 minutes
+```
+
+The run's page on GitHub is the one place to look. It has a table with each test's result, time and
+commit, and for each that didn't pass, the end of its output and the command that repeats it. The
+newest nightly or hand-started run of `tests.yml` from the last 12 hours is a row too, so its schedule stays its own. Below
+it are the last 14 nights, those that didn't run included. The same results are in the run's
+`nightly` artifact, as `nightly.json`.
+
+- A test that fails or runs out of time doesn't stop the others, and the run turns red.
+- A test that left no result counts as `did not run`, never as passed.
+- GitHub often starts scheduled runs hours late, and can skip one.
+- A run of a few tests by hand that passes also clears the note that `main` is red, so check the last
+  full night before you trust it.
+
+To add a slow test, add one entry to [`tests/nightly/tests.mjs`](tests/nightly/tests.mjs): its name,
+its command and its limit in minutes, at most 340. The command must exit with 0 only when it passed,
+and should print `To see this again: <command>` for a failure. `{seed}` becomes a number that is new
+each night.
 
 ### Seeing your change
 
@@ -829,8 +859,8 @@ prints the command that repeats it. [docs/fuzzing.md](docs/fuzzing.md) lists eve
 outside input, with its fuzzer or the reason it has none.
 
 Nothing is fuzzed on a commit, a PR, a merge or a release.
-[`fuzz.yml`](.github/workflows/fuzz.yml) runs every fuzzer for ten minutes each night, and for
-100,000 cases when you start it by hand (`gh workflow run fuzz.yml`).
+Every fuzzer runs for ten minutes [each night](#nightly-tests), and for as many cases as you ask for
+with `gh workflow run nightly.yml -f tests=fuzz-forge -f cases=100000`.
 
 The `api` fuzzer runs [Schemathesis](https://schemathesis.readthedocs.io) against dominusd in the
 API tests' fake world, over its Unix socket. It needs [uv](https://docs.astral.sh/uv) and, once per
