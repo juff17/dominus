@@ -118,6 +118,25 @@ test('the header names the PR and ticket only while the details panel is hidden'
   await ref.waitFor({ state: 'hidden' })
 })
 
+test('a PR and its ticket in Monitors each open in the browser from the arrow beside them', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('open:url')
+    ipcMain.handle('open:url', (_e, url) => {
+      globalThis.openedUrls = [...(globalThis.openedUrls ?? []), url]
+      return ''
+    })
+  })
+  await nav('monitors')
+  const head = page.locator(`[aria-label="Running monitors"] [data-family="${PR}"] header`)
+  await head.getByRole('button', { name: 'Open PR #77', exact: true }).click()
+  await head.getByRole('button', { name: 'Open ENG-1 in Jira', exact: true }).click()
+  await until('both links opened', async () => (await t.app.evaluate(() => globalThis.openedUrls ?? [])).length === 2)
+  const [pr, ticket] = await t.app.evaluate(() => globalThis.openedUrls)
+  assert.equal(pr, PR)
+  assert.match(ticket, /\/browse\/ENG-1$/)
+  await shot('family-monitors-links')
+})
+
 test('Monitors groups a PR’s monitor with the agents on it', async () => {
   await nav('monitors')
   const list = page.locator('[aria-label="Running monitors"]')

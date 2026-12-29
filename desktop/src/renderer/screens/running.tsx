@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
+import { refWord } from '../../../../backend/core/pr-label.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
 import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
@@ -17,7 +18,8 @@ import { AgentPanes, MonitorPanes } from './monitorpanes.tsx'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
 import { Pipelines } from './monitor-pipelines.tsx'
 import { tallyOfPr } from './wheel-model.ts'
-import { Wheel } from './wheel.tsx'
+import { OpenIcon, Wheel } from './wheel.tsx'
+import { useTicketOf } from './worklinks.ts'
 import { KIND, RUN_LOOK, type RunKid, type RunWork, type Running, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
 import { Button } from '../button.tsx'
 
@@ -69,9 +71,22 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   )
 }
 
+function RemoteRef({ icon, text, url, label }: { icon: string; text: string; url?: string | null; label: string }) {
+  return (
+    <span class="run-ref">
+      <span class="agent-ref mono ellipsis">
+        <Icon d={icon} size={11} width={2} />
+        {text}
+      </span>
+      {url && <OpenIcon url={url} label={label} />}
+    </span>
+  )
+}
+
 function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
   const { facts, pipeline } = useFacts()(f?.url ?? '') ?? {}
+  const [ticket] = useTicketOf()(f?.ticket ?? '')
   const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', tone: Tone.Merged } : null)
   if (!f) return null
   const look = w.group === RunGroup.Needs ? STATE.needs : STATE.watching
@@ -89,16 +104,8 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
           <span class="age">{ago(Math.max(...w.kids.flatMap(k => (k.row ? [lastAt(k.row)] : []))))}</span>
         </span>
         <span class="run-refs">
-          {f.ticket && (
-            <span class="agent-ref mono">
-              <Icon d={ICON.tickets} size={11} width={2} />
-              {f.ticket}
-            </span>
-          )}
-          <span class="agent-ref mono ellipsis">
-            <Icon d={ICON.pr} size={11} width={2} />
-            {w.row.target}
-          </span>
+          {f.ticket && <RemoteRef icon={ICON.tickets} text={f.ticket} url={ticket?.url} label={`Open ${f.ticket} in Jira`} />}
+          <RemoteRef icon={ICON.pr} text={w.row.target} url={f.url} label={`Open ${refWord(f.ref)} ${f.ref}`} />
           <span class="grow" />
           {brief && <Badge isSmall tone={brief.tone} title={brief.text}><Marked>{brief.text}</Marked></Badge>}
           <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
