@@ -68,7 +68,7 @@ function Picker({ start, choose, cancel }: { start: string[]; choose: (path: rea
           </button>
         ))}
         <b class="ellipsis grow">{isReadable(path) ? 'Choose a service' : next?.name}</b>
-        <button type="button" class="link quiet-link sub" onClick={cancel}>
+        <button type="button" class="link quiet-link" onClick={cancel}>
           Cancel
         </button>
       </div>
@@ -150,7 +150,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
           <Pick menu label="Count errors and warnings in the last" value={span} options={spans.map(x => x.id as LogSpan)} names={Object.fromEntries(spans.map(x => [x.id, x.name]))} onChange={chrome.setSpan} />
         </span>
         <span class="grow" />
-        <button type="button" class="link quiet-link sub" onClick={resume}>
+        <button type="button" class="link quiet-link" onClick={resume}>
           {isFollowing ? 'Pause' : 'Resume'}
         </button>
       </footer>

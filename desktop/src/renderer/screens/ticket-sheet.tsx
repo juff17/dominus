@@ -241,7 +241,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
               Fixes allowed
             </Switch>
           )}
-          <button type="button" class="link quiet-link sub" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(isOpen ? undefined : '')}>
+          <button type="button" class="link quiet-link" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(isOpen ? undefined : '')}>
             {isOpen ? 'Remove details' : 'Add details'}
           </button>
         </div>
