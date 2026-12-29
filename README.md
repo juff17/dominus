@@ -875,6 +875,11 @@ spec. The round fails on:
   turned away
 - an answer the spec doesn't have, or a `2xx` for a request the spec makes invalid
 
+The ids it sends come from dominusd's own lists: for `/v1/pipelines/{pipelineKey}/jobs/{jobId}/log` it
+reads the pipelines, then the jobs of one that has some. A new route gets real ids the same way when a
+`GET` lists them. When the fake world has nothing for a route to act on, add it to `addData` in
+`tests/fuzz/api.mjs`, never to `tests/e2e/world.mjs`, which the API tests share.
+
 Ids and times that dominusd makes up differ each time, so a failure that hangs on one may need a few
 tries. The checks are in `tests/fuzz/hooks.py`. Odd path spellings are a test of their own,
 `tests/e2e/api-spellings.test.mjs`. Pin what the API fuzzer finds in `tests/e2e/api-refusals.test.mjs`.

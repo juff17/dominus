@@ -143,6 +143,17 @@ test('a body field of the wrong type is refused, not dropped', async () => {
   assert.equal((await d.call('POST', '/v1/images?for=ticket', Buffer.from('x'), { 'content-type': 'image/png' })).status, 201)
 })
 
+test('a text over its limit is refused, even when the part over it is blank', async () => {
+  const over = most => `\r${'x'.repeat(most)}`
+  allAre(
+    await statuses([
+      ['POST', '/v1/watchers', { prompt: over(4000) }],
+      ['POST', '/v1/logs/comments', { chatId: 'local', selection: 'x', text: over(4000) }],
+    ]),
+    422,
+  )
+})
+
 test('approving with more pictures than a comment takes is refused, and the proposal stays', async () => {
   const path = '/v1/proposals/1002-reply-ci/approve'
   const r = await call('POST', path, { images: Array(21).fill('a.png') })

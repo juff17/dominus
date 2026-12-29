@@ -3,7 +3,7 @@ import { KINDS, LIMITS as REPORT_LIMITS, type Report, ReportError, ReportKind, R
 import { RuleError, readRules, sayRule } from '../services/logs/wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from '../services/logs/watchers.ts'
 import type { Context } from './context.ts'
-import { type Request, type Route, Problem, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Request, type Route, Problem, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
 import { Tone } from '../services/result.ts'
@@ -15,12 +15,6 @@ const UPDATE_KINDS = [ReportKind.NeedsYou, ReportKind.WorthKnowing] as const
 
 const watcherView = (x: WatcherView) => ({ ...x, wakeSays: x.wakeOn.map(sayRule) })
 const reportView = ({ note: _, ...r }: Report) => r
-
-function atMost(o: Record<string, unknown>, key: string, most: number, required = false): string | undefined {
-  const v = str(o, key, { required })?.trim()
-  if (v !== undefined && v.length > most) throw invalid(key, `${key} is at most ${most} characters, and this is ${v.length}: make it shorter`)
-  return v
-}
 
 async function ruled<T>(work: () => Promise<T> | T): Promise<T> {
   try {

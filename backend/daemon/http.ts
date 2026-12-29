@@ -175,6 +175,12 @@ export function str(o: Obj, key: string, { required = false, empty = false } = {
   return v
 }
 
+export function atMost(o: Obj, key: string, most: number, required = false): string | undefined {
+  const v = str(o, key, { required })
+  if (v !== undefined && v.length > most) throw invalid(key, `${key} is at most ${most} characters, and this is ${v.length}: make it shorter`)
+  return v?.trim()
+}
+
 export function bool(o: Obj, key: string): boolean | undefined {
   const v = o[key]
   if (v === undefined || v === null) return undefined

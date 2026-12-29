@@ -23,6 +23,9 @@ const json = { 'content-type': 'application/json' }
 const problem = { 'content-type': 'application/problem+json' }
 const refuse = (res, status, type = 'forbidden') => res.writeHead(status, problem).end(JSON.stringify({ type, title: 'No', status }))
 let drops = 0
+let actions = 0
+let settingsPut = []
+const list = (res, name, ids) => res.writeHead(200, json).end(JSON.stringify({ n: 1, [name]: ids.map(id => ({ id })) }))
 const fine = res => res.writeHead(200, json).end('{"n":1}')
 
 /** @type {Record<string, { scope: string, body?: boolean, query?: string, stream?: boolean, answer: (res: import('node:http').ServerResponse, req: import('node:http').IncomingMessage) => void }>} */
@@ -41,6 +44,11 @@ const ROUTES = {
   'GET /v1/reads-file': { scope: 'read', query: 'path', answer: (res, req) => (decodeURIComponent(req.url ?? '').includes(TOKEN_FILE) ? res.writeHead(200, json).end(JSON.stringify({ n: 1, text: SECRETS.user })) : fine(res)) },
   'GET /v1/things': { scope: 'read', answer: res => res.writeHead(200, json).end('{"n":1,"things":[{"id":"thing/1"},{"id":"thing-2"}]}') },
   'GET /v1/things/{thingId}': { scope: 'read', answer: (res, req) => (/thing(%2F1|-2)$/.test(req.url ?? '') ? fine(res) : refuse(res, 404)) },
+  'GET /v1/boxes': { scope: 'read', answer: res => list(res, 'boxes', ['empty-1', 'empty-2', 'full', 'empty-3']) },
+  'POST /v1/boxes/{boxId}/shake': { scope: 'act', answer: res => res.writeHead(200, json).end(JSON.stringify({ n: 1, actionId: `action-${++actions}` })) },
+  'GET /v1/boxes/{boxId}/parts': { scope: 'read', answer: (res, req) => list(res, 'parts', req.url?.includes('/full/') ? ['part-9'] : []) },
+  'GET /v1/boxes/{boxId}/parts/{partId}': { scope: 'read', answer: (res, req) => (req.url?.endsWith('/full/parts/part-9') ? fine(res) : refuse(res, 404)) },
+  'DELETE /v1/settings/{key}': { scope: 'admin', answer: fine },
   'GET /v1/silent': { scope: 'read', answer: () => {} },
   'GET /v1/leaks-body': { scope: 'read', answer: res => res.writeHead(200, json).end(JSON.stringify({ n: 1, odd: SECRETS.mcp })) },
   'GET /v1/leaks-header': { scope: 'read', answer: res => res.writeHead(200, { ...json, 'x-odd': SECRETS.user }).end('{"n":1}') },
@@ -53,6 +61,7 @@ const ROUTES = {
   'GET /v1/not-bound': { scope: 'read', answer: res => refuse(res, 404) },
   'GET /v1/agents': { scope: 'read', answer: res => refuse(res, 403, 'unknown-caller') },
   'GET /v1/prs': { scope: 'read', answer: fine },
+  'GET /v1/pipelines': { scope: 'read', answer: fine },
   'GET /v1/monitors': { scope: 'read', answer: (res, req) => (req.headers['dominus-caller'] === CALLER ? fine(res) : refuse(res, 403, 'unknown-caller')) },
 }
 
@@ -65,10 +74,11 @@ function specOf() {
   for (const [key, r] of Object.entries(ROUTES)) {
     const [method, path] = key.split(' ')
     paths[path] = {
+      ...paths[path],
       [method.toLowerCase()]: {
         operationId: idOf(key),
         'x-scope': r.scope,
-        parameters: [...(path.includes('{') ? [{ in: 'path', name: 'thingId', required: true, schema: { type: 'string' } }] : []), ...(r.query ? [{ in: 'query', name: r.query, required: true, schema: { type: 'string' } }] : [])],
+        parameters: [...[...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({ in: 'path', name, required: true, schema: { type: 'string' } })), ...(r.query ? [{ in: 'query', name: r.query, required: true, schema: { type: 'string' } }] : [])],
         ...(r.body ? { requestBody: { required: true, content: { 'application/json': { schema: counted } } } } : {}),
         responses: { 200: { description: 'Yes', content: r.stream ? { 'text/event-stream': { schema: { type: 'string' } } } : { 'application/json': { schema: counted } } }, 401: no, 403: no, 404: no, 422: no },
       },
@@ -84,7 +94,16 @@ before(async () => {
   writeFileSync(join(dir, 'spec.json'), JSON.stringify(specOf()))
   server = createServer((req, res) => {
     req.resume()
-    const path = (req.url ?? '').split('?')[0].replace(/(?<=^\/v1\/things\/).+/, '{thingId}')
+    if (req.method === 'PATCH' && req.url === '/v1/settings') {
+      settingsPut.push(req.url)
+      return fine(res)
+    }
+    const path = (req.url ?? '')
+      .split('?')[0]
+      .replace(/(?<=^\/v1\/things\/).+/, '{thingId}')
+      .replace(/(?<=^\/v1\/settings\/).+/, '{key}')
+      .replace(/(?<=^\/v1\/boxes\/)[^/]+/, '{boxId}')
+      .replace(/(?<=\/parts\/).+/, '{partId}')
     ROUTES[`${req.method} ${path}`]?.answer(res, req)
   })
   await /** @type {Promise<void>} */ (new Promise(r => server.listen(join(dir, 'api.sock'), () => r())))
@@ -99,10 +118,10 @@ let sweeps = 0
 /**
  * @param {string} token
  * @param {string[]} keys
- * @param {{ seed?: number, seconds?: number, phases?: string }} [o]
+ * @param {{ seed?: number, seconds?: number, phases?: string, settings?: Record<string, unknown> }} [o]
  */
-async function ask(token, keys, { seed = SEED, seconds = 10, phases } = {}) {
-  const { isOk, output, sent } = await sweep({ dir: join(dir, `sweep-${++sweeps}`), socket: join(dir, 'api.sock'), secrets: SECRETS, caller: CALLER, places: [TOKEN_FILE], token, seed, examples: 5, phases, spec: join(dir, 'spec.json'), only: keys.map(idOf), seconds })
+async function ask(token, keys, { seed = SEED, seconds = 10, phases, settings } = {}) {
+  const { isOk, output, sent } = await sweep({ dir: join(dir, `sweep-${++sweeps}`), socket: join(dir, 'api.sock'), secrets: SECRETS, caller: CALLER, places: [TOKEN_FILE], token, seed, examples: 5, phases, settings, spec: join(dir, 'spec.json'), only: keys.map(idOf), seconds })
   const failures = new Map(output.split(/^_{3,} (?=[A-Z]+ \/)/m).slice(1).map(part => [part.split(/ _{3,}/)[0], part]))
   return { isOk, output, sent, failures }
 }
@@ -154,6 +173,21 @@ test('what answers as the spec says passes, and the same seed sends the same req
   const requests = r => r.output.split('\n').filter(l => /^\s+curl /.test(l))
   assert.ok(requests(first).length)
   assert.deepEqual(requests(again), requests(first))
+})
+
+test('ids in one path belong together, come from the list that has them, and an action’s id is never taken for one', { skip }, async () => {
+  const part = 'GET /v1/boxes/{boxId}/parts/{partId}'
+  const { sent } = await ask('user', ['POST /v1/boxes/{boxId}/shake', 'GET /v1/boxes', part])
+  const answers = sent.filter(([label]) => label === part).map(([, status]) => status)
+  assert.ok(answers.length > 3 && answers.filter(s => s === 200).length > answers.length / 2, `the only part there is was seldom asked for: ${answers}`)
+})
+
+test('the world’s settings are put back after a route changed them', { skip }, async () => {
+  settingsPut = []
+  await ask('user', ['GET /v1/fine', 'DELETE /v1/settings/{key}'])
+  assert.deepEqual(settingsPut, [], 'put back with no settings to put')
+  await ask('user', ['GET /v1/fine', 'DELETE /v1/settings/{key}'], { settings: { 'jira.board': '42' } })
+  assert.ok(settingsPut.length)
 })
 
 test('neither dominusd nor Schemathesis can reach the network', { skip }, async () => {
