@@ -6,6 +6,17 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.35] - 2026-12-29
+
+### Fixed
+
+- **Update notices show when you reopen Dominus.** Opening it from the tray now checks for a new release. It used to check only at startup and once a day.
+
+### Internal
+
+- **The auto-merge workflow is gone.** It was switched off, so nothing changes: every PR still waits for you to merge it.
+- **The test for copied types no longer fails at random.** It sorts what it finds, because the search reads files at the same time and lists them in any order.
+
 ## [0.4.34] - 2026-12-28
 
 ### Improved
