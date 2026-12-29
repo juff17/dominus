@@ -21,7 +21,7 @@ export type DraftNote = { id: string; at: number; text: string; quote?: string; 
 
 export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string; custom?: Record<string, string> }
 
-export type WriterLink = Link & { session?: string; cwd?: string }
+export type WriterLink = Link & { session?: string; cwd?: string; isSession?: true }
 
 export type Filed = { key: string; url: string; at: number; attached: number; type?: string; sprint?: string }
 
@@ -254,13 +254,14 @@ export function startFiling(d: Draft, version: number, now: number): Draft {
   return { ...d, state: DraftState.Filing, updatedAt: now }
 }
 
-export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: DraftState.Filed, filed: f, updatedAt: f.at, closing: closes ? [...d.earlier, ...(d.writer ? [d.writer] : [])] : [] })
+const writersOf = (d: Draft): Link[] => [...d.earlier, ...(d.writer && !d.writer.isSession ? [d.writer] : [])]
+
+export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: DraftState.Filed, filed: f, updatedAt: f.at, closing: closes ? writersOf(d) : [] })
 
 export const filedRefused = (d: Draft, by: RefusedBy, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: DraftState.Refused, refused: { at: now, err: err.slice(0, 2000), by, ...(fields.length ? { fields } : {}) }, updatedAt: now })
 
 export function withWriter(d: Draft, w: WriterLink): Draft {
-  const was = [...d.earlier, ...(d.writer ? [d.writer] : [])]
-  return { ...d, writer: w, writers: d.writers + 1, earlier: was.filter(l => !w.jobId || l.jobId !== w.jobId) }
+  return { ...d, writer: w, writers: d.writers + 1, earlier: writersOf(d).filter(l => !w.jobId || l.jobId !== w.jobId) }
 }
 
 export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 0 })
@@ -283,7 +284,7 @@ const linkOf = (v: unknown): Link | null => (isRecord(v) && typeof v.name === 's
 const writerLinkOf = (v: unknown): WriterLink | null => {
   const link = linkOf(v)
   if (!link || !isRecord(v)) return null
-  return { ...link, ...(str(v.session) ? { session: str(v.session) } : {}), ...(str(v.cwd) ? { cwd: str(v.cwd) } : {}) }
+  return { ...link, ...(str(v.session) ? { session: str(v.session) } : {}), ...(str(v.cwd) ? { cwd: str(v.cwd) } : {}), ...(v.isSession === true ? { isSession: true } : {}) }
 }
 
 const linksOf = (v: unknown): Link[] => records(v).map(linkOf).filter((x): x is Link => !!x)

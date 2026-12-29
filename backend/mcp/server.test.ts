@@ -42,7 +42,7 @@ test('initialize answers the protocol asked for when it knows it, else its newes
 test('the instructions fit in what Claude Code keeps, and name only tools there are', () => {
   assert.ok(INSTRUCTIONS.length <= 2048, `${INSTRUCTIONS.length} characters`)
   for (const name of INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(toolNamed(name), name)
-  for (const name of ['search_logs', 'service_status', 'log_change_markers', 'refresh_prs']) assert.ok(INSTRUCTIONS.includes(name), name)
+  for (const name of ['search_logs', 'service_status', 'log_change_markers', 'refresh_prs', 'create_ticket_draft']) assert.ok(INSTRUCTIONS.includes(name), name)
 })
 
 test("tools/list is the allowlist: the spec's tools, each with an object schema", async () => {
@@ -50,7 +50,7 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   // prettier-ignore
   const spec = [
     'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
-    'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
+    'create_ticket_draft', 'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'list_posted_comments', 'propose_delete_comment', 'propose_resolve_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal', 'flag_review',
     'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
@@ -416,6 +416,16 @@ test('the header script looks past the shells Claude Code starts it through to t
   assert.equal(claudePid(50, look({ 50: 'sh', 40: 'claude', 30: 'claude' })), 40)
   assert.equal(claudePid(50, look({ 50: 'claude', 40: 'bash' })), 50)
   assert.equal(claudePid(50, look({ 50: 'sh', 40: 'bash', 30: 'zsh' })), 50)
+})
+
+test('create_ticket_draft posts what the session wrote, and needs a title and a body', async () => {
+  const api = fakeApi({ 'POST /v1/tickets/session-drafts': { status: 201, body: { id: 'dabcdef123', version: 1, state: 'ready' } } })
+  const written = { title: '[x] T', body: 'b', fields: { type: '1' }, repo: '/code/x', why: 'Assumed y' }
+  const r = await callTool(api, 'create_ticket_draft', written)
+  assert.equal(r.isError, false, r.content[0].text)
+  assert.deepEqual(api.calls, [{ method: 'POST', path: '/v1/tickets/session-drafts', body: written }])
+  assert.match((await callTool(api, 'create_ticket_draft', { title: 'T' })).content[0].text, /body is required/)
+  assert.equal(api.calls.length, 1)
 })
 
 test('save_ticket_draft posts the version to its draft, with the id kept to one path part', async () => {

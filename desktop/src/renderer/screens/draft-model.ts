@@ -27,7 +27,7 @@ export type Draft = {
   versions: { n: number; label: string; by: DraftBy; at: number; why: string; from: number }[]
   fields: Fields
   notes: DraftNote[]
-  writer: { state: WriterState; agentId: string | null; name: string }
+  writer: { state: WriterState; agentId: string | null; name: string; isSession: boolean }
   refused: { at: number; err: string; by?: RefusedBy; fields?: string[] } | null
   filed: { key: string; url: string; at: number; attached: number; type?: string; sprint?: string } | null
   isUnseen: boolean

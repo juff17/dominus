@@ -9,6 +9,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { type DraftSpec, launch } from '../../agents/launch.ts'
 import { CONF } from '../../core/paths.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { Nudged } from '../nudge.ts'
 import { type DraftWorld, draftsService, ticketOf, withPictures } from './draft-service.ts'
 import { draftOf, draftStore, newDraft, saveByAgent } from './drafts.ts'
 import type { NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
@@ -24,10 +25,11 @@ const FIELDS: TicketFields = {
   defaults: {},
 }
 
-function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
+function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; told?: () => Nudged['how']; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
   let now = 1_800_000_000_000
   const started: DraftSpec[] = []
   const stopped: string[] = []
+  const told: [string, string][] = []
   const filed: NewTicket[] = []
   const repo = mkdtempSync(join(tmpdir(), 'repo-'))
   const writer: TicketWriter = {
@@ -50,6 +52,10 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
       stopped.push(jobId)
       return { ok: true, err: '' }
     },
+    tell: async (a, prompt) => {
+      told.push([a.id, prompt])
+      return { how: o.told?.() ?? Nudged.Sent, err: '' }
+    },
     hasSession: () => o.hasSession ?? true,
     writer: () => writer,
     board: () => ({ id: '3', name: 'AB board', sprint: { id: '7', name: 'AB Sprint 2' } }),
@@ -58,7 +64,7 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
     folder: () => repo,
     installed: s => s === 'docify:ticket-write',
   }
-  return { w, svc: draftsService(w), started, stopped, filed, repo, tick: (ms: number) => (now += ms) }
+  return { w, svc: draftsService(w), started, stopped, told, filed, repo, tick: (ms: number) => (now += ms) }
 }
 
 const bg = (jobId: string, state: Agent['state'] = 'working'): Agent => ({ id: `a-${jobId}`, kind: 'bg', title: 'x', jobId, state, stopped: false, pid: 9 }) as Agent
@@ -374,4 +380,157 @@ test('a refusal keeps the fields Jira named on the draft, with their names in th
   await svc.file(made.value.id, 1)
   const { refused } = svc.get(made.value.id)
   assert.deepEqual([refused?.err, refused?.fields], ['Potato: HTTP 400: Specify a valid value', ['customfield_9']])
+})
+
+const chat = (state: Agent['state'] = 'working', extra: Partial<Agent> = {}): Agent => ({ ...bg('chat', state), id: 's-chat', title: 'Fix the gates', cwd: '/code', since: 0, ...extra })
+const WRITTEN = { title: '[gizmo] Show the wait', body: 'As a user', fields: { type: '10012' }, why: 'Assumed minutes' }
+
+function chatDraft(o: Parameters<typeof world>[0] = {}) {
+  const agents: Agent[] = [chat()]
+  const x = world({ agents, ...o })
+  const { id } = x.svc.createFromSession(agents[0], { ...WRITTEN, repo: x.repo })
+  x.tick(60_000)
+  const rest = () => {
+    agents[0] = chat('done', { since: x.w.now() })
+    x.tick(6000)
+  }
+  return { ...x, agents, id, rest, writer: () => x.svc.view(x.svc.get(id)).writer }
+}
+
+test('a session asked for a ticket makes a ready draft it writes itself, and no agent starts', () => {
+  const { svc, w, agents, started, id, repo, writer } = chatDraft()
+  const v = svc.view(svc.get(id))
+  assert.deepEqual([v.state, v.version, v.title, v.body, v.fields, v.versions[0].why, v.isUnseen], ['ready', 1, WRITTEN.title, WRITTEN.body, WRITTEN.fields, WRITTEN.why, true])
+  assert.deepEqual([started.length, svc.get(id).repo, v.board.name], [0, repo, 'AB board'])
+  assert.deepEqual(writer(), { state: 'working', agentId: 's-chat', name: 'Fix the gates', isSession: true })
+  assert.equal(draftOf(JSON.parse(JSON.stringify(svc.get(id))))?.writer?.isSession, true)
+  assert.throws(() => svc.createFromSession(chat('working', { draftWriter: true }), WRITTEN), /save_ticket_draft/)
+  assert.throws(() => svc.createFromSession(agents[0], { ...WRITTEN, repo: '/no/such/repo' }), /isn’t a folder/)
+  assert.throws(() => svc.createFromSession(agents[0], { ...WRITTEN, repo: 'backend' }), /isn’t a folder/)
+  assert.throws(() => draftsService({ ...w, board: () => null }).createFromSession(agents[0], WRITTEN), /choose a board/)
+})
+
+test('a session’s draft never shows its writer as starting, and nothing takes over while the agents are unknown', async () => {
+  const { svc, w, started, told } = world({ agents: [chat('done', { since: 0 })] })
+  const { id } = svc.createFromSession(chat(), WRITTEN)
+  assert.equal(svc.view(svc.get(id)).writer.state, 'waiting')
+  const early = draftsService({ ...w, agents: () => null })
+  assert.ok((await early.note(id, { text: 'split it' })).ok)
+  await early.wakeWriters()
+  assert.deepEqual([started, told], [[], []])
+})
+
+test('a session writes several drafts, in a tab or in the background, and no other session saves to them', () => {
+  const tab = chat('working', { kind: 'tab' as Agent['kind'], jobId: null })
+  const { svc } = world({ agents: [tab] })
+  const one = svc.createFromSession(tab, WRITTEN).id
+  const two = svc.createFromSession(tab, { ...WRITTEN, title: 'Two' }).id
+  svc.saveFromAgent(two, tab, { title: 'Two, shorter', body: 'b', version: 1 })
+  assert.deepEqual([one, two].map(id => svc.view(svc.get(id)).title), [WRITTEN.title, 'Two, shorter'])
+  assert.deepEqual([svc.owns(one, tab), svc.owns(one, { ...tab, id: 's-other' })], [true, false])
+  assert.throws(() => svc.saveFromAgent(one, { ...tab, id: 's-other' }, { title: 'T', body: 'b', version: 1 }), /another session/)
+})
+
+test('a note reaches the session as a message, once its turn ends, without stopping, resuming or replacing it', async () => {
+  const { svc, started, stopped, told, tick, id, rest, writer } = chatDraft()
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  await svc.wakeWriters()
+  assert.deepEqual(told, [])
+  rest()
+  await svc.wakeWriters()
+  tick(60_000)
+  rest()
+  await svc.wakeWriters()
+  assert.deepEqual([told.length, told[0][0], started, stopped], [1, 's-chat', [], []], 'told once, though the note is still open')
+  assert.match(told[0][1], new RegExp(`^[^\\n]*${id}[^\\n]*$`), 'one line, because a new line sends what is typed so far')
+  assert.deepEqual([svc.get(id).writer?.session, svc.get(id).writers], ['s-chat', 1])
+  assert.equal(writer().isSession, true)
+  assert.ok((await svc.note(id, { text: 'and shorter' })).ok)
+  assert.equal(told.length, 2)
+})
+
+test('notes on two drafts of one session reach it one at a time, so neither is lost', async () => {
+  const x = chatDraft()
+  const two = x.svc.createFromSession(x.agents[0], { ...WRITTEN, title: 'Two' }).id
+  x.rest()
+  const sending: ((r: Nudged) => void)[] = []
+  const sent: string[] = []
+  x.w.tell = (_, prompt) => {
+    sent.push(prompt)
+    return new Promise(r => sending.push(r))
+  }
+  const first = x.svc.note(x.id, { text: 'split it' })
+  assert.ok((await x.svc.note(two, { text: 'shorter' })).ok)
+  assert.equal(sent.length, 1)
+  sending[0]({ how: Nudged.Sent, err: '' })
+  assert.ok((await first).ok)
+  x.tick(10_000)
+  const second = x.svc.wakeWriters()
+  await new Promise(r => setImmediate(r))
+  sending[1]({ how: Nudged.Sent, err: '' })
+  await second
+  assert.deepEqual(sent.map(s => s.includes(x.id)), [true, false])
+  assert.match(sent[1], new RegExp(two))
+  assert.deepEqual(x.started, [])
+})
+
+test('what changes while a session is being told is kept, and a draft that needs no answer any more starts no writer', async () => {
+  const telling = async (how: Nudged['how'], meanwhile: (x: ReturnType<typeof chatDraft>) => Promise<unknown> | unknown) => {
+    const x = chatDraft()
+    x.rest()
+    let answer = (_: Nudged) => {}
+    x.w.tell = () => new Promise(r => (answer = r))
+    const noted = x.svc.note(x.id, { text: 'split it' })
+    await new Promise(r => setImmediate(r))
+    x.tick(1)
+    await meanwhile(x)
+    answer({ how, err: '' })
+    assert.ok((await noted).ok)
+    return x
+  }
+  const sent = await telling(Nudged.Sent, x => x.svc.note(x.id, { text: 'and shorter' }))
+  assert.deepEqual(sent.svc.get(sent.id).notes.map(n => n.text), ['split it', 'and shorter'])
+  const discarded = await telling(Nudged.Failed, x => x.svc.discard(x.id))
+  assert.deepEqual([discarded.started, discarded.w.store.get(discarded.id)], [[], undefined])
+  const answered = await telling(Nudged.Failed, x => x.svc.saveFromAgent(x.id, chat(), { title: 'Two', body: 'b', version: 1, answering: x.svc.get(x.id).notes.map(n => n.id), reply: 'Done' }))
+  assert.deepEqual([answered.started, answered.writer().isSession], [[], true])
+})
+
+test('a session whose prompt box holds text is told later, and still counts as waiting', async () => {
+  let how: Nudged['how'] = Nudged.Busy
+  const { svc, started, told, tick, id, rest, writer } = chatDraft({ told: () => how })
+  rest()
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  await svc.wakeWriters()
+  assert.deepEqual([told.length, writer().state], [1, 'waiting'])
+  how = Nudged.Sent
+  tick(10_000)
+  await svc.wakeWriters()
+  await svc.wakeWriters()
+  assert.deepEqual([told.length, started.length], [2, 0])
+})
+
+test('a note starts a writer agent when the session has ended or can’t be reached, and never resumes the session', async () => {
+  const ended = chatDraft()
+  ended.agents.length = 0
+  assert.equal(ended.writer().state, 'ended')
+  const unreachable = chatDraft({ told: () => Nudged.NoWay })
+  unreachable.rest()
+  const noted = await Promise.all([ended, unreachable].map(x => x.svc.note(x.id, { text: 'split it' })))
+  assert.deepEqual(noted.map(r => r.ok), [true, true])
+  for (const x of [ended, unreachable]) {
+    assert.deepEqual([x.started.map(s => [s.revise, s.resume, s.cwd]), x.stopped], [[[true, undefined, x.repo]], []])
+    assert.deepEqual([x.writer().isSession, x.svc.owns(x.id, chat())], [false, false])
+  }
+})
+
+test('submitting a session’s draft never marks that session to close, only a writer agent that took over', async () => {
+  const x = chatDraft({ closeFiled: true })
+  assert.ok((await x.svc.file(x.id, 1)).ok)
+  assert.deepEqual(x.svc.get(x.id).closing, [])
+  const taken = chatDraft({ closeFiled: true })
+  taken.agents.length = 0
+  assert.ok((await taken.svc.note(taken.id, { text: 'split it' })).ok)
+  assert.ok((await taken.svc.file(taken.id, 1)).ok)
+  assert.deepEqual(taken.svc.get(taken.id).closing.map(l => l.jobId), ['job1'])
 })

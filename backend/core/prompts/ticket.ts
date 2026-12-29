@@ -22,3 +22,6 @@ export const notAssigned = (err: string): string =>
 
 export const notMoved = (why: string): string =>
   `The hub couldn't move the ticket to its started column (${why}): say so in your report, and the user will move it on the board.`
+
+export const draftNote = (id: string): string =>
+  `The user sent a note on your ticket draft ${id}, in Tickets › Drafts. Read it with the dominus get_ticket_draft tool, answer it with save_ticket_draft, and change nothing else for it.`

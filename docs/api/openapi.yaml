@@ -2492,6 +2492,49 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/session-drafts:
+    post:
+      operationId: createSessionTicketDraft
+      x-scope: propose
+      summary: A session saves the first version of a ticket draft it wrote itself
+      description: >-
+        For a session you asked for a ticket, through the MCP server's token. No
+        writer agent starts: the calling session is the draft's writer, so your
+        notes reach it as a message, and filing the draft never closes it. Once
+        the session has ended, a note starts a writer agent. Nothing reaches the
+        tracker until the draft is filed.
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body]
+              properties:
+                title: { type: string }
+                body: { type: string, description: Markdown }
+                fields: { $ref: '#/components/schemas/TicketDraftFields' }
+                repo: { type: string, description: The repo the ticket is about; none means the one the session is in }
+                why: { type: string, description: A line to you shown beside the version }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The draft, ready to review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, version, state]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+                  state: { type: string }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/drafts/{draftId}/notes:
     post:
       operationId: noteTicketDraft
@@ -5634,8 +5677,9 @@ components:
               answered: { type: object, required: [at, version, reply], properties: { at: { type: integer }, version: { type: integer }, reply: { type: string } } }
         writer:
           type: object
-          required: [state, agentId, name]
+          required: [state, agentId, name, isSession]
           properties:
+            isSession: { type: boolean, description: "A session you asked for the ticket, not an agent started to write it" }
             state: { type: string, enum: [starting, working, waiting, needs, ended, none] }
             agentId: { type: [string, 'null'] }
             name: { type: string }
