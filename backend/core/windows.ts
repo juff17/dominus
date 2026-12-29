@@ -218,7 +218,10 @@ type UnitFailure = { USER_UNIT?: string; UNIT_RESULT?: string; __REALTIME_TIMEST
 export async function startFailure(appId: string, since: number, run: Runner = realRun): Promise<string> {
   if (!appId) return ''
   const r = await run(['journalctl', '--user', '--quiet', '--no-pager', '--output=json', `--since=@${Math.floor(since / 1000)}`, `MESSAGE_ID=${UNIT_FAILED}`], TIMEOUT)
-  if (!r.ok) return ''
+  if (!r.ok) {
+    warnOnce(log, 'journal unreadable', r.err, { exit: r.exit })
+    return ''
+  }
   const own = `app-${unitName(appId)}@`
   const failures = r.out.split('\n').flatMap(line => (line ? [JSON.parse(line) as UnitFailure] : []))
   const hit = failures.find(f => f.USER_UNIT?.startsWith(own) && Number(f.__REALTIME_TIMESTAMP) / 1000 >= since)

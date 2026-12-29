@@ -7,6 +7,15 @@ export type TicketOf = { key: string; url: string | null }
 
 export const openLink = (url: string) => void D().open.url(url).then(opened)
 
+const MIDDLE = 1
+export const linkClicks = (url: string) => {
+  const open = (e: MouseEvent) => {
+    e.preventDefault()
+    openLink(url)
+  }
+  return { onClick: open, onAuxClick: (e: MouseEvent) => e.button === MIDDLE && open(e) }
+}
+
 export const sessionLink = (title: string, onClick: () => void, disabled = false): MoreAction => ({ label: 'Go to session', short: 'Go to session', sub: title, icon: ICON.session, disabled, onClick })
 
 export const webLink = (name: string, ref: string, icon: string, url: string): MoreAction => ({ label: `${name} ${ref}`.trim(), short: name, isExternal: true, icon, onClick: () => openLink(url) })

@@ -1,12 +1,13 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
-import { D, call, enc, opened } from '../api.ts'
+import { call, enc } from '../api.ts'
 import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
 import { type Mark, type MarkedBlock, type MarkedItem, type MarkedRow, diffMarkdown } from '../markdowndiff.ts'
 import { Tag } from '../parts.tsx'
 import { pieces } from '../refs.ts'
 import type { Draft } from './draft-model.ts'
+import { linkClicks } from './worklinks.ts'
 
 function useImage(src: string | null): string | null {
   const [url, setUrl] = useState<string | null>(null)
@@ -39,15 +40,7 @@ const CodeRefs = createContext<ToCode | null>(null)
 
 function Link({ href, isCode, children }: { href: string; isCode?: boolean; children: ComponentChildren }) {
   return (
-    <a
-      href={href}
-      class={isCode ? 'mono' : undefined}
-      title={href}
-      onClick={e => {
-        e.preventDefault()
-        void D().open.url(href).then(opened)
-      }}
-    >
+    <a href={href} class={isCode ? 'mono' : undefined} title={href} {...linkClicks(href)}>
       {children}
     </a>
   )

@@ -3,7 +3,7 @@ import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
 import { PopKind, type PopAddress, PopTab, routeOfHash } from '../main/popaddress.ts'
-import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, opened, pin, popped, say, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, pin, popped, say, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -26,6 +26,7 @@ import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
+import { linkClicks } from './screens/worklinks.ts'
 import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
 import { Banner } from './parts.tsx'
@@ -90,15 +91,7 @@ function ToastNote() {
       <span>
         {links(toast.message).map((x, i) =>
           x.url ? (
-            <a
-              key={i}
-              href={x.url}
-              title={x.url}
-              onClick={e => {
-                e.preventDefault()
-                void D().open.url(x.url as string).then(opened)
-              }}
-            >
+            <a key={i} href={x.url} title={x.url} {...linkClicks(x.url)}>
               {x.text}
             </a>
           ) : (
