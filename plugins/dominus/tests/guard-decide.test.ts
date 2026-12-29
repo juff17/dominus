@@ -7,6 +7,7 @@ import { API_REASON, CANT_READ_REASON, JIRA_REASON, SETTINGS_REASON } from '../l
 import { dir, file } from '../lib/ts/contract.ts'
 import { envFiles } from '../lib/ts/envfile.ts'
 import { TEST_ENV_REASON, testEnvFiles } from '../lib/ts/protected.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 import { type Env, type Input, guard, payloadOf, reasonIn, within } from '../../../tests/guard-box.ts'
 
 const bash = (env: Env, command: string, cwd = '/tmp'): string | null => reasonIn(env, payloadOf(command, 'Bash', undefined, cwd))
@@ -143,6 +144,24 @@ test('input of the wrong type is let through when it names nothing, and fails wh
   assert.equal(reasonIn(g.env, JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'cat x' }, cwd: 5 })), null)
   assert.throws(() => reasonIn(g.env, JSON.stringify({ tool_name: {} })), TypeError)
   assert.throws(() => tool(g.env, 'Read', { file_path: '/tmp/a\0b' }))
+})
+
+test('a command of thousands of lines is decided at once, and what its last line reads is still seen', t => {
+  const g = guard(t)
+  const many = 'true\n'.repeat(12_000)
+  const ms = cpuMs(() => {
+    assert.equal(bash(g.env, many), null)
+    assert.equal(bash(g.env, `${many}cat ${g.run}/agent-hub/api.token`), API_REASON)
+  })
+  assert.ok(ms < 2000, `${ms} ms`)
+})
+
+test('each decision looks at the disk again, so a link made since the last one is followed', t => {
+  const g = guard(t)
+  const link = join(g.box.root, 'notes')
+  assert.equal(bash(g.env, `cat ${link}`), null)
+  symlinkSync(join(g.run, 'agent-hub', 'api.token'), link)
+  assert.equal(bash(g.env, `cat ${link}`), API_REASON)
 })
 
 test('a path of 4096 letters is judged, and one letter more is refused', t => {

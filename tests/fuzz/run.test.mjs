@@ -20,6 +20,7 @@ const GAPS = [
   { target: 'hooks', file: '/lib/ts/ticket-guard.ts', from: 'if (!isWrite(name)) return null', to: 'return null', says: /let a ticket session/ },
   { target: 'hooks', file: '/shared/tool-guard.ts', from: 'if (reason) return coder.refusal(reason)', to: '', says: /let Antigravity/ },
   { target: 'hooks', file: '/agents/shared-settings.ts', from: 'return LOGS_TOOLS[role].some(', to: 'return true || LOGS_TOOLS[role].some(', says: /logs session use/ },
+  { target: 'hooks', file: '/bin/lib/logs-gate.ts', from: 'return NOT_CHECKED', to: 'return null', says: /logs session use what it can’t read/ },
   { target: 'hooks', file: '/hooks/fetch-before-worktree.sh', from: '[[ $scope =~ $trusted || $value =~ $plain_ssh ]] && ssh=$value', to: 'ssh=$value', says: /own config ran a command/ },
   { target: 'mcp', file: '/mcp/tools.ts', from: 'if (!p) return', to: 'if (!p) continue; if (!p) return', says: /none of its arguments/ },
   { target: 'mcp', file: '/mcp/http.ts', from: 'if (caller === null) {', to: 'if (false) {', says: /to a caller it doesn't know/ },

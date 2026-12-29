@@ -82,10 +82,10 @@ const W = '\\p{L}\\p{N}_'
 const D = '\\p{Nd}'
 const re = (source: string, flags = ''): RegExp => new RegExp(source, `u${flags}`)
 
-const FENCE = re(`^${S}*(\`\`\`|~~~)${S}*([${W}+-]*)${S}*$`)
-const HEADING = re(`^(#{1,6})${S}+(.*)$`)
-const BULLET = re(`^(${S}*)[-*+]${S}+(.*)$`)
-const NUMBERED = re(`^(${S}*)${D}+[.)]${S}+(.*)$`)
+const FENCE = re(`^${S}*(\`\`\`|~~~)${S}*(?:([${W}+-]+)${S}*)?$`)
+const HEADING = re(`^(#{1,6})${S}+(?!${S})(.*)$`)
+const BULLET = re(`^(${S}*)[-*+]${S}+(?!${S})(.*)$`)
+const NUMBERED = re(`^(${S}*)${D}+[.)]${S}+(?!${S})(.*)$`)
 const IMAGE = re(`!\\[([^[\\]]*)\\]\\(([^)${S.slice(1, -1)}]+)\\)`, 'g')
 const LINK = re(`(?<!!)\\[([^[\\]]+)\\]\\((https?://[^)${S.slice(1, -1)}]+)\\)`, 'g')
 const CODE = re('`([^`]+)`', 'g')

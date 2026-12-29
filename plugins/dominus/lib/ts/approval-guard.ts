@@ -5,7 +5,7 @@ import { actsOnFound, duLists, findLists, findReads, foundBy, onlyThese, searchR
 import { LOG, PYTHON, SHELLS, at, dictOr, escapeRe, fedWords, feedsXargs, get, hasSpace, isDict, truthy, unwrap } from './guard-words.ts'
 import { Level } from './log.ts'
 import { TEST_ENV_REASON, TEST_ENV_WORD, mcpWords, protectedFiles, testEnvFiles } from './protected.ts'
-import { here, isOsError, parentName, parentOf, pathExpanduser, pyName, realpath, resolve } from './pypath.ts'
+import { here, isOsError, parentName, parentOf, pathExpanduser, pyName, realpath, resolve, resolvingOnce } from './pypath.ts'
 
 export { LOG } from './guard-words.ts'
 
@@ -217,7 +217,9 @@ function fileRefusal(tool: string, toolInput: unknown, field: string): string | 
   return null
 }
 
-export function decide(input: string): string | null {
+export const decide = (input: string): string | null => resolvingOnce(() => reasonFor(input))
+
+function reasonFor(input: string): string | null {
   let payload: unknown
   try {
     payload = JSON.parse(input)
