@@ -21,7 +21,7 @@ export function parseHunks(text: string): Parsed {
   let o = 0
   let n = 0
   for (const line of text.split('\n')) {
-    const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line)
+    const m = /^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@ ?(.*)/.exec(line)
     if (m) {
       h = { o: Number(m[1]), n: Number(m[3]), oLen: m[2] === undefined ? 1 : Number(m[2]), nLen: m[4] === undefined ? 1 : Number(m[4]), at: m[5] ?? '', lines: [] }
       hunks.push(h)

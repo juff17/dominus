@@ -368,15 +368,17 @@ const DEATHS = [
   {
     name: 'agent-dies-and-restarts',
     says: 'with Restart stopped agents on, an agent that dies is restarted once',
-    gaps: [{ file: '/agents/tick.ts', from: 'restartStopped(stopped)\n  }', to: 'void 0\n  }', says: /timed out waiting for s-work to run again/ }],
+    gaps: [{ file: '/agents/tick.ts', from: 'restartStopped(stopped)\n  }', to: 'void 0\n  }', says: /timed out waiting for s-stopped to run again/ }],
     run: async h => {
       h.w.box.settings({ ...readJson(h.w.env.AGENT_HUB_SETTINGS), 'hub.restartStopped': true })
       const { agentPid, monPid } = h.w
       h.w.env.E2E_AGENT_PID = String(monPid)
       const api = await h.start()
+      const isRunning = async id => (await agentIn(api, id))?.isStopped === false
+      await until('s-stopped to run again', () => isRunning('s-stopped'))
       killAgents(h, agentPid)
       const respawns = () => h.w.calls('claude-calls').filter(c => c.args[0] === 'respawn' && c.args[1] === 'job-work').length
-      await until('s-work to run again', async () => respawns() > 0 && (await agentIn(api, 's-work'))?.isStopped === false)
+      await until('s-work to run again', async () => respawns() > 0 && (await isRunning('s-work')))
       await stays('it was restarted twice', () => respawns() === 1, 7000)
     },
   },

@@ -1,5 +1,5 @@
 import { list, text as str } from '../../core/coerce.ts'
-import { rec } from '../../core/json.ts'
+import { maybeNum, rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { parseJson } from '../../core/parse.ts'
 import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
@@ -195,7 +195,6 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
   const column = columns.find(c => c.statusIds.includes(statusId))
   if (!key || !column) return null
   const a = rec(f.assignee)
-  const points = pointsField ? f[pointsField] : undefined
   return {
     key,
     title: str(f.summary),
@@ -203,7 +202,7 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
     column: column.id,
     type: str(rec(f.issuetype).name).toLowerCase(),
     priority: str(rec(f.priority).name) || undefined,
-    points: typeof points === 'number' ? points : undefined,
+    points: pointsField ? maybeNum(f[pointsField]) : undefined,
     parent: str(rec(rec(f.parent).fields).summary) || undefined,
     assignee: str(a.accountId) ? { id: str(a.accountId), name: str(a.displayName) } : undefined,
     updated: str(f.updated),

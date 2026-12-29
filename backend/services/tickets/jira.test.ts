@@ -89,6 +89,18 @@ test('a scoped token goes through the gateway, with the cloud id tenant_info giv
   assert.ok(calls.slice(1).every(c => c.url.startsWith('https://api.atlassian.com/ex/jira/cloud-1/') && c.auth))
 })
 
+test('an estimate too large for a number is left out, not shown as Infinity', async () => {
+  const { fetch } = fakeFetch(ANSWERS)
+  const huge: FetchLike = async (url, init) => {
+    const res = await fetch(url, init)
+    return { ...res, text: async () => (await res.text()).replaceAll('"customfield_10016":3', '"customfield_10016":1e999') }
+  }
+  const r = await jiraClient({ config: CONFIG, fetch: huge, log: quiet }).board()
+  assert.ok(r.ok)
+  assert.equal(r.value.mine.length, 1)
+  assert.equal(r.value.mine[0].points, undefined)
+})
+
 test('a classic token reads the site itself', async () => {
   const { fetch, calls } = fakeFetch(ANSWERS)
   const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet }).board()

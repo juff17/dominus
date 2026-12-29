@@ -88,3 +88,12 @@ test("a note names the file, the line and how it reads", () => {
   assert.equal(noteText('a', 1, '', 'Hm'), 'About a:1: Hm')
   assert.match(noteText('a', 1, 'x'.repeat(120), 'n'), /x{79}…`\): n$/)
 })
+
+test('a line that looks like a hunk but counts past any real file is no hunk, so no row gets a number that is not one', () => {
+  const huge = '9'.repeat(400)
+  const { hunks } = parseHunks(`@@ -1 +1 @@\n-a\n+b\n@@ -20 +${huge} @@\n+c`)
+  assert.deepEqual(
+    hunks.map(h => h.lines.map(l => l.n)),
+    [[null, 1, 2]],
+  )
+})

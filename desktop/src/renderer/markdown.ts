@@ -16,7 +16,7 @@ export type Block =
   | { t: 'table'; head: Inline[][] | null; rows: Inline[][][] }
   | { t: 'quote'; v: string }
 
-const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/
+const FENCE = /^\s*(```|~~~)\s*(?:([\w+-]+)\s*)?$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const NUMBERED = /^(\s*)\d+[.)]\s+(.*)$/
@@ -115,7 +115,7 @@ export function blocks(markdown: string): Block[] {
       end()
       const body: string[] = []
       for (i++; i < lines.length && !(FENCE.exec(lines[i])?.[1] === fence[1]); i++) body.push(lines[i])
-      out.push({ t: 'code', lang: fence[2], v: body.join('\n') })
+      out.push({ t: 'code', lang: fence[2] ?? '', v: body.join('\n') })
       continue
     }
     if (TABLE_ROW.test(line)) {
