@@ -324,7 +324,7 @@ test('step hands on the state and marks the tab, then only what changed', async 
   assert.equal(states[0].at, BASE)
   assert.deepEqual(states[0].agents.map(a => a.id).sort(), IDS)
   assert.deepEqual(tmux.tmuxCalls(), [
-    ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#ffa04d'],
+    ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#f0ab50'],
   ])
   tick(1000)
   tmux.calls.length = 0
