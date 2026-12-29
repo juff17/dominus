@@ -84,6 +84,7 @@ test('a monitor starts without the browser server, and every other agent keeps i
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/a/b/actions/runs/1' },
     { kind: 'monitor', skill: 'logs', cwd: '/p', target: 'api' },
+    { kind: 'task', cwd: '/p', resume: 's-1', label: 'monitor' },
   ]
   for (const spec of monitors) assert.deepEqual(settingsOf(launch(spec).argv).enabledPlugins, { ...file.enabledPlugins, [BROWSER]: false })
   const workers: LaunchSpec[] = [

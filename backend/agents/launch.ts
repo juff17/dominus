@@ -154,7 +154,7 @@ function options(spec: AgentSpec): string[] {
   const opts = chosen(spec)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
-  const settingsFor = spec.kind === SpecKind.Monitor ? monitorSettings : agentSettings
+  const settingsFor = agentRole(spec) === AgentRole.Monitor ? monitorSettings : agentSettings
   opts.push(SETTINGS, spec.kind === SpecKind.Draft ? writerSettings(env) : settingsFor(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
   return opts
 }
