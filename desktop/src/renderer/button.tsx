@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes } from 'preact'
-import { Icon } from './icons.tsx'
+import { Glyph, Icon } from './icons.tsx'
 
 type Native = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'size' | 'class' | 'label' | 'icon'> & { class?: string; [data: `data-${string}`]: string | boolean | undefined }
 
@@ -9,6 +9,7 @@ type ButtonProps = Native & { kind?: 'main' | 'run' | 'quiet' | 'danger'; size?:
 export const Button = ({ kind, size, icon, isSubmit, class: more, children, ...rest }: ButtonProps) => (
   <button type={isSubmit ? 'submit' : 'button'} class={classes('b', kind && `b-${kind}`, size && `b-${size}`, more)} {...rest}>
     {icon && <Icon d={icon} size={14} width={2} />}
+    {kind === 'run' && <Glyph mark="▶" size={12} />}
     {children}
   </button>
 )

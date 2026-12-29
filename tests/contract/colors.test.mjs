@@ -88,3 +88,23 @@ test('the desktop CSS and the app icon are current with the theme', async () => 
   assert.equal(readFileSync(CSS_FILE, 'utf8'), css(app), 'run node theme/build.mjs')
   assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(app), 'run node theme/build.mjs')
 })
+
+test('text and state colors are readable on every surface of the desktop app', () => {
+  const app = read('app.json')
+  const hex = role => app.palette[app.roles[role]]
+  const light = color => {
+    const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y)
+    return (bright + 0.05) / (dark + 0.05)
+  }
+  const weak = []
+  for (const surface of ['window', 'bg', 'float', 'card', 'raised'])
+    for (const text of ['fg', 'soft', 'sub', 'danger', 'warn', 'caution', 'ok', 'info', 'watch', 'note'])
+      if (contrast(hex(text), hex(surface)) < 4.5) weak.push(`${text} on ${surface}`)
+  for (const [text, surface] of [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']])
+    if (contrast(hex(text), hex(surface)) < 4.5) weak.push(`${text} on ${surface}`)
+  assert.deepEqual(weak, [])
+})

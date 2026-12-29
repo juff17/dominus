@@ -77,7 +77,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
         </b>
         <span class="age">{ago(p.endedAt)}</span>
       </span>
-      <span class="mono ellipsis sub agent-doing">{where}</span>
+      <span class="ellipsis sub agent-doing">{where}</span>
     </button>
   )
 }

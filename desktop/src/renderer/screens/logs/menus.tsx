@@ -12,7 +12,7 @@ import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadabl
 import { LOOK, TONE } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { type PaneTime, TimeMode } from './stream.ts'
-import { Button } from '../../button.tsx'
+import { Button, IconButton } from '../../button.tsx'
 
 const EVERY_MS = 10_000
 type Details = { details: { status: Status; groups: UnitGroup[] } | null; reach: number | null }
@@ -159,9 +159,7 @@ export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen 
             <input aria-label="Filter these logs" aria-invalid={error ? true : undefined} placeholder="Filter: text, /regex/ or job.scale:4" value={text} onInput={e => onText((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Escape' && text && (e.stopPropagation(), onText(''))} />
             {error && <span class="small log-badquery ellipsis">{error}</span>}
             {text && <CloseButton isSmall label="Clear the filter" onClick={() => onText('')} />}
-            <button type="button" class={`icon-btn small${off.size ? ' in-tone' : ''}`} data-tone={Look.Accent} title="Levels and fields" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle}>
-              <Chevron size={12} />
-            </button>
+            <IconButton icon={ICON.down} isSmall class={off.size ? 'in-tone' : undefined} data-tone={Look.Accent} label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} title="Levels and fields" aria-expanded={isOpen} onClick={toggle} />
           </div>
         )}
       >

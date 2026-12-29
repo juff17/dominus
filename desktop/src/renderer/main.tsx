@@ -35,6 +35,7 @@ import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
 import { Button } from './button.tsx'
+import { Marked } from './icons.tsx'
 
 const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
 
@@ -100,7 +101,7 @@ function ToastNote() {
               {x.text}
             </a>
           ) : (
-            x.text
+            <Marked key={i}>{x.text}</Marked>
           ),
         )}
       </span>

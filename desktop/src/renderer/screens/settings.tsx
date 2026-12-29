@@ -15,7 +15,7 @@ import { ReplacementList } from './replacements.tsx'
 import { SettingHead, SettingRow, useFlash } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
-import { Button } from '../button.tsx'
+import { Button, IconButton } from '../button.tsx'
 
 type Choice = { value: string; label: string }
 const Look = { Radio: 'radio', Menu: 'menu' } as const
@@ -356,12 +356,8 @@ function OrderControl({ label, choices, value, change }: { label: string; choice
         <li key={v} data-order={v}>
           <span class="mono sub">{i + 1}</span>
           <b class="grow">{nameOf(v)}</b>
-          <button type="button" class="icon-btn" aria-label={`Move ${nameOf(v)} up`} disabled={i === 0} onClick={() => void change(moveRule(list, i, -1))}>
-            <Chevron up />
-          </button>
-          <button type="button" class="icon-btn" aria-label={`Move ${nameOf(v)} down`} disabled={i === list.length - 1} onClick={() => void change(moveRule(list, i, 1))}>
-            <Chevron />
-          </button>
+          <IconButton icon={ICON.up} label={`Move ${nameOf(v)} up`} disabled={i === 0} onClick={() => void change(moveRule(list, i, -1))} />
+          <IconButton icon={ICON.down} label={`Move ${nameOf(v)} down`} disabled={i === list.length - 1} onClick={() => void change(moveRule(list, i, 1))} />
         </li>
       ))}
     </ol>

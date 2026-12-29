@@ -21,8 +21,9 @@ input, textarea { font: inherit; color: var(--fg); }
 .grow { flex: 1; min-width: 0; }
 h1 { margin: 0; font-size: var(--text-2xl); line-height: 28px; font-weight: 700; }
 h2, h3 { margin: 0; }
-.clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.clamp4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.clamp2, .clamp3, .clamp4 { -webkit-line-clamp: 4; }
+.clamp3 { -webkit-line-clamp: 3; }
+.clamp4 { -webkit-line-clamp: 4; }
 @keyframes wheel-live { to { opacity: .35; } }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px var(--accent-line); } 100% { box-shadow: 0 0 0 4px transparent; } }

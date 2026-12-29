@@ -44,7 +44,7 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
           <b class="ellipsis grow">{m.target || m.title}</b>
           <span class="age">{ago(m.lastEvent?.at ?? m.startedAt)}</span>
         </span>
-        <span class="mono ellipsis sub agent-doing">
+        <span class="ellipsis sub agent-doing">
           {m.ended ? m.ended.reason : (m.lastEvent?.line ?? (owner ? nameOf(owner) : ''))}
         </span>
         {m.waits.length > 0 && (

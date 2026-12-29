@@ -24,18 +24,21 @@ export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-export function AgentWhere({ a, refsClass = '' }: { a: Named; refsClass?: string }) {
+export function AgentRefs({ a, refsClass = '' }: { a: Named; refsClass?: string }) {
   const refs = [...(a.prs ?? []).map(p => ({ icon: ICON.pr, text: p.ref })), ...(a.tickets ?? []).map(key => ({ icon: ICON.tickets, text: key }))]
-  if (!a.role && !refs.length) return null
+  return refs.map(r => (
+    <span key={r.text} class={`agent-ref ${refsClass}`}>
+      <Icon d={r.icon} size={12} width={2} />
+      <span>{r.text}</span>
+    </span>
+  ))
+}
+function AgentWhere({ a }: { a: Named }) {
+  if (!a.role && !a.prs?.length && !a.tickets?.length) return null
   return (
-    <span class="sub agent-where">
+    <span class="agent-where">
       <RoleTag role={a.role} />
-      {refs.map(r => (
-        <span key={r.text} class={`agent-ref ${refsClass}`}>
-          <Icon d={r.icon} size={11} width={2} />
-          <span class="mono">{r.text}</span>
-        </span>
-      ))}
+      <AgentRefs a={a} />
     </span>
   )
 }
@@ -161,7 +164,9 @@ export function Board() {
                       </span>
                     </span>
                   </div>
-                  <div class="quote">{a.cmd || a.prompt}</div>
+                  <div class="quote">
+                    <span class="clamp3">{a.cmd || a.prompt}</span>
+                  </div>
                 </button>
               ))}
               {untrusted.map(r => (
