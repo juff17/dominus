@@ -201,7 +201,7 @@ test('an Antigravity monitor closes once the forge says its PR or pipeline is ov
 })
 
 test('an Antigravity monitor whose watcher follows main after the merge stays', async () => {
-  const c = closer(agy(WATCH_PR), { isWatched: (_, target) => target === PR, targetEnd: async () => 'fine' })
+  const c = closer(agy(WATCH_PR), { isWatched: target => target === PR, targetEnd: async () => 'fine' })
   c.at.now = T0 + 10 * IDLE_MS
   await c.step()
   assert.deepEqual(c.closed, [])
@@ -231,6 +231,35 @@ test('an Antigravity monitor whose pipeline failed stays until the user opened i
   c.at.agent = agy(WATCH_RUN, { state: 'idle' })
   await c.step()
   c.at.now += IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, ['a'])
+})
+
+test('an Antigravity monitor whose failed pipeline runs again stays', async () => {
+  let end: 'failed' | null = 'failed'
+  const c = closer(agy(WATCH_RUN, { state: 'idle' }), { targetEnd: async () => end })
+  c.at.now = T0 + IDLE_MS
+  await c.step()
+  end = null
+  c.at.now += IDLE_MS
+  await c.step()
+  c.at.now += IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, [])
+})
+
+test('a failure found after the user last looked waits five minutes, in time for the agent to say so', async () => {
+  let end: 'failed' | null = null
+  const c = closer(agy(WATCH_RUN, { state: 'idle' }), { targetEnd: async () => end })
+  c.at.now = T0 + IDLE_MS
+  await c.step()
+  end = 'failed'
+  c.at.now += 10 * IDLE_MS
+  await c.step()
+  c.at.now += IDLE_MS - 1
+  await c.step()
+  assert.deepEqual(c.closed, [])
+  c.at.now += 1
   await c.step()
   assert.deepEqual(c.closed, ['a'])
 })

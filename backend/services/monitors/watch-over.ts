@@ -40,7 +40,7 @@ const parseClosed = (v: unknown): [string, number][] => Object.entries(rec(rec(v
 export type WatchOverWorld = {
   agents: () => readonly Agent[]
   hasProposal: (a: Agent) => boolean
-  isWatched: (a: Agent, target: string) => boolean
+  isWatched: (target: string) => boolean
   targetEnd: (target: string) => Promise<WatchEnd | null>
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
@@ -79,22 +79,38 @@ export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
   const isClear = (a: Agent): boolean =>
     Boolean(a.watcher && a.jobId) && !a.stopped && !a.pane && !isWatching(a) && !closed.has(a.id) && w.now() >= (notBefore.get(a.id) ?? 0) && w.closable(a) === Closable.Yes && !w.hasProposal(a)
 
+  async function ask(a: Agent): Promise<WatchEnd | null> {
+    const target = targetOf(a)
+    return target && !w.isWatched(target) ? w.targetEnd(target) : null
+  }
+
   async function overOf(a: Agent): Promise<Over | null> {
     const told = watchEnd(a)
     if (told) return { end: told }
     const had = found.get(a.id)
     if (had) return had
-    const target = targetOf(a)
-    const end = target && !w.isWatched(a, target) ? await w.targetEnd(target) : null
+    const end = await ask(a)
     if (!end) return null
     const over = { end, foundAt: w.now() }
     found.set(a.id, over)
     return over
   }
 
+  async function isStillOver(a: Agent, { end, foundAt }: Over): Promise<boolean> {
+    if (foundAt === undefined || foundAt === w.now()) return true
+    const now = await ask(a)
+    if (now === end) return true
+    if (now) found.set(a.id, { end: now, foundAt: w.now() })
+    else {
+      found.delete(a.id)
+      notBefore.set(a.id, w.now() + AGAIN_MS)
+    }
+    return false
+  }
+
   const isDue = (a: Agent, { end, foundAt }: Over): boolean => {
     const now = w.now()
-    if (end === WatchEnd.Failed) return now - (readAt.get(a.id) ?? now) >= IDLE_MS
+    if (end === WatchEnd.Failed) return now - Math.max(readAt.get(a.id) ?? now, foundAt ?? 0) >= IDLE_MS
     if (a.coder && foundAt !== undefined && now - foundAt >= POLLS_ON_MS) return true
     return now - Math.max(a.stateSince, a.lastWatch?.endedAt ?? 0) >= IDLE_MS
   }
@@ -103,7 +119,7 @@ export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
     try {
       const over = await overOf(a)
       if (!over) notBefore.set(a.id, w.now() + AGAIN_MS)
-      if (!over || !isDue(a, over)) return
+      if (!over || !isDue(a, over) || !(await isStillOver(a, over))) return
       const r = await w.close(a)
       if (r.isOk) {
         closed.set(a.id, w.now())

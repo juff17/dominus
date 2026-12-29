@@ -35,9 +35,7 @@ import { redMain } from '../services/monitors/red-main.ts'
 import { closable } from '../services/agents.ts'
 import { sessionOf } from '../services/owner.ts'
 import { closeOverWatches } from '../services/monitors/watch-over.ts'
-import { targetEnd } from '../services/monitors/watch-end.ts'
-import { prBase } from '../services/watchers/babysit.ts'
-import { lockHeld } from '../services/watchers/shared.ts'
+import { isPrWatched, targetEnd } from '../services/monitors/watch-end.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { authorLine, authorOf } from '../services/monitors/links.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
@@ -50,7 +48,7 @@ import { servicesOf } from './agents.ts'
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
-import { MonitorKind, parsePrUrl, roleCounts, sameUrl } from '../services/monitors/rows.ts'
+import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../services/monitors/jobs.ts'
 import { retryJob } from '../services/monitors/retry.ts'
@@ -219,10 +217,7 @@ function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): 
   const step = closeOverWatches({
     agents: () => ctx.agents(),
     hasProposal: a => readProposals().some(p => sessionOf(p, [a])),
-    isWatched: (a, target) => {
-      const pr = parsePrUrl(target)
-      return pr !== null && lockHeld(`${prBase({ host: pr.host, project: pr.repo }, pr.number)}.${a.id}.lock`)
-    },
+    isWatched: isPrWatched,
     targetEnd: targetEnd({ hosts: () => m.data.hosts, call: forgeCall(jsonCall(run, 30_000)) }),
     closable,
     close: a => svc.close(a, ''),

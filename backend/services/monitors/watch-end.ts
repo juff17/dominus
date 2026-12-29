@@ -1,10 +1,12 @@
 import { ForgeId, quote } from '../../core/forge.ts'
-import { rec, records, str } from '../../core/json.ts'
+import { type JsonRecord, rec, records, str } from '../../core/json.ts'
 import type { HostResult } from './forge.ts'
 import { isMissing } from './jobs.ts'
 import { PrState, stateOf, statePath } from './merges.ts'
 import { JobState, type PipeTarget, githubJobState, gitlabJobState, parsePipeTarget } from './pipelines.ts'
 import { parsePrUrl, sameUrl } from './rows.ts'
+import { prBase } from '../watchers/babysit.ts'
+import { lockHeld } from '../watchers/shared.ts'
 
 export const WatchEnd = { Fine: 'fine', Failed: 'failed' } as const
 export type WatchEnd = (typeof WatchEnd)[keyof typeof WatchEnd]
@@ -14,6 +16,11 @@ type EndWorld = {
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
 }
 
+export function isPrWatched(target: string): boolean {
+  const pr = parsePrUrl(target)
+  return pr !== null && lockHeld(`${prBase({ host: pr.host, project: pr.repo }, pr.number)}.lock`)
+}
+
 const OVER: Partial<Record<JobState, WatchEnd>> = {
   [JobState.Success]: WatchEnd.Fine,
   [JobState.Skipped]: WatchEnd.Fine,
@@ -21,20 +28,30 @@ const OVER: Partial<Record<JobState, WatchEnd>> = {
   [JobState.Failed]: WatchEnd.Failed,
 }
 
+const MOST_RUNS = 20
+const isSha = (ref: string): boolean => /^[0-9a-f]{40}$/.test(ref)
+
 function runPath(forge: ForgeId, t: PipeTarget): string {
   const ref = encodeURIComponent(t.ref)
-  if (forge === ForgeId.Gl) return `projects/${quote(t.project)}/pipelines${t.id ? `/${t.id}` : `?ref=${ref}&per_page=1`}`
-  return `repos/${t.project}/actions/runs${t.id ? `/${t.id}` : `?branch=${ref}&per_page=1`}`
+  if (forge === ForgeId.Gl) return `projects/${quote(t.project)}/pipelines${t.id ? `/${t.id}` : `?${isSha(t.ref) ? 'sha' : 'ref'}=${ref}&per_page=${MOST_RUNS}`}`
+  return `repos/${t.project}/actions/runs${t.id ? `/${t.id}` : `?${isSha(t.ref) ? 'head_sha' : 'branch'}=${ref}&per_page=${MOST_RUNS}`}`
+}
+
+const isFork = (run: JsonRecord): boolean => {
+  const from = str(rec(run.head_repository).full_name)
+  return from !== '' && from !== str(rec(run.repository).full_name)
 }
 
 async function pipelineEnd(w: EndWorld, t: PipeTarget): Promise<WatchEnd | null> {
   const forge = t.forge || w.hosts().find(h => h.host.toLowerCase() === t.host)?.forge
-  if (!forge || !t.host) return null
+  if (!forge || !t.host) return WatchEnd.Failed
   const answer = await w.call(forge, t.host, runPath(forge, t))
   const isGitlab = forge === ForgeId.Gl
-  const run = t.id ? rec(answer) : records(isGitlab ? answer : rec(answer).workflow_runs)[0]
-  if (!run) return null
-  return OVER[isGitlab ? gitlabJobState(str(run.status)) : githubJobState(str(run.status), str(run.conclusion))] ?? null
+  const listed = t.id ? [rec(answer)] : records(isGitlab ? answer : rec(answer).workflow_runs).filter(r => !isFork(r))
+  const ends = listed.map(r => ({ sha: str(isGitlab ? r.sha : r.head_sha), end: OVER[isGitlab ? gitlabJobState(str(r.status)) : githubJobState(str(r.status), str(r.conclusion))] }))
+  if (ends.some(r => !r.end)) return null
+  const newest = ends.filter(r => r.sha === ends[0]?.sha)
+  return newest.length > 0 && newest.every(r => r.end === WatchEnd.Fine) ? WatchEnd.Fine : WatchEnd.Failed
 }
 
 export const targetEnd =
