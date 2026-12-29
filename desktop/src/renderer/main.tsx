@@ -31,6 +31,7 @@ import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
 import { Banner, CloseButton } from './parts.tsx'
 import { readName } from './read-names.ts'
+import { Tips } from './tips.tsx'
 import { useTold } from './readerror.tsx'
 import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
@@ -217,4 +218,10 @@ if (!popped) D().win.onGo(route => void go({ ...route, visit: ++visits }))
 startLive()
 startWindows()
 if (!(await loadFonts())) say({ isOk: false, message: 'Couldn’t load the app’s fonts, so text may look different.' })
-render(popped ? <PopOut at={popped} /> : <App />, document.getElementById('app') as HTMLElement)
+render(
+  <>
+    {popped ? <PopOut at={popped} /> : <App />}
+    <Tips />
+  </>,
+  document.getElementById('app') as HTMLElement,
+)
