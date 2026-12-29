@@ -43,6 +43,6 @@ test('every setup-node step asks for the newest release of its line', () => {
 })
 
 test('releases bundle a Node 24 with the December 2026 security fixes', () => {
-  const version = read('scripts/release.sh').match(/^NODE_VERSION=(\d+\.\d+\.\d+)$/m)?.[1] ?? ''
-  assert.ok(version !== '' && atLeast(version, '24.24.0'), `NODE_VERSION in scripts/release.sh is ${version || 'missing'}. Raise it to 24.24.0 or later, the 2026-12-07 security release.`)
+  const version = read('scripts/release-build.sh').match(/^NODE_VERSION=(\d+\.\d+\.\d+)$/m)?.[1] ?? ''
+  assert.ok(version !== '' && atLeast(version, '24.24.0'), `NODE_VERSION in scripts/release-build.sh is ${version || 'missing'}. Raise it to 24.24.0 or later, the 2026-12-07 security release.`)
 })

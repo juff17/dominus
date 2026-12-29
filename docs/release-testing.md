@@ -1,11 +1,12 @@
 # Testing a release
 
-`scripts/release.sh` publishes a build only after `scripts/release-test.sh` passes on it. That test
+The tag that `scripts/release.sh` pushes starts `.github/workflows/release.yml`, which builds the
+release on GitHub and publishes that build only after `scripts/release-test.sh` passes on it. That test
 installs the build on a clean Ubuntu, upgrades to it from the previous release and rolls back, with
-changed settings, todos and a `.env` in place. To run it on the working tree:
+changed settings, todos and a `.env` in place. To run it on the working tree, with Docker running:
 
 ```bash
-scripts/release.sh --local minor
+scripts/release-build.sh minor
 scripts/release-test.sh
 ```
 
@@ -40,7 +41,8 @@ virsh -c qemu:///system snapshot-revert dominus-test clean
 
 ## Before you release: the desktop and the logins
 
-1. On the host, serve `dist/` to the VM. `192.168.122.1` is the host on libvirt's default network:
+1. On the host, build the working tree with `scripts/release-build.sh minor` and serve `dist/` to
+   the VM. `192.168.122.1` is the host on libvirt's default network:
 
    ```bash
    python3 -m http.server 8000 --bind 192.168.122.1 --directory dist

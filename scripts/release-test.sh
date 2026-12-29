@@ -11,9 +11,9 @@ usage() {
 scripts/release-test.sh: install, upgrade and roll back a built release on clean machines.
 
   scripts/release-test.sh [--previous x.y.z] [folder]
-      Tests the build in the folder, dist/ by default, as scripts/release.sh
-      or scripts/release.sh --local left it. Two passes run at once, each in
-      a new Ubuntu container:
+      Tests the build in the folder, dist/ by default, as
+      scripts/release-build.sh left it. Two passes run at once, each in a new
+      Ubuntu container:
         install   the build's own one-line installer, then the same again
         upgrade   the previous release from GitHub, with changed settings,
                   todos and a .env, then dominus update to the build and
@@ -53,7 +53,7 @@ done
 
 docker info >/dev/null 2>&1 || die "Docker isn't running, or this user can't use it"
 for f in latest.json install.sh; do
-  [[ -f $folder/$f ]] || die "$folder has no $f: build one with scripts/release.sh --local"
+  [[ -f $folder/$f ]] || die "$folder has no $f: build one with scripts/release-build.sh"
 done
 folder=$(cd "$folder" && pwd)
 version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$folder/latest.json")
