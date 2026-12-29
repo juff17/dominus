@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
 
@@ -45,6 +47,41 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await row.waitFor()
   await head.click()
   await row.waitFor({ state: 'detached' })
+})
+
+test('a monitor’s More actions menu opens over the pane: whole, with no scroll bar, and closed by Escape or a click away', async () => {
+  rmSync(join(t.w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', '1005-jira-handed.json'))
+  await nav('monitors')
+  await page.locator('[data-monitor="s-mon:t1"]').click()
+  const about = page.locator('.run-about')
+  await about.getByRole('region', { name: 'Handed back' }).waitFor({ state: 'detached' })
+  const more = about.getByRole('button', { name: 'More actions' })
+  const menu = page.getByRole('menu', { name: 'More actions' })
+  const room = () => about.evaluate(n => n.scrollHeight - n.clientHeight)
+  await more.waitFor()
+  const before = await room()
+  await more.click()
+  await menu.waitFor()
+  await shot('monitor-more-actions')
+  assert.equal(await room(), before)
+  const covered = await menu.getByRole('menuitem').evaluateAll(items =>
+    items
+      .filter(n => {
+        const { left, right, top, bottom } = n.getBoundingClientRect()
+        return [top + 2, bottom - 2].some(y => !n.contains(document.elementFromPoint((left + right) / 2, y)))
+      })
+      .map(n => n.textContent),
+  )
+  assert.deepEqual(covered, [])
+  const [button, box] = [await more.boundingBox(), await menu.boundingBox()]
+  assert.ok(Math.abs(box.x + box.width - button.x - button.width) <= 1, 'the menu lines up with the button’s right edge')
+  assert.ok(box.y >= button.y + button.height && box.y <= button.y + button.height + 8, 'the menu sits just under the button')
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  await more.click()
+  await menu.waitFor()
+  await about.getByText('PR #77 pipeline').click()
+  await menu.waitFor({ state: 'detached' })
 })
 
 test('Monitors is folded again after a restart, even when it was left open', async () => {
