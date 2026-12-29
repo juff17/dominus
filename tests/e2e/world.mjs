@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
+import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { update } from '../../backend/services/todos/store.ts'
 import { CONF, REPO, sandbox } from '../harness.mjs'
@@ -11,6 +12,8 @@ import { GITLAB_HOST, PROJECT, pullUrl, REPO_NAME } from '../fixtures/names.ts'
 
 const FORGE = join(REPO, 'tests/fixtures/forge/fake-forge.mjs')
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
+
+const LAST_WORDS_MS = 5000
 
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 const iso = ms => new Date(ms).toISOString()
@@ -541,15 +544,16 @@ export async function world({ pushesTo = '' } = {}) {
       child.stderr.on('data', d => (stderr += d))
       children.add(child)
       const c = client(sock)
-      for (let i = 0; i < 200; i++) {
-        if (child.exitCode !== null) throw new Error(`dominusd exited ${child.exitCode}: ${stderr}`)
+      for (let i = 0; i < 200 && child.exitCode === null; i++) {
         try {
           const snap = await c.get('/v1/snapshot')
           if (snap.status === 200 && snap.body.agents.length >= 5) return Object.assign(c, { child, stderr: () => stderr })
         } catch {}
         await sleep(100)
       }
-      throw new Error(`dominusd never listed the agents: ${stderr}`)
+      if (child.exitCode === null) throw new Error(`dominusd never listed the agents: ${stderr}`)
+      await Promise.race([finished(child.stderr), sleep(LAST_WORDS_MS, undefined, { ref: false })])
+      throw new Error(`dominusd exited ${child.exitCode}: ${stderr}`)
     },
   }
 }
