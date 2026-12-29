@@ -75,6 +75,7 @@
   .queue-btn[data-tone=quiet] { display: none; }
 }
 @media (max-height: 699px) {
+  .queue-btn[data-tone=watch] { display: none; }
   .nav.open .nav-pages { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .nav.open .item { height: 36px; }
   .nav.open .item-name { display: none; }

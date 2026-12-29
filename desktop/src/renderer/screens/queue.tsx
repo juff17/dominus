@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { popAgent, popClicks } from '../windows.ts'
 import { LANES, useAgentList, useStop } from '../agentlist.ts'
@@ -7,11 +8,11 @@ import { groupMax } from '../fold.ts'
 import { Glyph, ICON } from '../icons.tsx'
 import { Badge, Ink, Pill, Row } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
-import { STATE } from '../states.ts'
+import { type Look, MONITORS, STATE } from '../states.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
 import { Search, useClickAway, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, nameOf } from './board.tsx'
-import { MonitorGroup } from './monitorgroup.tsx'
+import { MonitorGroup, MonitorRow, useMonitorRows } from './monitorgroup.tsx'
 import { PastGroup, usePast } from './past.tsx'
 
 const MOST_NEEDS = 5
@@ -79,42 +80,46 @@ export function Queue() {
   )
 }
 
+type RailId = State | 'monitors'
+type RailGroup = { id: RailId; look: Look; n: number; list: () => ComponentChildren }
+
 export function QueueRail() {
   const { agents, here } = useAgentList()
   const stop = useStop()
-  const [open, setOpen] = useState<State | null>(null)
+  const { live: monitors } = useMonitorRows()
+  const [open, setOpen] = useState<RailId | null>(null)
   const me = useRef<HTMLDivElement>(null)
   const close = () => setOpen(null)
   useClickAway(me, open !== null, close)
   useEscape(close)
-  const rowsOf = (lane: State) => agents.filter(a => laneOf(a) === lane)
-  const rows = open ? rowsOf(open) : []
-  if (open && !rows.length) close()
+  const groups: RailGroup[] = [
+    ...LANES.map(lane => {
+      const rows = agents.filter(a => laneOf(a) === lane)
+      return { id: lane, look: STATE[lane], n: rows.length, list: () => rows.map(a => <AgentRow key={a.id} a={a} isHere={a.id === here} stop={stop} opened={close} />) }
+    }),
+    { id: 'monitors', look: MONITORS, n: monitors.length, list: () => monitors.map(({ id, m, owner }) => <MonitorRow key={id} m={m} owner={owner} opened={close} />) },
+  ]
+  const shown = groups.find(g => g.id === open && g.n > 0)
+  if (open && !shown) close()
   return (
     <div ref={me} class="queue-rail">
-      {LANES.map(lane => {
-        const n = rowsOf(lane).length
-        const { glyph, name, tone } = STATE[lane]
+      {groups.map(({ id, look: { glyph, name, tone }, n }) => {
         if (!n) return null
         return (
-          <button type="button" key={lane} class="queue-btn in-tone" data-tone={tone} aria-label={`${name}: ${n}`} title={`${name}: ${n}`} aria-haspopup="dialog" aria-expanded={open === lane} onClick={() => setOpen(open === lane ? null : lane)}>
+          <button type="button" key={id} class="queue-btn in-tone" data-tone={tone} aria-label={`${name}: ${n}`} title={`${name}: ${n}`} aria-haspopup="dialog" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
             <Glyph mark={glyph} />
             <span>{n}</span>
           </button>
         )
       })}
-      {open && rows.length > 0 && (
-        <section class="menu queue-fly" aria-label={`Agents: ${STATE[open].name}`}>
+      {shown && (
+        <section class="menu queue-fly" aria-label={`Agents: ${shown.look.name}`}>
           <h2>
-            <Badge look={STATE[open]} isSmall />
+            <Badge look={shown.look} isSmall />
             <span class="grow" />
-            <Pill>{rows.length}</Pill>
+            <Pill>{shown.n}</Pill>
           </h2>
-          <div class="queue-fly-list">
-            {rows.map(a => (
-              <AgentRow key={a.id} a={a} isHere={a.id === here} stop={stop} opened={close} />
-            ))}
-          </div>
+          <div class="queue-fly-list">{shown.list()}</div>
         </section>
       )}
     </div>
