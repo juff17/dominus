@@ -24,7 +24,7 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
     show(null)
   }
   const open = () => {
-    if (!held?.el.isConnected) return
+    if (!held?.el.isConnected || !held.text.trim()) return
     isOpen = true
     show({ text: held.text, of: held.el.getBoundingClientRect(), pointerX: held.isPointer ? pointerX : null })
   }
@@ -38,20 +38,16 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
     if (!held) return
     changed.disconnect()
     if (held.isDescribed) held.el.removeAttribute('aria-description')
-    if (held.el.getAttribute('title') === '') held.el.setAttribute('title', held.text)
+    if (!held.text) held.el.removeAttribute('title')
+    else if (held.el.getAttribute('title') === '') held.el.setAttribute('title', held.text)
     held = null
   }
   const changed = new MutationObserver(() => {
     if (!held) return
-    const text = held.el.getAttribute('title')
-    if (!text) {
-      held.text = ''
-      release()
-      return
-    }
-    held.text = text
+    held.text = held.el.getAttribute('title') ?? ''
     take(held)
-    if (isOpen) open()
+    if (!held.text.trim()) close()
+    else if (isOpen) open()
   })
   const hold = (el: Element | null, isPointer: boolean) => {
     if (el && el === held?.el) return
@@ -65,14 +61,13 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
   }
 
   const on = <K extends keyof DocumentEventMap>(type: K, hear: (e: DocumentEventMap[K]) => void) => document.addEventListener(type, hear, { capture: true, passive: true, signal: listening.signal })
-  on('pointermove', e => {
-    pointerX = e.clientX
-  })
-  on('pointerover', e => {
+  const point = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || e.buttons) return
     pointerX = e.clientX
     hold(e.target instanceof Element ? e.target.closest('[title]') : null, true)
-  })
+  }
+  on('pointermove', point)
+  on('pointerover', point)
   on('pointerdown', () => {
     isByKeys = false
     close()

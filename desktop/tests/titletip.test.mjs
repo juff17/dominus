@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
-import { launch } from './harness.mjs'
+import { launch, until } from './harness.mjs'
 
 let page
 let shot
@@ -47,6 +47,40 @@ test('a title that changes under the pointer changes the tip', async () => {
   await tip.waitFor({ state: 'detached' })
   assert.equal(await approvals.getAttribute('title'), 'Approvals: 9 notes')
   await approvals.evaluate((el, was) => el.setAttribute('title', was), title)
+})
+
+test('a title that comes and goes under the pointer is still the app’s own', async () => {
+  const title = await approvals.getAttribute('title')
+  await approvals.evaluate(el => el.removeAttribute('title'))
+  await approvals.hover()
+  await approvals.evaluate(el => el.setAttribute('title', 'Now it has one'))
+  await approvals.hover({ position: { x: 12, y: 12 } })
+  await tip.filter({ hasText: 'Now it has one' }).waitFor()
+  await approvals.evaluate(el => el.removeAttribute('title'))
+  await tip.waitFor({ state: 'detached' })
+  await approvals.evaluate(el => el.setAttribute('title', 'Back again'))
+  await until('the title to be taken again', async () => (await approvals.getAttribute('title')) === '')
+  await approvals.evaluate((el, was) => el.setAttribute('title', was), title)
+})
+
+test('the tip goes when what it names is gone, and a very long one stays on screen', async () => {
+  await page.evaluate(() => {
+    const el = document.createElement('button')
+    el.id = 'short-lived'
+    el.title = 'a long reason '.repeat(400)
+    el.style.cssText = 'position: fixed; right: 4px; bottom: 4px; width: 40px; height: 40px; z-index: 99'
+    document.body.append(el)
+  })
+  await page.locator('#short-lived').hover()
+  await tip.waitFor()
+  const inside = await tip.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+  })
+  assert.ok(inside)
+  await shot('title-tip-long')
+  await page.evaluate(() => document.getElementById('short-lived').remove())
+  await tip.waitFor({ state: 'detached' })
 })
 
 test('a disabled button still says why, and a press or Escape closes the tip', async () => {
