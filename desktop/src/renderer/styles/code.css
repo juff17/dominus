@@ -12,5 +12,5 @@
 [data-code="dominus"] .cd-t .hljs-bullet, [data-code="dominus"] .cd-t .hljs-params { color: var(--soft); }
 [data-code="dominus"] .cd-t .hljs-deletion { color: var(--red); }
 [data-code="dominus"] .cd-t .hljs-subst, [data-code="dominus"] .cd-t .hljs-variable { color: var(--fg); }
-[data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-strong { font-weight: 700; }
+[data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-strong { font-weight: 600; }
 [data-code="dominus"] .cd-t .hljs-emphasis { font-style: italic; }

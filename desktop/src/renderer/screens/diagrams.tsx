@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
+import { withFont } from '../fonts.ts'
 import { Banner, Row, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
@@ -180,7 +181,7 @@ async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; wid
     if (src.status === 200) {
       try {
         const picture = await drawSource(src.body.kind, src.body.source)
-        return { blob: new Blob([picture.svg], { type: 'image/svg+xml' }), width: picture.width }
+        return { blob: new Blob([withFont(picture.svg)], { type: 'image/svg+xml' }), width: picture.width }
       } catch (err) {
         drawErr = `Couldn’t draw it: ${err instanceof Error ? err.message : String(err)}`
       }
