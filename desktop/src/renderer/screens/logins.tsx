@@ -38,7 +38,7 @@ const useLogins = () => useApi<{ logins: Login[] }>('/v1/logins')
 const recheck = (l: Pick<Login, 'cli' | 'host'>) => act('POST', `/v1/logins/check?cli=${enc(l.cli)}&host=${enc(l.host)}`)
 
 const logIn = (l: Pick<Login, 'cli' | 'host' | 'argv'>, argv = l.argv, after?: () => void): void =>
-  runInTermPanel(argv, () => {
+  runInTermPanel(`Log in to ${l.host}`, argv, () => {
     void recheck(l).then(() => after?.())
   })
 

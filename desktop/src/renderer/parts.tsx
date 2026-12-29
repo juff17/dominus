@@ -51,9 +51,18 @@ export const Chip = ({ color, title, children }: { color: string | undefined; ti
 )
 
 type TabItem<T extends string> = { id: T; name: string; count?: number | string; tone?: Tone; title?: string; isOff?: boolean }
-type TabsProps<T extends string> = { label: string; at: T; tabs: readonly TabItem<T>[]; onPick: (id: T) => void; class?: string }
+type TabsProps<T extends string> = { label: string; at: T; tabs: readonly TabItem<T>[]; onPick: (id: T) => void; onClose?: (id: T) => void; class?: string }
+const TabName = ({ name }: { name: string }) => {
+  const [, word, number] = /^(.+) (\d+)$/.exec(name) ?? [name, name]
+  return (
+    <>
+      <span class="ellipsis">{word}</span> {number && <span>{number}</span>}
+    </>
+  )
+}
+
 let focusLeft = ''
-export function Tabs<T extends string>({ label, at, tabs, onPick, class: more }: TabsProps<T>) {
+export function Tabs<T extends string>({ label, at, tabs, onPick, onClose, class: more }: TabsProps<T>) {
   const bar = useRef<HTMLDivElement>(null)
   useDom(
     bar,
@@ -74,18 +83,33 @@ export function Tabs<T extends string>({ label, at, tabs, onPick, class: more }:
   const move = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const stops = [...(bar.current?.querySelectorAll<HTMLElement>('[role=tab]:not(:disabled)') ?? [])]
-    const to = tabStep(e.key, stops.indexOf(document.activeElement as HTMLElement), stops.length)
+    const here = document.activeElement?.closest('.tab-box')?.querySelector('[role=tab]') ?? document.activeElement
+    const to = tabStep(e.key, stops.indexOf(here as HTMLElement), stops.length)
     if (to === null) return
     e.preventDefault()
     stops[to]?.focus()
   }
+  const close = (id: T) => {
+    if (bar.current?.contains(document.activeElement)) bar.current.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
+    onClose?.(id)
+  }
+  const tab = (t: TabItem<T>) => (
+    <button type="button" key={t.id} role="tab" class="tab" aria-selected={t.id === at} tabIndex={t.id === entry ? 0 : -1} data-tab={t.id} disabled={t.isOff} title={t.title ?? (onClose && t.name)} onClick={() => onPick(t.id)}>
+      {onClose ? <TabName name={t.name} /> : t.name} {t.count !== undefined && t.count !== '' && <Pill tone={t.tone}>{t.count}</Pill>}
+    </button>
+  )
   return (
     <div ref={bar} role="tablist" aria-label={label} class={classes('tabs', more)} onKeyDown={move}>
-      {tabs.map(t => (
-        <button type="button" key={t.id} role="tab" class="tab" aria-selected={t.id === at} tabIndex={t.id === entry ? 0 : -1} data-tab={t.id} disabled={t.isOff} title={t.title} onClick={() => onPick(t.id)}>
-          {t.name} {t.count !== undefined && t.count !== '' && <Pill tone={t.tone}>{t.count}</Pill>}
-        </button>
-      ))}
+      {tabs.map(t =>
+        onClose ? (
+          <span key={t.id} role="presentation" class="tab-box">
+            {tab(t)}
+            <CloseButton isSmall label={`Close ${t.name}`} onClick={() => close(t.id)} />
+          </span>
+        ) : (
+          tab(t)
+        ),
+      )}
     </div>
   )
 }
