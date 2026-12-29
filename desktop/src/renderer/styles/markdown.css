@@ -12,9 +12,11 @@
 .md code { padding: 1px 5px; border-radius: var(--radius-xs); background: var(--control-hover); font: var(--text-sm) var(--font-mono); color: var(--fg); }
 .md pre { margin: 4px 0 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--sunken); overflow: auto; }
 .md pre code { padding: 0; background: transparent; color: var(--fg); }
-.md table { border-collapse: collapse; margin: 4px 0 10px; font-size: var(--text-md); }
-.md table th, .md table td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
+.md table { display: block; max-width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: var(--text-md); overflow: auto; }
+.md table th, .md table td { min-width: 52px; border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .md table th { background: var(--raised); font-weight: 600; }
+.md table :is(th, td:first-child) { overflow-wrap: break-word; }
+.md table code { overflow-wrap: anywhere; }
 .md a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .md a code { color: inherit; }
 .md blockquote { margin: 0 0 8px; padding: 0 0 0 10px; border-left: 3px solid var(--border); color: var(--sub); }

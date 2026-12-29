@@ -57,6 +57,53 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
 })
 
+const says = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const tableRow = (type, ...cells) => ({ type: 'tableRow', content: cells.map(text => ({ type, content: [says(text)] })) })
+const WIDE_COMMENT = [
+  says('https://docs.example.com/plugins/reference/a-page-with-a-very-long-name-that-never-breaks-on-its-own.md'),
+  {
+    type: 'table',
+    content: [
+      tableRow('tableHeader', 'Part', 'First agent', 'Second agent', 'Third agent', 'Fourth agent'),
+      tableRow('tableCell', 'Global instructions', '~/.first/INSTRUCTIONS.md', '~/.second/INSTRUCTIONS.md', 'User rules in Customize', '~/.fourth/INSTRUCTIONS.md'),
+      tableRow('tableCell', 'Hooks', 'Matches', 'Ported: PermissionRequest hook plus command rules', 'Ported: beforeShellExecution', 'Ported: PreToolUse, own output format'),
+      tableRow('tableCell', 'Install', 'plugin install', 'plugin add', 'Copy to ~/.third/plugins/local, or a team marketplace', 'plugin install'),
+    ],
+  },
+]
+
+const LONG_LINK = { type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'ENG-1', fields: { summary: 'Add rate limits to the export API', status: { name: 'Waiting for the partner to answer', statusCategory: { key: 'indeterminate' } }, issuetype: { name: 'Story' } } } }
+
+test('a ticket with a wide table and a long link fits its panel, with nothing to scroll sideways', async () => {
+  const comment = { id: '1', author: { displayName: 'Sam Lee' }, created: '2026-11-21T09:00:00.000+0000', body: { type: 'doc', version: 1, content: WIDE_COMMENT } }
+  w.jiraSaid.set('/issue/ENG-4/comment', { body: { total: 1, comments: [comment] } })
+  w.jiraSaid.set('/issue/ENG-4?', { body: { key: 'ENG-4', fields: { description: null, components: [], labels: [], issuelinks: [LONG_LINK] } } })
+  const size = await page.evaluate(() => [innerWidth, innerHeight])
+  const resize = async to => {
+    await t.app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), to)
+    await until(`a ${to[0]}px window`, async () => (await page.evaluate(() => innerWidth)) === to[0])
+  }
+  const sheet = page.locator('aside[aria-label=ENG-4]')
+  const table = sheet.getByRole('article', { name: 'Comment by Sam Lee' }).getByRole('table')
+  const fitsAt = async width => {
+    await resize([width, 900])
+    const sideways = await sheet.evaluate(el => [el, ...el.querySelectorAll('.ticket-cols, .ticket-text, .ticket-side, table')].filter(x => x.scrollWidth > x.clientWidth).map(x => `${x.className || x.tagName} ${x.scrollWidth}px in ${x.clientWidth}px`))
+    assert.deepEqual(sideways, [], `at ${width}px`)
+    const narrowest = await table.evaluate(el => Math.min(...[...el.querySelectorAll('th, td')].map(x => x.getBoundingClientRect().width)))
+    assert.ok(narrowest >= 52, `a column is ${narrowest}px wide at ${width}px`)
+    await t.shot(`ticket-wide-table-${width}`)
+  }
+  try {
+    await nav('tickets')
+    await page.locator('[data-ticket=ENG-4]').click()
+    await table.waitFor()
+    await fitsAt(1440)
+    await fitsAt(960)
+  } finally {
+    await resize(size)
+  }
+})
+
 test('a ticket shows Jira’s icon for its type and priority, and the word when an icon won’t load', async () => {
   await nav('tickets')
   const icons = key => page.locator(`main[aria-label=Tickets] [data-ticket=${key}] img`)

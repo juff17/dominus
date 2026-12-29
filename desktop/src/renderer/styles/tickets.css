@@ -57,6 +57,7 @@ input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); f
 .ticket-card .ticket-title { overflow-wrap: anywhere; }
 .ticket-row > .sub { white-space: nowrap; }
 .ticket-failed { color: var(--danger); font-size: var(--text-sm); }
+:is(.ticket-failed, .ticket-unread) { max-width: 100%; overflow-wrap: anywhere; }
 .ticket-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ticket-read { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 .ticket-board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
@@ -90,6 +91,8 @@ input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); f
 .ticket-text .md :is(ul, ol) { padding-left: 18px; }
 .ticket-text .md li { margin: 4px 0; }
 .ticket-text .md li::marker { color: var(--faint); }
+.ticket-text .md table { font-size: var(--text-sm); line-height: 17px; }
+.ticket-text .md :is(th, td) { padding: 4px 6px; }
 .ticket-link { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ticket-link > .sub, .ticket-link > .text-link { flex-shrink: 0; }
 .ticket-link > .text-link { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); font-weight: 600; }
@@ -109,6 +112,10 @@ input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); f
 .ticket-side .facts { grid-template-columns: 80px minmax(0, 1fr); }
 .ticket-side .facts > div { display: contents; }
 .ticket-monitors { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+@container ticket (max-width: 759px) {
+  .ticket-link { flex-wrap: wrap; }
+  .ticket-text .md table :is(th, td, td:first-child) { overflow-wrap: anywhere; }
+}
 @container ticket (max-width: 639px) {
   .ticket-sheet > .ticket-cols { flex-direction: column-reverse; justify-content: flex-end; overflow: auto; }
   .ticket-text, .ticket-side { flex: none; overflow: visible; }
