@@ -892,8 +892,10 @@ Dependabot PR of patch releases. Everything else, CI, the installer and the skil
 waits for you.
 
 - It is off until you set the repository variable `AUTO_MERGE` to `on`.
-- It also waits until `main` has gone two weeks with no red run, and it skips drafts and forks. For
-  a PR that was a draft when its tests passed, run the tests again.
+- It merges only while `main` has gone two weeks with no red run, and it skips drafts, forks and PRs
+  into other branches.
+- It decides once, when the tests pass. For a PR that was a draft then, or that came while `main` was
+  red, run the tests again.
 - It reads the PR through the API and runs only `main`'s copy of the rule
   ([`scripts/merge-risk/`](scripts/merge-risk)), so a PR can't change what it is judged by.
 - It merges only the commit that was tested, so a later push waits for its own run.

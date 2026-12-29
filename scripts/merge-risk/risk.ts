@@ -11,11 +11,13 @@ const DEPENDABOT = 'dependabot[bot]'
 const SKIP = /\b(?:test|it|describe)\.(?:skip|only|todo)\b|\bskip\s*:\s*(?!false\b)\S/
 const VERSION = /^[-+]\s*"([^"]+)":\s*"[~^]?(\d+)\.(\d+)\.(\d+)"/
 
+const unseen = (f: PrFile): string => `GitHub shows no changed lines for ${f.filename}`
 const high = (why: string): Verdict => ({ risk: Risk.High, kind: 'review', why })
 
 function patchesOnly(f: PrFile): string | null {
   if (LOCK.test(f.filename)) return null
-  const changed = (f.patch ?? '').split('\n').filter(l => /^[-+](?![-+])/.test(l))
+  if (!f.patch) return unseen(f)
+  const changed = f.patch.split('\n').filter(l => /^[-+](?![-+])/.test(l))
   const was = new Map<string, number[]>()
   for (const l of changed) {
     const m = VERSION.exec(l)
@@ -37,11 +39,14 @@ export function judge(files: readonly PrFile[], author: string): Verdict {
   if (files.every(f => TEST.test(f.filename) || f.filename.startsWith('changelog.d/'))) {
     const shrinks = files.find(f => f.deletions > 0)
     if (shrinks) return high(`it removes lines from ${shrinks.filename}`)
+    const blank = files.find(f => !f.patch)
+    if (blank) return high(unseen(blank))
     const skips = files.find(f => (f.patch ?? '').split('\n').some(l => l.startsWith('+') && SKIP.test(l)))
     if (skips) return high(`it skips a test in ${skips.filename}`)
     return { risk: Risk.Low, kind: 'tests', why: 'only adds tests' }
   }
   if (author === DEPENDABOT && files.every(f => MANIFEST.test(f.filename))) {
+    if (files.every(f => LOCK.test(f.filename))) return high('it changes only the lockfile, which can move any version')
     const bad = files.map(patchesOnly).find(Boolean)
     return bad ? high(bad) : { risk: Risk.Low, kind: 'patches', why: 'only patch releases of dependencies' }
   }

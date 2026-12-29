@@ -32,6 +32,13 @@ test('a dependabot PR of patch releases is low risk, a minor one or anyone elseâ
   assert.match(kind([pkg('6.55.0', '6.55.2')]), /^high/)
 })
 
+test('a dependabot PR of the lockfile alone, or one GitHub shows no lines for, always comes to you', () => {
+  const lock = file('package-lock.json', { patch: '-      "version": "1.2.3",\n+      "version": "9.0.0",' })
+  assert.match(kind([lock], 'dependabot[bot]'), /^high: it changes only the lockfile/)
+  assert.match(kind([file('package.json', { patch: undefined }), lock], 'dependabot[bot]'), /^high: GitHub shows no changed lines for package\.json/)
+  assert.match(kind([file('backend/a.test.ts', { patch: undefined })]), /^high: GitHub shows no changed lines for backend\/a\.test\.ts/)
+})
+
 test('renames, deletions, CI, the installer and empty PRs always come to you', () => {
   for (const files of [[file('README.md', { status: 'removed' })], [file('docs/a.md', { status: 'renamed' })], [file('.github/workflows/tests.yml')], [file('install.sh')], []]) assert.match(kind(files), /^high/)
 })
