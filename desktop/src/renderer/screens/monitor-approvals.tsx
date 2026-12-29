@@ -1,15 +1,15 @@
-import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
+import { type Agent, type ProposalSummary, act, currentNav, enc, useOnce } from '../api.ts'
 import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
 import { VERB, drafts, lookOfApproval } from './approval-look.ts'
 import { RowText } from './approval-parts.tsx'
 import { Detail } from './approvals.tsx'
 import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
+import { showMonitor } from './monitor-place.ts'
 import { type Running, lastLine } from './running-model.ts'
 import { Button, IconButton } from '../button.tsx'
 
-const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', id })
-const isShown = (id: string): boolean => currentNav().route.screen === Screen.Monitors && currentNav().route.id === approvalKey(id)
+const isShown = (id: string): boolean => currentNav().route.id === approvalKey(id)
 
 export function ApprovalRows({ waits, list, at }: { waits: ProposalSummary[]; list: Waiting[]; at?: string }) {
   return (
@@ -31,7 +31,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
     const res = await once(send)
     if (!res?.isOk) return
     drafts.delete(p.id)
-    if (isShown(p.id) && after) show(after)
+    if (isShown(p.id) && after) showMonitor(after)
   }
   const path = `/v1/proposals/${enc(p.id)}`
   const draft = drafts.get(p.id)
@@ -39,7 +39,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
   const reject = () => settle(() => (isFailed ? act('DELETE', path) : act('POST', `${path}/reject`)))
   return (
     <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>
-      <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
+      <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => showMonitor(approvalKey(p.id))}>
         <GlyphBox look={lookOfApproval(p)} />
         <RowText top={top} sub={sub} isFailed={isFailed} />
       </button>
@@ -50,7 +50,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
         </>
       ) : (
         !isAt && (
-          <Button size="small" aria-label={`Review: ${top}`} onClick={() => show(approvalKey(p.id))}>
+          <Button size="small" aria-label={`Review: ${top}`} onClick={() => showMonitor(approvalKey(p.id))}>
             Review
           </Button>
         )
@@ -64,7 +64,7 @@ export function ApprovalPane({ at, list, agent }: { at: Waiting; list: Waiting[]
   return (
     <div class="run-approval">
       <div class="run-approval-box">
-        <Detail key={p.id} id={p.id} list={list.map(x => x.p)} isShown={isShown} step={to => show(to ? approvalKey(to) : row.key)} />
+        <Detail key={p.id} id={p.id} list={list.map(x => x.p)} isShown={isShown} step={to => showMonitor(to ? approvalKey(to) : row.key)} />
       </div>
       <Folded name="Events" text={lastLine(row)} row={row} />
       <Folded name="Chat" text={agent?.last?.text ?? ''} row={row} />
@@ -75,7 +75,7 @@ export function ApprovalPane({ at, list, agent }: { at: Waiting; list: Waiting[]
 function Folded({ name, text, row }: { name: string; text: string; row: Running }) {
   if (!text) return null
   return (
-    <button type="button" class="split-fold" aria-label={`Show ${name}`} onClick={() => show(row.key)}>
+    <button type="button" class="split-fold" aria-label={`Show ${name}`} onClick={() => showMonitor(row.key)}>
       <b>{name}</b>
       <span class="ellipsis grow sub">{text}</span>
       <Icon d={ICON.up} size={13} width={2.2} />

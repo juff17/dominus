@@ -3,7 +3,7 @@ import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
 import type { Dominus } from '../preload.ts'
 import { changes } from './effects.ts'
-import { backTo, sessionLeft } from './lastsession.ts'
+import { type Left, backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
@@ -380,7 +380,7 @@ export type Screen = (typeof Screen)[keyof typeof Screen]
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean; visit?: number }
 export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
 export type Dialog = (typeof Dialog)[keyof typeof Dialog]
-type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; visits: number; lastAgent: string | null; lastSession?: string }
+type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; visits: number; lastAgent: string | null; lastSession?: Left }
 export const popped = popOfHash(globalThis.location?.hash ?? '')
 let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, opened: 0, visits: 0, lastAgent: null }
 const navChanges = changes()

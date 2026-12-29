@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { ProposalSummary } from '../api.ts'
-import { approvalKey, approvalOfKey, inOrder, isQuick, nextAfter, rowText, waitsOf } from './monitor-approvals-model.ts'
+import { approvalKey, approvalOfKey, inOrder, isQuick, monitorAt, nextAfter, rowText, waitsOf } from './monitor-approvals-model.ts'
 import { type RunWork, type Running, agentKey } from './running-model.ts'
 
 const ask = (id: string, o: Partial<ProposalSummary> = {}) => ({ id, kind: 'reply', status: 'pending', title: id, headline: null, isRunning: false, result: null, ...o }) as ProposalSummary
@@ -22,6 +22,14 @@ test('a PR’s approvals come from its monitors, and an agent with none adds not
   const work = { ...alone(m), family: {} as NonNullable<RunWork['family']>, kids: [{ id: agentKey('w'), member, row: null }, { id: 'm', member, row: m }] }
   assert.deepEqual(ids(inOrder([work], ['needs'], [ask('m1')])), ['m1'])
   assert.deepEqual(waitsOf(m, [ask('m1'), ask('other')]).map(p => p.id), ['m1'])
+})
+
+test('a monitor is found by its own key or by an approval it waits on', () => {
+  const rows = [row('a', ['1']), row('b', [])]
+  assert.equal(monitorAt(rows, 'b')?.key, 'b')
+  assert.equal(monitorAt(rows, approvalKey('1'))?.key, 'a')
+  assert.equal(monitorAt(rows, approvalKey('2')), undefined)
+  assert.equal(monitorAt(rows, undefined), undefined)
 })
 
 test('settling one opens the next, then the one before, then its monitor', () => {
