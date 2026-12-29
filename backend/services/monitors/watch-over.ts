@@ -1,4 +1,3 @@
-import { startedToWatch } from '../../agents/board.ts'
 import { type Agent, AgentState, MonitorState } from '../../agents/classify.ts'
 import { rec } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -6,10 +5,11 @@ import { own } from '../../core/own.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { Closable } from '../agents.ts'
 import type { Result } from '../result.ts'
-import { MonitorKind, kindOf } from './rows.ts'
+import { MonitorKind, kindOf, monitorUrl, promptPrUrl } from './rows.ts'
 
 export const IDLE_MS = 5 * 60_000
-export const KEEP_MS = 7 * 24 * 3600_000
+const AGAIN_MS = 10 * 60_000
+const KEEP_MS = 30 * 24 * 3600_000
 
 const WatchEnd = { Fine: 'fine', Failed: 'failed' } as const
 type WatchEnd = (typeof WatchEnd)[keyof typeof WatchEnd]
@@ -18,37 +18,30 @@ const LAST_TAGS: Partial<Record<MonitorKind, ReadonlySet<string>>> = {
   [MonitorKind.Pr]: new Set(['merged', 'closed', 'done']),
   [MonitorKind.Pipe]: new Set(['pipeline', 'superseded', 'stopped']),
 }
-const PASSED = /^\[pipeline\] (?:passed|skipped)(?!\S)/
+const PASSED = /^\[pipeline\] (?:passed|skipped|canceled)(?!\S)/
+const FAILED = /\bfailed\b/
 
-type Watcher = Pick<Agent, 'prompt' | 'watcher' | 'monitors'>
+type Watcher = Pick<Agent, 'prompt' | 'watcher' | 'monitors' | 'lastWatch'>
 
-const isWatching = (a: Pick<Agent, 'monitors'>): boolean => a.monitors.some(m => m.state !== MonitorState.Ended)
+const isWatching = (a: Pick<Agent, 'monitors'>): boolean => a.monitors.some(m => m.state !== MonitorState.Ended && m.state !== MonitorState.Stale)
 
 export function watchEnd(a: Watcher): WatchEnd | null {
-  if (!(a.watcher || startedToWatch(a.prompt)) || isWatching(a)) return null
-  const last = [...a.monitors].sort((x, y) => y.startedAt - x.startedAt)[0]
-  if (!last?.event) return null
+  const last = a.lastWatch
+  if (!a.watcher || isWatching(a) || !last?.event) return null
   const { tag, line } = last.event
   if (!own(LAST_TAGS, kindOf({ ...last, agent: a }))?.has(tag)) return null
-  return tag === 'stopped' || (tag === 'pipeline' && !PASSED.test(line)) ? WatchEnd.Failed : WatchEnd.Fine
+  const hasFailed = tag === 'stopped' || (tag === 'pipeline' && !PASSED.test(line)) || (tag === 'done' && FAILED.test(line))
+  return hasFailed ? WatchEnd.Failed : WatchEnd.Fine
 }
 
-type Over = { end: WatchEnd; at: number }
-type Saved = { over: Record<string, Over>; closed: Record<string, number> }
+const watchedPr = (a: Watcher): string => (a.lastWatch ? monitorUrl({ ...a.lastWatch, agent: a }) : promptPrUrl(a.prompt))
 
-const isOver = (v: unknown): v is Over => {
-  const o = rec(v)
-  return (o.end === WatchEnd.Fine || o.end === WatchEnd.Failed) && typeof o.at === 'number'
-}
-
-const parseSaved = (v: unknown): Saved => ({
-  over: Object.fromEntries(Object.entries(rec(rec(v).over)).filter((e): e is [string, Over] => isOver(e[1]))),
-  closed: Object.fromEntries(Object.entries(rec(rec(v).closed)).filter((e): e is [string, number] => typeof e[1] === 'number')),
-})
+const parseClosed = (v: unknown): [string, number][] => Object.entries(rec(rec(v).closed)).filter((e): e is [string, number] => typeof e[1] === 'number')
 
 export type WatchOverWorld = {
   agents: () => readonly Agent[]
   hasProposal: (a: Agent) => boolean
+  isPrOver: (url: string) => Promise<boolean>
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
   file: string
@@ -57,61 +50,73 @@ export type WatchOverWorld = {
 }
 
 export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
-  const saved = readStateFile({ file: w.file, parse: parseSaved, log: w.log, unreadable: 'ended watches file unreadable' })
-  const over = new Map(Object.entries(saved.over))
-  const closed = new Map(Object.entries(saved.closed))
-  let said = ''
+  const closed = new Map(readStateFile({ file: w.file, parse: parseClosed, log: w.log, unreadable: 'closed monitors file unreadable' }))
+  const readAt = new Map<string, number>()
+  const notBefore = new Map<string, number>()
 
   const save = () => {
     const now = w.now()
-    for (const [id, o] of over) if (now - o.at > KEEP_MS) over.delete(id)
     for (const [id, at] of closed) if (now - at > KEEP_MS) closed.delete(id)
-    const next: Saved = { over: Object.fromEntries(over), closed: Object.fromEntries(closed) }
-    const text = JSON.stringify(next)
-    if (text === said) return
     try {
-      writeStateFile(w.file, { v: 1, ...next })
-      said = text
+      writeStateFile(w.file, { v: 1, closed: Object.fromEntries(closed) })
     } catch (err) {
-      w.log.warn('ended watches file not written', { path: w.file, err: errorMessage(err) })
+      w.log.warn('closed monitors file not written', { path: w.file, err: errorMessage(err) })
     }
   }
 
   const track = (a: Agent) => {
-    if (isWatching(a)) {
-      over.delete(a.id)
-      closed.delete(a.id)
-      return
-    }
-    if (closed.has(a.id) || over.has(a.id)) return
+    if (a.state !== AgentState.Idle) readAt.delete(a.id)
+    else if (!readAt.has(a.id)) readAt.set(a.id, w.now())
+    if (!isWatching(a)) return
+    notBefore.delete(a.id)
+    if (closed.delete(a.id)) save()
+  }
+
+  const isResting = (a: Agent): boolean =>
+    Boolean(a.watcher && a.jobId) &&
+    !a.stopped &&
+    !a.pane &&
+    !isWatching(a) &&
+    !closed.has(a.id) &&
+    w.now() >= (notBefore.get(a.id) ?? 0) &&
+    w.now() - Math.max(a.stateSince, a.lastWatch?.endedAt ?? 0) >= IDLE_MS &&
+    w.closable(a) === Closable.Yes &&
+    !w.hasProposal(a)
+
+  async function isOver(a: Agent): Promise<boolean> {
     const end = watchEnd(a)
-    if (end) over.set(a.id, { end, at: w.now() })
+    if (end === WatchEnd.Fine) return true
+    if (end === WatchEnd.Failed) return w.now() - (readAt.get(a.id) ?? w.now()) >= IDLE_MS
+    const url = watchedPr(a)
+    return url !== '' && (await w.isPrOver(url))
   }
 
-  const isDue = (a: Agent): boolean => {
-    const o = over.get(a.id)
-    if (!o || a.stopped || a.pane || !a.jobId || w.closable(a) !== Closable.Yes) return false
-    if (o.end === WatchEnd.Failed && a.state !== AgentState.Idle) return false
-    return w.now() - Math.max(a.stateSince, o.at) >= IDLE_MS && !w.hasProposal(a)
-  }
-
-  async function finish(a: Agent): Promise<void> {
+  async function settle(a: Agent): Promise<void> {
     try {
+      if (!(await isOver(a))) {
+        if (!watchEnd(a)) notBefore.set(a.id, w.now() + AGAIN_MS)
+        return
+      }
       const r = await w.close(a)
+      if (r.isOk) {
+        closed.set(a.id, w.now())
+        save()
+        w.log.info('ended monitor closed', { id: a.id, title: a.title })
+        return
+      }
       if (r.code === 'cannot-close') return
-      if (r.isOk) w.log.info('ended monitor closed', { id: a.id, title: a.title })
-      else w.log.warn('ended monitor not closed', { id: a.id, err: r.message })
+      w.log.warn('ended monitor not closed', { id: a.id, err: r.message })
     } catch (err) {
-      w.log.error('ended monitor not closed', { id: a.id, err: errorMessage(err) })
+      w.log.warn('ended monitor not closed', { id: a.id, err: errorMessage(err) })
     }
-    over.delete(a.id)
-    closed.set(a.id, w.now())
+    notBefore.set(a.id, w.now() + AGAIN_MS)
   }
 
   return async () => {
     const agents = w.agents()
+    const here = new Set(agents.map(a => a.id))
+    for (const seen of [readAt, notBefore]) for (const id of seen.keys()) if (!here.has(id)) seen.delete(id)
     for (const a of agents) track(a)
-    await Promise.all(agents.filter(isDue).map(finish))
-    save()
+    await Promise.all(agents.filter(isResting).map(settle))
   }
 }

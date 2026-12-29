@@ -38,7 +38,7 @@ import { closeOverWatches } from '../services/monitors/watch-over.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { authorLine, authorOf } from '../services/monitors/links.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
-import { mergeWatch } from '../services/monitors/merges.ts'
+import { PrState, mergeWatch, stateOf, statePath } from '../services/monitors/merges.ts'
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { BgWhatKind, startInBackground } from '../services/launch.ts'
@@ -47,7 +47,7 @@ import { servicesOf } from './agents.ts'
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
-import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
+import { MonitorKind, parsePrUrl, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../services/monitors/jobs.ts'
 import { retryJob } from '../services/monitors/retry.ts'
@@ -104,7 +104,7 @@ export function openMonitors(ctx: Context): Monitors {
       .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
-  closeEnded(ctx, log)
+  closeEnded(ctx, m, log)
   resumeMonitors(ctx, log)
   autoWatcher({
     settings,
@@ -211,14 +211,20 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
   }, POLL_TICK_MS).unref()
 }
 
-function closeEnded(ctx: Context, log: ReturnType<typeof logger>): void {
+function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
   const svc = servicesOf(ctx)
+  const call = forgeCall(jsonCall(run, 30_000))
   const step = closeOverWatches({
     agents: () => ctx.agents(),
     hasProposal: a => readProposals().some(p => sessionOf(p, [a])),
+    isPrOver: async url => {
+      const ref = parsePrUrl(url)
+      if (!ref || m.data.hosts.some(h => h.prs.some(p => sameUrl(p.url) === sameUrl(url)))) return false
+      return stateOf(ref.forge, await call(ref.forge, ref.host, statePath(ref))) !== PrState.Open
+    },
     closable,
     close: a => svc.close(a, ''),
-    file: join(monitorsDir(), 'ended-watches.json'),
+    file: join(monitorsDir(), 'closed-monitors.json'),
     now: Date.now,
     log,
   })
