@@ -72,10 +72,12 @@ const WIDE_COMMENT = [
   },
 ]
 
+const LONG_LINK = { type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'ENG-1', fields: { summary: 'Add rate limits to the export API', status: { name: 'Waiting for the partner to answer', statusCategory: { key: 'indeterminate' } }, issuetype: { name: 'Story' } } } }
+
 test('a ticket with a wide table and a long link fits its panel, with nothing to scroll sideways', async () => {
   const comment = { id: '1', author: { displayName: 'Sam Lee' }, created: '2026-11-21T09:00:00.000+0000', body: { type: 'doc', version: 1, content: WIDE_COMMENT } }
   w.jiraSaid.set('/issue/ENG-4/comment', { body: { total: 1, comments: [comment] } })
-  w.jiraSaid.set('/issue/ENG-4?', { body: { key: 'ENG-4', fields: { description: null, components: [], labels: [], issuelinks: [] } } })
+  w.jiraSaid.set('/issue/ENG-4?', { body: { key: 'ENG-4', fields: { description: null, components: [], labels: [], issuelinks: [LONG_LINK] } } })
   const size = await page.evaluate(() => [innerWidth, innerHeight])
   const resize = async to => {
     await t.app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), to)

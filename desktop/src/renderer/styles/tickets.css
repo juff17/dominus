@@ -57,6 +57,7 @@ input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); f
 .ticket-card .ticket-title { overflow-wrap: anywhere; }
 .ticket-row > .sub { white-space: nowrap; }
 .ticket-failed { color: var(--danger); font-size: var(--text-sm); }
+:is(.ticket-failed, .ticket-unread) { max-width: 100%; overflow-wrap: anywhere; }
 .ticket-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ticket-read { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 .ticket-board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
@@ -120,6 +121,10 @@ button.card:is(.ticket-card, .hw-ticket):hover { background: var(--border); }
 .ticket-side .facts { grid-template-columns: 80px minmax(0, 1fr); }
 .ticket-side .facts > div { display: contents; }
 .ticket-monitors { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+@container ticket (max-width: 759px) {
+  .ticket-link { flex-wrap: wrap; }
+  .ticket-text .md table :is(th, td, td:first-child) { overflow-wrap: anywhere; }
+}
 @container ticket (max-width: 639px) {
   .ticket-sheet > .ticket-cols { flex-direction: column-reverse; justify-content: flex-end; overflow: auto; }
   .ticket-text, .ticket-side { flex: none; overflow: visible; }
