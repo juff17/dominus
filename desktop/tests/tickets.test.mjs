@@ -72,6 +72,23 @@ test('a ticket shows Jira’s icon for its type and priority, and the word when 
   await sheet.getByRole('region', { name: 'Facts' }).getByTitle('Parent: Partner API').waitFor()
 })
 
+test('a ticket card that needs you keeps its orange border on the lifted card', async () => {
+  await nav('tickets')
+  const card = page.locator('main[aria-label=Tickets] [data-ticket=ENG-4]')
+  await card.waitFor()
+  const border = tone =>
+    card.evaluate((el, tone) => {
+      const was = el.dataset.tone
+      if (tone) el.dataset.tone = tone
+      const { boxShadow } = getComputedStyle(el)
+      if (tone && !was) delete el.dataset.tone
+      return boxShadow
+    }, tone)
+  const plain = await border('')
+  assert.notEqual(await border('warn'), plain)
+  assert.match(await border('warn'), /0\.941\d* 0\.67\d* 0\.31\d*/, 'the theme’s orange')
+})
+
 test('a click outside a ticket closes it, and a click or a drag from inside or a click on another card doesn’t', async () => {
   await nav('tickets')
   const first = page.locator('[data-ticket=ENG-1]')

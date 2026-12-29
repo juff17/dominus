@@ -114,7 +114,7 @@ test('text and state colors are readable on every surface of the desktop app', (
     }
   }
   for (const surface of ['lifted', 'aside']) for (const text of ['fg', 'soft', 'sub', 'link', 'warn', 'info', 'watch', 'ok']) check(`${text} on ${surface}`, at(text), at(surface))
-  for (const surface of ['lifted', 'aside']) for (const epic of app.epics) check(`epic ${epic} on ${surface}`, mix(rgb(epic), '82%', [1, 1, 1]), mix(rgb(epic), '15%', at(surface)))
+  for (const surface of ['lifted', 'aside']) for (const epic of theme.epics) check(`epic ${epic} on ${surface}`, mix(rgb(epic), '82%', [1, 1, 1]), mix(rgb(epic), '15%', at(surface)))
   const pairs = [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['sub', 'hover'], ['sub', 'selected'], ['dim', 'selected'], ['dim', 'hover'], ['muted', 'sunken'], ['muted', 'card'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']]
   for (const [text, surface] of pairs) check(`${text} on ${surface}`, at(text), at(surface))
   assert.deepEqual(weak, [])
