@@ -1,6 +1,6 @@
 import { own } from '../../../backend/core/own.ts'
+import { fenceOf, isFenceEnd } from './markdown.ts'
 
-const FENCE = /^\s*(```|~~~)/
 const CODE_SPAN = /`[^`\n]+`/g
 const KEPT = /\uE002(\d+)\uE003/g
 const OUR_MARKS = /[\uE002\uE003]/g
@@ -77,7 +77,7 @@ export function forgeMarkdown(text: string): string {
     chunk = []
   }
   for (let i = 0; i < lines.length; i++) {
-    const fence = FENCE.exec(lines[i])
+    const fence = fenceOf(lines[i])
     if (!fence) {
       chunk.push(lines[i])
       continue
@@ -86,7 +86,7 @@ export function forgeMarkdown(text: string): string {
     const code = [lines[i]]
     for (i++; i < lines.length; i++) {
       code.push(lines[i])
-      if (FENCE.exec(lines[i])?.[1] === fence[1]) break
+      if (isFenceEnd(lines[i], fence)) break
     }
     out.push(code.join('\n'))
   }

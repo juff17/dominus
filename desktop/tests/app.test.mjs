@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { clickInRow, isHeadless, launch, until } from './harness.mjs'
+import { clickInRow, commentSource, isHeadless, launch, until } from './harness.mjs'
 import { REPO_NAME } from '../../tests/fixtures/names.ts'
 
 let w
@@ -406,11 +406,13 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   assert.equal(landed, w.shas.head)
 
   await page.locator('[data-proposal="1002-reply-ci"]').click()
-  await page.getByLabel('Body').fill('Fixed in the next commit, thanks.')
+  await (await commentSource(page)).fill('Fixed in the next commit, thanks.')
   await page.locator('[data-proposal="1003-retry"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'Retry' }).waitFor()
   await page.locator('[data-proposal="1002-reply-ci"]').click()
-  await until('the edited reply back', async () => (await page.getByLabel('Body').inputValue()) === 'Fixed in the next commit, thanks.')
+  await page.getByRole('article', { name: 'Comment' }).filter({ hasText: 'Fixed in the next commit, thanks.' }).waitFor()
+  const edited = await commentSource(page)
+  await until('the edited reply back', async () => (await edited.inputValue()) === 'Fixed in the next commit, thanks.')
   assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /CI-DEMO › !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
   const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
@@ -419,7 +421,7 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await page.locator('[data-proposal="1007-comment-ci"]').click()
   await page.getByTestId('comment-place').waitFor()
   const bar = await page.getByRole('toolbar', { name: 'Actions' }).boundingBox()
-  const bodyBox = await page.getByLabel('Body').boundingBox()
+  const bodyBox = await page.getByRole('article', { name: 'Comment' }).boundingBox()
   assert.ok(bar && bodyBox && bar.y < bodyBox.y, 'the actions are above the body')
   assert.equal(await page.getByRole('button', { name: 'Open file in editor' }).isDisabled(), false)
   await page.getByRole('button', { name: 'Open line in MR' }).waitFor()
@@ -468,7 +470,7 @@ test('approvals: a comment shows its context under it, its code and links openin
     return all.length >= 3 && all
   })
   assert.deepEqual(urls.slice(-3), ['https://github.com/jd/gizmo/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', `https://github.com/jd/gizmo/pull/77/files#diff-${createHash('sha256').update('src/sync.js').digest('hex')}R4`])
-  assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
+  assert.equal(await (await commentSource(page)).inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })
 
 test('monitors: a pipeline’s waiting job runs from its row, and a branch can be watched', async () => {

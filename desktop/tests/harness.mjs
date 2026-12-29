@@ -24,6 +24,11 @@ export const clickToClose = button =>
     if (!/has been closed/.test(err.message)) throw err
   })
 
+export async function commentSource(page) {
+  await page.getByRole('region', { name: 'Comment', exact: true }).getByText('Markdown', { exact: true }).click()
+  return page.getByLabel('Body')
+}
+
 export const clickInRow = (row, button) =>
   until('a button that shows while its row has the focus', async () => {
     await row.focus()

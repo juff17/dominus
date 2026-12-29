@@ -1,40 +1,44 @@
-import { useMemo, useState } from 'preact/hooks'
-import { diffMarkdown } from '../markdowndiff.ts'
+import type { ComponentChildren } from 'preact'
+import { useState } from 'preact/hooks'
 import { Seg } from '../ui.tsx'
 import type { Paste } from './approval-paste.tsx'
-import { Markdown } from './draft-markdown.tsx'
+import { ForgeText, TicketMarkdown } from './draft-markdown.tsx'
 
-type Props = { body: string; isEditable: boolean; setBody: (text: string) => void }
+type Props = { body: string; isEditable: boolean; setBody: (text: string) => void; paste?: Paste }
 const label = (isEditable: boolean): string => (isEditable ? 'What it will post · edit it first if you like' : 'What it will post')
-
-export function ProposalBody({ isDescription, was = null, paste, ...props }: Props & { isDescription: boolean; was?: string | null; paste?: Paste }) {
-  if (isDescription) return <Description {...props} was={was} />
-  const { body, isEditable, setBody } = props
-  return (
-    <label class="ap-part">
-      <span class="lbl">{label(isEditable)}</span>
-      <textarea class="textarea" aria-label="Body" rows={6} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onPaste={paste?.onPaste} />
-      {paste?.view}
-    </label>
-  )
-}
 
 const BodyView = { Preview: 'preview', Markdown: 'markdown' } as const
 type BodyView = (typeof BodyView)[keyof typeof BodyView]
-function Description({ body, was, isEditable, setBody }: Props & { was: string | null }) {
+function Body({ name, heading, rows, preview, body, isEditable, setBody, paste }: Props & { name: string; heading: ComponentChildren; rows: number; preview: ComponentChildren }) {
   const [view, setView] = useState<BodyView>(BodyView.Preview)
-  const shown = useMemo(() => diffMarkdown(was ?? body, body).blocks, [was, body])
   return (
-    <section aria-label="Description" class="ap-part">
+    <section aria-label={name} class="ap-part">
       <div class="ap-desc">
-        <span class="lbl grow">{was === null ? label(isEditable) : 'New description'}</span>
+        {heading}
         <Seg label="View" value={view} options={[BodyView.Preview, BodyView.Markdown] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />
       </div>
       {view === BodyView.Markdown ? (
-        <textarea class="textarea mono" aria-label="Body" rows={14} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
+        <>
+          <textarea class="textarea mono" aria-label="Body" rows={rows} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onPaste={paste?.onPaste} />
+          {paste && (paste.thumbs || <span class="said">Paste a picture to attach it</span>)}
+        </>
       ) : (
-        <div class="panel">{body.trim() ? <Markdown blocks={shown} label="PR description" /> : <span class="sub">No description.</span>}</div>
+        <>
+          <div class="panel">{body.trim() ? preview : <span class="sub">{`No ${name.toLowerCase()}.`}</span>}</div>
+          {paste?.thumbs}
+        </>
       )}
     </section>
   )
 }
+
+export function ProposalBody({ isDescription, isJira, was = null, ...props }: Props & { isDescription: boolean; isJira: boolean; was?: string | null }) {
+  const heading = <span class="lbl grow">{was === null ? label(props.isEditable) : 'New description'}</span>
+  if (isDescription) return <Body {...props} name="Description" heading={heading} rows={14} preview={<ForgeText was={was} body={props.body} label="PR description" />} />
+  const Shown = isJira ? TicketMarkdown : ForgeText
+  return <Body {...props} name="Comment" heading={heading} rows={6} preview={<Shown body={props.body} label="Comment" />} />
+}
+
+export const LineCommentBody = ({ heading, ...props }: Props & { heading: string }) => (
+  <Body {...props} name="Comment" heading={<span class="sub grow">{heading}</span>} rows={4} preview={<ForgeText body={props.body} label="Comment" />} />
+)

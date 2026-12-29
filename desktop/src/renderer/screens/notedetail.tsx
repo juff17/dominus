@@ -5,6 +5,7 @@ import { Stepper } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { DetailHead, IconBox } from './approval-parts.tsx'
+import { Prose } from './draft-markdown.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
 
@@ -57,7 +58,7 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
     { label: 'From', value: agent?.title ?? 'This agent has ended' },
     { label: 'About', value: note.title },
     { label: 'Session', value: note.session, isMono: true },
-    { label: 'Detail', value: note.detail, isMono: true },
+    { label: 'Detail', value: note.detail && <Prose body={note.detail} label="Detail" /> },
     { label: 'Link', value: link },
   ].filter(r => r.value)
   return (
@@ -81,8 +82,8 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
       <div class="stack ap-body">
         <div class="ap-part">
           <span class="lbl">Message</span>
-          <div data-testid="note-message" class="panel ap-prose">
-            {note.message}
+          <div data-testid="note-message" class="panel">
+            <Prose body={note.message} label="Message" />
           </div>
         </div>
         <div class="ap-part">

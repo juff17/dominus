@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { changedRepo } from './changed-repo.mjs'
-import { launch, until } from './harness.mjs'
+import { commentSource, launch, until } from './harness.mjs'
 import { SIZES, measure } from './measure.mjs'
 
 let t
@@ -132,7 +132,7 @@ const STATES = [
     'approvals, a reply',
     async () => {
       await page.locator('[data-proposal="1002-reply-ci"]').click()
-      await page.getByLabel('Body').waitFor()
+      await (await commentSource(page)).waitFor()
     },
   ],
   [

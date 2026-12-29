@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { launch } from './harness.mjs'
+import { commentSource, launch } from './harness.mjs'
+import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
+
+const MARKED = '**Saved in `lib/run.js`.**\n\n- [x] tested\n\n<details><summary>More</summary>\n\n~~Old~~ way\n\n</details>'
 
 let t
 
 before(async () => {
-  t = await launch()
+  t = await launch({
+    prepare: w => {
+      const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
+      mkdirSync(state, { recursive: true })
+      const work = { repo: REPO_NAME, forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' }
+      const settled = (id, kind) => ({ id, kind, outcome: 'done', by: 'user', proposedAt: Date.now() - 120_000, settledAt: Date.now() - 60_000, title: `Settled ${kind}`, message: '', url: '', body: MARKED, isEdited: false, thread: null, commits: [], agentId: null, work })
+      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [settled('h1', 'general')] }))
+    },
+  })
 })
 
 after(async () => {
@@ -43,4 +54,32 @@ test('approvals: a description alone shows no empty commits or files, and can be
   await push.and(t.page.locator(':enabled')).waitFor()
   assert.equal(await t.page.getByRole('region', { name: 'Commits' }).count(), 0)
   assert.equal(await t.page.getByRole('region', { name: 'Diff' }).count(), 0)
+})
+
+async function shows(comment) {
+  await comment.waitFor()
+  assert.equal(await comment.locator('b').first().innerText(), 'Saved in lib/run.js.')
+  assert.equal(await comment.locator('b code').innerText(), 'lib/run.js')
+  assert.equal(await comment.getByRole('img', { name: 'Done' }).count(), 1)
+}
+
+test('approvals: a comment shows formatted, and its Markdown can be edited', async () => {
+  const id = '2003-general-gizmo'
+  const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
+  writeFileSync(join(t.w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now(), title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body: MARKED, where: 'gizmo #77' }))
+  await t.nav('approvals')
+  await t.page.locator(`[data-proposal="${id}"]`).click()
+  const comment = t.page.getByRole('article', { name: 'Comment' })
+  await shows(comment)
+  assert.equal(await comment.locator('s').innerText(), 'Old')
+  assert.doesNotMatch(await comment.innerText(), /<details>|\*\*|~~/)
+  await (await commentSource(t.page)).fill('Now *this*.')
+  await t.page.getByRole('region', { name: 'Comment', exact: true }).getByText('Preview', { exact: true }).click()
+  assert.equal(await comment.locator('i').innerText(), 'this')
+})
+
+test('approvals: what was posted shows formatted in the history', async () => {
+  await t.nav('approvals')
+  await t.page.getByRole('navigation', { name: 'Approval views' }).getByText('History').click()
+  await shows(t.page.getByTestId('settled-body'))
 })
