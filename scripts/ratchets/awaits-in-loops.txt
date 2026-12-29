@@ -136,7 +136,6 @@ install/walkthrough/jira.ts 6
 plugins/diagram-pane/hooks/electron.ts 1
 plugins/diagram-pane/hooks/mermaid.ts 3
 plugins/diagram-pane/hooks/pane.tsx 11
-plugins/diagram-pane/hooks/theme.ts 1
 tests/chaos/cases.mjs 8
 tests/contract/desktop-ipc.test.mjs 1
 tests/contract/forge-fakes.test.mjs 2

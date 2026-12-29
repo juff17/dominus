@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Diagram } from '../types'
 import { type Drawn, cantDraw, drawArgv, findElectron } from './electron'
 import { log } from './log'
-import { ghosttyColors, mermaidConfig } from './theme'
+import { MERMAID_CONFIG } from './theme'
 
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_SIDE = 2048
@@ -71,7 +71,7 @@ export async function renderMermaid($: EngineInterface, title: string, mermaid: 
     const config = `${tmp}/config.json`
     const drawn = `${tmp}/diagram.png`
     await $.fs.write(input, mermaid)
-    await $.fs.write(config, JSON.stringify(mermaidConfig(await ghosttyColors($))))
+    await $.fs.write(config, JSON.stringify(MERMAID_CONFIG))
 
     const ran = await $.process.run(drawArgv(electron, $.plugin.root, 'mermaid', input, drawn, config), { timeoutMs: 60_000 })
     if (ran.exitCode !== 0) return { error: drawError(ran.stderr) }
