@@ -6,6 +6,123 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.32] - 2026-12-28
+
+### New
+
+- **See your Antigravity sessions.** Install Dominus's Antigravity plugin and the sessions you start in a terminal show on the Board with their chat. Starting them from Dominus comes later.
+- **Antigravity gets the Dominus tools.** Its sessions can propose, leave notes and use your todos, under the same guards as Claude Code.
+- **Hosted agents run on Dominus's own tmux server.** New Claude Code agents keep their own job record and run in a hidden tmux server. Existing `claude --bg` jobs finish on the old path.
+- **Choose your coding agent in Settings.** Pick `Claude` or `AGY` under **General › Coding agent** to set the default agent Dominus starts.
+- **Set an environment from an agent's chat.** Tell an agent "use QA" and it gets the URL, login and instructions from Dominus. An agent started before this update can log in only from scripts, not in its browser.
+- **Workers can use an environment.** Pick one on the worker's card in a ticket, or on a worker rule in Automations.
+- **Paste pictures into a comment before you post it.** In Approvals, paste a screenshot into a PR comment or reply, and it goes up with the comment.
+- **Screenshots on inline comments and replies.** Agents can attach pictures to any PR comment, on GitLab and GitHub. GitHub needs your write access to the repo.
+- **Files on GitLab comments.** Agents can attach a log or another file, and you can read it in Approvals before it’s posted.
+- **Screenshots on the PR.** Approve an agent's new PR or push and its screenshots go up with it. Untick "Post them on the PR" to keep them to yourself. GitHub needs your write access to the repo.
+- **Hear when main fails.** When a run you started fails on a repo's default branch, a note names the failed jobs and goes away once it passes. Turn it off in Automations › Tell me when main fails.
+- **Approvals in a session's Work tree.** Each approval that waits shows under its agent in the side panel. Click one to open it where you approve it.
+- **Agents take back their own PR comments.** A wrong comment nobody answered is deleted. One that no longer applies gets a reply and its thread resolved. Both wait in Approvals.
+- **Zoom the terminal.** In any terminal in the app, Ctrl and + or - changes the text size and Ctrl+0 puts it back. It is saved, and **Settings › General › Terminal text size** sets it too.
+- **One work skill for every agent.** New agents and todos now plan, test and review their own changes the way ticket workers do, with `dominus:work`. A question still just gets an answer.
+- **Pick your own work skill.** Set it once in **Settings › Agents › Work skill**, or for one agent in New agent's Skill menu. A worker skill you had picked in Settings › Tickets carries over.
+
+### Improved
+
+- **Every unit test runs before a commit.** Contributors and agents used to run only the tests a change reached. All of them take about 30 seconds.
+- **The tests' fake `gh`, `glab` and `docker` answers match the real ones.** For contributors: `npm run fakes` compares them with the real commands, and the contract tests fail when a fake drifts.
+- **Screens no longer flash old state.** Switching a proposal, a session tab or a setting draws the new values at once, where the old ones could show for a frame.
+- **New agent always shows its folder.** The Default folder choice is gone: pick a recent folder or type a path. The Default folder setting still covers New session, Logs, pipelines and todos.
+- **PR descriptions start with the result.** Agents open with one sentence that says what the PR does, and a description without a required heading is sent back. Repos with their own PR template follow that.
+- **Failures that used to be silent now show.** Logs says when it couldn’t read your saved view or send text to its agent, and Dominus logs links, transcripts and replies it couldn’t read.
+- **Restarting a checkout updates its packages.** After a pull that changes a lockfile, `dominus restart` installs the new npm packages before it starts. If that fails, the old ones stay.
+- **dominusd's API is fuzzed by Schemathesis.** It replaces our own request generator, sends about five times the requests, and gets a real answer from more routes.
+- **Terminal text is slightly bigger.** It starts at 13 px, up from 12.5.
+- **Reviews catch tests that prove nothing.** `dominus:check` now looks for mocked own modules, expected values worked out by the code under test, steps skipped when a button is missing, fixed waits, and new skips or longer timeouts.
+- **Clearer flags on skipped tests.** The flag says whether a new skip has a ticket and a date, depends on a condition, or leaves the file's other tests off. A test given more time is flagged too.
+- **Tickets show their epic.** Every card on the Tickets board and in the Hub's Ticket board widget names the ticket's parent, also when an agent or a PR is on it.
+- **Reviews catch code that lies to the type checker.** They flag casts to `any`, `@ts-ignore`, `x!`, impossible mixes of optional fields and types written twice, each with what to do instead.
+- **New agents and todos end by proposing a PR.** They used to ask whether to merge. To keep that, set **Before merging into main** to Ask in Settings.
+- **Dominus's rules hold with any skill.** The ticket key in the PR title, a question before working on someone else's ticket, and showing what was left unfixed no longer depend on Dominus's own skill.
+
+### Fixed
+
+- **Limits on a log watcher's text count every character.** A prompt, comment or report a little over its limit was accepted when it began or ended with a blank.
+- **Approving takes 20 pictures at most.** An approval sent with more was let through and could then fail to post. It's now refused, and still waits for you.
+- **A copy that fails is written to the log.** The desktop app lost the error when text did not reach the clipboard, and when the app could not start.
+- **Cleaning up a worktree no longer runs programs its git config names.** Dominus runs git there outside the sandbox, so an agent could have used that to get out of it.
+- **Checking out a PR for review no longer runs the repo's git hooks.** The PR itself could have supplied one.
+- **An approval cut off by a crash says so.** It went back to waiting as if nothing had happened, even when the push or comment had already gone out. Now it shows as failed and asks you to check the PR.
+- **A full disk no longer turns a sent approval into a failed one.** You're told it went out, it's never sent twice, and its outcome is saved once there is room.
+- **A `gh` or `glab` that won't stop can't block PRs for good.** It's killed 5 seconds after its time is up.
+- **A broken answer from Jira no longer empties your board.** The tickets read before stay, with the error.
+- **Dictation starts again after its speech engine dies.** The next dictation could still go to the dead engine and fail. Now it always gets a new one.
+- **Monitors start right away on new PRs.** When Dominus opens a PR, its monitor now starts at once, not after about a minute.
+- **Odd text in a PR comment no longer breaks its page.** A few rare characters could crash the comment view, and a very long run of symbols could freeze it.
+- **A strange task name can't upset the Board.** One in an agent's transcript could change how every agent and monitor showed until Dominus restarted.
+- **PR links that lead somewhere else are refused.** A crafted link could point a comment or a watch at another part of GitHub or GitLab.
+- **Making a worktree runs nothing from the repo's own git settings.** The fetch before it skips programs named there, and still uses a plain `ssh -i` key.
+- **An update can't write outside Dominus's own folder.** A release file with a wrong version is now refused.
+- **A Jira name with a line break can't add instructions for an agent.** It's told each fact on one line.
+- **A GitLab pipeline that is being canceled still shows.** While GitLab canceled a pipeline, or waited for an outside service to answer, the MR's row said it had no pipeline.
+- **Claude agents on Dominus's own host work like background agents again.** Ticket drafts no longer end in "Draft gone", ticket agents stay tied to their ticket, log agents stay off the Board, and diagrams show in the app.
+- **A resumed agent keeps its job and its settings.** Resuming one used to leave two jobs behind, and Stop could act on the old one.
+- **/clear no longer splits an agent in two.** It used to leave one that worked forever and one you couldn't stop.
+- **An agent that asks something before it starts shows in Needs.** One waiting on a repo's `.mcp.json` used to say it was working.
+- **An agent's terminal takes Ctrl+B and Shift+Enter, copies text and opens links.** Opening one that isn't running now says so.
+- **Notes and proposals from a hosted agent stay its own.** Some could land on an unrelated tab.
+- **Records of ended agents are cleaned up.** They're removed after two weeks, and History keeps the conversation.
+- **A sandboxed agent can't write job records.** They name the program Dominus runs outside the sandbox.
+- **Reopened sessions keep their links.** PRs, tickets and monitors stay in a session's side panel after you stop and reopen it, even once they're merged, closed or ended. Older sessions get back what Dominus can still find.
+- **The approval guard reads more commands the way bash does.** Scripts sourced with a dot, tabbed here-documents, variables built from others and extended globs could hide a file it protects.
+- **The Jira login stays closed under another name.** The Read tool opened it through a link, or when its file isn't called `.env`.
+- **Todo filing uses the newest models.** It stayed on Sonnet 5.5 after 5.6 came out. It now follows Claude Code's newest version, as your agents already do.
+- **A comment with a code fence and a very long run of spaces no longer freezes the app.** Up to 60,000 spaces took several seconds to read.
+- **The approval guard answers at once on very long paths.** It asked the disk about every folder below one that doesn't exist.
+- **A number too large to be real is no longer shown as Infinity.** This was in a diff's line numbers and a ticket's points.
+- **An agent keeps its browser when you name an environment in its chat.** Playwright used to disappear from the agent, so it could log in only from scripts. Now it reloads with the new login.
+- **Every agent's PR has the same headings.** Only ticket agents used them. Now any agent that opens a PR through Dominus writes why, what changed, what could break and how it was checked.
+- **PR reviewers get the environment you picked.** Reviewers a rule starts on a PR now receive its variables and secrets. Before, Playwright typed a secret's name instead of its value and logins failed.
+- **A late release no longer frees someone else's lock.** When a stale lock was taken over, its old holder could delete the new one, and two programs could then write the same file.
+- **A damaged Hub layout can't freeze Dominus.** A widget saved a huge way down the page used to hang it.
+- **PR descriptions keep up with later changes.** When you ask an agent for more after its PR is open, the push now updates the description too, and Approvals shows the new text first.
+- **Running the installer again from the version in use works.** `~/.local/share/dominus/current/install.sh --reconfigure`, as the README gives it, linked the version in use to itself and broke the install.
+- **Picking a Jira board checks every field.** A board name or project of the wrong type is refused, also for a board dominusd already knows.
+- **A log view's times must be whole milliseconds.** dominusd took a fraction, which its spec doesn't allow.
+- **The bottom line of a terminal is no longer cut off.** The terminal panel and pop-outs now leave room for the space around the text.
+- **Stopped agents stay on the Board.** When Claude Code's list of agents couldn't be read once, stopped background agents left the Board until the next read.
+- **Approvals survive a slow start.** When that list couldn't be read right after Dominus started, a stopped agent's waiting approvals were deleted after a minute.
+
+### Internal
+
+- **The API fuzzer reaches more routes.** It takes ids from dominusd's own lists, so pipelines, agent changes, diagrams, proposal files and log search get past "not found".
+- **Every API route is tested for what it does and what it refuses.** `./test.sh api` fails when an operation has no test for its normal case, or for an error the spec names.
+- **The checks catch code that guesses about timing.** Lost promises, `async` in `forEach` or an unawaited `map`, fixed waits and `await` in loops fail the check. Old cases may only shrink.
+- **The rules agents read are short and true.** `docs/constraints.md` holds 11 safety and policy rules where it had 104. The rest are tests, or gone, and the check fails when the page grows past 15 or names code that is gone.
+- **Static checks see more.** Lint rules cover every script and test file, and new checks catch code only tests use and `git` run without its safe options.
+- **Chaos tests.** `npm run chaos` kills dominusd, fills the disk, hangs `gh`, `glab` and Jira, and ends agents, then checks that each case fails without the code that recovers from it.
+- **Tests use made-up names.** Repos, logins, ticket keys and environments no longer match real ones, and tests share them from one file.
+- **Every place that takes outside input is fuzzed.** Eleven new or rebuilt fuzzers join the API's. They run nightly and by hand, never on a commit, a PR or a release.
+- **Checks reject code that hides failures.** New rules catch unused errors, empty fallback values, failures the app's windows only log, `fetch` answers nobody checked and made-up defaults for secrets.
+- **Mutation tests.** `npm run mutation` breaks the approval guard, the sandbox policy, proposals and redaction on purpose and fails when the tests notice less than before.
+- **Two chaos tests no longer fail at random.** One now waits for the rest of dominusd's output when it exits at start, and the other for the first restart to finish.
+- **The MCP fuzzer knows that HTTP drops the spaces around a header.** It no longer reports a known caller as a stranger.
+- **One nightly run for every slow test.** `nightly.yml` runs the fuzzers, longer property-based runs, and the mutation, chaos and soak tests on the newest `main`, and shows each result on one page.
+- **Property-based tests.** Rules that must always hold are checked against generated inputs with fast-check. `npm run property` tries many more on a random seed.
+- **Less grandfathered debt.** The eight ratchet baselines TB-158 names drop from 371 entries to 33: no unused exports or code comments, and shared parts for colored text and dots.
+- **GitHub builds, tests and publishes each release.** A version tag starts `release.yml`, the only way to publish. `scripts/release.sh` waits for it, and its `--local` is now `scripts/release-build.sh`.
+- **Every release is installed, upgraded and rolled back before it's published.** `scripts/release-test.sh` does it in clean Ubuntu containers and checks that settings, todos and `.env` survive. It runs nightly too.
+- **The old KDE widget's cleanup is gone.** The installer no longer looks for the widget's link, and tests and skills no longer name the maintainer's own setup.
+- **The checks catch a type written twice.** A new type with the same three or more fields as another fails the check, whatever its name or their order. Old copies may only shrink.
+- **Copied code and bad structure fail the checks.** New copies, barrel files, default exports, pages that reach Node or Electron, and main-process imports from the renderer each fail with how to fix them.
+- **No test waits a fixed time any more.** About 50 waits now wait for the event itself, and `npm run check` refuses new ones in every test file, along with mocked modules, `button?.click()` and unconditional skips.
+- **Releases need a green commit.** The release script asks for a full test run on the exact commit, names the tests that failed and picks a version past the plugins'.
+- **Flaky tests are recorded.** A test that passes only on a rerun is named in an issue, and the last known flaky tests are fixed at the cause.
+- **The check fails on a new `any`, `@ts-ignore` or `x!`.** `@ts-expect-error` needs a reason, tests may use `x!`, and the 29 uses in source today can only go down.
+- **Unit tests that prove more.** About 60 weak tests now fail when what they name breaks, and the riskiest untested code has tests, such as updates, deleting worktrees and stopping monitors.
+- **Checks for weak tests.** A test that waits a fixed time or limits itself by the clock is refused, and so is text put in the page as markup.
+- **Desktop tests do whole tasks.** Every main task, such as answering an agent or submitting a ticket, is tested from start to finish.
+
 ## [0.4.13] - 2026-12-20
 
 ### New
