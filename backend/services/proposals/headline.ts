@@ -44,7 +44,10 @@ export async function prFacts(cx: Caller, url: string): Promise<PrFacts> {
   }
 }
 
-export async function titled(cx: Caller, pr: PrInfo): Promise<PrInfo> {
+const TITLE_TIMEOUT_S = 5
+
+export async function titled({ exec }: Caller, pr: PrInfo): Promise<PrInfo> {
   if (pr.title !== undefined || pr.isPipeline || typeof pr.number !== 'number') return pr
+  const cx: Caller = { exec, clock: { left: () => TITLE_TIMEOUT_S, inTime: () => {} } }
   return { ...pr, title: (await prFacts(cx, pr.url)).title }
 }

@@ -82,8 +82,9 @@ test('a proposal on a PR keeps the PR’s title, reading it only when its kind d
   const { w, done } = world(fakeKind())
   try {
     const paths: string[] = []
-    w.exec = async args => {
+    w.exec = async (args, opts) => {
       paths.push(args.join(' '))
+      assert.equal(opts?.timeoutMs, 5000, 'a forge that hangs holds the proposal up for 5 s at most')
       return { ok: true, out: JSON.stringify({ title: 'Retry failed payouts', head: { ref: 'x' } }), err: '', exit: 0 }
     }
     const e = engine(w)

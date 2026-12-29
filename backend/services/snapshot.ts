@@ -1,6 +1,6 @@
 import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
-import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
+import { type Proposal, type ProposalPr, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { text } from '../core/coerce.ts'
@@ -51,12 +51,15 @@ export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: str
 
 const lastPart = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? ''
 
+const same = (a: string | undefined, b: string): boolean => !a || a.toLowerCase() === b.toLowerCase()
+const prIn = (prs: readonly AgentPr[], pr: ProposalPr, n: string | number | undefined): AgentPr | undefined => prs.find(x => String(x.number) === String(n) && same(pr.host, x.host) && same(pr.project, x.repo))
+
 function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]): Work {
   const pr = p.pr ?? {}
   const isJira = pr.forge === 'jira'
   const isMr = !isJira && !pr.isPipeline && pr.number !== undefined && pr.number !== ''
   const branch = p.branch || (!isJira && !isMr && !pr.isPipeline ? (pr.ref ?? '') : '') || agent?.branch || ''
-  const listed = isMr ? prs.find(x => String(x.number) === String(pr.number)) : prs[0]
+  const listed = isMr ? prIn(prs, pr, pr.number) : prs[0]
   const mr = isMr ? { ref: pr.ref ?? `#${pr.number}`, title: listed?.title || pr.title || '', url: pr.url ?? listed?.url ?? '' } : listed ? { ref: listed.ref, title: listed.title, url: listed.url } : null
   return {
     repo: (!isJira && pr.repo) || lastPart(agent?.repo ?? ''),
@@ -75,10 +78,10 @@ function aboutOf(p: Proposal, work: Work, prs: readonly AgentPr[]): ProposalSumm
   if (pr.forge === 'jira') return { ref: String(pr.number ?? ''), title: pr.title ?? '' }
   if (p.kind === 'open') return { ref: '', title: str(p.pr_title) || work.branch }
   if (pr.isPipeline) {
-    const from = prs.find(x => String(x.number) === String(p.job?.pr_number))
+    const from = prIn(prs, pr, p.job?.pr_number)
     return from ? { ref: from.ref, title: from.title } : { ref: '', title: `${pr.repo ?? ''} ${pr.ref ?? ''}`.trim() }
   }
-  if (p.kind !== 'worktree' && work.mr) return { ref: work.mr.ref, title: work.mr.title || work.branch }
+  if (p.kind !== 'worktree' && work.mr) return { ref: work.mr.ref, title: work.mr.title || p.branch || '' }
   return { ref: '', title: p.subject || work.branch || work.agent }
 }
 

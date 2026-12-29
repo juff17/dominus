@@ -117,6 +117,11 @@ test('the live PR title wins over the one saved with the approval', () => {
   const found = [{ forge: 'gh' as const, host: 'github.com', repo: APP_PROJECT, number: 42, url: pullUrl(42, APP_PROJECT), title: 'Renamed since', ref: '#42' }]
   const p: Proposal = { ...proposal('p', 'push'), claude_session: 'a1', pr: { forge: 'github', repo: 'dominus', ref: '#42', number: 42, title: 'Old name' } }
   assert.deepEqual(summary(p, [agent], () => found).about, { ref: '#42', title: 'Renamed since' })
+  const [owner] = APP_PROJECT.split('/')
+  const elsewhere: Proposal = { ...p, pr: { ...p.pr, host: 'github.com', project: `${owner}/another` } }
+  assert.deepEqual(summary(elsewhere, [agent], () => found).about, { ref: '#42', title: 'Old name' }, 'the same number in another repo is another PR')
+  const untitled: Proposal = { ...elsewhere, pr: { ...elsewhere.pr, title: '' } }
+  assert.deepEqual(summary(untitled, [agent], () => found).about, { ref: '#42', title: '' }, 'never named by the agent’s own branch')
 })
 
 test('an approval whose result was written wrong still has a summary', () => {
