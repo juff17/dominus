@@ -83,7 +83,40 @@ test('the tip goes when what it names is gone, and a very long one stays on scre
   await tip.waitFor({ state: 'detached' })
 })
 
-test('a disabled button still says why, and a press or Escape closes the tip', async () => {
+test('a key closes the tip until the pointer moves again, and a press closes it until the pointer leaves', async () => {
+  await approvals.evaluate(el => el.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true }))
+  await approvals.hover()
+  await tip.waitFor()
+  await page.keyboard.press('Shift')
+  await tip.waitFor({ state: 'detached' })
+  await approvals.hover({ position: { x: 12, y: 12 } })
+  await tip.waitFor()
+  await page.mouse.down()
+  await tip.waitFor({ state: 'detached' })
+  await page.mouse.up()
+  await approvals.hover({ position: { x: 20, y: 20 } })
+  await page.locator('nav[aria-label=Dominus] [data-screen=tickets]').hover()
+  await tip.filter({ hasText: 'Tickets' }).waitFor()
+})
+
+test('moving with the keyboard to something out of view scrolls it in and shows its tip, and scrolling away closes it', async () => {
+  await page.evaluate(() => {
+    const box = document.createElement('div')
+    box.id = 'scroller'
+    box.style.cssText = 'position: fixed; left: 400px; top: 300px; width: 200px; height: 100px; overflow: auto; z-index: 99'
+    box.innerHTML = '<button>first</button><div style="height: 600px"></div><button title="Far down">last</button><div style="height: 600px"></div>'
+    document.body.append(box)
+    box.querySelector('button').focus()
+  })
+  await page.keyboard.press('Tab')
+  await tip.filter({ hasText: 'Far down' }).waitFor()
+  assert.equal(await page.locator('#scroller button').last().getAttribute('aria-description'), 'Far down')
+  await page.locator('#scroller').evaluate(el => el.scrollTo(0, 0))
+  await tip.waitFor({ state: 'detached' })
+  await page.locator('#scroller').evaluate(el => el.remove())
+})
+
+test('a disabled button still says why, and Escape closes the tip', async () => {
   await approvals.evaluate(el => {
     el.disabled = true
   })

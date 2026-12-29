@@ -15,25 +15,43 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
   let closedAt = Number.NEGATIVE_INFINITY
   let pointerX = 0
   let isByKeys = false
+  let isPressed = false
 
   const close = () => {
     clearTimeout(timer)
+    timer = undefined
     if (!isOpen) return
     isOpen = false
     closedAt = performance.now()
     show(null)
   }
   const open = () => {
+    timer = undefined
     if (!held?.el.isConnected || !held.text.trim()) return
     isOpen = true
     show({ text: held.text, of: held.el.getBoundingClientRect(), pointerX: held.isPointer ? pointerX : null })
+  }
+  const arm = () => {
+    clearTimeout(timer)
+    timer = setTimeout(open, performance.now() - closedAt < WARM_MS ? 0 : DELAY_MS)
   }
   const take = (h: Held) => {
     h.el.setAttribute('title', '')
     if (h.isDescribed) h.el.setAttribute('aria-description', h.text)
     changed.takeRecords()
   }
+  const reread = () => {
+    if (!held) return
+    const wasEmpty = !held.text.trim()
+    held.text = held.el.getAttribute('title') ?? ''
+    take(held)
+    if (!held.text.trim()) close()
+    else if (isOpen) open()
+    else if (wasEmpty && !isPressed) arm()
+  }
+  const changed = new MutationObserver(reread)
   const release = () => {
+    if (changed.takeRecords().length) reread()
     close()
     if (!held) return
     changed.disconnect()
@@ -42,22 +60,20 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
     else if (held.el.getAttribute('title') === '') held.el.setAttribute('title', held.text)
     held = null
   }
-  const changed = new MutationObserver(() => {
-    if (!held) return
-    held.text = held.el.getAttribute('title') ?? ''
-    take(held)
-    if (!held.text.trim()) close()
-    else if (isOpen) open()
-  })
   const hold = (el: Element | null, isPointer: boolean) => {
-    if (el && el === held?.el) return
+    if (el && el === held?.el) {
+      if (!isPointer) held.isPointer = false
+      if (!isPointer || !(isOpen || isPressed || timer !== undefined)) arm()
+      return
+    }
     release()
+    isPressed = false
     const text = el?.getAttribute('title')
     if (!el || !text?.trim()) return
     held = { el, text, isPointer, isDescribed: el.getAttribute('aria-label') !== text && !el.hasAttribute('aria-description') }
     changed.observe(el, { attributeFilter: ['title'] })
     take(held)
-    timer = setTimeout(open, performance.now() - closedAt < WARM_MS ? 0 : DELAY_MS)
+    arm()
   }
 
   const on = <K extends keyof DocumentEventMap>(type: K, hear: (e: DocumentEventMap[K]) => void) => document.addEventListener(type, hear, { capture: true, passive: true, signal: listening.signal })
@@ -70,6 +86,7 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
   on('pointerover', point)
   on('pointerdown', () => {
     isByKeys = false
+    isPressed = true
     close()
   })
   on('keydown', e => {
@@ -83,7 +100,9 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
     if (held && !held.isPointer && e.target === held.el) release()
   })
   on('scroll', e => {
-    if (held && e.target instanceof Node && e.target.contains(held.el)) close()
+    if (!held || !(e.target instanceof Node && e.target.contains(held.el))) return
+    if (timer !== undefined) arm()
+    else close()
   })
   document.documentElement.addEventListener('pointerleave', release, { signal: listening.signal })
   window.addEventListener('blur', close, { signal: listening.signal })

@@ -119,7 +119,7 @@ button.card.lifted:hover { background: var(--border); }
 .tip-bar { height: 3px; background: var(--border); }
 .tip-bar > div { height: 100%; background: var(--info); }
 .tip-bar.high > div, .ctx-bar.high span { background: var(--warn); }
-.title-tip { position: fixed; inset: auto; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; width: max-content; max-width: 340px; padding: 5px 9px; border: 0; border-radius: var(--radius-md); background: var(--raised); color: var(--fg); font-size: var(--text-sm); box-shadow: var(--shadow-menu); pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; }
+.title-tip { position: fixed; inset: auto; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 24; overflow: hidden; width: max-content; max-width: 340px; padding: 5px 9px 0; border: 0; border-bottom: 5px solid transparent; border-radius: var(--radius-md); background: var(--raised); color: var(--fg); font-size: var(--text-sm); box-shadow: var(--shadow-menu); pointer-events: none; white-space: pre-line; overflow-wrap: anywhere; }
 .strip { flex-shrink: 0; max-height: 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius-xl); background: var(--sunken); }
 .strip > h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--text-md); }
 .strip > h2 > .text-link { font-size: var(--text-sm); }
