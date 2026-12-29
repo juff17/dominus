@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { IconButton } from '../button.tsx'
 import { changes } from '../effects.ts'
-import { ICON } from '../icons.tsx'
-import { Tabs } from '../parts.tsx'
 import { NO_TERMS, type Panel, type PanelTerm, ended, hidden, withJob, withShell, without } from '../termtabs.ts'
+import { TermBar } from './termbar.tsx'
 import { Term } from './terminal.tsx'
 
 let panel = NO_TERMS
@@ -73,10 +71,7 @@ export function TermPanel() {
   if (!terms.length) return null
   return (
     <aside ref={me} class={`termpanel${isOpen ? ' open' : ''}`} aria-label="Terminal panel" aria-hidden={!isOpen} data-testid="terminal-panel">
-      <div class="term-tabs" role="toolbar" aria-label="Terminal tabs" onMouseDown={e => e.preventDefault()}>
-        <Tabs label="Terminals" at={at} tabs={terms} onPick={pick} onClose={closeTerm} />
-        <IconButton icon={ICON.plus} label="New terminal" onClick={addShell} />
-      </div>
+      <TermBar isOpen={isOpen} at={at} terms={terms} pick={pick} close={closeTerm} add={addShell} />
       {terms.map(t => (
         <Term key={t.id} argv={t.argv} cwd="" isShown={isOpen && t.id === at} onExit={code => onEnd(t, code)} testId={t.done ? 'panel-job' : 'panel-terminal'} />
       ))}

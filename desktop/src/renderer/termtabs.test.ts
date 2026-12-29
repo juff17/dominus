@@ -11,9 +11,9 @@ test('a new terminal opens the panel, shows itself and takes the lowest free num
   assert.deepEqual(names(withShell(without(three, 'b'), 'd')), ['Terminal 1', 'Terminal 3', 'Terminal 2'])
 })
 
-test('closing the shown terminal shows the next one, and closing another keeps the shown one', () => {
+test('closing the shown terminal shows the one after it, or the one before when it was last, and closing another keeps the shown one', () => {
   assert.equal(without({ ...three, at: 'b' }, 'b').at, 'c')
-  assert.equal(without(three, 'c').at, 'a')
+  assert.equal(without(three, 'c').at, 'b')
   assert.equal(without(three, 'a').at, 'c')
 })
 
@@ -33,5 +33,5 @@ test('hiding the panel keeps running terminals and drops a login that ended', ()
   assert.deepEqual(hidden(running).terms, running.terms)
   const done = ended(running, 'j')
   assert.equal(done.at, 'j')
-  assert.deepEqual([hidden(done).terms.map(t => t.id), hidden(done).at, hidden(done).isOpen], [['a', 'b', 'c'], 'a', false])
+  assert.deepEqual([hidden(done).terms.map(t => t.id), hidden(done).at, hidden(done).isOpen], [['a', 'b', 'c'], 'c', false])
 })

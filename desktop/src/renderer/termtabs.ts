@@ -1,5 +1,3 @@
-import { nextAfter } from './lastsession.ts'
-
 type Done = (code: number | null) => void
 export type PanelTerm = { id: string; name: string; argv: string[]; done?: Done; isEnded?: boolean }
 export type Panel = { isOpen: boolean; at: string; terms: readonly PanelTerm[] }
@@ -8,7 +6,8 @@ export const NO_TERMS: Panel = { isOpen: false, at: '', terms: [] }
 
 function keep(p: Panel, isKept: (t: PanelTerm) => boolean): Panel {
   const terms = p.terms.filter(isKept)
-  const at = terms.some(t => t.id === p.at) ? p.at : (nextAfter(p.terms, p.at, terms)?.id ?? '')
+  const was = p.terms.findIndex(t => t.id === p.at)
+  const at = terms.some(t => t.id === p.at) ? p.at : (terms[Math.min(was, terms.length - 1)]?.id ?? '')
   return { isOpen: p.isOpen && terms.length > 0, at, terms }
 }
 

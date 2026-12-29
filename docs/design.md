@@ -29,7 +29,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A ticket is drawn from `ticket-marks.tsx`:** `TicketKey`, `TypeIcon`, `JiraIcon` and `Epic`. The icons are the tracker's own, and the word stands in when one won't load. An epic is a `Chip` in a color from `epicColors`.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
 - **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
-- **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one.
+- **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one. Pass `onClose` for tabs the user can close, as in the terminal panel. Tabs that can grow without end stay on one line: `fitTabs` picks the ones that show, and a list button holds them all.
 - **A list to pick from is made of `Row`**, or `RowBox` when a row holds buttons of its own. `isMenu` is for a row that names a page or a group of settings.
 - **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
 - **Lists that can grow scroll** under a heading that stays. The sidebar shows five agents that need you, then the rest on request.
