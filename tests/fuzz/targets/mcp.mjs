@@ -110,7 +110,7 @@ export async function open() {
     })
     const status = Number(/^HTTP\/1\.1 (\d{3})/.exec(raw)?.[1])
     if (!STATUSES.has(status)) return `answered ${status || 'nothing'} over HTTP`
-    if ((heads.Authorization !== TOKEN || isForeign) && status < 300) return `answered ${status} to a caller it doesn't know`
+    if ((heads.Authorization.trim() !== TOKEN || isForeign) && status < 300) return `answered ${status} to a caller it doesn't know`
     return ''
   }
 

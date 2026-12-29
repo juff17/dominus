@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { expanduser, hasCode, here, isOsError, isdir, joinPath, lexists, normpath, parentName, parentOf, pathExpanduser, pyName, realpath, split } from '../lib/ts/pypath.ts'
+import { cpuMs } from '../../../tests/cpu.ts'
 import { within } from '../../../tests/guard-box.ts'
 
 const WHY = 'Join paths without collapsing `..`, because the guard resolves links afterwards and `link/..` is the parent of the link’s target. A removed working folder must resolve to /.'
@@ -114,4 +116,37 @@ test('whether a path is there or a folder, without failing, and logging only wha
 
 test('a system error is told from another coded one, and from a value with no code', () => {
   for (const [value, os, coded] of [[{ code: 'ENOENT' }, true, true], [{ code: 'ERR_X' }, false, true], [{ code: 5 }, false, false], [{}, false, false], [null, false, false], ['ENOENT', false, false]] as const) assert.deepEqual([isOsError(value), hasCode(value)], [os, coded], JSON.stringify(value))
+})
+
+test('realpath climbs out of a folder that is missing and follows the links it meets after that', t => {
+  const dir = folder(t)
+  mkdirSync(join(dir, 'real'))
+  symlinkSync(join(dir, 'real'), join(dir, 'link'))
+  assert.equal(realpath(`${dir}/gone/a/../../link/x`), join(dir, 'real', 'x'))
+  assert.equal(realpath(`${dir}/gone/../link`), join(dir, 'real'))
+  assert.equal(realpath(`${dir}/gone/link/../b`), join(dir, 'gone', 'b'))
+})
+
+test('a very long path that does not exist is resolved at once', () => {
+  const ms = cpuMs(() => assert.equal(realpath(`/no-such-folder${'/aaaa/bbb'.repeat(20_000)}`).length, 180_015))
+  assert.ok(ms < 1000, `${ms} ms`)
+})
+
+test('a link that is there but cannot be read hides none of the links below it', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pypath-'))
+  const back = process.cwd()
+  t.after(() => {
+    process.chdir(back)
+    execFileSync('rm', ['-rf', dir])
+  })
+  const secret = join(realpathSync(dir), 'secret')
+  process.chdir(dir)
+  for (let depth = 0; depth < 25; depth++) {
+    mkdirSync('d'.repeat(200))
+    process.chdir('d'.repeat(200))
+  }
+  symlinkSync(secret, 'notes')
+  const cwd = `/proc/${process.pid}/cwd`
+  assert.throws(() => readlinkSync(cwd), { code: 'ENAMETOOLONG' })
+  assert.equal(realpath(`${cwd}/notes`), secret)
 })

@@ -73,6 +73,7 @@ test('a very long line of marks, a list item of many lines and a run of spaces a
     assert.equal(inline('_ ** '.repeat(12_000)).length, 1)
     assert.equal(blocks(`- a\n${'  __b__ c\n'.repeat(6000)}`)[0]?.t, 'list')
     assert.equal(blocks(`| a |\n${' '.repeat(50_000)}x`)[0]?.t, 'table')
+    assert.equal(blocks(`\`\`\`${' '.repeat(60_000)}- x`)[0]?.t, 'p')
   })
   assert.ok(ms < 1000, `${ms} ms`)
 })

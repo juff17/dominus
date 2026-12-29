@@ -98,6 +98,7 @@ export function realpath(filename: string): string {
   let count = rest.length
   let path = filename.startsWith('/') ? '/' : process.cwd()
   const seen = new Map<string, string | null>()
+  let missing = ''
   while (count) {
     const name = rest.pop()
     if (name === undefined) break
@@ -109,12 +110,20 @@ export function realpath(filename: string): string {
     if (!name || name === '.') continue
     if (name === '..') {
       path = path.slice(0, path.lastIndexOf('/')) || '/'
+      if (path.length < missing.length) missing = ''
       continue
     }
     const next = path === '/' ? path + name : `${path}/${name}`
+    if (missing) {
+      path = next
+      continue
+    }
     let target: string | null = null
+    let isThere = false
     try {
-      if (!lstatSync(next).isSymbolicLink()) {
+      const found = lstatSync(next)
+      isThere = true
+      if (!found.isSymbolicLink()) {
         path = next
         continue
       }
@@ -128,6 +137,7 @@ export function realpath(filename: string): string {
     }
     if (target === null) {
       path = next
+      if (!isThere) missing = next
       continue
     }
     if (target.startsWith('/')) path = '/'
