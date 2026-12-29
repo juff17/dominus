@@ -39,7 +39,6 @@
 .nav .removable:hover { background: var(--control-hover); }
 .nav .item:disabled { opacity: .45; background: transparent; }
 .nav-mark { position: absolute; top: 3px; left: calc(50% + 10px); display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--fg); color: var(--window); }
-.removable .item-name { letter-spacing: -.045em; }
 .removable .nav-mark { background: var(--border-strong); color: var(--fg); }
 .nav-more { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--hairline); }
 .nav-more h2 { padding: 0 4px; font-size: var(--text-sm); font-weight: 500; color: var(--sub); }
