@@ -56,7 +56,7 @@ test('a monitor shows the pipeline on main after the merge above the PR’s own,
   assert.match(await card('PR checks').innerText(), /3\/3[\s\S]*All passed/)
   assert.equal(await page.locator('section[aria-label="To approve"]').getByText('Deploy').count(), 0)
   assert.match(await page.locator(`[data-family="${PR}"] header`).innerText(), /merged/)
-  await page.locator('section[aria-label=Events]').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Show Events' }).scrollIntoViewIfNeeded()
   await shot('pipelines')
 })
 
