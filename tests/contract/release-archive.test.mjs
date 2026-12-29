@@ -10,7 +10,7 @@ import { needs } from '../fixtures/shell/lib.mjs'
 import { BIN, CONF, REPO, listening, sandbox } from '../harness.mjs'
 
 const { appCommand, parseLatest } = await import(join(CONF, 'release', 'layout.ts'))
-const RELEASE = readFileSync(join(REPO, 'scripts', 'release.sh'), 'utf8')
+const RELEASE = readFileSync(join(REPO, 'scripts', 'release-build.sh'), 'utf8')
 const BUILD = /^build\(\) \{\n[\s\S]*?^\}$/m.exec(RELEASE)?.[0] ?? ''
 const PARTS = /for part in ([^;]+); do/.exec(BUILD)?.[1].split(' ') ?? []
 const STUBS = `set -euo pipefail
@@ -74,10 +74,10 @@ function holdsAll(dir) {
 
 const skip = needs('openssl', 'curl')
 
-test('dominus update installs the archive release.sh builds, and changes nothing when the checksum is wrong', { skip }, async t => {
+test('dominus update installs the archive release-build.sh builds, and changes nothing when the checksum is wrong', { skip }, async t => {
   const { box, dist, latest, root, site, run } = await released(t)
   const tarball = join(dist, basename(latest.url))
-  const why = 'dominus update can’t read latest.json. Change build() in scripts/release.sh and parseLatest in backend/release/layout.ts together, and keep what installed versions read.'
+  const why = 'dominus update can’t read latest.json. Change build() in scripts/release-build.sh and parseLatest in backend/release/layout.ts together, and keep what installed versions read.'
   assert.deepEqual(parseLatest(latest), { version: '1.2.3', url: 'https://github.com/o/r/releases/download/v1.2.3/dominus-1.2.3-linux-x64.tar.gz', sha256: createHash('sha256').update(readFileSync(tarball)).digest('hex') }, why)
   box.write(join(root, 'versions', '1.0.0', 'VERSION'), '1.0.0\n')
   symlinkSync('versions/1.0.0', join(root, 'current'))
@@ -111,7 +111,7 @@ test('the one-line installer reads the same latest.json and archive, and refuses
 })
 
 test('a release holds every folder its own code imports from, or dominusd would not start', () => {
-  assert.ok(PARTS.includes('backend') && PARTS.length > 10, 'the parts build() copies were not found in scripts/release.sh')
+  assert.ok(PARTS.includes('backend') && PARTS.length > 10, 'the parts build() copies were not found in scripts/release-build.sh')
   const missing = new Set()
   let seen = 0
   for (const part of ['backend', 'install', 'plugins/dominus', 'plugins/shared'])
@@ -125,7 +125,7 @@ test('a release holds every folder its own code imports from, or dominusd would 
       }
     }
   assert.ok(seen > 500, `found only ${seen} imports`)
-  assert.deepEqual([...missing], [], 'A release leaves this folder out: add it to the parts in build() in scripts/release.sh, or move the file.')
+  assert.deepEqual([...missing], [], 'A release leaves this folder out: add it to the parts in build() in scripts/release-build.sh, or move the file.')
 })
 
 test('whatever stops or replaces dominusd knows it by the command its launcher runs', () => {

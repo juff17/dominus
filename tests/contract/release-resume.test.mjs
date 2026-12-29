@@ -60,7 +60,7 @@ function repo(world = {}) {
   mkdirSync(bin)
   mkdirSync(join(root, 'backend/bin'), { recursive: true })
   mkdirSync(join(root, 'scripts'))
-  cpSync(join(REPO, 'scripts/release.sh'), join(root, 'scripts/release.sh'))
+  for (const f of ['scripts/release.sh', 'scripts/release-version.sh']) cpSync(join(REPO, f), join(root, f))
   mkdirSync(join(root, 'scripts/changelog'))
   cpSync(join(REPO, 'scripts/changelog/section.sh'), join(root, 'scripts/changelog/section.sh'))
   cpSync(join(REPO, 'backend/bin/lib'), join(root, 'backend/bin/lib'), { recursive: true })

@@ -33,7 +33,7 @@ const OLDER = { tagName: 'v1.0.0', isDraft: false }
 const dirs = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
 
-function publish(args, world = {}) {
+function publish(args, world = {}, GITHUB_ACTIONS = 'true') {
   const root = mkdtempSync(join(tmpdir(), 'release-publish-'))
   dirs.push(root)
   for (const dir of ['scripts/changelog', 'bin', 'dist']) mkdirSync(join(root, dir), { recursive: true })
@@ -44,7 +44,7 @@ function publish(args, world = {}) {
   chmodSync(join(root, 'bin/gh'), 0o755)
   const file = join(root, 'world.json')
   writeFileSync(file, JSON.stringify({ calls: [], releases: [OLDER], ...world }))
-  const r = spawnSync(join(root, 'scripts/release-publish.sh'), args, { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, GH_WORLD: file, DOMINUS_RELEASE_REPO: 'o/r' } })
+  const r = spawnSync(join(root, 'scripts/release-publish.sh'), args, { cwd: root, encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, GH_WORLD: file, DOMINUS_RELEASE_REPO: 'o/r', GITHUB_ACTIONS } })
   const after = JSON.parse(readFileSync(file, 'utf8'))
   return { status: r.status, said: r.stdout + r.stderr, ...after, did: after.calls.map(c => c.split(' ')[1]).filter(c => c !== 'list') }
 }
@@ -60,6 +60,13 @@ test('a release is a draft until every file is uploaded', () => {
   assert.match(create, / dist\/dominus-1\.1\.0-linux-x64\.tar\.gz dist\/SHA256SUMS dist\/latest\.json dist\/install\.sh$/)
   assert.match(r.calls.at(-1) ?? '', / --draft=false$/)
   assert.equal(r.notes.trim(), '- new')
+})
+
+test('only the workflow can publish, not a PC', () => {
+  const r = publish(['v1.1.0', 'dist'], {}, '')
+  assert.equal(r.status, 1)
+  assert.match(r.said, /only \.github\/workflows\/release\.yml publishes/)
+  assert.deepEqual(r.calls, [])
 })
 
 test('a published release is refused by the build’s check and by the upload', () => {
@@ -104,7 +111,7 @@ const steps = Object.entries(jobs).flatMap(([job, { steps }]) => steps.map(s => 
 test('the workflow builds once, tests that build and publishes only what passed', () => {
   assert.deepEqual(on.push, { tags: ['v[0-9]+.[0-9]+.[0-9]+'] })
   assert.deepEqual([jobs.test.needs, jobs.publish.needs], ['build', 'test'])
-  assert.deepEqual(steps.filter(s => /release\.sh --local|release-test\.sh|release-publish\.sh "/.test(s.run ?? '')).map(s => s.job), ['build', 'test', 'publish'])
+  assert.deepEqual(steps.filter(s => /release-build\.sh$|release-test\.sh|release-publish\.sh "/.test(s.run ?? '')).map(s => s.job), ['build', 'test', 'publish'])
   assert.equal(jobs.test.steps.at(-1).run, 'scripts/release-test.sh dist')
   const loose = [...Object.entries(jobs).filter(([name]) => name !== 'build').map(([job, j]) => ({ job, ...j })), ...steps].filter(s => s.if || s['continue-on-error'])
   assert.deepEqual(loose.map(s => s.job), [], 'With a condition or continue-on-error, a build that failed its release test could be published.')
@@ -116,7 +123,7 @@ test('the workflow can be started again by hand, for a tag only, one run at a ti
   assert.deepEqual(Object.keys(on).sort(), ['push', 'workflow_dispatch'])
   assert.equal(jobs.build.if, "github.ref_type == 'tag'")
   assert.deepEqual(concurrency, { group: 'release-${{ github.ref }}' })
-  const [check, build] = [/release-publish\.sh --check "\$TAG"$/, /release\.sh --local$/].map(re => jobs.build.steps.findIndex(s => re.test(s.run ?? '')))
+  const [check, build] = [/release-publish\.sh --check "\$TAG"$/, /release-build\.sh$/].map(re => jobs.build.steps.findIndex(s => re.test(s.run ?? '')))
   assert.ok(check >= 0 && check < build)
 })
 

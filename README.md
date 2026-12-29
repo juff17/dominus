@@ -966,13 +966,11 @@ When the workflow fails, the tag stays on GitHub with nothing published:
 - **The network, Docker or GitHub was at fault:** run `scripts/release.sh --publish-only vX.Y.Z`.
 - **The build is at fault:** leave the tag, fix the build and release the next version.
 
+Only the workflow can publish: the upload is refused on a PC. To test a build before a release, see
+[docs/release-testing.md](docs/release-testing.md).
+
 Other modes:
 
-- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub. `--local minor`
-  gives the build the next version, so the release test upgrades to it from the newest release.
-  `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
-- `scripts/release-test.sh` runs the release test on what is in `dist/`, with Docker running. The
-  nightly `tests.yml` run does it too.
 - `scripts/release.sh --resume vX.Y.Z` picks up a release from main that stopped after its commit,
   such as when a test failed on the PR. It skips what is already done.
 - `scripts/release.sh --publish-only vX.Y.Z` follows the workflow of a pushed tag, and starts its

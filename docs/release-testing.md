@@ -6,7 +6,7 @@ installs the build on a clean Ubuntu, upgrades to it from the previous release a
 changed settings, todos and a `.env` in place. To run it on the working tree, with Docker running:
 
 ```bash
-scripts/release.sh --local minor
+scripts/release-build.sh minor
 scripts/release-test.sh
 ```
 
@@ -41,7 +41,7 @@ virsh -c qemu:///system snapshot-revert dominus-test clean
 
 ## Before you release: the desktop and the logins
 
-1. On the host, build the working tree with `scripts/release.sh --local minor` and serve `dist/` to
+1. On the host, build the working tree with `scripts/release-build.sh minor` and serve `dist/` to
    the VM. `192.168.122.1` is the host on libvirt's default network:
 
    ```bash

@@ -14,6 +14,7 @@ read and write GitHub Releases. scripts/release.sh is what makes a release.
   scripts/release-publish.sh vX.Y.Z folder
       Uploads the build in the folder as a draft GitHub Release, with the
       version's section of CHANGELOG.md as its notes, and publishes it last.
+      Refused anywhere but in GitHub Actions.
 USAGE
 }
 
@@ -41,6 +42,7 @@ drop_draft() {
 
 publish() {
   local tag=$1 folder=$2 v=${1#v} notes
+  [[ ${GITHUB_ACTIONS:-} == true ]] || die "only .github/workflows/release.yml publishes: run scripts/release.sh, or scripts/release.sh --publish-only $tag for a pushed tag"
   check "$tag"
   drop_draft "$tag" || die "couldn't delete the draft an earlier try left"
   notes=$(mktemp)
