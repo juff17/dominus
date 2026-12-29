@@ -40,7 +40,9 @@ test('a monitor that was running before a reboot is resumed in its own session a
   assert.ok(existsSync(transcript))
   appendFileSync(transcript, `${JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content: killed })}\n`)
   changeJobs(w.root, jobs => {
-    delete jobs.find(j => j.id === 'job-mon').pid
+    const job = jobs.find(j => j.id === 'job-mon')
+    assert.ok(job)
+    delete job.pid
   })
 
   await w.dominusd()

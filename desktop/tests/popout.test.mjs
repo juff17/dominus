@@ -103,6 +103,7 @@ test('a pop-out keeps its terminal while you look at its other tabs', async () =
   await pop.getByRole('tab', { name: /^Changes/ }).click()
   await until('the window list to follow', () => main.evaluate(() => window.dominus.win.list().then(l => l.some(w => w.address?.tab === 'changes'))))
   await pop.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  await until('the terminal to take the keys again', () => pop.getByTestId('terminal').evaluate(el => el.contains(document.activeElement)))
   await pop.keyboard.type(' still')
   await until('the same terminal to take more', async () => /kept here still/.test(await pop.getByTestId('terminal').innerText()))
   assert.equal(opened(), before)
