@@ -886,17 +886,19 @@ tries. The checks are in `tests/fuzz/hooks.py`. Odd path spellings are a test of
 
 ### Merging
 
-[`.github/workflows/auto-merge.yml`](.github/workflows/auto-merge.yml) can turn on GitHub's
-auto-merge for a PR that only touches docs and changelog files, only adds tests, or is a Dependabot
-PR of patch releases. Everything else, CI, the installer and the skills included, always waits for
-you. It merges nothing on its own:
+[`.github/workflows/auto-merge.yml`](.github/workflows/auto-merge.yml) can squash-merge a PR once
+its `tests` run passes, when the PR only touches docs and changelog files, only adds tests, or is a
+Dependabot PR of patch releases. Everything else, CI, the installer and the skills included, always
+waits for you.
 
-- It is off until you set the repository variable `AUTO_MERGE` to `on`, and turn on auto-merge in
-  the repository's settings.
-- It also waits until `main` has gone two weeks with no red run, and it skips drafts and forks.
+- It is off until you set the repository variable `AUTO_MERGE` to `on`.
+- It also waits until `main` has gone two weeks with no red run, and it skips drafts and forks. For
+  a PR that was a draft when its tests passed, run the tests again.
 - It reads the PR through the API and runs only `main`'s copy of the rule
   ([`scripts/merge-risk/`](scripts/merge-risk)), so a PR can't change what it is judged by.
-- The merge still waits for `ci-ok` once `main` requires it.
+- It merges only the commit that was tested, so a later push waits for its own run.
+- It starts from `workflow_run`, because GitHub blocks `pull_request_target` in public repos.
+- GitHub starts no `tests` run on `main` for a merge made this way. The nightly run covers it.
 
 `node scripts/merge-risk/run.ts owner/repo <number>` shows what it would decide for a PR.
 
