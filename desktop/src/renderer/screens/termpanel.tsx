@@ -1,33 +1,43 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { Term } from './terminal.tsx'
+import { IconButton } from '../button.tsx'
 import { changes } from '../effects.ts'
+import { ICON } from '../icons.tsx'
+import { Tabs } from '../parts.tsx'
+import { NO_TERMS, type Panel, type PanelTerm, ended, hidden, withJob, withShell, without } from '../termtabs.ts'
+import { Term } from './terminal.tsx'
 
-type Job = { id: number; argv: string[]; done: (code: number | null) => void; isEnded: boolean }
-type Panel = { isOpen: boolean; run: number; job: Job | null }
-
-let panel: Panel = { isOpen: false, run: 0, job: null }
-let jobs = 0
+let panel = NO_TERMS
+let opened = 0
 const stateChanges = changes()
-const set = (next: Partial<Panel>) => {
-  panel = { ...panel, ...next }
+const set = (next: Panel) => {
+  panel = next
   stateChanges.tell()
 }
+const nextId = () => String(++opened)
 
-const close = () => set({ isOpen: false, job: panel.job?.isEnded ? null : panel.job })
+const hide = () => set(hidden(panel))
+const addShell = () => set(withShell(panel, nextId()))
+const pick = (id: string) => set({ ...panel, at: id })
 
-export const toggleTermPanel = (): void => (panel.isOpen ? close() : set({ isOpen: true, run: panel.run || (panel.job ? 0 : 1) }))
-
-export function runInTermPanel(argv: string[], done: (code: number | null) => void): void {
-  set({ isOpen: true, job: { id: ++jobs, argv, done, isEnded: false } })
+export const toggleTermPanel = (): void => {
+  if (panel.isOpen) hide()
+  else if (panel.terms.length) set({ ...panel, isOpen: true })
+  else addShell()
 }
 
-const ended = () => set({ run: 0, isOpen: panel.isOpen && !!panel.job })
+export function runInTermPanel(name: string, argv: string[], done: (code: number | null) => void): void {
+  set(withJob(panel, { id: nextId(), name, argv, done }))
+}
 
-const jobEnded = (id: number) => (code: number | null) => {
-  const job = panel.job
-  if (!job || job.id !== id) return
-  set({ job: { ...job, isEnded: true } })
-  job.done(code)
+function closeTerm(id: string): void {
+  const term = panel.terms.find(t => t.id === id)
+  set(without(panel, id))
+  if (term && !term.isEnded) term.done?.(null)
+}
+
+function onEnd(t: PanelTerm, code: number | null): void {
+  set(t.done ? ended(panel, t.id) : without(panel, t.id))
+  t.done?.(code)
 }
 
 const KEEP_OPEN = '[data-termpanel-toggle], .scrim, [role=dialog], [role=alertdialog]'
@@ -37,10 +47,8 @@ export function useTermPanel(): Panel {
   return panel
 }
 
-const SHELL: string[] = []
-
 export function TermPanel() {
-  const { isOpen, run, job } = useTermPanel()
+  const { isOpen, at, terms } = useTermPanel()
   const me = useRef<HTMLElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,16 +65,21 @@ export function TermPanel() {
     const onDown = (e: PointerEvent) => {
       const target = e.target
       if (!(target instanceof Element) || me.current?.contains(target) || target.closest(KEEP_OPEN)) return
-      close()
+      hide()
     }
     window.addEventListener('pointerdown', onDown, true)
     return () => window.removeEventListener('pointerdown', onDown, true)
   }, [isOpen])
-  if (!run && !job) return null
+  if (!terms.length) return null
   return (
     <aside ref={me} class={`termpanel${isOpen ? ' open' : ''}`} aria-label="Terminal panel" aria-hidden={!isOpen} data-testid="terminal-panel">
-      {job && <Term key={`job${job.id}`} argv={job.argv} cwd="" isShown={isOpen} onExit={jobEnded(job.id)} testId="panel-job" />}
-      {run > 0 && <Term argv={SHELL} cwd="" isShown={isOpen && !job} onExit={ended} testId="panel-terminal" />}
+      <div class="term-tabs" role="toolbar" aria-label="Terminal tabs" onMouseDown={e => e.preventDefault()}>
+        <Tabs label="Terminals" at={at} tabs={terms} onPick={pick} onClose={closeTerm} />
+        <IconButton icon={ICON.plus} label="New terminal" onClick={addShell} />
+      </div>
+      {terms.map(t => (
+        <Term key={t.id} argv={t.argv} cwd="" isShown={isOpen && t.id === at} onExit={code => onEnd(t, code)} testId={t.done ? 'panel-job' : 'panel-terminal'} />
+      ))}
     </aside>
   )
 }
