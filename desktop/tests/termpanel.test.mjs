@@ -233,9 +233,47 @@ test('more terminals than fit stay on one line, with a list of them all', async 
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   await isPicked('Terminal 1')
+  assert.equal(await isTyping(), true)
+})
 
-  await panel.getByRole('button', { name: 'All 11 terminals' }).click()
+test('the list of terminals gives the keys back to the terminal however it closes', async () => {
+  const panel = page.getByTestId('terminal-panel')
+  const shown = panel.locator('.term:not([hidden])')
+  const isTyping = () => shown.evaluate(el => el.contains(document.activeElement))
+  const list = panel.getByRole('button', { name: /^All \d+ terminals$/ })
+  const menu = panel.getByRole('menu', { name: 'All terminals' })
+  const current = menu.getByRole('menuitemradio', { checked: true })
+  const isGone = async how => {
+    await menu.waitFor({ state: 'detached' })
+    await until(`the terminal taking the keys after ${how}`, isTyping)
+  }
+
+  await list.click()
+  await current.click()
+  await isGone('picking the one shown')
+
+  await list.click()
+  await menu.waitFor()
+  await list.click()
+  await isGone('a second click on the button')
+
+  await list.click()
   await menu.waitFor()
   await shown.click()
-  await menu.waitFor({ state: 'detached' })
+  await isGone('a click in the terminal')
+
+  await list.click()
+  const name = await current.innerText()
+  await menu.getByRole('button', { name: `Close ${name}`, exact: true }).click()
+  await isGone('closing the one shown')
+
+  await list.click()
+  await menu.locator('.x-row:has([aria-checked=false]) .row-x button').evaluateAll(all => {
+    for (const el of all.slice(0, 4)) el.click()
+  })
+  await panel.getByRole('button', { name: 'All 6 terminals' }).waitFor()
+  await menu.getByRole('menuitemradio', { checked: false }).first().hover()
+  await menu.locator('.row-x button:visible').first().click()
+  await list.waitFor({ state: 'detached' })
+  await isGone('the rest fitting')
 })

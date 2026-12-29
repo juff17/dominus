@@ -84,7 +84,7 @@ select.field::picker-icon { display: none; }
 .tabs { display: flex; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
 .tab { height: 34px; padding: 0 1px; margin-right: 18px; display: flex; align-items: center; gap: 7px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--sub); font-weight: 500; }
 .tab[aria-selected=true] { border-bottom-color: var(--fg); color: var(--fg); }
-.tab-box { display: flex; align-items: center; min-width: 64px; margin-right: 12px; flex-shrink: 1000; }
+.tab-box { display: flex; align-items: center; min-width: 64px; max-width: 200px; margin-right: 12px; flex-shrink: 1000; }
 .tab-box:has([aria-selected=true]) { min-width: 93px; flex-shrink: 1; }
 .tab-box .tab { min-width: 0; margin-right: 2px; gap: 4px; white-space: nowrap; }
 .tab-box .icon-btn { visibility: hidden; }
