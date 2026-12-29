@@ -113,8 +113,8 @@
 .hw-pick { flex: 1; min-height: 0; padding: 0 10px 8px; display: flex; flex-direction: column; overflow: hidden auto; }
 .hw-pick > label, .hw-path { flex-shrink: 0; }
 .hw-path { display: flex; align-items: center; gap: 6px; height: 28px; white-space: nowrap; }
-.hw-path .link { min-width: 0; color: var(--sub); }
-.hw-path .link:hover { color: var(--fg); }
+.hw-path .link:not(.quiet-link) { min-width: 0; color: var(--sub); }
+.hw-path .link:not(.quiet-link):hover { color: var(--fg); }
 
 .hw-tail { flex: 1; min-height: 0; display: flex; background: var(--sunken); }
 .hw-tail-row { width: 100%; height: 18px; padding: 0 12px; border: 0; display: flex; align-items: center; gap: 9px; background: transparent; color: var(--fg); font: var(--text-xs)/18px var(--font-mono); text-align: left; }
@@ -130,7 +130,7 @@
 .hw-strip { flex-shrink: 0; height: 26px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); font-size: var(--text-xs); white-space: nowrap; }
 .hw-strip > span { flex-shrink: 0; }
 .hw-strip > .ellipsis { flex-shrink: 1; min-width: 0; }
-.hw-strip .link:hover { color: var(--fg); }
+.hw-strip .link:not(.quiet-link):hover { color: var(--fg); }
 .hw-ready, .hw-tally, .hw-span { display: flex; align-items: center; }
 .hw-ready { gap: 6px; }
 .hw-tally { gap: 10px; }

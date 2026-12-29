@@ -106,13 +106,15 @@ test('text and state colors are readable on every surface of the desktop app', (
   const check = (what, text, surface) => contrast(text, surface) < 4.5 && weak.push(`${what}: ${contrast(text, surface).toFixed(2)}`)
   const tones = theme.tinted.filter(t => t !== 'accent')
   for (const surface of ['window', 'bg', 'float', 'card', 'raised']) {
-    for (const text of ['fg', 'soft', 'sub', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
+    for (const text of ['fg', 'soft', 'sub', 'link', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
     if (surface === 'raised') continue
     for (const tone of tones) {
       const text = tone === 'danger' ? mix(at(tone), theme.soft.danger, [1, 1, 1]) : at(tone)
       check(`a ${tone} badge on ${surface}`, text, mix(at(tone), theme.tints.fill, at(surface)))
     }
   }
+  for (const surface of ['lifted', 'aside']) for (const text of ['fg', 'soft', 'sub', 'link', 'warn', 'info', 'watch', 'ok']) check(`${text} on ${surface}`, at(text), at(surface))
+  for (const surface of ['lifted', 'aside']) for (const epic of theme.epics) check(`epic ${epic} on ${surface}`, mix(rgb(epic), '82%', [1, 1, 1]), mix(rgb(epic), '15%', at(surface)))
   const pairs = [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['sub', 'hover'], ['sub', 'selected'], ['dim', 'selected'], ['dim', 'hover'], ['muted', 'sunken'], ['muted', 'card'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']]
   for (const [text, surface] of pairs) check(`${text} on ${surface}`, at(text), at(surface))
   assert.deepEqual(weak, [])

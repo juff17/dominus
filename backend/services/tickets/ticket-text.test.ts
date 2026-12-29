@@ -4,15 +4,17 @@ import { parseText, ticketTexts } from './ticket-text.ts'
 import { type Result, type TicketText, Why, factLines } from './tracker.ts'
 
 const browse = (key: string) => `https://acme.test/browse/${key}`
+const icon = (url: string) => url || undefined
 const TEXT: TicketText = { description: 'd', components: [], labels: [], reporter: '', links: [], comments: [], commentCount: 0 }
 
 test('links read in the direction Jira gives, and comments keep the full count', () => {
   const type = { inward: 'is blocked by', outward: 'blocks' }
-  const issue = { fields: { reporter: { displayName: 'Sam' }, issuelinks: [{ type, inwardIssue: { key: 'ENG-2', fields: { summary: 'First', status: { name: 'Done', statusCategory: { key: 'done' } } } } }, { type, outwardIssue: { key: 'ENG-3', fields: {} } }, {}] } }
-  const r = parseText(issue, { total: 31, comments: [{ id: '9', author: {}, created: '2026-12-01T10:00:00.000+0000', body: null }] }, browse)
+  const issue = { fields: { reporter: { displayName: 'Sam' }, issuelinks: [{ type, inwardIssue: { key: 'ENG-2', fields: { summary: 'First', status: { name: 'Done', statusCategory: { key: 'done' } }, issuetype: { name: 'Bug', iconUrl: '/bug.svg' } } } }, { type, outwardIssue: { key: 'ENG-3', fields: {} } }, {}] } }
+  const r = parseText(issue, { total: 31, comments: [{ id: '9', author: {}, created: '2026-12-01T10:00:00.000+0000', body: null }] }, browse, icon)
   assert.deepEqual(r.links.map(l => [l.how, l.key, l.isDone, l.url]), [['is blocked by', 'ENG-2', true, browse('ENG-2')], ['blocks', 'ENG-3', false, browse('ENG-3')]])
+  assert.deepEqual(r.links.map(l => [l.type, l.typeIcon]), [['bug', '/bug.svg'], ['', undefined]])
   assert.deepEqual([r.reporter, r.commentCount, r.comments?.[0].by, r.comments?.[0].at], ['Sam', 31, 'Someone', Date.UTC(2026, 11, 1, 10)])
-  assert.equal(parseText(issue, null, browse).comments, null)
+  assert.equal(parseText(issue, null, browse, icon).comments, null)
 })
 
 function reader(answer: () => Result<TicketText>) {
@@ -55,7 +57,7 @@ test('a failed read is tried again at once, but a rate limit is waited out', asy
 })
 
 test('a comment count that is no number is the comments there are', () => {
-  assert.equal(parseText({}, JSON.parse('{"total":1e999,"comments":[{"id":"1"}]}'), k => k).commentCount, 1)
+  assert.equal(parseText({}, JSON.parse('{"total":1e999,"comments":[{"id":"1"}]}'), k => k, icon).commentCount, 1)
 })
 
 test('a name in Jira can’t add a fact line to what an agent is told', () => {

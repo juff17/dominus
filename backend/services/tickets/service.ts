@@ -24,7 +24,8 @@ import { ticketMoves } from './claim.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
 import { pickEnvironment } from './environment.ts'
 import { type Cache, readCache, readLinks } from './files.ts'
-import { browseUrl, configOf } from './jira.ts'
+import type { TicketIcon } from './icons.ts'
+import { browseUrl, configOf, siteUrl } from './jira.ts'
 import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type Rule, columnRules } from './rules.ts'
 import { type JiraTracker, type World, LINK_DAYS, isRepo, log, prefsOf, setupOf, writeJson } from './ticket-world.ts'
@@ -46,6 +47,7 @@ export type TicketsService = {
   setLinks: (links: Record<string, Links>) => void
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
+  icon: (path: string) => Promise<TrackerResult<TicketIcon>>
   writer: () => TicketWriter | null
   tracker: () => Tracker
   busy: () => boolean
@@ -450,6 +452,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       const site = configOf(io.env(), io.settings()).site
       return site ? browseUrl(site, key) : ''
     },
+    icon: async path => (await io.icon?.(siteUrl(configOf(io.env(), io.settings()).site), path)) ?? { ok: false, why: Why.Missing, err: 'no icons here' },
     writer,
     tracker,
     busy: work.busy,

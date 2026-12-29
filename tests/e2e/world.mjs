@@ -143,7 +143,7 @@ const JIRA = {
       components: [],
       labels: ['exports'],
       reporter: { displayName: 'Sam Lee' },
-      issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'ENG-4', fields: { summary: 'Fix the flaky checkout test', status: { name: 'To Do', statusCategory: { key: 'new' } } } } }],
+      issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'ENG-4', fields: { summary: 'Fix the flaky checkout test', status: { name: 'To Do', statusCategory: { key: 'new' } }, issuetype: { name: 'Bug', iconUrl: '/images/icons/issuetypes/bug.svg' } } } }],
     },
   },
   '/rest/api/3/myself': { accountId: 'me-1', displayName: 'Me' },
@@ -168,17 +168,17 @@ const JIRA = {
   '/sprint?state=': { values: [{ id: 8, name: 'Sprint 42', state: 'active', startDate: '2026-11-18T00:00:00Z', endDate: '2026-12-16T00:00:00Z' }] },
   '/sprint/8/issue': {
     issues: [
-      ['ENG-1', '1', null, 'Add rate limits to the export API', 'Partner API'],
-      ['ENG-2', '3', 'me-1', 'Retry failed webhook deliveries', 'Webhooks that never lose an event, however long the partner is down'],
-      ['ENG-3', '4', 'me-1', 'Show refunds on the invoice page'],
-      ['ENG-4', '1', null, 'Fix the flaky checkout test'],
-    ].map(([key, status, who, summary, parent]) => ({
+      ['ENG-1', '1', null, 'Add rate limits to the export API', 'Partner API', 'Story'],
+      ['ENG-2', '3', 'me-1', 'Retry failed webhook deliveries', 'Webhooks that never lose an event, however long the partner is down', 'Story'],
+      ['ENG-3', '4', 'me-1', 'Show refunds on the invoice page', '', 'Task'],
+      ['ENG-4', '1', null, 'Fix the flaky checkout test', '', 'Bug'],
+    ].map(([key, status, who, summary, parent, type]) => ({
       key,
       fields: {
         summary,
         status: { id: status },
-        issuetype: { name: 'Story' },
-        priority: { name: 'High' },
+        issuetype: { name: type, iconUrl: `/images/icons/issuetypes/${type?.toLowerCase()}.svg` },
+        priority: { name: 'High', iconUrl: '/images/icons/priorities/high.svg' },
         updated: '2026-11-22T10:00:00Z',
         assignee: who ? { accountId: who, displayName: 'Me' } : null,
         customfield_10016: 3,
@@ -203,6 +203,14 @@ const JIRA = {
 }
 
 const NEW_ISSUE = 'ENG-5'
+
+const ICON_FOLDER = '/images/icons/'
+const icon = path => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke-width="1.5">${path}</svg>`
+const ICONS = {
+  'issuetypes/story.svg': icon('<path stroke="#6a9a23" d="M3.7 2.500h8.500v11L8 10.500l-4.300 3z"/>'),
+  'issuetypes/bug.svg': icon('<path stroke="#f15b50" d="M5 5h6v5a3 3 0 0 1-6 0zM1.500 8H5M11 8h3.500M6 5a2 2 0 0 1 4 0"/>'),
+  'priorities/high.svg': icon('<path stroke="#f15b50" d="m2.500 10 5.500-4 5.500 4"/>'),
+}
 
 function jiraServer(callsFile, said) {
   const jira = structuredClone(JIRA)
@@ -230,6 +238,11 @@ function jiraServer(callsFile, said) {
       const isJson = (req.headers['content-type'] ?? '').includes('json')
       sent = isJson ? JSON.parse(text) : text.length
       appendFileSync(callsFile, `${JSON.stringify({ method: req.method, url, body: sent })}\n`)
+    }
+    const drawn = url.startsWith(ICON_FOLDER) && ICONS[url.slice(ICON_FOLDER.length)]
+    if (drawn) {
+      res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(drawn)
+      return
     }
     const other = [...said].find(([part]) => url.includes(part))?.[1]
     const found = other ? other.body : answer(req.method, url, sent)

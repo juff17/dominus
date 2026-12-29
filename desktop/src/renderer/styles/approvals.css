@@ -71,6 +71,3 @@
   .past-event > b { flex: 1 0 100%; }
 }
 .ap-comment .md { font-size: var(--text-md); }
-.ap-row .glyph-box { background: var(--raised); color: var(--soft); }
-.ap-row.sel .glyph-box { background: var(--border-strong); color: var(--fg); }
-.ap-head .glyph-box { background: var(--raised); color: var(--soft); }

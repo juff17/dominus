@@ -92,6 +92,7 @@ select.field::picker-icon { display: none; }
 button.card:hover { background: var(--raised); }
 .quote.trust-why { font-family: var(--font-ui); }
 .glyph-box { width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--control); color: var(--soft); display: flex; align-items: center; justify-content: center; }
+.glyph-box[data-tone] { background: var(--tone-fill); color: var(--tone); }
 .quote { padding: 7px 9px; border-radius: var(--radius-md); background: var(--sunken); font: var(--text-sm)/17px var(--font-mono); word-break: break-word; }
 .tip { position: absolute; z-index: var(--layer-menu); overflow: hidden; border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-menu); pointer-events: none; overflow-wrap: anywhere; }
 .tip-said { display: flex; gap: 8px; padding: 10px 12px; }
@@ -225,7 +226,7 @@ table.grid tbody tr:hover { background: var(--hover); }
 .icon-btn[aria-haspopup][aria-expanded=true] { background: var(--control); color: var(--fg); }
 .icon-btn.small { width: var(--size-control-sm); height: var(--size-control-sm); border-radius: var(--radius-sm); }
 .icon-btn.stops:hover:not(:disabled) { background: var(--danger-fill); color: var(--danger); }
-.text-link { margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font-weight: 500; text-align: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
+.text-link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 500; text-align: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; cursor: pointer; }
 .text-link:hover { text-decoration-color: currentColor; }
 .pill { color: var(--sub); font: 500 var(--text-sm)/18px var(--font-ui); font-variant-numeric: tabular-nums; flex-shrink: 0; white-space: nowrap; }
 .pill[data-tone] { color: var(--tone); }

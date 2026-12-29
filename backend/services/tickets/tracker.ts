@@ -14,7 +14,9 @@ export type Ticket = {
   url: string
   column: string
   type: string
+  typeIcon?: string
   priority?: string
+  priorityIcon?: string
   points?: number
   parent?: string
   assignee?: Person
@@ -65,7 +67,7 @@ export type HandoffFacts = {
 
 export type TicketDetails = { description: string; components: string[]; labels: string[] }
 
-export type TicketLink = { how: string; key: string; title: string; url: string; status: string; isDone: boolean }
+export type TicketLink = { how: string; key: string; type: string; typeIcon?: string; title: string; url: string; status: string; isDone: boolean }
 export type TicketComment = { id: string; by: string; at: number; body: string }
 export type TicketText = TicketDetails & { reporter: string; links: TicketLink[]; comments: TicketComment[] | null; commentCount: number }
 

@@ -290,7 +290,7 @@ function EnvironmentList({ list, value, pick, create, shut }: { list: readonly E
           Add an environment
         </Button>
         <span class="grow" />
-        <button type="button" class="link quiet-link sub" onClick={shut}>
+        <button type="button" class="link quiet-link" onClick={shut}>
           Cancel
         </button>
       </div>
@@ -343,7 +343,7 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
       )}
       <div class="env-foot">
         {!hasLogin && (
-          <button type="button" class="link quiet-link sub" onClick={() => setHasLogin(true)}>
+          <button type="button" class="link quiet-link" onClick={() => setHasLogin(true)}>
             Add a login
           </button>
         )}

@@ -6,9 +6,11 @@ import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
+import { epicColors } from '../epic-colors.ts'
+import { Epic, TypeIcon } from '../ticket-marks.tsx'
 import { statusLine } from '../ticket-pr.tsx'
 import { failedWhy } from '../ticket-sheet.tsx'
-import { FetchState, Lane, type Ticket, TicketParent, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
+import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
 import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { Marked } from '../../icons.tsx'
@@ -20,7 +22,6 @@ export function useCreateTicket({ chrome, peek }: WidgetProps): MenuAct | undefi
   return data?.board && !chrome.editing ? { name: 'Create ticket', run: () => peek({ kind: PeekKind.NewTicket, id: '' }) } : undefined
 }
 
-const TYPE_FROM_PX = 150
 const LANES: readonly [Lane, string][] = [
   [Lane.Unassigned, 'Unassigned'],
   [Lane.Mine, 'Mine'],
@@ -42,9 +43,9 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const lanes = LANES.filter(([lane]) => show === TicketBoardShow.All || show === lane)
   const tickets = (r.data?.tickets ?? []).filter(t => lanes.some(([lane]) => lane === t.lane))
   const columns = r.data?.board?.columns ?? []
+  const colors = epicColors(r.data?.tickets ?? [])
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
-  const hasRoomForType = chrome.px / Math.max(1, columns.length) >= TYPE_FROM_PX
   const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', tone: Tone.Warn } : null
   const shown = readShown(r, 'the board') ?? needsJira(r.data) ?? boardShown(r.data)
   const card = (t: Ticket) => {
@@ -56,17 +57,15 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     return (
       <button type="button" key={t.key} class={`card small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
-          <span class="mono">
-            {t.key}
-          </span>
-          {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}
+          <TypeIcon t={t} />
+          <span class="mono ticket-key">{t.key}</span>
           <span class="grow" />
           {t.points !== undefined && <span class="sub">{t.points}</span>}
         </span>
         <span class="clamp2 hw-name" title={t.title}>
           {t.title}
         </span>
-        <TicketParent name={t.parent} />
+        <Epic name={t.parent} colors={colors} />
         {status && (
           <Ink class="ellipsis hw-aside" title={status} tone={moving ? Tone.Quiet : refused ? Tone.Danger : line.tone}>
             <Marked>{status}</Marked>

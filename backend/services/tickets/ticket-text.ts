@@ -8,7 +8,9 @@ export const COMMENTS_SHOWN = 20
 const KEPT_MS = 60_000
 const KEPT_MOST = 100
 
-function linkOf(v: unknown, browse: (key: string) => string): TicketLink | null {
+type IconOf = (url: string) => string | undefined
+
+function linkOf(v: unknown, browse: (key: string) => string, icon: IconOf): TicketLink | null {
   const l = rec(v)
   const isInward = !!str(rec(l.inwardIssue).key)
   const issue = rec(isInward ? l.inwardIssue : l.outwardIssue)
@@ -16,7 +18,7 @@ function linkOf(v: unknown, browse: (key: string) => string): TicketLink | null 
   if (!key) return null
   const f = rec(issue.fields)
   const type = rec(l.type)
-  return { how: str(isInward ? type.inward : type.outward) || 'linked to', key, title: str(f.summary), url: browse(key), status: str(rec(f.status).name), isDone: str(rec(rec(f.status).statusCategory).key) === 'done' }
+  return { how: str(isInward ? type.inward : type.outward) || 'linked to', key, type: str(rec(f.issuetype).name).toLowerCase(), typeIcon: icon(str(rec(f.issuetype).iconUrl)), title: str(f.summary), url: browse(key), status: str(rec(f.status).name), isDone: str(rec(rec(f.status).statusCategory).key) === 'done' }
 }
 
 const commentOf = (v: unknown): TicketComment => {
@@ -24,7 +26,7 @@ const commentOf = (v: unknown): TicketComment => {
   return { id: str(c.id), by: str(rec(c.author).displayName) || 'Someone', at: Date.parse(str(c.created)) || 0, body: adfMarkdown(c.body) }
 }
 
-export function parseText(issue: unknown, comments: unknown, browse: (key: string) => string): TicketText {
+export function parseText(issue: unknown, comments: unknown, browse: (key: string) => string, icon: IconOf): TicketText {
   const f = rec(rec(issue).fields)
   const said = list(rec(comments).comments).map(commentOf)
   return {
@@ -32,7 +34,7 @@ export function parseText(issue: unknown, comments: unknown, browse: (key: strin
     components: list(f.components).map(c => str(rec(c).name)).filter(Boolean),
     labels: list(f.labels).map(str).filter(Boolean),
     reporter: str(rec(f.reporter).displayName),
-    links: list(f.issuelinks).map(l => linkOf(l, browse)).filter((l): l is TicketLink => l !== null),
+    links: list(f.issuelinks).map(l => linkOf(l, browse, icon)).filter((l): l is TicketLink => l !== null),
     comments: comments === null ? null : said,
     commentCount: Math.max(said.length, num(rec(comments).total)),
   }

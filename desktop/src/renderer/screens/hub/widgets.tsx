@@ -25,6 +25,11 @@ import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 import { Button } from '../../button.tsx'
 import { Glyph, Marked } from '../../icons.tsx'
 
+const linked = (t: string) => (
+  <Ink class="ellipsis mono" color="var(--link)">
+    {t}
+  </Ink>
+)
 const txt = (t: ComponentChildren, tone?: Tone, mono = false) => (
   <Ink class={`ellipsis${mono ? ' mono' : ''}`} tone={tone} color="var(--fg)">
     {t}
@@ -54,7 +59,7 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const cols: Col<ProposalSummary>[] = [
     { key: 'name', width: 'minmax(0, 1fr)', to: 500, cell: action },
     { key: 'name', width: '120px', from: 500, cell: action },
-    { key: 'ref', width: '50px', to: 440, cell: p => txt(ref(p), Tone.Quiet, true) },
+    { key: 'ref', width: '50px', to: 440, cell: p => linked(ref(p)) },
     { key: 'where', width: '122px', from: 440, cell: p => txt([p.work.repo, ref(p)].filter(Boolean).join(' '), Tone.Quiet, true) },
     { key: 'size', width: 'minmax(0, 1fr)', from: 500, cell: p => txt(p.headline?.detail ?? '', Tone.Quiet, true) },
     { key: 'age', width: '28px', isEnd: true, cell: p => age(p.at) },
@@ -183,7 +188,7 @@ function Prs({ chrome }: WidgetProps) {
   const list = (r.data?.prs ?? []).filter(p => show === PrsShow.All || (show === PrsShow.Mine ? p.mine : p.review))
   const toReview = (r.data?.prs ?? []).filter(p => p.review).length
   const cols: Col<Pr>[] = [
-    { key: 'ref', width: '40px', cell: p => txt(prRef(p.forge, p.number), Tone.Quiet, true) },
+    { key: 'ref', width: '40px', cell: p => linked(prRef(p.forge, p.number)) },
     { key: 'open', width: '22px', from: 280, cell: p => <OpenIcon url={p.url} label={`Open ${prRef(p.forge, p.number)}`} /> },
     { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(p.title) },
     { key: 'repo', width: '84px', from: 440, cell: p => txt(p.repo.split('/').pop(), Tone.Quiet, true) },
@@ -283,7 +288,7 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   }
   const fresh = list.filter(t => !agentsOn(t).length).length
   const cols: Col<Ticket>[] = [
-    { key: 'key', width: '64px', cell: t => txt(t.key, Tone.Quiet, true) },
+    { key: 'key', width: '64px', cell: t => linked(t.key) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: t => name(t.title) },
     { key: 'col', width: '76px', from: 440, cell: t => txt(r.data?.board?.columns.find(c => c.id === t.column)?.name ?? t.column, Tone.Quiet) },
     { key: 'g', width: '12px', to: 440, cell: t => glyph(lookOfTicket(t)) },

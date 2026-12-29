@@ -19,10 +19,11 @@ import { type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import { type Prefs, type Setup, CheckState } from './board.ts'
 import type { EnvironmentWorld } from './environment.ts'
+import { type TicketIcon, ticketIcons } from './icons.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { type JiraConfig, jiraClient } from './jira.ts'
 import { roleSettings } from './roles.ts'
-import type { TicketWriter, Tracker } from './tracker.ts'
+import type { Result, TicketWriter, Tracker } from './tracker.ts'
 
 export const log = logger('tickets')
 
@@ -37,6 +38,7 @@ export type World = EnvironmentWorld & {
   settings: () => Settings
   setSetting: (key: 'jira.board' | 'jira.boardName' | 'jira.cloudId', value: string) => void
   tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
+  icon?: (site: string, path: string) => Promise<Result<TicketIcon>>
   writer?: (config: JiraConfig, base: () => Promise<string>) => TicketWriter
   run: Runner
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
@@ -70,6 +72,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
         found?.(id)
       },
     }),
+  icon: ticketIcons({ fetch, log }),
   writer: (config, base) => jiraWriter({ config, fetch, base, log }),
   run: runner,
   spawn,
