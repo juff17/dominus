@@ -2086,6 +2086,32 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/icons:
+    get:
+      operationId: getTicketIcon
+      x-scope: read
+      summary: A ticket type's or priority's icon, read from the tracker
+      description: >-
+        Reads only from the icon folders of the tracker's own site, without the
+        login. Kept until dominusd stops. A failed read is tried again after a minute.
+      tags: [Tickets]
+      parameters:
+        - { in: query, name: path, required: true, schema: { type: string }, description: "A ticket's typeIcon or priorityIcon", example: /images/icons/priorities/high.svg }
+      responses:
+        '422': { $ref: '#/components/responses/Invalid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The icon
+          content:
+            image/svg+xml: { schema: { type: string } }
+            image/png: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/{ticketKey}/details:
     get:
       operationId: getTicketDetails
@@ -5603,7 +5629,9 @@ components:
             message: { type: string }
             at: { type: number }
         type: { type: string }
+        typeIcon: { type: string, description: "Its type's icon in the tracker, for getTicketIcon. Missing when the tracker gave none" }
         priority: { type: string }
+        priorityIcon: { type: string, description: "Its priority's icon in the tracker, for getTicketIcon. Missing when the tracker gave none" }
         points: { type: number }
         parent: { type: string }
         assignee:
@@ -5645,10 +5673,12 @@ components:
           type: array
           items:
             type: object
-            required: [how, key, title, url, status, isDone]
+            required: [how, key, type, title, url, status, isDone]
             properties:
               how: { type: string, example: is blocked by }
               key: { type: string }
+              type: { type: string }
+              typeIcon: { type: string, description: "Its type's icon in the tracker, for getTicketIcon" }
               title: { type: string }
               url: { type: string }
               status: { type: string }

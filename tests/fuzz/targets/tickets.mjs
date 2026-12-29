@@ -88,7 +88,7 @@ export async function open() {
     notes.documents++
     const issue = { fields: { ...ISSUE.fields, description: mutated(r, doc(r), 0.01) } }
     shown = JSON.stringify(issue.fields.description)
-    const got = parseText(issue, { comments: [{ body: doc(r) }] }, key => `${SITE_URL}/browse/${encodeURIComponent(key.toWellFormed())}`)
+    const got = parseText(issue, { comments: [{ body: doc(r) }] }, key => `${SITE_URL}/browse/${encodeURIComponent(key.toWellFormed())}`, url => url)
     const bad = linksIn(blocks(got.description)).find(url => !/^https?:\/\//i.test(url))
     if (bad !== undefined) return `a link in a ticket that leads to ${JSON.stringify(bad)}`
     if (wiki(got.description, new Map()).includes('undefined')) return 'a Jira comment says undefined, which nobody wrote'

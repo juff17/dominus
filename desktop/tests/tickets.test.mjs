@@ -57,6 +57,21 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
 })
 
+test('a ticket shows Jira’s icon for its type and priority, and the word when an icon won’t load', async () => {
+  await nav('tickets')
+  const icons = key => page.locator(`main[aria-label=Tickets] [data-ticket=${key}] img`)
+  await icons('ENG-4').nth(1).waitFor()
+  assert.deepEqual(await icons('ENG-4').evaluateAll(all => all.map(x => [x.alt, x.naturalWidth])), [['bug', 16], ['', 16]])
+  assert.equal(await page.locator('main[aria-label=Tickets] [data-ticket=ENG-4]').getByText('bug', { exact: true }).count(), 0)
+  assert.equal(await icons('ENG-3').count(), 1)
+  await page.locator('main[aria-label=Tickets] [data-ticket=ENG-3]').getByText('task', { exact: true }).waitFor()
+  await page.locator('[data-ticket=ENG-1]').click()
+  const sheet = page.locator('aside[aria-label=ENG-1]')
+  await sheet.getByRole('region', { name: 'Linked' }).getByRole('img', { name: 'bug' }).waitFor()
+  await sheet.getByRole('img', { name: 'story' }).waitFor()
+  await sheet.getByRole('region', { name: 'Facts' }).getByTitle('Parent: Partner API').waitFor()
+})
+
 test('a click outside a ticket closes it, and a click or a drag from inside or a click on another card doesn’t', async () => {
   await nav('tickets')
   const first = page.locator('[data-ticket=ENG-1]')

@@ -25,6 +25,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **Scrollbars:** `styles/base.css` draws them all, thin and shown on hover. A list under a heading scrolls by itself, so its scrollbar starts below the heading. To show one all the time, set `--thumb` on the list.
 - **White is for the main action**, one per place: `kind="main"`. Every other button is grey, and color goes in its icon. Red fills a button only in the question that confirms.
 - **Links are `--link`,** a soft blue with a faint underline: `.text-link`, `.quiet-link` and links in Markdown.
+- **Ticket cards sit on `--lifted`,** a step above other cards, on the board, in the Hub and in a ticket's side column, which is `--aside`. Their type and priority icons are the tracker's own, through `JiraIcon`, and the word stands in when one won't load. An epic is a chip in a color of its own, from `epicColors`.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
 - **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
 - **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one.

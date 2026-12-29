@@ -7,7 +7,7 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Badge, Banner, Ink, Pill, Tabs, Tag } from '../parts.tsx'
+import { Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Glyph, ICON, Marked } from '../icons.tsx'
@@ -15,6 +15,8 @@ import { Empty, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
 import type { Line } from './ticket-trail.ts'
+import { type EpicColors, epicColors } from './epic-colors.ts'
+import { Epic, JiraIcon, TypeIcon } from './ticket-marks.tsx'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
 import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
@@ -26,7 +28,7 @@ import { PageTools } from '../pagetools.tsx'
 
 export const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 export type Lane = (typeof Lane)[keyof typeof Lane]
-export type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; updated?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
+export type Ticket = { key: string; title: string; url: string; column: string; type: string; typeIcon?: string; priority?: string; priorityIcon?: string; points?: number; parent?: string; updated?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
 type CheckState = (typeof CheckState)[keyof typeof CheckState]
 type Check = { state: CheckState; name?: string; why?: string; err?: string }
@@ -77,6 +79,7 @@ export function Tickets() {
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
   const menu: MoreAction[] = [{ label: 'Choose a board', short: 'Choose a board', icon: ICON.board, onClick: () => setPicking(true) }]
   const isReading = data.fetch.state === FetchState.Loading
+  const colors = epicColors(data.tickets)
   const isSetup = !data.board && data.missing.length > 0
   return (
     <div class="page">
@@ -140,7 +143,7 @@ export function Tickets() {
                             </span>
                             <Pill>{cards.length}</Pill>
                           </h3>
-                          {c.phase !== Phase.Done || data.showDone ? cards.map(t => <TicketCard key={t.key} t={t} lead={leadOf(t, agentOf)} isOn={t.key === chosen?.key} isMoving={isMoving(t)} drag={cardProps(t)} />) : cards.length > 0 && <span class="said">{cards.length} done</span>}
+                          {c.phase !== Phase.Done || data.showDone ? cards.map(t => <TicketCard key={t.key} t={t} lead={leadOf(t, agentOf)} isOn={t.key === chosen?.key} isMoving={isMoving(t)} drag={cardProps(t)} colors={colors} />) : cards.length > 0 && <span class="said">{cards.length} done</span>}
                         </div>
                       )
                     })}
@@ -155,7 +158,7 @@ export function Tickets() {
       </main>
       {chosen && (
         <TicketOver close={closeTicket}>
-          <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} close={closeTicket} />
+          <TicketSheet key={chosen.key} t={chosen} column={columnName(data, chosen)} agentOf={agentOf} colors={colors} close={closeTicket} />
         </TicketOver>
       )}
       {picking && <BoardPicker close={() => setPicking(false)} />}
@@ -174,15 +177,6 @@ function TicketOver({ close, children }: { close: () => void; children: Componen
   )
 }
 
-export const TicketParent = ({ name }: { name?: string }) =>
-  name ? (
-    <span class="ticket-parent">
-      <Tag title={`Parent: ${name}`}>
-        <span class="ellipsis">{name}</span>
-      </Tag>
-    </span>
-  ) : null
-
 function StatusLine({ line }: { line: Line }) {
   if (line.role)
     return (
@@ -191,24 +185,27 @@ function StatusLine({ line }: { line: Line }) {
       </Badge>
     )
   return (
-    <span class="ellipsis in-tone" data-tone={line.tone}>
-      <Marked>{line.text}</Marked>
-    </span>
+    <>
+      {line.icon && <JiraIcon path={line.icon} />}
+      <span class="ellipsis in-tone" data-tone={line.tone}>
+        <Marked>{line.text}</Marked>
+      </span>
+    </>
   )
 }
 
-function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
+function TicketCard({ t, lead, isOn, isMoving, drag, colors }: { t: Ticket; colors: EpicColors; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
   const line = statusLine(t, lead)
   return (
     <button type="button" class={`card ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} {...drag} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
       <span class="ticket-row">
+        <TypeIcon t={t} />
         <span class="mono ticket-key">{t.key}</span>
-        <span class="sub">{t.type}</span>
         <span class="grow" />
         {t.points !== undefined && <span class="sub">{t.points} pts</span>}
       </span>
       <span class="ticket-title">{t.title}</span>
-      <TicketParent name={t.parent} />
+      <Epic name={t.parent} colors={colors} />
       {(isMoving || line.text) && (
         <span data-status-line class="ticket-line" title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
           {isMoving ? (

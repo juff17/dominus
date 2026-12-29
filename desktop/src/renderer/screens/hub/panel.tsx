@@ -14,6 +14,7 @@ import { One, watcherAgent } from '../logs/watchers.tsx'
 import type { Running } from '../running-model.ts'
 import { MonitorPane } from '../running.tsx'
 import { AgentTerminal, useChangesPane } from '../session.tsx'
+import { epicColors } from '../epic-colors.ts'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
 import { NewMonitor, NewTicket, NewWatcher } from './add.tsx'
@@ -200,7 +201,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
   const agentOf = (id: string | null) => (id ? snapshot.agents.find(a => a.id === id) : undefined)
   return (
     <div class="hub-peek-box">
-      <TicketSheet t={t} column={columnName(tickets.data, t)} agentOf={agentOf} close={close} />
+      <TicketSheet t={t} column={columnName(tickets.data, t)} agentOf={agentOf} colors={epicColors(tickets.data.tickets)} close={close} />
     </div>
   )
 }

@@ -239,6 +239,14 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       return ok({ boards: r.value })
     }),
 
+    route('GET', '/v1/tickets/icons', RouteScope.Read, async req => {
+      const path = req.query.get('path')
+      if (!path) throw invalid('path', 'path is a ticket’s typeIcon or priorityIcon')
+      const icon = await k.svc.icon(path)
+      if (!icon.ok) throw notFound(t('desktop.api.iconGone'))
+      return { status: 200, bytes: icon.value.bytes, type: icon.value.type }
+    }),
+
     route('PUT', '/v1/tickets/board', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
       const id = str(o, 'boardId', { required: true }) ?? ''

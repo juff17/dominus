@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
@@ -9,6 +10,8 @@ import { TicketMarkdown } from './draft-markdown.tsx'
 import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
+import type { EpicColors } from './epic-colors.ts'
+import { Epic, JiraIcon, TypeIcon } from './ticket-marks.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
 import { type TicketDetails, howOf, nextRole, saidBy } from './ticket-trail.ts'
@@ -17,17 +20,15 @@ import { Button } from '../button.tsx'
 
 type AgentOf = (id: string | null) => Agent | undefined
 
-export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: string; agentOf: AgentOf; close: () => void }) {
+export function TicketSheet({ t, column, agentOf, colors, close }: { t: Ticket; colors: EpicColors; column: string; agentOf: AgentOf; close: () => void }) {
   const { data, error, reload } = useApi<{ details: TicketDetails | null; err: string | null }>(`/v1/tickets/${enc(t.key)}/details`, [t.updated])
   const why = data?.err ?? (data ? null : error)
   return (
     <aside aria-label={t.key} class="ticket-sheet">
       <header class="over-head ticket-head">
         <div class="ticket-row">
-          <span class="mono ticket-key">
-            {t.key}
-          </span>
-          <span class="sub">{t.type}</span>
+          <TypeIcon t={t} />
+          <span class="mono ticket-key">{t.key}</span>
           {(t.isMoving || column) && <Tag>{t.isMoving ? 'moving in Jira…' : column}</Tag>}
           <span class="grow" />
           <Button onClick={() => void D().open.url(t.url).then(opened)}>
@@ -58,7 +59,7 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
         <div class="ticket-side">
           <Agents t={t} agentOf={agentOf} close={close} />
           {t.pr && <PrSection pr={t.pr} />}
-          <Facts t={t} d={data?.details ?? null} />
+          <Facts t={t} d={data?.details ?? null} colors={colors} />
         </div>
       </div>
     </aside>
@@ -77,6 +78,7 @@ function TicketText({ d }: { d: TicketDetails }) {
           {d.links.map(l => (
             <span key={`${l.how} ${l.key}`} class="ticket-link">
               <span class="sub">{l.how}</span>
+              <TypeIcon t={l} />
               <button type="button" class="text-link mono" title="Open in Jira" onClick={() => void D().open.url(l.url).then(opened)}>
                 {l.key}
                 <Icon d={ICON.external} size={12} width={2.2} />
@@ -109,11 +111,11 @@ function TicketText({ d }: { d: TicketDetails }) {
   )
 }
 
-function Facts({ t, d }: { t: Ticket; d: TicketDetails | null }) {
+function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: EpicColors }) {
   const updated = Date.parse(t.updated ?? '')
-  const rows: [string, string][] = [
-    ['Epic', t.parent ?? ''],
-    ['Priority', t.priority ?? ''],
+  const rows: [string, ComponentChildren][] = [
+    ['Epic', t.parent && <Epic name={t.parent} colors={colors} />],
+    ['Priority', t.priority && <span class="ticket-priority"><JiraIcon path={t.priorityIcon} />{t.priority}</span>],
     ['Reporter', d?.reporter ?? ''],
     ['Points', t.points === undefined ? '' : String(t.points)],
     ['Labels', d?.labels.join(', ') ?? ''],

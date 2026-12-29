@@ -24,7 +24,7 @@ export type TicketPr = {
 const How = { Finished: 'finished', Closed: 'closed', Failed: 'failed' } as const
 type How = (typeof How)[keyof typeof How]
 export type Ended = { id: string; how: How; at: number; branch: string; hasFolder: boolean }
-export type Line = { text: string; tone: Tone; role?: Role }
+export type Line = { text: string; tone: Tone; role?: Role; icon?: string }
 
 export function approvals(r: NonNullable<TicketPr['reviews']>): string {
   const n = r.approvedBy.length
@@ -91,7 +91,7 @@ export type TicketDetails = {
   components: string[]
   labels: string[]
   reporter: string
-  links: { how: string; key: string; title: string; url: string; status: string; isDone: boolean }[]
+  links: { how: string; key: string; type: string; typeIcon?: string; title: string; url: string; status: string; isDone: boolean }[]
   comments: { id: string; by: string; at: number; body: string }[] | null
   commentCount: number
 }

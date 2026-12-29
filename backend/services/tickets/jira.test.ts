@@ -41,8 +41,8 @@ const issue = (key: string, status: string, assignee?: string, extra: Record<str
   fields: {
     summary: `${key} summary`,
     status: { id: status },
-    issuetype: { name: 'Story' },
-    priority: { name: 'High' },
+    issuetype: { name: 'Story', iconUrl: `${SITE_URL}/images/icons/issuetypes/story.svg` },
+    priority: { name: 'High', iconUrl: 'https://elsewhere.example.com/images/icons/high.svg' },
     updated: '2026-11-22T10:00:00Z',
     assignee: assignee ? { accountId: assignee, displayName: assignee === 'me-1' ? 'Me' : 'Other' } : null,
     customfield_10016: 3,
@@ -139,6 +139,8 @@ test('the board copies the columns, picks the newest active sprint and splits un
   assert.equal(mine.parent, 'Payouts v2')
   assert.equal(b.unassigned[0]?.parent, undefined)
   assert.equal(mine.type, 'story')
+  assert.equal(mine.typeIcon, '/images/icons/issuetypes/story.svg')
+  assert.equal(mine.priorityIcon, undefined)
   assert.equal(mine.column, '1')
 })
 

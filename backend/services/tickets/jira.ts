@@ -5,6 +5,7 @@ import { parseJson } from '../../core/parse.ts'
 import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
+import { iconPath } from './icons.ts'
 import { COMMENTS_SHOWN, TEXT_FIELDS, parseText } from './ticket-text.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
@@ -201,7 +202,9 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
     url: browseUrl(site, key),
     column: column.id,
     type: str(rec(f.issuetype).name).toLowerCase(),
+    typeIcon: iconPath(str(rec(f.issuetype).iconUrl), site),
     priority: str(rec(f.priority).name) || undefined,
+    priorityIcon: iconPath(str(rec(f.priority).iconUrl), site),
     points: pointsField ? maybeNum(f[pointsField]) : undefined,
     parent: str(rec(rec(f.parent).fields).summary) || undefined,
     assignee: str(a.accountId) ? { id: str(a.accountId), name: str(a.displayName) } : undefined,
@@ -406,7 +409,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           }),
         ])
         log.debug('ticket text fetched', { id: key, ms: now() - started })
-        return { ok: true, value: parseText(issue, comments, k => browseUrl(site, k)) }
+        return { ok: true, value: parseText(issue, comments, k => browseUrl(site, k), url => iconPath(url, site)) }
       } catch (e) {
         const f = fail(e)
         log.warn('ticket text not fetched', { id: key, ms: now() - started, why: f.why, err: f.err })

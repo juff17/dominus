@@ -35,6 +35,16 @@ test('tickets: an Add details note reaches the worker prompt, and the context ch
   assert.equal((await get('/v1/tickets/ENG-99/context?role=review')).status, 404)
 })
 
+test('tickets: a type’s and a priority’s icon come from Jira, and nothing else on its site can be read that way', async () => {
+  const ticket = (await get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-4')
+  assert.deepEqual([ticket.type, ticket.typeIcon, ticket.priorityIcon], ['bug', '/images/icons/issuetypes/bug.svg', '/images/icons/priorities/high.svg'])
+  const icon = await get(`/v1/tickets/icons?path=${encodeURIComponent(ticket.typeIcon)}`)
+  assert.equal(icon.status, 200)
+  assert.equal((await get('/v1/tickets/icons?path=%2Fimages%2Ficons%2Fgone.svg')).status, 404)
+  assert.equal((await get('/v1/tickets/icons?path=%2Frest%2Fapi%2F3%2Fmyself')).status, 404)
+  assert.equal((await get('/v1/tickets/icons')).status, 422)
+})
+
 test('tickets: details give the text as Markdown, links and comments, and say why when Jira has no answer', async () => {
   const { details, err } = (await get('/v1/tickets/ENG-1/details')).body
   assert.equal(err, null)

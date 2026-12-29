@@ -57,11 +57,12 @@
     "link": "blue",
     "merged": "violet"
   },
-  "shades": { "hairline": "#2a2a2f", "hover": "#25252a", "selected": "#303035" },
+  "shades": { "hairline": "#2a2a2f", "hover": "#25252a", "selected": "#303035", "lifted": "#313137", "aside": "#1a1a1d" },
   "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "merged"],
   "soft": { "danger": "50%", "warn": "62%", "info": "71%" },
   "tints": { "wash": "9%", "fill": "16%", "line": "40%" },
   "pods": ["#7fb0f5", "#b79af0", "#dcc274", "#7fcbe6", "#e2a0c4", "#7ccb92", "#d9a679", "#9a9aa3"],
+  "epics": ["#8ab4f5", "#b9a2f0", "#dcb066", "#6cc3dc", "#e49bc0", "#f09a90"],
   "icon": { "gear": "#f0f0f2", "tile": "#151517", "edge": "#38383d" },
   "workspaceStates": {
     "needs": { "glyph": "▲", "color": "warn" },
@@ -87,6 +88,7 @@
   "text": { "xs": "11px", "sm": "12px", "md": "13px", "lg": "15px", "xl": "16px", "2xl": "18px" },
   "shadow": {
     "sheet": "0 0 0 1px rgba(255, 255, 255, .055)",
+    "lifted": "inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1px 3px rgba(0, 0, 0, .35)",
     "menu": "0 0 0 1px var(--border), 0 14px 36px rgba(0, 0, 0, .45)",
     "drawer": "-16px 0 40px rgba(0, 0, 0, .35)",
     "cover": "1px 0 0 var(--border), 24px 0 48px rgba(0, 0, 0, .5)",

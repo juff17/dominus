@@ -1084,6 +1084,7 @@
       "loginFailed": "Couldn’t check {cli} on {host}: {err}",
       "loginsChecked": "Checked {n} logins, {out} not logged in.",
       "ticketGone": "That ticket isn’t on your board.",
+      "iconGone": "Jira has no such icon, or didn’t answer.",
       "ticketsSetup": "Tickets isn’t set up yet: {missing} missing",
       "jiraRefused": "Jira didn’t accept these, so nothing was saved: {err}",
       "jiraNoFileToken": "No token is kept in .env to move.",
