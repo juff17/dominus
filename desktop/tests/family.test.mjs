@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
@@ -34,10 +34,13 @@ const KEPT = {
 const SAID = 'the session cookie had the wrong path.'
 const LONG = `${SAID}\n\n${'The cookie now covers the whole site, so a login lasts from page to page. '.repeat(8)}\n\n- One row of the list\n- The end of the message`
 
-function lengthenLastMessage(claudeDir) {
+function transcriptOfDone(claudeDir) {
   const projects = join(claudeDir, 'projects')
-  const path = readdirSync(projects, { recursive: true }).find(f => f.endsWith('s-done.jsonl'))
-  const file = join(projects, path)
+  return join(projects, readdirSync(projects, { recursive: true }).find(f => f.endsWith('s-done.jsonl')))
+}
+
+function lengthenLastMessage(claudeDir) {
+  const file = transcriptOfDone(claudeDir)
   writeFileSync(file, readFileSync(file, 'utf8').replace(SAID, JSON.stringify(LONG).slice(1, -1)))
 }
 
@@ -144,13 +147,19 @@ test('Monitors groups a PR’s monitor with the agents on it', async () => {
   await grip.press('ArrowDown')
   await grip.press('ArrowDown')
   await until('the divider to move', async () => (await shareNow()) > fitted)
-  await whole.getByText('The end of the message').waitFor()
+  const end = whole.getByRole('listitem').filter({ hasText: 'The end of the message' })
+  await end.scrollIntoViewIfNeeded()
+  const [paneBox, endBox] = [await said.boundingBox(), await end.boundingBox()]
+  assert.ok(endBox.y >= paneBox.y && endBox.y + endBox.height <= paneBox.y + paneBox.height, 'the end of the message scrolls into the pane')
   await grip.dblclick()
   await until('a double click to go back to one line', async () => (await heights()).said === first.said && (await isCut()))
   await pane.getByRole('button', { name: 'Last message only' }).click()
-  await whole.getByRole('listitem').filter({ hasText: 'The end of the message' }).waitFor()
+  await end.waitFor()
   assert.equal(await line.count(), 0)
   await shot('family-monitors-agent-whole')
+  const next = { type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: `The tests pass too. ${'Each one ran twice. '.repeat(20)}That was the newest message.` }], stop_reason: 'end_turn' } }
+  appendFileSync(transcriptOfDone(t.w.box.claude), `${JSON.stringify(next)}\n`)
+  await whole.getByText('That was the newest message.').waitFor()
   await pane.getByRole('button', { name: 'Show Chat' }).click()
   await pane.getByRole('button', { name: 'Chat only' }).click()
   await pane.getByRole('button', { name: 'Show Last message' }).click()

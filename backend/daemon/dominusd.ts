@@ -341,6 +341,7 @@ async function main(): Promise<void> {
       past.record(all)
     },
   })
+  ctx.lastSaidFrom(agentd.lastSaid)
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => {
     diagrams.sync()

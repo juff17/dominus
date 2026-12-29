@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Agent } from '../agents/classify.ts'
+import type { Agent, Last } from '../agents/classify.ts'
 import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
@@ -33,6 +33,7 @@ export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unkn
 type OpenedBy = (session: string) => readonly Opened[]
 type OpenersOf = (url: string) => readonly Opener[]
 type LinksOf = (session: string) => SessionLinks
+type LastSaid = (a: Agent) => Last | null
 type ReviewedBy = (a: Agent) => readonly string[]
 
 export type Context = {
@@ -54,6 +55,8 @@ export type Context = {
   ticketsFrom: (of: TicketsOf) => void
   reviewedFrom: (by: ReviewedBy) => void
   linksFrom: (of: LinksOf) => void
+  lastSaid: LastSaid
+  lastSaidFrom: (of: LastSaid) => void
   resource: (path: string, version: () => unknown) => void
   publish: () => void
   subscribe: (s: Stream) => () => void
@@ -100,6 +103,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
   let reviewedBy: ReviewedBy = () => []
   let linksOf: LinksOf = () => NO_LINKS
+  let lastSaid: LastSaid = () => null
   const workPrsOf: Context['workPrsOf'] = a => withOpened(listedPrsOf(a), [reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
   let ticketsOf: TicketsOf = () => ({})
   const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
@@ -176,6 +180,10 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     },
     linksFrom: of => {
       linksOf = of
+    },
+    lastSaid: a => lastSaid(a),
+    lastSaidFrom: of => {
+      lastSaid = of
     },
     resource: (path, version) => void resources.set(path, version),
     publish,
