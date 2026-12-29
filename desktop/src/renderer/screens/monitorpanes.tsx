@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Agent } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { type Pane, SplitPanes, WholeRows } from '../split.tsx'
 import { Fold } from '../split-model.ts'
 import { checkText, eventCount, eventRows } from './event-history.ts'
@@ -10,8 +11,10 @@ import { Transcript } from './past.tsx'
 
 type Rows = Parameters<typeof eventRows>
 
-function SessionPanes({ id, isFitted, label, top, bottom, children }: { id: string; isFitted?: boolean; label: string; top: Pane; bottom: Pane; children: ComponentChildren }) {
-  const [fold, setFold] = useState<Fold>(Fold.None)
+function SessionPanes({ id, foldedFor, isFitted, label, top, bottom, children }: { id: string; foldedFor?: string; isFitted?: boolean; label: string; top: Pane; bottom: Pane; children: ComponentChildren }) {
+  const start = foldedFor === undefined ? Fold.None : Fold.Top
+  const [fold, setFold] = useState<Fold>(start)
+  useAdjust(() => setFold(start), [foldedFor])
   return (
     <aside aria-label={label} class="run-monitor">
       <div class="stack run-about">{children}</div>
@@ -34,7 +37,7 @@ export function MonitorPanes({ id, history, event, agent, children }: { id: stri
     ),
   }
   return (
-    <SessionPanes id="monitor" label="Selected monitor" top={events} bottom={watcherChat(agent)}>
+    <SessionPanes id="monitor" foldedFor={id} label="Selected monitor" top={events} bottom={watcherChat(agent)}>
       {children}
     </SessionPanes>
   )
