@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto'
 import { lstat, open, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LIST_FILTERS, withoutRepoFilters } from '../core/git.ts'
+import { type Keeper, keeper } from '../core/keeper.ts'
 import { Level, errorMessage, logger } from '../core/log.ts'
-import { type DiffFile, type Git, isGitFailure, parseNameStatus, parseNumstat } from './diff.ts'
+import { type DiffFile, type Git, PATCH, type Patch, WHOLE_FILE, isGitFailure, parseNameStatus, parseNumstat, partOf, readPatch } from './diff.ts'
+import { sigOf } from './viewed.ts'
 
 const log = logger('dominusd')
 
@@ -13,11 +16,11 @@ export type Changes = {
   branch: string | null
   main: string | null
   base: Base
-  files: DiffFile[]
+  files: (DiffFile & { rev: string })[]
   counts: { work: number; branch: number | null }
   commits: Commit[]
 }
-export type FileDiff = { path: string; diff: string; isCut: boolean }
+export type FileDiff = { path: string; diff: string; isCut: boolean; rev: string | null }
 export type ChangeOptions = { base?: Base; space?: boolean }
 
 const END = '--end-of-options'
@@ -76,9 +79,8 @@ async function whereOf(plain: Git, cwd: string): Promise<Where> {
     throw err
   }
   const git = await guarded(plain, root)
-  const head = await maybe(git, root, ['rev-parse', '--verify', '--quiet', 'HEAD'])
-  const name = await maybe(git, root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  const main = head ? await mainOf(git, root) : null
+  const [head, name, base] = await Promise.all([maybe(git, root, ['rev-parse', '--verify', '--quiet', 'HEAD']), maybe(git, root, ['symbolic-ref', '--quiet', '--short', 'HEAD']), mainOf(git, root)])
+  const main = head ? base : null
   const onMain = main !== null && (name === main || `origin/${name}` === main)
   const found = main && !onMain ? await forkOf(git, root, main) : null
   return { root, head, branch: name, main: found?.ref ?? null, fork: found?.fork ?? null, git }
@@ -221,9 +223,13 @@ async function eachLimited<T, R>(items: readonly T[], f: (x: T) => Promise<R>): 
 const asNew = (path: string, counts: { add: number; binary: boolean }): DiffFile => ({ path, status: 'A', untracked: true, add: counts.add, del: 0, binary: counts.binary })
 
 async function filesOf(w: Where, from: string, to: string, space: boolean, extra: string[]): Promise<DiffFile[]> {
-  const counts = parseNumstat(await w.git(w.root, diffArgs(['--numstat'], from, to, space)))
-  const listed = parseNameStatus(await w.git(w.root, diffArgs(['--name-status'], from, to, space))).map(f => ({ ...f, ...counts.get(f.path) }))
-  const added = await eachLimited(extra, async p => asNew(p, await countUntracked(w.root, p)))
+  const [numstat, names, added] = await Promise.all([
+    w.git(w.root, diffArgs(['--numstat'], from, to, space)),
+    w.git(w.root, diffArgs(['--name-status'], from, to, space)),
+    eachLimited(extra, async p => asNew(p, await countUntracked(w.root, p))),
+  ])
+  const counts = parseNumstat(numstat)
+  const listed = parseNameStatus(names).map(f => ({ ...f, ...counts.get(f.path) }))
   return [...listed, ...added].sort((a, b) => a.path.localeCompare(b.path))
 }
 
@@ -249,19 +255,76 @@ const failed = (err: unknown): never => {
   throw new ChangesError(ChangesErrorType.GitFailed, err instanceof Error ? err.message : String(err))
 }
 
+const UNKNOWN = ''
+const NOT_A_FILE = 'other'
+
+async function sigNow(root: string, path: string): Promise<string> {
+  try {
+    return await sigOf(root, path)
+  } catch (err) {
+    if (log.enabled(Level.Debug)) log.debug('changed file unread', { path: join(root, path), err: errorMessage(err) })
+    return UNKNOWN
+  }
+}
+
+async function stateOf(root: string, f: { path: string; old?: string }): Promise<string | null> {
+  const sigs = await Promise.all([f.path, ...(f.old ? [f.old] : [])].map(p => sigNow(root, p)))
+  return sigs.some(s => s === UNKNOWN || s === NOT_A_FILE) ? null : sigs.join('\0')
+}
+
+type Listed = DiffFile & { rev: string; state: string | null }
+type List = { git: Git; root: string; from: string; to: string; space: boolean; rev: string; files: ReadonlyMap<string, Listed>; patches: Keeper<Patch> }
+const MOST_LISTS = 8
+const newest = new Map<string, List>()
+
+const hashOf = (of: unknown): string => createHash('sha1').update(JSON.stringify(of)).digest('hex')
+const listKey = (cwd: string, base: Base | undefined, space: boolean): string => [cwd, base ?? '', space].join('\0')
+
+async function keepList(key: string, { git, root, from, to, space }: Omit<List, 'rev' | 'files' | 'patches'>, files: readonly DiffFile[]): Promise<(DiffFile & { rev: string })[]> {
+  const states = to ? files.map(() => to) : await eachLimited(files, f => stateOf(root, f))
+  const listed = files.map((f, i): Listed => ({ ...f, rev: hashOf([from, to, space, f, states[i]]), state: states[i] }))
+  const rev = hashOf([root, from, to, space, listed.map(f => f.rev)])
+  const was = newest.get(key)
+  newest.delete(key)
+  newest.set(key, was?.rev === rev ? was : { git, root, from, to, space, rev, files: new Map(listed.toReversed().map(f => [f.path, f])), patches: keeper(2) })
+  for (const old of newest.keys()) {
+    if (newest.size <= MOST_LISTS) break
+    newest.delete(old)
+  }
+  return listed.map(({ state: _, ...f }) => f)
+}
+
+async function patchOf({ git, root, from, to, space, files }: List, isFull: boolean): Promise<Patch> {
+  const patch = await readPatch(await guarded(git, root), root, { from, to, space, isFull })
+  if (to) return patch
+  await eachLimited([...patch.byPath.keys()], async path => {
+    const f = files.get(path)
+    if (!f?.state || (await stateOf(root, f)) !== f.state) patch.byPath.delete(path)
+  })
+  return patch
+}
+
+async function listedDiff(list: List | undefined, path: string, rev: string, isFull: boolean, alone: () => Promise<FileDiff>): Promise<FileDiff> {
+  const f = list?.files.get(path)
+  if (!list || !f || f.rev !== rev || !f.state) return alone()
+  if (!f.untracked) return partOf(list.patches(String(isFull), () => patchOf(list, isFull)), path, part => ({ path, diff: part.slice(0, CUT), isCut: part.length > CUT, rev }), alone)
+  if ((await stateOf(list.root, f)) !== f.state) return alone()
+  const made = newFileDiff(path, await untrackedText(join(list.root, path)))
+  return { path, ...made, rev: (await stateOf(list.root, f)) === f.state ? rev : null }
+}
+
 export async function changesOf(git: Git, cwd: string, { base, space = false }: ChangeOptions = {}): Promise<Changes> {
   try {
     const w = await whereOf(git, cwd)
     const chosen: Base = base ?? (w.fork ? 'branch' : 'work')
-    const { from, to } = await rangeOf(w, chosen)
-    const loose = await untracked(w)
+    const [{ from, to }, loose] = await Promise.all([rangeOf(w, chosen), untracked(w)])
     const [files, work, branch, commits] = await Promise.all([
       filesOf(w, from, to, space, to ? [] : loose),
       countOf(w, w.head ?? EMPTY_TREE, loose.length),
       w.fork ? countOf(w, w.fork, loose.length) : null,
       commitsOf(w),
     ])
-    return { root: w.root, branch: w.branch, main: w.main, base: chosen, files, counts: { work, branch }, commits }
+    return { root: w.root, branch: w.branch, main: w.main, base: chosen, files: await keepList(listKey(cwd, base, space), { git, root: w.root, from, to, space }, files), counts: { work, branch }, commits }
   } catch (err) {
     return failed(err)
   }
@@ -281,18 +344,23 @@ export async function reviewFiles(git: Git, cwd: string): Promise<ReviewFiles> {
   }
 }
 
-export async function fileDiffOf(git: Git, cwd: string, path: string, { base, space = false, full = false }: ChangeOptions & { full?: boolean }): Promise<FileDiff> {
+async function diffNow(git: Git, cwd: string, path: string, { base, space = false, full = false }: ChangeOptions & { full?: boolean }): Promise<FileDiff> {
+  const w = await whereOf(git, cwd)
+  const { from, to } = await rangeOf(w, base ?? (w.fork ? 'branch' : 'work'))
+  const listed = parseNameStatus(await w.git(w.root, diffArgs(['--name-status'], from, to, space)))
+  const one = listed.find(f => f.path === path)
+  if (one) {
+    const text = await w.git(w.root, [...PATCH, ...(space ? ['-w'] : []), ...(full ? [WHOLE_FILE] : []), END, from, ...(to ? [to] : []), '--', one.path, ...(one.old ? [one.old] : [])])
+    return { path, diff: text.slice(0, CUT), isCut: text.length > CUT, rev: null }
+  }
+  if (!to && (await untracked(w)).includes(path)) return { path, ...newFileDiff(path, await untrackedText(join(w.root, path))), rev: null }
+  return { path, diff: '', isCut: false, rev: null }
+}
+
+export async function fileDiffOf(git: Git, cwd: string, path: string, { rev, ...how }: ChangeOptions & { full?: boolean; rev?: string }): Promise<FileDiff> {
+  const alone = () => diffNow(git, cwd, path, how)
   try {
-    const w = await whereOf(git, cwd)
-    const { from, to } = await rangeOf(w, base ?? (w.fork ? 'branch' : 'work'))
-    const listed = parseNameStatus(await w.git(w.root, diffArgs(['--name-status'], from, to, space)))
-    const one = listed.find(f => f.path === path)
-    if (one) {
-      const text = await w.git(w.root, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', ...(space ? ['-w'] : []), ...(full ? ['-U1000000'] : []), END, from, ...(to ? [to] : []), '--', one.path, ...(one.old ? [one.old] : [])])
-      return { path, diff: text.slice(0, CUT), isCut: text.length > CUT }
-    }
-    if (!to && (await untracked(w)).includes(path)) return { path, ...newFileDiff(path, await untrackedText(join(w.root, path))) }
-    return { path, diff: '', isCut: false }
+    return await (rev ? listedDiff(newest.get(listKey(cwd, how.base, how.space ?? false)), path, rev, how.full ?? false, alone) : alone())
   } catch (err) {
     return failed(err)
   }

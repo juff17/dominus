@@ -104,7 +104,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
       if (!m.isOk) say({ isOk: false, message: `${paths.length === 1 ? splitPath(paths[0])[1] : 'The files'} ${paths.length === 1 ? 'is' : 'are'} ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
     })
   }
-  const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: (path, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}`, deps: [head] }), [id, head, diff.data?.from])
+  const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: ({ path }, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}` }), [id, head, diff.data?.from])
   const [setDiffBar, barH] = useBarHeight()
   const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, marks: { of: `/v1/proposals/${enc(id)}`, reload: diff.reload }, scroller, review: diff.data?.review, isActive: true, barH })
   const readAgain = useRef(() => {})

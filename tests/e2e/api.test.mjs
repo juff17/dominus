@@ -208,6 +208,9 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     assert.deepEqual(c.counts, { work: 1, branch: null })
     const d = (await get('/v1/agents/s-done/changes/diff?path=login.js&space=true&full=true')).body
     assert.match(d.diff, /^\+export const path = "\/"$/m)
+    const { rev } = c.files.find(f => f.path === 'login.js')
+    assert.equal((await get(`/v1/agents/s-done/changes/diff?path=login.js&rev=${rev}`)).body.rev, rev, 'the diff is the one the list saw')
+    assert.equal((await get('/v1/agents/s-done/changes/diff?path=login.js&rev=gone')).body.rev, null)
     assert.equal((await get('/v1/agents/s-done/changes/diff?path=../web/x')).body.diff, '')
     assert.equal((await get('/v1/agents/s-done/changes?base=branch')).status, 422)
     assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')

@@ -651,7 +651,10 @@ paths:
       description: |
         Only a file the base lists: a path it doesn't (gone since, or never
         changed) answers an empty diff. A new file's diff is written as git
-        would, every line added; a link's is its target.
+        would, every line added; a link's is its target. With the
+        file's `rev` from the newest list against the same base, the diffs
+        come from one read of every file in that list, kept for the next
+        ones, so pass it when you show several.
       tags: [Agents]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }
@@ -659,6 +662,7 @@ paths:
         - { $ref: '#/components/parameters/IgnoreSpace' }
         - { in: query, name: path, required: true, schema: { type: string }, description: The file, as the list names it }
         - { in: query, name: full, schema: { type: boolean, default: false }, description: The whole file as context, for its unchanged lines }
+        - { in: query, name: rev, schema: { type: string }, description: "The file's rev in the list, for the file as that list saw it. One that isn't the newest, or left out, reads the file as it is now" }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -669,11 +673,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [path, diff, isCut]
+                required: [path, diff, isCut, rev]
                 properties:
                   path: { type: string }
                   diff: { type: string, description: Unified diff text }
                   isCut: { type: boolean, description: The text stopped at 1 MB }
+                  rev: { type: [string, 'null'], description: "The rev asked with, when the diff is the one the list saw; null when the file was read as it is now" }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
@@ -5119,8 +5124,9 @@ components:
           type: array
           items:
             type: object
-            required: [path, status]
+            required: [path, status, rev]
             properties:
+              rev: { type: string, description: "Changes when the file's diff does, so a diff read under the same rev still holds" }
               path: { type: string }
               old: { type: string, description: The path before a rename }
               status: { type: string, description: 'git''s letter: A, M, D, R…' }

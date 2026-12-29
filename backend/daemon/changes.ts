@@ -68,7 +68,7 @@ export function changeRoutes(ctx: Context): Route[] {
       const base = baseOf(req.query)
       const path = req.query.get('path') ?? ''
       if (!path) throw invalid('path', t('desktop.api.noPath'))
-      return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: flag(req.query, 'space'), full: flag(req.query, 'full') })))
+      return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: flag(req.query, 'space'), full: flag(req.query, 'full'), rev: req.query.get('rev') ?? '' })))
     }),
   ]
 }
