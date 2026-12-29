@@ -34,3 +34,7 @@ test('every session is told to keep an open PR’s description up to date, becau
 test('an unfixed problem reaches the user with review flags on, whatever skill found it', () => {
   assert.match(REVIEW_FLAGS, /Flag too each problem you or a review found and you left unfixed/)
 })
+
+test('every session is told where a ticket the user asks for goes, because a skill of the user’s own may not say it', () => {
+  assert.match(DOMINUS, /ticket, save it with create_ticket_draft instead of making it in the tracker/)
+})

@@ -95,3 +95,24 @@ test('a hosted draft writer reads and saves its own draft', async () => {
   assert.ok(saved.status < 300, JSON.stringify(saved.body))
   assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
 })
+
+test('a session asked for a ticket saves it as a draft it owns, and no writer agent starts', async () => {
+  const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
+  const mcp = { authorization: `Bearer ${token}`, 'dominus-caller': String(w.monPid) }
+  const starts = () => w.calls('claude-calls').filter(c => c.args[0] === '--session-id').length
+  const had = starts()
+  const written = { title: '[api] Limit the exports', body: 'As a user', why: 'Assumed 100 rows' }
+  assert.equal((await post('/v1/tickets/session-drafts', written)).body.type, 'unknown-caller')
+  assert.equal((await call('POST', '/v1/tickets/session-drafts', { ...written, repo: '/no/such/repo' }, mcp)).status, 422)
+  assert.equal((await call('POST', '/v1/tickets/session-drafts', { title: 'x' }, mcp)).status, 422)
+  const made = await call('POST', '/v1/tickets/session-drafts', written, mcp)
+  assert.deepEqual([made.status, made.body.version, made.body.state], [201, 1, 'ready'], JSON.stringify(made.body))
+  const { id } = made.body
+  const draft = (await get('/v1/tickets/drafts')).body.drafts.find(x => x.id === id)
+  assert.deepEqual([draft.title, draft.versions[0].why, draft.writer.isSession, draft.isUnseen], [written.title, written.why, true, true])
+  assert.ok((await d.get('/v1/snapshot')).body.notes.some(n => n.title === 'Ticket draft ready to review' && n.message === written.title))
+  assert.equal((await call('GET', `/v1/tickets/drafts/${id}`, undefined, mcp)).status, 200)
+  assert.equal((await call('POST', `/v1/tickets/drafts/${id}/versions`, { ...written, version: 1, body: 'As an admin' }, mcp)).status, 201)
+  assert.equal(starts(), had)
+  assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
+})

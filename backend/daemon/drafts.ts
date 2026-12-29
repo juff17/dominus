@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
 import { launch } from '../agents/launch.ts'
+import { mainCheckoutOf } from '../agents/sandbox.ts'
+import { type Agent, AgentState } from '../agents/classify.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { Kind, imagesDir } from '../core/images.ts'
@@ -13,15 +15,17 @@ import { run } from '../core/proc.ts'
 import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
+import { nudge } from '../services/nudge.ts'
 import { picture, typeOf } from '../services/proposals/pictures.ts'
 import { BgWhatKind, startInBackground } from '../services/launch.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
-import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
-import { DRAFT_ID, type DraftFields, DraftRefused, DraftState, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
+import { type DraftsService, type Written, draftsService } from '../services/tickets/draft-service.ts'
+import { DRAFT_ID, type Draft, type DraftFields, DraftRefused, DraftState, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
 import { isCustomId } from '../services/tickets/field-values.ts'
 import { ticketsDir } from '../services/tickets/ticket-world.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
+import { openClients } from './clients.ts'
 import type { Context } from './context.ts'
 import { Why } from '../services/tickets/tracker.ts'
 import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
@@ -68,12 +72,21 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
   watchFiled(ctx, store)
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: args => run(args, { timeout: STOP_MS }), socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
+  const clients = openClients(ctx.log)
   const drafts = draftsService({
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
     start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), host, log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
     stop: jobId => (host.has(jobId) ? host.stop(jobId) : run([claudeBin(), 'stop', jobId], { timeout: STOP_MS })),
+    tell: (a, prompt) => {
+      const at = Date.now()
+      const isMoving = (id: string): boolean => {
+        const now = ctx.agent(id)
+        return !!now && !now.stopped && (now.state === AgentState.Working || now.state === AgentState.Needs || now.since > at)
+      }
+      return nudge({ ...clients, isMoving }, a, prompt)
+    },
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: () => k.svc.writer(),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),
@@ -89,7 +102,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
   return drafts
 }
 
-const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422 }
+const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422, 'not-set-up': 422 }
 
 function problemOf(err: unknown): never {
   if (err instanceof DraftRefused) throw new Problem(REFUSED[err.code] ?? 409, err.code, err.message)
@@ -136,6 +149,20 @@ const notAgent = (req: { caller: unknown }): void => {
   if (req.caller) throw new Problem(403, 'forbidden', 'Only the user changes a draft this way: the writer saves with save_ticket_draft')
 }
 
+function noteReady(ctx: Context, d: Draft, caller: Agent): void {
+  try {
+    writeNote('Ticket draft ready to review', current(d)?.title ?? d.id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
+  } catch (err) {
+    ctx.log.warn('draft note not written', { id: d.id, err: errorMessage(err) })
+  }
+}
+
+const writtenOf = (o: Record<string, unknown>): Omit<Written, 'repo'> => {
+  const fields = fieldsOf(o)
+  const why = str(o, 'why')
+  return { title: str(o, 'title', { required: true }) ?? '', body: str(o, 'body', { required: true, empty: true }) ?? '', ...(fields ? { fields } : {}), ...(why ? { why } : {}) }
+}
+
 export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
   ctx.resource('/v1/tickets/drafts', () => [d.list().map(x => [x.id, x.state, x.version, x.updatedAt, x.writer.state, x.isUnseen])])
   const ticketImages = imagesDir(Kind.Ticket)
@@ -173,6 +200,19 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       ctx.publish()
       if (!r.ok) throw conflict('not-started', r.err)
       return ok(d.view(r.value), 201)
+    }),
+
+    route('POST', '/v1/tickets/session-drafts', RouteScope.Propose, async req => {
+      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only a session writes a draft this way', 'Only the MCP server’s token names an agent')
+      const caller = req.caller
+      const o = objectBody(await req.body())
+      const asked = str(o, 'repo')
+      const repo = asked ? expandHome(asked) : (mainCheckoutOf(caller.cwd) ?? '')
+      return act(() => {
+        const made = d.createFromSession(caller, { ...writtenOf(o), repo })
+        noteReady(ctx, made, caller)
+        return ok({ id: made.id, version: current(made)?.n ?? 0, state: made.state }, 201)
+      }) as Promise<ReturnType<typeof ok>>
     }),
 
     route('GET', '/v1/tickets/drafts/{draftId}', RouteScope.Read, req => {
@@ -232,25 +272,15 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', 'Only the MCP server’s token names an agent')
       const caller = req.caller
       const o = objectBody(await req.body())
-      const fields = fieldsOf(o)
       return act(() => {
         const was = d.get(id).state
         const saved = d.saveFromAgent(id, caller, {
-          title: str(o, 'title', { required: true }) ?? '',
-          body: str(o, 'body', { required: true, empty: true }) ?? '',
+          ...writtenOf(o),
           version: versionOf(o),
-          ...(fields ? { fields } : {}),
           ...(strings(o, 'answering') ? { answering: strings(o, 'answering') } : {}),
           ...(str(o, 'reply') ? { reply: str(o, 'reply') } : {}),
-          ...(str(o, 'why') ? { why: str(o, 'why') } : {}),
         })
-        if (saved.state === DraftState.Ready && was !== DraftState.Ready) {
-          try {
-            writeNote('Ticket draft ready to review', current(saved)?.title ?? id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
-          } catch (err) {
-            ctx.log.warn('draft note not written', { id, err: errorMessage(err) })
-          }
-        }
+        if (saved.state === DraftState.Ready && was !== DraftState.Ready) noteReady(ctx, saved, caller)
         const v = d.view(saved)
         return ok({ id: v.id, version: v.version, state: v.state, openNotes: v.notes.filter(n => !n.answered).length }, 201)
       }) as Promise<ReturnType<typeof ok>>

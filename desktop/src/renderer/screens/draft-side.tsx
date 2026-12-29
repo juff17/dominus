@@ -74,7 +74,7 @@ export function Writer({ d }: { d: Draft }) {
   const { snapshot } = useLive()
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const isEnded = d.state === DraftState.Filed
-  const look = isEnded ? { ...WRITER.ended, name: 'Ended when submitted' } : WRITER[d.writer.state]
+  const look = isEnded ? { ...WRITER.ended, name: d.writer.isSession ? 'Your session wrote this' : 'Ended when submitted' } : WRITER[d.writer.state]
   return (
     <div class="draft-part">
       <h3 class="side-label">Writer</h3>

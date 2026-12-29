@@ -5,10 +5,12 @@ import { isDir } from '../../core/repos.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
 import { brief } from '../../core/plain.ts'
+import { draftNote } from '../../core/prompts/ticket.ts'
 import { t } from '../../core/text.ts'
 import { row } from '../../settings/catalog.ts'
 import { App, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { Nudged } from '../nudge.ts'
 import { isLinked } from './board.ts'
 import {
   type AgentSave,
@@ -45,6 +47,7 @@ import { FieldKind } from './field-kind.ts'
 const log = logger('drafts')
 
 export const STARTING_MS = 45_000
+const BUSY_MS = 10_000
 const FILED_KEPT = 50
 
 type DraftBoard = { id: string; name: string; sprint: Sprint | null }
@@ -55,6 +58,7 @@ export type DraftWorld = {
   agents: () => Agent[] | null
   start: (spec: DraftSpec, again: Again, title: string) => Promise<{ err: string; name: string; jobId: string }>
   stop: (jobId: string) => Promise<{ ok: boolean; err: string }>
+  tell: (a: Agent, prompt: string) => Promise<Nudged>
   hasSession: (session: string, cwd: string) => boolean
   writer: () => TicketWriter | null
   board: () => DraftBoard | null
@@ -66,11 +70,15 @@ export type DraftWorld = {
 
 const WriterState = { Starting: 'starting', Working: 'working', Waiting: 'waiting', Needs: 'needs', Ended: 'ended', None: 'none' } as const
 type WriterState = (typeof WriterState)[keyof typeof WriterState]
-export type WriterView = { state: WriterState; agentId: string | null; name: string }
+export type WriterView = { state: WriterState; agentId: string | null; name: string; isSession: boolean }
 
 const SETTLE_MS = 5000
 
 export type Create = { ask: string; skill?: string; repo?: string; images?: string[]; sprint?: string }
+
+export type Written = Omit<AgentSave, 'version' | 'answering' | 'reply'> & { repo?: string }
+
+const isWriter = (a: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId'>, w: WriterLink): boolean => (w.isSession ? a.id === w.session : isLinked(a, w))
 
 const writerSkill = (v: Settings): string => v['tickets.write.skill']
 const defaultWriterSkill = (): string => row('tickets.write.skill').default
@@ -140,6 +148,7 @@ export function draftsService(w: DraftWorld) {
   const filing = new Set<string>()
   const starting = new Set<string>()
   const triedAt = new Map<string, number>()
+  const busyUntil = new Map<string, number>()
 
   const need = (id: string): Draft => {
     const d = w.store.get(id)
@@ -147,20 +156,22 @@ export function draftsService(w: DraftWorld) {
     return d
   }
 
-  const liveWriter = (d: Draft): Agent | undefined => w.agents()?.find(x => d.writer && isLinked(x, d.writer) && !x.stopped)
+  const liveWriter = (d: Draft): Agent | undefined => w.agents()?.find(x => d.writer && isWriter(x, d.writer) && !x.stopped)
   const isResting = (a: Agent): boolean => a.state === AgentState.Done || a.state === AgentState.Idle
 
   function writerOf(d: Draft): WriterView {
-    if (!d.writer) return { state: WriterState.None, agentId: null, name: '' }
+    if (!d.writer) return { state: WriterState.None, agentId: null, name: '', isSession: false }
     const { name, at, session } = d.writer
+    const isSession = !!d.writer.isSession
     const listed = w.agents()
     const a = liveWriter(d)
     const agentId = a?.id ?? null
     const isNew = !listed || w.now() - at < STARTING_MS
-    if (starting.has(d.id) || (isNew && (!a || (isResting(a) && a.since < at)))) return { state: WriterState.Starting, agentId, name }
-    if (a && !isResting(a)) return { state: a.state === AgentState.Needs ? WriterState.Needs : WriterState.Working, agentId, name }
-    if (a && w.now() - a.since < SETTLE_MS) return { state: WriterState.Working, agentId, name }
-    return { state: session && !openNotes(d).length ? WriterState.Waiting : WriterState.Ended, agentId, name }
+    if (starting.has(d.id) || (isNew && (!a || (isResting(a) && a.since < at)))) return { state: WriterState.Starting, agentId, name, isSession }
+    if (a && !isResting(a)) return { state: a.state === AgentState.Needs ? WriterState.Needs : WriterState.Working, agentId, name, isSession }
+    if (a && w.now() - a.since < SETTLE_MS) return { state: WriterState.Working, agentId, name, isSession }
+    const isWaiting = isSession ? !!a : session && !openNotes(d).length
+    return { state: isWaiting ? WriterState.Waiting : WriterState.Ended, agentId, name, isSession }
   }
 
   const isAlive = (d: Draft): boolean => {
@@ -176,6 +187,28 @@ export function draftsService(w: DraftWorld) {
     } finally {
       starting.delete(d.id)
     }
+  }
+
+  async function tellSession(d: Draft): Promise<Draft | null> {
+    const a = liveWriter(d)
+    if (!a || !d.writer) return null
+    const at = w.now()
+    const r = await w.tell(a, draftNote(d.id)).catch((err: unknown) => ({ how: Nudged.Failed, err: errorMessage(err) }))
+    if (r.how === Nudged.Busy) {
+      triedAt.delete(d.id)
+      busyUntil.set(d.id, w.now() + BUSY_MS)
+      log.debug('draft session busy', { id: d.id, session: a.id })
+      return w.store.get(d.id) ?? d
+    }
+    if (r.how !== Nudged.Sent) {
+      log.warn('draft session not told', { id: d.id, session: a.id, how: r.how, err: r.err })
+      return null
+    }
+    log.info('draft session told', { id: d.id, session: a.id, ms: w.now() - at })
+    const now = w.store.get(d.id)
+    const next = { ...(now ?? d), writer: { ...d.writer, at } }
+    if (now) w.store.put(next)
+    return next
   }
 
   async function resumeWriter(d: Draft, spec: DraftSpec, again: Again): Promise<WriterLink | null> {
@@ -195,6 +228,10 @@ export function draftsService(w: DraftWorld) {
   }
 
   async function launchWriter(d: Draft, revise: boolean): Promise<Result<Draft>> {
+    if (d.writer?.isSession) {
+      const told = await tellSession(d)
+      if (told) return { ok: true, value: told }
+    }
     const v = w.settings()
     const cwd = d.repo && isDir(d.repo) ? d.repo : w.folder()
     const lines = [
@@ -221,7 +258,7 @@ export function draftsService(w: DraftWorld) {
       if (!r.ok && !revise) w.store.remove(d.id)
       return r.ok ? { isOk: true, message: t('tickets.notes.writing', { title: titleOf(d) }) } : { isOk: false, message: r.err }
     }
-    const resumed = revise ? await resumeWriter(d, spec, again) : null
+    const resumed = revise && !d.writer?.isSession ? await resumeWriter(d, spec, again) : null
     let link = resumed
     if (!link) {
       const at = w.now()
@@ -259,9 +296,24 @@ export function draftsService(w: DraftWorld) {
     return started
   }
 
+  function createFromSession(caller: Pick<Agent, 'id' | 'title' | 'jobId' | 'cwd' | 'draftWriter'>, s: Written): Draft {
+    if (caller.draftWriter) throw new DraftRefused('not-yours', 'You write one draft: save it with save_ticket_draft')
+    const b = w.board()
+    if (!b) throw new DraftRefused('not-set-up', 'choose a board in Tickets first')
+    const repo = s.repo ?? ''
+    if (repo && !isDir(repo)) throw new DraftRefused('invalid', `${tilde(repo)} isn’t a folder`)
+    const made = newDraft({ provider: w.provider, board: { id: b.id, name: b.name, project: '' }, ask: s.title, repo, skill: writerSkill(w.settings()), images: [] }, w.now())
+    const { title, body, fields, why } = s
+    const link: WriterLink = { name: caller.title, at: w.now(), session: caller.id, cwd: caller.cwd, isSession: true, ...(caller.jobId ? { jobId: caller.jobId } : {}) }
+    const d = saveByAgent(withWriter(made, link), { title, body, fields, why, version: 0 }, w.now())
+    w.store.put(d)
+    log.info('draft made', { id: d.id, by: 'session', session: caller.id, repo })
+    return d
+  }
+
   function saveFromAgent(id: string, caller: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId'> | null, s: AgentSave): Draft {
     const d = need(id)
-    if (caller && !(d.writer && isLinked(caller, d.writer))) throw new DraftRefused('not-yours', `${id} is written by another session`)
+    if (caller && !(d.writer && isWriter(caller, d.writer))) throw new DraftRefused('not-yours', `${id} is written by another session`)
     const saved = saveByAgent(d, s, w.now())
     const next = caller && saved.writer ? { ...saved, writer: { ...saved.writer, session: caller.id } } : saved
     w.store.put(next)
@@ -291,7 +343,7 @@ export function draftsService(w: DraftWorld) {
 
   async function wakeWriters(): Promise<void> {
     for (const d of w.store.all()) {
-      if (!d.writer || !isOpen(d) || filing.has(d.id) || !isUnheard(d) || isAlive(d)) continue
+      if (!d.writer || !isOpen(d) || filing.has(d.id) || !isUnheard(d) || isAlive(d) || w.now() < (busyUntil.get(d.id) ?? 0)) continue
       log.info('draft note left over', { id: d.id, open: openNotes(d).length })
       await startWriter(d, true)
     }
@@ -392,6 +444,7 @@ export function draftsService(w: DraftWorld) {
 
   return {
     create,
+    createFromSession,
     saveFromAgent,
     edit,
     note,
@@ -409,9 +462,9 @@ export function draftsService(w: DraftWorld) {
       const writer = w.writer()
       return writer ? writer.fields(fresh) : Promise.resolve({ ok: false, why: 'missing', err: 'set up the Jira login and board in Tickets first' })
     },
-    owns: (id: string, caller: Pick<Agent, 'kind' | 'title' | 'jobId'>): boolean => {
+    owns: (id: string, caller: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId'>): boolean => {
       const d = w.store.get(id)
-      return !!d?.writer && isLinked(caller, d.writer)
+      return !!d?.writer && isWriter(caller, d.writer)
     },
     sweepKeep: (): Set<string> => new Set(w.store.all().flatMap(d => d.images)),
     fieldsOf: (id: string): DraftFields => need(id).fields,
