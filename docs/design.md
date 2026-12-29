@@ -34,6 +34,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A list to pick from is made of `Row`**, or `RowBox` when a row holds buttons of its own. `isMenu` is for a row that names a page or a group of settings.
 - **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
 - **Lists that can grow scroll** under a heading that stays. The sidebar shows five agents that need you, then the rest on request.
+- **A new page shows in the sidebar by itself.** The sidebar keeps the pages the user removed, not the ones that show, in `sidebar.ts`.
 
 ## Fonts
 

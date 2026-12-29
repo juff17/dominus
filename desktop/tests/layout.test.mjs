@@ -189,6 +189,25 @@ const STATES = [
     },
   ],
   [
+    'editing the pages, two removed',
+    async () => {
+      await t.escape()
+      await setSidebar(true)
+      await page.getByRole('button', { name: 'Edit pages' }).click()
+      await page.getByRole('button', { name: 'Remove Automations' }).click()
+      await page.getByRole('button', { name: 'Remove Diagrams' }).click()
+    },
+  ],
+  [
+    'editing the pages, none removed',
+    async () => {
+      await setSidebar(true)
+      await page.getByRole('button', { name: 'Edit pages' }).click()
+      await page.getByRole('button', { name: 'Add Automations' }).click()
+      await page.getByRole('button', { name: 'Add Diagrams' }).click()
+    },
+  ],
+  [
     'palette',
     async () => {
       await t.escape()
