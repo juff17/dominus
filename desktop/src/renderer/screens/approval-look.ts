@@ -1,6 +1,7 @@
+import type { Mark } from '../icons.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 
-const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!', follow: '◉' }
+const GLYPH: Record<string, Mark> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '▲', follow: '◉' }
 export const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', delete: 'Delete', resolve: 'Reply and resolve', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete', follow: 'Watch' }
 export const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushing…', reply: 'Posting…', comment: 'Posting…', general: 'Posting…', delete: 'Deleting…', resolve: 'Resolving…', jira: 'Posting…', retry: 'Retrying…', manual: 'Running…', deploy: 'Deploying…', move: 'Moving…', worktree: 'Deleting…', follow: 'Starting…' }
 

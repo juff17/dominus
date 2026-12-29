@@ -5,7 +5,7 @@ import type { Agent, AgentPr, Monitor } from '../api.ts'
 import type { Pr } from './monitors.tsx'
 import { ROLE_LABEL } from './role-model.ts'
 import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
-import { STATE } from '../states.ts'
+import { STATE, Tone } from '../states.ts'
 
 export type Member = Omit<PrFamily['agents'][number], 'part'> & { part: PrFamily['agents'][number]['part'] | null }
 export type PrNode = { family: PrFamily; agents: Member[] }
@@ -102,17 +102,16 @@ export type Facts = { checks: Line; reviews: Line; branch: Line | null }
 export function factsOf(p: Pick<Pr, 'pipeline' | 'reviews' | 'branch'>): Facts {
   const pipeline = { job: '', done: 0, total: 0, ...p.pipeline } as NonNullable<TicketPr['pipeline']>
   const reviews = reviewsOf(p)
-  const sub = 'var(--sub)'
   const isKnown = p.branch.state === 'ok' || p.branch.state === 'behind' || p.branch.state === 'conflict'
   const where = { hasConflict: p.branch.state === 'conflict', behind: p.branch.state === 'behind' ? (p.branch.behind ?? 0) : null } as TicketPr
   return {
-    checks: p.pipeline.state === 'none' ? { text: 'no checks', color: sub } : checksText(pipeline),
-    reviews: reviews.changes ? { text: 'changes asked', color: 'var(--warn)' } : { text: approvals(reviews), color: sub },
+    checks: p.pipeline.state === 'none' ? { text: 'no checks', tone: Tone.Quiet } : checksText(pipeline),
+    reviews: reviews.changes ? { text: 'changes asked', tone: Tone.Warn } : { text: approvals(reviews), tone: Tone.Quiet },
     branch: isKnown ? branchText(where) : null,
   }
 }
 
 export function troubleOf(f: Facts | null): Line | null {
-  if (f?.branch?.color === 'var(--danger)') return f.branch
-  return f?.reviews.color === 'var(--warn)' ? f.reviews : null
+  if (f?.branch?.tone === Tone.Danger) return f.branch
+  return f?.reviews.tone === Tone.Warn ? f.reviews : null
 }

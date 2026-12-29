@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { useApi } from '../api.ts'
 import { Dialog, Pill } from '../parts.tsx'
 import { Empty } from '../ui.tsx'
+import { Button } from '../button.tsx'
 
 type Kept = { name: string; bytes: number; text: string | null; isCut: boolean }
 
@@ -15,9 +16,9 @@ export function Files({ paths, src }: { paths: string[]; src: (n: number) => str
       </span>
       <div class="thumbs" data-testid="files">
         {paths.map((path, n) => (
-          <button key={n} type="button" class="b b-line mono" onClick={() => setOpen(n)}>
+          <Button key={n} class="mono" onClick={() => setOpen(n)}>
             {path.split('/').pop()}
-          </button>
+          </Button>
         ))}
       </div>
       {open !== null && paths[open] && <FileView src={src(open)} name={paths[open].split('/').pop() ?? ''} close={() => setOpen(null)} />}

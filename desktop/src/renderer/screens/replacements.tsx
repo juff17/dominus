@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { RemoveButton } from '../parts.tsx'
 import { Tone } from '../states.ts'
+import { Button } from '../button.tsx'
 
 const split = (rule: string): [string, string] => {
   const at = rule.indexOf('=')
@@ -55,9 +56,9 @@ export function ReplacementList({ label, value, change }: { label: string; value
       <div class="replacements-add">
         <input class="field" aria-label="When it hears" placeholder="When it hears" maxLength={60} value={heard} onInput={e => setHeard((e.target as HTMLInputElement).value)} />
         <input class="field" aria-label="Write" placeholder="Write" maxLength={60} value={meant} onInput={e => setMeant((e.target as HTMLInputElement).value)} />
-        <button type="submit" class="b b-fill" disabled={!isReady}>
+        <Button kind="main" isSubmit disabled={!isReady}>
           Add
-        </button>
+        </Button>
       </div>
       {isBad && (
         <span role="alert" class="in-tone" data-tone={Tone.Danger}>

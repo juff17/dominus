@@ -1,7 +1,8 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Brings, type UntrustedRepo, act, ago, home } from '../api.ts'
 import { Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
+import { Button } from '../button.tsx'
 
 const ONLY_IF = 'Trust it only if you know the code.'
 
@@ -80,12 +81,12 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
       <p>{whatRuns(r.brings)}</p>
       <BringsList brings={r.brings} />
       <div class="card-foot">
-        <button type="button" class="b b-line" disabled={busy !== null} onClick={() => void run(TrustAct.Dismiss)}>
+        <Button disabled={busy !== null} onClick={() => void run(TrustAct.Dismiss)}>
           Dismiss
-        </button>
-        <button type="button" class="b b-fill" disabled={busy !== null} onClick={() => void run(TrustAct.Trust)}>
+        </Button>
+        <Button kind="main" disabled={busy !== null} onClick={() => void run(TrustAct.Trust)}>
           {busy === TrustAct.Trust ? 'Starting…' : n === 1 ? 'Trust and start' : `Trust and start ${n}`}
-        </button>
+        </Button>
       </div>
     </div>
   )

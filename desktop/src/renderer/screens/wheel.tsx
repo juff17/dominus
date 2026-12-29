@@ -1,8 +1,9 @@
 import type { Tally } from '../../../../backend/services/monitors/tally.ts'
 import { Ink } from '../parts.tsx'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
 import { WHEEL, wheelOf } from './wheel-model.ts'
 import { openLink } from './worklinks.ts'
+import { IconButton } from '../button.tsx'
 
 export function Wheel({ tally }: { tally: Tally | null }) {
   const look = tally && wheelOf(tally)
@@ -22,7 +23,5 @@ export function Wheel({ tally }: { tally: Tally | null }) {
 }
 
 export const OpenIcon = ({ url, label }: { url: string; label: string }) => (
-  <button type="button" class="icon-btn small" aria-label={label} title={label} onClick={() => openLink(url)}>
-    <Icon d={ICON.external} size={12} width={2.2} />
-  </button>
+  <IconButton icon={ICON.external} isSmall label={label} onClick={() => openLink(url)} />
 )

@@ -43,7 +43,7 @@ export type TicketFields = { project: string; types: { id: string; name: string;
 
 export const STATE: Record<DraftState, Look> = {
   writing: lookOf('✻', Tone.Info, 'Writing…'),
-  ready: lookOf('●', Tone.Accent, 'Ready to review'),
+  ready: lookOf('✓', Tone.Ok, 'Ready to review'),
   revising: lookOf('✻', Tone.Info, 'Revising your note'),
   filing: lookOf('✻', Tone.Info, 'Submitting…'),
   refused: lookOf('✗', Tone.Danger, 'Not submitted'),

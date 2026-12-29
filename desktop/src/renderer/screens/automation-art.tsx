@@ -1,4 +1,4 @@
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
 import { type Answer, Picks, type Topic } from './automation-model.ts'
 
 const FACE = {
@@ -19,7 +19,7 @@ const MARK: Record<Answer, string> = {
   on: 'M7 .8L2.2 6.9h3.2L4.8 11.2 9.8 5H6.5z',
   auto: 'M7 .8L2.2 6.9h3.2L4.8 11.2 9.8 5H6.5z',
 }
-const HUES = ['var(--rose)', 'var(--mauve)', 'var(--sky)', 'var(--yellow)', 'var(--pink)']
+const HUES = ['var(--violet)', 'var(--violet)', 'var(--sky)', 'var(--yellow)', 'var(--pink)']
 const TOPS = [14, 10, 7, 11, 8, 13]
 
 export const Mark = ({ answer }: { answer: Answer }) => (

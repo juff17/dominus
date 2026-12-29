@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import type { Tally } from '../../../../backend/services/monitors/tally.ts'
 import { ago } from '../api.ts'
-import { Chevron } from '../ui.tsx'
+import { Chevron } from '../icons.tsx'
 import type { Pipeline } from './monitors.tsx'
 import type { Act } from './pipe-act-model.ts'
 import { PipeAct, PipeText } from './pipe-status.tsx'

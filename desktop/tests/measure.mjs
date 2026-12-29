@@ -49,7 +49,7 @@ export function measure() {
       if (r.right > fr.right + 1 || r.left < fr.left - 1) out.push(`${labelOf(el)} hangs off ${labelOf(float)}`)
     }
     if (!reachable && !clipped && (r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1)) out.push(`${labelOf(el)} is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`)
-    if ((el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab') && !ellipsis(el) && !el.closest('.card') && !el.querySelector(':scope > .shut-count') && el.scrollWidth > el.clientWidth + 2) out.push(`${labelOf(el)}: its text is ${el.scrollWidth}px in ${el.clientWidth}px`)
+    if ((el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab') && !ellipsis(el) && !el.closest('.card') && el.scrollWidth > el.clientWidth + 2) out.push(`${labelOf(el)}: its text is ${el.scrollWidth}px in ${el.clientWidth}px`)
   }
 
   for (const el of document.querySelectorAll('body *')) {
@@ -62,7 +62,7 @@ export function measure() {
   }
 
   const controls = things.filter(el => el.matches('button, input, textarea, select, [role=tab], [role=option]') && !el.classList.contains('scrim'))
-  const topLayer = el => el.closest('[role=dialog], .over, .drawer, [role=tooltip]')
+  const topLayer = el => el.closest('[role=dialog], .over, .drawer, .nav.covers, [role=tooltip]')
   const seen = el => {
     const r = el.getBoundingClientRect()
     const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
@@ -127,7 +127,7 @@ export function measure() {
 }
 
 export const SIZES = [
-  [960, 600],
+  [960, 540],
   [960, 1080],
   [1100, 700],
   [1280, 800],

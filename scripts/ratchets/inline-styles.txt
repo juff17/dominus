@@ -13,4 +13,3 @@ desktop/src/renderer/screens/logs/pop.tsx 1
 desktop/src/renderer/screens/logs/virtual.tsx 3
 desktop/src/renderer/screens/session.tsx 1
 desktop/src/renderer/split.tsx 1
-desktop/src/renderer/ui.tsx 1

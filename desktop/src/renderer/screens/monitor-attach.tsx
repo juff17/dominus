@@ -10,6 +10,7 @@ import { Pick } from '../ui.tsx'
 import { forgeName } from './logins.tsx'
 import type { Attach, Pr } from './monitors.tsx'
 import { useChoiceNames } from './settingchoices.ts'
+import { Button } from '../button.tsx'
 
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping'] as const
 
@@ -91,9 +92,9 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
         <span class="sub grow">
           Starts {counted(prs.length, 'monitor')} in the background
         </span>
-        <button type="button" class="b b-fill" disabled={busy} onClick={() => void start()}>
+        <Button kind="main" disabled={busy} onClick={() => void start()}>
           {busy ? 'Adding…' : 'Add monitor'}
-        </button>
+        </Button>
       </footer>
     </aside>
   )
@@ -115,9 +116,9 @@ export function PipeWatch({ onStarted }: { onStarted?: () => void }) {
     <footer class="pipe-watch">
       <span class="lbl">Watch a pipeline</span>
       <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} />
-      <button type="button" class="b b-accent" disabled={busy || !link.trim()} onClick={() => void watchStart()}>
+      <Button disabled={busy || !link.trim()} onClick={() => void watchStart()}>
         {busy ? 'Adding…' : 'Add monitor'}
-      </button>
+      </Button>
     </footer>
   )
 }

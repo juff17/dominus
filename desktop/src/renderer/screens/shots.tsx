@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
 import { Dialog, Pill, Stepper } from '../parts.tsx'
 import { Empty } from '../ui.tsx'
+import { Glyph } from '../icons.tsx'
 
 type Shot = { url: string | null; name: string; why?: string }
 
@@ -37,7 +38,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
         {shots.map((s, n) => (
           <div key={n} class="thumb">
             <button type="button" class="thumb-open" aria-label={`Open screenshot ${n + 1}: ${s.name}`} title={s.why || s.name} onClick={() => setOpen(n)}>
-              {s.url ? <img src={s.url} alt="" /> : <span class="sub tiny">{s.why ? '✗' : '…'}</span>}
+              {s.url ? <img src={s.url} alt="" /> : <span class="sub tiny">{s.why ? <Glyph mark="✗" /> : '…'}</span>}
             </button>
           </div>
         ))}

@@ -1,121 +1,133 @@
 import { PAGES } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
-import { Dialog, Screen, Sidebar, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { Dialog, Screen, act, go, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { useRef, useState } from 'preact/hooks'
-import type { ComponentChildren } from 'preact'
-import { Pill } from '../parts.tsx'
-import { STATE, Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
+import { closeCover, toggleSidebar, useSidebar } from '../sidebar.ts'
+import { useSync } from '../effects.ts'
+import { Button, IconButton } from '../button.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { useClickAway, useEscape } from '../ui.tsx'
+import { Queue, QueueRail } from './queue.tsx'
 import { useUnseenDrafts } from './drafts.tsx'
 import { useWatching } from './logs/reports.ts'
 
 const GEAR_PATH = artPath(GEAR)
 
-type Badge = { n: number; text: ComponentChildren; tone: Tone; label?: string }
-const MAX_SHUT_COUNT = 99
-const NEEDS = STATE.needs.glyph
-const WATCHING = STATE.watching.glyph
-const GROUPS = [...new Set(PAGES.map(p => p.group))]
-const most = (n: number): string => (n > MAX_SHUT_COUNT ? `${MAX_SHUT_COUNT}+` : `${n}`)
-const count = (n = 0, tone: Tone = Tone.Quiet, mark = ''): Badge[] => (n ? [{ n, text: mark ? `${mark} ${most(n)}` : most(n), tone }] : [])
+type Count = { n: number; tone?: Tone; says?: string }
+const MOST = 99
+const most = (n: number): string => (n > MOST ? `${MOST}+` : `${n}`)
+const firstOf = (...counts: Count[]): Count | undefined => counts.find(c => c.n > 0)
+const ITEMS = [...PAGES, { id: Screen.Settings, label: 'Settings' }] as const
 
 function popFor(page: Screen): (() => void) | null {
   const address = popAddress({ kind: PopKind.Page, page })
   return address && (() => popOut(address))
 }
 
-export function Nav() {
-  const { snapshot, isUp } = useLive()
-  const connection = isUp ? 'live' : snapshot ? 'reconnecting…' : 'connecting…'
-  const { route, sidebar } = useNav()
-  const shut = sidebar === Sidebar.Shut
+function useCounts(): Partial<Record<Screen, Count>> {
+  const { snapshot } = useLive()
+  const watching = useWatching()
+  const todos = useTodoCount()
+  const drafts = useUnseenDrafts()
   const c = snapshot?.counts
   const needs = (c?.needs ?? 0) + (snapshot?.untrusted?.length ?? 0)
-  const todoOpen = useTodoCount()
-  const draftsReady = useUnseenDrafts()
-  const watching = useWatching()
   const toApprove = snapshot?.proposals.length ?? 0
-  const hubNeeds = needs + (c?.proposals ?? 0)
-  const badges: Partial<Record<Screen, Badge[]>> = {
-    hub: count(hubNeeds, Tone.Warn, NEEDS),
-    board: count(needs, Tone.Warn, NEEDS),
-    session: count(snapshot?.agents.filter(a => a.lane !== null).length),
-    logs: watching.needs ? count(watching.needs, Tone.Warn, NEEDS) : count(watching.running, Tone.Watch, WATCHING),
-    monitors: [...count(c?.watching, Tone.Watch, WATCHING), ...(toApprove ? [{ n: toApprove, text: `${NEEDS} ${most(toApprove)}`, tone: Tone.Warn, label: `${toApprove} to approve` }] : [])],
-    approvals: [...count(c?.proposals, Tone.Warn, NEEDS), ...(c?.notes ? [{ n: c.notes, text: <NoteCount n={c.notes} />, tone: Tone.Note, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
-    tickets: count(draftsReady, Tone.Note),
-    todo: count(todoOpen),
+  const notes = c?.notes ?? 0
+  return {
+    hub: firstOf({ n: needs + (c?.proposals ?? 0), tone: Tone.Warn }),
+    board: firstOf({ n: needs, tone: Tone.Warn }),
+    session: firstOf({ n: snapshot?.agents.filter(a => a.lane !== null).length ?? 0 }),
+    logs: firstOf({ n: watching.needs, tone: Tone.Warn }, { n: watching.running, tone: Tone.Watch }),
+    monitors: firstOf({ n: toApprove, tone: Tone.Warn, says: `${toApprove} to approve` }, { n: c?.watching ?? 0, tone: Tone.Watch }),
+    approvals: firstOf({ n: c?.proposals ?? 0, tone: Tone.Warn }, { n: notes, tone: Tone.Note, says: `${notes} ${notes === 1 ? 'note' : 'notes'} from your agents` }),
+    tickets: firstOf({ n: drafts, tone: Tone.Note }),
+    todo: firstOf({ n: todos }),
   }
-  const item = (key: Screen, label: string) => {
-    const on = route.screen === key
-    const own = badges[key] ?? []
-    return (
-      <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} {...popClicks(popFor(key), () => void go({ screen: key }))} data-screen={key}>
-        <Icon d={ICON[key]} />
-        {!shut && <span class="grow ellipsis">{label}</span>}
-        {!shut &&
-          own.map(b => (
-            <Pill key={b.tone} tone={b.tone} title={b.label}>
-              {b.text}
-            </Pill>
-          ))}
-        {shut &&
-          own.map(b => (
-            <span key={b.tone} class="shut-count" data-tone={b.tone} aria-hidden="true">
-              {b.n > MAX_SHUT_COUNT ? `${MAX_SHUT_COUNT}+` : b.n}
-            </span>
-          ))}
-      </button>
-    )
-  }
+}
+
+export function Nav() {
+  const { isOpen, isCovering } = useSidebar()
+  const me = useRef<HTMLElement>(null)
+  const { route } = useNav()
+  useClickAway(me, isCovering, closeCover)
+  useEscape(closeCover)
+  useSync(() => {
+    closeCover()
+    return null
+  }, [route])
+  const toggle = <IconButton icon={ICON.sidebar} data-keeps-panel label={isOpen ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={isOpen} onClick={toggleSidebar} />
   return (
-    <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>
-      <div class="brand">
-        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" class="brand-mark">
-          <path d={GEAR_PATH} />
-        </svg>
-        {!shut && (
-          <span class="grow col">
-            <span class="brand-name">Dominus</span>
-            <span class="sub tiny" data-testid="connection">
-              <span class="in-tone" data-tone={isUp ? Tone.Ok : Tone.Danger}>●</span> {connection}
-            </span>
-          </span>
-        )}
-        <button type="button" class="icon-btn" data-keeps-panel aria-label={shut ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!shut} title={shut ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleSidebar}>
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
-            <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-            <path d="M9 4.5v15" />
-            <path d={shut ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
+    <>
+      {isCovering && <div class="nav-room" />}
+      <nav ref={me} aria-label="Dominus" class={`nav ${isOpen ? 'open' : 'shut'}${isCovering ? ' covers' : ''}`}>
+        <div class="brand">
+          <svg width="22" height="22" viewBox="-2 -2 28 28" aria-hidden="true" class="brand-mark">
+            <path d={GEAR_PATH} />
           </svg>
-        </button>
-      </div>
-      <button type="button" class="link search" data-keeps-panel aria-label="Search or run" title="Search or run" onClick={() => openDialog(Dialog.Palette)}>
-        <Icon d={ICON.search} size={16} width={2} />
-        {!shut && <span class="grow">Search or run…</span>}
-      </button>
-      <div class="starts">
-        <button type="button" class="b b-fill b-big" data-keeps-panel aria-label="New agent" title="New agent" onClick={() => openDialog(Dialog.NewAgent, {})}>
-          <Icon d={ICON.plus} size={shut ? 16 : 14} width={2} />
-          {!shut && 'New agent'}
-        </button>
-        <NewSession shut={shut} />
-      </div>
-      {GROUPS.map(name => (
-        <div key={name} class="nav-group">
-          {shut ? <span class="rule" aria-hidden="true" /> : <span class="side-label">{name}</span>}
-          {PAGES.filter(p => p.group === name).map(p => item(p.id, p.label))}
+          {isOpen && <BrandName />}
+          {isOpen && toggle}
         </div>
-      ))}
-      <div class="grow" />
-      {item(Screen.Settings, 'Settings')}
-    </nav>
+        {!isOpen && toggle}
+        <button type="button" class="link search" data-keeps-panel aria-label="Search or run" title="Search or run" onClick={() => openDialog(Dialog.Palette)}>
+          <Icon d={ICON.search} size={16} width={2} />
+          {isOpen && <span class="grow ellipsis">Search or run…</span>}
+          {isOpen && <span class="search-key">Ctrl K</span>}
+        </button>
+        <div class="starts">
+          <Button kind="main" size="big" icon={ICON.plus} data-keeps-panel aria-label="New agent" title="New agent" onClick={() => openDialog(Dialog.NewAgent, {})}>
+            {isOpen && 'New agent'}
+          </Button>
+          <NewSession />
+        </div>
+        <Pages />
+        {isOpen ? <Queue /> : <QueueRail />}
+      </nav>
+    </>
   )
 }
 
-function NewSession({ shut }: { shut: boolean }) {
+function BrandName() {
+  const { snapshot, isUp } = useLive()
+  return (
+    <span class="grow brand-text">
+      <span class="brand-name">Dominus</span>
+      <span class="sub tiny ellipsis" data-testid="connection">
+        <span class="in-tone" data-tone={isUp ? Tone.Ok : Tone.Danger}>
+          <Glyph mark="●" size={10} />
+        </span>
+        {isUp ? 'live' : snapshot ? 'reconnecting…' : 'connecting…'}
+      </span>
+    </span>
+  )
+}
+
+function Pages() {
+  const { route } = useNav()
+  const counts = useCounts()
+  return (
+    <div class="nav-pages">
+      {ITEMS.map(({ id, label }) => {
+        const count = counts[id]
+        return (
+          <button type="button" key={id} class="link item" aria-current={route.screen === id ? 'page' : undefined} aria-label={label} title={count?.says ? `${label}: ${count.says}` : label} {...popClicks(popFor(id), () => void go({ screen: id }))} data-screen={id}>
+            <Icon d={ICON[id]} />
+            <span class="item-name">{label}</span>
+            {count && (
+              <span class="nav-count" data-tone={count.tone}>
+                {most(count.n)}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function NewSession() {
   const { snapshot } = useLive()
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
@@ -130,21 +142,7 @@ function NewSession({ shut }: { shut: boolean }) {
     setBusy(false)
     if (res.isOk) openWhenListed(before, res.body)
   }
-  return (
-    <button type="button" class="b b-accent b-big" aria-label="New session" title="New session" disabled={busy} onClick={() => void start()}>
-      <Icon d={ICON.terminal} size={shut ? 16 : 14} width={2} />
-      {!shut && (busy ? 'Starting…' : 'New session')}
-    </button>
-  )
-}
-
-function NoteCount({ n }: { n: number }) {
-  return (
-    <>
-      <Icon d={ICON.note} size={11} width={2.4} />
-      {n}
-    </>
-  )
+  return <Button size="big" icon={ICON.terminal} aria-label="New session" title={busy ? 'Starting…' : 'New session'} disabled={busy} onClick={() => void start()} />
 }
 
 function useTodoCount(): number {

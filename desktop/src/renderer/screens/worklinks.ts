@@ -1,6 +1,6 @@
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
 import { D, opened, useApi } from '../api.ts'
-import { ICON } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
 import type { MoreAction } from './moreactions.tsx'
 
 export type TicketOf = { key: string; url: string | null }

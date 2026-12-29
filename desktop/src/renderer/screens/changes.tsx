@@ -9,8 +9,10 @@ import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Banner, Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
-import { Chevron, Empty, ICON, Icon } from '../ui.tsx'
+import { Chevron, ICON, Icon } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
+import { Button } from '../button.tsx'
 
 export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
 export type Changes = {
@@ -119,12 +121,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           </div>
           <div class="note-foot">
             <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
-            <button type="button" class="b b-line" onClick={() => setNote(null)}>
+            <Button onClick={() => setNote(null)}>
               Cancel
-            </button>
-            <button type="submit" class="b b-fill" disabled={sending || !note.text.trim() || Boolean(noteBlock)}>
+            </Button>
+            <Button kind="main" isSubmit disabled={sending || !note.text.trim() || Boolean(noteBlock)}>
               {sending ? 'Sending…' : `Send to ${name}`}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -133,7 +135,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
-        <button ref={toggle} type="button" class="b b-line base-pick" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)}>
+        <Button ref={toggle} class="base-pick" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)}>
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" class="drawn">
             <circle cx="6" cy="6" r="2.5" />
             <circle cx="6" cy="18" r="2.5" />
@@ -145,7 +147,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             {label}
           </b>{' '}
           <Chevron />
-        </button>
+        </Button>
         <DiffTools v={v} />
         {picker && (
           <div ref={menu} class="menu cd-menu" role="menu" aria-label="Compare against">
@@ -199,9 +201,9 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                 v={v}
                 line={{ plus, after: (path, r) => isNoteRow(path, r) && noteForm() }}
                 actions={(f, lineAt) => (
-                  <button type="button" class="b b-line b-small" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${f.path}`, lineAt()).then(opened)}>
+                  <Button size="small" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${f.path}`, lineAt()).then(opened)}>
                     Open in editor
-                  </button>
+                  </Button>
                 )}
               />
             </div>

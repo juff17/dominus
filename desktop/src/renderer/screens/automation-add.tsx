@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { call, messageOf } from '../api.ts'
 import { Tone } from '../states.ts'
-import { Empty, ICON, Icon, Search } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
+import { Empty, Search } from '../ui.tsx'
 import { type ForgeApp, Picks, type Row, type Topic, type View, isListed, matches } from './automation-model.ts'
+import { Button } from '../button.tsx'
 
 const ReplyStatus = { Found: 'found', Missing: 'missing', Unchecked: 'unchecked', Off: 'off', Invalid: 'invalid' } as const
 type ReplyStatus = (typeof ReplyStatus)[keyof typeof ReplyStatus]
@@ -32,10 +34,9 @@ export function AddRow(p: Props) {
   }, [isOpen])
   return (
     <span ref={box} class="auto-add">
-      <button ref={toggle} type="button" class="b b-line" aria-haspopup="dialog" aria-expanded={isOpen} disabled={p.busy} onClick={() => setOpen(x => !x)}>
-        <Icon d={ICON.plus} size={14} width={2} />
+      <Button icon={ICON.plus} ref={toggle} aria-haspopup="dialog" aria-expanded={isOpen} disabled={p.busy} onClick={() => setOpen(x => !x)}>
         {p.o.pick === Picks.People ? 'Add a person' : 'Add a repo'}
-      </button>
+      </Button>
       {isOpen && (
         <AddMenu
           {...p}
@@ -113,9 +114,9 @@ function AddMenu({ v, app, o, rows, add }: Props) {
         <span role="status" class="auto-said" data-tone={said.isBad ? Tone.Danger : undefined}>
           {said.message}
           {said.bot && (
-            <button type="button" class="b b-line" onClick={() => void check(said.bot ?? '')}>
+            <Button onClick={() => void check(said.bot ?? '')}>
               Use {said.bot}
-            </button>
+            </Button>
           )}
         </span>
       )}

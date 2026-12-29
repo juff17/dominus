@@ -1,6 +1,6 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
 import { Ink, Pill } from '../../parts.tsx'
-import { STATE, Tone } from '../../states.ts'
+import { colorOf, STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
 import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
@@ -11,6 +11,7 @@ import { failedWhy } from '../ticket-sheet.tsx'
 import { FetchState, Lane, type Ticket, TicketParent, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
 import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
+import { Marked } from '../../icons.tsx'
 
 export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
 
@@ -67,8 +68,8 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         </span>
         <TicketParent name={t.parent} />
         {status && (
-          <Ink class="ellipsis hw-aside" title={status} color={moving ? 'var(--sub)' : refused ? 'var(--danger)' : line.color}>
-            {status}
+          <Ink class="ellipsis hw-aside" title={status} color={colorOf(moving ? Tone.Quiet : refused ? Tone.Danger : line.tone)}>
+            <Marked>{status}</Marked>
           </Ink>
         )}
       </button>

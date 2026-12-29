@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, call, currentNav, enc, opened, useApi, useOnce } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Banner, CloseButton, Ink, LineCount, Pill, RemoveButton } from '../parts.tsx'
+import { Banner, CloseButton, LineCount, RemoveButton, Badge, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
-import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { Empty, Scrim, Seg } from '../ui.tsx'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
 import { type Draft, DraftState, type Fields, REFUSED, RefusedBy, STATE, type TicketFields, titleOf } from './draft-model.ts'
@@ -16,6 +17,7 @@ import { Mark, diffMarkdown } from '../markdowndiff.ts'
 import { sprintText } from './draft-names.ts'
 import { editOf, followed, isEdited } from './draft-edit.ts'
 import { stepOf } from './draft-paging.ts'
+import { Button } from '../button.tsx'
 
 export const CardView = { Preview: 'preview', Markdown: 'markdown' } as const
 export type CardView = (typeof CardView)[keyof typeof CardView]
@@ -161,15 +163,13 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
         <header>
           <span class="said">{d.board.name}</span>
           <span class="sub">/</span>
-          {isFiled ? <span class="mono ticket-key">{d.filed?.key}</span> : <Pill>{d.version ? `Draft · v${d.label}` : 'Draft'}</Pill>}
-          <Ink class="draft-state" color={STATE[d.state].color}>
-            {STATE[d.state].glyph} {STATE[d.state].name}
-          </Ink>
+          {isFiled ? <span class="mono ticket-key">{d.filed?.key}</span> : <Tag>{d.version ? `Draft · v${d.label}` : 'Draft'}</Tag>}
+          <Badge look={STATE[d.state]} />
           <span class="grow" />
           {version && (
-            <button type="button" class="b b-line" aria-pressed={isDiff} disabled={!prior} onClick={toggleDiff} title={prior ? `Compare v${version.label} with v${prior.label}` : `v${version.label} is the first version`}>
+            <Button aria-pressed={isDiff} disabled={!prior} onClick={toggleDiff} title={prior ? `Compare v${version.label} with v${prior.label}` : `v${version.label} is the first version`}>
               Show diff
-            </button>
+            </Button>
           )}
           {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={[CardView.Preview, CardView.Markdown] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={pickView} />}
           <CloseButton onClick={close} />
@@ -180,7 +180,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               <div data-refused>
                 <Banner tone={Tone.Danger} role="alert">
                   <b>
-                    {STATE.refused.glyph} {REFUSED[d.refused.by ?? RefusedBy.Dominus]}
+                    <Glyph mark={STATE.refused.glyph} /> {REFUSED[d.refused.by ?? RefusedBy.Dominus]}
                   </b>
                   <span class="draft-said">{d.refused.err}</span>
                   <span class="said">{d.refused.by === RefusedBy.Stopped ? 'Your draft is kept as it was.' : 'Your draft is kept as it was. Fix it and submit again, or ask the agent below.'}</span>
@@ -190,14 +190,14 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
             {isFiled && d.filed && (
               <Banner tone={Tone.Ok}>
                 <span class="banner-row">
-                  <b>{STATE.filed.glyph}</b>
+                  <Glyph mark={STATE.filed.glyph} />
                   <span class="draft-said grow">
                     Submitted as <b>{d.filed.key}</b> {ago(d.filed.at)} ago. This copy is read-only: change it in Jira.
                   </span>
-                  <button type="button" class="b b-line" onClick={() => void D().open.url(d.filed?.url ?? '').then(opened)}>
+                  <Button onClick={() => void D().open.url(d.filed?.url ?? '').then(opened)}>
                     Open in Jira
                     <Icon d={ICON.external} size={12} width={2.2} />
-                  </button>
+                  </Button>
                 </span>
               </Banner>
             )}
@@ -224,19 +224,19 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                       )}
                     </span>
                     {isDiff && cause && (
-                      <button type="button" class="b b-line" onClick={() => setFlashed(cause.key)}>
+                      <Button onClick={() => setFlashed(cause.key)}>
                         See the note
-                      </button>
+                      </Button>
                     )}
                     {viewing && (
-                      <button type="button" class="b b-line" onClick={() => show(d.version)}>
+                      <Button onClick={() => show(d.version)}>
                         Back to v{d.label}
-                      </button>
+                      </Button>
                     )}
                     {viewing && !isFiled && (
-                      <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                      <Button kind="main" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
                         {doing === Doing.Restore ? 'Restoring…' : `Restore as v${nextMajor(d.versions)}`}
-                      </button>
+                      </Button>
                     )}
                   </span>
                 </Banner>
@@ -254,21 +254,17 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   <Banner>
                     <span class="banner-row">
                       <span class="in-tone" data-tone={Tone.Warn}>
-                        ●
+                        <Glyph mark="●" />
                       </span>
                       <span class="grow">
                         Your edit, not saved. Saving makes it v{nextMajor(d.versions)}.{isBehind ? ` v${d.label} was saved since you began. It stays in Version history.` : ''}
                       </span>
-                      <button
-                        type="button"
-                        class="b b-line"
-                        onClick={() => setEdit(editOf(d))}
-                      >
+                      <Button onClick={() => setEdit(editOf(d))}>
                         Revert
-                      </button>
-                      <button type="button" class="b b-fill" disabled={busy || isBusy} onClick={save}>
+                      </Button>
+                      <Button kind="main" disabled={busy || isBusy} onClick={save}>
                         {doing === Doing.Save ? 'Saving…' : isBehind ? `Save over v${d.label}` : 'Save'}
-                      </button>
+                      </Button>
                     </span>
                   </Banner>
                 )}
@@ -300,9 +296,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                   }}
                 >
                   <PromptBox label="Note to the agent" isDisabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} />
-                  <button type="submit" class="b b-line" disabled={busy || !!stuck || !note.trim()}>
+                  <Button isSubmit disabled={busy || !!stuck || !note.trim()}>
                     Send
-                  </button>
+                  </Button>
                 </form>
               </div>
             )}
@@ -310,9 +306,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
           <aside aria-label="Details" class="draft-side">
             {!isFiled && (
               <div class="draft-ask">
-                <button type="button" class="b b-fill draft-wide" disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                <Button kind="main" class="draft-wide" disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
                   {isBusy || doing === Doing.Submit ? 'Submitting…' : 'Submit to Jira'}
-                </button>
+                </Button>
                 <span class="said">
                   Submits {d.version ? `v${d.label}` : 'it'} to {d.board.name}, in {sprintText(fields, d.fields.sprint)}, with its images. Nothing is sent before you press it.
                 </span>
@@ -324,9 +320,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
             {!isFiled && (
               <>
                 <span class="grow" />
-                <button type="button" class="b b-danger draft-wide" disabled={busy || isBusy} onClick={discard}>
+                <Button kind="danger" class="draft-wide" disabled={busy || isBusy} onClick={discard}>
                   Discard draft
-                </button>
+                </Button>
               </>
             )}
           </aside>

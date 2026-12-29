@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
-import { Dialog, Ink, Pill, Tag } from '../parts.tsx'
+import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
 import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
@@ -8,6 +8,7 @@ import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
 import { neighboursOf } from './draft-paging.ts'
+import { Button } from '../button.tsx'
 
 export const useDrafts = () => useApi<DraftList>('/v1/tickets/drafts')
 
@@ -115,10 +116,8 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
 
 const StateOf = ({ d }: { d: Draft }) => (
   <span class="draft-state">
-    <Ink color={STATE[d.state].color}>
-      {STATE[d.state].glyph} {STATE[d.state].name}
-    </Ink>
-    {d.isUnseen && <Pill>New</Pill>}
+    <Badge look={STATE[d.state]} />
+    {d.isUnseen && <Tag>New</Tag>}
   </span>
 )
 
@@ -186,12 +185,12 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
       </div>
       <footer>
         <span class="said grow">It waits in Drafts. Nothing goes to Jira until you submit it.</span>
-        <button type="button" class="b b-line b-big" onClick={close}>
+        <Button size="big" onClick={close}>
           Cancel
-        </button>
-        <button type="button" class="b b-fill b-big" disabled={busy || !ask.trim()} onClick={submit}>
+        </Button>
+        <Button kind="main" size="big" disabled={busy || !ask.trim()} onClick={submit}>
           {busy ? 'Writing…' : 'Write draft'}
-        </button>
+        </Button>
       </footer>
     </>
   )

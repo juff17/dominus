@@ -3,6 +3,7 @@ import { call, enc, home, messageOf, useApi } from '../api.ts'
 import { Banner, Dialog } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { type Pasted, Pick, Thumbs, autoFocus } from '../ui.tsx'
+import { Button } from '../button.tsx'
 
 export type Editable = { id: string; title: string; category: string; type: string | null; note: string; root: string; repo: string }
 type Repo = { repo: string; root: string }
@@ -59,12 +60,12 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
         <>
           {add && !add.images.length && <span class="sub todo-hint">Paste images to attach them</span>}
           <span class="grow" />
-          <button type="button" class="b b-line b-big" onClick={close}>
+          <Button size="big" onClick={close}>
             Cancel
-          </button>
-          <button type="button" class="b b-fill b-big" onClick={() => void save()} disabled={busy || !title.trim()}>
+          </Button>
+          <Button kind="main" size="big" onClick={() => void save()} disabled={busy || !title.trim()}>
             {busy ? (todo ? 'Saving…' : 'Adding…') : todo ? 'Save' : 'Add todo'}
-          </button>
+          </Button>
         </>
       }
     >

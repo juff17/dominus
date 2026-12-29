@@ -8,7 +8,9 @@ import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrol
 import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
 import { Banner, Check, Ink, LineCount, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
-import { Chevron, Empty, ICON, Icon } from './ui.tsx'
+import { Chevron, ICON } from './icons.tsx'
+import { Empty } from './ui.tsx'
+import { Button, IconButton } from './button.tsx'
 
 export type ViewerFile = TreeFile & { review?: FileReview }
 export type DiffSource = { key: string; url: (path: string, full: boolean) => string; deps: readonly unknown[] }
@@ -219,9 +221,7 @@ export type Viewer<F extends ViewerFile> = ReturnType<typeof useChangesViewer<F>
 const TreeButton = ({ isShown, set }: { isShown: boolean; set: (on: boolean) => void }) => {
   const label = isShown ? 'Hide file tree' : 'Show file tree'
   return (
-    <button type="button" class="icon-btn" aria-label={label} aria-expanded={isShown} title={label} onClick={() => set(!isShown)}>
-      <Icon d={ICON.tree} size={14} width={2} />
-    </button>
+    <IconButton icon={ICON.tree} label={label} aria-expanded={isShown} onClick={() => set(!isShown)} />
   )
 }
 
@@ -279,9 +279,9 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
       <span class="grow" />
       <AllViewed done={files.filter(v.o.isViewed).length} total={n} set={v.markAll} />
       {n > 1 && (
-        <button type="button" class="b b-line" onClick={() => v.setShut(v.shut.size ? new Set() : new Set(files.map(f => f.path)))}>
+        <Button onClick={() => v.setShut(v.shut.size ? new Set() : new Set(files.map(f => f.path)))}>
           {v.shut.size ? 'Expand all' : 'Collapse all'}
-        </button>
+        </Button>
       )}
       <LayoutSeg layout={v.savedLayout} narrow={v.isNarrow} setLayout={v.setLayout} />
       <Stepper isVertical prev={{ label: 'Previous change', title: 'Previous change (p)', onClick: () => v.step(-1) }} next={{ label: 'Next change', title: 'Next change (n)', onClick: () => v.step(1) }} />

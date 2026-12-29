@@ -13,6 +13,7 @@ import { numberOf, refOf, repoOf } from './pipeline-jobs-model.ts'
 import { PipelineJobs } from './pipeline-jobs.tsx'
 import { PipelineRow } from './pipeline-row.tsx'
 import { useSettingRow } from './settingchoices.ts'
+import { Button } from '../button.tsx'
 
 const SHOW_KEY = 'monitors.pipelines.show'
 
@@ -47,15 +48,15 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
       actions={
         isOpen &&
         isLive(p) && (
-          <button type="button" class="b b-line b-small" disabled={busy} onClick={cancel}>
+          <Button size="small" disabled={busy} onClick={cancel}>
             {busy ? 'Canceling…' : 'Cancel run'}
-          </button>
+          </Button>
         )
       }
       end={
-        <button type="button" class="b b-line b-small" title="Leave it out of this list" onClick={hide}>
+        <Button size="small" title="Leave it out of this list" onClick={hide}>
           Hide
-        </button>
+        </Button>
       }
     >
       {isOpen && <PipelineJobs p={p} ask={ask} acted={acted} />}

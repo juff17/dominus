@@ -1,12 +1,12 @@
-[data-code="dominus"] .cd-t .hljs-keyword, [data-code="dominus"] .cd-t .hljs-selector-tag { color: var(--mauve); }
+[data-code="dominus"] .cd-t .hljs-keyword, [data-code="dominus"] .cd-t .hljs-selector-tag { color: var(--violet); }
 [data-code="dominus"] .cd-t .hljs-built_in, [data-code="dominus"] .cd-t .hljs-variable.language_ { color: var(--sky); }
 [data-code="dominus"] .cd-t .hljs-type, [data-code="dominus"] .cd-t .hljs-title.class_, [data-code="dominus"] .cd-t .hljs-selector-class, [data-code="dominus"] .cd-t .hljs-selector-id { color: var(--yellow); }
 [data-code="dominus"] .cd-t .hljs-title, [data-code="dominus"] .cd-t .hljs-title.function_, [data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-attr { color: var(--blue); }
 [data-code="dominus"] .cd-t .hljs-string, [data-code="dominus"] .cd-t .hljs-char, [data-code="dominus"] .cd-t .hljs-code, [data-code="dominus"] .cd-t .hljs-addition { color: var(--green); }
-[data-code="dominus"] .cd-t .hljs-number, [data-code="dominus"] .cd-t .hljs-literal, [data-code="dominus"] .cd-t .hljs-symbol { color: var(--peach); }
+[data-code="dominus"] .cd-t .hljs-number, [data-code="dominus"] .cd-t .hljs-literal, [data-code="dominus"] .cd-t .hljs-symbol { color: var(--orange); }
 [data-code="dominus"] .cd-t .hljs-regexp, [data-code="dominus"] .cd-t .hljs-meta, [data-code="dominus"] .cd-t .hljs-template-tag, [data-code="dominus"] .cd-t .hljs-template-variable { color: var(--pink); }
 [data-code="dominus"] .cd-t .hljs-comment, [data-code="dominus"] .cd-t .hljs-quote { color: var(--muted); font-style: italic; }
-[data-code="dominus"] .cd-t .hljs-doctag { color: var(--rose); }
+[data-code="dominus"] .cd-t .hljs-doctag { color: var(--violet); }
 [data-code="dominus"] .cd-t .hljs-name, [data-code="dominus"] .cd-t .hljs-tag, [data-code="dominus"] .cd-t .hljs-link { color: var(--accent); }
 [data-code="dominus"] .cd-t .hljs-attribute, [data-code="dominus"] .cd-t .hljs-selector-attr, [data-code="dominus"] .cd-t .hljs-selector-pseudo, [data-code="dominus"] .cd-t .hljs-property { color: var(--sapphire); }
 [data-code="dominus"] .cd-t .hljs-bullet, [data-code="dominus"] .cd-t .hljs-params { color: var(--soft); }

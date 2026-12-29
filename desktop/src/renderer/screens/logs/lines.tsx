@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, ago, messageOf, call, say, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { CloseButton, Dot, Ink } from '../../parts.tsx'
-import { Chevron, ICON, Icon } from '../../ui.tsx'
+import { Chevron, ICON, Icon } from '../../icons.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
+import { Button } from '../../button.tsx'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
 export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--faint)', debug: 'var(--border-strong)' }
@@ -97,18 +98,18 @@ export function Toolbar({ n, onAsk, onComment, canWatch, onWatch, onCopy, onClea
       <b>
         {n.toLocaleString('en-US')} line{n === 1 ? '' : 's'}
       </b>
-      <button type="button" class="b b-quiet" onClick={onComment}>
+      <Button kind="quiet" onClick={onComment}>
         Comment
-      </button>
-      <button type="button" class="b b-quiet" disabled={!canWatch} title={canWatch ? undefined : 'Pick a line you can see to watch for it'} onClick={onWatch}>
+      </Button>
+      <Button kind="quiet" disabled={!canWatch} title={canWatch ? undefined : 'Pick a line you can see to watch for it'} onClick={onWatch}>
         Watch for this
-      </button>
-      <button type="button" class="b b-quiet" onClick={onCopy}>
+      </Button>
+      <Button kind="quiet" onClick={onCopy}>
         Copy
-      </button>
-      <button type="button" class="b b-fill" disabled={busy} onClick={onAsk}>
+      </Button>
+      <Button kind="main" disabled={busy} onClick={onAsk}>
         Ask
-      </button>
+      </Button>
       <CloseButton label="Clear selection" onClick={onClear} />
     </div>
   )
@@ -140,12 +141,12 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
       }}
     >
       <PromptBox label="Comment on these lines" placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} />
-      <button type="button" class="b b-line" onClick={onCancel}>
+      <Button onClick={onCancel}>
         Cancel
-      </button>
-      <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
+      </Button>
+      <Button kind="main" isSubmit disabled={busy || !text.trim()}>
         {busy ? 'Sending…' : 'Send'}
-      </button>
+      </Button>
     </form>
   )
 }
@@ -243,9 +244,9 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
           }}
         >
           <PromptBox box={input} label="Reply" placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} />
-          <button type="submit" class="b b-fill" disabled={busy || !reply.trim()}>
+          <Button kind="main" isSubmit disabled={busy || !reply.trim()}>
             {busy ? 'Sending…' : 'Send'}
-          </button>
+          </Button>
         </form>
       ) : (
         <div class="log-note-foot">

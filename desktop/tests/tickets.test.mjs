@@ -28,7 +28,7 @@ test('a ticket’s Start reviewer button starts the review in one click, with no
   const drawer = page.locator('aside[aria-label=ENG-2]')
   await drawer.waitFor()
   assert.equal(await drawer.getByRole('textbox').count(), 0)
-  assert.equal(await drawer.getByRole('button', { name: 'Start worker', exact: true }).evaluate(b => b.classList.contains('b-fill')), true)
+  assert.equal(await drawer.getByRole('button', { name: 'Start worker', exact: true }).evaluate(b => b.classList.contains('b-main')), true)
   const before = w.calls('claude-calls').length
   await drawer.getByRole('button', { name: 'Start reviewer', exact: true }).click()
   const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
@@ -61,7 +61,7 @@ test('a click outside a ticket closes it, and a click or a drag from inside or a
   await nav('tickets')
   const first = page.locator('[data-ticket=ENG-1]')
   const sheet = page.locator('aside[aria-label=ENG-1]')
-  const title = page.getByRole('main', { name: 'Tickets' }).getByRole('heading', { name: 'Tickets', exact: true })
+  const title = page.getByTestId('titlebar').getByRole('heading', { name: 'Tickets', exact: true })
   await first.click()
   await sheet.getByRole('article', { name: 'Description' }).waitFor()
 
@@ -350,7 +350,7 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   await page.getByRole('button', { name: 'Edit layout' }).click()
   await page.getByRole('button', { name: 'Add a widget' }).click()
   await page.getByRole('button', { name: 'Add Ticket board' }).click()
-  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByTestId('titlebar').getByRole('button', { name: 'Done' }).click()
   const board = page.locator('[data-widget=ticket-board]')
   const card = board.locator('[data-ticket=ENG-1]')
   await card.waitFor()

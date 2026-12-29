@@ -1,9 +1,9 @@
 .pal { width: min(960px, 92vw); max-height: calc(100vh - 130px); }
-.pal-box { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--raised); }
+.pal-box { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .pal-box input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font: var(--text-lg) var(--font-ui); }
 .pal-list { flex: 0 1 auto; min-height: 0; max-height: 560px; display: flex; flex-direction: column; padding: 6px; overflow: auto; }
 .pal-group { display: flex; flex-direction: column; }
 .pal-group .side-label { padding: 10px 10px 4px; }
 .pal-row { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius-md); }
 .pal-row[aria-selected=true] { background: var(--selected); }
-.pal-mark { width: 22px; flex-shrink: 0; display: flex; justify-content: center; font-weight: 700; }
+.pal-mark { width: 22px; flex-shrink: 0; display: flex; justify-content: center; }

@@ -2,22 +2,26 @@ import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
 import { STATE, type Tone, colorOf } from '../states.ts'
 import { Ink } from '../parts.tsx'
-import { Chevron, Empty } from '../ui.tsx'
-import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark, pageOf, tagColor, tagLabel } from './event-history.ts'
+import { Chevron, Glyph, type Mark, Marked } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
+import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark as CheckMark, pageOf, tagColor, tagLabel } from './event-history.ts'
 
 const FIRST = 8
 const STEP = 10
 
-const MARK: Record<Mark, { glyph: string; tone: Tone }> = {
+const MARK: Record<CheckMark, { glyph?: Mark; tone: Tone }> = {
   '✓': STATE.done,
   '✗': STATE.failed,
   '⊘': { glyph: '⊘', tone: 'quiet' },
   '⏳': STATE.working,
   '⏸': { glyph: '⏸', tone: 'warn' },
-  '': { glyph: '', tone: 'quiet' },
+  '': { tone: 'quiet' },
 }
 
-const MarkOf = ({ mark }: { mark: Mark }) => <Ink color={colorOf(MARK[mark].tone)}>{MARK[mark].glyph}</Ink>
+const MarkOf = ({ mark }: { mark: CheckMark }) => {
+  const { glyph, tone } = MARK[mark]
+  return <Ink color={colorOf(tone)}>{glyph && <Glyph mark={glyph} size={12} />}</Ink>
+}
 
 const EventTag = ({ tag, text }: { tag: string; text?: string }) => (
   <Ink class="mono ellipsis event-tag" color={tagColor(tag, text)}>
@@ -110,7 +114,9 @@ export function Events({ rows }: { rows: EventRow[] }) {
             <li key={r.key} data-row class="event">
               <span class="age">{ago(r.at)}</span>
               <EventTag tag={r.tag} text={r.text} />
-              <span>{r.text.replaceAll('⏳', STATE.working.glyph)}</span>
+              <span>
+                <Marked>{r.text.replaceAll('⏳', STATE.working.glyph)}</Marked>
+              </span>
             </li>
           ),
         )}

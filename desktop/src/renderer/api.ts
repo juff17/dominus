@@ -378,13 +378,11 @@ export function useSetting(key: string): unknown {
 export const Screen = { ...PageId, Settings: 'settings' } as const
 export type Screen = (typeof Screen)[keyof typeof Screen]
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean; visit?: number }
-export const Sidebar = { Open: 'open', Shut: 'shut' } as const
-export type Sidebar = (typeof Sidebar)[keyof typeof Sidebar]
 export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
 export type Dialog = (typeof Dialog)[keyof typeof Dialog]
-type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; sidebar: Sidebar; opened: number; lastAgent: string | null; lastSession?: string }
+type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; lastAgent: string | null; lastSession?: string }
 export const popped = popOfHash(globalThis.location?.hash ?? '')
-let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: Sidebar.Shut, opened: 0, lastAgent: null }
+let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, opened: 0, lastAgent: null }
 const navChanges = changes()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
@@ -419,7 +417,6 @@ export function go(route: Route): Promise<boolean> {
 export const asking = (): boolean => question !== null || leaving !== null
 export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
-export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === Sidebar.Open ? Sidebar.Shut : Sidebar.Open })
 export const currentNav = (): Nav => nav
 
 export function usePinned<T extends { id: string }>(items: readonly T[], key: 'id' | 'agentId'): T | null | undefined {

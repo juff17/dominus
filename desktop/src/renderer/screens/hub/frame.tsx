@@ -4,8 +4,10 @@ import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../
 import { D, ago, useApi } from '../../api.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
-import { Empty, ICON, Icon } from '../../ui.tsx'
+import { ICON, Icon } from '../../icons.tsx'
+import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
+import { Button, IconButton } from '../../button.tsx'
 
 export type Hot = { text: string; color: string }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
@@ -84,13 +86,9 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
               {hot.text}
             </Ink>
           )}
-          <button type="button" class="icon-btn small hw-dots" aria-label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop}>
-            <Icon d={ICON.more} size={14} width={4} />
-          </button>
+          <IconButton icon={ICON.more} isSmall class="hw-dots" label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop} />
           {c.editing && (
-            <button type="button" class="icon-btn small stops" aria-label={`Remove ${c.kind.name}`} onClick={c.drop} onPointerDown={stop}>
-              <Icon d={ICON.close} size={12} width={2.2} />
-            </button>
+            <IconButton icon={ICON.close} isSmall isStop label={`Remove ${c.kind.name}`} onClick={c.drop} onPointerDown={stop} />
           )}
         </header>
         <div class={`hw-body${isLive ? ' live' : ''}`} inert={c.editing && !isLive}>{shown ? <ShownState shown={shown} /> : children}</div>
@@ -178,9 +176,9 @@ export function ShownState({ shown }: { shown: Shown }) {
     <div class="hw-msg" data-shown={shown.kind}>
       <Empty>{shown.kind === ShownKind.Error ? <span class="in-tone" data-tone={Tone.Danger}>{shown.text}</span> : shown.text}</Empty>
       {shown.act && (
-        <button type="button" class="b b-line" onClick={shown.act.run}>
+        <Button onClick={shown.act.run}>
           {shown.act.name}
-        </button>
+        </Button>
       )}
     </div>
   )

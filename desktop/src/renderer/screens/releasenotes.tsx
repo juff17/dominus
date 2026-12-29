@@ -3,9 +3,10 @@ import { D, openDialog, opened } from '../api.ts'
 import { diffMarkdown } from '../markdowndiff.ts'
 import { Banner, Dialog } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
 import { Markdown } from './draft-markdown.tsx'
 import { install } from './updatenotice.tsx'
+import { Button } from '../button.tsx'
 
 type Notes = Awaited<ReturnType<ReturnType<typeof D>['app']['releaseNotes']>>
 
@@ -63,13 +64,13 @@ export function ReleaseNotes({ version, isInstalling }: { version: string; isIns
       footer={
         <>
           <span class="said grow">{isInstalling ? 'The app restarts when it’s ready; your agents keep running.' : 'Updating restarts the app; your agents keep running.'}</span>
-          <button type="button" class="b b-line" onClick={() => void D().open.url(`https://github.com/juff17/dominus/releases/tag/v${version}`).then(opened)}>
+          <Button onClick={() => void D().open.url(`https://github.com/juff17/dominus/releases/tag/v${version}`).then(opened)}>
             View on GitHub
             <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
-          <button type="button" class="b b-fill" disabled={isInstalling} onClick={() => void install()}>
+          </Button>
+          <Button kind="main" disabled={isInstalling} onClick={() => void install()}>
             {isInstalling ? 'Updating…' : 'Update'}
-          </button>
+          </Button>
         </>
       }
     >

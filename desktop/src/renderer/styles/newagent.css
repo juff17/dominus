@@ -15,7 +15,7 @@
 .folder-more { width: 14px; display: flex; flex-shrink: 0; color: var(--dim); }
 .folder-rows .pane-said { padding: 12px 16px; font-family: var(--font-ui); }
 .folder-rows .tag { background: var(--border); color: var(--fg); }
-.folder-menu .key-hints { margin: 6px -6px -6px; padding: 8px 16px; border-top: 1px solid var(--raised); }
+.folder-menu .key-hints { margin: 6px -6px -6px; padding: 8px 16px; border-top: 1px solid var(--hairline); }
 .hub-start-prs .host-problem { display: flex; }
 .hub-start-prs .host-problem .banner { flex: 1; }
 .agent-form { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; overflow: auto; }

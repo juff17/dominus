@@ -3,9 +3,11 @@ import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } fr
 import { changes, useAdjust } from '../../effects.ts'
 import { STATE } from '../../states.ts'
 import { Dot } from '../../parts.tsx'
-import { ICON, Icon } from '../../ui.tsx'
-import { AgentTerminal, stopAgent } from '../session.tsx'
+import { ICON, Icon } from '../../icons.tsx'
+import { stopAgent } from '../../stopagent.ts'
+import { AgentTerminal } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
+import { Button, IconButton } from '../../button.tsx'
 
 const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
 type ChatState = (typeof ChatState)[keyof typeof ChatState]
@@ -154,9 +156,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
           <h2>{name}</h2>
           <span class="ellipsis grow sub">{says}</span>
           {actions}
-          <button type="button" class="icon-btn" aria-label={`Close ${name}`} title="Close" onClick={onToggle}>
-            <Icon d={ICON.down} size={14} width={2} />
-          </button>
+          <IconButton icon={ICON.down} label={`Close ${name}`} title="Close" onClick={onToggle} />
         </header>
         {children}
       </section>
@@ -183,9 +183,7 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   const isKept = live !== '' && keptFor === live
   const isLeft = live !== '' && leftFor === live
   const end = agent && live && (
-    <button type="button" class="icon-btn stops" aria-label={`Stop ${chat.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)}>
-      <Icon d={ICON.stop} size={14} width={2} />
-    </button>
+    <IconButton icon={ICON.stop} isStop label={`Stop ${chat.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)} />
   )
   return (
     <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
@@ -195,18 +193,18 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
           {isLeft ? (
             <>
               <span>You left the chat. It keeps running in the background.</span>
-              <button type="button" class="b b-accent" onClick={() => setLeftFor('')}>
+              <Button onClick={() => setLeftFor('')}>
                 Open the chat
-              </button>
+              </Button>
             </>
           ) : isStarting || state === ChatState.Running ? (
             <span>Starting the chat…</span>
           ) : (
             <>
               <span>{state === ChatState.Stopped ? 'The chat is stopped. Its conversation is kept.' : 'Ask about what’s on screen. It can search further back and check pods, and it changes nothing.'}</span>
-              <button type="button" class="b b-accent" onClick={() => void chat.open()}>
+              <Button onClick={() => void chat.open()}>
                 {state === ChatState.Stopped ? 'Restart the chat' : 'Start the chat'}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -226,9 +224,9 @@ function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: st
     return (
       <div class="log-chat-empty">
         <span>This agent is stopped.</span>
-        <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
+        <Button onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
           Restart
-        </button>
+        </Button>
       </div>
     )
   return <AgentTerminal key={agent.id} a={agent} />

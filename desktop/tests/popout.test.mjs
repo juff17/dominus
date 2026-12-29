@@ -137,7 +137,7 @@ test('Ctrl+click and middle-click open a window, and the main window stays where
   await popAt('agent/s-done/terminal')
   await main.locator('nav[aria-label=Dominus] [data-screen=todo]').click({ modifiers: ['Control'] })
   const todo = await popAt('page/todo')
-  await todo.getByRole('heading', { name: 'Todo' }).waitFor()
+  await todo.getByRole('main', { name: 'Todo' }).waitFor()
   assert.equal(await popButton(todo, 'Todo').count(), 0)
   await main.getByRole('main', { name: 'Board' }).waitFor()
   await main.locator('nav[aria-label=Dominus] [data-screen=settings]').click({ modifiers: ['Control'] })

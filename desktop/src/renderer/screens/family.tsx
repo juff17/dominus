@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
-import { Ink, Pill } from '../parts.tsx'
+import { Ink, Badge } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { Glyph, ICON, Icon, type Mark, Marked } from '../icons.tsx'
 import { lookOfApproval } from './approval-look.ts'
 import { nameOf } from './board.tsx'
 import { type Facts, type Member, type PrNode, type Waits, factsOf, isWatching, liveMonitors, memberLabel, memberState, placeWaits, rowKey, treeOf, watchOf } from './family-model.ts'
@@ -12,6 +12,7 @@ import type { Pr, PrList } from './monitors.tsx'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
+import { Button, IconButton } from '../button.tsx'
 
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
@@ -23,7 +24,7 @@ export function useFacts(): (url: string) => { facts: Facts; pipeline: Pr['pipel
   }
 }
 
-export function useMemberState(): (m: Member) => { agent: Agent | undefined; glyph: string; color: string; text: string; isUrgent: boolean } {
+export function useMemberState(): (m: Member) => { agent: Agent | undefined; glyph: Mark; color: string; text: string; isUrgent: boolean } {
   const { snapshot } = useLive()
   return m => {
     const agent = snapshot?.agents.find(a => a.id === m.id)
@@ -57,9 +58,7 @@ function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: strin
 
 function Stop({ m, owner }: { m: { key: string; description: string }; owner: string }) {
   return (
-    <button type="button" class="icon-btn small stops" aria-label={`Stop monitor ${m.description}`} title="Stop monitor" onClick={() => void stopMonitor(m, owner)}>
-      <Icon d={ICON.stop} size={12} width={2.2} />
-    </button>
+    <IconButton icon={ICON.stop} isSmall isStop label={`Stop monitor ${m.description}`} title="Stop monitor" onClick={() => void stopMonitor(m, owner)} />
   )
 }
 
@@ -71,7 +70,7 @@ function ApprovalLink({ p }: { p: ProposalSummary }) {
   return (
     <button type="button" class="link side-row line" data-approval={p.id} aria-label={`Open approval: ${top}`} title={[top, sub].join('\n')} onClick={() => openApproval(p)}>
       <span aria-hidden="true" class="tree-glyph in-tone" data-tone={look.tone}>
-        {look.glyph}
+        <Glyph mark={look.glyph} />
       </span>
       <span class="ellipsis grow">{top}</span>
       <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
@@ -105,7 +104,7 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
     <div class="tree-member" data-member={m.id}>
       <button type="button" class={`link side-row line ${isHere ? 'sel' : ''}`} aria-current={isHere ? 'page' : undefined} title={m.title} onClick={() => openSession(m.id, agent)}>
         <Ink aria-hidden="true" class="tree-glyph" color={color}>
-          {glyph}
+          <Glyph mark={glyph} />
         </Ink>
         <b class="ellipsis grow">{memberLabel(m)}</b>
         <span class="tree-note in-tone" data-tone={isUrgent ? 'warn' : 'quiet'}>
@@ -130,20 +129,22 @@ function PrTree({ node: { family: f, agents }, id, facts, under }: { node: PrNod
         testId="session-pr"
         url={f.url}
         pill={
-          f.state !== 'unknown' && <Pill tone={PR_STATE[f.state].tone}>{PR_STATE[f.state].name}</Pill>
+          f.state !== 'unknown' && <Badge isSmall tone={PR_STATE[f.state].tone}>{PR_STATE[f.state].name}</Badge>
         }
       />
       {(rest || agents.length > 0) && (
         <div class="tree-kids">
           {rest && facts && (
             <div class="tree-facts" data-testid="pr-facts">
-              <Ink color={facts.checks.color}>{facts.checks.text}</Ink>
+              <span class="in-tone" data-tone={facts.checks.tone}>
+                <Marked>{facts.checks.text}</Marked>
+              </span>
               <span class="sub">
                 {rest.map((l, i) => (
-                  <Ink key={l.text} color={l.color}>
+                  <span key={l.text} class="in-tone" data-tone={l.tone}>
                     {i > 0 && ' · '}
-                    {l.text}
-                  </Ink>
+                    <Marked>{l.text}</Marked>
+                  </span>
                 ))}
               </span>
             </div>
@@ -163,7 +164,7 @@ function MonitorNote({ description, state }: { description: string; state: Monit
   return (
     <span class="tree-link grow" title={description}>
       <Ink aria-hidden="true" class="tree-glyph" color={RUN_LOOK[state].color}>
-        {RUN_LOOK[state].glyph}
+        <Glyph mark={RUN_LOOK[state].glyph} />
       </Ink>
       <span class="ellipsis grow">{description}</span>
       <span class="tree-note in-tone" data-tone={state === MonitorState.Action ? 'warn' : 'quiet'}>
@@ -232,10 +233,10 @@ const linkOf = ([t]: TicketOf[]): string | null => t?.url ?? null
 export function OpenIn({ folder, terminal }: { folder: string | null; terminal?: { title?: string; onClick: () => void } }) {
   if (!folder && !terminal) return null
   const button = (icon: string, label: string, name: string, onClick: () => void, title = name) => (
-    <button type="button" class="b b-line" aria-label={name} title={title} onClick={onClick}>
+    <Button aria-label={name} title={title} onClick={onClick}>
       <Icon d={icon} size={14} width={2} color="var(--sub)" />
       {label}
-    </button>
+    </Button>
   )
   return (
     <section aria-label="Open in">

@@ -6,6 +6,7 @@ import { Empty } from '../ui.tsx'
 import { Mark } from './automation-art.tsx'
 import { App, type AppView, type Topic, type View, isForge, newer, onCount, rowsOf, summaryOf } from './automation-model.ts'
 import { Panel } from './automation-panel.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 const topicsOf = (app: AppView): Topic[] => app.groups.flatMap(g => g.topics)
 
@@ -35,10 +36,9 @@ export function Automations() {
   return (
     <div class="page">
       <main class="main" aria-label="Automations">
-        <header class="head">
-          <h1>Automations</h1>
-          <span class="sub">What happens on its own when something changes</span>
-        </header>
+        <PageTools>
+          <span class="sub ellipsis">What happens on its own when something changes</span>
+        </PageTools>
         <div class="auto-tabs">
           <div role="tablist" aria-label="Apps" class="tabs">
             {data.apps.map(a => (

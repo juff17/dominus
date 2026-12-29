@@ -3,9 +3,10 @@ import { timeOf } from '../clock.ts'
 import { Banner, Ink } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, Tone, lookOf } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
 import { SettingRow } from './settingrow.tsx'
 import { runInTermPanel } from './termpanel.tsx'
+import { Button } from '../button.tsx'
 
 export const Cli = { Gh: 'gh', Glab: 'glab' } as const
 export type Cli = (typeof Cli)[keyof typeof Cli]
@@ -117,24 +118,24 @@ function LoginButtons({ l }: { l: Login }) {
   const action = actionOf(l)
   return (
     <div class="login-buttons">
-      <button type="button" class="b b-line" disabled={l.state === LoginState.Checking} onClick={() => void recheck(l)}>
+      <Button disabled={l.state === LoginState.Checking} onClick={() => void recheck(l)}>
         Check again
-      </button>
+      </Button>
       {action === LoginAction.Install && (
-        <button type="button" class="b b-line" onClick={() => void D().open.url(l.install).then(opened)}>
+        <Button onClick={() => void D().open.url(l.install).then(opened)}>
           Install {l.cli}
           <Icon d={ICON.external} size={12} width={2.2} />
-        </button>
+        </Button>
       )}
       {action === LoginAction.Scopes && (
-        <button type="button" class="b b-accent" onClick={() => logIn(l, l.scopesArgv)}>
+        <Button onClick={() => logIn(l, l.scopesArgv)}>
           Add scopes
-        </button>
+        </Button>
       )}
       {action === LoginAction.Login && (
-        <button type="button" class="b b-accent" disabled={l.state === LoginState.Checking} onClick={() => logIn(l)}>
+        <Button disabled={l.state === LoginState.Checking} onClick={() => logIn(l)}>
           Log in
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -156,7 +157,7 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
             return (
               <div key={l.host} data-login={`${l.cli} ${l.host}`} data-login-state={l.state}>
                 <Ink as="b" class="login-glyph" color={s.look.color}>
-                  {s.look.glyph}
+                  <Glyph mark={s.look.glyph} />
                 </Ink>
                 <div class="setting-text">
                   <span>

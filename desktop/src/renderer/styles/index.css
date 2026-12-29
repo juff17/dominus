@@ -2,6 +2,7 @@
 @import "./base.css";
 @import "./parts.css";
 @import "./shell.css";
+@import "./sidebar.css";
 @import "./markdown.css";
 @import "./changes.css";
 @import "./code.css";

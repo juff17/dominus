@@ -8,7 +8,8 @@ import type { FileReview, Review } from '../flags.ts'
 import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone, counted } from '../states.ts'
-import { Empty, ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
 import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
@@ -20,6 +21,7 @@ import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
+import { Button } from '../button.tsx'
 
 type Proposal = ProposalSummary & {
   pr: { url?: string; repo?: string; project?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean } | null
@@ -194,22 +196,22 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
         </span>
         <MoreActions links={links} last={always} />
         {p.notice ? (
-          <button type="button" class="b b-fill" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+          <Button kind="main" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             {busy ? 'Dismissing…' : 'Dismiss'}
-          </button>
+          </Button>
         ) : failed ? (
-          <button type="button" class="b b-line" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+          <Button disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             Dismiss
-          </button>
+          </Button>
         ) : (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
+          <Button disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
             {p.kind === 'worktree' ? 'Keep' : 'Reject'}
-          </button>
+          </Button>
         )}
         {!p.notice && (
-          <button type="button" class="b b-fill" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
+          <Button kind="main" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
             {p.isRunning || settling === Settling.Approve ? (DOING[p.kind] ?? 'Approving…') : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
-          </button>
+          </Button>
         )}
       </div>
       <div class="ap-panes">
@@ -278,9 +280,9 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
                 {p.job.url ? (
                   <>
                     {' '}
-                    <button type="button" class="b b-line" onClick={() => void D().open.url(p.job?.url as string).then(opened)}>
+                    <Button onClick={() => void D().open.url(p.job?.url as string).then(opened)}>
                       Job <Icon d={ICON.external} size={12} width={2.2} />
-                    </button>
+                    </Button>
                   </>
                 ) : null}
               </span>
@@ -349,13 +351,13 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody, paste }: { c
           {c.path} · line {c.line}
           {c.side === 'LEFT' ? ' of the old file' : ''}
         </span>
-        <button type="button" class="b b-line" disabled={!cwd} title={cwd ? undefined : 'Its session is gone, so there is no checkout to open'} onClick={() => cwd && void D().open.file(`${cwd.replace(/\/+$/, '')}/${c.path}`, c.line).then(opened)}>
+        <Button disabled={!cwd} title={cwd ? undefined : 'Its session is gone, so there is no checkout to open'} onClick={() => cwd && void D().open.file(`${cwd.replace(/\/+$/, '')}/${c.path}`, c.line).then(opened)}>
           Open file in editor
-        </button>
+        </Button>
         {c.url && (
-          <button type="button" class="b b-line" onClick={() => void D().open.url(c.url as string).then(opened)}>
+          <Button onClick={() => void D().open.url(c.url as string).then(opened)}>
             Open line in {prWord(forge)} <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
+          </Button>
         )}
       </header>
       <div class="ap-around">

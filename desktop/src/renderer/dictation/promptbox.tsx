@@ -1,8 +1,9 @@
 import type { ComponentChildren, RefObject } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { useDom, useSync } from '../effects.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
+import { IconButton } from '../button.tsx'
 
 export const SubmitOn = { Enter: 'enter', ModEnter: 'modEnter' } as const
 export type SubmitOn = (typeof SubmitOn)[keyof typeof SubmitOn]
@@ -71,9 +72,7 @@ const MIC_LABEL: Record<Phase, string> = { off: 'Dictate', starting: 'Stop dicta
 function MicButton({ d }: { d: Dictation }) {
   const isFinishing = d.phase === Phase.Finishing
   return (
-    <button type="button" class={`icon-btn prompt-mic${d.phase === Phase.Starting || d.phase === Phase.Listening ? ' stops' : ''}`} aria-label={MIC_LABEL[d.phase]} aria-pressed={d.phase !== Phase.Off} aria-disabled={isFinishing} title={`${MIC_LABEL[d.phase]} (Ctrl+Shift+Space)`} onMouseDown={e => e.preventDefault()} onClick={d.toggle}>
-      <Icon d={d.phase === Phase.Off ? ICON.mic : isFinishing ? ICON.spinner : ICON.stop} size={15} width={2} />
-    </button>
+    <IconButton icon={d.phase === Phase.Off ? ICON.mic : isFinishing ? ICON.spinner : ICON.stop} isStop={d.phase === Phase.Starting || d.phase === Phase.Listening} class="prompt-mic" label={MIC_LABEL[d.phase]} aria-pressed={d.phase !== Phase.Off} aria-disabled={isFinishing} title={`${MIC_LABEL[d.phase]} (Ctrl+Shift+Space)`} onMouseDown={e => e.preventDefault()} onClick={d.toggle} />
   )
 }
 

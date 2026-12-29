@@ -5,8 +5,10 @@ import { useAdjust } from '../effects.ts'
 import { Banner } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
-import { Chevron, ICON, Icon, Pick } from '../ui.tsx'
+import { Chevron, ICON, Icon } from '../icons.tsx'
+import { Pick } from '../ui.tsx'
 import { SettingRow } from './settingrow.tsx'
+import { Button } from '../button.tsx'
 
 export const Field = { Site: 'site', Email: 'email', Kind: 'kind', Token: 'token' } as const
 export type Field = (typeof Field)[keyof typeof Field]
@@ -94,9 +96,9 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     await put({ [f]: null }, `Cleared ${what}.`)
   }
   const clearer = (f: Field) => (
-    <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(f)}>
+    <Button disabled={busy} onClick={() => void clear(f)}>
       Clear
-    </button>
+    </Button>
   )
   const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
     <div class="jira-value">
@@ -158,15 +160,15 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
             </span>
           )}
           {data.store === EnvStore.File && data.hasKeyring && !env(Field.Token) && (
-            <button type="button" class="b b-line" disabled={busy} onClick={() => void seal()}>
+            <Button disabled={busy} onClick={() => void seal()}>
               Move to keyring
-            </button>
+            </Button>
           )}
           {envNote(Field.Token)}
         </div>
-        <button type="submit" class="b b-fill" disabled={!dirty || busy}>
+        <Button kind="main" isSubmit disabled={!dirty || busy}>
           {busy ? 'Checking with Jira…' : 'Check and save'}
-        </button>
+        </Button>
       </form>
       <details class="jira-scopes" onToggle={e => setListed(e.currentTarget.open)}>
         <summary class="sub">

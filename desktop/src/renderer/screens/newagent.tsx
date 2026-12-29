@@ -9,6 +9,7 @@ import { TrustNotice } from './trust.tsx'
 import { SandboxMode, Starter, sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { CoderId } from '../../../../backend/agents/coders/coder.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
+import { Button } from '../button.tsx'
 
 type Choice = { value: string; label: string }
 type Row = { key: string; value: unknown; choices?: Choice[] }
@@ -121,12 +122,12 @@ export function NewAgent() {
             Jump to session
           </Check>
           <span class="grow" />
-          <button type="button" class="b b-line b-big" onClick={close}>
+          <Button size="big" onClick={close}>
             Cancel
-          </button>
-          <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !folder || !settings.data} onClick={() => void start()}>
+          </Button>
+          <Button kind="main" size="big" disabled={busy || !prompt.trim() || !folder || !settings.data} onClick={() => void start()}>
             {busy ? 'Starting…' : untrusted ? 'Trust and start' : 'Start agent'}
-          </button>
+          </Button>
         </>
       }
     >

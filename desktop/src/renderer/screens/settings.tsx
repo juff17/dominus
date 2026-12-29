@@ -3,7 +3,8 @@ import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from 
 import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
-import { Chevron, Empty, ICON, Icon, Pick, Search, Switch, autoFocus } from '../ui.tsx'
+import { Chevron, ICON } from '../icons.tsx'
+import { Empty, Pick, Search, Switch, autoFocus } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
 import { FolderField } from './folderfield.tsx'
@@ -14,6 +15,7 @@ import { ReplacementList } from './replacements.tsx'
 import { SettingHead, SettingRow, useFlash } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
+import { Button } from '../button.tsx'
 
 type Choice = { value: string; label: string }
 const Look = { Radio: 'radio', Menu: 'menu' } as const
@@ -79,7 +81,6 @@ export function Settings() {
   return (
     <div class="page">
       <aside class="side setting-nav" aria-label="Sections">
-        <h1>Settings</h1>
         <Search label="Filter settings" value={q} onInput={setQ} />
         {data.sections.map((s, i) => {
           const g = s.group ?? ''
@@ -138,9 +139,9 @@ export function Settings() {
               <>
                 <SettingHead name="Reset" />
                 <SettingRow data={{ 'data-setting-fact': 'reset' }} label="Reset to defaults" sub="Every setting in every section back to its default. Your instructions and your rules in Automations are kept.">
-                  <button type="button" class="b b-danger" onClick={() => void resetAll()}>
+                  <Button kind="danger" onClick={() => void resetAll()}>
                     Reset all settings
-                  </button>
+                  </Button>
                 </SettingRow>
               </>
             )}
@@ -277,10 +278,9 @@ function ListControl({ r, label, change }: { r: Row; label: string; change: (v: 
             <input aria-label={`New ${label}`} class="field mono" ref={autoFocus} placeholder="Type one, then Enter" value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => void add()} onKeyDown={e => e.key === 'Escape' && stop()} />
           </form>
         ) : (
-          <button type="button" class="b b-line" onClick={() => setAdding(true)}>
-            <Icon d={ICON.plus} size={14} width={2} />
+          <Button icon={ICON.plus} onClick={() => setAdding(true)}>
             {ADD[r.key ?? ''] ?? 'Add'}
-          </button>
+          </Button>
         )}
       </li>
     </ul>
@@ -293,9 +293,9 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
   return (
     <SettingRow data={{ 'data-setting-fact': 'board' }} label={label} sub={sub}>
       <span class={name ? undefined : 'sub'}>{name || (id ? `Board ${id}` : 'Not chosen')}</span>
-      <button type="button" class="b b-line" onClick={() => setPicking(true)}>
+      <Button onClick={() => setPicking(true)}>
         Choose a board
-      </button>
+      </Button>
       {picking && <BoardPicker close={() => (setPicking(false), reload())} />}
     </SettingRow>
   )
@@ -323,9 +323,9 @@ function PromptRow({ id, label }: { id: string; label: string }) {
   }
   const where = p ? p.custom ? <span class="mono">{p.path}</span> : 'Using the default.' : error ? '' : 'Reading your instructions…'
   const resetButton = p?.custom && (
-    <button type="button" class="b b-line" onClick={() => void reset()}>
+    <Button onClick={() => void reset()}>
       Reset to default
-    </button>
+    </Button>
   )
   return (
     <SettingRow

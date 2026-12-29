@@ -4,8 +4,10 @@ import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
-import { Empty, ICON, Icon, Search, Switch, autoFocus } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
+import { Empty, Search, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import { Button } from '../button.tsx'
 
 const PATH = '/v1/environments'
 const text = (e: Event): string => (e.target as HTMLInputElement | HTMLTextAreaElement).value
@@ -83,10 +85,9 @@ export function EnvironmentsPanel() {
             ))}
             {list.length > 0 && !matching(list, q).length && <Empty isSmall>No environment matches “{q}”.</Empty>}
           </div>
-          <button type="button" class="b b-line" disabled={isNew} onClick={() => void open(null)}>
-            <Icon d={ICON.plus} size={14} width={2} />
+          <Button icon={ICON.plus} disabled={isNew} onClick={() => void open(null)}>
             Add an environment
-          </button>
+          </Button>
         </div>
         {draft ? (
           <Editor key={draft.id ?? 'new'} draft={draft} set={setDraft} busy={busy} isDirty={isDirty} save={() => void save()} remove={() => void remove()} />
@@ -118,9 +119,9 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
         </label>
         <span class="sub">The name in the menu</span>
         <span class="grow" />
-        <button type="button" class="b b-danger" disabled={busy} onClick={remove}>
+        <Button kind="danger" disabled={busy} onClick={remove}>
           {draft.id ? 'Remove environment' : 'Discard'}
-        </button>
+        </Button>
       </div>
       <section>
         <h3 class="sect">Variables</h3>
@@ -136,10 +137,9 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
           </div>
         )}
         <div class="envs-add">
-          <button type="button" class="b b-line" onClick={() => set({ ...draft, variables: [...draft.variables, blankVariable()] })}>
-            <Icon d={ICON.plus} size={14} width={2} />
+          <Button icon={ICON.plus} onClick={() => set({ ...draft, variables: [...draft.variables, blankVariable()] })}>
             Add a variable
-          </button>
+          </Button>
           <span class="sub">Agents can read every value that isn’t marked secret</span>
         </div>
       </section>
@@ -148,9 +148,9 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
         <span class="sub">Given to every agent that uses this environment</span>
         <textarea class="textarea" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onInput={e => set({ ...draft, instructions: text(e) })} />
       </label>
-      <button type="submit" class="b b-fill" disabled={busy || !isDirty || !draft.name.trim()}>
+      <Button kind="main" isSubmit disabled={busy || !isDirty || !draft.name.trim()}>
         {busy ? 'Saving…' : 'Save'}
-      </button>
+      </Button>
     </form>
   )
 }
@@ -165,9 +165,9 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
           <span class="field grow" title="Saved, never shown again">
             <span class="ellipsis">Saved, never shown again</span>
           </span>
-          <button type="button" class="b b-line" aria-label={`Replace ${name}`} onClick={() => set({ ...v, value: '' })}>
+          <Button aria-label={`Replace ${name}`} onClick={() => set({ ...v, value: '' })}>
             Replace
-          </button>
+          </Button>
         </span>
       ) : (
         <span class="envs-value">
@@ -177,9 +177,9 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
             <input aria-label={`Value of ${name}`} class="field mono grow" autocomplete="off" spellcheck={false} placeholder="https://example.com" value={v.value ?? ''} onInput={e => set({ ...v, value: text(e) })} />
           )}
           {v.isSecret && v.isSaved && (
-            <button type="button" class="b b-line" aria-label={`Keep the saved ${name}`} onClick={() => set({ ...v, value: null })}>
+            <Button aria-label={`Keep the saved ${name}`} onClick={() => set({ ...v, value: null })}>
               Keep saved
-            </button>
+            </Button>
           )}
         </span>
       )}
@@ -255,10 +255,9 @@ export function EnvironmentPicker({ environments, value, set }: PickerProps) {
           <CloseButton label={`Don’t use ${picked.name}`} onClick={() => set('')} />
         </div>
       ) : (
-        <button type="button" class="b b-line" disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
-          <Icon d={ICON.plus} size={14} width={2} />
+        <Button icon={ICON.plus} disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
           Add an environment
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -287,10 +286,9 @@ function EnvironmentList({ list, value, pick, create, shut }: { list: readonly E
         {!shown.length && <Empty isSmall>No environment matches “{q}”.</Empty>}
       </div>
       <div class="env-foot">
-        <button type="button" class="b b-line" onClick={create}>
-          <Icon d={ICON.plus} size={14} width={2} />
+        <Button icon={ICON.plus} onClick={create}>
           Add an environment
-        </button>
+        </Button>
         <span class="grow" />
         <button type="button" class="link quiet-link sub" onClick={shut}>
           Cancel
@@ -350,12 +348,12 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
           </button>
         )}
         <span class="grow" />
-        <button type="button" class="b b-line" onClick={shut}>
+        <Button onClick={shut}>
           Cancel
-        </button>
-        <button type="submit" class="b b-fill" disabled={busy || !quick.name.trim()}>
+        </Button>
+        <Button kind="main" isSubmit disabled={busy || !quick.name.trim()}>
           {busy ? 'Saving…' : 'Save'}
-        </button>
+        </Button>
       </div>
     </form>
   )

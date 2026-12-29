@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useDom } from '../effects.ts'
 import { Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
+import { Button, IconButton } from '../button.tsx'
 
 export type MoreAction = { label: string; short: string; icon: string; sub?: string; isExternal?: boolean; disabled?: boolean; isDanger?: boolean; onClick: () => void }
 
@@ -31,10 +32,10 @@ export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; la
   if (all.length === 1 && !isFolded) {
     const [only] = all
     return (
-      <button type="button" class={`b ${only.isDanger ? 'b-danger' : 'b-line'}`} disabled={only.disabled} onClick={only.onClick}>
+      <Button kind={only.isDanger ? 'danger' : undefined} disabled={only.disabled} onClick={only.onClick}>
         {only.short}
         {only.isExternal && <Icon d={ICON.external} size={12} width={2.2} />}
-      </button>
+      </Button>
     )
   }
   const item = (a: MoreAction) => (
@@ -60,9 +61,7 @@ export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; la
   )
   return (
     <span ref={box} class="more-actions">
-      <button ref={toggle} type="button" class="icon-btn" aria-haspopup="menu" aria-expanded={isOpen} aria-label="More actions" title="More actions" onClick={() => setOpen(o => !o)}>
-        <Icon d={ICON.more} size={14} width={4} />
-      </button>
+      <IconButton icon={ICON.more} ref={toggle} aria-haspopup="menu" aria-expanded={isOpen} label="More actions" onClick={() => setOpen(o => !o)} />
       {isOpen && (
         <div ref={menu} popover="manual" class="menu more-menu" role="menu" aria-label="More actions">
           {links.map(item)}

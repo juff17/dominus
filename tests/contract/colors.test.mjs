@@ -5,7 +5,8 @@ import { test } from 'node:test'
 
 import { CONF, GHOSTTY, REPO } from '../harness.mjs'
 
-const theme = JSON.parse(readFileSync(join(REPO, 'theme', 'verdigris.json'), 'utf8'))
+const read = name => JSON.parse(readFileSync(join(REPO, 'theme', name), 'utf8'))
+const theme = read('workspace.json')
 const P = theme.palette
 const ACCENT = P[theme.roles.accent]
 const ACCENT_INK = P[theme.roles.accentInk]
@@ -83,6 +84,7 @@ test('config.ghostty draws the terminal in the theme’s palette', () => {
 
 test('the desktop CSS and the app icon are current with the theme', async () => {
   const { css, CSS_FILE, icon, ICON_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
-  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(theme), 'run node theme/build.mjs')
-  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(theme), 'run node theme/build.mjs')
+  const app = read('app.json')
+  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(app), 'run node theme/build.mjs')
+  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(app), 'run node theme/build.mjs')
 })
