@@ -146,10 +146,10 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           label="Session views"
           at={tab}
           tabs={[
-            { id: 'terminal', name: 'Terminal' },
-            { id: 'shell', name: 'Shell' },
-            { id: 'changes', name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
-            { id: 'diagrams', name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
+            { id: PopTab.Terminal, name: 'Terminal' },
+            { id: PopTab.Shell, name: 'Shell' },
+            { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
+            { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
           ]}
           onPick={setTab}
         />

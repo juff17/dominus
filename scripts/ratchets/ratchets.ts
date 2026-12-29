@@ -168,7 +168,7 @@ export const rawLooks: Ratchet = {
   fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/app.json, such as var(--accent), var(--text-sm) or var(--radius-md). docs/design.md lists them.',
 }
 
-const HAND_MADE = /class=(?:"|\{[^}]*?[`'"])(?:[^"'`]*[\s}])?(?:b|badge|icon-btn|pill|tag|banner|glyph|side-row|tabs?)(?=["'\s$`])|role=(?:"|\{['"])tab(?:list)?['"]/g
+const HAND_MADE = /class=(?:"|\{[^}]*?[`'"])(?:[^"'`]*[\s}])?(?:b|badge|icon-btn|pill|tag|banner|glyph|side-row|tabs?)(?=["'\s$`])|role=(?:["']|\{[^}]*?[`'"])tab(?:list)?[`'"]/g
 const PARTS = /\/(?:button|icons|parts)\.tsx$/
 
 export const handMade: Ratchet = {

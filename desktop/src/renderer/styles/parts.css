@@ -83,7 +83,7 @@ select.field::picker-icon { display: none; }
 .lbl { color: var(--sub); font-size: var(--text-sm); font-weight: 500; }
 .tabs { display: flex; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
 .tab { height: 34px; padding: 0 1px; margin-right: 18px; display: flex; align-items: center; gap: 7px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--sub); font-weight: 500; }
-.tab[aria-selected=true], .tab[aria-current=page] { border-bottom-color: var(--fg); color: var(--fg); }
+.tab[aria-selected=true] { border-bottom-color: var(--fg); color: var(--fg); }
 .lanes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .lane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--radius-xl); background: var(--sunken); overflow: auto; }
 .lane > h2 { display: flex; align-items: center; gap: 8px; font-size: var(--text-md); }
