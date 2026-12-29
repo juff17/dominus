@@ -1,5 +1,5 @@
-import regular from './fonts/JetBrainsMono-Regular.woff2'
-import semiBold from './fonts/JetBrainsMono-SemiBold.woff2'
+import regular from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2'
+import semiBold from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2'
 
 export async function loadFonts(): Promise<boolean> {
   const loads = await Promise.allSettled([...document.fonts].map(face => face.load()))
