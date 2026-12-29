@@ -7,6 +7,8 @@ How the design fits together, and where to change it. Nothing about the look is 
 | To change | Edit |
 |---|---|
 | Colors, text sizes, corners, shadows, control heights | `theme/app.json`, then run `node theme/build.mjs` |
+| The Ghostty workspace | `theme/app.json`, then the same colors by hand in `ghostty/config.ghostty`, `theme.conf`, `tmux.conf` and `layout.conf` |
+| The app and tray icon | `icon` in `theme/app.json`, then run `node theme/build.mjs` |
 | Buttons | `button.tsx` for what there is, `.b` in `styles/parts.css` for how it looks |
 | Icons and state marks | `icons.tsx`: `ICON` for drawings, `ART` for the marks a state has |
 | What a state is called, its mark and its color | `STATE` in `states.ts` |
@@ -32,6 +34,6 @@ The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100
 
 ## A new theme
 
-1. Change `theme/app.json` and run `node theme/build.mjs`. `tests/contract/colors.test.mjs` checks that text stays readable on every surface.
+1. Change `theme/app.json` and run `node theme/build.mjs`. `tests/contract/colors.test.mjs` checks that text stays readable on every surface, and names each color in `ghostty/` that is no longer the theme's.
 2. Run `npm run look -- all --compare` and look at each screen.
 3. Change parts before screens. A screen that needs its own color usually means a part is missing.

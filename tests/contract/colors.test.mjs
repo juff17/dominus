@@ -5,17 +5,26 @@ import { test } from 'node:test'
 
 import { CONF, GHOSTTY, REPO } from '../harness.mjs'
 
-const read = name => JSON.parse(readFileSync(join(REPO, 'theme', name), 'utf8'))
-const theme = read('workspace.json')
+const theme = JSON.parse(readFileSync(join(REPO, 'theme', 'app.json'), 'utf8'))
 const P = theme.palette
-const ACCENT = P[theme.roles.accent]
-const ACCENT_INK = P[theme.roles.accentInk]
-const state = name => ({ glyph: theme.states[name].glyph, color: P[theme.states[name].color] })
+const ROLE = Object.fromEntries(Object.entries(theme.roles).map(([role, name]) => [role, P[name]]))
+const state = name => ({ glyph: theme.workspaceStates[name].glyph, color: ROLE[theme.workspaceStates[name].color] })
+
+const rgb = color => [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255)
+const light = color => {
+  const [r, g, b] = color.map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y)
+  return (bright + 0.05) / (dark + 0.05)
+}
 
 test('a Claude tab’s glyph and color are the theme’s state', async () => {
   const { STATE, WATCHING } = await import(join(CONF, 'core/palette.ts'))
   for (const s of ['needs', 'working', 'done', 'idle']) assert.deepEqual(STATE[s], state(s), s)
   assert.deepEqual(WATCHING, state('watching'))
+  assert.deepEqual([STATE.needs, STATE.working, STATE.done, STATE.idle, WATCHING].map(s => s.color), [P.orange, P.blue, P.green, P.gray7, P.violet])
 })
 
 function hexes() {
@@ -32,22 +41,22 @@ test('every hex the workspace’s tmux configs use is a theme color', () => {
   assert.deepEqual(
     Object.fromEntries(Object.keys(hexes()).sort().map(h => [h, name[h] ?? null])),
     {
-      '#0a0b0b': 'crust',
-      '#262b2a': 'surface0',
-      '#373d3c': 'surface1',
-      '#5fcca9': 'patina',
-      '#738f87': 'overlay1',
-      '#a2bdb5': 'subtext0',
-      '#d9e9e3': 'text',
-      '#e6d27c': 'yellow',
-      '#f2647e': 'red',
+      '#151517': 'well',
+      '#2b2b2f': 'gray1',
+      '#38383d': 'gray2',
+      '#8d8d96': 'gray5',
+      '#a6a6af': 'gray7',
+      '#dcc274': 'yellow',
+      '#f0757f': 'red',
+      '#f0f0f2': 'chalk',
+      '#f3f3f5': 'text',
     },
   )
   for (const conf of ['layout.conf', 'tmux.conf']) {
     const text = readFileSync(join(GHOSTTY, conf), 'utf8')
-    assert.match(text, /^set -g pane-border-style "fg=#373d3c"$/m, conf)
+    assert.match(text, /^set -g pane-border-style "fg=#38383d"$/m, conf)
     assert.match(text, /^set -g pane-active-border-style "fg=#\{@accent\}"$/m, conf)
-    assert.match(text, /^set -g mode-style "bg=#373d3c,fg=#d9e9e3"$/m, conf)
+    assert.match(text, /^set -g mode-style "bg=#38383d,fg=#f3f3f5"$/m, conf)
     assert.match(text, /^source-file -F "#\{d:current_file\}\/theme\.conf"$/m, conf)
   }
   const tabs = readFileSync(join(GHOSTTY, 'tmux.conf'), 'utf8')
@@ -55,65 +64,65 @@ test('every hex the workspace’s tmux configs use is a theme color', () => {
   for (const key of ['MouseDrag1Pane', 'DoubleClick1Pane', 'TripleClick1Pane']) {
     assert.match(tabs, new RegExp(`^bind -n ${key} .*#\\{E:@tmux_selects\\}" \\{ copy-mode -[MH]\\b`, 'm'), key)
   }
-  assert.match(tabs, /window-status-bell-style "bg=#f2647e,/)
+  assert.match(tabs, /window-status-bell-style "bg=#f0757f,/)
 })
 
 test('theme.conf’s accent is the theme’s, for both tmux servers', () => {
   const conf = readFileSync(join(GHOSTTY, 'theme.conf'), 'utf8')
-  assert.match(conf, new RegExp(`^set -g @accent "${ACCENT}"$`, 'm'))
-  assert.match(conf, new RegExp(`^set -g @accent_ink "${ACCENT_INK}"$`, 'm'))
+  assert.match(conf, new RegExp(`^set -g @accent "${ROLE.accent}"$`, 'm'))
+  assert.match(conf, new RegExp(`^set -g @accent_ink "${ROLE.accentInk}"$`, 'm'))
 })
 
 test('config.ghostty draws the terminal in the theme’s palette', () => {
   const conf = readFileSync(join(GHOSTTY, 'config.ghostty'), 'utf8')
   const get = key => conf.match(new RegExp(`^${key} = (#[0-9a-f]{6})$`, 'm'))?.[1]
   assert.doesNotMatch(conf, /^theme = /m)
-  assert.equal(get('background'), P.base)
-  assert.equal(get('foreground'), P.text)
-  assert.equal(get('cursor-color'), ACCENT)
-  assert.equal(get('cursor-text'), ACCENT_INK)
+  assert.equal(get('background'), ROLE.window)
+  assert.equal(get('foreground'), ROLE.fg)
+  assert.equal(get('cursor-color'), ROLE.accent)
+  assert.equal(get('cursor-text'), ROLE.accentInk)
+  assert.equal(get('selection-background'), P.gray2)
+  assert.equal(get('selection-foreground'), P.text)
   const ansi = Object.fromEntries([...conf.matchAll(/^palette = (\d+)=(#[0-9a-f]{6})$/gm)].map(m => [Number(m[1]), m[2]]))
   assert.equal(Object.keys(ansi).length, 16)
-  const hues = [P.red, P.green, P.yellow, P.blue, P.rose, P.patina]
+  const hues = [P.red, P.green, P.yellow, P.blue, P.violet, P.sky]
   hues.forEach((hex, i) => {
     assert.equal(ansi[i + 1], hex, `ANSI ${i + 1}`)
     assert.equal(ansi[i + 9], hex, `ANSI ${i + 9}`)
   })
-  assert.deepEqual([ansi[0], ansi[7], ansi[8], ansi[15]], [P.surface1, P.subtext1, P.overlay0, P.subtext0])
+  assert.deepEqual([ansi[0], ansi[7], ansi[8], ansi[15]], [P.gray2, P.gray8, P.gray4, P.gray7])
 })
 
 test('the desktop CSS and the app icon are current with the theme', async () => {
   const { css, CSS_FILE, icon, ICON_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
-  const app = read('app.json')
-  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(app), 'run node theme/build.mjs')
-  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(app), 'run node theme/build.mjs')
+  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(theme), 'run node theme/build.mjs')
+  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(theme), 'run node theme/build.mjs')
 })
 
 test('text and state colors are readable on every surface of the desktop app', () => {
-  const app = read('app.json')
-  const rgb = color => [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255)
-  const at = name => rgb(app.shades[name] ?? app.palette[app.roles[name]])
+  const at = name => rgb(theme.shades[name] ?? ROLE[name])
   const mix = (color, percent, under) => color.map((v, i) => v * (Number.parseFloat(percent) / 100) + under[i] * (1 - Number.parseFloat(percent) / 100))
-  const light = color => {
-    const [r, g, b] = color.map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const contrast = (a, b) => {
-    const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y)
-    return (bright + 0.05) / (dark + 0.05)
-  }
   const weak = []
   const check = (what, text, surface) => contrast(text, surface) < 4.5 && weak.push(`${what}: ${contrast(text, surface).toFixed(2)}`)
-  const tones = app.tinted.filter(t => t !== 'accent')
+  const tones = theme.tinted.filter(t => t !== 'accent')
   for (const surface of ['window', 'bg', 'float', 'card', 'raised']) {
     for (const text of ['fg', 'soft', 'sub', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
     if (surface === 'raised') continue
     for (const tone of tones) {
-      const text = tone === 'danger' ? mix(at(tone), app.soft.danger, [1, 1, 1]) : at(tone)
-      check(`a ${tone} badge on ${surface}`, text, mix(at(tone), app.tints.fill, at(surface)))
+      const text = tone === 'danger' ? mix(at(tone), theme.soft.danger, [1, 1, 1]) : at(tone)
+      check(`a ${tone} badge on ${surface}`, text, mix(at(tone), theme.tints.fill, at(surface)))
     }
   }
   const pairs = [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['sub', 'hover'], ['sub', 'selected'], ['dim', 'selected'], ['dim', 'hover'], ['muted', 'sunken'], ['muted', 'card'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']]
   for (const [text, surface] of pairs) check(`${text} on ${surface}`, at(text), at(surface))
   assert.deepEqual(weak, [])
+})
+
+test('the tray icon is easy to see on a dark and a light panel', () => {
+  const { gear, tile } = theme.icon
+  assert.ok(contrast(rgb(gear), rgb(tile)) >= 7, 'the gear on its tile')
+  for (const panel of ['#1b1e20', '#202326', '#eff0f1', '#ffffff']) {
+    const seen = Math.max(contrast(rgb(gear), rgb(panel)), contrast(rgb(tile), rgb(panel)))
+    assert.ok(seen >= 7, `on ${panel}: ${seen.toFixed(2)}`)
+  }
 })

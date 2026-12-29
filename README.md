@@ -498,7 +498,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which you run |
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
-| [`theme/`](theme) | the desktop app's theme (`app.json`, [docs/design.md](docs/design.md)), the palette of the Ghostty workspace (`workspace.json`), and the Dominus gear | |
+| [`theme/`](theme) | the theme of the desktop app and the Ghostty workspace (`app.json`, [docs/design.md](docs/design.md)), and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | the checks behind `npm run check`, `release.sh`, which makes a release, and `release-test.sh`, which installs, upgrades and rolls one back | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |

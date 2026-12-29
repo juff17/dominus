@@ -23,14 +23,14 @@ const c = (hex: string, s: string): string => `${fg(hex)}${s}\x1b[39m`
 
 const theme = {
   prefix: { idle: c(ACCENT, '?'), done: c(P.green, '✓') },
-  icon: { checked: c(ACCENT, '[x]'), unchecked: c(P.overlay2, '[ ]'), cursor: c(ACCENT, '❯') },
+  icon: { checked: c(ACCENT, '[x]'), unchecked: c(P.gray6, '[ ]'), cursor: c(ACCENT, '❯') },
   style: {
     highlight: (s: string) => c(ACCENT, s),
-    description: (s: string) => c(P.subtext0, s),
-    disabled: (s: string) => c(P.overlay2, s),
+    description: (s: string) => c(P.gray7, s),
+    disabled: (s: string) => c(P.gray6, s),
     answer: (s: string) => c(ACCENT, s),
     keysHelpTip: (keys: [string, string][]) =>
-      keys.map(([key, action]) => `${BOLD}${key}${RESET} ${c(P.overlay2, action)}`).join(c(P.overlay2, ' • ')),
+      keys.map(([key, action]) => `${BOLD}${key}${RESET} ${c(P.gray6, action)}`).join(c(P.gray6, ' • ')),
   },
 }
 
@@ -51,11 +51,11 @@ const out = (s = '') => process.stdout.write(`${s}\n`)
 const screen = {
   page(n: number, of: number, notes: string[] = []) {
     if (tty) process.stdout.write('\x1b[2J\x1b[H')
-    out(c(P.overlay2, `dominus setup  ·  page ${n} of ${of}`))
-    for (const note of notes) out(c(P.subtext0, note))
+    out(c(P.gray6, `dominus setup  ·  page ${n} of ${of}`))
+    for (const note of notes) out(c(P.gray7, note))
     out()
   },
-  say: (line: string) => out(c(P.subtext0, line)),
+  say: (line: string) => out(c(P.gray7, line)),
 }
 
 const envPath = (): string => process.env.ENV_DEST || envFile()
@@ -108,9 +108,9 @@ function savePicked(now: Current, picked: Picked): void {
 }
 
 function draw(line: Line): string {
-  const parts = [line.tone === LineTone.Head ? `${BOLD}${line.text}${RESET}` : line.tone === LineTone.Dim ? c(P.overlay2, line.text) : line.text]
-  if (line.dim) parts.push(c(P.overlay2, line.dim))
-  if (line.size) parts.push(c(P.subtext0, line.size))
+  const parts = [line.tone === LineTone.Head ? `${BOLD}${line.text}${RESET}` : line.tone === LineTone.Dim ? c(P.gray6, line.text) : line.text]
+  if (line.dim) parts.push(c(P.gray6, line.dim))
+  if (line.size) parts.push(c(P.gray7, line.size))
   return parts.join('  ')
 }
 
@@ -149,7 +149,7 @@ async function main(argv: string[]): Promise<number> {
   const found = probe(packagesFor(choices), kind)
   const plan = planOf(choices, found)
   if (tty) process.stdout.write('\x1b[2J\x1b[H')
-  out(c(P.overlay2, 'dominus setup  ·  review'))
+  out(c(P.gray6, 'dominus setup  ·  review'))
   out()
   const nothing = nothingToInstall(plan)
   if (nothing) out('Nothing to install: everything is already here. Linking only.')
