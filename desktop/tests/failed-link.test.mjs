@@ -53,3 +53,13 @@ for (const button of ['left', 'middle'])
     await t.page.locator('[data-proposal="1006-comment-gizmo"]').click()
     assert.equal(await toast().count(), 0)
   })
+
+test('the message closes at once from its Dismiss button', async () => {
+  rmSync(opened, { force: true })
+  writeFileSync(isBroken, '')
+  await link().click()
+  await toast().filter({ hasText: MESSAGE }).waitFor()
+  await toast().getByRole('button', { name: 'Dismiss' }).click()
+  await toast().waitFor({ state: 'detached', timeout: 1000 })
+  assert.ok(await link().isVisible())
+})

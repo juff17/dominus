@@ -29,7 +29,7 @@ import { UpdateNotice } from './screens/updatenotice.tsx'
 import { linkClicks } from './screens/worklinks.ts'
 import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
-import { Banner } from './parts.tsx'
+import { Banner, CloseButton } from './parts.tsx'
 import { readName } from './read-names.ts'
 import { useTold } from './readerror.tsx'
 import { Tone } from './states.ts'
@@ -111,6 +111,7 @@ function ToastNote() {
           {action.name}
         </button>
       )}
+      <CloseButton label="Dismiss" isSmall onClick={closeToast} />
     </div>
   )
 }
