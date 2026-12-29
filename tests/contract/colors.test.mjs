@@ -126,3 +126,32 @@ test('the tray icon is easy to see on a dark and a light panel', () => {
     assert.ok(seen >= 7, `on ${panel}: ${seen.toFixed(2)}`)
   }
 })
+
+test('the diagram plugin draws in the desktop app’s colors', async () => {
+  const mod = 'plugins/diagram-pane/hooks/theme.ts'
+  const kit = 'plugins/diagram-pane/skills/make-diagram/svg-kit.md'
+  const { COLORS, MERMAID_CONFIG } = await import(join(REPO, mod))
+  const wrong = []
+  for (const [name, hex] of Object.entries(COLORS)) if (hex !== P[name]) wrong.push(`${mod}: ${name} is ${hex}, theme/app.json has ${P[name]}`)
+  const kitColors = {
+    '#151517': 'well',
+    '#1e1e21': 'sheet',
+    '#27272b': 'card',
+    '#2b2b2f': 'gray1',
+    '#38383d': 'gray2',
+    '#4b4b52': 'gray3',
+    '#8d8d96': 'gray5',
+    '#a6a6af': 'gray7',
+    '#f3f3f5': 'text',
+    '#7fb0f5': 'blue',
+  }
+  const used = new Set([...readFileSync(join(REPO, kit), 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)].map(m => m[0].toLowerCase()))
+  for (const hex of used) {
+    const name = kitColors[hex]
+    if (!name) wrong.push(`${kit}: ${hex} isn’t in this test’s list of theme colors`)
+    else if (hex !== P[name]) wrong.push(`${kit}: ${name} is ${hex}, theme/app.json has ${P[name]}`)
+  }
+  assert.deepEqual(wrong, [])
+  const app = await import(join(REPO, 'desktop/src/renderer/drawing.ts'))
+  assert.deepEqual(MERMAID_CONFIG.themeVariables, app.MERMAID_CONFIG.themeVariables, `${mod} and the app’s drawing.ts draw Mermaid differently`)
+})

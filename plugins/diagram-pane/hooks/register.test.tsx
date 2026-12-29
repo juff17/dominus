@@ -94,8 +94,6 @@ const fakeRenders = (
         ? `${SCRATCH}\n`
         : e.argv[0] === 'stat'
           ? '64769:1234\n'
-        : e.argv[1] === '+show-config'
-          ? 'background = #282c34\nforeground = #ffffff\n'
           : isDraw(e.argv, 'svg')
             ? svgOut
             : ''

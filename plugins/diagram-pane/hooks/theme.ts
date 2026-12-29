@@ -1,88 +1,44 @@
-import type { EngineInterface } from 'claude-code'
+export const COLORS = {
+  well: '#151517',
+  sheet: '#1e1e21',
+  float: '#232327',
+  gray1: '#2b2b2f',
+  gray2: '#38383d',
+  gray6: '#9a9aa3',
+  text: '#f3f3f5',
+  blue: '#7fb0f5',
+  violet: '#b79af0',
+  yellow: '#dcc274',
+} as const
 
-import { describe, log } from './log'
+const FONT = '"JetBrains Mono", ui-monospace, monospace'
 
-type Rgb = [number, number, number]
-
-const hex = (color: string): Rgb => {
-  const n = parseInt(color.replace('#', '').slice(0, 6), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-const toHex = (rgb: Rgb) =>
-  '#' + rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')
-
-const mix = (from: string, to: string, amount: number) => {
-  const a = hex(from)
-  const b = hex(to)
-  return toHex(a.map((c, i) => c + (b[i]! - c) * amount) as Rgb)
-}
-
-const isDark = (color: string) => {
-  const [r, g, b] = hex(color)
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
-}
-
-const parseConfig = (text: string, into: Map<string, string>) => {
-  for (const line of text.split('\n')) {
-    const match = line.match(/^([\w-]+) = (.*)$/)
-    if (!match) continue
-    const [, key = '', value = ''] = match
-    const slot = key === 'palette' ? value.match(/^(\d+)=(#[0-9a-fA-F]{6})/) : null
-    if (slot) into.set(`palette.${slot[1]}`, slot[2]!)
-    else if (key !== 'palette') into.set(key, value)
-  }
-}
-
-export async function ghosttyColors($: EngineInterface) {
-  const config = new Map<string, string>()
-  for (const argv of [
-    ['ghostty', '+show-config', '--default'],
-    ['ghostty', '+show-config'],
-  ]) {
-    const ran = await $.process.run(argv).catch(error => log($, 'debug', 'ghostty colors not read', { cmd: argv, err: describe(error) }))
-    if (ran?.exitCode === 0) parseConfig(ran.stdout, config)
-  }
-  const bg = config.get('background') || '#282c34'
-  const fg = config.get('foreground') || '#ffffff'
-  const color = (n: number) => config.get(`palette.${n}`) || fg
-  const font = config.get('font-family') || 'JetBrains Mono'
-
-  return { bg, fg, blue: color(4), yellow: color(3), magenta: color(5), font }
-}
-
-export const mermaidConfig = (c: Awaited<ReturnType<typeof ghosttyColors>>) => {
-  const node = mix(c.bg, c.fg, 0.1)
-  const line = mix(c.bg, c.fg, 0.6)
-  const font = `"${c.font}", monospace`
-
-  return {
-    theme: 'base',
-    fontFamily: font,
-    sequence: { actorFontFamily: font, noteFontFamily: font, messageFontFamily: font },
-    themeVariables: {
-      darkMode: isDark(c.bg),
-      background: c.bg,
-      fontFamily: font,
-      textColor: c.fg,
-      primaryColor: node,
-      primaryTextColor: c.fg,
-      primaryBorderColor: c.blue,
-      secondaryColor: mix(c.bg, c.magenta, 0.25),
-      tertiaryColor: mix(c.bg, c.fg, 0.05),
-      lineColor: line,
-      edgeLabelBackground: c.bg,
-      clusterBkg: mix(c.bg, c.fg, 0.04),
-      clusterBorder: c.magenta,
-      noteBkgColor: mix(c.bg, c.yellow, 0.2),
-      noteTextColor: c.fg,
-      noteBorderColor: c.yellow,
-      actorBkg: node,
-      actorBorder: c.blue,
-      actorTextColor: c.fg,
-      signalColor: line,
-      signalTextColor: c.fg,
-      dropShadow: 'none',
-    },
-  }
+export const MERMAID_CONFIG = {
+  theme: 'base',
+  fontFamily: FONT,
+  sequence: { actorFontFamily: FONT, noteFontFamily: FONT, messageFontFamily: FONT },
+  themeVariables: {
+    darkMode: true,
+    background: COLORS.well,
+    fontFamily: FONT,
+    textColor: COLORS.text,
+    primaryColor: COLORS.gray1,
+    primaryTextColor: COLORS.text,
+    primaryBorderColor: COLORS.blue,
+    secondaryColor: COLORS.gray2,
+    tertiaryColor: COLORS.sheet,
+    lineColor: COLORS.gray6,
+    edgeLabelBackground: COLORS.well,
+    clusterBkg: COLORS.float,
+    clusterBorder: COLORS.violet,
+    noteBkgColor: COLORS.gray2,
+    noteTextColor: COLORS.text,
+    noteBorderColor: COLORS.yellow,
+    actorBkg: COLORS.gray1,
+    actorBorder: COLORS.blue,
+    actorTextColor: COLORS.text,
+    signalColor: COLORS.gray6,
+    signalTextColor: COLORS.text,
+    dropShadow: 'none',
+  },
 }

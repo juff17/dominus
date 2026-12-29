@@ -5,7 +5,6 @@ backend/services/monitors/model.ts 1
 plugins/diagram-pane/hooks/log.ts 2
 plugins/diagram-pane/hooks/mermaid.ts 1
 plugins/diagram-pane/hooks/pane.tsx 1
-plugins/diagram-pane/hooks/theme.ts 2
 scripts/affected/affected.ts 4
 scripts/changelog/changelog.ts 1
 scripts/constraints/constraints.ts 4

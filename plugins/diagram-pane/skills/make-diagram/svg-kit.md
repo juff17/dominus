@@ -49,23 +49,23 @@ context means fewer boxes, never smaller text.
 
 | Part | Style |
 |---|---|
-| Background | a rect over the whole viewBox, fill `#161818` |
-| Panel (group, lane, band) | fill `#101212`, stroke `#262b2a`, rx 14 (12 for lanes and bands) |
-| Box | fill `#1d2221`, stroke `#373d3c`, rx 10 |
-| The one box or arrow the picture is about | stroke `#5fcca9` (its arrowhead and label too) |
-| Title | DejaVu Sans 18, weight 600, `#d9e9e3`, at 40,40 |
-| Subtitle | DejaVu Sans 12.5, `#a2bdb5`, at 40,62 |
-| Group, lane or band name | DejaVu Sans 12, weight 600, `#738f87` |
-| Box name | DejaVu Sans 14, weight 600, `#d9e9e3` |
-| Box detail | JetBrains Mono 11.5, `#a2bdb5` |
-| Arrow | stroke `#738f87`, width 1.4, no fill, `marker-end` |
-| Arrow label | JetBrains Mono 11, `#a2bdb5`, about 7 wide a character |
-| Removed or planned | dasharray 5 4, stroke `#4a5351`, its text `#738f87` |
+| Background | a rect over the whole viewBox, fill `#151517` |
+| Panel (group, lane, band) | fill `#1e1e21`, stroke `#2b2b2f`, rx 14 (12 for lanes and bands) |
+| Box | fill `#27272b`, stroke `#38383d`, rx 10 |
+| The one box or arrow the picture is about | stroke `#7fb0f5` (its arrowhead and label too) |
+| Title | DejaVu Sans 18, weight 600, `#f3f3f5`, at 40,40 |
+| Subtitle | DejaVu Sans 12.5, `#a6a6af`, at 40,62 |
+| Group, lane or band name | DejaVu Sans 12, weight 600, `#8d8d96` |
+| Box name | DejaVu Sans 14, weight 600, `#f3f3f5` |
+| Box detail | JetBrains Mono 11.5, `#a6a6af` |
+| Arrow | stroke `#8d8d96`, width 1.4, no fill, `marker-end` |
+| Arrow label | JetBrains Mono 11, `#a6a6af`, about 7 wide a character |
+| Removed or planned | dasharray 5 4, stroke `#4b4b52`, its text `#8d8d96` |
 
 Use attributes on each element or on a `<g>`. No `<style>`, `<script>`,
 `<foreignObject>` or outside images. Draw panels, then boxes, then arrows,
 then labels. A label that has to cross a line gets a rect behind it in
-`#161818`, 4 wider than the text on each side, from 11 above its baseline to
+`#151517`, 4 wider than the text on each side, from 11 above its baseline to
 2 below, drawn after the line.
 
 A legend, only where a color or dash needs explaining: a 24-long line
@@ -122,13 +122,13 @@ Each participant is a lane. N participants, K messages.
   message label.
 - Header box centred on the lane: x - 80, y 88, 160 by 44, name at (x, 115)
   with text-anchor middle.
-- Lifeline from y 132 to the bottom, stroke `#373d3c`, dasharray 3 4.
+- Lifeline from y 132 to the bottom, stroke `#38383d`, dasharray 3 4.
 - Message k at y = 168 + 40k: `M x_from y H x_to`, ending 2 short. Label
   centred at y - 7. Replies are dashed, dasharray 5 4. A message to itself is
   `M x y h 32 v 18 h -30` with its label at (x + 40, y + 13). In the last
   lane it loops left, `M x y h -32 v 18 h 30`, label text-anchor end at
   (x - 40, y + 13).
-- A label over a lifeline gets the `#161818` rect behind it.
+- A label over a lifeline gets the `#151517` rect behind it.
 - A branch or loop ("if it fails", "for each tab") is a panel behind the
   messages it covers, drawn before the lifelines: x 24, W - 48 wide, from 34
   above its first message to 14 below its last, rx 12. Its condition at
@@ -186,15 +186,15 @@ path the picture is about.
 
 Events stand on one axis, left to right, 220 apart.
 
-- Axis at A = 172: a line from (60, A) to (W - 60, A), stroke `#373d3c`,
+- Axis at A = 172: a line from (60, A) to (W - 60, A), stroke `#38383d`,
   width 2.
-- Event k at x = 120 + 220k: a circle r 7 at (x, A). Done: fill `#738f87`.
-  To come: fill `#161818`, stroke `#738f87`, width 2. The one that matters:
-  fill `#5fcca9`.
+- Event k at x = 120 + 220k: a circle r 7 at (x, A). Done: fill `#8d8d96`.
+  To come: fill `#151517`, stroke `#8d8d96`, width 2. The one that matters:
+  fill `#7fb0f5`.
 - Name centred at (x, A - 40), box-name style, at most 20 characters. Date
   centred at (x, A - 20), detail style.
 - Up to two lines of detail centred at (x, A + 32) and (x, A + 50), DejaVu
-  Sans 12, `#a2bdb5`, at most 26 characters each.
+  Sans 12, `#a6a6af`, at most 26 characters each.
 - Work that spans events: a bar in rows under the details, from event a's x
   to event b's x, at y = A + 76 + 32r, 22 tall, rx 11, box style, its label
   at (x_a + 12, y + 15) in arrow-label style.
@@ -212,7 +212,7 @@ eye finds the difference.
 - Panel p: x = px, y 88, as wide as its grid plus 32, 40 + 88 × rows tall.
   Its title at (px + 16, 114), box-name style ("Before", "After", or each
   option's name). The second panel starts 32 after the first ends.
-- What differs carries the accent: an added box or arrow in `#5fcca9`, a
+- What differs carries the accent: an added box or arrow in `#7fb0f5`, a
   removed one in the removed style.
 - Under each panel, one line on what changed, arrow-label style, at
   (px + 16, panel bottom + 24).
@@ -227,39 +227,39 @@ Three columns, two rows, no arrows over the top, so PY = 88. Gutters are
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 994 336" width="994" height="336">
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#738f87"/></marker>
-    <marker id="hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5fcca9"/></marker>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8d8d96"/></marker>
+    <marker id="hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7fb0f5"/></marker>
   </defs>
-  <rect width="994" height="336" fill="#161818"/>
-  <text x="40" y="40" font-family="DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#d9e9e3">How an approval reaches you</text>
-  <text x="40" y="62" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#a2bdb5">Nothing leaves the machine until you approve it in the desktop app.</text>
+  <rect width="994" height="336" fill="#151517"/>
+  <text x="40" y="40" font-family="DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#f3f3f5">How an approval reaches you</text>
+  <text x="40" y="62" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#a6a6af">Nothing leaves the machine until you approve it in the desktop app.</text>
 
-  <g fill="#101212" stroke="#262b2a">
+  <g fill="#1e1e21" stroke="#2b2b2f">
     <rect x="24" y="88" width="220" height="216" rx="14"/>
     <rect x="401" y="88" width="220" height="216" rx="14"/>
     <rect x="750" y="88" width="220" height="216" rx="14"/>
   </g>
-  <g font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="600" fill="#738f87">
+  <g font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="600" fill="#8d8d96">
     <text x="40" y="114">Agent</text>
     <text x="417" y="114">dominusd</text>
     <text x="766" y="114">You</text>
   </g>
 
-  <g fill="#1d2221" stroke="#373d3c">
+  <g fill="#27272b" stroke="#38383d">
     <rect x="40" y="132" width="188" height="60" rx="10"/>
     <rect x="40" y="220" width="188" height="60" rx="10"/>
-    <rect x="417" y="132" width="188" height="60" rx="10" stroke="#5fcca9"/>
+    <rect x="417" y="132" width="188" height="60" rx="10" stroke="#7fb0f5"/>
     <rect x="766" y="132" width="188" height="60" rx="10"/>
     <rect x="766" y="220" width="188" height="60" rx="10"/>
   </g>
-  <g font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#d9e9e3">
+  <g font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="600" fill="#f3f3f5">
     <text x="54" y="157">Claude session</text>
     <text x="54" y="245">approval.py</text>
     <text x="431" y="157">Proposals</text>
     <text x="780" y="157">Approvals</text>
     <text x="780" y="245">Changes</text>
   </g>
-  <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#a2bdb5">
+  <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#a6a6af">
     <text x="54" y="176">wants to push</text>
     <text x="54" y="264">writes a proposal</text>
     <text x="431" y="176">pending until you act</text>
@@ -267,17 +267,17 @@ Three columns, two rows, no arrows over the top, so PY = 88. Gutters are
     <text x="780" y="264">reads the full diff</text>
   </g>
 
-  <g fill="none" stroke="#738f87" stroke-width="1.4" marker-end="url(#a)">
+  <g fill="none" stroke="#8d8d96" stroke-width="1.4" marker-end="url(#a)">
     <path d="M134 192V218"/>
     <path d="M228 250H389V162H415"/>
     <path d="M605 174H738V250H764"/>
   </g>
-  <path d="M605 150H764" fill="none" stroke="#5fcca9" stroke-width="1.6" marker-end="url(#hi)"/>
-  <g font-family="JetBrains Mono, monospace" font-size="11" fill="#a2bdb5">
+  <path d="M605 150H764" fill="none" stroke="#7fb0f5" stroke-width="1.6" marker-end="url(#hi)"/>
+  <g font-family="JetBrains Mono, monospace" font-size="11" fill="#a6a6af">
     <text x="142" y="210">runs</text>
     <text x="252" y="242">POST /proposals</text>
     <text x="629" y="166">lists it</text>
-    <text x="685" y="142" text-anchor="middle" fill="#5fcca9">shows a row</text>
+    <text x="685" y="142" text-anchor="middle" fill="#7fb0f5">shows a row</text>
   </g>
 </svg>
 ```
