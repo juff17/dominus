@@ -4,11 +4,11 @@ import type { Mark } from './marks.ts'
 export const Tone = { Accent: 'accent', Danger: 'danger', Warn: 'warn', Caution: 'caution', Ok: 'ok', Info: 'info', Watch: 'watch', Note: 'note', Merged: 'merged', Quiet: 'quiet' } as const
 export type Tone = (typeof Tone)[keyof typeof Tone]
 
-export type Look = { glyph: Mark; tone: Tone; color: string; name: string }
+export type Look = { glyph: Mark; tone: Tone; name: string }
 
 export const colorOf = (tone: Tone): string => (tone === Tone.Quiet ? 'var(--sub)' : `var(--${tone})`)
 
-export const lookOf = (glyph: Mark, tone: Tone, name: string): Look => ({ glyph, tone, color: colorOf(tone), name })
+export const lookOf = (glyph: Mark, tone: Tone, name: string): Look => ({ glyph, tone, name })
 
 type Extra = 'watching' | 'failed' | 'stopped' | 'ended' | 'stale'
 export const STATE: Record<State | Extra, Look> = {

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, go, pin, useApi, useNav } from '../api.ts'
-import { Pill } from '../parts.tsx'
+import { Row, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Empty } from '../ui.tsx'
 import { Mark } from './automation-art.tsx'
@@ -40,13 +40,7 @@ export function Automations() {
           <span class="sub ellipsis">What happens on its own when something changes</span>
         </PageTools>
         <div class="auto-tabs">
-          <div role="tablist" aria-label="Apps" class="tabs">
-            {data.apps.map(a => (
-              <button type="button" key={a.id} role="tab" class="tab" aria-selected={a.id === app.id} data-app={a.id} onClick={() => go({ screen: Screen.Automations, tab: a.id })}>
-                {a.name} <Pill>{onCount(data, a)}</Pill>
-              </button>
-            ))}
-          </div>
+          <Tabs label="Apps" at={app.id} tabs={data.apps.map(a => ({ id: a.id, name: a.name, count: onCount(data, a) }))} onPick={id => go({ screen: Screen.Automations, tab: id })} />
           <Where app={app} board={data.board} />
         </div>
         <div class="auto-body">
@@ -70,14 +64,14 @@ export function Automations() {
 function Line({ v, app, o, isOpen, open }: { v: View; app: AppView; o: Topic; isOpen: boolean; open: () => void }) {
   const { answer, label, more } = summaryOf(o, rowsOf(v, app.id, o))
   return (
-    <button type="button" class="link side-row line auto-line" aria-current={isOpen ? 'true' : undefined} data-open={o.id} data-answer={answer} title={`${o.name}: ${label}`} onClick={open}>
+    <Row isLine isMenu class="auto-line" isOn={isOpen} data-open={o.id} data-answer={answer} title={`${o.name}: ${label}`} onClick={open}>
       <Mark answer={answer} />
       <span class="grow ellipsis">{o.name}</span>
       <span class="auto-word">
         {label}
         {more > 0 && <span class="sub">+{more}</span>}
       </span>
-    </button>
+    </Row>
   )
 }
 

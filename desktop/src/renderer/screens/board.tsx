@@ -10,7 +10,7 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Badge, GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone, counted } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
@@ -224,13 +224,13 @@ export function Board() {
                 <div class="lane-older">
                   <span class="sub">{done.length - 4} older</span>
                   {done.slice(4).map(a => (
-                    <button type="button" key={a.id} class="link side-row line sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                      <Ink color={STATE.done.color}><Glyph mark={STATE.done.glyph} /></Ink>
+                    <Row key={a.id} isLine class="sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
+                      <Ink tone={STATE.done.tone}><Glyph mark={STATE.done.glyph} /></Ink>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
                         {doingOf(a)}
                       </span>
-                    </button>
+                    </Row>
                   ))}
                 </div>
               )}
@@ -245,7 +245,7 @@ export function Board() {
                 <Pill>{idle.length}</Pill>
               </h2>
               {idle.map(a => (
-                <button type="button" key={a.id} class={`link side-row agent-row ${a.isStopped ? 'muted' : ''}`} data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
+                <Row key={a.id} class={a.isStopped ? 'agent-row muted' : 'agent-row'} data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
                   <span class="agent-top">
                     <span>
                       <Glyph mark={(a.isStopped ? STATE.stopped : STATE.idle).glyph} />
@@ -255,7 +255,7 @@ export function Board() {
                     </b>
                     <span class="age">{ago(ageOf(a))}</span>
                   </span>
-                </button>
+                </Row>
               ))}
               {!idle.length && <Empty>No idle agents.</Empty>}
             </section>
@@ -322,7 +322,7 @@ function tipPlace(r: DOMRect): Omit<Hover, 'id'> {
 function TipSaid({ who, look, children }: { who: string; look?: Look; children: ComponentChildren }) {
   return (
     <div class={`tip-said ${look ? '' : 'tip-you'}`} data-tip={who.toLowerCase()}>
-      <Ink as="b" color={look?.color}>{who}</Ink>
+      <Ink as="b" tone={look?.tone}>{who}</Ink>
       <div class="tip-body">{children}</div>
     </div>
   )

@@ -2,7 +2,7 @@ import { Component, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
-import { CloseButton, Pill } from '../../parts.tsx'
+import { CloseButton, Tabs } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { useClickAway, useEscape } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -96,14 +96,15 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
   return (
     <Shell title={a.title} close={close} open={() => void openAgent(a, tab)} openName="Go to session">
       <div class="hub-peek-term">
-        <div role="tablist" aria-label="Session views" class="tabs">
-          <button type="button" role="tab" class="tab" aria-selected={!isChanges} onClick={() => setTab(PopTab.Terminal)}>
-            Terminal
-          </button>
-          <button type="button" role="tab" class="tab" aria-selected={isChanges} onClick={() => setTab(PopTab.Changes)}>
-            Changes {changes.data && <Pill>{changes.data.files.length}</Pill>}
-          </button>
-        </div>
+        <Tabs
+          label="Session views"
+          at={tab}
+          tabs={[
+            { id: PopTab.Terminal, name: 'Terminal' },
+            { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length },
+          ]}
+          onPick={setTab}
+        />
         <AgentTerminal a={a} isShown={!isChanges} onTyper={onTyper} />
         {pane}
       </div>

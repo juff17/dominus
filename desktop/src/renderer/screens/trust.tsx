@@ -26,7 +26,7 @@ export function TrustNotice({ folder, brings }: { folder: string; brings: Brings
   return (
     <div role="status" class="card trust-notice" data-tone={Tone.Warn} title={folder}>
       <strong>
-        <Icon d={ICON.shield} size={16} color="var(--warn)" />
+        <Icon d={ICON.shield} size={16} tone={Tone.Warn} />
         Claude doesn’t trust this folder yet
       </strong>
       <p>{whatRuns(brings)}</p>

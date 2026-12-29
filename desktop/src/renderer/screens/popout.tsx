@@ -81,7 +81,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
     <>
       <PopBar
         glyph={
-          <Ink aria-hidden="true" color={look?.color}>
+          <Ink aria-hidden="true" tone={look?.tone}>
             {look && <Glyph mark={look.glyph} />}
           </Ink>
         }
@@ -173,7 +173,7 @@ export function WindowsMenu() {
     const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Terminal]}${needs}` : 'Ended'
     return (
       <button type="button" key={id} class="menu-opt" role="menuitem" onClick={pick(() => D().win.show(id))}>
-        <Ink aria-hidden="true" class="windows-mark" color={address.kind === PopKind.Page ? 'var(--dim)' : look.color}>
+        <Ink aria-hidden="true" class="windows-mark" tone={address.kind === PopKind.Page ? undefined : look.tone} color="var(--dim)">
           {address.kind === PopKind.Page ? <Icon d={ICON[address.page]} size={14} width={2} /> : <Glyph mark={look.glyph} />}
         </Ink>
         <span class="menu-two">

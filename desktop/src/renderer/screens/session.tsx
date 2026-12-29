@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Pill } from '../parts.tsx'
+import { Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
@@ -142,20 +142,17 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             pop={<PopButton name={a.title} onClick={() => popAgent(a, tab)} />}
           />
         )}
-        <div role="tablist" aria-label="Session views" class="tabs">
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
-            Terminal
-          </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'shell'} onClick={() => setTab('shell')}>
-            Shell
-          </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'This agent has ended. Its changes are in its folder.' : undefined} onClick={() => setTab('changes')}>
-            Changes {changes.data && <Pill>{changes.data.files.length}</Pill>}
-          </button>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={hasNone} title={hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
-            Diagrams {drawn && <Pill>{drawn.length}</Pill>}
-          </button>
-        </div>
+        <Tabs
+          label="Session views"
+          at={tab}
+          tabs={[
+            { id: 'terminal', name: 'Terminal' },
+            { id: 'shell', name: 'Shell' },
+            { id: 'changes', name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
+            { id: 'diagrams', name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
+          ]}
+          onPick={setTab}
+        />
         {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
         {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}

@@ -211,7 +211,7 @@ test('lines the chat can’t take yet say so once, wait, and go when it can', as
 let watcher
 test('starting a watcher does not pull the user back from another screen', async () => {
   await t.nav('logs')
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await page.getByPlaceholder('What should I watch?').fill('Tell me if payments break')
   await button('Add watcher').click()
   await t.nav('board')
@@ -229,12 +229,12 @@ test('Open in Logs reaches a line inside a folded trace, and the right service w
   assert.equal((await report({ title: 'Deep in a trace', lines: [lines[0].ref] })).status, 201)
   assert.equal((await report({ title: 'No line for this', services: [STORE_API] })).status, 201)
   await t.nav('logs')
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('article', { name: 'Deep in a trace' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('TimeoutError').waitFor()
   await until('it in sight', () => line('TimeoutError').evaluate(el => el.getBoundingClientRect().top > 80 && el.getBoundingClientRect().bottom < innerHeight))
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()
@@ -265,7 +265,7 @@ test('a comment being written stays when a second stream opens beside it', async
 })
 
 test('+ on the Overview keeps what was typed in the watch box', async () => {
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   const box_ = page.getByPlaceholder('What should I watch?')
   await box_.fill('half typed')
@@ -278,7 +278,7 @@ test('+ on the Overview keeps what was typed in the watch box', async () => {
 test('Open in Logs for a report without lines clears the filter it would hide behind', async () => {
   await open(STORE_WORKER)
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('nothing-matches-this')
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()

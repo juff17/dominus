@@ -80,6 +80,6 @@ test('approvals: a comment shows formatted, and its Markdown can be edited', asy
 
 test('approvals: what was posted shows formatted in the history', async () => {
   await t.nav('approvals')
-  await t.page.getByRole('navigation', { name: 'Approval views' }).getByText('History').click()
+  await t.page.getByRole('tablist', { name: 'Approval views' }).getByText('History').click()
   await shows(t.page.getByTestId('settled-body'))
 })

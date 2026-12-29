@@ -4,7 +4,7 @@ import { Tone } from '../../../../../backend/services/logs/types.ts'
 import { Screen, go, say } from '../../api.ts'
 import { DOT, LineText } from '../logs/lines.tsx'
 import { type EventRow, type LineRow, RowKind, clock, isReadable, lineRows, nameOf, pathOf, placeOf, podColor, readQuery, serviceName } from '../logs/model.ts'
-import { ChoiceList, TONE, levelsOf } from '../logs/path.tsx'
+import { ChoiceList, LOOK, levelsOf } from '../logs/path.tsx'
 import { setLive, showLine } from '../logs/state.ts'
 import { type PaneTime, TimeMode, useStream } from '../logs/stream.ts'
 import { LogsTab } from '../logs/tabs.tsx'
@@ -12,6 +12,7 @@ import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
 import { useSync } from '../../effects.ts'
 import { Dot, Ink } from '../../parts.tsx'
+import { Tone as Look } from '../../states.ts'
 import { Empty, Pick } from '../../ui.tsx'
 import { type Chrome, Frame, type MenuAct, ShownKind } from './frame.tsx'
 import { type WidgetProps, optionOf, spanOf } from './peek.ts'
@@ -127,7 +128,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
         ) : (
           s.status && (
             <span class="hw-ready ellipsis" title={s.status.say}>
-              <Dot color={TONE[s.status.tone]} />
+              <Dot tone={LOOK[s.status.tone]} />
               <span class="ellipsis">{s.status.tone === Tone.Ok && !s.status.rollout && s.status.total > 0 && path[0] !== 'local' ? `${s.status.ready.toLocaleString('en-US')} of ${s.status.total.toLocaleString('en-US')} pods ready` : s.status.say}</span>
             </span>
           )
@@ -139,8 +140,8 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
             <span class="sub">Counting…</span>
           ) : (
             <>
-              <Ink color={tally.errors ? 'var(--danger)' : 'var(--sub)'}>{sayCount(tally.errors, 'error')}</Ink>
-              <Ink color={tally.warnings ? 'var(--warn)' : 'var(--sub)'}>{sayCount(tally.warnings, 'warning')}</Ink>
+              <Ink tone={tally.errors ? Look.Danger : Look.Quiet}>{sayCount(tally.errors, 'error')}</Ink>
+              <Ink tone={tally.warnings ? Look.Warn : Look.Quiet}>{sayCount(tally.warnings, 'warning')}</Ink>
             </>
           )}
         </span>
@@ -172,7 +173,7 @@ function TailRow({ row, hasPods, path }: { row: LineRow | EventRow; hasPods: boo
           {l.short}
         </Ink>
       )}
-      <Dot color={isEvent ? 'var(--warn)' : DOT[l.level]} />
+      <Dot tone={isEvent ? Look.Warn : undefined} color={DOT[l.level]} />
       <span class="ellipsis">{isEvent ? l.text : <LineText line={l} query={PLAIN.query} />}</span>
       {row.kind === RowKind.Line && row.more > 0 && <span class="more">+{row.more}</span>}
     </button>

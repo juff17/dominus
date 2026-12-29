@@ -11,9 +11,9 @@ type Props = { tally: Tally; pipes: readonly Pipeline[] }
 const NAME: Record<Act['kind'], string> = { retry: 'Retry', undo: 'Undo', run: 'Run' }
 
 export function PipeText({ tally, pipes }: Props) {
-  const { text, color } = saidOf(tally, pipes)
+  const { text, tone } = saidOf(tally, pipes)
   return (
-    <Ink class="ellipsis" title={text} color={color}>
+    <Ink class="ellipsis" title={text} tone={tone}>
       {text}
     </Ink>
   )

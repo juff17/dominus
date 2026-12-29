@@ -160,7 +160,7 @@ test('the other boxes have the same mic', async () => {
   await shot('dictation-create-ticket')
   await t.escape()
   await nav('logs')
-  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
   await mic(page.getByRole('form', { name: 'Add a watcher' })).first().waitFor()
 })
 

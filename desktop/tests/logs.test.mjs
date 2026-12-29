@@ -359,7 +359,7 @@ test('the Overview: what needs you, two findings on one card, the rest folded un
   first = await report(rollout, { kind: 'needs_you', title: 'The upload-worker rollout is stuck', why: 'tq7zz runs out of memory on large jobs.', next: 'Raise the limit.', lines: refs })
   await report(errors, { kind: 'worth_knowing', title: '3 customers got a 502', why: 'All were renders tq7zz dropped.', sameAs: first.id })
   await report(errors, { kind: 'worth_knowing', ...WORST })
-  await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click()
+  await page.locator('.log-tabs').getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('heading', { name: 'One thing needs you' }).waitFor()
   const card = page.getByRole('article', { name: 'The upload-worker rollout is stuck' })
@@ -451,7 +451,7 @@ const STATES = [
   ['writing a comment', async () => (await toolbar().getByRole('button', { name: 'Comment' }).click(), page.getByRole('textbox', { name: 'Comment on these lines' }).fill('A comment long enough to need more than one line at any of these widths, so it has to wrap. '.repeat(4)))],
   ['long names', () => open(long)],
   ['split', () => open(STORE_WORKER, long)],
-  ['overview', async () => (await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click(), button(/^Overview/).click())],
+  ['overview', async () => (await page.locator('.log-tabs').getByRole('tab', { name: /^Watchers/ }).click(), button(/^Overview/).click())],
   ['overview, a report open', async () => page.getByRole('article', { name: WORST.title }).getByRole('button').first().click()],
   ['one watcher with details', async () => (await page.locator('.log-side').getByRole('button', { name: /^Customer5xx/ }).click(), page.locator('.log-one').getByRole('button', { name: 'Details' }).click())],
 ]
@@ -480,7 +480,7 @@ for (const [width, height] of SIZES) {
 
 test('Done closes the card, and stopping the agent ends the watcher and keeps its reports', async () => {
   await t.nav('logs')
-  await page.locator('.log-tabs').getByRole('button', { name: /^Watchers/ }).click()
+  await page.locator('.log-tabs').getByRole('tab', { name: /^Watchers/ }).click()
   await button(/^Overview/).click()
   await page.getByRole('article', { name: 'The upload-worker rollout is stuck' }).getByRole('button', { name: 'Done' }).click()
   await page.getByRole('heading', { name: 'Nothing needs you' }).waitFor()

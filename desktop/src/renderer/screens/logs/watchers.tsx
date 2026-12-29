@@ -3,8 +3,8 @@ import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Agent, Dialog, Screen, act, ago, call, go, openDialog, useLive, useSetting } from '../../api.ts'
 import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
-import { Banner, Dot, Ink, Pill } from '../../parts.tsx'
-import { Tone, colorOf } from '../../states.ts'
+import { Banner, Dot, Ink, Pill, Row } from '../../parts.tsx'
+import { Tone } from '../../states.ts'
 import { Chevron, ICON } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -17,12 +17,12 @@ import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, changedAt, handoff, headline, placeName, useWatchers } from './reports.ts'
 import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
-import { LogsTab, Tabs } from './tabs.tsx'
+import { LogsTab, LogsTabs } from './tabs.tsx'
 import { Button, IconButton } from '../../button.tsx'
 import { PageTools } from '../../pagetools.tsx'
 
-export const MOOD: Record<Mood, string> = { needs: colorOf(Tone.Warn), know: colorOf(Tone.Note), busy: colorOf(Tone.Info), calm: colorOf(Tone.Watch), off: colorOf(Tone.Quiet), failed: colorOf(Tone.Danger) }
-const KIND: Record<ReportKind, string> = { needs_you: MOOD.needs, worth_knowing: MOOD.know, all_fine: MOOD.off }
+export const MOOD: Record<Mood, Tone> = { needs: Tone.Warn, know: Tone.Note, busy: Tone.Info, calm: Tone.Watch, off: Tone.Quiet, failed: Tone.Danger }
+const KIND: Record<ReportKind, Tone> = { needs_you: MOOD.needs, worth_knowing: MOOD.know, all_fine: MOOD.off }
 
 export const watcherAgent = (agents: readonly Agent[], w: Watcher): Agent | undefined => agents.find(a => a.id === w.agentId || (w.jobId && a.jobId === w.jobId))
 const open = (id: string) => void go({ screen: Screen.Logs, tab: 'watchers', id: id || undefined })
@@ -39,7 +39,7 @@ const reply = (id: string) => {
 const head = (
   <>
     <header class="log-head">
-      <Tabs at={LogsTab.Watchers} />
+      <LogsTabs at={LogsTab.Watchers} />
     </header>
     <PageTools>
       <span class="grow" />
@@ -75,10 +75,10 @@ export function Watchers({ at }: { at: string }) {
       <Known.Provider value={new Set(data.watchers.map(w => w.id))}>
       <div class="log-watchers">
         <nav class="log-side" aria-label="Watchers">
-          <button type="button" class="link side-row line" aria-current={one ? undefined : 'page'} onClick={() => open('')}>
+          <Row isLine isMenu isOn={!one} onClick={() => open('')}>
             <span class="grow">Overview</span>
             {needs.length > 0 && <Pill tone={Tone.Warn}>{needs.length}</Pill>}
-          </button>
+          </Row>
           <div class="log-sidehead">
             <h2 class="side-label">Watching</h2>
             {running.length > 0 && (
@@ -128,8 +128,8 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
   const at = newest ? changedAt(newest) : w.startedAt
   return (
     <div class={`x-row${canStop ? ' has-x' : ''}`}>
-      <button type="button" class="link side-row log-item" aria-current={isOn ? 'page' : undefined} onClick={() => open(w.id)} title={`${w.name}: ${last}`}>
-        <Dot size={8} color={w.problems.length ? 'var(--danger)' : MOOD[w.mood]} />
+      <Row isMenu class="log-item" isOn={isOn} onClick={() => open(w.id)} title={`${w.name}: ${last}`}>
+        <Dot size={8} tone={w.problems.length ? Tone.Danger : MOOD[w.mood]} />
         <span class="log-itemtext">
           <b class="ellipsis">{w.name}</b>
           <span class="ellipsis small in-tone" data-tone={w.problems.length ? Tone.Danger : w.mood === Mood.Needs ? Tone.Warn : Tone.Quiet}>
@@ -139,7 +139,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
         <span class="age" title={moment(at)}>
           {ago(at)}
         </span>
-      </button>
+      </Row>
       {canStop && (
         <IconButton icon={ICON.stop} isSmall isStop class="row-x" label={`Stop ${w.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)} />
       )}
@@ -289,7 +289,7 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
           onToggle()
         }}
       >
-        <Dot size={8} color={KIND[r.kind]} />
+        <Dot size={8} tone={KIND[r.kind]} />
         <span class="log-reporttext">
           <span class={`title${r.isSeen ? '' : ' new'}`}>{r.title}</span>
           <span class="why">{r.why}</span>
@@ -362,7 +362,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {w.name}
           </h1>
           <span class="ellipsis sub small">
-            {places} · <Ink color={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
+            {places} · <Ink tone={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
         <Button icon={ICON.panel} aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>

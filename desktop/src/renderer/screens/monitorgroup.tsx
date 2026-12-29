@@ -1,5 +1,5 @@
 import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, useLive } from '../api.ts'
-import { Ink, Tag } from '../parts.tsx'
+import { Ink, Row, Tag } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { Tone } from '../states.ts'
 import { Glyph, ICON } from '../icons.tsx'
@@ -37,9 +37,9 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
   const show = () => (owner ? void openAgent(owner) : showMonitor())
   return (
     <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>
-      <button type="button" class="link side-row agent-row" data-monitor={m.key} title={owner ? `Go to ${nameOf(owner)}` : 'Open in Monitors'} onClick={show}>
+      <Row class="agent-row" data-monitor={m.key} title={owner ? `Go to ${nameOf(owner)}` : 'Open in Monitors'} onClick={show}>
         <span class="agent-top">
-          <Ink color={RUN_LOOK[m.state].color}><Glyph mark={RUN_LOOK[m.state].glyph} /></Ink>
+          <Ink tone={RUN_LOOK[m.state].tone}><Glyph mark={RUN_LOOK[m.state].glyph} /></Ink>
           <Tag>{KIND[m.kind]}</Tag>
           <b class="ellipsis grow">{m.target || m.title}</b>
           <span class="age">{ago(m.lastEvent?.at ?? m.startedAt)}</span>
@@ -52,7 +52,7 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
             {m.waits.length} to approve
           </span>
         )}
-      </button>
+      </Row>
       {owner && (
         <IconButton icon={ICON.monitors} isSmall class="row-x go" label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor} />
       )}

@@ -1,6 +1,6 @@
 # The desktop app's look
 
-How the design fits together, and where to change it. Nothing about the look is typed by hand in a screen: the checks fail on a raw color, size or corner, a button built by hand, and a style nothing uses.
+How the design fits together, and where to change it. Nothing about the look is typed by hand in a screen: the checks fail on a raw color, size or corner, a button, tab bar or list row built by hand, and a style nothing uses.
 
 ## Where things are
 
@@ -10,7 +10,7 @@ How the design fits together, and where to change it. Nothing about the look is 
 | Buttons | `button.tsx` for what there is, `.b` in `styles/parts.css` for how it looks |
 | Icons and state marks | `icons.tsx`: `ICON` for drawings, `ART` for the marks a state has |
 | What a state is called, its mark and its color | `STATE` in `states.ts` |
-| Badges, counts, tags, banners, dialogs | `parts.tsx`, styled in `styles/parts.css` |
+| Badges, counts, tags, banners, dialogs, tab bars, list rows | `parts.tsx`, styled in `styles/parts.css` |
 | The window: title bar, page tools, sidebar, sheet | `screens/titlebar.tsx`, `pagetools.tsx`, `screens/nav.tsx`, `screens/queue.tsx`, styled in `styles/shell.css` and `styles/sidebar.css` |
 | One screen | its file in `styles/`, for layout only |
 
@@ -23,6 +23,9 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **Scrollbars:** `styles/base.css` draws them all, thin and shown on hover. A list under a heading scrolls by itself, so its scrollbar starts below the heading. To show one all the time, set `--thumb` on the list.
 - **White is for the main action**, one per place: `kind="main"`. Every other button is grey, and color goes in its icon. Red fills a button only in the question that confirms.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
+- **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
+- **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one.
+- **A list to pick from is made of `Row`**, or `RowBox` when a row holds buttons of its own. `isMenu` is for a row that names a page or a group of settings.
 - **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
 - **Lists that can grow scroll** under a heading that stays. The sidebar shows five agents that need you, then the rest on request.
 

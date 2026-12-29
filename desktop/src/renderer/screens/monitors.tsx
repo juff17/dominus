@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Badge, Check, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { counted, STATE, Tone } from '../states.ts'
 import { ICON, Icon, Marked } from '../icons.tsx'
@@ -61,13 +61,7 @@ export function Monitors() {
         </span>
         <PopPageButton page="monitors" />
       </PageTools>
-      <nav aria-label="Monitor views" class="tabs">
-        {TABS.map(([id, name]) => (
-          <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
-            {name} {count(id) && <Pill tone={id === 'pipelines' && gates ? Tone.Warn : undefined}>{count(id)}</Pill>}
-          </button>
-        ))}
-      </nav>
+      <Tabs label="Monitor views" at={tab} tabs={TABS.map(([id, name]) => ({ id, name, count: count(id), tone: id === 'pipelines' && gates ? Tone.Warn : undefined }))} onPick={id => go({ screen: Screen.Monitors, tab: id })} />
       {tab === 'running' && (running.data ? <RunningView list={running.data.monitors} sel={route.id} /> : running.error ? <ReadError what="the monitors" why={running.error} /> : <Empty>Reading the monitors…</Empty>)}
       {tab === 'prs' && <PrsView data={prs.data} error={prs.error} pipes={pipes.data?.pipelines ?? []} />}
       {tab === 'pipelines' && <PipelinesTab data={pipes.data} error={pipes.error} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
@@ -162,7 +156,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
                       </span>
                       <span>{p.title}</span>
                       {p.reviewAgent && (
-                        <Ink class="pr-note" color={p.reviewAgent.state === ReviewAgentState.Started ? 'var(--sub)' : 'var(--warn)'}>
+                        <Ink class="pr-note" tone={p.reviewAgent.state === ReviewAgentState.Started ? Tone.Quiet : Tone.Warn}>
                           {p.reviewAgent.note}
                         </Ink>
                       )}
@@ -173,7 +167,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
                     <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
-                    <Ink as="td" color={p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)'}><Marked>{branchText(p.branch)}</Marked></Ink>
+                    <Ink as="td" tone={p.branch.state === 'conflict' ? Tone.Danger : p.branch.state === 'behind' ? Tone.Caution : Tone.Quiet}><Marked>{branchText(p.branch)}</Marked></Ink>
                     <td>
                       {mon ? (
                         <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />

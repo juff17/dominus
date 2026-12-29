@@ -3,13 +3,13 @@ import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { Banner, CloseButton, Dot } from '../../parts.tsx'
-import { Tone as Look } from '../../states.ts'
+import { Tone as Look, colorOf } from '../../states.ts'
 import { Chevron, ICON, Icon } from '../../icons.tsx'
 import { Empty, Search } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { DOT } from './lines.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
-import { LOOK, TONE } from './path.tsx'
+import { LOOK } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { type PaneTime, TimeMode } from './stream.ts'
 import { Button, IconButton } from '../../button.tsx'
@@ -86,7 +86,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
         {groups && groups.length > 0 && !find && (
           <span class="log-bar" aria-hidden="true">
             {groups.map(g => (
-              <span key={g.id} style={{ flexGrow: g.count / total, background: TONE[g.tone] }} />
+              <span key={g.id} style={{ flexGrow: g.count / total, background: colorOf(LOOK[g.tone]) }} />
             ))}
           </span>
         )}
@@ -104,7 +104,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
             <div key={g.id} class="log-list">
               <button type="button" class="menu-opt" aria-expanded={isOn} onClick={() => setOpen(isOn ? '' : g.id)}>
                 <Chevron isShut={!isOn} size={12} />
-                <Dot color={TONE[g.tone]} />
+                <Dot tone={LOOK[g.tone]} />
                 <span class="grow">{g.name}</span>
                 <span class="sub">{g.count.toLocaleString('en-US')}</span>
               </button>

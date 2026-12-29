@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { type Agent, act, ago, ask, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { timeOf } from '../clock.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
-import { Check, Pill, Tag } from '../parts.tsx'
+import { Check, Pill, RowBox, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Chevron, Glyph, ICON } from '../icons.tsx'
@@ -187,7 +187,7 @@ export function TodoScreen() {
             </button>
             {showDone &&
               doneToday.map(t => (
-                <div key={t.id} data-todo={t.id} class="side-row line sub">
+                <RowBox key={t.id} isLine class="sub" data-todo={t.id}>
                   <span class="in-tone" data-tone={STATE.done.tone}>
                     <Glyph mark={STATE.done.glyph} />
                   </span>
@@ -195,7 +195,7 @@ export function TodoScreen() {
                   <Button size="small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
                     Undo
                   </Button>
-                </div>
+                </RowBox>
               ))}
           </div>
         )}

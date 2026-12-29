@@ -1,4 +1,4 @@
-import { STATE, needsYou } from '../../states.ts'
+import { STATE, Tone, needsYou } from '../../states.ts'
 import { Dialog, Screen, go, openDialog } from '../../api.ts'
 import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
@@ -21,7 +21,7 @@ export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
   const add: MenuAct = { name: 'Add a watcher', run: () => peek({ kind: PeekKind.NewWatcher, id: '' }) }
   const none: Shown = { kind: ShownKind.Empty, text: 'Nothing is watching your logs.', act: add }
   return (
-    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: needsYou(needs), color: STATE.needs.color } : null)} shown={readShown(r, 'the watchers') ?? (rows.length ? null : none)}>
+    <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? rows.length : undefined} hot={staleHot(r) ?? (needs ? { text: needsYou(needs), tone: STATE.needs.tone } : null)} shown={readShown(r, 'the watchers') ?? (rows.length ? null : none)}>
       <ul class="hw-list">
         {rows.map(x => (
           <Row key={x.id} x={x} px={chrome.px} isOn={on(x.id)} open={() => (x.isKept ? peek({ kind: PeekKind.Watcher, id: x.id }) : openWatchers())} />
@@ -37,13 +37,13 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   return (
     <li class={`hw-r hw-watch${on ? ' sel' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
-      <Dot size={8} color={x.isBad ? 'var(--danger)' : MOOD[x.mood]} />
+      <Dot size={8} tone={x.isBad ? Tone.Danger : MOOD[x.mood]} />
       <span class="hw-watch-text">
         <span class="hw-watch-name">
           <b class="ellipsis">{x.name}</b>
           {px >= SERVICE_FROM_PX && x.service && <span class="mono sub">{x.service}</span>}
         </span>
-        <Ink class="ellipsis" color={x.isBad ? 'var(--danger)' : isHot ? 'var(--warn)' : 'var(--sub)'}>
+        <Ink class="ellipsis" tone={x.isBad ? Tone.Danger : isHot ? Tone.Warn : Tone.Quiet}>
           {x.say}
         </Ink>
       </span>

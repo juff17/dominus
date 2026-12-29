@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Choice, type Choices, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { enc, useApi } from '../../api.ts'
 import { Banner, Dot, Ink } from '../../parts.tsx'
-import { Tone as Look, colorOf } from '../../states.ts'
+import { Tone as Look } from '../../states.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Empty, autoFocus } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
@@ -10,7 +10,6 @@ import { isLocal, isReadable, nameOf, pathOf, placeOf, serviceDepth } from './mo
 import { Pop } from './pop.tsx'
 
 export const LOOK: Record<Tone, Look> = { ok: Look.Ok, warn: Look.Warn, bad: Look.Danger, off: Look.Quiet }
-export const TONE: Record<Tone, string> = { ok: colorOf(LOOK.ok), warn: colorOf(LOOK.warn), bad: colorOf(LOOK.bad), off: colorOf(LOOK.off) }
 
 type Level = { name: string; title: string; parent: readonly string[]; isSet: boolean }
 const LEVELS = { docker: ['Where', 'Project', 'Service', 'Container'], kube: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'] }
@@ -102,7 +101,7 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
               onOpen={o => onOpen(o ? i : null)}
               button={({ isOpen, toggle }) => (
                 <button type="button" class={`log-seg${i === service ? ' service' : ''}${l.isSet ? '' : ' any'}`} aria-label={`${l.title}: ${l.name}`} aria-expanded={isOpen} onClick={toggle}>
-                  {i === 0 && <Dot color={path.length ? 'var(--sub)' : 'var(--faint)'} />}
+                  {i === 0 && <Dot tone={path.length ? Look.Quiet : undefined} color="var(--faint)" />}
                   <span class="ellipsis">{l.name}</span>
                 </button>
               )}
@@ -174,12 +173,12 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
 function Row({ name, sub = '', meta = '', tone, isOn = false, isMenu = false, isDeep = false, onClick }: Partial<Pick<Choice, 'sub' | 'meta'>> & { name: string; tone: Tone; isOn?: boolean; isMenu?: boolean; isDeep?: boolean; onClick: () => void }) {
   return (
     <button type="button" class="menu-opt" {...(isMenu ? { role: 'menuitemradio', 'aria-checked': isOn } : {})} title={[name, sub, meta].filter(Boolean).join(' · ')} onClick={onClick}>
-      <Dot color={TONE[tone]} />
+      <Dot tone={LOOK[tone]} />
       <span class="ellipsis grow">
         {name} <span class="sub small">{sub}</span>
       </span>
       {meta && (
-        <Ink class="ellipsis small log-meta" color={tone === Tone.Warn || tone === Tone.Bad ? TONE[tone] : undefined}>
+        <Ink class="ellipsis small log-meta" tone={tone === Tone.Warn || tone === Tone.Bad ? LOOK[tone] : undefined}>
           {meta}
         </Ink>
       )}

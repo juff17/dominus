@@ -1,6 +1,6 @@
 import { type Note, type ProposalSummary, Screen, act, ago, enc, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { plainText } from '../markdown.ts'
-import { GlyphBox } from '../parts.tsx'
+import { GlyphBox, Row } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -107,20 +107,20 @@ function ProposalRow({ p, isOn }: { p: ProposalSummary; isOn: boolean }) {
   const top = p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title
   const sub = isFailed ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : [p.work.agent, p.kind].filter(Boolean).join(' · ')
   return (
-    <button type="button" class={`link side-row ap-row${isOn ? ' sel' : ''}`} data-proposal={p.id} aria-current={isOn ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
+    <Row class="ap-row" isOn={isOn} data-proposal={p.id} onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
       <GlyphBox look={lookOfApproval(p)} />
       <RowText top={top} title={p.title} sub={sub} isFailed={isFailed} />
       <span class="age">{ago(p.at)}</span>
-    </button>
+    </Row>
   )
 }
 
 function NoteRow({ n, from, isOn }: { n: Note; from?: string; isOn: boolean }) {
   return (
-    <button type="button" class={`link side-row ap-row${isOn ? ' sel' : ''}`} data-note={n.file} aria-current={isOn ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: `${NOTE_ID}${n.file}` })}>
+    <Row class="ap-row" isOn={isOn} data-note={n.file} onClick={() => go({ screen: Screen.Approvals, id: `${NOTE_ID}${n.file}` })}>
       <IconBox icon={ICON.note} tone={Tone.Note} />
       <RowText top={plainText(n.message)} sub={[n.title, from].filter(Boolean).join(' · ')} isTall />
       <span class="age">{ago(n.at)}</span>
-    </button>
+    </Row>
   )
 }

@@ -1,19 +1,20 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { EVEN, Fold, type Split, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
+import type { Tone } from './states.ts'
 import { Dot, Pill } from './parts.tsx'
 import { ICON, Icon } from './icons.tsx'
 import { IconButton } from './button.tsx'
 
 const GAP = 14
 
-export type Pane = { name: string; sub?: ComponentChildren; count?: number; last: string; dot?: string; body: ComponentChildren }
+export type Pane = { name: string; sub?: ComponentChildren; count?: number; last: string; dot?: Tone; body: ComponentChildren }
 
 function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () => void }) {
   const label = isAlone ? 'Show both' : `${p.name} only`
   return (
     <header>
-      {p.dot && <Dot color={p.dot} />}
+      {p.dot && <Dot tone={p.dot} />}
       <h2>{p.name}</h2>
       {Boolean(p.count) && <Pill>{p.count}</Pill>}
       <span class="ellipsis grow sub">{p.sub}</span>
@@ -25,7 +26,7 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
 function Folded({ p, icon, onOpen }: { p: Pane; icon: string; onOpen: () => void }) {
   return (
     <button type="button" class="split-fold" aria-label={`Show ${p.name}`} aria-expanded={false} onClick={onOpen}>
-      {p.dot && <Dot color={p.dot} />}
+      {p.dot && <Dot tone={p.dot} />}
       <b>{p.name}</b>
       <span class="ellipsis grow sub">{p.last}</span>
       <Icon d={icon} size={14} width={2} />

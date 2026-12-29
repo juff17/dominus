@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { type PastAgent, Screen, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
 import { countOf } from '../fold.ts'
-import { GlyphBox, Pill } from '../parts.tsx'
+import { GlyphBox, Row, Tabs } from '../parts.tsx'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
@@ -34,21 +34,18 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
         <span class="grow" />
         <PopPageButton page="approvals" />
       </PageTools>
-      <nav aria-label="Approval views" class="tabs">
-        <Tab name="Waiting" isOn={tab === ApprovalsTab.Waiting} count={String(waiting)} tone={waiting ? Tone.Warn : undefined} onClick={() => void go({ screen: Screen.Approvals })} />
-        <Tab name="History" isOn={tab === ApprovalsTab.History} count={data ? countOf(data.total) : ''} onClick={() => void go({ screen: Screen.Approvals, tab: ApprovalsTab.History })} />
-      </nav>
+      <Tabs
+        label="Approval views"
+        at={tab}
+        tabs={[
+          { id: ApprovalsTab.Waiting, name: 'Waiting', count: waiting, tone: waiting ? Tone.Warn : undefined },
+          { id: ApprovalsTab.History, name: 'History', count: data ? countOf(data.total) : undefined },
+        ]}
+        onPick={id => void go(id === ApprovalsTab.History ? { screen: Screen.Approvals, tab: id } : { screen: Screen.Approvals })}
+      />
       {children && <span class="sub ap-lead">{children}</span>}
       {tab === ApprovalsTab.Waiting && Boolean(snapshot?.scheduled?.length) && <Scheduled list={snapshot?.scheduled ?? []} />}
     </>
-  )
-}
-
-function Tab({ name, isOn, count, tone, onClick }: { name: string; isOn: boolean; count: string; tone?: Tone; onClick: () => void }) {
-  return (
-    <button type="button" class="link tab" aria-current={isOn ? 'page' : undefined} onClick={onClick}>
-      {name} {count && <Pill tone={tone}>{count}</Pill>}
-    </button>
   )
 }
 
@@ -85,7 +82,7 @@ export function ApprovalHistory() {
 
 function WorkRow({ t, isOn }: { t: Timeline; isOn: boolean }) {
   return (
-    <button type="button" class={`link side-row ap-did${isOn ? ' sel' : ''}`} data-timeline={t.key} aria-current={isOn ? 'page' : undefined} onClick={() => void go({ screen: Screen.Approvals, tab: ApprovalsTab.History, id: t.key })}>
+    <Row class="ap-did" isOn={isOn} data-timeline={t.key} onClick={() => void go({ screen: Screen.Approvals, tab: ApprovalsTab.History, id: t.key })}>
       <span class="ap-did-top">
         <span class="side-label ellipsis grow">{t.repo || 'Other'}</span>
         <span class="age">{whenOf(t.events[0].settledAt)}</span>
@@ -100,7 +97,7 @@ function WorkRow({ t, isOn }: { t: Timeline; isOn: boolean }) {
           </span>
         ))}
       </span>
-    </button>
+    </Row>
   )
 }
 

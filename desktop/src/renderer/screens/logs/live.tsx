@@ -17,7 +17,7 @@ import { ReportState, useWatchers } from './reports.ts'
 import { type Looks, around, setLive, useLiveState } from './state.ts'
 import { RECONNECTING, type Stream, TimeMode, useStream } from './stream.ts'
 import { PopPageButton } from '../popout.tsx'
-import { LogsTab, Tabs } from './tabs.tsx'
+import { LogsTab, LogsTabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
 import { Button, IconButton } from '../../button.tsx'
 import { PageTools } from '../../pagetools.tsx'
@@ -262,7 +262,7 @@ export function Live() {
   return (
     <>
       <header class="log-head">
-        <Tabs at={LogsTab.Live} />
+        <LogsTabs at={LogsTab.Live} />
         {!s.isSplit && path(0, a.status)}
         {!s.isSplit && <Pods path={first} status={a.status} isOpen={menu === Menu.Pods} onOpen={openIf(Menu.Pods)} onPick={p => (setPath(0)(p), setMenu(''))} />}
         {filter}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
 import { changes, useAdjust } from '../../effects.ts'
-import { STATE } from '../../states.ts'
+import { STATE, type Tone } from '../../states.ts'
 import { Dot } from '../../parts.tsx'
 import { ICON, Icon } from '../../icons.tsx'
 import { stopAgent } from '../../stopagent.ts'
@@ -103,7 +103,7 @@ const MIN_H = 140
 const DEFAULT_H = 260
 const heightOf = (key: string): number => Number(localStorage.getItem(`dominus.logs.${key}.height`)) || DEFAULT_H
 
-function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; says: string; children: preact.ComponentChildren; id: string; dot: string; actions?: preact.ComponentChildren }) {
+function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; says: string; children: preact.ComponentChildren; id: string; dot: Tone; actions?: preact.ComponentChildren }) {
   const [height, setHeight] = useState(() => heightOf(id))
   const me = useRef<HTMLElement>(null)
   const size = (h: number) => {
@@ -130,7 +130,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
     <>
       {!isOpen && (
         <button type="button" class="split-fold log-chatbar" aria-label={`Open ${name}`} aria-expanded={false} onClick={onToggle}>
-          <Dot color={dot} />
+          <Dot tone={dot} />
           <b>{name}</b>
           <span class="ellipsis grow sub">{says}</span>
           <Icon d={ICON.up} size={14} width={2} />
@@ -152,7 +152,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
       )}
       <section ref={me} class="split-pane bottom log-chat" aria-label={name} hidden={!isOpen} style={{ height }}>
         <header>
-          <Dot color={dot} />
+          <Dot tone={dot} />
           <h2>{name}</h2>
           <span class="ellipsis grow sub">{says}</span>
           {actions}
@@ -164,7 +164,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
   )
 }
 
-const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stopped.color : STATE[a.state].color) : STATE.ended.color)
+const dotOf = (a: Agent | undefined): Tone => (a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : STATE.ended).tone
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat

@@ -155,7 +155,7 @@ export function FolderField({ label, value, onChange, onDone, placeholder, files
             <div role="listbox" id={`${id}-list`} aria-label={`${files ? 'In' : 'Folders in'} ${dir}`}>
               {hits.map((f, i) => (
                 <button type="button" key={`${f.isFile}-${f.name}`} id={`${id}-${i}`} role="option" aria-selected={f === picked} class="menu-opt mono" tabIndex={-1} onClick={() => pick(f)}>
-                  <Icon d={!f.isFile ? ICON.folder : files === 'exec' ? ICON.terminal : ICON.file} size={15} color={f.isFile ? 'var(--sub)' : 'var(--dim)'} />
+                  <Icon d={!f.isFile ? ICON.folder : files === 'exec' ? ICON.terminal : ICON.file} size={15} tone={f.isFile ? Tone.Quiet : undefined} color="var(--dim)" />
                   <span class="grow ellipsis">
                     <Hit text={f.name} q={q.trim()} />
                   </span>

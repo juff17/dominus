@@ -221,6 +221,17 @@ test('a part built by hand is counted, but not where the parts are made', async 
   assert.deepEqual([...(await handMade.collect(ctx(files)))], [[at('screens/a.tsx'), 5]])
 })
 
+test('a tab bar or list row built by hand is counted, by its class or its role', async () => {
+  const at = (path: string) => `desktop/src/renderer/${path}`
+  const files = new Map([
+    [at('screens/tabs.tsx'), '<nav class="tabs log-tabs" /><button class="link tab" /><div role="tablist" /><button role="tab" /><a role={\'tab\'} />'],
+    [at('screens/rows.tsx'), "<button class={`link side-row line${isOn ? ' sel' : ''}`} /><div class=\"side-row\" />"],
+    [at('screens/ok.tsx'), '<Tabs class="log-tabs" /><Row class="agent-row" /><div class="auto-tabs" /><div role="tabpanel" /><table class="table" />'],
+    [at('parts.tsx'), '<div role="tablist" class="tabs" /><button class="side-row" />'],
+  ])
+  assert.deepEqual([...(await handMade.collect(ctx(files)))], [[at('screens/tabs.tsx'), 5], [at('screens/rows.tsx'), 2]])
+})
+
 test('a class no component names is counted, and one put together from parts is not', async () => {
   const at = (path: string) => `desktop/src/renderer/${path}`
   const files = new Map([

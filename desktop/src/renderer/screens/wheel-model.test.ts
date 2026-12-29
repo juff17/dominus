@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { noTally } from '../../../../backend/services/monitors/tally.ts'
+import { Tone } from '../states.ts'
 import { arcsOf, statusOf, sumOf, tallyOfChecks, tallyOfPr, wheelOf } from './wheel-model.ts'
 
 const t = (o: object) => ({ ...noTally(), ...o })
 
 test('the wheel shows every state, with one job still easy to see among many', () => {
   const look = wheelOf(t({ passed: 199, failed: 1, job: 'e2e' }))
-  assert.deepEqual([look?.text, look?.tip, look?.color, look?.arcs.some(a => a.isLive)], ['199/200', '199 passed, 1 failed', 'var(--danger)', false])
+  assert.deepEqual([look?.text, look?.tip, look?.tone, look?.arcs.some(a => a.isLive)], ['199/200', '199 passed, 1 failed', Tone.Danger, false])
   const arcs = arcsOf(t({ passed: 199, failed: 1 }))
   assert.deepEqual(arcs.map(a => a.state), ['passed', 'failed'])
   assert.ok(arcs[1].to - arcs[1].from > 12 && arcs[1].to <= 360)

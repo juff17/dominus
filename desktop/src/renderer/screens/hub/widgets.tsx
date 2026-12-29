@@ -24,32 +24,25 @@ import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 import { Button } from '../../button.tsx'
 import { Glyph, Marked } from '../../icons.tsx'
-import type { Mark } from '../../marks.ts'
 
-const T = 'var(--fg)'
-const S = 'var(--sub)'
-const O = 'var(--warn)'
-const G = 'var(--ok)'
-const Y = 'var(--caution)'
-
-const txt = (t: ComponentChildren, color = T, mono = false) => (
-  <Ink class={`ellipsis${mono ? ' mono' : ''}`} color={color}>
+const txt = (t: ComponentChildren, tone?: Tone, mono = false) => (
+  <Ink class={`ellipsis${mono ? ' mono' : ''}`} tone={tone} color="var(--fg)">
     {t}
   </Ink>
 )
-const name = (t: ComponentChildren, color = T) => (
-  <Ink class="ellipsis hw-name" color={color}>
+const name = (t: ComponentChildren, tone?: Tone) => (
+  <Ink class="ellipsis hw-name" tone={tone} color="var(--fg)">
     {t}
   </Ink>
 )
 const age = (at: number | undefined) => <span class="age">{short(at)}</span>
-const glyph = (g: Mark, color: string) => (
-  <Ink aria-hidden="true" color={color}>
-    <Glyph mark={g} />
+const glyph = (look: Pick<Look, 'glyph' | 'tone'>) => (
+  <Ink aria-hidden="true" tone={look.tone}>
+    <Glyph mark={look.glyph} />
   </Ink>
 )
-const hotOf = (n: number, words: string, color = O): Hot | null => (n ? { text: `${n} ${words}`, color } : null)
-const needsHot = (n: number): Hot | null => (n ? { text: needsYou(n), color: STATE.needs.color } : null)
+const hotOf = (n: number, words: string, tone: Tone = Tone.Warn): Hot | null => (n ? { text: `${n} ${words}`, tone } : null)
+const needsHot = (n: number): Hot | null => (n ? { text: needsYou(n), tone: STATE.needs.tone } : null)
 
 function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
@@ -57,13 +50,13 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Approval)
   const ref = (p: ProposalSummary) => p.headline?.ref || p.work.mr?.ref || p.work.ticket || ''
   const said = (p: ProposalSummary) => p.headline?.action || p.title
-  const action = (p: ProposalSummary) => (p.status === 'failed' ? name(<Marked>{`${STATE.failed.glyph} ${said(p)}`}</Marked>, STATE.failed.color) : name(said(p)))
+  const action = (p: ProposalSummary) => (p.status === 'failed' ? name(<Marked>{`${STATE.failed.glyph} ${said(p)}`}</Marked>, STATE.failed.tone) : name(said(p)))
   const cols: Col<ProposalSummary>[] = [
     { key: 'name', width: 'minmax(0, 1fr)', to: 500, cell: action },
     { key: 'name', width: '120px', from: 500, cell: action },
-    { key: 'ref', width: '50px', to: 440, cell: p => txt(ref(p), S, true) },
-    { key: 'where', width: '122px', from: 440, cell: p => txt([p.work.repo, ref(p)].filter(Boolean).join(' '), S, true) },
-    { key: 'size', width: 'minmax(0, 1fr)', from: 500, cell: p => txt(p.headline?.detail ?? '', S, true) },
+    { key: 'ref', width: '50px', to: 440, cell: p => txt(ref(p), Tone.Quiet, true) },
+    { key: 'where', width: '122px', from: 440, cell: p => txt([p.work.repo, ref(p)].filter(Boolean).join(' '), Tone.Quiet, true) },
+    { key: 'size', width: 'minmax(0, 1fr)', from: 500, cell: p => txt(p.headline?.detail ?? '', Tone.Quiet, true) },
     { key: 'age', width: '28px', isEnd: true, cell: p => age(p.at) },
     {
       key: 'act',
@@ -88,9 +81,9 @@ function Notes({ chrome, peek, peeked }: WidgetProps) {
   const notes = snapshot?.notes ?? []
   const on = isOn(peeked, PeekKind.Note)
   const cols: Col<Note>[] = [
-    { key: 'g', width: '12px', cell: () => glyph('●', 'var(--note)') },
+    { key: 'g', width: '12px', cell: () => glyph({ glyph: '●', tone: Tone.Note }) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: n => name(n.title || plainText(n.message)) },
-    { key: 'msg', width: 'minmax(0, 1.3fr)', from: 430, cell: n => txt(plainText(n.message), S) },
+    { key: 'msg', width: 'minmax(0, 1.3fr)', from: 430, cell: n => txt(plainText(n.message), Tone.Quiet) },
     { key: 'age', width: '28px', isEnd: true, cell: n => age(n.at) },
   ]
   const shown: Shown | null = !snapshot ? { kind: ShownKind.Loading } : notes.length ? null : empty('No notes.')
@@ -103,6 +96,11 @@ function Notes({ chrome, peek, peeked }: WidgetProps) {
 
 const LANE_ORDER: State[] = [State.Needs, State.Working, State.Done, State.Idle]
 const doing = (a: Agent): string => (a.state === State.Needs ? a.last?.text || STATE.needs.name : a.recap || a.last?.text || '')
+const doingText = (a: Agent, words: string) => (
+  <Ink class="ellipsis" tone={a.lane === State.Needs ? undefined : Tone.Quiet} color="var(--soft)">
+    {words}
+  </Ink>
+)
 const byLane = (a: Agent, b: Agent) => LANE_ORDER.indexOf(a.lane ?? State.Idle) - LANE_ORDER.indexOf(b.lane ?? State.Idle) || b.stateSince - a.stateSince
 
 function Sessions({ chrome, peek, peeked }: WidgetProps) {
@@ -113,10 +111,10 @@ function Sessions({ chrome, peek, peeked }: WidgetProps) {
   const needs = all.filter(a => a.lane === State.Needs).length
   const on = isOn(peeked, PeekKind.Agent)
   const cols: Col<Agent>[] = [
-    { key: 'g', width: '12px', cell: a => glyph(STATE[a.lane ?? State.Idle].glyph, STATE[a.lane ?? State.Idle].color) },
+    { key: 'g', width: '12px', cell: a => glyph(STATE[a.lane ?? State.Idle]) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: a => name(nameOf(a)) },
-    { key: 'repo', width: '92px', from: 600, cell: a => txt(a.repo, S, true) },
-    { key: 'doing', width: 'minmax(0, 1fr)', from: 430, cell: a => txt(doing(a), a.lane === State.Needs ? 'var(--soft)' : S) },
+    { key: 'repo', width: '92px', from: 600, cell: a => txt(a.repo, Tone.Quiet, true) },
+    { key: 'doing', width: 'minmax(0, 1fr)', from: 430, cell: a => doingText(a, doing(a)) },
     { key: 'age', width: '28px', isEnd: true, cell: a => age(a.stateSince) },
   ]
   const shown: Shown | null = !snapshot ? { kind: ShownKind.Loading } : list.length ? null : empty('No sessions here.')
@@ -157,9 +155,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
                     <span class="ellipsis grow hw-name">{a.title}</span>
                     {age(a.stateSince)}
                   </span>
-                  <Ink class="ellipsis" color={a.lane === State.Needs ? 'var(--soft)' : S}>
-                    {doing(a) || a.repo}
-                  </Ink>
+                  {doingText(a, doing(a) || a.repo)}
                 </button>
               ))}
             </div>
@@ -170,13 +166,13 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
   )
 }
 
-const reviewOf = (p: Pr): [string, string] => {
-  if (p.review) return ['you', O]
-  if (p.reviews.changes) return ['changes', O]
+const reviewOf = (p: Pr): [string, Tone] => {
+  if (p.review) return ['you', Tone.Warn]
+  if (p.reviews.changes) return ['changes', Tone.Warn]
   const got = p.reviews.approvedBy?.length ?? 0
   const need = p.reviews.required
-  if (!need) return got ? [`${got}/${got}`, G] : ['—', S]
-  return [`${got}/${need}`, got >= need ? G : S]
+  if (!need) return got ? [`${got}/${got}`, Tone.Ok] : ['—', Tone.Quiet]
+  return [`${got}/${need}`, got >= need ? Tone.Ok : Tone.Quiet]
 }
 
 const WHEEL = 'minmax(64px, max-content)'
@@ -187,13 +183,13 @@ function Prs({ chrome }: WidgetProps) {
   const list = (r.data?.prs ?? []).filter(p => show === PrsShow.All || (show === PrsShow.Mine ? p.mine : p.review))
   const toReview = (r.data?.prs ?? []).filter(p => p.review).length
   const cols: Col<Pr>[] = [
-    { key: 'ref', width: '40px', cell: p => txt(prRef(p.forge, p.number), S, true) },
+    { key: 'ref', width: '40px', cell: p => txt(prRef(p.forge, p.number), Tone.Quiet, true) },
     { key: 'open', width: '22px', from: 280, cell: p => <OpenIcon url={p.url} label={`Open ${prRef(p.forge, p.number)}`} /> },
     { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(p.title) },
-    { key: 'repo', width: '84px', from: 440, cell: p => txt(p.repo.split('/').pop(), S, true) },
+    { key: 'repo', width: '84px', from: 440, cell: p => txt(p.repo.split('/').pop(), Tone.Quiet, true) },
     { key: 'checks', width: WHEEL, cell: p => <Wheel tally={tallyOfPr(p.pipeline)} /> },
     { key: 'review', width: '54px', from: 340, cell: p => txt(reviewOf(p)[0], reviewOf(p)[1], true) },
-    { key: 'behind', width: '22px', from: 420, cell: p => txt(p.branch.behind ? `↓${p.branch.behind}` : '', Y, true) },
+    { key: 'behind', width: '22px', from: 420, cell: p => txt(p.branch.behind ? `↓${p.branch.behind}` : '', Tone.Caution, true) },
   ]
   const shown = readShown(r, 'your PRs') ?? (list.length ? null : empty('No PRs here.'))
   return (
@@ -218,7 +214,7 @@ function Pipelines({ chrome }: WidgetProps) {
   const cols: Col<Pipeline>[] = [
     { key: 'target', width: 'minmax(0, 1fr)', to: 340, cell: target },
     { key: 'target', width: 'minmax(0, 124px)', from: 340, cell: target },
-    { key: 'number', width: 'fit-content(96px)', from: 340, cell: p => txt(numberOf(p), S, true) },
+    { key: 'number', width: 'fit-content(96px)', from: 340, cell: p => txt(numberOf(p), Tone.Quiet, true) },
     { key: 'wheel', width: WHEEL, cell: p => <Wheel tally={p.tally ?? null} /> },
     { key: 'state', width: 'minmax(0, 1.2fr)', from: 380, cell: p => p.tally && <PipeText tally={p.tally} pipes={[p]} /> },
     { key: 'act', width: 'minmax(52px, max-content)', cell: p => p.tally && <PipeAct tally={p.tally} pipes={[p]} /> },
@@ -246,13 +242,13 @@ function Monitors({ chrome, peek, peeked }: WidgetProps) {
     return pr ? tallyOfPr(pr.pipeline) : (pipes.find(p => p.url === m.url)?.tally ?? null)
   }
   const cols: Col<Running>[] = [
-    { key: 'g', width: '12px', cell: m => glyph(RUN_LOOK[m.state].glyph, RUN_LOOK[m.state].color) },
+    { key: 'g', width: '12px', cell: m => glyph(RUN_LOOK[m.state]) },
     { key: 'kind', width: '28px', from: 280, to: 440, cell: m => <span class="sub hw-aside">{m.kind === 'pipe' ? 'Pipe' : KIND[m.kind]}</span> },
     { key: 'kind', width: '42px', from: 440, to: 640, cell: m => <span class="sub hw-aside">{KIND[m.kind]}</span> },
     { key: 'kind', width: '60px', from: 640, cell: m => <Tag>{KIND[m.kind]}</Tag> },
     { key: 'open', width: '22px', from: 280, cell: m => m.url && <OpenIcon url={m.url} label={`Open ${m.target || m.title} in the browser`} /> },
-    { key: 'target', width: 'minmax(0, 1fr)', cell: m => txt(m.target || m.title, T, true) },
-    { key: 'event', width: 'minmax(0, 1.4fr)', from: 380, cell: m => txt(m.lastEvent?.line ?? '', S) },
+    { key: 'target', width: 'minmax(0, 1fr)', cell: m => txt(m.target || m.title, undefined, true) },
+    { key: 'event', width: 'minmax(0, 1.4fr)', from: 380, cell: m => txt(m.lastEvent?.line ?? '', Tone.Quiet) },
     { key: 'wheel', width: WHEEL, cell: m => <Wheel tally={tallyFor(m)} /> },
     { key: 'age', width: '28px', from: 300, isEnd: true, cell: m => age(m.lastEvent?.at ?? m.startedAt) },
   ]
@@ -283,19 +279,19 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   }
   const agentCell = (t: Ticket) => {
     const look = lookOfTicket(t)
-    return agentsOn(t).length > 0 && txt(<Marked>{`${look.glyph} ${look.name.toLowerCase()}`}</Marked>, look.color)
+    return agentsOn(t).length > 0 && txt(<Marked>{`${look.glyph} ${look.name.toLowerCase()}`}</Marked>, look.tone)
   }
   const fresh = list.filter(t => !agentsOn(t).length).length
   const cols: Col<Ticket>[] = [
-    { key: 'key', width: '64px', cell: t => txt(t.key, S, true) },
+    { key: 'key', width: '64px', cell: t => txt(t.key, Tone.Quiet, true) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: t => name(t.title) },
-    { key: 'col', width: '76px', from: 440, cell: t => txt(r.data?.board?.columns.find(c => c.id === t.column)?.name ?? t.column, S) },
-    { key: 'g', width: '12px', to: 440, cell: t => glyph(lookOfTicket(t).glyph, lookOfTicket(t).color) },
+    { key: 'col', width: '76px', from: 440, cell: t => txt(r.data?.board?.columns.find(c => c.id === t.column)?.name ?? t.column, Tone.Quiet) },
+    { key: 'g', width: '12px', to: 440, cell: t => glyph(lookOfTicket(t)) },
     { key: 'agent', width: '84px', from: 440, isEnd: true, cell: agentCell },
   ]
   const shown = readShown(r, 'the board') ?? needsJira(r.data) ?? (list.length ? null : empty('No tickets here.'))
   return (
-    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', S)} shown={shown}>
+    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(show === TicketsShow.Free ? 0 : fresh, 'free', Tone.Quiet)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={t => t.key} label={t => `${t.key} ${t.title}`} open={t => peek({ kind: PeekKind.Ticket, id: t.key })} isOn={t => on(t.key)} />
     </Frame>
   )
@@ -310,19 +306,19 @@ function Drafts({ chrome, peek, peeked }: WidgetProps) {
   const ready = list.filter(d => d.state === DraftState.Ready).length
   const said = (d: DraftRow, word: string) => {
     const open = d.notes.filter(n => !n.answered).length
-    return txt(open ? `${open} ${open === 1 ? 'note' : 'notes'}` : word, DRAFT[d.state].color)
+    return txt(open ? `${open} ${open === 1 ? 'note' : 'notes'}` : word, DRAFT[d.state].tone)
   }
   const cols: Col<DraftRow>[] = [
-    { key: 'g', width: '12px', cell: d => glyph(DRAFT[d.state].glyph, DRAFT[d.state].color) },
+    { key: 'g', width: '12px', cell: d => glyph(DRAFT[d.state]) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: d => name(d.title || d.ask) },
-    { key: 'repo', width: '84px', from: 440, cell: d => txt(d.repo.split('/').pop(), S, true) },
+    { key: 'repo', width: '84px', from: 440, cell: d => txt(d.repo.split('/').pop(), Tone.Quiet, true) },
     { key: 'status', width: '78px', to: 500, isEnd: true, cell: d => said(d, d.state) },
     { key: 'status', width: '116px', from: 500, isEnd: true, cell: d => said(d, DRAFT[d.state].name) },
     { key: 'age', width: '28px', from: 340, isEnd: true, cell: d => age(d.updatedAt) },
   ]
   const shown = readShown(r, 'your drafts') ?? (list.length ? null : { kind: ShownKind.Empty, text: 'No drafts.', act: create })
   return (
-    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(ready, 'ready', DRAFT.ready.color)} shown={shown}>
+    <Frame chrome={chrome} acts={create && [create]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(ready, 'ready', DRAFT.ready.tone)} shown={shown}>
       <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={d => d.id} label={d => d.title || d.ask} open={d => void go({ screen: Screen.Tickets, tab: 'drafts', id: d.id })} />
     </Frame>
   )
@@ -341,7 +337,7 @@ function TodoList({ chrome }: WidgetProps) {
   const cols: Col<Todo>[] = [
     { key: 'box', width: '14px', cell: t => <TodoBox t={t} /> },
     { key: 'name', width: 'minmax(0, 1fr)', cell: t => txt(t.title) },
-    { key: 'repo', width: '84px', from: 340, cell: t => txt(t.repo, S, true) },
+    { key: 'repo', width: '84px', from: 340, cell: t => txt(t.repo, Tone.Quiet, true) },
   ]
   const shown = readShown(r, 'your list') ?? (list.length ? null : empty('Nothing on your list.'))
   return (
@@ -372,7 +368,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
         : { kind: ShownKind.Gone, text: 'This agent has ended. Pick another in the ⋯ menu.' }
       : readShown(r, 'the session')
   return (
-    <Frame chrome={chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name, color: STATE.needs.color } : null)} shown={shown}>
+    <Frame chrome={chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name, tone: STATE.needs.tone } : null)} shown={shown}>
       {a && (
         <div class="hw-term">
           <button type="button" class="hw-lines mono" aria-label={`Open ${a.title}`} onClick={() => void openAgent(a)}>

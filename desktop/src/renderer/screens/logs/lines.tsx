@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, ago, messageOf, call, say, useOnce } from '../../api.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { CloseButton, Dot, Ink } from '../../parts.tsx'
+import { Tone, colorOf } from '../../states.ts'
 import { Chevron, ICON, Icon } from '../../icons.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import { LogLineKind, type Query } from '../../../../../backend/core/logline.ts'
 import { Button } from '../../button.tsx'
 
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
-export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--faint)', debug: 'var(--border-strong)' }
+export const DOT: Record<Level, string> = { error: colorOf(Tone.Danger), warn: colorOf(Tone.Warn), info: 'var(--faint)', debug: 'var(--border-strong)' }
 const INK: Record<Level, string> = { error: 'var(--danger-soft)', warn: 'var(--warn-soft)', info: 'var(--fg)', debug: 'var(--dim)' }
 const TONE = { key: 'var(--dim)', value: 'var(--info-soft)' } as const
 
@@ -60,7 +61,7 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
         <Icon d={isOn ? ICON.check : ICON.plus} size={12} width={2.2} />
       </button>
       {!isHalf && <span class="log-at">{row.isMore ? '' : clock(l.at, a.looks.hasMs)}</span>}
-      <Ink class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} color={a.looks.hasColor ? podColor(l.pod) : 'var(--sub)'}>
+      <Ink class="log-pod ellipsis" title={`${l.pod}${l.container ? ` / ${l.container}` : ''}`} tone={a.looks.hasColor ? undefined : Tone.Quiet} color={podColor(l.pod)}>
         {row.isMore ? '' : l.short}
       </Ink>
       <Dot title={l.level} color={row.isMore ? 'transparent' : DOT[l.level]} />

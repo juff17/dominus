@@ -1,9 +1,12 @@
 import type { ComponentChildren, HTMLAttributes } from 'preact'
+import { useRef } from 'preact/hooks'
+import { useDom } from './effects.ts'
+import { tabStep } from './tabstep.ts'
 import { Glyph, ICON } from './icons.tsx'
 import type { Mark } from './marks.ts'
 import { Scrim, autoFocus } from './ui.tsx'
-import type { Look, Tone } from './states.ts'
-import { Button, IconButton } from './button.tsx'
+import { type Look, type Tone, colorOf } from './states.ts'
+import { Button, IconButton, type Native, classes } from './button.tsx'
 
 export const CloseButton = ({ label = 'Close', title, onClick, isSmall, isFocused }: { label?: string; title?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
   <IconButton icon={ICON.close} label={label} title={title} isSmall={isSmall} ref={isFocused ? autoFocus : undefined} onClick={onClick} />
@@ -33,13 +36,61 @@ export const Tag = ({ title, children }: { title?: string; children: ComponentCh
   </span>
 )
 
-type InkProps = Omit<HTMLAttributes<HTMLElement>, 'style'> & { color: string | undefined; as?: 'span' | 'b' | 'td' | 'dd' }
-export function Ink({ color, as = 'span', ...rest }: InkProps) {
+type InkProps = Omit<HTMLAttributes<HTMLElement>, 'style'> & { tone?: Tone; color?: string; as?: 'span' | 'b' | 'td' | 'dd' }
+export function Ink({ tone, color, as = 'span', ...rest }: InkProps) {
   const Text = as as 'span'
-  return <Text {...rest} style={{ color }} />
+  return <Text {...rest} style={{ color: tone ? colorOf(tone) : color }} />
 }
 
-export const Dot = ({ color, size = 7, title }: { color: string; size?: 7 | 8; title?: string }) => <Ink class={`dot${size} inked`} title={title} color={color} />
+export const Dot = ({ tone, color, size = 7, title }: { tone?: Tone; color?: string; size?: 7 | 8; title?: string }) => <Ink class={`dot${size} inked`} title={title} tone={tone} color={color} />
+
+type TabItem<T extends string> = { id: T; name: string; count?: number | string; tone?: Tone; title?: string; isOff?: boolean }
+type TabsProps<T extends string> = { label: string; at: T; tabs: readonly TabItem<T>[]; onPick: (id: T) => void; class?: string }
+let focusLeft = ''
+export function Tabs<T extends string>({ label, at, tabs, onPick, class: more }: TabsProps<T>) {
+  const bar = useRef<HTMLDivElement>(null)
+  useDom(
+    bar,
+    el => {
+      if (focusLeft === label) el.querySelector<HTMLElement>('[aria-selected=true]')?.focus()
+      return () => {
+        if (!el.contains(document.activeElement)) return
+        focusLeft = label
+        queueMicrotask(() => {
+          focusLeft = ''
+        })
+      }
+    },
+    [label],
+  )
+  const open = tabs.filter(t => !t.isOff)
+  const entry = (open.find(t => t.id === at) ?? open[0])?.id
+  const move = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const stops = [...(bar.current?.querySelectorAll<HTMLElement>('[role=tab]:not(:disabled)') ?? [])]
+    const to = tabStep(e.key, stops.indexOf(document.activeElement as HTMLElement), stops.length)
+    if (to === null) return
+    e.preventDefault()
+    stops[to]?.focus()
+  }
+  return (
+    <div ref={bar} role="tablist" aria-label={label} class={classes('tabs', more)} onKeyDown={move}>
+      {tabs.map(t => (
+        <button type="button" key={t.id} role="tab" class="tab" aria-selected={t.id === at} tabIndex={t.id === entry ? 0 : -1} data-tab={t.id} disabled={t.isOff} title={t.title} onClick={() => onPick(t.id)}>
+          {t.name} {t.count !== undefined && t.count !== '' && <Pill tone={t.tone}>{t.count}</Pill>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+type RowProps = Native & { isOn?: boolean; isLine?: boolean; isMenu?: boolean }
+export const Row = ({ isOn, isLine, isMenu, class: more, ...rest }: RowProps) => (
+  <button type="button" class={classes('link side-row', isLine && 'line', more, isOn && !isMenu && 'sel')} aria-current={isOn ? 'page' : undefined} {...rest} />
+)
+
+type RowBoxProps = { isOn?: boolean; isLine?: boolean; class?: string; children: ComponentChildren; [data: `data-${string}`]: string | undefined }
+export const RowBox = ({ isOn, isLine, class: more, ...rest }: RowBoxProps) => <div class={classes('side-row', isLine && 'line', more, isOn && 'sel')} {...rest} />
 
 export const GlyphBox = ({ look, isBig }: { look: Pick<Look, 'glyph' | 'tone'>; isBig?: boolean }) => (
   <span class={`glyph-box${isBig ? ' big' : ''}`} data-tone={look.tone} aria-hidden="true">

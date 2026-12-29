@@ -4,7 +4,7 @@ import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
-import { Banner, Ink } from '../parts.tsx'
+import { Banner, Ink, Row } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -67,9 +67,9 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
   const where = [p.role ? '' : KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
   return (
-    <button type="button" class={`link side-row agent-row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
+    <Row class="agent-row" isOn={isSelected} data-past={p.id} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
       <span class="agent-top">
-        <Ink title={h.name} color={h.color}>
+        <Ink title={h.name} tone={h.tone}>
           <Glyph mark={h.glyph} />
         </Ink>
         <b class="ellipsis grow">
@@ -78,7 +78,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
         <span class="age">{ago(p.endedAt)}</span>
       </span>
       <span class="ellipsis sub agent-doing">{where}</span>
-    </button>
+    </Row>
   )
 }
 
@@ -146,7 +146,7 @@ export function PastView({ p }: { p: PastAgent }) {
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
         <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.">
           <dt class="sub">Ended</dt>
-          <Ink as="dd" color={h.color}>{h.name}</Ink>
+          <Ink as="dd" tone={h.tone}>{h.name}</Ink>
           <dt class="sub">Started</dt>
           <dd>{when(p.startedAt)}</dd>
           <dt class="sub">Ran</dt>
