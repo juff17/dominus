@@ -34,6 +34,6 @@ test('agents respawned at the same moment all start, and none is lost from the j
   assert.deepEqual(jobs.filter(j => j.pid === w.agentPid && ids.includes(j.id)).map(j => j.id), ids)
 })
 
-test('no test asks GitHub for the newest release, whose notice would cover the app', () => {
+test('a test world never points at GitHub for the newest release, whose notice would cover the app', () => {
   assert.equal(new URL(latestUrl(w.env)).hostname, '127.0.0.1')
 })

@@ -3,10 +3,12 @@ import { join } from 'node:path'
 import { writeAtomic } from '../../backend/core/json.ts'
 import { withLockSync } from '../../backend/core/lock.ts'
 
+/** @typedef {{ kind: string, id: string, sessionId: string, name?: string, nameSource?: string, cwd: string, startedAt: number, pid?: number, state?: string }} FakeJob */
+
 /**
  * @template T
  * @param {string} root
- * @param {(jobs: any[]) => T} change
+ * @param {(jobs: FakeJob[]) => T} change
  * @returns {T}
  */
 export function changeJobs(root, change) {
