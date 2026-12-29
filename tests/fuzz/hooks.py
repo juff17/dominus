@@ -22,7 +22,7 @@ TAKES_PLACE = re.compile(r"folder|path|worktree|repo|root", re.IGNORECASE)
 WORDS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
 OWN_NAMES = ("id", "key")
 OTHER_NAMES = ("name", "ref", "file")
-CHANGES_SETTINGS = re.compile(r"(?!GET )\w+ /v1/settings\b")
+CHANGES_SETTINGS = re.compile(r"(?!GET )\w+ /v1/(settings|tickets/board)\b")
 VALUES_KEPT = 60
 PARENTS_TRIED = 40
 PLACEHOLDERS = ("0", "", 0)
@@ -160,18 +160,18 @@ def parts_of(path):
     return tuple("{}" if p.startswith("{") else p for p in path.split("/")[2:])
 
 
-def learn_values(node):
+def learn_values(node, into=known_values):
     if isinstance(node, list):
         for x in node:
-            learn_values(x)
+            learn_values(x, into)
     elif isinstance(node, dict):
         for name, value in node.items():
             if isinstance(value, str) and 0 < len(value) < 200:
-                found = known_values.setdefault(name.lower(), [])
+                found = into.setdefault(name.lower(), [])
                 if value not in found and len(found) < VALUES_KEPT:
                     found.append(value)
             else:
-                learn_values(value)
+                learn_values(value, into)
 
 
 def learn_list(at, items):
@@ -254,7 +254,7 @@ def real_id(at, template, shape, i, value):
     return first
 
 
-def bind_path(case):
+def bind_path(case, broken):
     template = case.operation.path.split("/")[2:]
     shape = parts_of(case.operation.path)
     at = ()
@@ -262,7 +262,7 @@ def bind_path(case):
         if part.startswith("{"):
             name = part[1:-1]
             value = case.path_parameters.get(name)
-            part = real_id(at, template, shape, i, value)
+            part = None if name in broken else real_id(at, template, shape, i, value)
             if part is None:
                 part = unquote(str(value))
             else:
@@ -287,20 +287,8 @@ def values_near(case, at):
     near = {}
     for other in sorted(readable):
         if "{}" in shape and other[:-1] in (shape[:-1], shape[:-2]) and (other[-1] != "{}" or other == shape[:-1]):
-            collect_near(read((*at[: len(other) - 1], at[len(other) - 1] if other[-1] == "{}" else other[-1])), near)
+            learn_values(read((*at[: len(other) - 1], at[len(other) - 1] if other[-1] == "{}" else other[-1])), near)
     return near
-
-
-def collect_near(node, near):
-    if isinstance(node, list):
-        for x in node:
-            collect_near(x, near)
-    elif isinstance(node, dict):
-        for name, value in node.items():
-            if isinstance(value, str) and 0 < len(value) < 200:
-                near.setdefault(name.lower(), []).append(value)
-            else:
-                collect_near(value, near)
 
 
 def names_for(name):
@@ -326,6 +314,8 @@ def real_value(name, value, near):
     if draw % 10 >= 7:
         return value
     draw //= 10
+    if TAKES_PLACE.search(name) and draw % 4 == 0:
+        return PLAN["places"][draw // 4 % len(PLAN["places"])]
     if TAKES_ONE.search(name) or TAKES_PLACE.search(name):
         found = owned_value(name, draw)
         if found is not None:
@@ -338,8 +328,11 @@ def real_value(name, value, near):
 
 
 def broken_names(case):
-    mutations = case.meta.phase.data.mutations if case.meta else ()
-    return {str(part) for m in mutations for part in (*m.path, *m.schema_pointer.split("/"), m.parameter)}
+    if not case.meta or not case.meta.generation.mode.is_negative:
+        return set()
+    data = case.meta.phase.data
+    mutated = {str(part) for m in data.mutations for part in (*m.path, *m.schema_pointer.split("/"), m.parameter)}
+    return {*mutated, *(data.location or "").split("/"), data.parameter}
 
 
 def with_real_values(node, near, broken, name=""):
@@ -351,10 +344,12 @@ def with_real_values(node, near, broken, name=""):
 
 
 def repair_settings():
+    requests.delete("http://dominusd/v1/settings", timeout=READ_SECONDS).raise_for_status()
     answer = requests.patch("http://dominusd/v1/settings", json=PLAN["settings"], timeout=READ_SECONDS)
     assert answer.status_code == 200, f"The fake world's settings were not put back: {answer.status_code} {answer.text}"
     for path in ("prs", "pipelines"):
         requests.get(f"http://dominusd/v1/{path}?refresh=true", timeout=READ_SECONDS)
+    requests.post("http://dominusd/v1/tickets/refresh?wait=true", timeout=READ_SECONDS)
 
 
 @schemathesis.hook
@@ -367,7 +362,7 @@ def before_call(context, case, kwargs):
         answers.clear()
         worked.clear()
     broken = broken_names(case)
-    at = bind_path(case)
+    at = bind_path(case, broken)
     query = [name for name, value in (case.query or {}).items() if type(value) is str and name not in broken]
     near = values_near(case, at) if isinstance(case.body, dict) or query else {}
     if isinstance(case.body, dict):
