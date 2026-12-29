@@ -74,6 +74,7 @@ test('a very long line of marks, a list item of many lines and a run of spaces a
     assert.equal(blocks(`- a\n${'  __b__ c\n'.repeat(6000)}`)[0]?.t, 'list')
     assert.equal(blocks(`| a |\n${' '.repeat(50_000)}x`)[0]?.t, 'table')
     assert.equal(blocks(`\`\`\`${' '.repeat(60_000)}- x`)[0]?.t, 'p')
+    for (const mark of ['#', '-', '1.']) assert.equal(blocks(`${mark}${' '.repeat(60_000)}x\u2028y`)[0]?.t, 'p')
   })
   assert.ok(ms < 1000, `${ms} ms`)
 })

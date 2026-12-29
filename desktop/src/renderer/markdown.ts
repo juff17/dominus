@@ -17,9 +17,9 @@ export type Block =
   | { t: 'quote'; v: string }
 
 const FENCE = /^\s*(```|~~~)\s*(?:([\w+-]+)\s*)?$/
-const HEADING = /^(#{1,6})\s+(.*)$/
-const BULLET = /^(\s*)[-*+]\s+(.*)$/
-const NUMBERED = /^(\s*)\d+[.)]\s+(.*)$/
+const HEADING = /^(#{1,6})\s+(?!\s)(.*)$/
+const BULLET = /^(\s*)[-*+]\s+(?!\s)(.*)$/
+const NUMBERED = /^(\s*)\d+[.)]\s+(?!\s)(.*)$/
 const WRAPPED = /^\s{2,}\S/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/

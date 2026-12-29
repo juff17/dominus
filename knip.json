@@ -19,6 +19,7 @@
         "scripts/failed-tests.ts",
         "scripts/ratchets/knip-shipped.ts",
         "**/*.test.{ts,mjs}",
+        "!.claude/**",
         "tests/**/*.mjs"
       ],
       "project": ["backend/**/*.ts", "install/**/*.ts", "theme/**/*.{ts,mjs}", "plugins/dominus/**/*.ts", "plugins/shared/**/*.ts", "scripts/**/*.ts", "tests/**/*.mjs", "tests/*.ts"]

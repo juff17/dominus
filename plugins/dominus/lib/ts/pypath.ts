@@ -93,7 +93,27 @@ export function pathExpanduser(raw: string): string {
   return purePath([home, ...parts.slice(1)].join('/'))
 }
 
+let resolved: Map<string, string> | null = null
+
+export function resolvingOnce<T>(work: () => T): T {
+  if (resolved) return work()
+  resolved = new Map()
+  try {
+    return work()
+  } finally {
+    resolved = null
+  }
+}
+
 export function realpath(filename: string): string {
+  const known = resolved?.get(filename)
+  if (known !== undefined) return known
+  const path = followed(filename)
+  resolved?.set(filename, path)
+  return path
+}
+
+function followed(filename: string): string {
   const rest: (string | null)[] = filename.split('/').reverse()
   let count = rest.length
   let path = filename.startsWith('/') ? '/' : process.cwd()

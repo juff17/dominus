@@ -21,6 +21,14 @@ const AGY = {
   read_file: 'Path', view_file: 'AbsolutePath', grep_search: 'SearchPath', write_file: 'Path', write_to_file: 'TargetFile', edit_file: 'Path', replace_file_content: 'TargetFile', multi_replace_file_content: 'TargetFile',
 }
 
+function readJson(said) {
+  try {
+    return JSON.parse(said)
+  } catch {
+    return null
+  }
+}
+
 export async function open(root) {
   const fetchHookFile = script(FETCH, root)
   const { main: ticketReason } = await import('../../../plugins/dominus/lib/ts/ticket-guard.ts')
@@ -92,10 +100,14 @@ export async function open(root) {
     const command = r.chance(0.8) ? 'dominus-watch-logs hub wabcde' : ''
     const tool = r.chance(0.7) ? r.pick(TOOL_NAMES) : r.chance(0.5) ? bent(r, r.pick(TOOL_NAMES)) : value(r)
     const input = r.chance(0.3) ? { command } : r.chance(0.5) ? { command: bent(r, command) } : value(r)
-    shown = JSON.stringify({ role, command, tool, input })
-    const isLet = refusalOf(role, command, brokenJson(r, JSON.stringify({ tool_name: tool, tool_input: input }))) === null
-    const isOwnCommand = role === 'watcher' && tool === 'Bash' && command !== '' && /** @type {any} */ (input)?.command === command
-    return isLet && !((role === 'chat' || role === 'watcher') && typeof tool === 'string' && (LOGS_ALLOWED.test(tool) || isOwnCommand)) && JSON.parse(shown).tool === tool ? `let a ${role} logs session use ${JSON.stringify(tool)}` : null
+    const sent = brokenJson(r, JSON.stringify({ tool_name: tool, tool_input: input }))
+    shown = JSON.stringify({ role, command, sent })
+    if (refusalOf(role, command, sent) !== null) return null
+    const got = readJson(sent)
+    const used = got?.tool_name
+    const isOwnCommand = role === 'watcher' && used === 'Bash' && command !== '' && got.tool_input?.command === command
+    const isAllowed = (role === 'chat' || role === 'watcher') && typeof used === 'string' && (LOGS_ALLOWED.test(used) || isOwnCommand)
+    return isAllowed ? null : `let a ${role} logs session use ${JSON.stringify(used) ?? 'what it can’t read'}`
   }
 
   function context(r) {

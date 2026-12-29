@@ -302,6 +302,7 @@ test('wiki: characters it marks its own places with are dropped, and long runs a
     assert.equal(wiki(`a${'\n'.repeat(50_000)}b\n\n`, {}).length, 50_002)
     assert.equal(wiki('['.repeat(50_000), {}).length, 100_000)
     assert.match(wiki(`| a |\n${' '.repeat(50_000)}x`, {}), /^\|a\|\s+x$/)
+    for (const mark of ['#', '-', '1.', '```']) assert.match(wiki(`${mark}${' '.repeat(50_000)}x\u2028y`, {}), /x\u2028y$/)
   })
   assert.ok(ms < 2000, `${ms} ms`)
 })
