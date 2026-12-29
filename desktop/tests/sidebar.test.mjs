@@ -68,6 +68,11 @@ test('the sidebar shows five agents that need you, and the rest on request', asy
   assert.equal(await rows.count(), 5)
 })
 
+test('every page’s name fits inside its tile', async () => {
+  const over = await page.locator('.nav .item').evaluateAll(tiles => tiles.filter(tile => tile.querySelector('.item-name').getBoundingClientRect().width > tile.getBoundingClientRect().width - 2).map(tile => tile.dataset.screen))
+  assert.deepEqual(over, [])
+})
+
 test('folded, a state’s count opens its agents in a list that stops growing and scrolls', async () => {
   await t.nav('hub')
   await collapse().click()

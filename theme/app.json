@@ -85,7 +85,7 @@
     "control-lg": "32px"
   },
   "radius": { "xs": "4px", "sm": "6px", "md": "8px", "lg": "10px", "xl": "12px", "2xl": "16px", "pill": "999px" },
-  "text": { "xs": "11px", "sm": "12px", "md": "13px", "lg": "15px", "xl": "16px", "2xl": "18px" },
+  "text": { "2xs": "10px", "xs": "11px", "sm": "12px", "md": "13px", "lg": "15px", "xl": "16px", "2xl": "18px" },
   "shadow": {
     "sheet": "0 0 0 1px rgba(255, 255, 255, .055)",
     "lifted": "inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1px 3px rgba(0, 0, 0, .35)",
