@@ -36,5 +36,5 @@ test('an unfixed problem reaches the user with review flags on, whatever skill f
 })
 
 test('every session is told where a ticket the user asks for goes, because a skill of the user’s own may not say it', () => {
-  assert.match(DOMINUS, /ticket, save it with create_ticket_draft instead of making it in the tracker/)
+  assert.match(DOMINUS, /asks for a ticket, save it with create_ticket_draft instead of making it in the tracker/)
 })

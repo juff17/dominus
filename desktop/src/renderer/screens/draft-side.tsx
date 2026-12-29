@@ -74,7 +74,8 @@ export function Writer({ d }: { d: Draft }) {
   const { snapshot } = useLive()
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const isEnded = d.state === DraftState.Filed
-  const look = isEnded ? { ...WRITER.ended, name: d.writer.isSession ? 'Your session wrote this' : 'Ended when submitted' } : WRITER[d.writer.state]
+  const isUnanswered = d.writer.isSession && d.writer.state === WriterState.Waiting && d.notes.some(n => !n.answered)
+  const look = isEnded ? { ...WRITER.ended, name: d.writer.isSession ? 'Your session wrote this' : 'Ended when submitted' } : isUnanswered ? { ...WRITER.waiting, name: 'Hasn’t answered your note' } : WRITER[d.writer.state]
   return (
     <div class="draft-part">
       <h3 class="side-label">Writer</h3>
@@ -83,7 +84,7 @@ export function Writer({ d }: { d: Draft }) {
           <span class="grow">
             <Badge look={look} />
           </span>
-          {writer && (d.writer.state === WriterState.Working || d.writer.state === WriterState.Needs) && (
+          {writer && (d.writer.state === WriterState.Working || d.writer.state === WriterState.Needs || isUnanswered) && (
             <Button size="small" onClick={() => void openAgent(writer)}>
               Go to session
             </Button>

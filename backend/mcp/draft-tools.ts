@@ -31,7 +31,7 @@ const FIELDS = {
 export const DRAFT_TOOLS: readonly Tool[] = [
   apiTool(
     'create_ticket_draft',
-    "Make a ticket draft when the user asks you to write, draft or create a ticket. You write it, and it shows in the desktop app's Tickets › Drafts for the user to review, edit and submit: it never reaches the tracker by itself. First read ticket_fields, so the type and every required field are set, and load the dominus:ticket-write skill for the rules on the title and body. This tool takes the place of the skill's own steps for reading and saving a draft. Call it once per ticket. The answer has the draft's id: save later versions with save_ticket_draft. When the user sends a note on it, Dominus messages you here, so never wait or poll for one.",
+    "Make a ticket draft when the user asks you to write, draft or create a ticket. You write it, and it shows in the desktop app's Tickets › Drafts for the user to review, edit and submit: it never reaches the tracker by itself. First read ticket_fields, so the type and every required field are set, and load the dominus:ticket-write skill and use only its rules for the title and body: its In Dominus section is for a separate writer session, not for you. Call this once per ticket, then carry on with whatever else the user asked. The answer has the draft's id: save later versions with save_ticket_draft. When the user sends a note on it, Dominus messages you here, so never wait or poll for one.",
     obj(
       {
         title: TITLE,
@@ -54,7 +54,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'save_ticket_draft',
-    "Save the next version of your ticket draft, for the user to review in Tickets › Drafts. version is the one you read: if the user changed it since, this is refused, so read it again and keep their changes. The answer's openNotes counts the user's notes still to answer: above 0, read the draft again and answer them, and at 0 end your turn, as Dominus resumes your session when a note comes. It never files the ticket: only the user does.",
+    "Save the next version of your ticket draft, for the user to review in Tickets › Drafts. version is the one you read: if the user changed it since, this is refused, so read it again and keep their changes. The answer's openNotes counts the user's notes still to answer: above 0, read the draft again and answer them, and at 0 nothing is left to answer, so never wait or poll: Dominus messages this session when a note comes. It never files the ticket: only the user does.",
     obj(
       {
         id: DRAFT,

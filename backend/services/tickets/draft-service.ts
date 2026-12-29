@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path'
+
 import { type Agent, AgentState } from '../../agents/classify.ts'
 import type { Again } from '../../agents/holds.ts'
 import { type DraftSpec, slug } from '../../agents/launch.ts'
@@ -149,6 +151,7 @@ export function draftsService(w: DraftWorld) {
   const starting = new Set<string>()
   const triedAt = new Map<string, number>()
   const busyUntil = new Map<string, number>()
+  const telling = new Set<string>()
 
   const need = (id: string): Draft => {
     const d = w.store.get(id)
@@ -166,7 +169,7 @@ export function draftsService(w: DraftWorld) {
     const listed = w.agents()
     const a = liveWriter(d)
     const agentId = a?.id ?? null
-    const isNew = !listed || w.now() - at < STARTING_MS
+    const isNew = !listed || (!isSession && w.now() - at < STARTING_MS)
     if (starting.has(d.id) || (isNew && (!a || (isResting(a) && a.since < at)))) return { state: WriterState.Starting, agentId, name, isSession }
     if (a && !isResting(a)) return { state: a.state === AgentState.Needs ? WriterState.Needs : WriterState.Working, agentId, name, isSession }
     if (a && w.now() - a.since < SETTLE_MS) return { state: WriterState.Working, agentId, name, isSession }
@@ -183,9 +186,26 @@ export function draftsService(w: DraftWorld) {
     starting.add(d.id)
     triedAt.set(d.id, w.now())
     try {
-      return await launchWriter(d, revise)
+      if (!d.writer?.isSession) return await launchWriter(d, revise)
+      const told = await tellSession(d)
+      if (told) return { ok: true, value: told }
+      const now = w.store.get(d.id)
+      const isStillAsked = now && isOpen(now) && !filing.has(d.id) && openNotes(now).length > 0
+      return isStillAsked ? await launchWriter(now, revise) : { ok: true, value: now ?? d }
     } finally {
       starting.delete(d.id)
+    }
+  }
+
+  async function tellOnce(a: Agent, prompt: string): Promise<Nudged> {
+    if (telling.has(a.id)) return { how: Nudged.Busy, err: '' }
+    telling.add(a.id)
+    try {
+      return await w.tell(a, prompt)
+    } catch (err) {
+      return { how: Nudged.Failed, err: errorMessage(err) }
+    } finally {
+      telling.delete(a.id)
     }
   }
 
@@ -193,13 +213,14 @@ export function draftsService(w: DraftWorld) {
     const a = liveWriter(d)
     if (!a || !d.writer) return null
     const at = w.now()
-    const r = await w.tell(a, draftNote(d.id)).catch((err: unknown) => ({ how: Nudged.Failed, err: errorMessage(err) }))
+    const r = await tellOnce(a, draftNote(d.id))
     if (r.how === Nudged.Busy) {
+      log[busyUntil.has(d.id) ? 'debug' : 'info']('draft session busy', { id: d.id, session: a.id })
       triedAt.delete(d.id)
       busyUntil.set(d.id, w.now() + BUSY_MS)
-      log.debug('draft session busy', { id: d.id, session: a.id })
       return w.store.get(d.id) ?? d
     }
+    busyUntil.delete(d.id)
     if (r.how !== Nudged.Sent) {
       log.warn('draft session not told', { id: d.id, session: a.id, how: r.how, err: r.err })
       return null
@@ -228,10 +249,6 @@ export function draftsService(w: DraftWorld) {
   }
 
   async function launchWriter(d: Draft, revise: boolean): Promise<Result<Draft>> {
-    if (d.writer?.isSession) {
-      const told = await tellSession(d)
-      if (told) return { ok: true, value: told }
-    }
     const v = w.settings()
     const cwd = d.repo && isDir(d.repo) ? d.repo : w.folder()
     const lines = [
@@ -301,7 +318,7 @@ export function draftsService(w: DraftWorld) {
     const b = w.board()
     if (!b) throw new DraftRefused('not-set-up', 'choose a board in Tickets first')
     const repo = s.repo ?? ''
-    if (repo && !isDir(repo)) throw new DraftRefused('invalid', `${tilde(repo)} isn’t a folder`)
+    if (repo && !(isAbsolute(repo) && isDir(repo))) throw new DraftRefused('invalid', `${tilde(repo)} isn’t a folder`)
     const made = newDraft({ provider: w.provider, board: { id: b.id, name: b.name, project: '' }, ask: s.title, repo, skill: writerSkill(w.settings()), images: [] }, w.now())
     const { title, body, fields, why } = s
     const link: WriterLink = { name: caller.title, at: w.now(), session: caller.id, cwd: caller.cwd, isSession: true, ...(caller.jobId ? { jobId: caller.jobId } : {}) }
@@ -344,7 +361,7 @@ export function draftsService(w: DraftWorld) {
   async function wakeWriters(): Promise<void> {
     for (const d of w.store.all()) {
       if (!d.writer || !isOpen(d) || filing.has(d.id) || !isUnheard(d) || isAlive(d) || w.now() < (busyUntil.get(d.id) ?? 0)) continue
-      log.info('draft note left over', { id: d.id, open: openNotes(d).length })
+      log[busyUntil.has(d.id) ? 'debug' : 'info']('draft note left over', { id: d.id, open: openNotes(d).length })
       await startWriter(d, true)
     }
   }
