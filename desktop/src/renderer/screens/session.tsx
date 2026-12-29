@@ -21,19 +21,8 @@ import { Button } from '../button.tsx'
 import { useAgentList, useStop } from '../agentlist.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
 import { Queue } from './queue.tsx'
-import { SessionMonitor } from './sessionmonitor.tsx'
 
 export function Session() {
-  const { route } = useNav()
-  return (
-    <div class="page">
-      {popped && <Queue />}
-      {route.id ? <SessionMonitor id={route.id} /> : <AgentSession />}
-    </div>
-  )
-}
-
-function AgentSession() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const { agents, q } = useAgentList()
@@ -56,7 +45,8 @@ function AgentSession() {
   const pastShown = ended.past
   if (pastShown) lastPast.current = pastShown.id
   return (
-    <>
+    <div class="page">
+      {popped && <Queue />}
       {shown ? (
         <Agentview key={shown.id} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
@@ -64,7 +54,7 @@ function AgentSession() {
       ) : (
         <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Reading the agent…' : 'This agent has ended. Pick another in the sidebar.'}</Empty>
       )}
-    </>
+    </div>
   )
 }
 

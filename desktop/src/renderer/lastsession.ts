@@ -1,20 +1,14 @@
 import { type Route, Screen } from './api.ts'
 
-export type Left = Pick<Route, 'agentId' | 'id'>
+export const sessionLeft = (from: Route, before: string | undefined): string | undefined => (from.screen === Screen.Session ? from.agentId : before)
 
-export function sessionLeft(from: Route, before: Left | undefined): Left | undefined {
-  if (from.screen !== Screen.Session) return before
-  if (from.id) return { id: from.id }
-  return from.agentId ? { agentId: from.agentId } : undefined
-}
-
-export const backTo = (to: Route, last: Left | undefined): Route => (to.screen === Screen.Session && !to.agentId && !to.id && last ? { ...to, ...last, isReturn: true } : to)
+export const backTo = (to: Route, last: string | undefined): Route => (to.screen === Screen.Session && !to.agentId && last ? { ...to, agentId: last, isReturn: true } : to)
 
 export const Found = { Yes: 'yes', No: 'no', Loading: 'loading' } as const
 export type Found = (typeof Found)[keyof typeof Found]
 export function settled(route: Route, found: Found): Partial<Route> | null {
   if (!route.isReturn || found === Found.Loading) return null
-  return found === Found.Yes ? { isReturn: undefined } : { isReturn: undefined, agentId: undefined, id: undefined }
+  return found === Found.Yes ? { isReturn: undefined } : { isReturn: undefined, agentId: undefined }
 }
 
 export const inListOrder = <T extends { state: S; lane: S | null }, S extends string>(agents: readonly T[], groups: readonly S[]): T[] => groups.flatMap(g => agents.filter(a => (a.lane ?? a.state) === g))

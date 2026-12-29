@@ -235,12 +235,10 @@ test('Hub: Tickets creates a ticket from its menu, keeps what you typed, and sta
   assert.equal(await ask.inputValue(), '')
 })
 
-test('Hub: Go to session on the Terminal widget opens the session it shows, not the monitor left open in Sessions', async () => {
+test('Hub: Go to session on the Terminal widget opens the session it shows, not the last one open', async () => {
   await nav('session')
-  await page.locator('aside[aria-label=Agents] [data-group=monitors] .side-group-head').click()
-  await page.locator('aside[aria-label=Agents] [data-monitor="s-mon:t1"]').click()
-  const monitor = page.locator('section[aria-label=Monitor]')
-  await monitor.waitFor()
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await nav('hub')
   await page.getByRole('button', { name: 'Edit layout' }).click()
   await page.getByRole('button', { name: 'Add a widget' }).click()
@@ -251,5 +249,4 @@ test('Hub: Go to session on the Terminal widget opens the session it shows, not 
   await widget.getByRole('button', { name: / options$/ }).click()
   await page.getByRole('menuitem', { name: 'Go to session' }).click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  assert.equal(await monitor.count(), 0)
 })

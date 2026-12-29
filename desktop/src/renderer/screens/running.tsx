@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, type ProposalSummary, RunGroup, ago, home, pin, useLive } from '../api.ts'
+import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
 import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
@@ -15,7 +15,6 @@ import { MonitorActions } from './monitoractions.tsx'
 import { type Waiting, approvalKey, approvalOfKey, inOrder, waitsOf } from './monitor-approvals-model.ts'
 import { ApprovalPane, ApprovalRows } from './monitor-approvals.tsx'
 import { AgentPanes, MonitorPanes } from './monitorpanes.tsx'
-import { showMonitor } from './monitor-place.ts'
 import { pipelinesOf } from './monitor-pipelines-model.ts'
 import { Pipelines } from './monitor-pipelines.tsx'
 import { tallyOfPr } from './wheel-model.ts'
@@ -32,6 +31,8 @@ const GROUPS = [
 
 const glyphOf = (m: Running): Look => (m.waits.length && m.state === 'action' ? RUN_LOOK.watching : RUN_LOOK[m.state])
 const textOf = (m: Running): string => lastLine(m) || (m.waits.length ? `${m.waits.length} to approve` : '')
+
+const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', id })
 
 export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
@@ -134,7 +135,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
   const text = row ? textOf(row) : look.text
   const at = row ? lastAt(row) : look.agent && ageOf(look.agent)
   return (
-    <Row class="run-kid" isOn={isAt} {...(row ? { 'data-monitor': row.key } : { 'data-member': k.member.id })} title={k.member.title} onClick={() => showMonitor(k.id)}>
+    <Row class="run-kid" isOn={isAt} {...(row ? { 'data-monitor': row.key } : { 'data-member': k.member.id })} title={k.member.title} onClick={() => show(k.id)}>
       <Ink aria-hidden="true" class="tree-glyph" tone={glyph.tone}>
         <Glyph mark={glyph.glyph} />
       </Ink>
@@ -152,7 +153,7 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
   const { glyph, tone } = glyphOf(m)
   return (
     <div>
-      <Row class="run-one" isOn={isAt} data-monitor={m.key} onClick={() => showMonitor(m.key)}>
+      <Row class="run-one" isOn={isAt} data-monitor={m.key} onClick={() => show(m.key)}>
         <Ink tone={tone}><Glyph mark={glyph} /></Ink>
         <span>
           <Tag>{KIND[m.kind]}</Tag>
@@ -199,12 +200,12 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
           {agent ? 'Go to session' : 'Open from Past'}
         </Button>
       </PaneHead>
-      <Approvals waits={waits} />
+      <AgentWaits waits={waits} />
     </AgentPanes>
   )
 }
 
-function Approvals({ waits }: { waits: ProposalSummary[] }) {
+function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
   if (!waits.length) return null
   return (
     <section aria-label="To approve" class="run-cards">
@@ -217,7 +218,7 @@ function Approvals({ waits }: { waits: ProposalSummary[] }) {
           <span class="grow">
             <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
           </span>
-          <Button size="small" onClick={() => showMonitor(approvalKey(p.id))}>
+          <Button size="small" onClick={() => show(approvalKey(p.id))}>
             Review
           </Button>
         </div>
@@ -226,7 +227,7 @@ function Approvals({ waits }: { waits: ProposalSummary[] }) {
   )
 }
 
-export function MonitorPane({ m, waits = [] }: { m: Running; waits?: ProposalSummary[] }) {
+export function MonitorPane({ m }: { m: Running }) {
   const { snapshot } = useLive()
   const agent = snapshot?.agents.find(a => a.id === m.agentId)
   const mon = agent?.monitors.find(x => x.key === m.key)
@@ -252,7 +253,6 @@ export function MonitorPane({ m, waits = [] }: { m: Running; waits?: ProposalSum
           </span>
         )}
       </div>
-      <Approvals waits={waits} />
       {pipes.length > 0 && <Pipelines pipes={pipes} url={m.url ?? ''} />}
       {handed.length > 0 && (
         <section aria-label="Handed back" class="run-cards">

@@ -119,9 +119,9 @@ export const FEATURES = [
   {
     id: 'session',
     does: 'One agent: its live terminal, a shell in its folder, its changes against a base with review flags, and its details.',
-    code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/sessionmonitor.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/daemon/agents.ts'],
+    code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/daemon/agents.ts'],
     routes: ['/v1/agents/{agentId}/terminal', '/v1/agents/{agentId}/changes', '/v1/agents/{agentId}/changes/diff', '/v1/history'],
-    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/monitorgroup.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
     tasks: [
       { does: 'Answer an agent', file: 'desktop/tests/tasks.test.mjs', test: 'answer an agent: open the one that needs you from the Board, type, and it gets the words' },
       { does: 'Read an agent’s changes and send it a note on a line', file: 'desktop/tests/app.test.mjs', test: 'Changes: the files against main, side by side or inline, another base, keys, a note typed into the agent' },
@@ -129,17 +129,7 @@ export const FEATURES = [
       { does: 'Restart a stopped agent', file: 'desktop/tests/app.test.mjs', test: 'opening a finished agent marks it read, and a stopped one restarts' },
       { does: 'Reopen a past agent', file: 'desktop/tests/tasks.test.mjs', test: 'reopen a past agent: find it in Past, read what it did, and carry on with it' },
     ],
-    views: {
-      session: session('Terminal'),
-      'session-changes': session(/^Changes/),
-      'session-monitor': async t => {
-        await t.nav('session')
-        const group = t.page.locator('aside[aria-label=Agents] [data-group=monitors]')
-        await group.locator('.side-group-head').click()
-        await group.locator('[data-monitor="s-mon:t1"]').click()
-        await t.page.locator('section[aria-label=Monitor] aside').waitFor()
-      },
-    },
+    views: { session: session('Terminal'), 'session-changes': session(/^Changes/) },
   },
   {
     id: 'logs',
