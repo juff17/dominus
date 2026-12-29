@@ -7,7 +7,7 @@ import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
 import { useTicketMoves } from '../ticket-moves.ts'
 import { epicColors } from '../epic-colors.ts'
-import { Epic, TypeIcon } from '../ticket-marks.tsx'
+import { Epic, TicketKey, TypeIcon } from '../ticket-marks.tsx'
 import { statusLine } from '../ticket-pr.tsx'
 import { failedWhy } from '../ticket-sheet.tsx'
 import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
@@ -55,10 +55,10 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     const refused = t.startFailed && !t.agents[t.startFailed.role] ? `${STATE.failed.glyph} ${ROLE_NAME[t.startFailed.role]} didn’t start: ${failedWhy(t)}` : ''
     const status = moving ? 'moving in Jira…' : refused || line.text
     return (
-      <button type="button" key={t.key} class={`card small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
+      <button type="button" key={t.key} class={`card lifted small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
           <TypeIcon t={t} />
-          <span class="mono ticket-key">{t.key}</span>
+          <TicketKey of={t.key} />
           <span class="grow" />
           {t.points !== undefined && <span class="sub">{t.points}</span>}
         </span>

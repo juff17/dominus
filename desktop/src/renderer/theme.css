@@ -78,6 +78,9 @@
   --note-wash: color-mix(in srgb, var(--note) 9%, transparent);
   --note-fill: color-mix(in srgb, var(--note) 16%, transparent);
   --note-line: color-mix(in srgb, var(--note) 40%, transparent);
+  --link-wash: color-mix(in srgb, var(--link) 9%, transparent);
+  --link-fill: color-mix(in srgb, var(--link) 16%, transparent);
+  --link-line: color-mix(in srgb, var(--link) 40%, transparent);
   --merged-wash: color-mix(in srgb, var(--merged) 9%, transparent);
   --merged-fill: color-mix(in srgb, var(--merged) 16%, transparent);
   --merged-line: color-mix(in srgb, var(--merged) 40%, transparent);
@@ -127,5 +130,6 @@
 [data-tone=info] { --tone: var(--info); --tone-wash: var(--info-wash); --tone-fill: var(--info-fill); --tone-line: var(--info-line); }
 [data-tone=watch] { --tone: var(--watch); --tone-wash: var(--watch-wash); --tone-fill: var(--watch-fill); --tone-line: var(--watch-line); }
 [data-tone=note] { --tone: var(--note); --tone-wash: var(--note-wash); --tone-fill: var(--note-fill); --tone-line: var(--note-line); }
+[data-tone=link] { --tone: var(--link); --tone-wash: var(--link-wash); --tone-fill: var(--link-fill); --tone-line: var(--link-line); }
 [data-tone=merged] { --tone: var(--merged); --tone-wash: var(--merged-wash); --tone-fill: var(--merged-fill); --tone-line: var(--merged-line); }
 [data-tone=quiet] { --tone: var(--sub); --tone-wash: var(--raised); --tone-fill: var(--raised); --tone-line: var(--border); }

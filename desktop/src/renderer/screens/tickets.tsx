@@ -16,7 +16,7 @@ import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
 import type { Line } from './ticket-trail.ts'
 import { type EpicColors, epicColors } from './epic-colors.ts'
-import { Epic, JiraIcon, TypeIcon } from './ticket-marks.tsx'
+import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
 import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
@@ -197,10 +197,10 @@ function StatusLine({ line }: { line: Line }) {
 function TicketCard({ t, lead, isOn, isMoving, drag, colors }: { t: Ticket; colors: EpicColors; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
   const line = statusLine(t, lead)
   return (
-    <button type="button" class={`card ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} {...drag} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
+    <button type="button" class={`card lifted ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} {...drag} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
       <span class="ticket-row">
         <TypeIcon t={t} />
-        <span class="mono ticket-key">{t.key}</span>
+        <TicketKey of={t.key} />
         <span class="grow" />
         {t.points !== undefined && <span class="sub">{t.points} pts</span>}
       </span>

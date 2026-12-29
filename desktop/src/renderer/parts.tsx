@@ -44,6 +44,12 @@ export function Ink({ tone, color, as = 'span', ...rest }: InkProps) {
 
 export const Dot = ({ tone, color, size = 7, title }: { tone?: Tone; color?: string; size?: 7 | 8; title?: string }) => <Ink class={`dot${size} inked`} title={title} tone={tone} color={color} />
 
+export const Chip = ({ color, title, children }: { color: string | undefined; title?: string; children: ComponentChildren }) => (
+  <Ink class="chip-hue" color={color} title={title}>
+    <span class="ellipsis">{children}</span>
+  </Ink>
+)
+
 type TabItem<T extends string> = { id: T; name: string; count?: number | string; tone?: Tone; title?: string; isOff?: boolean }
 type TabsProps<T extends string> = { label: string; at: T; tabs: readonly TabItem<T>[]; onPick: (id: T) => void; class?: string }
 let focusLeft = ''

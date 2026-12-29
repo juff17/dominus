@@ -11,7 +11,7 @@ import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import type { EpicColors } from './epic-colors.ts'
-import { Epic, JiraIcon, TypeIcon } from './ticket-marks.tsx'
+import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
 import { type TicketDetails, howOf, nextRole, saidBy } from './ticket-trail.ts'
@@ -28,7 +28,7 @@ export function TicketSheet({ t, column, agentOf, colors, close }: { t: Ticket; 
       <header class="over-head ticket-head">
         <div class="ticket-row">
           <TypeIcon t={t} />
-          <span class="mono ticket-key">{t.key}</span>
+          <TicketKey of={t.key} />
           {(t.isMoving || column) && <Tag>{t.isMoving ? 'moving in Jira…' : column}</Tag>}
           <span class="grow" />
           <Button onClick={() => void D().open.url(t.url).then(opened)}>
@@ -190,10 +190,10 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
       if (r.isOk) setDetail(undefined)
     })
   return (
-    <div data-role={role} class="card" data-tone={needsYou ? Tone.Warn : undefined}>
+    <div data-role={role} class="card lifted" data-tone={needsYou ? Tone.Warn : undefined}>
       <div class="ticket-row ticket-role-head">
         <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
-        <RoleTag role={TICKET_ROLE[role]} />
+        <RoleTag role={TICKET_ROLE[role]} isColored />
         <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} tone={tone}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </Ink>

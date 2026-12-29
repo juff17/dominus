@@ -56,7 +56,7 @@ export function PrSection({ pr }: { pr: TicketPr }) {
   return (
     <section aria-label={name}>
       <h3 class="sect">{name}</h3>
-      <div data-pr={pr.state} class="card">
+      <div data-pr={pr.state} class="card lifted">
         <div class="ticket-row">
           <Badge isSmall tone={st.tone}>{st.name}</Badge>
           <span class="mono ellipsis grow ticket-pr-ref" title={pr.title}>

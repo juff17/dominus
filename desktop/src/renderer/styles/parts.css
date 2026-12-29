@@ -90,6 +90,11 @@ select.field::picker-icon { display: none; }
 .lane > h2 .sub { font-size: var(--text-sm); font-weight: 400; }
 .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 0; border-radius: var(--radius-lg); background: var(--card); text-align: left; }
 button.card:hover { background: var(--raised); }
+.card.lifted { background: var(--lifted); box-shadow: var(--shadow-lifted); }
+button.card.lifted:hover { background: var(--border); }
+.chip-hue { align-self: flex-start; display: inline-flex; max-width: 100%; height: 20px; padding: 0 7px; border-radius: var(--radius-xs); background: color-mix(in srgb, currentColor 15%, transparent); font: 500 var(--text-sm)/20px var(--font-ui); vertical-align: middle; }
+.chip-hue > span { color: color-mix(in srgb, currentColor 82%, white); }
+.jira-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .quote.trust-why { font-family: var(--font-ui); }
 .glyph-box { width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--control); color: var(--soft); display: flex; align-items: center; justify-content: center; }
 .glyph-box[data-tone] { background: var(--tone-fill); color: var(--tone); }
@@ -231,6 +236,7 @@ table.grid tbody tr:hover { background: var(--hover); }
 .pill { color: var(--sub); font: 500 var(--text-sm)/18px var(--font-ui); font-variant-numeric: tabular-nums; flex-shrink: 0; white-space: nowrap; }
 .pill[data-tone] { color: var(--tone); }
 .tag { display: inline-flex; align-items: center; flex-shrink: 0; min-width: 0; color: var(--sub); font: 400 var(--text-sm)/17px var(--font-ui); white-space: nowrap; }
+.tag > b { font-weight: 600; }
 .chip-edit { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: var(--radius-sm); background: var(--control); color: var(--fg); font-size: var(--text-sm); }
 .toggle-pill { display: inline-flex; align-items: center; gap: 5px; height: var(--size-control-sm); padding: 0 9px; flex-shrink: 0; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--sub); font: 500 var(--text-sm)/1 var(--font-ui); white-space: nowrap; }
 .toggle-pill:hover { color: var(--soft); }
@@ -318,6 +324,8 @@ kbd { display: inline-block; padding: 0 5px; border-radius: var(--radius-xs); ba
 .lane > * { flex-shrink: 0; }
 .lane > h2, .strip > h2 { display: flex; align-items: center; gap: 8px; height: 26px; font-size: var(--text-md); font-weight: 500; }
 .card.sel { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.card.lifted.sel { box-shadow: inset 0 0 0 1.5px var(--link); }
+.card.lifted[data-tone] { box-shadow: inset 0 0 0 1px var(--tone-line); }
 table.grid td b { font-weight: 500; }
 .badge { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 22px; padding: 0 8px 0 6px; flex-shrink: 0; border-radius: var(--radius-sm); background: var(--tone-fill, var(--control)); color: var(--tone, var(--soft)); font: 500 var(--text-sm)/18px var(--font-ui); white-space: nowrap; vertical-align: middle; }
 .badge[data-tone=danger] { color: var(--danger-soft); }

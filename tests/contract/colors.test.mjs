@@ -106,7 +106,7 @@ test('text and state colors are readable on every surface of the desktop app', (
   const check = (what, text, surface) => contrast(text, surface) < 4.5 && weak.push(`${what}: ${contrast(text, surface).toFixed(2)}`)
   const tones = theme.tinted.filter(t => t !== 'accent')
   for (const surface of ['window', 'bg', 'float', 'card', 'raised']) {
-    for (const text of ['fg', 'soft', 'sub', 'link', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
+    for (const text of ['fg', 'soft', 'sub', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
     if (surface === 'raised') continue
     for (const tone of tones) {
       const text = tone === 'danger' ? mix(at(tone), theme.soft.danger, [1, 1, 1]) : at(tone)

@@ -76,17 +76,25 @@ test('a ticket card that needs you keeps its orange border on the lifted card', 
   await nav('tickets')
   const card = page.locator('main[aria-label=Tickets] [data-ticket=ENG-4]')
   await card.waitFor()
-  const border = tone =>
-    card.evaluate((el, tone) => {
-      const was = el.dataset.tone
-      if (tone) el.dataset.tone = tone
-      const { boxShadow } = getComputedStyle(el)
-      if (tone && !was) delete el.dataset.tone
-      return boxShadow
-    }, tone)
-  const plain = await border('')
-  assert.notEqual(await border('warn'), plain)
-  assert.match(await border('warn'), /0\.941\d* 0\.67\d* 0\.31\d*/, 'the theme’s orange')
+  const orange = /0\.941\d* 0\.67\d* 0\.31\d*/
+  const border = (tone, isSelected = false) =>
+    card.evaluate(
+      (el, [tone, isSelected]) => {
+        const copy = el.cloneNode(true)
+        copy.classList.toggle('sel', isSelected)
+        delete copy.dataset.tone
+        if (tone) copy.dataset.tone = tone
+        el.after(copy)
+        const { boxShadow } = getComputedStyle(copy)
+        copy.remove()
+        return boxShadow
+      },
+      [tone, isSelected],
+    )
+  assert.doesNotMatch(await border(''), orange)
+  assert.match(await border('warn'), orange)
+  assert.match(await border('warn', true), orange, 'also while it is selected')
+  assert.notEqual(await border('', true), await border(''), 'a selected one that doesn’t need you has a ring of its own')
 })
 
 test('a click outside a ticket closes it, and a click or a drag from inside or a click on another card doesn’t', async () => {
