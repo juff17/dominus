@@ -33,6 +33,8 @@ import { dropNote, readNotes, writeNote } from '../services/notes.ts'
 import { openedPr } from '../services/monitors/opened.ts'
 import { redMain } from '../services/monitors/red-main.ts'
 import { closable } from '../services/agents.ts'
+import { sessionOf } from '../services/owner.ts'
+import { closeOverWatches } from '../services/monitors/watch-over.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { authorLine, authorOf } from '../services/monitors/links.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
@@ -102,6 +104,7 @@ export function openMonitors(ctx: Context): Monitors {
       .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
+  closeEnded(ctx, log)
   resumeMonitors(ctx, log)
   autoWatcher({
     settings,
@@ -202,6 +205,29 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     }
     step()
       .catch(err => log.error('merge cleanup failed', { err: errorMessage(err) }))
+      .finally(() => {
+        busy = false
+      })
+  }, POLL_TICK_MS).unref()
+}
+
+function closeEnded(ctx: Context, log: ReturnType<typeof logger>): void {
+  const svc = servicesOf(ctx)
+  const step = closeOverWatches({
+    agents: () => ctx.agents(),
+    hasProposal: a => readProposals().some(p => sessionOf(p, [a])),
+    closable,
+    close: a => svc.close(a, ''),
+    file: join(monitorsDir(), 'ended-watches.json'),
+    now: Date.now,
+    log,
+  })
+  let busy = false
+  setInterval(() => {
+    if (busy) return
+    busy = true
+    step()
+      .catch(err => log.error('ended monitors not closed', { err: errorMessage(err) }))
       .finally(() => {
         busy = false
       })
