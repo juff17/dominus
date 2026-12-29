@@ -1,6 +1,7 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
+import { plainText } from '../markdown.ts'
 import { Stepper } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
@@ -63,7 +64,7 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
   ].filter(r => r.value)
   return (
     <section aria-label="Note" data-testid="note-detail" class="ap-detail">
-      <DetailHead box={<IconBox icon={ICON.note} tone={Tone.Note} isBig />} title={note.message} isClamped sub={[note.title, agent?.title, `noted ${ago(note.at)} ago`]}>
+      <DetailHead box={<IconBox icon={ICON.note} tone={Tone.Note} isBig />} title={plainText(note.message)} isClamped sub={[note.title, agent?.title, `noted ${ago(note.at)} ago`]}>
         <Stepper
           prev={{ label: 'Previous note', disabled: i <= 0, onClick: () => void step(notes[i - 1]) }}
           next={{ label: 'Next note', disabled: i >= notes.length - 1, onClick: () => void step(notes[i + 1]) }}

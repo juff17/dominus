@@ -1,6 +1,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
+import { plainText } from '../../markdown.ts'
 import { Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
@@ -85,14 +86,14 @@ function Notes({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Note)
   const cols: Col<Note>[] = [
     { key: 'g', width: '12px', cell: () => glyph('●', 'var(--note)') },
-    { key: 'name', width: 'minmax(0, 1fr)', cell: n => name(n.title || n.message) },
-    { key: 'msg', width: 'minmax(0, 1.3fr)', from: 430, cell: n => txt(n.message, S) },
+    { key: 'name', width: 'minmax(0, 1fr)', cell: n => name(n.title || plainText(n.message)) },
+    { key: 'msg', width: 'minmax(0, 1.3fr)', from: 430, cell: n => txt(plainText(n.message), S) },
     { key: 'age', width: '28px', isEnd: true, cell: n => age(n.at) },
   ]
   const shown: Shown | null = !snapshot ? { kind: ShownKind.Loading } : notes.length ? null : empty('No notes.')
   return (
     <Frame chrome={chrome} count={snapshot ? notes.length : undefined} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={notes} cols={cols} keyOf={n => n.file} label={n => n.message} open={n => peek({ kind: PeekKind.Note, id: n.file })} isOn={n => on(n.file)} />
+      <List px={chrome.px} rows={chrome.rows} items={notes} cols={cols} keyOf={n => n.file} label={n => plainText(n.message)} open={n => peek({ kind: PeekKind.Note, id: n.file })} isOn={n => on(n.file)} />
     </Frame>
   )
 }

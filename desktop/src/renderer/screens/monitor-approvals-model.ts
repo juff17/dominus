@@ -1,4 +1,5 @@
 import type { ProposalSummary, RunGroup } from '../api.ts'
+import { plainText } from '../markdown.ts'
 import type { RunWork, Running } from './running-model.ts'
 
 const APPROVAL = 'approval:'
@@ -28,5 +29,5 @@ export function nextAfter(list: readonly Waiting[], id: string): string | undefi
 export function rowText(p: Pick<ProposalSummary, 'headline' | 'title' | 'status' | 'result' | 'isRunning' | 'preview' | 'kind'>): { top: string; sub: string; isFailed: boolean } {
   const top = p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title
   const isFailed = p.status === 'failed'
-  return { top, sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : p.preview || p.kind, isFailed }
+  return { top, sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : plainText(p.preview ?? '') || p.kind, isFailed }
 }

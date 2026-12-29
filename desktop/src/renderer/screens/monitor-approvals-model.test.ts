@@ -40,6 +40,7 @@ test('only posts and jobs settle from the list; a push, a notice or an unknown k
 test('a row says what it does and the text it would post, or why it failed', () => {
   const headline = { subject: 'ENG-1', action: 'Push', detail: '2 commits', ref: '#3' }
   assert.deepEqual(rowText(ask('1', { headline, preview: 'Fixed.' })), { top: 'Push · 2 commits', sub: 'Fixed.', isFailed: false })
+  assert.equal(rowText(ask('1', { preview: '**Fixed** in `a.ts`, see [it](https://x.test)' })).sub, 'Fixed in a.ts, see it')
   assert.deepEqual(rowText(ask('1')), { top: '1', sub: 'reply', isFailed: false })
   assert.equal(rowText(ask('1', { isRunning: true })).sub, 'running…')
   assert.deepEqual(rowText(ask('1', { status: 'failed', preview: 'Fixed.', result: { isOk: false, message: 'no access', at: 1 } })), { top: '1', sub: 'no access', isFailed: true })

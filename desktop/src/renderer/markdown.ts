@@ -91,6 +91,10 @@ export function inline(said: string): Inline[] {
   return text.length > MOST_STYLED ? [{ t: 'text', v: text }] : styled(text, false)
 }
 
+const textOf = (list: readonly Inline[]): string => list.map(x => (x.t === 'text' || x.t === 'code' ? x.v : x.t === 'img' ? x.alt : textOf(x.c))).join('')
+
+export const plainText = (said: string): string => textOf(inline(said))
+
 const cells = (row: string): Inline[][] =>
   (TABLE_ROW.exec(row)?.[1] ?? '')
     .split(/(?<!\\)\|/)

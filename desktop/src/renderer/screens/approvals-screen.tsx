@@ -1,4 +1,5 @@
 import { type Note, type ProposalSummary, Screen, act, ago, enc, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { plainText } from '../markdown.ts'
 import { GlyphBox } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Empty, ICON } from '../ui.tsx'
@@ -117,7 +118,7 @@ function NoteRow({ n, from, isOn }: { n: Note; from?: string; isOn: boolean }) {
   return (
     <button type="button" class={`link side-row ap-row${isOn ? ' sel' : ''}`} data-note={n.file} aria-current={isOn ? 'page' : undefined} onClick={() => go({ screen: Screen.Approvals, id: `${NOTE_ID}${n.file}` })}>
       <IconBox icon={ICON.note} tone={Tone.Note} />
-      <RowText top={n.message} sub={[n.title, from].filter(Boolean).join(' · ')} isTall />
+      <RowText top={plainText(n.message)} sub={[n.title, from].filter(Boolean).join(' · ')} isTall />
       <span class="age">{ago(n.at)}</span>
     </button>
   )
