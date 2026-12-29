@@ -14,19 +14,24 @@ usage() {
 within() { sudo timeout --kill-after=10 "$1" apt-get "${@:2}"; }
 
 next_mirror() {
-  echo "::warning::The first apt mirror failed or was too slow, so this job uses the next one"
-  if grep -q 'priority:[2-9]' "$mirrors" 2>/dev/null; then sudo sed -i '/priority:1$/d' "$mirrors"; fi
+  local why="failed with exit $1" next="trying again"
+  if [[ $1 == 124 || $1 == 137 ]]; then why="was too slow"; fi
+  if [[ -e $mirrors ]] && (($(grep -c . "$mirrors") > 1)); then
+    sudo sed -i 1d "$mirrors"
+    next="using the next mirror"
+  fi
+  echo "::warning::apt-get $why, $next"
 }
 
 refresh() {
   within "${APT_UPDATE_LIMIT:-60}" update && return
-  next_mirror
+  next_mirror $?
   within 180 update
 }
 
 download() {
   within "${APT_DOWNLOAD_LIMIT:-120}" install -y --download-only "$@" && return
-  next_mirror
+  next_mirror $?
   within 180 update
   within 300 install -y --download-only "$@"
 }
