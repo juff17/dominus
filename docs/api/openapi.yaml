@@ -2099,7 +2099,6 @@ paths:
         - { in: query, name: path, required: true, schema: { type: string }, description: "A ticket's typeIcon or priorityIcon", example: /images/icons/priorities/high.svg }
       responses:
         '422': { $ref: '#/components/responses/Invalid' }
-        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '200':
