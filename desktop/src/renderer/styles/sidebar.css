@@ -70,7 +70,7 @@
 .queue-fly-list > * { flex-shrink: 0; }
 .queue-fly .agent-row[data-lane=needs] { background: var(--border); }
 .queue-fly .agent-doing { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-@media (max-height: 859px) {
+@media (max-height: 899px) {
   .nav.shut { gap: 4px; padding-bottom: 8px; }
   .nav.shut .brand { display: none; }
   .nav.shut > .icon-btn { margin: 10px 0; }

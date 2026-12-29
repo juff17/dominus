@@ -380,9 +380,9 @@ export type Screen = (typeof Screen)[keyof typeof Screen]
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean; visit?: number }
 export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
 export type Dialog = (typeof Dialog)[keyof typeof Dialog]
-type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; lastAgent: string | null; lastSession?: string }
+type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; visits: number; lastAgent: string | null; lastSession?: string }
 export const popped = popOfHash(globalThis.location?.hash ?? '')
-let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, opened: 0, lastAgent: null }
+let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, opened: 0, visits: 0, lastAgent: null }
 const navChanges = changes()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
@@ -396,7 +396,7 @@ export function guardLeaving(check: Leaving | null): void {
 }
 function arrive(route: Route): void {
   const lastSession = sessionLeft(nav.route, nav.lastSession)
-  setNav({ route: backTo(route, lastSession), dialog: null, lastSession })
+  setNav({ route: backTo(route, lastSession), dialog: null, lastSession, visits: nav.visits + 1 })
 }
 const staysHere = (to: Route): boolean => !popped || (popped.kind === PopKind.Page ? to.screen === popped.page : to.screen === Screen.Session && to.agentId === popped.id)
 export function go(route: Route): Promise<boolean> {

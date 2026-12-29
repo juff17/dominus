@@ -181,7 +181,7 @@ export function Palette() {
           <span class="grow">
             <kbd>Ctrl+Enter</kbd> opens an agent in its own window
           </span>
-          <span>Agents, PRs, tickets, todos, settings and actions</span>
+          <span>Agents, PRs, tickets, todos, pages, settings and actions</span>
         </footer>
       </div>
     </>

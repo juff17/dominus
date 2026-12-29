@@ -7,7 +7,7 @@ import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
 import { NAV_PAGES, SETTINGS } from '../navpages.ts'
 import { flipPage, settleSidebar, toggleEditing, toggleSidebar, useSidebar } from '../sidebar.ts'
-import { useAdjust, useSync } from '../effects.ts'
+import { useAdjust, useDom, useSync } from '../effects.ts'
 import { Button, IconButton, classes } from '../button.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { autoFocus, useClickAway, useEscape } from '../ui.tsx'
@@ -51,13 +51,13 @@ function useCounts(): Partial<Record<Screen, Count>> {
 export function Nav() {
   const { isOpen, isCovering } = useSidebar()
   const me = useRef<HTMLElement>(null)
-  const { route } = useNav()
+  const { visits } = useNav()
   useClickAway(me, isCovering, settleSidebar)
   useEscape(settleSidebar)
   useSync(() => {
     settleSidebar()
     return null
-  }, [route])
+  }, [visits])
   const toggle = <IconButton icon={ICON.sidebar} data-keeps-panel label={isOpen ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={isOpen} onClick={toggleSidebar} />
   return (
     <>
@@ -110,6 +110,16 @@ function Pages() {
   useAdjust(() => {
     if (!isEditing) setMoved(null)
   }, [isEditing])
+  const editButton = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(isEditing)
+  useDom(
+    editButton,
+    el => {
+      if (wasEditing.current && !isEditing && document.activeElement === document.body) el.focus()
+      wasEditing.current = isEditing
+    },
+    [isEditing],
+  )
   const flip = (id: PageId) => {
     setMoved(id)
     flipPage(id)
@@ -120,7 +130,7 @@ function Pages() {
     <>
       <div class="nav-pages">
         {isEditing ? NAV_PAGES.filter(p => !isRemoved(p.id)).map(p => <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} />) : <PageTiles isRemoved={isRemoved} />}
-        <button type="button" key="edit" class="link item" aria-label={isEditing ? 'Done editing pages' : 'Edit pages'} title={isEditing ? 'Done' : 'Add or remove pages'} onClick={toggleEditing}>
+        <button type="button" key="edit" ref={editButton} class="link item" aria-label={isEditing ? 'Done editing pages' : 'Edit pages'} title={isEditing ? 'Done' : 'Add or remove pages'} onClick={toggleEditing}>
           <Icon d={isEditing ? ICON.check : ICON.grid} />
           <span class="item-name">{isEditing ? 'Done' : 'Edit'}</span>
         </button>

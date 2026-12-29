@@ -252,6 +252,8 @@ for (const [width, height] of sizes) {
       } catch (e) {
         problems.push(`${width}×${height}, ${name}: couldn't get there: ${reason(e)}`)
         await t.escape()
+        // ast-grep-ignore: await-in-loop
+        await t.allPages()
         continue
       }
       for (const open of [true, false]) {

@@ -117,6 +117,13 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page,
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
+    allPages: async () => {
+      const isChanged = await page.evaluate(() => Boolean(localStorage.getItem('dominus.sidebar.removed') || document.querySelector('.nav-removed')))
+      if (!isChanged) return
+      await page.evaluate(() => localStorage.removeItem('dominus.sidebar.removed'))
+      await page.reload()
+      await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+    },
     toast: () => page.getByTestId('toast'),
     view: (name, screen = 'Monitor') => page.getByRole('tablist', { name: `${screen} views` }).getByRole('tab', { name: new RegExp(`^${name}`) }),
     painted,
