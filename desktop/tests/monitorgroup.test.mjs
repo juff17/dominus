@@ -32,6 +32,9 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await head.waitFor()
   assert.equal(await head.getAttribute('aria-expanded'), 'false')
   assert.equal(await row.count(), 0)
+  const styleOf = name => side.locator(`[data-group=${name}] .side-group-head`).evaluate(n => ({ position: getComputedStyle(n).position, top: getComputedStyle(n).top }))
+  assert.equal(await head.locator('.badge').getAttribute('data-tone'), 'watch')
+  assert.deepEqual(await styleOf('monitors'), await styleOf('needs'), 'Monitors stays at the top like Needs you')
   await until('every group, in order', async () => (await side.locator('[data-group]').evaluateAll(ns => ns.map(n => n.dataset.group))).join() === 'needs,working,done,idle,monitors,past')
   assert.equal(await page.locator('aside[aria-label=Monitors]').count(), 0)
   await head.click()
@@ -47,6 +50,40 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await row.waitFor()
   await head.click()
   await row.waitFor({ state: 'detached' })
+})
+
+test('the Board counts monitors beside the lanes, and the count hides and shows them', async () => {
+  await nav('board')
+  const strip = page.locator('section[aria-label=Monitors]')
+  const chip = page.getByRole('button', { name: '1 monitor', exact: true })
+  await strip.waitFor()
+  assert.equal(await strip.locator('[data-monitor]').count(), 1)
+  assert.equal(await chip.getAttribute('data-tone'), 'watch')
+  assert.equal(await chip.getAttribute('aria-pressed'), 'true')
+  await shot('board-monitors')
+  await chip.click()
+  await strip.waitFor({ state: 'detached' })
+  assert.equal(await chip.getAttribute('aria-pressed'), 'false')
+  await chip.click()
+  await strip.waitFor()
+})
+
+test('folded, the sidebar counts monitors too, and opens them in a list', async () => {
+  await nav('board')
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  try {
+    const count = page.getByRole('button', { name: 'Monitors: 1', exact: true })
+    const fly = page.getByRole('region', { name: 'Agents: Monitors' })
+    await count.click()
+    await fly.locator('[data-monitor="s-mon:t1"]').waitFor()
+    assert.equal(await fly.locator('[data-monitor]').count(), 1)
+    await shot('sidebar-fly-monitors')
+    await fly.locator('[data-monitor="s-mon:t1"]').click()
+    await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+    await fly.waitFor({ state: 'detached' })
+  } finally {
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  }
 })
 
 test('a monitor’s More actions menu opens over the pane: whole, with no scroll bar, and closed by Escape or a click away', async () => {

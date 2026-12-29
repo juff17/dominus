@@ -61,7 +61,7 @@
 .queue-fly-list > * { flex-shrink: 0; }
 .queue-fly .agent-row[data-lane=needs] { background: var(--border); }
 .queue-fly .agent-doing { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-@media (max-height: 819px) {
+@media (max-height: 859px) {
   .nav.shut { gap: 4px; padding-bottom: 8px; }
   .nav.shut .brand { display: none; }
   .nav.shut > .icon-btn { margin: 10px 0; }
@@ -74,6 +74,9 @@
   .queue-rail { gap: 0; padding-top: 5px; }
   .queue-btn { height: 26px; flex-direction: row; gap: 3px; }
   .queue-btn[data-tone=quiet] { display: none; }
+}
+@media (max-height: 569px) {
+  .queue-btn[data-tone=watch] { display: none; }
 }
 @media (max-height: 699px) {
   .nav.open .nav-pages { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }

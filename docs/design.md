@@ -45,7 +45,7 @@ The app ships Noto Sans 2.015 and JetBrains Mono 2.304 in `fonts/`, each with it
 
 ## Small windows
 
-The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100 px wide the sidebar starts folded and opens over the page. Under 820 px high its folded strip gets tighter. `desktop/tests/layout.test.mjs` opens every screen at every size and fails on anything cut off or overlapping.
+The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100 px wide the sidebar starts folded and opens over the page. Under 860 px high its folded strip gets tighter, and under 570 px it leaves out the monitors. `desktop/tests/layout.test.mjs` opens every screen at every size and fails on anything cut off or overlapping.
 
 ## A new theme
 

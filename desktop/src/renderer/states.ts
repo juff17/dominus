@@ -22,6 +22,7 @@ export const STATE: Record<State | Extra, Look> = {
   ended: lookOf('■', Tone.Quiet, 'Ended'),
   stale: lookOf('◌', Tone.Quiet, 'Stale'),
 }
+export const MONITORS: Look = { ...STATE.watching, name: 'Monitors' }
 
 export const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 export const needsYou = (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`

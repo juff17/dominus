@@ -11,7 +11,7 @@ import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
 import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
-import { type Look, STATE, Tone, counted } from '../states.ts'
+import { type Look, MONITORS, STATE, Tone, counted } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
 import { KIND, RUN_LOOK } from './running-model.ts'
@@ -68,6 +68,7 @@ export function Board() {
   const [q, setQ] = useState('')
   const [view, setView] = useState<BoardView>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
+  const [isStripHidden, setStripHidden] = useState(false)
   const [hover, setHover] = useState<Hover | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(hoverTimer.current), [])
@@ -99,31 +100,23 @@ export function Board() {
   const tipAgent = hover ? snapshot.agents.find(a => a.id === hover.id) : undefined
   const tipMon = hover && !tipAgent ? monitors.find(({ m }) => `mon:${m.key}` === hover.id) : undefined
   const toggle = (l: Lane) => setHidden(h => (h.has(l) ? new Set([...h].filter(x => x !== l)) : new Set([...h, l])))
-  const chip = (l: Lane, n: number, words: string) => {
-    const s = STATE[l]
-    const on = !hidden.has(l)
-    return (
-      <button type="button" key={l} class="toggle-pill" data-tone={s.tone} aria-pressed={on} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={() => toggle(l)}>
-        <Glyph mark={s.glyph} size={13} />
-        {n} <span class="bar-wide">{words}</span>
-      </button>
-    )
-  }
+  const chip = (l: Lane, n: number, words: string) => <CountChip look={STATE[l]} n={n} words={words} isOn={!hidden.has(l)} onClick={() => toggle(l)} />
   const tasks = snapshot.agents.filter(a => a.lane !== null).length
   return (
     <main class="main" aria-label="Board">
       <PageTools>
         <span class="sub bar-wide">
-          {counted(tasks, 'task')} · {counted(monitors.length, 'monitor')}
+          {counted(tasks, 'task')}
         </span>
         <div class="toggles">
           {chip(Lane.Needs, needCount, needCount === 1 ? 'needs you' : 'need you')}
           {chip(Lane.Working, working.length, 'working')}
           {chip(Lane.Done, done.length, 'done')}
           {chip(Lane.Idle, idle.length, 'idle')}
+          <CountChip look={MONITORS} n={monitors.length} words={monitors.length === 1 ? 'monitor' : 'monitors'} isOn={!isStripHidden} onClick={() => setStripHidden(!isStripHidden)} />
         </div>
         <span class="grow" />
-        <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={240} />
+        <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={220} />
         <Seg label="View" value={view} options={[BoardView.Lanes, BoardView.List] as const} onChange={setView} />
         <PopPageButton page="board" />
       </PageTools>
@@ -263,47 +256,58 @@ export function Board() {
         </div>
       )}
 
-      <section class="strip" aria-label="Monitors">
-        <h2>
-          <Badge look={STATE.watching}>Monitors</Badge>
-          <Pill>{monitors.length}</Pill>
-          <span class="grow" />
-          <button type="button" class="text-link" onClick={() => go({ screen: Screen.Monitors })}>
-            Open Monitors
-          </button>
-        </h2>
-        <div class="strip-rows">
-          {monitors.map(({ a, m }) => {
-            const look = RUN_LOOK[m.state]
-            return (
-              <div key={m.key} class="row mon-row" data-monitor={m.key} data-tone={look.tone} {...hoverProps(`mon:${m.key}`)}>
-                <Badge look={look} />
-                <span>
-                  <Tag>{monKind(m)}</Tag>
-                </span>
-                <span class="ellipsis">
-                  <b>{m.description}</b> <span class="sub">{a.repo}</span>
-                </span>
-                <span class="ellipsis sub">{m.event?.line ?? ''}</span>
-                <span class="age">{m.event ? ago(m.event.at) : ''}</span>
-                <span class="mon-do">
-                  <Button size="small" onClick={() => openAgent(a)}>
-                    Go to session
-                  </Button>
-                  <IconButton icon={ICON.stop} isSmall isStop label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))} />
-                </span>
-              </div>
-            )
-          })}
-          {!monitors.length && <Empty isSmall>No monitors running.</Empty>}
-        </div>
-      </section>
+      {!isStripHidden && (
+        <section class="strip" aria-label="Monitors">
+          <h2>
+            <Badge look={MONITORS} />
+            <Pill>{monitors.length}</Pill>
+            <span class="grow" />
+            <button type="button" class="text-link" onClick={() => go({ screen: Screen.Monitors })}>
+              Open Monitors
+            </button>
+          </h2>
+          <div class="strip-rows">
+            {monitors.map(({ a, m }) => {
+              const look = RUN_LOOK[m.state]
+              return (
+                <div key={m.key} class="row mon-row" data-monitor={m.key} data-tone={look.tone} {...hoverProps(`mon:${m.key}`)}>
+                  <Badge look={look} />
+                  <span>
+                    <Tag>{monKind(m)}</Tag>
+                  </span>
+                  <span class="ellipsis">
+                    <b>{m.description}</b> <span class="sub">{a.repo}</span>
+                  </span>
+                  <span class="ellipsis sub">{m.event?.line ?? ''}</span>
+                  <span class="age">{m.event ? ago(m.event.at) : ''}</span>
+                  <span class="mon-do">
+                    <Button size="small" onClick={() => openAgent(a)}>
+                      Go to session
+                    </Button>
+                    <IconButton icon={ICON.stop} isSmall isStop label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))} />
+                  </span>
+                </div>
+              )
+            })}
+            {!monitors.length && <Empty isSmall>No monitors running.</Empty>}
+          </div>
+        </section>
+      )}
       {hover && (tipAgent || tipMon) && (
         <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, width: hover.width, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
           {tipAgent ? <AgentTip a={tipAgent} /> : tipMon && <MonitorTip a={tipMon.a} m={tipMon.m} />}
         </div>
       )}
     </main>
+  )
+}
+
+function CountChip({ look, n, words, isOn, onClick }: { look: Look; n: number; words: string; isOn: boolean; onClick: () => void }) {
+  return (
+    <button type="button" class="toggle-pill" data-tone={look.tone} aria-pressed={isOn} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={onClick}>
+      <Glyph mark={look.glyph} size={13} />
+      {n} <span class="bar-wide">{words}</span>
+    </button>
   )
 }
 
