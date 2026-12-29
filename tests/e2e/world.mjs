@@ -21,11 +21,10 @@ const iso = ms => new Date(ms).toISOString()
 const CLAUDE = `
 import { appendFileSync, readFileSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { changeJobs } from ${JSON.stringify(join(import.meta.dirname, 'jobs.mjs'))}
 const W = process.env.E2E_WORLD
 const args = process.argv.slice(2)
 appendFileSync(join(W, 'claude-calls'), JSON.stringify({ args, cwd: process.cwd() }) + '\\n')
-const jobsFile = join(W, 'jobs.json')
-const jobs = () => JSON.parse(readFileSync(jobsFile, 'utf8'))
 const claude = process.env.CLAUDE_CONFIG_DIR
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 function session(id, job, cwd, name, prompt, pid = Number(process.env.E2E_AGENT_PID)) {
@@ -56,13 +55,14 @@ if (args[0] === '--bg' && needsTrust()) {
   process.exit(1)
 }
 if (args[0] === 'agents') {
-  process.stdout.write(JSON.stringify(jobs()))
+  process.stdout.write(readFileSync(join(W, 'jobs.json'), 'utf8'))
 } else if (args[0] === 'respawn') {
-  const list = jobs()
-  const j = list.find(x => x.id === args[1])
+  const j = changeJobs(W, list => {
+    const found = list.find(x => x.id === args[1])
+    if (found) found.pid = Number(process.env.E2E_AGENT_PID)
+    return found
+  })
   if (!j) { process.stderr.write('no such job\\n'); process.exit(1) }
-  j.pid = Number(process.env.E2E_AGENT_PID)
-  writeFileSync(jobsFile, JSON.stringify(list))
   session(j.sessionId, j.id, j.cwd, j.name, 'again')
   process.stdout.write('Respawned ' + j.id + '\\n')
 } else if (args[0] === 'attach') {
@@ -73,24 +73,20 @@ if (args[0] === 'agents') {
   })
   setInterval(() => {}, 1000)
 } else if (args[0] === '--bg' && args[1] === '--resume') {
-  const list = jobs()
-  const j = list.find(x => x.sessionId === args[2])
-  j.pid = Number(process.env.E2E_AGENT_PID)
-  j.state = 'running'
-  j.cwd = process.cwd()
-  writeFileSync(jobsFile, JSON.stringify(list))
+  const j = changeJobs(W, list => Object.assign(list.find(x => x.sessionId === args[2]), { pid: Number(process.env.E2E_AGENT_PID), state: 'running', cwd: process.cwd() }))
   session(j.sessionId, j.id, j.cwd, j.name, 'carry on')
   process.stdout.write('backgrounded · ' + j.id + '\\n  claude attach ' + j.id + '    open in this terminal\\n')
 } else if (args[0] === '--bg') {
   const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
   const prompt = args.at(-2) === '--settings' ? '' : args.at(-1)
-  const n = jobs().length + 1
-  const id = 'started-' + n
-  const job = 'job-started-' + n
-  session(id, job, process.cwd(), name, prompt)
-  const list = jobs()
-  list.push({ kind: 'background', id: job, sessionId: id, name: name || prompt, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
-  writeFileSync(jobsFile, JSON.stringify(list))
+  const job = changeJobs(W, list => {
+    const n = list.length + 1
+    const id = 'started-' + n
+    const job = 'job-started-' + n
+    session(id, job, process.cwd(), name, prompt)
+    list.push({ kind: 'background', id: job, sessionId: id, name: name || prompt, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
+    return job
+  })
   process.stdout.write('backgrounded · ' + job + '\\n  claude attach ' + job + '    open in this terminal\\n')
 } else if (args[0] === '--session-id' || args[0] === '--resume') {
   const id = args[1]
@@ -330,6 +326,7 @@ export async function world({ pushesTo = '' } = {}) {
     JIRA_API_TOKEN: 'not-a-real-token',
     JIRA_TOKEN_KIND: 'classic',
     AGENT_HUB_LOG_LEVEL: 'debug',
+    DOMINUS_LATEST_URL: 'http://127.0.0.1:9/latest.json',
   }
   for (const k of ['TMUX', 'TMUX_PANE', 'DISPLAY', 'WAYLAND_DISPLAY', 'GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN']) delete env[k]
 

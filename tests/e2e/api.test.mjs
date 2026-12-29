@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, checkOpened } from './openapi.mjs'
 import { world } from './world.mjs'
+import { processes } from '../../backend/core/procfs.ts'
 import { GITLAB_HOST, REPO_NAME } from '../fixtures/names.ts'
 
 
@@ -449,6 +450,7 @@ test('monitors: the running one listed, and stopping one with no process of its 
   const m = (await get('/v1/monitors')).body.monitors.find(x => x.key === 's-mon:t1')
   assert.equal(m?.agentId, 's-mon')
   process.kill(w.monitorPid, 'SIGTERM')
+  await until('its process to end', () => !processes().some(p => p.pid === w.monitorPid && p.cmdline))
   const r = await post(`/v1/monitors/${encodeURIComponent(m.key)}/stop`)
   assert.deepEqual([r.status, r.body.isOk], [200, false])
   assert.match(r.body.message, /PR #77 pipeline/)
