@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { changeJobs } from './jobs.mjs'
 import { world } from './world.mjs'
 
 let w
@@ -38,9 +39,9 @@ test('a monitor that was running before a reboot is resumed in its own session a
   const killed = '<task-notification>\n<task-id>t1</task-id>\n<status>killed</status>\n<summary>Monitor "PR #77 pipeline" stopped</summary>\n</task-notification>'
   assert.ok(existsSync(transcript))
   appendFileSync(transcript, `${JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content: killed })}\n`)
-  const jobs = JSON.parse(readFileSync(join(w.root, 'jobs.json'), 'utf8'))
-  delete jobs.find(j => j.id === 'job-mon').pid
-  writeFileSync(join(w.root, 'jobs.json'), JSON.stringify(jobs))
+  changeJobs(w.root, jobs => {
+    delete jobs.find(j => j.id === 'job-mon').pid
+  })
 
   await w.dominusd()
   const resumes = () => w.calls('claude-calls').filter(c => c.args[0] === '--resume')

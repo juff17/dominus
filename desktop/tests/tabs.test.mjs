@@ -16,7 +16,7 @@ after(async () => {
 
 const BARS = [
   { screen: 'approvals', name: 'Approval views' },
-  { screen: 'monitors', name: 'Monitor views' },
+  { screen: 'monitors', name: 'Monitor views', hasTerminal: true },
   { screen: 'logs', name: 'Logs views' },
   { screen: 'automations', name: 'Apps' },
   { screen: 'tickets', name: 'Tickets views' },
@@ -25,11 +25,14 @@ const BARS = [
 const picked = bar => bar.locator('[role=tab][aria-selected=true]')
 const focused = () => t.page.evaluate(() => document.activeElement?.closest('[role=tab]')?.getAttribute('data-tab') ?? null)
 
-for (const { screen, name } of BARS)
+const terminalFocused = () => until('the terminal to take the focus', () => t.page.evaluate(() => Boolean(document.activeElement?.closest('.xterm'))))
+
+for (const { screen, name, hasTerminal } of BARS)
   test(`${name}: the arrow keys move, Enter opens, and focus stays on the open tab`, async () => {
     await t.nav(screen)
     const bar = t.page.getByRole('tablist', { name })
     await bar.waitFor()
+    if (hasTerminal) await terminalFocused()
     const ids = await bar.getByRole('tab').evaluateAll(all => all.map(el => el.dataset.tab))
     const first = await picked(bar).getAttribute('data-tab')
     assert.equal(first, ids[0])
@@ -54,6 +57,7 @@ test('Session views: the arrow keys pass over a tab that is off', async () => {
   await t.page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
   const bar = t.page.getByRole('tablist', { name: 'Session views' })
   await bar.locator('[data-tab=diagrams]:disabled').waitFor()
+  await terminalFocused()
   await picked(bar).focus()
   assert.equal(await focused(), 'terminal')
   await t.page.keyboard.press('ArrowLeft')
