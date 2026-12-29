@@ -5697,7 +5697,7 @@ components:
         reporter: { type: string, description: Empty when the tracker names nobody }
         fields:
           type: array
-          description: Every other field the ticket has a value for, custom ones too, by name
+          description: "Its custom fields that have a value, whatever they are, and its due date, versions, environment, resolution and security level, by name. Leaves out the board's points field, which is the ticket's points, and Jira's internal ones"
           items:
             type: object
             required: [id, name, kind, value]

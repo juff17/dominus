@@ -337,6 +337,26 @@ test("a ticket's details: description, components and labels, the description cu
   assert.equal((await jira.details('ENG-404')).ok, false)
 })
 
+test('an open ticket’s text asks Jira for every field with its name and type', async () => {
+  const { fetch, calls } = fakeFetch({
+    ...ANSWERS,
+    '/issue/ENG-7/comment': { total: 0, comments: [] },
+    '/issue/ENG-7?': {
+      key: 'ENG-7',
+      names: { customfield_1: 'Software engineer' },
+      schema: { customfield_1: { type: 'user', custom: 'acme:userpicker' } },
+      fields: { customfield_1: { displayName: 'Sam' } },
+    },
+  })
+  const jira = jiraClient({ config: CONFIG, fetch, log: quiet })
+  const r = await jira.text('ENG-7')
+  assert.ok(r.ok)
+  assert.deepEqual(r.value.fields.map(f => [f.name, f.value]), [['Software engineer', 'Sam']])
+  const asked = new URL(calls.find(c => c.url.includes('/issue/ENG-7?'))?.url ?? '').searchParams
+  assert.ok(asked.get('fields')?.split(',').includes('*all'))
+  assert.deepEqual(asked.get('expand')?.split(',').sort(), ['names', 'schema'])
+})
+
 test('the scout reads the key, title, epic, components, labels and description', () => {
   const ticket = { key: 'ENG-7', title: 'Retry failed payouts', url: 'u', column: 'c', type: 'story', updated: '', parent: 'Payouts v2' }
   assert.equal(scoutText(ticket, { description: 'see retry.ts', components: ['payouts'], labels: [] }), 'ENG-7: Retry failed payouts\nEpic: Payouts v2\nComponents: payouts\n\nsee retry.ts')

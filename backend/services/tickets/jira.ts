@@ -409,7 +409,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           }),
         ])
         log.debug('ticket text fetched', { id: key, ms: now() - started })
-        return { ok: true, value: parseText(issue, comments, k => browseUrl(site, k), url => iconPath(url, site), meta?.value.pointsField) }
+        return { ok: true, value: parseText(issue, comments, k => browseUrl(site, k), url => iconPath(url, site)) }
       } catch (e) {
         const f = fail(e)
         log.warn('ticket text not fetched', { id: key, ms: now() - started, why: f.why, err: f.err })
@@ -486,6 +486,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           next: m.next,
           others: m.others,
           columns: m.columns,
+          pointsField: m.pointsField,
           unassigned: tickets.filter(x => !x.assignee),
           mine: tickets.filter(x => x.assignee?.id === who.id),
         }

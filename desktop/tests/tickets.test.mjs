@@ -55,10 +55,21 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   assert.doesNotMatch(facts, /Rank|Story points|QA owner|Rollout notes/)
   assert.match(await sheet.getByRole('region', { name: 'Rollout notes' }).innerText(), /one partner first/)
   await t.shot('ticket-sheet')
+  await t.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('open:url')
+    ipcMain.handle('open:url', (_e, url) => {
+      globalThis.openedUrl = url
+      return ''
+    })
+  })
+  await sheet.getByRole('button', { name: 'https://design.example.com/exports' }).click()
+  await until('the link opened', async () => (await t.app.evaluate(() => globalThis.openedUrl)) === 'https://design.example.com/exports')
   await page.keyboard.press('Escape')
   await sheet.waitFor({ state: 'detached' })
   await page.locator('[data-ticket=ENG-2]').click()
-  await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
+  const unread = page.locator('aside[aria-label=ENG-2]')
+  await unread.getByText(/Couldn’t read the ticket’s text/).waitFor()
+  assert.match(await unread.getByRole('region', { name: 'Facts' }).innerText(), /Assignee\s+Me\b/)
 })
 
 const says = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })

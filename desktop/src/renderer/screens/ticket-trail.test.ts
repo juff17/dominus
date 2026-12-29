@@ -63,8 +63,14 @@ test('an agent that needs you shows its question, and any other its recap', () =
   assert.equal(saidBy({ state: 'working', last: { who: 'you', text: 'go' } }), '')
 })
 
-test('a field’s date is the day Jira gives, and one that can’t be read is shown as it is', () => {
+test('a field’s date is the day Jira gives, west of UTC too, and one that can’t be read is shown as it is', t => {
+  const was = process.env.TZ
+  t.after(() => {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  })
+  process.env.TZ = 'Pacific/Honolulu'
   assert.equal(fieldDate({ kind: 'date', value: '2027-01-15' }, 'en-US'), 'Jan 15, 2027')
-  assert.match(fieldDate({ kind: 'datetime', value: '2027-01-15T12:30:00.000+0000' }, 'en-US'), /^Jan 1[56], 2027, /)
+  assert.match(fieldDate({ kind: 'datetime', value: '2027-01-15T12:30:00.000+0000' }, 'en-US'), /^Jan 15, 2027, 2:30/)
   assert.equal(fieldDate({ kind: 'date', value: 'soon' }), 'soon')
 })

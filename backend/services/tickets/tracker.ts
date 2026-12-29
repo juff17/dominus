@@ -33,6 +33,7 @@ export type Board = {
   next?: Sprint
   others: string[]
   columns: Column[]
+  pointsField?: string
   unassigned: Ticket[]
   mine: Ticket[]
 }
