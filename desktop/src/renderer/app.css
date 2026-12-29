@@ -750,8 +750,9 @@ table.grid tbody tr:hover { background: var(--hover); }
 .ap-bar { display: flex; align-items: center; gap: 8px; padding: 10px 22px; border-bottom: 1px solid var(--raised); background: var(--panel); }
 .ap-bar > .sub { font-size: var(--text-sm); line-height: 16px; }
 .ap-bar .b { flex-shrink: 0; }
-.more-actions { position: relative; display: inline-flex; flex-shrink: 0; }
-.more-menu { top: 32px; right: 0; width: 264px; }
+.more-actions { anchor-scope: --more-actions; display: inline-flex; flex-shrink: 0; }
+.more-actions > .icon-btn { anchor-name: --more-actions; }
+.more-menu { position: fixed; position-anchor: --more-actions; inset: auto; top: anchor(bottom); right: anchor(right); position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; width: 264px; margin: 4px 0; color: var(--fg); }
 .envs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
 .envs-list { flex: 1 0 190px; max-width: 420px; display: flex; flex-direction: column; gap: 8px; }
 .envs-list > div { display: flex; flex-direction: column; gap: 2px; }

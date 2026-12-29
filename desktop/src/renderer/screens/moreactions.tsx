@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useDom } from '../effects.ts'
 import { Tone } from '../states.ts'
 import { ICON, Icon } from '../ui.tsx'
 
@@ -8,6 +9,8 @@ export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; la
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  useDom(menu, el => el.showPopover(), [isOpen])
   useEffect(() => {
     if (!isOpen) return
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
@@ -61,7 +64,7 @@ export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; la
         <Icon d={ICON.more} size={14} width={4} />
       </button>
       {isOpen && (
-        <div class="menu more-menu" role="menu" aria-label="More actions">
+        <div ref={menu} popover="manual" class="menu more-menu" role="menu" aria-label="More actions">
           {links.map(item)}
           {last && links.length > 0 && <span class="rule" />}
           {last && item(last)}
