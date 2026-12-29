@@ -47,6 +47,8 @@ export type ReviewChecker = {
   settled(): Promise<void>
 }
 
+type LastWatch = { kind: string; command: string; event: MonitorEvent | null; endedAt: number }
+
 export type Agent = {
   id: string
   pid: number
@@ -72,6 +74,7 @@ export type Agent = {
   draftWriter?: boolean
   role?: AgentRole
   monitors: Monitor[]
+  lastWatch?: LastWatch
   stopped?: boolean
   failed?: boolean
   cut?: boolean
@@ -271,6 +274,11 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
   return out
 }
 
+function lastWatchOf(t: Transcript): LastWatch | null {
+  const last = Object.values(t.monitors).reduce<TranscriptMonitor | null>((m, x) => (!m || x.at >= m.at ? x : m), null)
+  return last && { kind: monitorKind(last.command), command: last.command, event: last.events.at(-1) ?? null, endedAt: last.ended?.at ?? last.at }
+}
+
 function historyOf(runs: TranscriptMonitor[], endedOf: (m: TranscriptMonitor) => Ended | null): MonitorRun[] {
   let room = settings()['hub.maxEvents']
   const out: MonitorRun[] = []
@@ -329,6 +337,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     })
   }
   const role = roleOf(recorded, start)
+  const lastWatch = watcher ? lastWatchOf(t) : null
   return {
     id: session.sessionId,
     pid: session.pid,
@@ -355,6 +364,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     ...(role ? { role } : {}),
     ...(session.coder ? { coder: session.coder } : {}),
     monitors,
+    ...(lastWatch ? { lastWatch } : {}),
     ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),
     ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),
     ...lastOf(t),
