@@ -6,7 +6,7 @@ import { file } from '../../../backend/core/contract.ts'
 import { str } from '../../../backend/core/json.ts'
 import { ICON_COLORS, P } from '../palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
-import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
+import { type Backend, type Target, backendOf, defaultApp, editorTarget, folderTarget, openOrFocus, pageTarget, startFailure } from '../../../backend/core/windows.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
 import { iconPixels } from '../gear.ts'
@@ -224,12 +224,12 @@ const backend = (): Promise<Backend | null> => {
   })
   return desktop
 }
-const shown = async (target: Target, open: () => Promise<string>): Promise<string> => openOrFocus(target, open, { backend: await backend(), log })
+const shown = async (target: Target, open: () => Promise<string>, failed?: () => Promise<string>): Promise<string> => openOrFocus(target, open, { backend: await backend(), log, failed })
 
 const isPath = (p: unknown): p is string => typeof p === 'string' && isAbsolute(p)
 ipcMain.handle('open:path', async (_e, path: unknown) => {
   if (!isPath(path)) return 'not a path'
-  const why = await shown(folderTarget(path, await defaultAppName('inode/directory')), () => shell.openPath(path))
+  const why = await shown(folderTarget(path, (await defaultApp('inode/directory')).name), () => shell.openPath(path))
   if (why) log.warn('folder not opened', { path, err: why })
   return why
 })
@@ -241,10 +241,12 @@ ipcMain.handle('open:reveal', async (_e, path: unknown) => {
   }
   shell.showItemInFolder(path)
   log.info('file shown in its folder', { path })
-  return shown(folderTarget(dirname(path), await defaultAppName('inode/directory')), async () => '')
+  return shown(folderTarget(dirname(path), (await defaultApp('inode/directory')).name), async () => '')
 })
 async function openUrl(url: string): Promise<string> {
-  return shown(pageTarget(url, await defaultAppName('x-scheme-handler/https')), async () => {
+  const browser = await defaultApp('x-scheme-handler/https')
+  const since = Date.now()
+  const open = async () => {
     try {
       await shell.openExternal(url)
       return ''
@@ -252,7 +254,14 @@ async function openUrl(url: string): Promise<string> {
       log.warn('link not opened', { url, err: errorMessage(err) })
       return errorMessage(err)
     }
-  })
+  }
+  const failed = async () => {
+    const err = await startFailure(browser.id, since)
+    if (!err) return ''
+    log.error('browser not started', { url, id: browser.id, err })
+    return `${browser.name || 'Your browser'} couldn’t start, so the link didn’t open.`
+  }
+  return shown(pageTarget(url, browser.name), open, failed)
 }
 ipcMain.handle('open:url', (_e, url: unknown) => (typeof url === 'string' && /^https?:/.test(url) ? openUrl(url) : 'not a web link'))
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor({ dir: path })))

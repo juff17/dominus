@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { RunResult } from './proc.ts'
 import { EDITORS } from '../settings/apps.ts'
-import { type Backend, type Win, backendOf, editorTarget, folderTarget, kwinMatches, openOrFocus, pageHints, pageTarget, swayWindows, wmctrlWindows } from './windows.ts'
+import { type Backend, type Win, backendOf, editorTarget, folderTarget, kwinMatches, openOrFocus, pageHints, pageTarget, startFailure, swayWindows, wmctrlWindows } from './windows.ts'
 import { ticketUrl } from '../../tests/fixtures/names.ts'
 
 const log = { info: () => {}, warn: () => {}, debug: () => {} }
@@ -122,4 +122,27 @@ test('without a backend it only opens, and an open that fails says why', async (
   const b = fake([[]])
   assert.equal(await openOrFocus(target('x'), async () => 'no such file', deps(b)), 'no such file')
   assert.deepEqual(b.activated, [])
+})
+
+test('an app that fails to start says why, and no window comes to the front', async () => {
+  const b = fake([[{ id: 'a', title: 'Mail — Chrome' }], [{ id: 'a', title: 'Inbox — Chrome' }]])
+  const answers = ['', 'exit-code']
+  const steady = fake([[{ id: 'a', title: 'Mail — Chrome' }]])
+  assert.equal(await openOrFocus(target('', '— Chrome'), async () => '', { ...deps(steady), failed: async () => answers.shift() ?? '' }), 'exit-code')
+  assert.equal(await openOrFocus(target('', '— Chrome'), async () => '', { ...deps(b), failed: async () => 'exit-code' }), 'exit-code')
+  assert.deepEqual([...steady.activated, ...b.activated], [])
+})
+
+test("only the app's own failure since the click counts", async () => {
+  const at = 1_798_571_631_939
+  const line = (unit: string, ms: number) => JSON.stringify({ USER_UNIT: unit, UNIT_RESULT: 'exit-code', __REALTIME_TIMESTAMP: String(ms * 1000) })
+  const asked: string[][] = []
+  const journal = (...lines: string[]) => async (args: string[]) => (asked.push(args), ok(`${lines.join('\n')}\n`))
+  assert.equal(await startFailure('google-chrome.desktop', at, journal(line('app-google\\x2dchrome@1f.service', at + 5))), 'exit-code')
+  assert.ok(asked[0].includes('--since=@1798571631'))
+  assert.equal(await startFailure('google-chrome.desktop', at, journal(line('app-google\\x2dchrome@1f.service', at - 5))), '', 'an earlier click')
+  assert.equal(await startFailure('google-chrome.desktop', at, journal(line('app-google\\x2dchrome\\x2dbeta@1f.service', at + 5))), '', 'another app')
+  assert.equal(await startFailure('google-chrome.desktop', at, journal()), '')
+  assert.equal(await startFailure('google-chrome.desktop', at, async () => no), '', 'no journal to read')
+  assert.equal(await startFailure('', at, journal(line('app-@1f.service', at + 5))), '', 'no known app')
 })

@@ -14,7 +14,7 @@ import { logger } from '../core/log.ts'
 import { realOf } from '../core/paths.ts'
 import { ofProcess } from '../core/procfs.ts'
 import { isDir, reposUnder } from '../core/repos.ts'
-import { defaultAppName } from '../core/windows.ts'
+import { defaultApp } from '../core/windows.ts'
 import { closesDir, closing } from './diagrams.ts'
 import { forgetContexts, onePod } from './logs/kube.ts'
 import { babysitNotes } from './merge-cleanup.ts'
@@ -54,7 +54,7 @@ const loop = (name: string): string => {
   return path
 }
 const PR = { host: 'github.com', repo: PROJECT, number: 7 }
-const appName = (home: string) => defaultAppName('inode/directory', { HOME: home, XDG_DATA_DIRS: '/none' }, async () => ({ ok: true, out: 'files.desktop\n', err: '', exit: 0 }))
+const appName = (home: string) => defaultApp('inode/directory', { HOME: home, XDG_DATA_DIRS: '/none' }, async () => ({ ok: true, out: 'files.desktop\n', err: '', exit: 0 }))
 
 test('a link or a diagram close with a broken % escape is logged, and the rest still counts', () => {
   assert.deepEqual(splitUrl('https://broken.example.com/a/%E0'), ['broken.example.com', 'a/%E0'])
@@ -78,7 +78,7 @@ test('files and folders that aren’t there log nothing', async () => {
   assert.equal(gitConfigOf(root), null)
   assert.equal(repoRootOf(root), null)
   assert.equal(mainCheckoutOf(root), null)
-  assert.equal(await appName(root), '')
+  assert.equal((await appName(root)).name, '')
   assert.equal(ofProcess(999_999_999, pid => readFileSync(`/proc/${pid}/stat`)), undefined)
   assert.equal(logged(), '')
 })

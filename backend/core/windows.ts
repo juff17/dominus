@@ -189,10 +189,12 @@ export function pageTarget(url: string, browser: string): Target {
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const hasToken = (title: string, hint: string): boolean => new RegExp(`(?<![\\w-])${escaped(hint)}(?![\\w.-])`).test(title)
 
-export async function defaultAppName(mime: string, env: Env = process.env, run: Runner = realRun): Promise<string> {
+export type App = { id: string; name: string }
+
+export async function defaultApp(mime: string, env: Env = process.env, run: Runner = realRun): Promise<App> {
   const r = await run(['xdg-mime', 'query', 'default', mime], TIMEOUT)
   const id = r.ok ? r.out.trim().split('\n')[0] : ''
-  if (!id.endsWith('.desktop')) return ''
+  if (!id.endsWith('.desktop')) return { id: '', name: '' }
   const home = env.HOME ?? homedir()
   const dirs = [env.XDG_DATA_HOME || join(home, '.local/share'), ...(env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':'), '/var/lib/flatpak/exports/share', join(home, '.local/share/flatpak/exports/share')]
   for (const dir of dirs) {
@@ -200,15 +202,30 @@ export async function defaultAppName(mime: string, env: Env = process.env, run: 
     try {
       const text = readFileSync(path, 'utf8')
       const name = text.match(/^Name=(.+)$/m)?.[1]?.trim()
-      if (name) return name
+      if (name) return { id, name }
     } catch (err) {
       warnOnce(log, 'app entry unreadable', err, { path })
     }
   }
-  return ''
+  return { id, name: '' }
 }
 
-export type OpenDeps = { backend: Backend | null; log: Pick<Logger, 'info' | 'warn' | 'debug'>; sleep?: (ms: number) => Promise<void>; waitMs?: number }
+const UNIT_FAILED = 'd9b373ed55a64feb8242e02dbe79a49c'
+const unitName = (id: string): string => id.replace(/\.desktop$/, '').replace(/[^\w:.]/g, c => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+
+type UnitFailure = { USER_UNIT?: string; UNIT_RESULT?: string; __REALTIME_TIMESTAMP?: string }
+
+export async function startFailure(appId: string, since: number, run: Runner = realRun): Promise<string> {
+  if (!appId) return ''
+  const r = await run(['journalctl', '--user', '--quiet', '--no-pager', '--output=json', `--since=@${Math.floor(since / 1000)}`, `MESSAGE_ID=${UNIT_FAILED}`], TIMEOUT)
+  if (!r.ok) return ''
+  const own = `app-${unitName(appId)}@`
+  const failures = r.out.split('\n').flatMap(line => (line ? [JSON.parse(line) as UnitFailure] : []))
+  const hit = failures.find(f => f.USER_UNIT?.startsWith(own) && Number(f.__REALTIME_TIMESTAMP) / 1000 >= since)
+  return hit ? hit.UNIT_RESULT || 'failed' : ''
+}
+
+export type OpenDeps = { backend: Backend | null; log: Pick<Logger, 'info' | 'warn' | 'debug'>; failed?: () => Promise<string>; sleep?: (ms: number) => Promise<void>; waitMs?: number }
 
 export async function openOrFocus(target: Target, open: () => Promise<string>, d: OpenDeps): Promise<string> {
   const { backend, log } = d
@@ -233,7 +250,8 @@ export async function openOrFocus(target: Target, open: () => Promise<string>, d
   while (Date.now() < end) {
     await sleep(250)
     try {
-      const now = await backend.list(target.terms)
+      const [now, failure] = await Promise.all([backend.list(target.terms), d.failed?.()])
+      if (failure) return failure
       const hit = now.find(target.is) ?? (target.owner ? now.find(w => target.owner?.(w) && was.get(w.id) !== w.title) : undefined)
       if (hit) {
         const ok = await backend.activate(hit)

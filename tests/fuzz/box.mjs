@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export const STUBS = ['ssh', 'curl', 'wget', 'secret-tool', 'xdg-open', 'xdg-mime', 'notify-send', 'gdbus', 'hyprctl', 'swaymsg', 'wmctrl', 'konsole', 'systemctl', 'code']
+export const STUBS = ['ssh', 'curl', 'wget', 'secret-tool', 'xdg-open', 'xdg-mime', 'notify-send', 'gdbus', 'hyprctl', 'swaymsg', 'wmctrl', 'konsole', 'systemctl', 'journalctl', 'code']
 const NEVER = [...STUBS, 'claude', 'agy', 'tmux', 'gh', 'glab', 'docker', 'kubectl', 'npm', 'sudo', 'apt-get', 'electron', 'dominus']
 
 export const offlineEnv = (root, port) => ({
