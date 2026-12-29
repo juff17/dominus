@@ -108,7 +108,7 @@ test('write a ticket: ask for a draft, read it, fill what Jira needs and submit 
   await write(0, '[api] Show the gate’s wait', 'As a user, I want to see how long a gate waited.')
 
   await page.getByRole('tab', { name: /Drafts/ }).click()
-  await page.getByText('Show the gate’s wait').first().click()
+  await page.locator(`[data-draft="${id}"]`).click()
   const card = page.getByRole('dialog', { name: /Ticket draft/ })
   await card.getByText('As a user, I want to see how long a gate waited.').waitFor()
   await card.getByLabel('Type').selectOption({ label: 'Story' })

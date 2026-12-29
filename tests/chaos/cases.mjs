@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, readFileSync, readdirSync, renameSync, writ
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { asAgentOf, asker, until } from '../e2e/ask.mjs'
+import { changeJobs } from '../e2e/jobs.mjs'
 import { world } from '../e2e/world.mjs'
 import { GITLAB_HOST } from '../fixtures/names.ts'
 
@@ -348,8 +349,9 @@ const kill9 = pid => process.kill(Number(pid), 'SIGKILL')
 /** @param {Harness} h @param {number | undefined} pid */
 function killAgents(h, pid) {
   kill9(pid)
-  const file = join(h.w.root, 'jobs.json')
-  writeFileSync(file, JSON.stringify(readJson(file).map(({ pid: had, ...job }) => (had === pid ? job : { ...job, pid: had }))))
+  changeJobs(h.w.root, jobs => {
+    for (const job of jobs) if (job.pid === pid) delete job.pid
+  })
 }
 
 /** @type {Case[]} */

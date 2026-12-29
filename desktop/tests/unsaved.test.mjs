@@ -112,7 +112,7 @@ test('Tickets: a draft card follows its writer until the user types, then keeps 
   await write(0, 'First words')
   await nav('tickets')
   await page.getByRole('tab', { name: /Drafts/ }).click()
-  await page.getByText('Keep my edit').first().click()
+  await page.locator(`[data-draft="${id}"]`).click()
   const card = page.getByRole('dialog', { name: /Ticket draft/ })
   await card.getByRole('radio', { name: 'Markdown' }).click()
   const source = card.getByLabel('Ticket markdown')
