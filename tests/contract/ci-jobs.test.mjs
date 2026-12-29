@@ -55,6 +55,7 @@ test('the desktop tests run for the app, and for every backend file the app is b
 
 test('the window tests run on a PR only for the files they cover, and every night', () => {
   assert.deepEqual(jobsFor({ 'desktop/src/main/windows.ts': 'x' }), { desktop: 'true', windows: 'true' })
+  assert.deepEqual(jobsFor({ 'scripts/ci-apt.sh': 'x' }), { desktop: 'true', windows: 'true' })
   assert.deepEqual(jobsFor({ 'backend/core/other.ts': 'y' }, { EVENT: 'schedule' }), { desktop: 'true', windows: 'true' })
   assert.deepEqual(jobsFor({ 'backend/core/other.ts': 'z' }, { BASE_SHA: '' }), { desktop: 'true', windows: 'true' })
 })

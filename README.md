@@ -832,6 +832,9 @@ before it, and actions are pinned by commit.
 - **PRs run on Node 26.** Every night, and when you start it with `gh workflow run tests.yml`, the
   same workflow also runs on the oldest Node Dominus supports and runs every window test. A PR runs
   the window tests only when it touches the windows' own code.
+- **Ubuntu packages** install through [`scripts/ci-apt.sh`](scripts/ci-apt.sh), never `apt-get` in the
+  workflow. It gives a slow mirror two minutes, then uses the next one. The window tests also keep
+  their packages in the Actions cache, and the nightly run on `main` fills it for every PR.
 - **Flaky tests** get fixed at the cause. Don't add a retry: the last ones were real bugs. When a job
   passes on a rerun, [`flakes.yml`](.github/workflows/flakes.yml) names the tests that failed in the
   open issue labeled `flaky-test`, and opens one if there is none.

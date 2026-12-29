@@ -195,8 +195,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-      - run: sudo apt-get update
-      - run: sudo apt-get install -y tmux jq
+      - run: ./scripts/ci-apt.sh install tmux jq
       - run: npm ci
       - if: matrix.node == '26'
         run: cp tests/fixtures/checkout.env .env
@@ -236,8 +235,7 @@ jobs:
         with:
           node-version: "26"
           check-latest: true
-      - run: sudo apt-get update
-      - run: sudo apt-get install -y xvfb x11-utils tmux
+      - run: ./scripts/ci-apt.sh install xvfb x11-utils tmux
       - run: npm ci
       - run: npm ci
         working-directory: desktop
@@ -266,14 +264,24 @@ jobs:
             package: gnome-shell
           - desktop: kde
             package: kwin-wayland
+    env:
+      PACKAGES: --no-install-recommends dbus-daemon libglib2.0-bin python3-gi tmux ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           check-latest: true
-      - run: sudo apt-get update
-      - run: sudo apt-get install -y --no-install-recommends dbus-daemon libglib2.0-bin python3-gi tmux ${{ matrix.package }}
+      - id: apt
+        run: ./scripts/ci-apt.sh key $PACKAGES
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-apt
+          key: apt-${{ matrix.desktop }}-${{ steps.apt.outputs.key }}
+          restore-keys: apt-${{ matrix.desktop }}-
+      - run: ./scripts/ci-apt.sh install $PACKAGES
+        env:
+          APT_KEEP: "1"
       - run: npm ci
       - run: npm ci
         working-directory: desktop
