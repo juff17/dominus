@@ -1,5 +1,5 @@
 import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
-import { GlyphBox } from '../parts.tsx'
+import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
 import { VERB, drafts, lookOfApproval } from './approval-look.ts'
 import { RowText } from './approval-parts.tsx'
@@ -38,7 +38,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
   const approve = () => settle(() => act('POST', `${path}/approve`, { always: false, ...(draft === undefined ? {} : { body: draft }) }))
   const reject = () => settle(() => (isFailed ? act('DELETE', path) : act('POST', `${path}/reject`)))
   return (
-    <div class={`side-row run-ask${isAt ? ' sel' : ''}`} data-ask={p.id}>
+    <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
         <GlyphBox look={lookOfApproval(p)} />
         <RowText top={top} sub={sub} isFailed={isFailed} />
@@ -55,7 +55,7 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
           </Button>
         )
       )}
-    </div>
+    </RowBox>
   )
 }
 

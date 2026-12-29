@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
-import { STATE, type Tone, colorOf } from '../states.ts'
+import { STATE, type Tone } from '../states.ts'
 import { Ink } from '../parts.tsx'
 import { Chevron, Glyph, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
 import { Empty } from '../ui.tsx'
-import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark as CheckMark, pageOf, tagColor, tagLabel } from './event-history.ts'
+import { type Check, type CheckGroup, checksHead, checkText, type EventRow, eventCount, foldChecks, type Mark as CheckMark, pageOf, tagLabel, tagTone } from './event-history.ts'
 
 const FIRST = 8
 const STEP = 10
@@ -21,11 +21,11 @@ const MARK: Record<CheckMark, { glyph?: Mark; tone: Tone }> = {
 
 const MarkOf = ({ mark }: { mark: CheckMark }) => {
   const { glyph, tone } = MARK[mark]
-  return <Ink color={colorOf(tone)}>{glyph && <Glyph mark={glyph} size={12} />}</Ink>
+  return <Ink tone={tone}>{glyph && <Glyph mark={glyph} size={12} />}</Ink>
 }
 
 const EventTag = ({ tag, text }: { tag: string; text?: string }) => (
-  <Ink class="mono ellipsis event-tag" color={tagColor(tag, text)}>
+  <Ink class="mono ellipsis event-tag" tone={tagTone(tag, text)}>
     {tagLabel(tag)}
   </Ink>
 )

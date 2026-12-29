@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { type Question, type Reply, messageOf, say } from './api.ts'
 import { Button, IconButton } from './button.tsx'
 import { ICON, Icon } from './icons.tsx'
+import { Tone, colorOf } from './states.ts'
 
 export function Seg<T extends string>({ label, value, options, onChange, names, blocked }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; blocked?: Partial<Record<T, string>> }) {
   const bar = useRef<HTMLDivElement>(null)
@@ -124,7 +125,7 @@ export function Ring({ pct, size = 16, stroke = 2.5 }: { pct: number; size?: num
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Context ${p}% used`}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--border)" stroke-width={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={p >= HIGH_CONTEXT ? 'var(--warn)' : 'var(--info)'} stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colorOf(p >= HIGH_CONTEXT ? Tone.Warn : Tone.Info)} stroke-width={stroke} stroke-linecap="round" stroke-dasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
   )
 }

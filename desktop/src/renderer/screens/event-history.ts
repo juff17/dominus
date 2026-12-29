@@ -1,6 +1,6 @@
 import { own } from '../../../../backend/core/own.ts'
 import type { MonitorEvent, MonitorRun } from '../api.ts'
-import { Tone, colorOf } from '../states.ts'
+import { Tone } from '../states.ts'
 
 export type EventRow = { kind: 'event'; key: string; at: number; tag: string; text: string } | { kind: 'run'; key: string; run: number; reason: string; at: number }
 
@@ -95,26 +95,26 @@ export function checksHead(checks: readonly Check[]): string {
   return 'checks passed'
 }
 
-const TAG_COLOR: Record<string, string> = {
-  push: colorOf(Tone.Info),
-  merged: colorOf(Tone.Merged),
-  done: colorOf(Tone.Ok),
-  after: colorOf(Tone.Info),
-  failed: colorOf(Tone.Danger),
-  crash: colorOf(Tone.Danger),
-  error: colorOf(Tone.Danger),
-  comment: colorOf(Tone.Warn),
-  review: colorOf(Tone.Warn),
-  approval: colorOf(Tone.Warn),
-  behind: 'var(--caution)',
-  conflict: colorOf(Tone.Danger),
-  stuck: colorOf(Tone.Warn),
-  manual: colorOf(Tone.Warn),
+const TAG_TONE: Record<string, Tone> = {
+  push: Tone.Info,
+  merged: Tone.Merged,
+  done: Tone.Ok,
+  after: Tone.Info,
+  failed: Tone.Danger,
+  crash: Tone.Danger,
+  error: Tone.Danger,
+  comment: Tone.Warn,
+  review: Tone.Warn,
+  approval: Tone.Warn,
+  behind: Tone.Caution,
+  conflict: Tone.Danger,
+  stuck: Tone.Warn,
+  manual: Tone.Warn,
 }
 
 const resultTone = (text: string): Tone => (text.startsWith('failed ') ? Tone.Danger : text.startsWith('passed ') ? Tone.Ok : Tone.Quiet)
 
-export const tagColor = (tag: string, text = ''): string => (tag === 'pipeline' ? colorOf(resultTone(text)) : (own(TAG_COLOR, tag) ?? colorOf(Tone.Quiet)))
+export const tagTone = (tag: string, text = ''): Tone => (tag === 'pipeline' ? resultTone(text) : (own(TAG_TONE, tag) ?? Tone.Quiet))
 
 const TAG_LABEL: Record<string, string> = { stage: 'check' }
 

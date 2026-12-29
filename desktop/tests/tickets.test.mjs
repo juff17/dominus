@@ -213,7 +213,7 @@ test('Automations: turn a Jira column on, change its setting, turn it off, and T
 test('Automations: everyone’s answer changes, a name GitHub can’t have is refused, and Escape closes the search', async () => {
   const gates = async () => (await t.d.get('/v1/automations')).body.rules.filter(r => r.app === 'github' && r.event === 'comment').map(r => `${r.which} ${r.gate}`)
   await nav('automations')
-  await page.locator('[role=tab][data-app=github]').click()
+  await page.locator('[role=tab][data-tab=github]').click()
   await page.locator('[data-open=comment]').click()
   const panel = page.locator('[data-topic=comment]')
   await panel.locator('[data-which=rest] select.auto-answer').selectOption('auto')

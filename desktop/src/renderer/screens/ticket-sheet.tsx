@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
 import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
-import { colorOf, STATE, Tone } from '../states.ts'
+import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -190,9 +190,9 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   return (
     <div data-role={role} class="card" data-tone={needsYou ? Tone.Warn : undefined}>
       <div class="ticket-row ticket-role-head">
-        <Ink class="ticket-glyph" color={tone && colorOf(tone)}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
+        <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} />
-        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} color={tone && colorOf(tone)}>
+        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} tone={tone}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </Ink>
         {a ? (

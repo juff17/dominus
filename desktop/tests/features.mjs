@@ -243,7 +243,7 @@ export const FEATURES = [
       automations: nav('automations'),
       'automations-review': async t => {
         await t.nav('automations')
-        await t.page.locator('[role=tab][data-app=github]').click()
+        await t.page.locator('[role=tab][data-tab=github]').click()
         await t.page.locator('[data-open=opened-review]').click()
         await t.page.locator('[data-topic=opened-review]').waitFor()
       },

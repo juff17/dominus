@@ -6,7 +6,7 @@ import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { type Draft, DraftState, type FieldSpec, type Fields, SprintState, type TicketFields, WRITER, WriterState } from './draft-model.ts'
 import { sprintText, typeText } from './draft-names.ts'
-import { Badge } from '../parts.tsx'
+import { Badge, Row } from '../parts.tsx'
 import { historyOf } from './draft-threads.ts'
 import { Button } from '../button.tsx'
 
@@ -22,16 +22,16 @@ export function DraftFields({ d, fields, isUnread, busy, setField }: { d: Draft;
   const { main, extra } = splitFields(type?.fields ?? [], d, fields?.defaults ?? {})
   return (
     <div class="draft-fields">
-      <Row name="Board">{d.board.name}</Row>
+      <Fact name="Board">{d.board.name}</Fact>
       {isFiled || !fields ? (
         <>
-          <Row name="Type">{typeText(d)}</Row>
-          <Row name="Sprint">{isFiled ? d.filed?.sprint || NO_NAME : capital(sprintText(null, d.fields.sprint))}</Row>
+          <Fact name="Type">{typeText(d)}</Fact>
+          <Fact name="Sprint">{isFiled ? d.filed?.sprint || NO_NAME : capital(sprintText(null, d.fields.sprint))}</Fact>
           {!isFiled && <span class="said draft-unread">{isUnread ? 'Couldn’t read this board’s fields, so they can’t be changed now.' : 'Reading this board’s fields…'}</span>}
         </>
       ) : (
         <>
-          <Row name="Type">
+          <Fact name="Type">
             <select class="field" aria-label="Type" value={type?.id ?? ''} disabled={busy} onChange={e => setField({ type: (e.target as HTMLSelectElement).value })}>
               {!type && <option value="">Pick one…</option>}
               {fields.types.map(t => (
@@ -40,8 +40,8 @@ export function DraftFields({ d, fields, isUnread, busy, setField }: { d: Draft;
                 </option>
               ))}
             </select>
-          </Row>
-          <Row name="Sprint">
+          </Fact>
+          <Fact name="Sprint">
             <select class="field" aria-label="Sprint" value={d.fields.sprint ?? ''} disabled={busy} onChange={e => setField({ sprint: (e.target as HTMLSelectElement).value })}>
               <option value="">{fields.sprints.find(s => s.state === SprintState.Active)?.name ?? 'Active sprint'} (active)</option>
               {fields.sprints
@@ -53,11 +53,11 @@ export function DraftFields({ d, fields, isUnread, busy, setField }: { d: Draft;
                 ))}
               <option value="backlog">Backlog</option>
             </select>
-          </Row>
+          </Fact>
           {[...main, ...(isMore ? extra : [])].map(f => (
-            <Row key={f.id} name={f.name}>
+            <Fact key={f.id} name={f.name}>
               {f.kind ? <CustomPick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} isRefused={d.state === DraftState.Refused && !!d.refused?.fields?.includes(f.id)} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
-            </Row>
+            </Fact>
           ))}
           {extra.length > 0 && (
             <button type="button" class="link more-btn" aria-expanded={isMore} onClick={() => setMore(m => !m)}>
@@ -116,17 +116,17 @@ export function VersionHistory({ d, at, whyOf, show }: { d: Draft; at: number; w
 
 function VersionRow({ v, why, isOn, isLatest, show }: { v: Version; why: string; isOn: boolean; isLatest: boolean; show: (n: number) => void }) {
   return (
-    <button type="button" class={`link side-row line${isOn ? ' sel' : ''}`} aria-current={isOn ? 'true' : undefined} onClick={() => show(v.n)}>
+    <Row isLine isOn={isOn} onClick={() => show(v.n)}>
       <span class={`mono draft-version${isLatest ? ' latest' : ''}`}>v{v.label}</span>
       <span class="sub grow ellipsis" title={why}>
         {why}
       </span>
       <span class="age">{ago(v.at)}</span>
-    </button>
+    </Row>
   )
 }
 
-function Row({ name, children }: { name: string; children: ComponentChildren }) {
+function Fact({ name, children }: { name: string; children: ComponentChildren }) {
   return (
     <>
       <span class="lbl">{name}</span>

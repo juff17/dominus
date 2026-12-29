@@ -1,9 +1,10 @@
 import { TALLIED, type Tallied, type Tally, noTally, topOf } from '../../../../backend/services/monitors/tally.ts'
+import { Tone, colorOf } from '../states.ts'
 import type { Check } from './event-history.ts'
 
 const SHOWN: readonly Tallied[] = ['passed', 'running', 'failed', 'manual', 'canceled', 'waiting']
-const FILL: Record<Tallied, string> = { passed: 'var(--ok)', failed: 'var(--danger)', running: 'var(--info)', manual: 'var(--warn)', waiting: 'var(--border-strong)', canceled: 'var(--faint)' }
-const INK: Record<Tallied, string> = { ...FILL, waiting: 'var(--sub)', canceled: 'var(--sub)' }
+const INK: Record<Tallied, Tone> = { passed: Tone.Ok, failed: Tone.Danger, running: Tone.Info, manual: Tone.Warn, waiting: Tone.Quiet, canceled: Tone.Quiet }
+const FILL: Record<Tallied, string> = { passed: colorOf(INK.passed), failed: colorOf(INK.failed), running: colorOf(INK.running), manual: colorOf(INK.manual), waiting: 'var(--border-strong)', canceled: 'var(--faint)' }
 const WORD: Record<Tallied, string> = { passed: 'passed', failed: 'failed', running: 'running', manual: 'waits for you', waiting: 'not started', canceled: 'canceled' }
 const wordOf = (s: Tallied, n: number): string => (s === 'manual' && n > 1 ? 'wait for you' : WORD[s])
 const LEAST = 52
@@ -38,7 +39,7 @@ function pathOf({ from, to }: Arc): string {
   return `M${spot(from)}A${r} ${spot(half)}A${r} ${spot(to)}`
 }
 
-export type WheelLook = { arcs: { path: string; color: string; isLive: boolean }[]; text: string; tip: string; color: string }
+export type WheelLook = { arcs: { path: string; color: string; isLive: boolean }[]; text: string; tip: string; tone: Tone }
 export function wheelOf(t: Tally): WheelLook | null {
   const top = topOf(t)
   if (!top) return null
@@ -47,11 +48,11 @@ export function wheelOf(t: Tally): WheelLook | null {
     arcs: arcs.map(a => ({ path: pathOf(a), color: FILL[a.state], isLive: a.state === 'running' })),
     text: `${t.passed}/${totalOf(t)}`,
     tip: arcs.map(a => `${t[a.state]} ${wordOf(a.state, t[a.state])}`).join(', '),
-    color: INK[top],
+    tone: INK[top],
   }
 }
 
-export type Said = { state: Tallied; text: string; color: string }
+export type Said = { state: Tallied; text: string; tone: Tone }
 export function statusOf(t: Tally, gate = ''): Said {
   const state = topOf(t) ?? 'waiting'
   const n = t[state]
@@ -65,7 +66,7 @@ export function statusOf(t: Tally, gate = ''): Said {
     waiting: 'queued',
     passed: 'All passed',
   }
-  return { state, text: text[state], color: INK[state] }
+  return { state, text: text[state], tone: INK[state] }
 }
 
 type PrChecks = { state: string; job?: string; done?: number; total?: number; tally?: Tally }

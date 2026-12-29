@@ -156,7 +156,7 @@ export function ForgeLoginRow({ cli, label, sub }: { cli: Cli; label: string; su
             const s = said(l)
             return (
               <div key={l.host} data-login={`${l.cli} ${l.host}`} data-login-state={l.state}>
-                <Ink as="b" class="login-glyph" color={s.look.color}>
+                <Ink as="b" class="login-glyph" tone={s.look.tone}>
                   <Glyph mark={s.look.glyph} />
                 </Ink>
                 <div class="setting-text">

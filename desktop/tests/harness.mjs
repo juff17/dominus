@@ -118,7 +118,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
-    view: (name, screen = 'Monitor') => page.getByRole('navigation', { name: `${screen} views` }).getByRole('button', { name: new RegExp(`^${name}`) }),
+    view: (name, screen = 'Monitor') => page.getByRole('tablist', { name: `${screen} views` }).getByRole('tab', { name: new RegExp(`^${name}`) }),
     painted,
     asked,
     heard,

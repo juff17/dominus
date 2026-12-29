@@ -354,7 +354,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
   }
   const stops: readonly FlagStop[] = v.stops
   const [dir, name] = splitPath(f.path)
-  const [, color, statusName] = statusOf(f)
+  const [, tone, statusName] = statusOf(f)
   const lines = (f.add ?? 0) + (f.del ?? 0)
   return (
     <section ref={box} class="ap-file" data-diff-file={f.path} aria-label={f.path}>
@@ -367,7 +367,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           </span>
         </button>
         <Tag>
-          <Ink color={color}>{statusName}</Ink>
+          <Ink tone={tone}>{statusName}</Ink>
         </Tag>
         <LineCount add={f.add ?? 0} del={f.del ?? 0} />
         <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />

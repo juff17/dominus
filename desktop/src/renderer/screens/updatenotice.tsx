@@ -1,3 +1,4 @@
+import { Tone } from '../states.ts'
 import { D, Dialog, openDialog, say } from '../api.ts'
 import { CloseButton } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
@@ -16,7 +17,7 @@ function dismiss(): void {
 export function UpdateNotice({ version, isInstalling }: { version: string; isInstalling: boolean }) {
   return (
     <div class="update-notice" role="status" data-testid="update">
-      <Icon d={ICON.update} color="var(--accent)" width={2} />
+      <Icon d={ICON.update} tone={Tone.Accent} width={2} />
       <div class="grow">
         <strong>Dominus {version} is out</strong>
         <div class="update-text">

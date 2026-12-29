@@ -1,3 +1,4 @@
+import { type Tone, colorOf } from './states.ts'
 import { Fragment, type ComponentChildren } from 'preact'
 import { type Mark, isMark, splitMarks } from './marks.ts'
 
@@ -60,8 +61,8 @@ export const ICON = {
   sidePanel: 'M3.5 4.5h17v15h-17zM15 4.5v15M7 9.5l2.5 2.5L7 14.5',
 }
 
-export const Icon = ({ d, size = 18, width = 1.8, color = 'currentColor' }: { d: string; size?: number; width?: number; color?: string }) => (
-  <svg class="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" stroke={color} stroke-width={d === ICON.more ? 4 : width}>
+export const Icon = ({ d, size = 18, width = 1.8, tone, color = 'currentColor' }: { d: string; size?: number; width?: number; tone?: Tone; color?: string }) => (
+  <svg class="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" stroke={tone ? colorOf(tone) : color} stroke-width={d === ICON.more ? 4 : width}>
     <path d={d} />
   </svg>
 )

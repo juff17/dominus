@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
 import { useAdjust, useSync } from '../effects.ts'
 import { ReadError } from '../readerror.tsx'
+import { Tone } from '../states.ts'
 import { stageOf } from '../stage-look.ts'
-import { Ink } from '../parts.tsx'
+import { Ink, RowBox } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import type { Pipeline } from './monitors.tsx'
 import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
@@ -110,14 +111,14 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
   const action = job.can ? ACTIONS[job.can] : null
   const hasButton = isInList(job)
   return (
-    <div class={`side-row line pj-job${isOn ? ' sel' : ''}`} data-job={job.name}>
+    <RowBox isLine class="pj-job" isOn={isOn} data-job={job.name}>
       <button type="button" class="link pj-hit" aria-pressed={isOn} aria-label={`${job.name}, ${wordOf(job)}`} onClick={pick}>
         <Ink aria-hidden="true" class="pj-glyph" color={color}>
           <Glyph mark={g} />
         </Ink>
-        <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--sub)' } : undefined}>
+        <Ink class="ellipsis" title={job.name} tone={job.state === JobState.Waiting || job.state === JobState.Skipped ? Tone.Quiet : undefined}>
           {job.name}
-        </span>
+        </Ink>
         {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}
       </button>
       {hasButton && (
@@ -125,7 +126,7 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
           {job.scheduled ? 'Undo' : action?.short}
         </Button>
       )}
-    </div>
+    </RowBox>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Banner, Check, RemoveButton } from '../parts.tsx'
+import { Banner, Check, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Chevron, ICON } from '../icons.tsx'
 import { Empty, Pick, Search, Switch, autoFocus } from '../ui.tsx'
@@ -20,7 +20,7 @@ import { Button, IconButton } from '../button.tsx'
 type Choice = { value: string; label: string }
 const Look = { Radio: 'radio', Menu: 'menu' } as const
 type Look = (typeof Look)[keyof typeof Look]
-type Row = {
+type Item = {
   key?: string
   head?: string
   label?: string
@@ -47,13 +47,13 @@ type Row = {
   when?: string
   warn?: string
 }
-type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
+type View = { sections: { id: string; group?: string; name: string; where: string; rows: Item[] }[] }
 type Prompt = { id: string; path: string; body: string; default: string; custom: boolean }
 
 const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', flags: 'What needs a person', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', logs: 'Your instructions for the logs chat' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-const withoutBareHeads = (rows: Row[]): Row[] => rows.filter((r, i) => !r.head || (i + 1 < rows.length && !rows[i + 1].head))
+const withoutBareHeads = (rows: Item[]): Item[] => rows.filter((r, i) => !r.head || (i + 1 < rows.length && !rows[i + 1].head))
 
 export function Settings() {
   const { route } = useNav()
@@ -64,7 +64,7 @@ export function Settings() {
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
-  const shown = (r: Row) => !r.hidden && (!r.when || values.get(r.when) !== false)
+  const shown = (r: Item) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
     const reply = await call('PATCH', '/v1/settings', { [key]: value })
@@ -95,9 +95,9 @@ export function Settings() {
                 </button>
               )}
               {!isClosed && (
-                <button type="button" key={s.id} class="link side-row line plain" aria-current={!ql && s.id === sec.id ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))}>
+                <Row key={s.id} isLine isMenu class="plain" isOn={!ql && s.id === sec.id} data-section={s.id} onClick={() => (setQ(''), go({ screen: Screen.Settings, id: s.id }))}>
                   {s.name}
-                </button>
+                </Row>
               )}
             </>
           )
@@ -152,7 +152,7 @@ export function Settings() {
   )
 }
 
-function ValueRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
+function ValueRow({ r, where, change }: { r: Item; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
   const key = r.key as string
   const [lit, flash] = useFlash()
   const save = async (v: unknown): Promise<boolean> => {
@@ -170,7 +170,7 @@ function ValueRow({ r, where, change }: { r: Row; where?: string; change: (k: st
   )
 }
 
-function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolean> }) {
+function Control({ r, change }: { r: Item; change: (v: unknown) => Promise<boolean> }) {
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
   const [text, setText] = useState(() => asText(r.value))
   useAdjust(() => setText(asText(r.value)), [JSON.stringify(r.value)])
@@ -236,7 +236,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   )
 }
 
-async function pickSkill(r: Row, v: string, change: (v: unknown) => Promise<boolean>): Promise<void> {
+async function pickSkill(r: Item, v: string, change: (v: unknown) => Promise<boolean>): Promise<void> {
   const leaving = v !== r.default && r.value === r.default
   if (leaving && r.warn && !(await ask(r.warn, 'Use my skill'))) return
   await change(v)
@@ -248,7 +248,7 @@ function SettingPick({ label, look, value, choices, onChange }: { label: string;
 
 const ADD: Record<string, string> = { 'monitors.githubHosts': 'Add a host', 'monitors.gitlabHosts': 'Add a host', 'monitors.pipelines.projects': 'Add a project', 'monitors.pipelines.refs': 'Add a branch or tag', 'logs.contexts': 'Add a context' }
 
-function ListControl({ r, label, change }: { r: Row; label: string; change: (v: unknown) => Promise<boolean> }) {
+function ListControl({ r, label, change }: { r: Item; label: string; change: (v: unknown) => Promise<boolean> }) {
   const items = Array.isArray(r.value) ? (r.value as string[]) : []
   const keep = new Set(r.keep ?? [])
   const [adding, setAdding] = useState(false)

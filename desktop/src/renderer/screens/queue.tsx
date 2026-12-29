@@ -5,7 +5,7 @@ import { type Agent, State, ago, openAgent, useLive, useSetting } from '../api.t
 import { IconButton } from '../button.tsx'
 import { groupMax } from '../fold.ts'
 import { Glyph, ICON } from '../icons.tsx'
-import { Badge, Ink, Pill } from '../parts.tsx'
+import { Badge, Ink, Pill, Row } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { STATE } from '../states.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
@@ -27,9 +27,9 @@ function AgentRow({ a, isHere, stop, opened }: { a: Agent; isHere: boolean; stop
   const hasWhere = lane === State.Needs || lane === State.Working
   return (
     <div class={`x-row ${canStop(a) ? 'has-x' : ''}`}>
-      <button type="button" class={`link side-row agent-row ${isHere ? 'sel' : ''}`} data-agent={a.id} data-lane={lane} aria-current={isHere ? 'page' : undefined} {...popClicks(() => popAgent(a), open)}>
+      <Row class="agent-row" isOn={isHere} data-agent={a.id} data-lane={lane} {...popClicks(() => popAgent(a), open)}>
         <span class="agent-top">
-          <Ink color={look.color}>
+          <Ink tone={look.tone}>
             <Glyph mark={look.glyph} />
           </Ink>
           <b class="ellipsis grow">
@@ -38,7 +38,7 @@ function AgentRow({ a, isHere, stop, opened }: { a: Agent; isHere: boolean; stop
           <span class="age">{ago(ageOf(a))}</span>
         </span>
         {lane === State.Needs && <span class="agent-doing">{a.cmd || a.prompt.split('\n')[0]}</span>}
-      </button>
+      </Row>
       {canStop(a) && <IconButton icon={stopIcon(a)} isSmall isStop class="row-x" label={`${stopWord(a).split(' ')[0]} ${nameOf(a)}`} title={stopWord(a)} onClick={() => void stop(a)} />}
     </div>
   )

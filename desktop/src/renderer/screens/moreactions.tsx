@@ -51,12 +51,12 @@ export function MoreActions({ links, last, isFolded }: { links: MoreAction[]; la
       }}
       data-tone={a.isDanger ? Tone.Danger : undefined}
     >
-      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? undefined : 'var(--sub)'} />
+      <Icon d={a.icon} size={14} width={2} tone={a.isDanger ? undefined : Tone.Quiet} />
       <span class="menu-two">
         <span class="ellipsis">{a.label}</span>
         {a.sub && <span class="sub ellipsis">{a.sub}</span>}
       </span>
-      {a.isExternal && <Icon d={ICON.external} size={12} width={2.2} color="var(--sub)" />}
+      {a.isExternal && <Icon d={ICON.external} size={12} width={2.2} tone={Tone.Quiet} />}
     </button>
   )
   return (

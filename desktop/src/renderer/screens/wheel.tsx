@@ -15,7 +15,7 @@ export function Wheel({ tally }: { tally: Tally | null }) {
           <path key={a.path} class={a.isLive ? 'live' : undefined} d={a.path} stroke={a.color} />
         ))}
       </svg>
-      <Ink class="mono" aria-hidden="true" color={look.color}>
+      <Ink class="mono" aria-hidden="true" tone={look.tone}>
         {look.text}
       </Ink>
     </span>

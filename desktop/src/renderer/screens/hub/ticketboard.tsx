@@ -1,6 +1,6 @@
 import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
 import { Ink, Pill } from '../../parts.tsx'
-import { colorOf, STATE, Tone } from '../../states.ts'
+import { STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
 import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
@@ -45,7 +45,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Ticket)
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const hasRoomForType = chrome.px / Math.max(1, columns.length) >= TYPE_FROM_PX
-  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', color: 'var(--warn)' } : null
+  const failed: Hot | null = r.data?.board && r.data.fetch.state === FetchState.Failed ? { text: 'Jira didn’t answer', tone: Tone.Warn } : null
   const shown = readShown(r, 'the board') ?? needsJira(r.data) ?? boardShown(r.data)
   const card = (t: Ticket) => {
     const lead = leadOf(t, agentOf)
@@ -68,7 +68,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
         </span>
         <TicketParent name={t.parent} />
         {status && (
-          <Ink class="ellipsis hw-aside" title={status} color={colorOf(moving ? Tone.Quiet : refused ? Tone.Danger : line.tone)}>
+          <Ink class="ellipsis hw-aside" title={status} tone={moving ? Tone.Quiet : refused ? Tone.Danger : line.tone}>
             <Marked>{status}</Marked>
           </Ink>
         )}

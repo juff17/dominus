@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
-import { Banner, Stepper } from '../parts.tsx'
+import { Banner, Row, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
@@ -57,9 +57,9 @@ export function Diagrams() {
               const on = cur?.d.id === d.id && cur.group.id === g.id
               return (
                 <div key={d.id} class="x-row has-x">
-                  <button type="button" class={`link side-row line${on ? ' sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })}>
+                  <Row isLine isOn={on} data-diagram={d.id} onClick={() => show({ group: g, d })}>
                     <b class="ellipsis">{d.title}</b>
-                  </button>
+                  </Row>
                   <IconButton icon={ICON.close} class="row-x" label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)} />
                 </div>
               )
@@ -139,9 +139,9 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
         <Stepper prev={{ label: 'Previous diagram', disabled: i === 0, onClick: () => pick(i - 1) }} next={{ label: 'Next diagram', disabled: i === list.length - 1, onClick: () => pick(i + 1) }} at={i + 1} of={list.length} />
         <div ref={strip} class="dia-strip">
           {list.map((x, k) => (
-            <button key={x.id} type="button" class={`link side-row line${k === i ? ' sel' : ''}`} data-diagram={x.id} aria-current={k === i ? 'page' : undefined} title={x.title} onClick={() => pick(k)}>
+            <Row key={x.id} isLine isOn={k === i} data-diagram={x.id} title={x.title} onClick={() => pick(k)}>
               <b class="ellipsis">{x.title}</b>
-            </button>
+            </Row>
           ))}
         </div>
         <ZoomControls zoom={zoom} setZoom={setZoom} />

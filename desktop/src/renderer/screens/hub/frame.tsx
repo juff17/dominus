@@ -9,7 +9,7 @@ import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { Button, IconButton } from '../../button.tsx'
 
-export type Hot = { text: string; color: string }
+export type Hot = { text: string; tone: Tone }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
 export type ShownKind = (typeof ShownKind)[keyof typeof ShownKind]
 export type Shown = { kind: typeof ShownKind.Loading } | { kind: Exclude<ShownKind, typeof ShownKind.Loading>; text: string; act?: { name: string; run: () => void } }
@@ -77,12 +77,12 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
           {!bare && optNow && <span class="ellipsis sub hw-aside">{optNow}</span>}
           <span class="grow" />
           {c.editing && (
-            <Ink class="mono hw-size" color={c.isSmallest ? 'var(--warn)' : 'var(--sub)'}>
+            <Ink class="mono hw-size" tone={c.isSmallest ? Tone.Warn : Tone.Quiet}>
               {c.size}
             </Ink>
           )}
           {!c.editing && hot?.text && (
-            <Ink class="ellipsis hw-aside" color={hot.color}>
+            <Ink class="ellipsis hw-aside" tone={hot.tone}>
               {hot.text}
             </Ink>
           )}
@@ -231,7 +231,7 @@ export function readShown<T>(r: Read<T>, what: string): Shown | null {
   return { kind: ShownKind.Loading }
 }
 
-export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.okAt || Date.now())} ago`, color: 'var(--warn)' } : null)
+export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.okAt || Date.now())} ago`, tone: Tone.Warn } : null)
 
 export const empty = (text: string): Shown => ({ kind: ShownKind.Empty, text })
 

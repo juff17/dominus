@@ -7,7 +7,7 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Badge, Banner, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, Banner, Ink, Pill, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Glyph, ICON, Marked } from '../icons.tsx'
@@ -103,14 +103,15 @@ export function Tickets() {
           <PopPageButton page="tickets" />
         </PageTools>
         {data.board && (
-          <div role="tablist" aria-label="Tickets views" class="tabs">
-            <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: Screen.Tickets })}>
-              Board
-            </button>
-            <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: Screen.Tickets, tab: 'drafts' })}>
-              Drafts {openDrafts > 0 && <Pill>{openDrafts}</Pill>}
-            </button>
-          </div>
+          <Tabs
+            label="Tickets views"
+            at={inDrafts ? 'drafts' : 'board'}
+            tabs={[
+              { id: 'board', name: 'Board' },
+              { id: 'drafts', name: 'Drafts', count: openDrafts || undefined },
+            ]}
+            onPick={id => go(id === 'drafts' ? { screen: Screen.Tickets, tab: id } : { screen: Screen.Tickets })}
+          />
         )}
         {data.fetch.state === FetchState.Failed && !data.missing.length && <Banner tone={Tone.Danger}>Couldn’t read the board: {data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</Banner>}
         {data.board && inDrafts ? (
@@ -275,9 +276,9 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
       <div class="card">
         {rows.map(([name, m, text]) => (
           <div key={name} data-setup={name}>
-            <Ink as="b" color={MARK[m].color}><Glyph mark={MARK[m].glyph} /></Ink>
+            <Ink as="b" tone={MARK[m].tone}><Glyph mark={MARK[m].glyph} /></Ink>
             <span>{name}</span>
-            <Ink class="sub" color={m === Mark.No && name === 'Test call' ? MARK.no.color : undefined}>{text}</Ink>
+            <Ink class="sub" tone={m === Mark.No && name === 'Test call' ? MARK.no.tone : undefined}>{text}</Ink>
           </div>
         ))}
       </div>

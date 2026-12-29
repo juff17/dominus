@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { act, call, enc, messageOf } from '../api.ts'
-import { Banner, Dialog } from '../parts.tsx'
+import { Banner, Dialog, Row } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Empty, Search, autoFocus } from '../ui.tsx'
 
@@ -78,10 +78,10 @@ export function BoardPicker({ close }: { close: () => void }) {
         <div class="stack" role="listbox" aria-label="Boards">
           {isReading && <Empty isSmall>Reading the boards…</Empty>}
           {shown?.map(b => (
-            <button type="button" key={b.id} role="option" class="link side-row line" onClick={() => void pick(b)}>
+            <Row key={b.id} isLine role="option" onClick={() => void pick(b)}>
               <span class="ellipsis grow">{b.name}</span>
               <span class="sub mono">{b.project}</span>
-            </button>
+            </Row>
           ))}
           {words && near && !near.length && found && !found.length && <Empty isSmall>No board matches “{q.trim()}”.</Empty>}
         </div>

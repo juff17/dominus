@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Banner, CloseButton, RemoveButton } from '../parts.tsx'
+import { Banner, CloseButton, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
@@ -79,9 +79,9 @@ export function EnvironmentsPanel() {
           {list.length > 0 && <Search label="Filter environments" value={q} onInput={setQ} />}
           <div>
             {matching(list, q).map(e => (
-              <button type="button" key={e.id} class="link side-row line plain" aria-current={e.id === draft?.id ? 'true' : undefined} title={e.name} onClick={() => void open(e)}>
+              <Row key={e.id} isLine isMenu class="plain" isOn={e.id === draft?.id} title={e.name} onClick={() => void open(e)}>
                 <span class="ellipsis">{e.name}</span>
-              </button>
+              </Row>
             ))}
             {list.length > 0 && !matching(list, q).length && <Empty isSmall>No environment matches “{q}”.</Empty>}
           </div>

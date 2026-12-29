@@ -4,6 +4,7 @@ import { say } from './api.ts'
 import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 import { Ink, LineCount } from './parts.tsx'
+import { Tone } from './states.ts'
 import { Chevron, Glyph, ICON, Icon } from './icons.tsx'
 import { Seg } from './ui.tsx'
 
@@ -21,19 +22,19 @@ export function useBarHeight() {
   return [setBar, height] as const
 }
 
-const STATUS: Record<string, [string, string]> = {
-  M: ['var(--caution)', 'Modified'],
-  A: ['var(--ok)', 'Added'],
-  D: ['var(--danger)', 'Deleted'],
-  R: ['var(--info)', 'Renamed'],
-  C: ['var(--info)', 'Copied'],
-  U: ['var(--danger)', 'Conflicted'],
-  T: ['var(--caution)', 'Type changed'],
+const STATUS: Record<string, [Tone, string]> = {
+  M: [Tone.Caution, 'Modified'],
+  A: [Tone.Ok, 'Added'],
+  D: [Tone.Danger, 'Deleted'],
+  R: [Tone.Info, 'Renamed'],
+  C: [Tone.Info, 'Copied'],
+  U: [Tone.Danger, 'Conflicted'],
+  T: [Tone.Caution, 'Type changed'],
 }
-export const statusOf = (f: TreeFile): [string, string, string] => {
+export const statusOf = (f: TreeFile): [string, Tone, string] => {
   const letter = STATUS[f.status] ? f.status : 'M'
-  const [color, name] = STATUS[letter]
-  return [letter, color, f.untracked ? 'Added, not yet tracked' : name]
+  const [tone, name] = STATUS[letter]
+  return [letter, tone, f.untracked ? 'Added, not yet tracked' : name]
 }
 
 const LAYOUT_KEY = 'dominus.changes.layout'
@@ -70,7 +71,7 @@ export function DirRow({ dir, isShut, toggle }: { dir: string; isShut: boolean; 
 }
 
 export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; inDir: boolean; on: boolean; isDone: boolean; pick: () => void; extra?: ComponentChildren }) {
-  const [letter, color, statusName] = statusOf(f)
+  const [letter, tone, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)
   return (
     <button type="button" class={`cd-file${isDone ? ' viewed' : ''}${inDir ? ' in-dir' : ''}${letter === 'D' ? ' gone' : ''}`} aria-current={on} data-file={f.path} onClick={pick} title={f.old ? `${f.old} → ${f.path}` : f.path}>
@@ -84,7 +85,7 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
       ) : (
         <LineCount add={f.add ?? 0} del={f.del ?? 0} />
       )}
-      <Ink class="st" color={color} title={statusName}>
+      <Ink class="st" tone={tone} title={statusName}>
         {letter}
       </Ink>
     </button>
