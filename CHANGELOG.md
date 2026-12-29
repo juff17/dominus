@@ -6,6 +6,26 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.4.34] - 2026-12-28
+
+### Improved
+
+- **Comments show formatted before you post them.** Comments, replies and Jira comments in Approvals open as a preview, as PR descriptions do. Pick Markdown to edit one or paste a picture.
+
+### Fixed
+
+- **The More actions menu opens in full.** On a monitor with little to show, the menu was cut off and the pane got a scroll bar.
+- **A ticket or comment with a very long run of spaces no longer hangs Dominus.** Headings, list items and code fences are read at once, in the app and in Jira comments.
+- **The approval guard answers faster on commands of thousands of lines.** It looks each folder up on disk once for a command, not once for each line.
+- **Markdown shows formatted in the Approvals history, notes from your agents and the reasons they give.** It showed as plain text with its marks.
+- **More GitHub and GitLab formatting shows right.** Such as bold text with code or links in it, bare links, linked badges, strikethrough, divider lines, checklists, suggested changes and HTML in PR descriptions.
+
+### Internal
+
+- **A slow Ubuntu mirror no longer holds up CI.** Installs move to the next mirror after two minutes, and the window tests keep their packages between runs.
+- **A release works from a checkout with worktrees in it.** `knip` read the tests in `.claude/worktrees` and refused the release's commit.
+- **The hooks fuzzer judges the logs gate by what it was sent.** It broke the input, then reported the gate for the tool name from before.
+
 ## [0.4.32] - 2026-12-28
 
 ### New
