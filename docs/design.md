@@ -43,7 +43,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 
 ## Fonts
 
-The app ships Noto Sans and JetBrains Mono, each with its license, so it looks the same on every computer. They come from the npm packages `@fontsource/noto-sans` and `@fontsource/jetbrains-mono`, which split each weight into a file per script. `build.mjs` copies them into `dist/fonts`.
+The app ships Noto Sans and JetBrains Mono, each with its license, so it looks the same on every computer. They come from the npm packages `@fontsource/noto-sans` and `@fontsource/jetbrains-mono`, which split each weight into a file per script. `build.mjs` copies them into `dist/fonts`. Symbols the packages lack, such as `✓` in a terminal, come from the computer's fonts.
 
 - **Three weights:** 400, 500 and 600. Bolder text is drawn in 600, and italics are the upright letters slanted.
 - **Nothing is drawn before they load.** `loadFonts` in `fonts.ts` waits for all of them, so text never changes width and the terminal measures the right cells.
