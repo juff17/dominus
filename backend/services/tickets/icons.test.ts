@@ -31,7 +31,7 @@ test('an icon keeps its place on the tracker’s own site, also when the cloud A
 })
 
 test('an address outside the site’s icon folders is refused', () => {
-  for (const url of ['', 'https://elsewhere.example.com/images/icons/high.svg', '//elsewhere.example.com/images/icons/high.svg', '/rest/api/3/myself', '/images/icons/../../rest/api/3/myself', '/images/icons/%2e%2e/%2e%2e/rest/api/3/myself', 'file:///images/icons/high.svg', 'https://api.atlassian.com/ex/jira/8d3a-01/rest/api/3/myself'])
+  for (const url of ['', 'https://elsewhere.example.com/images/icons/high.svg', '//elsewhere.example.com/images/icons/high.svg', '/rest/api/3/myself', '/images/icons/../../rest/api/3/myself', '/images/icons/%2e%2e/%2e%2e/rest/api/3/myself', '/images/icons/..%2f..%2Frest/api/3/myself', 'file:///images/icons/high.svg', 'https://api.atlassian.com/ex/jira/8d3a-01/rest/api/3/myself'])
     assert.equal(iconPath(url, SITE_URL), undefined, url)
 })
 

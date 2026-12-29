@@ -21,6 +21,7 @@ export function iconPath(url: string, site: string): string | undefined {
   const isCloud = at.host === CLOUD_API
   if (!isCloud && at.host !== new URL(site).host) return undefined
   const path = isCloud ? at.pathname.replace(/^\/ex\/jira\/[^/]+(?=\/)/, '') : at.pathname
+  if (/%(2f|5c)/i.test(path)) return undefined
   return FOLDERS.some(f => path.startsWith(f)) ? `${path}${at.search}` : undefined
 }
 

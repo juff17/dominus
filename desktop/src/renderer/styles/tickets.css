@@ -70,6 +70,7 @@ input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); f
 .jira-icon + .in-tone { color: var(--soft); }
 .ticket-priority { display: inline-flex; align-items: center; gap: 6px; }
 :is(.ticket-card, .hw-ticket, .ticket-side .card) { --control: var(--border-strong); --control-hover: var(--faint); background: var(--lifted); box-shadow: var(--shadow-lifted); }
+.card[data-tone]:is(.ticket-card, .hw-ticket, .ticket-side .card) { box-shadow: inset 0 0 0 1px var(--tone-line); }
 button.card:is(.ticket-card, .hw-ticket):hover { background: var(--border); }
 .card.sel:is(.ticket-card, .hw-ticket) { box-shadow: inset 0 0 0 1.5px var(--link); }
 .ticket-card { cursor: grab; }
