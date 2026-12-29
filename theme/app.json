@@ -58,7 +58,7 @@
     "merged": "violet"
   },
   "shades": { "hairline": "#2a2a2f", "hover": "#25252a", "selected": "#303035", "lifted": "#313137", "aside": "#1a1a1d" },
-  "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "merged"],
+  "tinted": ["accent", "danger", "warn", "caution", "ok", "info", "watch", "note", "link", "merged"],
   "soft": { "danger": "50%", "warn": "62%", "info": "71%" },
   "tints": { "wash": "9%", "fill": "16%", "line": "40%" },
   "pods": ["#7fb0f5", "#b79af0", "#dcc274", "#7fcbe6", "#e2a0c4", "#7ccb92", "#d9a679", "#9a9aa3"],

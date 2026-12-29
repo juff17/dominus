@@ -1,7 +1,7 @@
 import type { State } from './api.ts'
 import type { Mark } from './marks.ts'
 
-export const Tone = { Accent: 'accent', Danger: 'danger', Warn: 'warn', Caution: 'caution', Ok: 'ok', Info: 'info', Watch: 'watch', Note: 'note', Merged: 'merged', Quiet: 'quiet' } as const
+export const Tone = { Accent: 'accent', Danger: 'danger', Warn: 'warn', Caution: 'caution', Ok: 'ok', Info: 'info', Watch: 'watch', Note: 'note', Link: 'link', Merged: 'merged', Quiet: 'quiet' } as const
 export type Tone = (typeof Tone)[keyof typeof Tone]
 
 export type Look = { glyph: Mark; tone: Tone; name: string }

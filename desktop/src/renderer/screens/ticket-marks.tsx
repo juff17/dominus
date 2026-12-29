@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { call, enc } from '../api.ts'
 import { changes, useSync } from '../effects.ts'
-import { Ink } from '../parts.tsx'
+import { Chip, Ink } from '../parts.tsx'
+import { Tone } from '../states.ts'
 import type { EpicColors } from './epic-colors.ts'
 
 const shown = new Map<string, string | null>()
@@ -35,9 +36,15 @@ export const TypeIcon = ({ t }: { t: { type: string; typeIcon?: string } }) => (
   </JiraIcon>
 )
 
+export const TicketKey = ({ of }: { of: string }) => (
+  <Ink class="mono ticket-key" tone={Tone.Link}>
+    {of}
+  </Ink>
+)
+
 export const Epic = ({ name, colors }: { name?: string; colors: EpicColors }) =>
   name ? (
-    <Ink class="epic" color={colors.get(name) ?? 'var(--sub)'} title={`Parent: ${name}`}>
-      <span class="ellipsis">{name}</span>
-    </Ink>
+    <Chip color={colors.get(name)} title={`Parent: ${name}`}>
+      {name}
+    </Chip>
   ) : null
