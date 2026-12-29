@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { ChangesError, changesOf, fileDiffOf, newFileDiff } from './changes.ts'
-import { gitAsync } from './diff.ts'
+import { type Git, gitAsync } from './diff.ts'
 
 const dirs: string[] = []
 after(() => {
@@ -208,4 +208,71 @@ test("the branch base is origin's default branch when the repo has both main and
   const c = await changesOf(gitAsync, dir)
   assert.equal(c.main, 'master')
   assert.deepEqual(c.commits.map(x => x.subject), ['Add b'])
+})
+
+const revOf = (c: Awaited<ReturnType<typeof changesOf>>, path: string) => c.files.find(f => f.path === path)?.rev
+
+test("with the list's rev, every file's diff is the one read alone, from one git run", async () => {
+  const { dir, git } = repo()
+  git('mv', 'a.txt', 'a two.txt')
+  const asked = [false, true].flatMap(space => ['work', 'branch', git('rev-parse', 'HEAD')].flatMap(base => [false, true].map(full => ({ base, space, full }))))
+  await Promise.all(
+    asked.map(async how => {
+      let runs = 0
+      const counted: Git = (cwd, args) => {
+        runs++
+        return gitAsync(cwd, args)
+      }
+      const c = await changesOf(counted, dir, how)
+      runs = 0
+      const kept = await Promise.all(c.files.map(f => fileDiffOf(counted, dir, f.path, { ...how, rev: c.rev })))
+      assert.ok(runs <= 1, `${runs} git runs for ${c.files.length} files`)
+      const alone = await Promise.all(c.files.map(f => fileDiffOf(gitAsync, dir, f.path, how)))
+      assert.deepEqual(
+        kept.map(d => [d.path, d.diff, d.rev]),
+        c.files.map((f, i) => [f.path, alone[i].diff, f.rev]),
+      )
+    }),
+  )
+})
+
+test('a rev holds while a file’s diff does, and only the changed file gets a new one', async () => {
+  const { dir, git } = repo()
+  const first = await changesOf(gitAsync, dir, { base: 'branch' })
+  assert.equal((await changesOf(gitAsync, dir, { base: 'branch' })).rev, first.rev)
+  writeFileSync(join(dir, 'a.txt'), 'one\n22\nthree\n')
+  const second = await changesOf(gitAsync, dir, { base: 'branch' })
+  assert.notEqual(second.rev, first.rev)
+  assert.notEqual(revOf(second, 'a.txt'), revOf(first, 'a.txt'), 'same counts, other text')
+  assert.equal(revOf(second, 'src/b.txt'), revOf(first, 'src/b.txt'))
+  const work = await changesOf(gitAsync, dir, { base: 'work' })
+  git('add', '.')
+  git('commit', '-qm', 'All of it')
+  writeFileSync(join(dir, 'src', 'b.txt'), 'b\nmore\nand more\n')
+  assert.notEqual(revOf(await changesOf(gitAsync, dir, { base: 'work' }), 'src/b.txt'), revOf(work, 'src/b.txt'))
+})
+
+test('a file changed after its list is read as it is now, and says its rev isn’t the list’s', async () => {
+  const { dir } = repo()
+  const c = await changesOf(gitAsync, dir, { base: 'branch' })
+  writeFileSync(join(dir, 'a.txt'), 'one\nlater\nthree\n')
+  writeFileSync(join(dir, 'new.txt'), 'later too\n')
+  const a = await fileDiffOf(gitAsync, dir, 'a.txt', { base: 'branch', rev: c.rev })
+  assert.match(a.diff, /^\+later$/m)
+  assert.equal(a.rev, null)
+  const added = await fileDiffOf(gitAsync, dir, 'new.txt', { base: 'branch', rev: c.rev })
+  assert.match(added.diff, /^\+later too$/m)
+  assert.equal(added.rev, null)
+})
+
+test('a rev from another folder’s list, or one never given, reads the folder asked about', async () => {
+  const one = repo()
+  const two = repo()
+  writeFileSync(join(two.dir, 'a.txt'), 'only here\n')
+  const theirs = await changesOf(gitAsync, two.dir, { base: 'branch' })
+  const got = await Promise.all([theirs.rev, 'made-up'].map(rev => fileDiffOf(gitAsync, one.dir, 'a.txt', { base: 'branch', rev })))
+  for (const d of got) {
+    assert.match(d.diff, /^\+2$/m)
+    assert.equal(d.rev, null)
+  }
 })

@@ -12,10 +12,10 @@ import { Chevron, ICON } from './icons.tsx'
 import { Empty } from './ui.tsx'
 import { Button, IconButton } from './button.tsx'
 
-export type ViewerFile = TreeFile & { review?: FileReview }
-export type DiffSource = { key: string; url: (path: string, full: boolean) => string; deps: readonly unknown[] }
+export type ViewerFile = TreeFile & { rev?: string; review?: FileReview }
+export type DiffSource = { key: string; url: (path: string, full: boolean) => string; beat?: number }
 type Row = SplitRow | InlineRow
-type Read = { diff: string; isCut: boolean }
+type Read = { diff: string; isCut: boolean; rev?: string | null }
 type Spot = { path: string; row: number }
 export type LineTools = { plus: (path: string, l: Line | null) => ComponentChildren; after: (path: string, r: Row) => ComponentChildren }
 
@@ -299,6 +299,14 @@ export function FileList<F extends ViewerFile>({ v, line, actions }: { v: Viewer
   )
 }
 
+function useFileDiff(url: string | null, rev: string | undefined, beat: number | undefined) {
+  const last = useRef<{ url: string | null; isBehind: boolean }>({ url: null, isBehind: false })
+  const isBehind = last.current.url === url && last.current.isBehind
+  const read = useApi<Read>(url, [isBehind && beat])
+  if (read.data) last.current = { url, isBehind: read.data.rev !== rev }
+  return read
+}
+
 function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>; f: F; line?: LineTools; actions?: (f: F, lineAt: () => number) => ComponentChildren }) {
   const { source, scroller } = v.o
   const box = useRef<HTMLElement>(null)
@@ -313,8 +321,9 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
   const isShut = v.shut.has(f.path)
   const [opens, setOpens] = useState<ReadonlySet<number> | null>(null)
   const [isTooBig, setTooBig] = useState(false)
-  const url = isNear && !isShut && v.o.isActive ? source.url(f.path, Boolean(opens)) : null
-  const d = useApi<Read>(url, [...source.deps])
+  const urls = useMemo(() => ({ folded: source.url(f.path, false), whole: source.url(f.path, true) }), [source.key, f.path, f.rev])
+  const isOpen = isNear && !isShut && v.o.isActive
+  const d = useFileDiff(isOpen ? (opens ? urls.whole : urls.folded) : null, f.rev, source.beat)
   const last = useRef<{ data: Read; isFull: boolean } | null>(null)
   if (d.data) last.current = { data: d.data, isFull: Boolean(opens) }
   const shown = last.current
@@ -324,7 +333,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     setOpens(null)
     say({ isOk: false, message: `${splitPath(f.path)[1]} is too big to show whole: its unchanged lines stay folded` })
   }, [d.data])
-  const whole = useApi<Read>(url && !opens && !f.binary ? source.url(f.path, true) : null, [...source.deps])
+  const whole = useFileDiff(isOpen && !opens && !f.binary ? urls.whole : null, f.rev, source.beat)
   const colors = useColors(f.path, opens ? d.data?.diff : whole.data?.diff, `${source.key}:${f.path}`)
   const parsed = useMemo(() => parseHunks(shown?.data.diff ?? ''), [shown?.data.diff])
   const isFull = Boolean(shown?.isFull)

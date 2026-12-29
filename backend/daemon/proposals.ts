@@ -100,10 +100,20 @@ async function pushDiff(p: Proposal, from: string, to: string, path = '', full =
 
 const markerOf = (p: Proposal, ctx: Context): string => sessionOf(p, ctx.agents())?.id ?? p.claude_session ?? ''
 
+const reading = new Map<string, Promise<string>>()
+function baseNow(p: Proposal): Promise<string> {
+  const key = `${p.id}\0${p.head ?? ''}`
+  const was = reading.get(key)
+  if (was) return was
+  const now = openFrom(git, p).finally(() => reading.delete(key))
+  reading.set(key, now)
+  return now
+}
+
 async function wholeDiff(p: Proposal, path = '', full = false) {
   let from = (p.kind === 'open' ? p.from : p.lease) ?? ''
   if (isLive(p))
-    from = await openFrom(git, p).catch((err: unknown) => {
+    from = await baseNow(p).catch((err: unknown) => {
       log.warn('base not read again, so the diff is against the one it was proposed on', { id: p.id, err: errorMessage(err) })
       return from
     })

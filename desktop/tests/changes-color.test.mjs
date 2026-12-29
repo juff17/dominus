@@ -63,6 +63,9 @@ test('Changes: code colored by its language, from the whole file, plain where un
     }
     await open(/a\.ts/, /changed doc/)
     await shot('changes-colored')
+    writeFileSync(join(api, 'notes.xyz'), 'edited by the agent\n')
+    await until('an edit to an open file shows by itself', async () => /edited by the agent/.test(await body.innerText()), 15_000)
+    assert.match(await body.innerText(), /changed doc/)
     assert.equal(await page.locator('.banner[role=alert]').count(), 0)
   } finally {
     for (const f of ['a.ts', 'bin', 'notes.xyz', '.git']) rmSync(join(api, f), { recursive: true, force: true })
