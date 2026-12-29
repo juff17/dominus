@@ -1,0 +1,40 @@
+{
+  "$comment": "Verdigris, the palette of the tmux workspace in ghostty/ and the glyphs dominusd draws there. tests/contract/colors.test.mjs holds the workspace's files to it. The desktop app's theme is app.json.",
+  "name": "Verdigris",
+  "palette": {
+    "crust": "#0a0b0b",
+    "mantle": "#101212",
+    "base": "#161818",
+    "surface0": "#262b2a",
+    "surface1": "#373d3c",
+    "surface2": "#4a5351",
+    "overlay0": "#61706c",
+    "overlay1": "#738f87",
+    "overlay2": "#8aa59d",
+    "subtext0": "#a2bdb5",
+    "subtext1": "#bed3cc",
+    "text": "#d9e9e3",
+    "patina": "#5fcca9",
+    "blue": "#86afe2",
+    "sapphire": "#73bbe2",
+    "sky": "#8fd3ea",
+    "rose": "#d98bc4",
+    "green": "#a6e35f",
+    "yellow": "#e6d27c",
+    "peach": "#ffa04d",
+    "red": "#f2647e",
+    "pink": "#eaa6d0",
+    "mauve": "#bb9ee2"
+  },
+  "roles": {
+    "accent": "patina",
+    "accentInk": "crust"
+  },
+  "states": {
+    "needs": { "glyph": "▲", "color": "peach" },
+    "working": { "glyph": "✻", "color": "blue" },
+    "done": { "glyph": "✓", "color": "green" },
+    "idle": { "glyph": "○", "color": "subtext0" },
+    "watching": { "glyph": "◉", "color": "rose" }
+  }
+}

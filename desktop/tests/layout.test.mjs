@@ -87,6 +87,7 @@ const STATES = [
   [
     'session of the long-named agent',
     async () => {
+      await setSidebar(true)
       await page.locator('aside[aria-label=Agents] button').filter({ hasText: 'investigate' }).first().click()
       await page.getByTestId('session-title').waitFor()
     },

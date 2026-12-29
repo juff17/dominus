@@ -6,12 +6,14 @@ import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
 import { Banner, Ink } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
-import { Empty, ICON, Icon } from '../ui.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
 import { AgentName } from './board.tsx'
 import { OpenIn, WorkTree } from './family.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 import type { TicketOf } from './worklinks.ts'
+import { Button } from '../button.tsx'
 
 const HOW: Record<PastAgent['how'], Look> = {
   finished: { ...STATE.done, name: 'Finished' },
@@ -55,7 +57,7 @@ export function PastGroup({ past: { ql, typed, page, q, older, isHelpers, showHe
     </button>
   )
   return (
-    <SideGroup id="past" name="Past" tone={Tone.Quiet} rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
+    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -68,14 +70,14 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
     <button type="button" class={`link side-row agent-row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
       <span class="agent-top">
         <Ink title={h.name} color={h.color}>
-          {h.glyph}
+          <Glyph mark={h.glyph} />
         </Ink>
         <b class="ellipsis grow">
           <AgentName a={{ title: p.title, role: p.role }} />
         </b>
         <span class="age">{ago(p.endedAt)}</span>
       </span>
-      <span class="mono ellipsis sub agent-doing">{where}</span>
+      <span class="ellipsis sub agent-doing">{where}</span>
     </button>
   )
 }
@@ -122,9 +124,9 @@ export function PastView({ p }: { p: PastAgent }) {
           onDetails={() => setDetails(d => !d)}
           more={<MoreActions links={more} last={{ label: 'Remove from Past', short: 'Remove from Past', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />}
           main={
-            <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
+            <Button kind="main" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
               {busy ? 'Reopening…' : isNewOnly ? 'Reopen in new worktree' : 'Reopen'}
-            </button>
+            </Button>
           }
         />
         {!p.hasFolder && (

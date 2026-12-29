@@ -1,10 +1,10 @@
-import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Check, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, Check, Ink, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
-import { STATE, Tone } from '../states.ts'
-import { Empty, ICON, Icon, Search, Seg, useEscape } from '../ui.tsx'
+import { counted, STATE, Tone } from '../states.ts'
+import { ICON, Icon, Marked } from '../icons.tsx'
+import { Empty, Search, Seg, useEscape } from '../ui.tsx'
 import { HostBanner, type ReadHost, forgeName } from './logins.tsx'
 import { prRef } from '../../../../backend/core/pr-label.ts'
 import type { Tally } from '../../../../backend/services/monitors/tally.ts'
@@ -17,6 +17,8 @@ import { RunningView } from './running.tsx'
 import { type Running, runningOf } from './running-model.ts'
 import { tallyOfPr } from './wheel-model.ts'
 import { OpenIcon, Wheel } from './wheel.tsx'
+import { Button, IconButton } from '../button.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number; tally?: Tally }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
 export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
@@ -31,12 +33,6 @@ const TABS = [
   ['pipelines', 'Pipelines'],
 ] as const
 
-const HeadCount = ({ children }: { children: ComponentChildren }) => (
-  <span class="in-tone" data-tone={Tone.Warn}>
-    {children}
-  </span>
-)
-
 export function Monitors() {
   const { route } = useNav()
   const tab = (route.tab as (typeof TABS)[number][0]) ?? 'running'
@@ -46,7 +42,7 @@ export function Monitors() {
   const { snapshot } = useLive()
   const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0
-  const count = (id: string) => (id === 'running' ? String(running.data ? live.length : '') : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
+  const count = (id: string) => (id === 'running' ? String(running.data ? live.length : '') : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? String(gates) : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.proposals.length ?? 0
   const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
@@ -56,18 +52,15 @@ export function Monitors() {
   }
   return (
     <main class="main" aria-label="Monitors">
-      <header class="head">
-        <h1>Monitors</h1>
-        {tab === 'pipelines' ? gates > 0 && <HeadCount>⏸ {gates} {gates === 1 ? 'job waits' : 'jobs wait'} for you</HeadCount> : toApprove > 0 && <HeadCount>▲ {toApprove} to approve</HeadCount>}
+      <PageTools>
+        {tab === 'pipelines' ? gates > 0 && <Badge tone={Tone.Warn} mark="⏸">{counted(gates, 'job')} {gates === 1 ? 'waits' : 'wait'} for you</Badge> : toApprove > 0 && <Badge tone={Tone.Warn} mark="▲">{toApprove} to approve</Badge>}
         <span class="grow" />
         <span class="sub read-at">
           {isRefreshing ? 'reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
-          <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" disabled={Boolean(isRefreshing)} onClick={() => void refresh()}>
-            <Icon d={ICON.refresh} size={14} width={2} />
-          </button>
+          <IconButton icon={ICON.refresh} label="Refresh" disabled={Boolean(isRefreshing)} onClick={() => void refresh()} />
         </span>
         <PopPageButton page="monitors" />
-      </header>
+      </PageTools>
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
           <button type="button" key={id} class="link tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go({ screen: Screen.Monitors, tab: id })}>
@@ -107,8 +100,8 @@ function PrPipeline({ p, pipes }: { p: Pr; pipes: readonly Pipeline[] }) {
 function MonitorLink({ state, open }: { state: MonitorState; open: () => void }) {
   const look = state === MonitorState.Action ? STATE.needs : state === MonitorState.Stale ? STATE.stale : STATE.watching
   return (
-    <button type="button" class="link in-tone" data-tone={look.tone} onClick={open}>
-      {look.glyph} {look.name}
+    <button type="button" class="link" onClick={open}>
+      <Badge look={look} />
     </button>
   )
 }
@@ -180,16 +173,16 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
                     <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
                       {reviewText(p.reviews)}
                     </td>
-                    <Ink as="td" color={p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)'}>{branchText(p.branch)}</Ink>
+                    <Ink as="td" color={p.branch.state === 'conflict' ? 'var(--danger)' : p.branch.state === 'behind' ? 'var(--caution)' : 'var(--sub)'}><Marked>{branchText(p.branch)}</Marked></Ink>
                     <td>
                       {mon ? (
                         <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />
                       ) : (
                         <>
-                          <button type="button" class="b b-line b-small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
+                          <Button size="small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
                             <Icon d={ICON.plus} size={12} width={2.2} />
                             <span class="pr-add-text">Add a monitor</span>
-                          </button>
+                          </Button>
                           {p.autoStartWaits && (
                             <span class="sub ellipsis pr-waits" title={`Not started on its own: ${p.autoStartWaits}`}>
                               not auto-started: {p.autoStartWaits}

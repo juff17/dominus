@@ -4,9 +4,12 @@ import { type Kind, drawSource, pngOf } from '../drawing.ts'
 import { Banner, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
-import { Empty, ICON, Icon } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { PopPageButton } from './popout.tsx'
+import { Button, IconButton } from '../button.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind; path?: string }
 export type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
@@ -38,10 +41,10 @@ export function Diagrams() {
   return (
     <div class="page">
       <aside class="side dia-side" aria-label="Diagrams">
-        <span class="side-title">
-          <h1>Diagrams</h1>
+        <PageTools>
+          <span class="grow" />
           <PopPageButton page="diagrams" />
-        </span>
+        </PageTools>
         {all.map(g => (
           <div key={g.id} class="side-group" data-session={g.id}>
             <span class="side-label dia-group">
@@ -57,9 +60,7 @@ export function Diagrams() {
                   <button type="button" class={`link side-row line${on ? ' sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })}>
                     <b class="ellipsis">{d.title}</b>
                   </button>
-                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)}>
-                    <Icon d={ICON.close} size={12} width={2.2} />
-                  </button>
+                  <IconButton icon={ICON.close} class="row-x" label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)} />
                 </div>
               )
             })}
@@ -86,9 +87,9 @@ function Viewer({ group, d, prev, next, n, of }: { group: Group; d: Diagram; pre
         <ZoomControls zoom={zoom} setZoom={setZoom} />
         <PictureActions session={group.id} d={d} />
         {(agent || group.isInHistory) && (
-          <button type="button" class="b b-line" onClick={() => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: group.id }))}>
+          <Button onClick={() => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: group.id }))}>
             Go to session
-          </button>
+          </Button>
         )}
       </header>
       <Canvas session={group.id} d={d} zoom={zoom} pad={22} />
@@ -110,12 +111,8 @@ function PictureActions({ session, d }: { session: string; d: Diagram }) {
   const { path } = d
   return (
     <>
-      <button type="button" class="b b-line" aria-label="Copy image" title="Copy image" disabled={isCopying} onClick={() => void copy()}>
-        <Icon d={ICON.copy} size={14} width={2} />
-      </button>
-      <button type="button" class="b b-line" aria-label="Open folder" title={path ? 'Open the folder this diagram is in' : 'The image is gone'} disabled={!path} onClick={() => path && void D().open.reveal(path).then(opened)}>
-        <Icon d={ICON.folder} size={14} width={2} />
-      </button>
+      <Button icon={ICON.copy} aria-label="Copy image" title="Copy image" disabled={isCopying} onClick={() => void copy()} />
+      <Button icon={ICON.folder} aria-label="Open folder" title={path ? 'Open the folder this diagram is in' : 'The image is gone'} disabled={!path} onClick={() => path && void D().open.reveal(path).then(opened)} />
     </>
   )
 }
@@ -149,9 +146,9 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
         </div>
         <ZoomControls zoom={zoom} setZoom={setZoom} />
         <PictureActions session={agent.id} d={d} />
-        <button type="button" class="b b-line" title="Open it in Diagrams" onClick={() => go({ screen: Screen.Diagrams, agentId: agent.id, id: d.id })}>
+        <Button title="Open it in Diagrams" onClick={() => go({ screen: Screen.Diagrams, agentId: agent.id, id: d.id })}>
           Full view
-        </button>
+        </Button>
       </header>
       <Canvas key={d.id} session={agent.id} d={d} zoom={zoom} pad={14} />
     </section>
@@ -165,16 +162,12 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
   const step = (by: number) => setZoom(z => Math.max(0.25, Math.min(4, (z === 'fit' ? 1 : z) + by)))
   return (
     <>
-      <button type="button" class="b b-line" aria-label="Zoom out" onClick={() => step(-0.25)}>
-        <Icon d={ICON.minus} size={14} width={2} />
-      </button>
+      <Button icon={ICON.minus} aria-label="Zoom out" onClick={() => step(-0.25)} />
       <span class="sub mono dia-zoom">{pct ? `${pct}%` : 'fit'}</span>
-      <button type="button" class="b b-line" aria-label="Zoom in" onClick={() => step(0.25)}>
-        <Icon d={ICON.plus} size={14} width={2} />
-      </button>
-      <button type="button" class="b b-line" onClick={() => setZoom('fit')}>
+      <Button icon={ICON.plus} aria-label="Zoom in" onClick={() => step(0.25)} />
+      <Button onClick={() => setZoom('fit')}>
         Fit
-      </button>
+      </Button>
     </>
   )
 }

@@ -1,27 +1,34 @@
 import type { ComponentChildren, HTMLAttributes } from 'preact'
-import { ICON, Icon, Scrim, autoFocus } from './ui.tsx'
+import { Glyph, ICON } from './icons.tsx'
+import type { Mark } from './marks.ts'
+import { Scrim, autoFocus } from './ui.tsx'
 import type { Look, Tone } from './states.ts'
+import { Button, IconButton } from './button.tsx'
 
-export const CloseButton = ({ label = 'Close', title = label, onClick, isSmall, isFocused }: { label?: string; title?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
-  <button type="button" class={`icon-btn${isSmall ? ' small' : ''}`} aria-label={label} title={title} ref={isFocused ? autoFocus : undefined} onClick={onClick}>
-    <Icon d={ICON.close} size={isSmall ? 12 : 14} width={2.2} />
-  </button>
+export const CloseButton = ({ label = 'Close', title, onClick, isSmall, isFocused }: { label?: string; title?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
+  <IconButton icon={ICON.close} label={label} title={title} isSmall={isSmall} ref={isFocused ? autoFocus : undefined} onClick={onClick} />
 )
 
-export const RemoveButton = ({ label, title = label, onClick, isSmall, disabled }: { label: string; title?: string; onClick: () => void; isSmall?: boolean; disabled?: boolean }) => (
-  <button type="button" class={`icon-btn stops${isSmall ? ' small' : ''}`} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
-    <Icon d={ICON.close} size={isSmall ? 12 : 14} width={2.2} />
-  </button>
+export const RemoveButton = ({ label, title, onClick, isSmall, disabled }: { label: string; title?: string; onClick: () => void; isSmall?: boolean; disabled?: boolean }) => (
+  <IconButton icon={ICON.close} label={label} title={title} isSmall={isSmall} isStop disabled={disabled} onClick={onClick} />
+)
+
+type BadgeProps = { look?: Pick<Look, 'glyph' | 'tone' | 'name'>; tone?: Tone; mark?: Mark; isSmall?: boolean; title?: string; children?: ComponentChildren }
+export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, title, children = look?.name }: BadgeProps) => (
+  <span class={`badge${isSmall ? ' small' : ''}`} data-tone={tone} title={title}>
+    {mark && <Glyph mark={mark} size={13} />}
+    <span class="ellipsis">{children}</span>
+  </span>
 )
 
 export const Pill = ({ tone, title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) => (
-  <span class={typeof children === 'string' && /[a-z]/i.test(children) ? 'pill word' : 'pill'} data-tone={tone} title={title}>
+  <span class="pill" data-tone={tone} title={title}>
     {children}
   </span>
 )
 
-export const Tag = ({ tone, title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) => (
-  <span class="tag" data-tone={tone} title={title}>
+export const Tag = ({ title, children }: { title?: string; children: ComponentChildren }) => (
+  <span class="tag" title={title}>
     {children}
   </span>
 )
@@ -36,7 +43,7 @@ export const Dot = ({ color, size = 7, title }: { color: string; size?: 7 | 8; t
 
 export const GlyphBox = ({ look, isBig }: { look: Pick<Look, 'glyph' | 'tone'>; isBig?: boolean }) => (
   <span class={`glyph-box${isBig ? ' big' : ''}`} data-tone={look.tone} aria-hidden="true">
-    {look.glyph}
+    <Glyph mark={look.glyph} size={isBig ? 16 : 14} />
   </span>
 )
 
@@ -59,9 +66,7 @@ export function LineCount({ add, del }: { add: number; del: number }) {
 type Step = { label: string; title?: string; onClick: () => void; disabled?: boolean }
 export function Stepper({ prev, next, at, of, isVertical, isSmall }: { prev: Step; next: Step; at?: number; of?: number; isVertical?: boolean; isSmall?: boolean }) {
   const button = (s: Step, d: string) => (
-    <button type="button" class={`b b-line${isSmall ? ' b-small' : ''}`} aria-label={s.label} title={s.title ?? s.label} disabled={s.disabled} onClick={s.onClick}>
-      <Icon d={d} size={14} width={2} />
-    </button>
+    <Button icon={d} size={isSmall ? 'small' : undefined} aria-label={s.label} title={s.title ?? s.label} disabled={s.disabled} onClick={s.onClick} />
   )
   return (
     <span class="stepper">

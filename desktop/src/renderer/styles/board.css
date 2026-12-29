@@ -1,0 +1,26 @@
+.agent-list { flex: 1; min-height: 0; overflow: auto; }
+.agent-list tbody tr { cursor: pointer; }
+.agent-list td.mono { width: 100%; max-width: 0; font-size: var(--text-sm); }
+.lane-older { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--border); }
+.lane-older > .sub:first-child { padding: 2px 8px; font-size: var(--text-sm); }
+.card-head { display: flex; align-items: flex-start; gap: 8px; }
+.card-head > .grow { display: flex; flex-direction: column; }
+.card-head .sub, .card-note, .card-doing { font-size: var(--text-sm); }
+.card-head .agent-where, .card-head .agent-where .sub { font-size: var(--text-xs); }
+.card-head b, .card-top b { font-weight: 500; }
+.card-top { display: flex; align-items: flex-start; gap: 8px; }
+.card-doing { color: var(--sub); }
+.card-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mon-row { display: grid; grid-template-columns: 104px 62px minmax(0, 1.1fr) minmax(0, 2fr) 40px 140px; align-items: center; column-gap: 12px; padding: 4px 2px; border-radius: var(--radius-md); }
+.mon-row b { font-weight: 500; }
+.mon-row > .age { text-align: right; }
+.mon-do { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+@container screen (max-width: 599px) {
+  .mon-row { grid-template-columns: auto auto minmax(0, 1fr) auto; row-gap: 2px; }
+  .mon-row > :nth-child(3) { grid-area: 2 / 1 / auto / -1; }
+  .mon-row > :nth-child(4) { display: none; }
+}
+.lanes > .lane, .ticket-lanes > .lane { padding-top: 0; }
+.lanes > .lane > h2, .ticket-lanes > .lane > h3 { position: sticky; top: 0; z-index: 1; height: 38px; background: var(--sunken); }
+.card-head .glyph-box { width: 16px; height: 18px; background: none; color: var(--tone); }
+.mon-row > .badge { justify-self: start; }

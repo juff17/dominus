@@ -10,10 +10,13 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
-import { type Look, STATE, Tone, counted, needsYou } from '../states.ts'
-import { Empty, HIGH_CONTEXT, ICON, Icon, Ring, Search, Seg } from '../ui.tsx'
+import { Badge, GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
+import { type Look, STATE, Tone, counted } from '../states.ts'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
 import { KIND, RUN_LOOK } from './running-model.ts'
+import { Button, IconButton } from '../button.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 export type Named = { title: string; role?: AgentRole | null; prs?: AgentPr[]; tickets?: string[] }
 
@@ -21,18 +24,21 @@ export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-export function AgentWhere({ a, refsClass = '' }: { a: Named; refsClass?: string }) {
+export function AgentRefs({ a, refsClass = '' }: { a: Named; refsClass?: string }) {
   const refs = [...(a.prs ?? []).map(p => ({ icon: ICON.pr, text: p.ref })), ...(a.tickets ?? []).map(key => ({ icon: ICON.tickets, text: key }))]
-  if (!a.role && !refs.length) return null
+  return refs.map(r => (
+    <span key={r.text} class={`agent-ref ${refsClass}`}>
+      <Icon d={r.icon} size={12} width={2} />
+      <span>{r.text}</span>
+    </span>
+  ))
+}
+function AgentWhere({ a }: { a: Named }) {
+  if (!a.role && !a.prs?.length && !a.tickets?.length) return null
   return (
-    <span class="sub agent-where">
+    <span class="agent-where">
       <RoleTag role={a.role} />
-      {refs.map(r => (
-        <span key={r.text} class={`agent-ref ${refsClass}`}>
-          <Icon d={r.icon} size={11} width={2} />
-          <span class="mono">{r.text}</span>
-        </span>
-      ))}
+      <AgentRefs a={a} />
     </span>
   )
 }
@@ -93,34 +99,34 @@ export function Board() {
   const tipAgent = hover ? snapshot.agents.find(a => a.id === hover.id) : undefined
   const tipMon = hover && !tipAgent ? monitors.find(({ m }) => `mon:${m.key}` === hover.id) : undefined
   const toggle = (l: Lane) => setHidden(h => (h.has(l) ? new Set([...h].filter(x => x !== l)) : new Set([...h, l])))
-  const chip = (l: Lane, label: string) => {
+  const chip = (l: Lane, n: number, words: string) => {
     const s = STATE[l]
     const on = !hidden.has(l)
     return (
-      <button type="button" key={l} class="toggle-pill" data-tone={s.tone} aria-pressed={on} onClick={() => toggle(l)}>
-        {s.glyph} {label}
+      <button type="button" key={l} class="toggle-pill" data-tone={s.tone} aria-pressed={on} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={() => toggle(l)}>
+        <Glyph mark={s.glyph} size={13} />
+        {n} <span class="bar-wide">{words}</span>
       </button>
     )
   }
   const tasks = snapshot.agents.filter(a => a.lane !== null).length
   return (
     <main class="main" aria-label="Board">
-      <header class="head">
-        <h1>Board</h1>
-        <span class="sub">
+      <PageTools>
+        <span class="sub bar-wide">
           {counted(tasks, 'task')} · {counted(monitors.length, 'monitor')}
         </span>
-        <div class="lane-picks">
-          {chip(Lane.Needs, needsYou(needCount))}
-          {chip(Lane.Working, `${working.length} working`)}
-          {chip(Lane.Done, `${done.length} done`)}
-          {chip(Lane.Idle, `${idle.length} idle`)}
+        <div class="toggles">
+          {chip(Lane.Needs, needCount, needCount === 1 ? 'needs you' : 'need you')}
+          {chip(Lane.Working, working.length, 'working')}
+          {chip(Lane.Done, done.length, 'done')}
+          {chip(Lane.Idle, idle.length, 'idle')}
         </div>
         <span class="grow" />
         <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={240} />
         <Seg label="View" value={view} options={[BoardView.Lanes, BoardView.List] as const} onChange={setView} />
         <PopPageButton page="board" />
-      </header>
+      </PageTools>
 
       {view === BoardView.List && !hidden.has('needs') && untrusted.length > 0 && (
         <div class="trust-row">
@@ -140,7 +146,7 @@ export function Board() {
           {!hidden.has('needs') && (
             <section class="lane" aria-label="Needs you">
               <h2>
-                <LaneName look={STATE.needs} />
+                <Badge look={STATE.needs} />
                 <Pill tone={needCount ? Tone.Warn : undefined}>{needCount}</Pill>
                 <span class="grow" />
                 <span class="sub">oldest first</span>
@@ -158,7 +164,9 @@ export function Board() {
                       </span>
                     </span>
                   </div>
-                  <div class="quote in-tone">{a.cmd || a.prompt}</div>
+                  <div class="quote">
+                    <span class="clamp3">{a.cmd || a.prompt}</span>
+                  </div>
                 </button>
               ))}
               {untrusted.map(r => (
@@ -171,7 +179,7 @@ export function Board() {
           {!hidden.has('working') && (
             <section class="lane" aria-label="Working">
               <h2>
-                <LaneName look={STATE.working} />
+                <Badge look={STATE.working} />
                 <Pill>{working.length}</Pill>
               </h2>
               {working.map(a => (
@@ -193,7 +201,7 @@ export function Board() {
           {!hidden.has('done') && (
             <section class="lane" aria-label="Done">
               <h2>
-                <LaneName look={STATE.done} />
+                <Badge look={STATE.done} />
                 <Pill>{done.length}</Pill>
               </h2>
               {done.slice(0, 4).map(a => (
@@ -217,7 +225,7 @@ export function Board() {
                   <span class="sub">{done.length - 4} older</span>
                   {done.slice(4).map(a => (
                     <button type="button" key={a.id} class="link side-row line sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                      <Ink color={STATE.done.color}>{STATE.done.glyph}</Ink>
+                      <Ink color={STATE.done.color}><Glyph mark={STATE.done.glyph} /></Ink>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
                         {doingOf(a)}
@@ -233,13 +241,15 @@ export function Board() {
           {!hidden.has('idle') && (
             <section class="lane" aria-label="Idle">
               <h2>
-                <LaneName look={STATE.idle} />
+                <Badge look={STATE.idle} />
                 <Pill>{idle.length}</Pill>
               </h2>
               {idle.map(a => (
                 <button type="button" key={a.id} class={`link side-row agent-row ${a.isStopped ? 'muted' : ''}`} data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
                   <span class="agent-top">
-                    <span>{(a.isStopped ? STATE.stopped : STATE.idle).glyph}</span>
+                    <span>
+                      <Glyph mark={(a.isStopped ? STATE.stopped : STATE.idle).glyph} />
+                    </span>
                     <b class="ellipsis grow">
                       <AgentName a={a} />
                     </b>
@@ -255,7 +265,7 @@ export function Board() {
 
       <section class="strip" aria-label="Monitors">
         <h2>
-          <LaneName look={STATE.watching} name="Monitors" />
+          <Badge look={STATE.watching}>Monitors</Badge>
           <Pill>{monitors.length}</Pill>
           <span class="grow" />
           <button type="button" class="text-link" onClick={() => go({ screen: Screen.Monitors })}>
@@ -267,9 +277,7 @@ export function Board() {
             const look = RUN_LOOK[m.state]
             return (
               <div key={m.key} class="row mon-row" data-monitor={m.key} data-tone={look.tone} {...hoverProps(`mon:${m.key}`)}>
-                <b class="in-tone">
-                  {look.glyph} {look.name}
-                </b>
+                <Badge look={look} />
                 <span>
                   <Tag>{monKind(m)}</Tag>
                 </span>
@@ -279,12 +287,10 @@ export function Board() {
                 <span class="ellipsis sub">{m.event?.line ?? ''}</span>
                 <span class="age">{m.event ? ago(m.event.at) : ''}</span>
                 <span class="mon-do">
-                  <button type="button" class="b b-line b-small" onClick={() => openAgent(a)}>
+                  <Button size="small" onClick={() => openAgent(a)}>
                     Go to session
-                  </button>
-                  <button type="button" class="icon-btn small stops" aria-label="Stop monitor" title="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))}>
-                    <Icon d={ICON.stop} size={12} width={2.2} />
-                  </button>
+                  </Button>
+                  <IconButton icon={ICON.stop} isSmall isStop label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))} />
                 </span>
               </div>
             )
@@ -311,14 +317,6 @@ function tipPlace(r: DOMRect): Omit<Hover, 'id'> {
   const width = Math.min(TIP_WIDTH.most, Math.max(TIP_WIDTH.least, r.width))
   const isAbove = r.bottom + TIP_ROOM > innerHeight
   return { x: Math.max(TIP_EDGE, Math.min(r.left, innerWidth - width - TIP_EDGE)), y: isAbove ? r.top - 6 : r.bottom + 6, width, isAbove }
-}
-
-function LaneName({ look, name = look.name }: { look: Look; name?: string }) {
-  return (
-    <Ink color={look.color}>
-      {look.glyph} {name}
-    </Ink>
-  )
 }
 
 function TipSaid({ who, look, children }: { who: string; look?: Look; children: ComponentChildren }) {
@@ -418,9 +416,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 }}
               >
                 <td>
-                  <Ink as="b" color={s.color}>
-                    {s.glyph} {s.name}
-                  </Ink>
+                  <Badge look={s} />
                 </td>
                 <td>
                   <b>

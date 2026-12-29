@@ -5,9 +5,12 @@ import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Check, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
-import { Chevron, Empty, ICON, Icon, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { Chevron, Glyph, ICON } from '../icons.tsx'
+import { Empty, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { PopPageButton } from './popout.tsx'
 import { type Editable, TodoForm, typeName } from './todoform.tsx'
+import { Button } from '../button.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
 type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
@@ -100,29 +103,29 @@ export function TodoScreen() {
         </div>
         <span class="todo-acts">
           {t.filing === Filing.Failed && (
-            <button type="button" class="b b-line b-small" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
+            <Button size="small" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
               Try again
-            </button>
+            </Button>
           )}
           {t.filing && (
-            <button type="button" class="b b-line b-small" onClick={() => void drop(t)}>
+            <Button size="small" onClick={() => void drop(t)}>
               Discard
-            </button>
+            </Button>
           )}
           {!t.filing && agent && (
-            <button type="button" class="b b-line b-small" onClick={() => openAgent(agent)}>
+            <Button size="small" onClick={() => openAgent(agent)}>
               Go to session
-            </button>
+            </Button>
           )}
           {!t.filing && (
-            <button type="button" class="b b-line b-small" onClick={() => setForm(t)}>
+            <Button size="small" onClick={() => setForm(t)}>
               Edit
-            </button>
+            </Button>
           )}
           {!t.filing && (
-            <button type="button" class="b b-line b-small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
+            <Button size="small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
               Done
-            </button>
+            </Button>
           )}
         </span>
       </div>
@@ -130,13 +133,12 @@ export function TodoScreen() {
   }
   return (
     <main class="main" aria-label="Todo">
-      <header class="head">
-        <h1>Todo</h1>
+      <PageTools>
         <span class="sub">{open.length} open</span>
         <span class="grow" />
         <Seg label="Group by" value={by} options={[GroupBy.Category, GroupBy.Repo] as const} names={{ category: 'By category', repo: 'By repo' }} onChange={setBy} />
         <PopPageButton page="todo" />
-      </header>
+      </PageTools>
       <form
         onSubmit={e => {
           e.preventDefault()
@@ -159,12 +161,12 @@ export function TodoScreen() {
             Claude
           </span>
           {!images.length && <span class="sub todo-hint">Paste images to attach them</span>}
-          <button type="button" class="b b-line" onClick={() => setForm('add')}>
-            <Icon d={ICON.plus} size={14} width={2} /> Add by hand
-          </button>
-          <button type="submit" class="b b-fill" disabled={filing || !text.trim()}>
+          <Button icon={ICON.plus} onClick={() => setForm('add')}>
+            Add by hand
+          </Button>
+          <Button kind="main" isSubmit disabled={filing || !text.trim()}>
             {filing ? 'Filing…' : 'File it'}
-          </button>
+          </Button>
         </PromptBox>
       </form>
       <Thumbs images={images} remove={remove} />
@@ -172,7 +174,7 @@ export function TodoScreen() {
         {order.map(g => (
           <section key={g} aria-label={g} class="todo-group">
             <h2 class="side-label" data-tone={g === 'filing' ? Tone.Info : undefined}>
-              {g} <Pill>{groups.get(g)?.length}</Pill>
+              {by === GroupBy.Repo && g !== 'filing' ? g : g[0]?.toUpperCase() + g.slice(1)} <Pill>{groups.get(g)?.length}</Pill>
             </h2>
             {groups.get(g)?.map(item)}
           </section>
@@ -187,12 +189,12 @@ export function TodoScreen() {
               doneToday.map(t => (
                 <div key={t.id} data-todo={t.id} class="side-row line sub">
                   <span class="in-tone" data-tone={STATE.done.tone}>
-                    {STATE.done.glyph}
+                    <Glyph mark={STATE.done.glyph} />
                   </span>
                   <s class="grow ellipsis">{t.title}</s>
-                  <button type="button" class="b b-line b-small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
+                  <Button size="small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
                     Undo
-                  </button>
+                  </Button>
                 </div>
               ))}
           </div>
@@ -228,12 +230,12 @@ export function TodoScreen() {
           <Pick label="Where" value={where ?? handoffWhere} options={[TodoPlace.Worktree, TodoPlace.Branch] as const} names={{ worktree: 'Own worktree', branch: 'Current branch' }} onChange={setWhere} />
           <span class="sub todo-hint">one agent each, in their repos</span>
           <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => setSel(new Set())}>
+          <Button onClick={() => setSel(new Set())}>
             Clear
-          </button>
-          <button type="button" class="b b-fill" disabled={busy} onClick={() => void handOff()}>
+          </Button>
+          <Button kind="main" disabled={busy} onClick={() => void handOff()}>
             {busy ? 'Handing off…' : 'Hand off'}
-          </button>
+          </Button>
         </section>
       )}
     </main>

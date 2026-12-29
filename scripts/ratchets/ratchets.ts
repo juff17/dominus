@@ -156,7 +156,7 @@ export const inlineStyles: Ratchet = {
   name: 'inline-styles',
   baseline: 'scripts/ratchets/inline-styles.txt',
   collect: ctx => countIn(ctx.files, /style=\{\{/g),
-  fix: 'A new inline style appeared in the desktop app. Use a class from app.css or a part from parts.tsx, so the same thing looks the same on every page.',
+  fix: 'A new inline style appeared in the desktop app. Use a class from desktop/src/renderer/styles or a part from parts.tsx, so the same thing looks the same on every page.',
 }
 
 const RAW_LOOK = /#[0-9a-f]{6}\b|\brgba?\(|(?:font-size|border-radius): *\d+(?:\.\d+)?px|(?:fontSize|borderRadius): *[1-9]/gi
@@ -165,7 +165,40 @@ export const rawLooks: Ratchet = {
   name: 'raw-looks',
   baseline: 'scripts/ratchets/raw-looks.txt',
   collect: ctx => countIn(ctx.files, RAW_LOOK),
-  fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/verdigris.json, such as var(--accent), var(--text-sm) or var(--radius-md).',
+  fix: 'A color, text size or corner was typed by hand in the desktop app. Use a variable from theme/app.json, such as var(--accent), var(--text-sm) or var(--radius-md). docs/design.md lists them.',
+}
+
+const HAND_MADE = /class=(?:"|\{[^}]*?[`'"])(?:[^"'`]*[\s}])?(?:b|badge|icon-btn|pill|tag|banner|glyph)(?=["'\s$`])/g
+const PARTS = /\/(?:button|icons|parts)\.tsx$/
+
+export const handMade: Ratchet = {
+  name: 'hand-made',
+  baseline: 'scripts/ratchets/hand-made.txt',
+  collect: ctx => countIn(new Map([...ctx.files].filter(([path]) => !PARTS.test(path))), HAND_MADE),
+  fix: 'A button, badge, icon or banner was built by hand in the desktop app. Use Button or IconButton from button.tsx, Glyph from icons.tsx, or Badge, Pill, Tag or Banner from parts.tsx, so a change to one changes them all.',
+}
+
+const CLASS = /\.([a-zA-Z][\w-]*)/g
+const NOT_OURS = /^(?:hljs|xterm)|_$/
+
+export const unusedStyles: Ratchet = {
+  name: 'unused-styles',
+  baseline: 'scripts/ratchets/unused-styles.txt',
+  collect({ files }) {
+    const styled = [...files].filter(([path]) => isStyled(path))
+    const code = styled.filter(([path]) => !path.endsWith('.css')).map(([, text]) => text).join('\n')
+    const names = new Set(code.match(/[a-zA-Z][\w-]*/g))
+    const isUsed = (name: string) => names.has(name) || code.includes(`${name.replace(/(?:(?<=-)\w+|\d+)$/, '')}\${`)
+    const out: Counts = new Map()
+    for (const [path, text] of styled) {
+      if (!path.endsWith('.css')) continue
+      const own = new Set([...text.replace(/url\([^)]*\)/g, '').matchAll(CLASS)].flatMap(m => m[1] ?? []))
+      const n = [...own].filter(name => !NOT_OURS.test(name) && !isUsed(name)).length
+      if (n > 0) out.set(path, n)
+    }
+    return out
+  },
+  fix: 'A class in desktop/src/renderer/styles is used by no component. Delete its rule, so the styles hold only what the app draws.',
 }
 
 const droppedErrors: Ratchet = {
@@ -251,7 +284,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, copiedTypes, doubleCasts, nonNulls, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, handMade, unusedStyles, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, copiedTypes, doubleCasts, nonNulls, effects, layoutEffects]
 
 export const worseFiles = (diff: Diff): string[] => [...diff.added, ...diff.grown].map(([path]) => path)
 

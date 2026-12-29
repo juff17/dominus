@@ -1,8 +1,9 @@
 import { type Agent, openAgent, stopMonitor } from '../api.ts'
-import { ICON } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
 import { nameOf } from './board.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { prLink, ticketLinks, useTicketsOf, webLink } from './worklinks.ts'
+import { Button } from '../button.tsx'
 
 type Shown = { key: string; kind: string; group: string; title: string; target: string; url?: string; standIn?: string | null }
 
@@ -23,9 +24,9 @@ export function MonitorActions({ m, agent, description }: { m: Shown; agent?: Ag
     <>
       <MoreActions links={links} last={stop} />
       {agent && (
-        <button type="button" class="b b-accent" onClick={() => openAgent(agent)}>
+        <Button onClick={() => openAgent(agent)}>
           Go to session
-        </button>
+        </Button>
       )}
     </>
   )

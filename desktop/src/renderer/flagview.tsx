@@ -2,8 +2,10 @@ import { useMemo, useState } from 'preact/hooks'
 import { ago, call, messageOf, say } from './api.ts'
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, withMarks } from './flags.ts'
-import { Stepper, Tag } from './parts.tsx'
+import { Badge, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
+import { Button } from './button.tsx'
+import { Glyph, Marked } from './icons.tsx'
 
 function FlagIcon() {
   return (
@@ -36,7 +38,7 @@ export function FlagNote({ flag, n, of, mark }: { flag: ShownFlag; n: number; of
   return (
     <div class="fl-note" data-tone={tone} data-flag={flag.id}>
       <FlagIcon />
-      <Tag tone={tone}>{KIND_NAME[flag.kind] ?? flag.kind}</Tag>
+      <Badge isSmall tone={tone}>{KIND_NAME[flag.kind] ?? flag.kind}</Badge>
       <span class="grow fl-why">
         <span class={flag.isStale ? 'fl-struck' : ''}>{flag.why}</span>
         {flag.isStale && <span class="fl-old">Out of date · these lines changed after the flag</span>}
@@ -48,9 +50,9 @@ export function FlagNote({ flag, n, of, mark }: { flag: ShownFlag; n: number; of
         </span>
       )}
       {!flag.isStale && (
-        <button type="button" class="b b-line b-small" aria-pressed={flag.isReviewed} title={flag.isReviewed ? 'Mark not reviewed' : undefined} onClick={() => mark(!flag.isReviewed)}>
-          {flag.isReviewed ? '✓ Reviewed' : 'Mark reviewed'}
-        </button>
+        <Button size="small" aria-pressed={flag.isReviewed} title={flag.isReviewed ? 'Mark not reviewed' : undefined} onClick={() => mark(!flag.isReviewed)}>
+          <Marked>{flag.isReviewed ? '✓ Reviewed' : 'Mark reviewed'}</Marked>
+        </Button>
       )}
     </div>
   )
@@ -64,7 +66,7 @@ export function FlagCount({ review }: { review?: FileReview }) {
   return (
     <span class="fl-n in-tone" data-tone={left ? Tone.Warn : Tone.Ok} title={left ? `${left} of ${n} flags to review` : 'Every flag reviewed'}>
       <FlagIcon />
-      {left || '✓'}
+      {left || <Glyph mark="✓" />}
     </span>
   )
 }
@@ -76,11 +78,10 @@ export function FileFlagChips({ review, checkedAt }: { review?: FileReview; chec
   return (
     <>
       {n > 0 && (
-        <Tag tone={done === n ? Tone.Ok : Tone.Warn}>
-          <FlagIcon />
-          {done ? `${done} of ${n}` : n} {n === 1 ? 'flag' : 'flags'}
+        <Badge isSmall tone={done === n ? Tone.Ok : Tone.Warn}>
+          <FlagIcon /> {done ? `${done} of ${n}` : n} {n === 1 ? 'flag' : 'flags'}
           {done > 0 && ' reviewed'}
-        </Tag>
+        </Badge>
       )}
       {checkedAt !== null && !review.isChecked && <Tag>Changed since the agent’s check</Tag>}
     </>
@@ -106,7 +107,7 @@ export function ReviewBar({ review, files, stops, at, step }: { review: Review; 
   if (s.kind === 'clean')
     return (
       <>
-        <Tag tone={Tone.Ok}>✓ Checked · nothing needs you</Tag>
+        <Badge isSmall tone={Tone.Ok} mark="✓">Checked · nothing needs you</Badge>
         {checked}
       </>
     )

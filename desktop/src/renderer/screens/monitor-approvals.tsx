@@ -1,11 +1,12 @@
 import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
 import { GlyphBox } from '../parts.tsx'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
 import { VERB, drafts, lookOfApproval } from './approval-look.ts'
 import { RowText } from './approval-parts.tsx'
 import { Detail } from './approvals.tsx'
 import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
 import { type Running, lastLine } from './running-model.ts'
+import { Button, IconButton } from '../button.tsx'
 
 const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', id })
 const isShown = (id: string): boolean => currentNav().route.screen === Screen.Monitors && currentNav().route.id === approvalKey(id)
@@ -44,18 +45,14 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
       </button>
       {isQuick(p) ? (
         <>
-          <button type="button" class="icon-btn small stops" aria-label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()}>
-            <Icon d={ICON.close} size={12} width={2.2} />
-          </button>
-          <button type="button" class="icon-btn small run-ask-yes" aria-label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={() => void approve()}>
-            <Icon d={ICON.check} size={12} width={2.2} />
-          </button>
+          <IconButton icon={ICON.close} isSmall isStop label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()} />
+          <IconButton icon={ICON.check} isSmall class="run-ask-yes" label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={() => void approve()} />
         </>
       ) : (
         !isAt && (
-          <button type="button" class="b b-accent b-small" aria-label={`Review: ${top}`} onClick={() => show(approvalKey(p.id))}>
+          <Button size="small" aria-label={`Review: ${top}`} onClick={() => show(approvalKey(p.id))}>
             Review
-          </button>
+          </Button>
         )
       )}
     </div>

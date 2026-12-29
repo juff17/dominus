@@ -1,34 +1,34 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
-import { P } from '../../../../backend/core/palette.ts'
+import { P } from '../../palette.ts'
 import { D, call, messageOf, opened, say, useSetting } from '../api.ts'
 import { copyAsked } from '../copyasked.ts'
 import { mouseSteadier } from '../mouse.ts'
 import { termSize, zoomOf } from '../termsize.ts'
 
 const THEME = {
-  background: P.crust,
+  background: P.well,
   foreground: P.text,
-  cursor: P.patina,
-  cursorAccent: P.crust,
-  selectionBackground: P.surface1,
-  black: P.surface1,
+  cursor: P.text,
+  cursorAccent: P.well,
+  selectionBackground: P.gray2,
+  black: P.gray2,
   red: P.red,
   green: P.green,
   yellow: P.yellow,
   blue: P.blue,
-  magenta: P.rose,
-  cyan: P.patina,
-  white: P.subtext1,
-  brightBlack: P.overlay0,
+  magenta: P.violet,
+  cyan: P.sky,
+  white: P.gray8,
+  brightBlack: P.gray4,
   brightRed: P.red,
   brightGreen: P.green,
   brightYellow: P.yellow,
   brightBlue: P.blue,
-  brightMagenta: P.rose,
-  brightCyan: P.patina,
-  brightWhite: P.subtext0,
+  brightMagenta: P.violet,
+  brightCyan: P.sky,
+  brightWhite: P.gray7,
 }
 
 const SIZE = 'general.terminalTextSize'

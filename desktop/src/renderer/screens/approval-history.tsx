@@ -5,7 +5,8 @@ import { GlyphBox, Pill } from '../parts.tsx'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
-import { Chevron, Empty, ICON, Search } from '../ui.tsx'
+import { Chevron, ICON } from '../icons.tsx'
+import { Empty, Search } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { HANDED } from './approval-look.ts'
@@ -15,6 +16,7 @@ import { Scheduled } from './approvals-scheduled.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 import { PopPageButton } from './popout.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 const MOST_SESSIONS = 50
 
@@ -28,10 +30,10 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
   const waiting = snapshot?.counts.proposals ?? 0
   return (
     <>
-      <span class="side-title">
-        <h1>Approvals</h1>
+      <PageTools>
+        <span class="grow" />
         <PopPageButton page="approvals" />
-      </span>
+      </PageTools>
       <nav aria-label="Approval views" class="tabs">
         <Tab name="Waiting" isOn={tab === ApprovalsTab.Waiting} count={String(waiting)} tone={waiting ? Tone.Warn : undefined} onClick={() => void go({ screen: Screen.Approvals })} />
         <Tab name="History" isOn={tab === ApprovalsTab.History} count={data ? countOf(data.total) : ''} onClick={() => void go({ screen: Screen.Approvals, tab: ApprovalsTab.History })} />

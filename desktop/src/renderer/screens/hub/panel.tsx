@@ -18,6 +18,7 @@ import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
 import { NewMonitor, NewTicket, NewWatcher } from './add.tsx'
 import { type Peek, PeekKind } from './peek.ts'
+import { Button } from '../../button.tsx'
 
 export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => void }) {
   const close = () => set(null)
@@ -50,9 +51,9 @@ function PeekHead({ close, act, children }: { close: () => void; act?: { name: s
     <header class="over-head">
       {children}
       {act && (
-        <button type="button" class="b b-line" onClick={act.run}>
+        <Button onClick={act.run}>
           {act.name}
-        </button>
+        </Button>
       )}
       <CloseButton onClick={close} />
     </header>

@@ -4,7 +4,8 @@ import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.
 import { useAdjust } from '../../effects.ts'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
-import { Empty, ICON, Icon } from '../../ui.tsx'
+import { ICON } from '../../icons.tsx'
+import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
@@ -18,6 +19,8 @@ import { RECONNECTING, type Stream, TimeMode, useStream } from './stream.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
+import { Button, IconButton } from '../../button.tsx'
+import { PageTools } from '../../pagetools.tsx'
 
 const Menu = { None: '', Older: 'older', Path0: 'path0', Path1: 'path1', Pods: 'pods', Filter: 'filter', Time: 'time', Watch: 'watch', More: 'more' } as const
 type Menu = (typeof Menu)[keyof typeof Menu]
@@ -265,9 +268,7 @@ export function Live() {
         {filter}
         {time}
         {!s.isSplit && (
-          <button type="button" class="icon-btn" aria-label="Open a second stream beside this one" title="Split" disabled={!isReadable(first)} onClick={() => setLive({ isSplit: true, paths: [first, []] })}>
-            <Icon d={ICON.split} size={14} width={2} />
-          </button>
+          <IconButton icon={ICON.split} label="Open a second stream beside this one" title="Split" disabled={!isReadable(first)} onClick={() => setLive({ isSplit: true, paths: [first, []] })} />
         )}
         <Pop
           label="Add a watcher"
@@ -279,10 +280,9 @@ export function Live() {
             openIf(Menu.Watch)(o)
           }}
           button={({ isOpen, toggle }) => (
-            <button type="button" class="b b-quiet in-tone log-watch" data-tone={Look.Watch} aria-expanded={isOpen} onClick={toggle} aria-label="Add a watcher" title="Add a watcher">
-              <Icon d={ICON.eye} size={14} width={2} />
+            <Button kind="quiet" icon={ICON.eye} class="in-tone log-watch" data-tone={Look.Watch} aria-expanded={isOpen} onClick={toggle} aria-label="Add a watcher" title="Add a watcher">
               <span class="wide-only">Add a watcher</span>
-            </button>
+            </Button>
           )}
         >
           {() => (
@@ -307,9 +307,7 @@ export function Live() {
           isOpen={menu === Menu.More}
           onOpen={openIf(Menu.More)}
           button={({ isOpen, toggle }) => (
-            <button type="button" class="icon-btn" aria-label="More" title="More" aria-expanded={isOpen} onClick={toggle}>
-              <Icon d={ICON.more} size={14} width={4} />
-            </button>
+            <IconButton icon={ICON.more} label="More" aria-expanded={isOpen} onClick={toggle} />
           )}
         >
           {() => (
@@ -334,8 +332,11 @@ export function Live() {
             </>
           )}
         </Pop>
-        <PopPageButton page="logs" />
       </header>
+      <PageTools>
+        <span class="grow" />
+        <PopPageButton page="logs" />
+      </PageTools>
       <div class="log-body">
         {s.isSplit && (
           <div class="log-splithead">
@@ -422,10 +423,9 @@ export function Live() {
                 isOpen={menu === Menu.Older}
                 onOpen={openIf(Menu.Older)}
                 button={({ isOpen, toggle }) => (
-                  <button type="button" class="b b-line log-float" aria-expanded={isOpen} onClick={toggle}>
-                    <Icon d={ICON.note} size={14} width={2} />
+                  <Button icon={ICON.note} class="log-float" aria-expanded={isOpen} onClick={toggle}>
                     {older.length} comment{older.length === 1 ? '' : 's'} on other lines
-                  </button>
+                  </Button>
                 )}
               >
                 {() => older.map(c => card(c, true))}
@@ -438,10 +438,9 @@ export function Live() {
             </div>
           )}
           {!isFollowing && s.time.mode === TimeMode.Live && isReadable(first) && !hasToolbar && (
-            <button type="button" class="b b-line log-float log-follow" onClick={() => onFollow(true, true)}>
-              <Icon d={ICON.stepDown} size={14} width={2} />
+            <Button icon={ICON.stepDown} class="log-float log-follow" onClick={() => onFollow(true, true)}>
               Follow new lines
-            </button>
+            </Button>
           )}
           {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} canWatch={isPickShown} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
                 setPicked(new Set())
@@ -459,9 +458,9 @@ const nextOf = (path: readonly string[]): string => levelsOf(path, true).at(-1)?
 function Earlier({ stream }: { stream: Stream }) {
   if (stream.hasAll) return <span class="sub small">The logs start here</span>
   return (
-    <button type="button" class="b b-quiet b-small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
+    <Button kind="quiet" size="small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
       {stream.isEarlier ? 'Reading older lines…' : 'Show older lines'}
-    </button>
+    </Button>
   )
 }
 

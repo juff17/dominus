@@ -5,7 +5,8 @@ import { test } from 'node:test'
 
 import { CONF, GHOSTTY, REPO } from '../harness.mjs'
 
-const theme = JSON.parse(readFileSync(join(REPO, 'theme', 'verdigris.json'), 'utf8'))
+const read = name => JSON.parse(readFileSync(join(REPO, 'theme', name), 'utf8'))
+const theme = read('workspace.json')
 const P = theme.palette
 const ACCENT = P[theme.roles.accent]
 const ACCENT_INK = P[theme.roles.accentInk]
@@ -83,6 +84,36 @@ test('config.ghostty draws the terminal in the theme’s palette', () => {
 
 test('the desktop CSS and the app icon are current with the theme', async () => {
   const { css, CSS_FILE, icon, ICON_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
-  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(theme), 'run node theme/build.mjs')
-  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(theme), 'run node theme/build.mjs')
+  const app = read('app.json')
+  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(app), 'run node theme/build.mjs')
+  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(app), 'run node theme/build.mjs')
+})
+
+test('text and state colors are readable on every surface of the desktop app', () => {
+  const app = read('app.json')
+  const rgb = color => [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255)
+  const at = name => rgb(app.shades[name] ?? app.palette[app.roles[name]])
+  const mix = (color, percent, under) => color.map((v, i) => v * (Number.parseFloat(percent) / 100) + under[i] * (1 - Number.parseFloat(percent) / 100))
+  const light = color => {
+    const [r, g, b] = color.map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y)
+    return (bright + 0.05) / (dark + 0.05)
+  }
+  const weak = []
+  const check = (what, text, surface) => contrast(text, surface) < 4.5 && weak.push(`${what}: ${contrast(text, surface).toFixed(2)}`)
+  const tones = app.tinted.filter(t => t !== 'accent')
+  for (const surface of ['window', 'bg', 'float', 'card', 'raised']) {
+    for (const text of ['fg', 'soft', 'sub', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
+    if (surface === 'raised') continue
+    for (const tone of tones) {
+      const text = tone === 'danger' ? mix(at(tone), app.soft.danger, [1, 1, 1]) : at(tone)
+      check(`a ${tone} badge on ${surface}`, text, mix(at(tone), app.tints.fill, at(surface)))
+    }
+  }
+  const pairs = [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['sub', 'hover'], ['sub', 'selected'], ['dim', 'selected'], ['dim', 'hover'], ['muted', 'sunken'], ['muted', 'card'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']]
+  for (const [text, surface] of pairs) check(`${text} on ${surface}`, at(text), at(surface))
+  assert.deepEqual(weak, [])
 })

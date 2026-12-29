@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, test } from 'node:test'
+import { launch, until } from './harness.mjs'
+
+const EXTRA = 11
+const MOST_FLYOUT_PX = 460
+
+let t
+let page
+const queue = () => page.locator('aside[aria-label=Agents]')
+const fly = () => page.getByRole('region', { name: 'Agents: Needs you' })
+const box = locator => locator.evaluate(el => el.getBoundingClientRect().toJSON())
+const expand = () => page.getByRole('button', { name: 'Expand sidebar' })
+const collapse = () => page.getByRole('button', { name: 'Collapse sidebar' })
+
+async function scrolls(list) {
+  await list.hover()
+  await page.mouse.wheel(0, 3000)
+  await until('the list to scroll', () => list.evaluate(el => el.scrollTop > 0))
+}
+
+async function resize(width, height) {
+  await t.app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), [width, height])
+  await until(`a ${width}×${height} window`, () => page.evaluate(([w, h]) => innerWidth === w && innerHeight === h, [width, height]))
+}
+
+before(async () => {
+  t = await launch()
+  page = t.page
+  await t.app.evaluate(({ BrowserWindow, ipcMain }, extra) => {
+    const more = s => {
+      const a = s.agents?.find(x => x.id === 's-perm')
+      if (!a) return s
+      const added = Array.from({ length: extra }, (_, i) => ({ ...a, id: `s-more-${i}`, title: `waiting-${i}`, cmd: `Allow Bash(npm run a-long-command-that-does-not-fit-in-the-sidebar -- --part ${i})?` }))
+      return { ...s, agents: [...s.agents, ...added], counts: { ...s.counts, needs: s.counts.needs + extra } }
+    }
+    const { webContents } = BrowserWindow.getAllWindows()[0]
+    const send = webContents.send.bind(webContents)
+    webContents.send = (channel, e, ...rest) => send(channel, channel === 'api:event' && e?.type === 'snapshot' ? { ...e, data: more(e.data) } : e, ...rest)
+    const real = ipcMain._invokeHandlers.get('api:call')
+    ipcMain._invokeHandlers.set('api:call', async (e, method, path, ...rest) => {
+      const reply = await real(e, method, path, ...rest)
+      return path === '/v1/snapshot' && reply.status === 200 ? { ...reply, body: more(reply.body) } : reply
+    })
+  }, EXTRA)
+  await page.reload()
+  await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+})
+
+after(() => t?.close())
+
+beforeEach(async () => {
+  await t.escape()
+})
+
+test('the sidebar shows five agents that need you, and the rest on request', async () => {
+  await t.nav('board')
+  const rows = queue().locator('[data-group=needs] [data-agent]')
+  await until('the agents', async () => (await rows.count()) === 5)
+  const asked = page.locator('.lanes [data-agent=s-more-0] .quote > span')
+  assert.equal(await asked.evaluate(el => Math.round(el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight))), 3, 'a long question is cut to three lines')
+  await t.shot('sidebar-many')
+  await queue().getByRole('button', { name: 'Show 7 more' }).click()
+  assert.equal(await rows.count(), 1 + EXTRA)
+  await scrolls(queue())
+  await t.shot('sidebar-many-open')
+  await queue().getByRole('button', { name: 'Show fewer' }).click()
+  assert.equal(await rows.count(), 5)
+})
+
+test('folded, a state’s count opens its agents in a list that stops growing and scrolls', async () => {
+  await t.nav('hub')
+  await collapse().click()
+  await page.getByRole('button', { name: 'Needs you: 12' }).click()
+  await fly().waitFor()
+  assert.equal(await fly().locator('[data-agent]').count(), 1 + EXTRA)
+  const { height } = await box(fly())
+  assert.ok(height <= MOST_FLYOUT_PX, `the list is ${height}px high`)
+  await t.shot('sidebar-fly')
+  const heading = await box(fly().getByRole('heading'))
+  await scrolls(fly().locator('.queue-fly-list'))
+  await t.shot('sidebar-fly-scrolled')
+  assert.deepEqual(await box(fly().getByRole('heading')), heading, 'the heading moved with the list')
+  assert.ok((await box(fly().locator('.queue-fly-list'))).top >= heading.bottom, 'the scrollbar runs beside the heading')
+  await page.keyboard.press('Escape')
+  await fly().waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Needs you: 12' }).click()
+  await fly().locator('[data-agent=s-perm]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
+  await fly().waitFor({ state: 'detached' })
+})
+
+test('a filter stays while the sidebar is folded, and the counts beside it stay whole', async () => {
+  await expand().click()
+  await queue().getByRole('button', { name: 'Find agents' }).click()
+  const find = page.getByLabel('Find an agent')
+  await find.fill('parser')
+  await until('only the match', async () => (await queue().locator('[data-lane]').count()) === 1)
+  await collapse().click()
+  await page.getByRole('button', { name: 'Needs you: 12' }).waitFor()
+  await expand().click()
+  assert.equal(await find.inputValue(), 'parser')
+  assert.equal(await queue().locator('[data-lane]').getAttribute('data-agent'), 's-work')
+  await queue().getByRole('button', { name: 'Find agents' }).click()
+})
+
+test('the sidebar stays folded after a reload, and open again after it was opened', async () => {
+  await collapse().click()
+  await page.reload()
+  await expand().waitFor()
+  await expand().click()
+  await page.reload()
+  await collapse().waitFor()
+})
+
+test('a dialog a page opens covers the sidebar and the title bar', async () => {
+  await t.nav('todo')
+  await page.getByRole('button', { name: 'Add by hand' }).click()
+  await page.getByRole('dialog', { name: 'Add a todo' }).waitFor()
+  const over = await page.evaluate(() =>
+    ['.queue > header', '.queue .side-group-head', '.titlebar > h1', '[data-screen=hub]'].map(s => {
+      const r = document.querySelector(s).getBoundingClientRect()
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className
+    }),
+  )
+  assert.deepEqual(over, ['scrim', 'scrim', 'scrim', 'scrim'])
+})
+
+test('in a narrow window it starts folded, opens over the page, and folds again when you go somewhere', async () => {
+  await t.nav('board')
+  await resize(960, 540)
+  try {
+    await expand().waitFor()
+    const main = page.getByRole('main', { name: 'Board' })
+    const { left } = await box(main)
+    await expand().click()
+    await queue().waitFor()
+    assert.equal((await box(main)).left, left, 'opening it moved the page')
+    await t.shot('sidebar-covers')
+    await page.keyboard.press('Escape')
+    await queue().waitFor({ state: 'detached' })
+    await expand().click()
+    await t.nav('todo')
+    await page.getByRole('main', { name: 'Todo' }).waitFor()
+    await queue().waitFor({ state: 'detached' })
+    await expand().click()
+    await page.getByRole('main', { name: 'Todo' }).click({ position: { x: 700, y: 400 } })
+    await queue().waitFor({ state: 'detached' })
+  } finally {
+    await resize(1440, 900)
+  }
+  await collapse().waitFor()
+})

@@ -4,13 +4,15 @@ import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } fro
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { Banner, CloseButton, Dot } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
-import { Chevron, Empty, ICON, Icon, Search } from '../../ui.tsx'
+import { Chevron, ICON, Icon } from '../../icons.tsx'
+import { Empty, Search } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { DOT } from './lines.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { LOOK, TONE } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { type PaneTime, TimeMode } from './stream.ts'
+import { Button, IconButton } from '../../button.tsx'
 
 const EVERY_MS = 10_000
 type Details = { details: { status: Status; groups: UnitGroup[] } | null; reach: number | null }
@@ -26,7 +28,7 @@ export function Pods({ path, status, isOpen, onOpen, onPick }: { path: readonly 
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class={`b b-quiet pods${isBad(status) ? ' in-tone' : ''}`} data-tone={isBad(status) ? LOOK[status.tone] : undefined} aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle}>
+        <Button kind="quiet" class={`pods${isBad(status) ? ' in-tone' : ''}`} data-tone={isBad(status) ? LOOK[status.tone] : undefined} aria-label={`Pods: ${status.say}`} aria-expanded={isOpen} title={status.following ? `Following ${status.following.n} of ${status.following.of} containers` : undefined} onClick={toggle}>
           <span class="ellipsis">{status.say}</span>
           {status.following && (
             <span class="sub small wide-only">
@@ -34,7 +36,7 @@ export function Pods({ path, status, isOpen, onOpen, onPick }: { path: readonly 
             </span>
           )}
           <Chevron size={12} />
-        </button>
+        </Button>
       )}
     >
       {() => <PodList path={path} status={status} onPick={onPick} />}
@@ -157,9 +159,7 @@ export function Filter({ text, error, onText, off, onOff, lines, isOpen, onOpen 
             <input aria-label="Filter these logs" aria-invalid={error ? true : undefined} placeholder="Filter: text, /regex/ or job.scale:4" value={text} onInput={e => onText((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Escape' && text && (e.stopPropagation(), onText(''))} />
             {error && <span class="small log-badquery ellipsis">{error}</span>}
             {text && <CloseButton isSmall label="Clear the filter" onClick={() => onText('')} />}
-            <button type="button" class={`icon-btn small${off.size ? ' in-tone' : ''}`} data-tone={Look.Accent} title="Levels and fields" aria-label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} aria-expanded={isOpen} onClick={toggle}>
-              <Chevron size={12} />
-            </button>
+            <IconButton icon={ICON.down} isSmall class={off.size ? 'in-tone' : undefined} data-tone={Look.Accent} label={off.size ? `Levels and fields, ${off.size} levels hidden` : 'Levels and fields'} title="Levels and fields" aria-expanded={isOpen} onClick={toggle} />
           </div>
         )}
       >
@@ -227,11 +227,11 @@ export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { t
       isOpen={isOpen}
       onOpen={onOpen}
       button={({ toggle }) => (
-        <button type="button" class="b b-quiet in-tone" data-tone={isLive ? Look.Ok : Look.Warn} aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle}>
+        <Button kind="quiet" class="in-tone" data-tone={isLive ? Look.Ok : Look.Warn} aria-label={`Time: ${sayTime(time)}`} aria-expanded={isOpen} onClick={toggle}>
           {isLive && <span class="dot7 live" />}
           <span class="ellipsis">{sayTime(time)}</span>
           <Chevron size={12} />
-        </button>
+        </Button>
       )}
     >
       {() => <Times time={time} path={path} status={status} pick={t => (onTime(t), onOpen(false))} onPick={onPick} />}
@@ -308,9 +308,9 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
             To
             <input class="field" type="datetime-local" value={to} onInput={e => setTo((e.target as HTMLInputElement).value)} />
           </label>
-          <button type="submit" class="b b-fill" disabled={isBad}>
+          <Button kind="main" isSubmit disabled={isBad}>
             Show
-          </button>
+          </Button>
         </form>
       )}
       <div class="log-foot">{reach === undefined ? 'Reading how far back they go…' : reach ? `These logs go back to ${moment(reach)}. Older lines need a log store.` : 'How far back these logs go isn’t known.'}</div>
@@ -371,9 +371,9 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
             </option>
           ))}
         </select>
-        <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
+        <Button kind="main" isSubmit disabled={busy || !text.trim()}>
           {busy ? 'Adding…' : 'Add watcher'}
-        </button>
+        </Button>
       </div>
     </form>
   )

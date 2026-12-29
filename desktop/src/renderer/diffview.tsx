@@ -4,7 +4,8 @@ import { say } from './api.ts'
 import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 import { Ink, LineCount } from './parts.tsx'
-import { Chevron, ICON, Icon, Seg } from './ui.tsx'
+import { Chevron, Glyph, ICON, Icon } from './icons.tsx'
+import { Seg } from './ui.tsx'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
 
@@ -74,7 +75,7 @@ export function FileRow({ f, inDir, on, isDone, pick, extra }: { f: TreeFile; in
   return (
     <button type="button" class={`cd-file${isDone ? ' viewed' : ''}${inDir ? ' in-dir' : ''}${letter === 'D' ? ' gone' : ''}`} aria-current={on} data-file={f.path} onClick={pick} title={f.old ? `${f.old} → ${f.path}` : f.path}>
       <span class="ellipsis grow">
-        {isDone ? '✓ ' : ''}
+        {isDone && <Glyph mark="✓" size={12} />}
         {name}
       </span>
       {extra}

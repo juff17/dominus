@@ -1,22 +1,23 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
-import { Ink, Pill } from '../parts.tsx'
-import { type Look, STATE, Tone, lookOf } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { Badge } from '../parts.tsx'
+import { STATE, Tone } from '../states.ts'
+import { ICON, Icon, Marked } from '../icons.tsx'
 import type { Role } from './ticket-model.ts'
 import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
+import { Button } from '../button.tsx'
 
 type Shown = { priority?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 
 export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | undefined): Line {
   const a = lead?.[1]
-  const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name}`, color: STATE[x.state].color, role: r })
+  const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name}`, tone: STATE[x.state].tone, role: r })
   if (lead && a && (a.state === State.Needs || a.state === State.Working)) return agentLine(lead[0], a)
   if (t.pr) return prLine(t.pr)
   if (lead && a) return agentLine(lead[0], a)
   const ended = lastEnded(t.ended ?? {})
   if (ended) return endedLine(ended[0], ended[1], ago)
-  return { text: t.priority ?? '', color: 'var(--sub)' }
+  return { text: t.priority ?? '', tone: Tone.Quiet }
 }
 
 export function endedText(e: Ended): string {
@@ -38,11 +39,11 @@ export async function reopenAgent(key: string, role: Role): Promise<void> {
   }, 700)
 }
 
-export const PR_STATE: Record<TicketPr['state'] | 'draft', Look> = {
-  open: lookOf('', Tone.Accent, 'Open'),
-  draft: lookOf('', Tone.Quiet, 'Draft'),
-  merged: lookOf('', Tone.Merged, 'Merged'),
-  closed: lookOf('', Tone.Quiet, 'Closed'),
+export const PR_STATE: Record<TicketPr['state'] | 'draft', { tone: Tone; name: string }> = {
+  open: { tone: Tone.Ok, name: 'Open' },
+  draft: { tone: Tone.Quiet, name: 'Draft' },
+  merged: { tone: Tone.Merged, name: 'Merged' },
+  closed: { tone: Tone.Quiet, name: 'Closed' },
 }
 
 export function PrSection({ pr }: { pr: TicketPr }) {
@@ -50,31 +51,31 @@ export function PrSection({ pr }: { pr: TicketPr }) {
   const name = refWord(pr.ref) === RefWord.Mr ? 'Merge request' : 'Pull request'
   const rows: [string, Line][] = []
   if (pr.isLive && pr.pipeline) rows.push(['Checks', checksText(pr.pipeline)])
-  if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), color: pr.reviews.changes ? 'var(--warn)' : 'var(--fg)' }])
+  if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), tone: pr.reviews.changes ? Tone.Warn : Tone.Quiet }])
   if (pr.isLive) rows.push(['Branch', branchText(pr)])
   return (
     <section aria-label={name}>
       <h3 class="sect">{name}</h3>
       <div data-pr={pr.state} class="card">
         <div class="ticket-row">
-          <Pill tone={st.tone}>{st.name}</Pill>
+          <Badge isSmall tone={st.tone}>{st.name}</Badge>
           <span class="mono ellipsis grow ticket-pr-ref" title={pr.title}>
             {pr.repo}
             {pr.ref}
           </span>
-          <button type="button" class="b b-line b-small" onClick={() => void D().open.url(pr.url).then(opened)}>
+          <Button size="small" onClick={() => void D().open.url(pr.url).then(opened)}>
             Open {refWord(pr.ref)}
             <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
+          </Button>
         </div>
         {(rows.length > 0 || pr.monitors.length > 0) && (
           <dl class="facts">
             {rows.map(([label, l]) => (
               <div key={label} data-pr-row={label}>
                 <dt class="sub">{label}</dt>
-                <Ink as="dd" class="ellipsis" color={l.color} title={l.text}>
-                  {l.text}
-                </Ink>
+                <dd class="ellipsis in-tone" data-tone={l.tone} title={l.text}>
+                  <Marked>{l.text}</Marked>
+                </dd>
               </div>
             ))}
             {pr.monitors.length > 0 && (

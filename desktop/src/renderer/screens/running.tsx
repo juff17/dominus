@@ -2,10 +2,12 @@ import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
-import { GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, GlyphBox, Ink, Pill, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
-import { Empty, ICON, Icon } from '../ui.tsx'
+import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
+import { Empty } from '../ui.tsx'
 import { ageOf } from './board.tsx'
+import { HANDED } from './approval-look.ts'
 import { memberLabel, troubleOf } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
@@ -17,13 +19,13 @@ import { Pipelines } from './monitor-pipelines.tsx'
 import { tallyOfPr } from './wheel-model.ts'
 import { Wheel } from './wheel.tsx'
 import { KIND, RUN_LOOK, type RunKid, type RunWork, type Running, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
+import { Button } from '../button.tsx'
 
 const GROUPS = [
   [RunGroup.Needs, STATE.needs],
   [RunGroup.Watching, STATE.watching],
 ] as const
 
-const HANDED = { glyph: '↩', tone: Tone.Info }
 
 const glyphOf = (m: Running): Look => (m.waits.length && m.state === 'action' ? RUN_LOOK.watching : RUN_LOOK[m.state])
 const textOf = (m: Running): string => lastLine(m) || (m.waits.length ? `${m.waits.length} to approve` : '')
@@ -54,8 +56,8 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
           if (!inGroup.length) return null
           return (
             <div key={g} data-run-group={g} class="run-group">
-              <h2 class="side-label" data-tone={look.tone}>
-                {look.name}
+              <h2>
+                <Badge look={look} />
               </h2>
               {inGroup.map(w => (w.family ? <Work key={w.id} w={w} at={at} asks={asks} /> : <Single key={w.id} m={w.row} at={at} asks={asks} />))}
             </div>
@@ -70,7 +72,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
 function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
   const f = w.family
   const { facts, pipeline } = useFacts()(f?.url ?? '') ?? {}
-  const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', color: 'var(--merged)' } : null)
+  const brief = troubleOf(facts ?? null) ?? (f?.state === 'merged' ? { text: 'merged', tone: Tone.Merged } : null)
   if (!f) return null
   const look = w.group === RunGroup.Needs ? STATE.needs : STATE.watching
   const title = f.title || w.row.target
@@ -79,7 +81,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
       <header class="run-head">
         <span class="run-title">
           <Ink aria-hidden="true" class="run-glyph" color={look.color}>
-            {look.glyph}
+            <Glyph mark={look.glyph} />
           </Ink>
           <h3 class="ellipsis grow" title={title}>
             {title}
@@ -98,7 +100,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
             {w.row.target}
           </span>
           <span class="grow" />
-          {brief && <Ink class="ellipsis run-brief" color={brief.color} title={brief.text}>{brief.text}</Ink>}
+          {brief && <Badge isSmall tone={brief.tone} title={brief.text}><Marked>{brief.text}</Marked></Badge>}
           <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
         </span>
       </header>
@@ -127,7 +129,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
   return (
     <button type="button" class={`link side-row run-kid ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} {...(row ? { 'data-monitor': row.key } : { 'data-member': k.member.id })} title={k.member.title} onClick={() => show(k.id)}>
       <Ink aria-hidden="true" class="tree-glyph" color={glyph.color}>
-        {glyph.glyph}
+        <Glyph mark={glyph.glyph} />
       </Ink>
       <b class="ellipsis">{memberLabel(k.member)}</b>
       <span class="ellipsis tree-note in-tone" data-tone={!row && look.isUrgent ? Tone.Warn : Tone.Quiet}>
@@ -144,7 +146,7 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
   return (
     <div>
       <button type="button" class={`link side-row run-one ${isAt ? 'sel' : ''}`} aria-current={isAt ? 'page' : undefined} data-monitor={m.key} onClick={() => show(m.key)}>
-        <Ink color={color}>{glyph}</Ink>
+        <Ink color={color}><Glyph mark={glyph} /></Ink>
         <span>
           <Tag>{KIND[m.kind]}</Tag>
         </span>
@@ -186,9 +188,9 @@ function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork })
   return (
     <AgentPanes id={m.id} agent={agent}>
       <PaneHead kind={memberLabel(m)} target={work.row.target} state={<Ink class="nowrap" color={color}>{text}</Ink>} title={m.title || 'This agent has ended'} agent={agent}>
-        <button type="button" class="b b-accent" onClick={() => openSession(m.id, agent)}>
+        <Button onClick={() => openSession(m.id, agent)}>
           {agent ? 'Go to session' : 'Open from Past'}
-        </button>
+        </Button>
       </PaneHead>
       <AgentWaits waits={waits} />
     </AgentPanes>
@@ -208,9 +210,9 @@ function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
           <span class="grow">
             <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
           </span>
-          <button type="button" class="b b-accent b-small" onClick={() => show(approvalKey(p.id))}>
+          <Button size="small" onClick={() => show(approvalKey(p.id))}>
             Review
-          </button>
+          </Button>
         </div>
       ))}
     </section>

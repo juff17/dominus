@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
-import { Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
-import { STATE, Tone } from '../states.ts'
-import { Empty, ICON, Icon, Switch, useEscape } from '../ui.tsx'
+import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
+import { colorOf, STATE, Tone } from '../states.ts'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { Empty, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
 import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
@@ -12,6 +13,7 @@ import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
 import { type TicketDetails, howOf, nextRole, saidBy } from './ticket-trail.ts'
 import type { Ticket } from './tickets.tsx'
+import { Button } from '../button.tsx'
 
 type AgentOf = (id: string | null) => Agent | undefined
 
@@ -28,10 +30,10 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
           <span class="sub">{t.type}</span>
           {(t.isMoving || column) && <Tag>{t.isMoving ? 'moving in Jira…' : column}</Tag>}
           <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
+          <Button onClick={() => void D().open.url(t.url).then(opened)}>
             Jira
             <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
+          </Button>
           <CloseButton onClick={close} />
         </div>
         <h2>{t.title}</h2>
@@ -45,9 +47,9 @@ export function TicketSheet({ t, column, agentOf, close }: { t: Ticket; column: 
               <Banner tone={Tone.Danger} role="alert">
                 Couldn’t read the ticket’s text: {why}
               </Banner>
-              <button type="button" class="b b-line" onClick={reload}>
+              <Button onClick={reload}>
                 Try again
-              </button>
+              </Button>
             </div>
           ) : (
             <Empty>Reading the ticket…</Empty>
@@ -82,7 +84,7 @@ function TicketText({ d }: { d: TicketDetails }) {
               <span class="ellipsis" title={l.title}>
                 {l.title}
               </span>
-              <Tag tone={l.isDone ? Tone.Ok : undefined}>{l.status}</Tag>
+              {l.isDone ? <Badge isSmall tone={Tone.Ok}>{l.status}</Badge> : <Tag>{l.status}</Tag>}
             </span>
           ))}
         </section>
@@ -172,6 +174,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
   const e = a ? undefined : t.ended?.[role]
   const h = e ? howOf(e) : null
+  const tone = (s ?? h)?.tone
   const name = ROLE_NAME[role].toLowerCase()
   const isOpen = detail !== undefined
   const needsYou = a?.state === State.Needs && !a.isStopped
@@ -187,25 +190,25 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   return (
     <div data-role={role} class="card" data-tone={needsYou ? Tone.Warn : undefined}>
       <div class="ticket-row ticket-role-head">
-        <Ink class="ticket-glyph" color={s?.color ?? h?.color}>{s?.glyph ?? h?.glyph ?? '○'}</Ink>
+        <Ink class="ticket-glyph" color={tone && colorOf(tone)}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} />
-        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} color={s?.color ?? h?.color}>
+        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} color={tone && colorOf(tone)}>
           {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
         </Ink>
         {a ? (
-          <button type="button" class={`b b-small ${needsYou ? 'b-warn' : 'b-line'}`} aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>
+          <Button size="small" aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>
             Go to session
-          </button>
+          </Button>
         ) : (
           <span class="ticket-role-acts">
             {e?.id && (
-              <button type="button" class="b b-line b-small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void once(() => reopenAgent(t.key, role))}>
+              <Button size="small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void once(() => reopenAgent(t.key, role))}>
                 Reopen
-              </button>
+              </Button>
             )}
-            <button type="button" class={`b b-small ${isNext ? 'b-fill' : 'b-line'}`} aria-label={`Start ${name}`} disabled={busy || (role === Role.Review && !scope)} title={role === Role.Review && !scope ? 'Tick review, test or both' : undefined} onClick={start}>
+            <Button kind={isNext ? 'main' : undefined} size="small" aria-label={`Start ${name}`} disabled={busy || (role === Role.Review && !scope)} title={role === Role.Review && !scope ? 'Tick review, test or both' : undefined} onClick={start}>
               Start
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -269,10 +272,9 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
       {!!data?.chips.length && (
         <div class="ticket-chips">
           {data.chips.map(c => (
-            <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
-              <Icon d={ICON.plus} size={14} width={2} />
+            <Button icon={ICON.plus} key={c.id} data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
               {c.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}

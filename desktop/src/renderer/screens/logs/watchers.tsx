@@ -5,10 +5,11 @@ import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
 import { Banner, Dot, Ink, Pill } from '../../parts.tsx'
 import { Tone, colorOf } from '../../states.ts'
-import { Chevron, Empty, ICON, Icon } from '../../ui.tsx'
+import { Chevron, ICON } from '../../icons.tsx'
+import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { ReadError } from '../../readerror.tsx'
-import { stopAgent } from '../session.tsx'
+import { stopAgent } from '../../stopagent.ts'
 import { watcherChat } from './chat.tsx'
 import { QuotedLine } from './lines.tsx'
 import { WatchForm } from './menus.tsx'
@@ -17,6 +18,8 @@ import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, Wa
 import { setLive, showLine } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, Tabs } from './tabs.tsx'
+import { Button, IconButton } from '../../button.tsx'
+import { PageTools } from '../../pagetools.tsx'
 
 export const MOOD: Record<Mood, string> = { needs: colorOf(Tone.Warn), know: colorOf(Tone.Note), busy: colorOf(Tone.Info), calm: colorOf(Tone.Watch), off: colorOf(Tone.Quiet), failed: colorOf(Tone.Danger) }
 const KIND: Record<ReportKind, string> = { needs_you: MOOD.needs, worth_knowing: MOOD.know, all_fine: MOOD.off }
@@ -34,11 +37,15 @@ const reply = (id: string) => {
 }
 
 const head = (
-  <header class="log-head">
-    <Tabs at={LogsTab.Watchers} />
-    <span class="grow" />
-    <PopPageButton page="logs" />
-  </header>
+  <>
+    <header class="log-head">
+      <Tabs at={LogsTab.Watchers} />
+    </header>
+    <PageTools>
+      <span class="grow" />
+      <PopPageButton page="logs" />
+    </PageTools>
+  </>
 )
 
 export function Watchers({ at }: { at: string }) {
@@ -79,18 +86,10 @@ export function Watchers({ at }: { at: string }) {
                 {running.length} of {data.limit}
               </Pill>
             )}
-            <button
-              type="button"
-              class="icon-btn small"
-              aria-label="Add a watcher"
-              title="Add a watcher"
-              onClick={() => {
+            <IconButton icon={ICON.plus} isSmall label="Add a watcher" onClick={() => {
                 open('')
                 setNew(n => n + 1)
-              }}
-            >
-              <Icon d={ICON.plus} size={12} width={2.2} />
-            </button>
+              }} />
           </div>
           {running.map(w => (
             <Item key={w.id} w={w} reports={data.reports} agent={agentOf(w)} isOn={w.id === one?.id} />
@@ -142,9 +141,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
         </span>
       </button>
       {canStop && (
-        <button type="button" class="icon-btn small stops row-x" aria-label={`Stop ${w.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)}>
-          <Icon d={ICON.stop} size={12} width={2.2} />
-        </button>
+        <IconButton icon={ICON.stop} isSmall isStop class="row-x" label={`Stop ${w.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)} />
       )}
     </div>
   )
@@ -194,32 +191,28 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
   return (
     <div class="log-acts">
       {place.length > 1 && (
-        <button
-          type="button"
-          class="b b-quiet"
-          onClick={() => {
+        <Button kind="quiet" onClick={() => {
             if (line) showLine(line, place)
             else setLive({ paths: [place], isSplit: false, query: '', off: [], time: { mode: 'live' }, target: null })
             void go({ screen: Screen.Logs, tab: 'live' })
-          }}
-        >
+          }}>
           Open in Logs
-        </button>
+        </Button>
       )}
       {!isOwn && isKnown(r.watcherId) && (
-        <button type="button" class="b b-quiet" onClick={() => reply(r.watcherId)}>
+        <Button kind="quiet" onClick={() => reply(r.watcherId)}>
           Reply
-        </button>
+        </Button>
       )}
       {r.state === ReportState.Open && (
-        <button type="button" class="b b-quiet" onClick={() => void act('PATCH', `/v1/reports/${r.id}`, { state: 'done' })}>
+        <Button kind="quiet" onClick={() => void act('PATCH', `/v1/reports/${r.id}`, { state: 'done' })}>
           Done
-        </button>
+        </Button>
       )}
       {r.kind === ReportKind.NeedsYou && r.state === ReportState.Open && (
-        <button type="button" class="b b-fill" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(r, others) })}>
+        <Button kind="main" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(r, others) })}>
           Start an agent on it
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -372,15 +365,13 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {places} · <Ink color={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
-        <button type="button" class="b b-line" aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>
-          <Icon d={ICON.panel} size={14} width={2} />
+        <Button icon={ICON.panel} aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>
           Details
-        </button>
+        </Button>
         {canStop && (
-          <button type="button" class="b b-danger" onClick={() => void stopAgent(agent, askFirst)}>
-            <Icon d={ICON.stop} size={14} width={2} />
+          <Button kind="danger" icon={ICON.stop} onClick={() => void stopAgent(agent, askFirst)}>
             Stop agent
-          </button>
+          </Button>
         )}
       </header>
       {w.problems.map(p => (

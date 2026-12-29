@@ -4,8 +4,10 @@ import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../
 import { D, ago, useApi } from '../../api.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
-import { Empty, ICON, Icon } from '../../ui.tsx'
+import { ICON, Icon } from '../../icons.tsx'
+import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
+import { Button, IconButton } from '../../button.tsx'
 
 export type Hot = { text: string; color: string }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
@@ -84,13 +86,9 @@ export function Frame({ chrome: c, count, hot, shown, sub, acts = [], isLive = f
               {hot.text}
             </Ink>
           )}
-          <button type="button" class="icon-btn small hw-dots" aria-label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop}>
-            <Icon d={ICON.more} size={14} width={4} />
-          </button>
+          <IconButton icon={ICON.more} isSmall class="hw-dots" label={`${c.kind.name} options`} aria-expanded={menu} onClick={() => setMenu(m => !m)} onPointerDown={stop} />
           {c.editing && (
-            <button type="button" class="icon-btn small stops" aria-label={`Remove ${c.kind.name}`} onClick={c.drop} onPointerDown={stop}>
-              <Icon d={ICON.close} size={12} width={2.2} />
-            </button>
+            <IconButton icon={ICON.close} isSmall isStop label={`Remove ${c.kind.name}`} onClick={c.drop} onPointerDown={stop} />
           )}
         </header>
         <div class={`hw-body${isLive ? ' live' : ''}`} inert={c.editing && !isLive}>{shown ? <ShownState shown={shown} /> : children}</div>
@@ -178,9 +176,9 @@ export function ShownState({ shown }: { shown: Shown }) {
     <div class="hw-msg" data-shown={shown.kind}>
       <Empty>{shown.kind === ShownKind.Error ? <span class="in-tone" data-tone={Tone.Danger}>{shown.text}</span> : shown.text}</Empty>
       {shown.act && (
-        <button type="button" class="b b-line" onClick={shown.act.run}>
+        <Button onClick={shown.act.run}>
           {shown.act.name}
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -188,13 +186,13 @@ export function ShownState({ shown }: { shown: Shown }) {
 
 export type Col<T> = { key: string; width: string; from?: number; to?: number; isEnd?: boolean; cell: (x: T) => ComponentChildren }
 
-export function List<T>({ px, rows, items, cols, keyOf, label, open, isHot, isOn }: { px: number; rows: number; items: readonly T[]; cols: readonly Col<T>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isHot?: (x: T) => boolean; isOn?: (x: T) => boolean }) {
+export function List<T>({ px, rows, items, cols, keyOf, label, open, isOn }: { px: number; rows: number; items: readonly T[]; cols: readonly Col<T>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isOn?: (x: T) => boolean }) {
   const shown = cols.filter(c => px >= (c.from ?? 0) && px < (c.to ?? Number.POSITIVE_INFINITY))
   const template = shown.map(c => c.width).join(' ')
   return (
     <ul class="hw-list" style={{ maxHeight: listRows(rows) * 26 }}>
       {items.map(x => (
-        <li key={keyOf(x)} class={`hw-r${isOn?.(x) ? ' sel' : isHot?.(x) ? ' hot' : ''}`} style={{ gridTemplateColumns: template }}>
+        <li key={keyOf(x)} class={`hw-r${isOn?.(x) ? ' sel' : ''}`} style={{ gridTemplateColumns: template }}>
           {open && <button type="button" class="hw-hit" aria-label={`Open ${label(x)}`} onClick={() => open(x)} />}
           {shown.map(c => (
             <span key={c.key} class={`hw-cell${c.isEnd ? ' end' : ''}`} data-col={c.key}>

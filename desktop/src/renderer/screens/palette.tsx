@@ -4,7 +4,8 @@ import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { STATE } from '../states.ts'
 import { Ink } from '../parts.tsx'
-import { autoFocus, Hit, ICON, Icon, Scrim } from '../ui.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
+import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { nameOf, whereOf } from './board.tsx'
 import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
@@ -70,14 +71,14 @@ export function Palette() {
         .filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt))
         .map(a => {
           const s = a.isStopped ? STATE.stopped : STATE[a.state]
-          return { id: a.id, glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a), pop: () => popAgent(a) }
+          return { id: a.id, glyph: <Glyph mark={s.glyph} />, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a), pop: () => popAgent(a) }
         }),
     ],
     [
       'Monitors and PRs',
       [
         ...(snapshot?.agents ?? []).flatMap(a =>
-          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: STATE.watching.glyph, color: STATE.watching.color, text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
+          a.monitors.filter(m => m.state !== MonitorState.Ended && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: <Glyph mark={STATE.watching.glyph} />, color: STATE.watching.color, text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: Screen.Monitors, id: m.key }) })),
         ),
         ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, prRef(p.forge, p.number))).map(p => ({ id: p.url, glyph: <Icon d={ICON.pr} size={14} width={2} />, color: 'var(--sub)', text: `${p.repo} ${prRef(p.forge, p.number)} · ${p.title}`, sub: isGitLab(p.forge) ? 'GitLab' : 'GitHub', run: () => go({ screen: Screen.Monitors, tab: 'prs' }) })),
       ],

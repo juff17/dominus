@@ -4,11 +4,12 @@ import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } 
 import { plainText } from '../markdown.ts'
 import { Stepper } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
 import { DetailHead, IconBox } from './approval-parts.tsx'
 import { Prose } from './draft-markdown.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
+import { Button } from '../button.tsx'
 
 export const NOTE_ID = 'note:'
 
@@ -76,9 +77,9 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
           {agent ? 'Going to the session dismisses the note.' : 'This agent has ended.'}
         </span>
         <MoreActions links={links} />
-        <button type="button" class="b b-fill" disabled={busy} onClick={() => void dismiss()}>
+        <Button kind="main" disabled={busy} onClick={() => void dismiss()}>
           {busy ? 'Dismissing…' : 'Dismiss'}
-        </button>
+        </Button>
       </div>
       <div class="stack ap-body">
         <div class="ap-part">

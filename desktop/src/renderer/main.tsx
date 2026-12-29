@@ -34,6 +34,8 @@ import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
+import { Button } from './button.tsx'
+import { Marked } from './icons.tsx'
 
 const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
 
@@ -99,7 +101,7 @@ function ToastNote() {
               {x.text}
             </a>
           ) : (
-            x.text
+            <Marked key={i}>{x.text}</Marked>
           ),
         )}
       </span>
@@ -171,10 +173,10 @@ function App() {
   const Screen = SCREENS[route.screen]
   return (
     <>
-      <TitleBar />
       <div class="shell">
         <Nav />
         <div class="grow col">
+          <TitleBar />
           <Banners />
           {warning?.kind === 'plugin' && (
             <Banner tone={Tone.Warn} isFlat testId="plugin-skew">
@@ -188,9 +190,9 @@ function App() {
                 <span class="grow">
                   This window runs Dominus {warning.app}, but dominusd runs {warning.daemon}. Restart Dominus so both run the same version.
                 </span>
-                <button type="button" class="b b-line" onClick={() => void D().app.restart()}>
+                <Button onClick={() => void D().app.restart()}>
                   Restart Dominus
-                </button>
+                </Button>
               </span>
             </Banner>
           )}

@@ -6,6 +6,7 @@ import { MOOD } from '../logs/watchers.tsx'
 import { Frame, type MenuAct, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
 import { Dot, Ink } from '../../parts.tsx'
 import { PeekKind, type WidgetProps, isOn } from './peek.ts'
+import { Button } from '../../button.tsx'
 
 const BUTTON_FROM_PX = 340
 const SERVICE_FROM_PX = 500
@@ -34,7 +35,7 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   const isHot = x.mood === Mood.Needs
   const { needs } = x
   return (
-    <li class={`hw-r hw-watch${on ? ' sel' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
+    <li class={`hw-r hw-watch${on ? ' sel' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
       <Dot size={8} color={x.isBad ? 'var(--danger)' : MOOD[x.mood]} />
       <span class="hw-watch-text">
@@ -47,9 +48,9 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
         </Ink>
       </span>
       {needs && px >= BUTTON_FROM_PX && (
-        <button type="button" class="b b-accent b-small" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>
+        <Button size="small" onClick={() => openDialog(Dialog.NewAgent, { prompt: handoff(needs.report, needs.others) })}>
           Start an agent
-        </button>
+        </Button>
       )}
       <span class="age">{short(x.at)}</span>
     </li>

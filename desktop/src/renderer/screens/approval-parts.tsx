@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
-import { Check, LineCount, Tag } from '../parts.tsx'
+import { Badge, Check, LineCount, Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import { Icon } from '../ui.tsx'
+import { Icon } from '../icons.tsx'
 import { ForgeText } from './draft-markdown.tsx'
 
 export const IconBox = ({ icon, tone, isBig }: { icon: string; tone: Tone; isBig?: boolean }) => (
@@ -55,7 +55,7 @@ export function CommitRow({ c, keep, isDropped, isRemoved }: { c: Commit; keep?:
         {c.subject}
       </span>
       {isDropped && <Tag>Dropped</Tag>}
-      {isRemoved && <Tag tone={Tone.Danger}>Removed</Tag>}
+      {isRemoved && <Badge isSmall tone={Tone.Danger}>Removed</Badge>}
       <LineCount add={c.added ?? 0} del={c.removed ?? 0} />
     </>
   )

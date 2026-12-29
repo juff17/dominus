@@ -167,7 +167,7 @@ test('the other boxes have the same mic', async () => {
 test('Settings turns it on and shows the model', async () => {
   await nav('settings')
   await page.locator('[data-section=dictation]').click()
-  await page.getByText('✓ Installed').waitFor()
+  await page.getByText('Installed').waitFor()
   await shot('dictation-settings')
   const list = page.getByRole('table', { name: 'Words to replace' })
   assert.equal(await list.count(), 0)

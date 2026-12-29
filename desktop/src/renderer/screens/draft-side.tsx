@@ -6,8 +6,9 @@ import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { type Draft, DraftState, type FieldSpec, type Fields, SprintState, type TicketFields, WRITER, WriterState } from './draft-model.ts'
 import { sprintText, typeText } from './draft-names.ts'
-import { Ink } from '../parts.tsx'
+import { Badge } from '../parts.tsx'
 import { historyOf } from './draft-threads.ts'
+import { Button } from '../button.tsx'
 
 type Version = Draft['versions'][number]
 
@@ -79,13 +80,13 @@ export function Writer({ d }: { d: Draft }) {
       <h3 class="side-label">Writer</h3>
       <div class="card" data-tone={look.tone === Tone.Warn ? Tone.Warn : undefined}>
         <span class="ticket-row">
-          <Ink as="b" class="draft-state grow" color={look.color}>
-            {look.glyph} {look.name}
-          </Ink>
+          <span class="grow">
+            <Badge look={look} />
+          </span>
           {writer && (d.writer.state === WriterState.Working || d.writer.state === WriterState.Needs) && (
-            <button type="button" class={`b b-small ${d.writer.state === WriterState.Needs ? 'b-warn' : 'b-line'}`} onClick={() => void openAgent(writer)}>
+            <Button size="small" onClick={() => void openAgent(writer)}>
               Go to session
-            </button>
+            </Button>
           )}
         </span>
         <span class="said ellipsis" title={d.repo ? `${d.skill} · ${home(d.repo)}` : d.skill}>

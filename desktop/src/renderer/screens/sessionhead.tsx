@@ -1,28 +1,36 @@
 import type { ComponentChildren } from 'preact'
 import { useRef } from 'preact/hooks'
-import { CloseButton, GlyphBox } from '../parts.tsx'
+import { CloseButton, Badge } from '../parts.tsx'
 import type { Look } from '../states.ts'
-import { ICON, Icon, useClickAway } from '../ui.tsx'
-import { AgentWhere, type Named } from './board.tsx'
+import { ICON } from '../icons.tsx'
+import { useClickAway } from '../ui.tsx'
+import { AgentRefs, type Named } from './board.tsx'
+import { RoleTag } from './roles.tsx'
+import { Button } from '../button.tsx'
 
 type HeadProps = { look: Look; a: Named; sub: string; isDocked: boolean; isOpen: boolean; onDetails: () => void; more?: ComponentChildren; main?: ComponentChildren; pop?: ComponentChildren }
 export function SessionHead({ look, a, sub, isDocked, isOpen, onDetails, more, main, pop }: HeadProps) {
   return (
     <header class="head session-head">
-      <GlyphBox look={look} isBig />
       <span class="grow">
-        <h1 class="pane-title clamp2" title={a.title} data-testid="session-title">
-          {a.title}
-        </h1>
-        <span data-testid="session-where">
-          <AgentWhere a={a} refsClass={isDocked ? 'only-narrow' : ''} />
+        <span class="session-name">
+          <h1 class="pane-title ellipsis" title={a.title} data-testid="session-title">
+            {a.title}
+          </h1>
+          <Badge look={look} />
         </span>
-        <span class="sub">{sub}</span>
+        <span class="sub session-where" data-testid="session-where">
+          <span>
+            <RoleTag role={a.role} />
+            {a.role && ' · '}
+            {sub}
+          </span>
+          <AgentRefs a={a} refsClass={isDocked ? 'only-narrow' : ''} />
+        </span>
       </span>
-      <button type="button" class={`b b-line ${isDocked ? 'only-narrow' : ''}`} data-keeps-panel aria-expanded={isOpen} onClick={onDetails}>
-        <Icon d={ICON.panel} size={14} width={2} />
+      <Button icon={ICON.panel} class={isDocked ? 'only-narrow' : undefined} data-keeps-panel aria-expanded={isOpen} onClick={onDetails}>
         Details
-      </button>
+      </Button>
       {more}
       {main}
       {pop}

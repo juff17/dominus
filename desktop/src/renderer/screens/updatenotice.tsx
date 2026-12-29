@@ -1,6 +1,7 @@
 import { D, Dialog, openDialog, say } from '../api.ts'
 import { CloseButton } from '../parts.tsx'
-import { ICON, Icon } from '../ui.tsx'
+import { ICON, Icon } from '../icons.tsx'
+import { Button } from '../button.tsx'
 
 export async function install(): Promise<void> {
   const exit = await D().app.update()
@@ -22,12 +23,12 @@ export function UpdateNotice({ version, isInstalling }: { version: string; isIns
           {isInstalling ? 'Downloading and checking it. The app restarts when it’s ready; your agents keep running.' : 'Updating restarts the app; your agents keep running.'}
         </div>
         <div class="update-btns">
-          <button type="button" class="b b-line" onClick={() => openDialog(Dialog.ReleaseNotes)}>
+          <Button onClick={() => openDialog(Dialog.ReleaseNotes)}>
             What’s new
-          </button>
-          <button type="button" class="b b-fill" disabled={isInstalling} onClick={() => void install()}>
+          </Button>
+          <Button kind="main" disabled={isInstalling} onClick={() => void install()}>
             {isInstalling ? 'Updating…' : 'Update'}
-          </button>
+          </Button>
         </div>
       </div>
       {!isInstalling && <CloseButton label="Dismiss" title="Hide until you next open Dominus" onClick={dismiss} />}

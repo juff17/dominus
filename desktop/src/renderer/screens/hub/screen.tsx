@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/hub/layout.ts'
 import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { useAdjust } from '../../effects.ts'
-import { Banner } from '../../parts.tsx'
+import { Badge, Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
-import { ICON, Icon } from '../../ui.tsx'
+import { ICON } from '../../icons.tsx'
 import { couldntRead } from '../../read-names.ts'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 import { type Chrome, Guard, type MenuChoice, ShownKind, ShownState } from './frame.tsx'
@@ -12,6 +12,8 @@ import { PopPageButton } from '../popout.tsx'
 import { PeekPanel } from './panel.tsx'
 import type { Peek } from './peek.ts'
 import { OPENS, VIEWS, useNeedsCount } from './widgets.tsx'
+import { Button, IconButton } from '../../button.tsx'
+import { PageTools } from '../../pagetools.tsx'
 
 type HubView = Layout & { isDefault: boolean; isUnreadable: boolean }
 type Failed = { message: string; retry: () => void }
@@ -286,9 +288,9 @@ export function Hub() {
       {failed && (
         <Banner tone={Tone.Danger} role="alert">
           <span class="grow">Couldn’t save the layout: {failed.message}. What you see stays until you leave.</span>
-          <button type="button" class="b b-line" onClick={failed.retry}>
+          <Button onClick={failed.retry}>
             Try again
-          </button>
+          </Button>
         </Banner>
       )}
       {read.data?.isUnreadable && (
@@ -322,47 +324,42 @@ type Counts = ReturnType<typeof useNeedsCount>
 type HeadProps = { counts: Counts; editing: boolean; canUndo: boolean; edit: () => void; done: () => void; undo: () => void; reset: () => void; adding: boolean; setAdding: (v: boolean) => void; add: (type: WidgetType) => void; layout: Layout | null }
 
 const Tally = ({ look, n, words = `${n} ${look.name.toLowerCase()}` }: { look: Look; n?: number | string; words?: string }) => (
-  <span class="in-tone" data-tone={look.tone}>
-    {look.glyph} {words}
-  </span>
+  <Badge look={look}>{words}</Badge>
 )
 
 function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, setAdding, add, layout }: HeadProps) {
   return (
-    <header class="hub-head">
+    <PageTools>
       <div class="hub-counts">
         <Tally look={STATE.needs} words={typeof counts.needs === 'number' ? needsYou(counts.needs) : `${counts.needs} need you`} />
         <Tally look={STATE.working} n={counts.working} />
-        <Tally look={STATE.failed} n={counts.failed} />
+        <Tally look={counts.failed ? STATE.failed : { ...STATE.failed, tone: Tone.Quiet }} n={counts.failed} />
         <Tally look={STATE.watching} n={counts.watching} />
       </div>
       <span class="grow" />
       {editing ? (
         <>
           {canUndo && (
-            <button type="button" class="b b-quiet" onClick={undo}>
+            <Button kind="quiet" onClick={undo}>
               Undo
-            </button>
+            </Button>
           )}
-          <button type="button" class="b b-quiet" onClick={reset}>
+          <Button kind="quiet" onClick={reset}>
             Reset
-          </button>
-          <button type="button" class="b b-line" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-            <Icon d={ICON.plus} size={14} width={2} />
+          </Button>
+          <Button icon={ICON.plus} aria-expanded={adding} onClick={() => setAdding(!adding)}>
             Add a widget
-          </button>
-          <button type="button" class="b b-fill" onClick={done}>
+          </Button>
+          <Button kind="main" onClick={done}>
             Done
-          </button>
+          </Button>
         </>
       ) : (
-        <button type="button" class="icon-btn" aria-label="Edit layout" title="Edit layout" onClick={edit} disabled={!layout}>
-          <Icon d={ICON.grid} size={14} width={2} />
-        </button>
+        <IconButton icon={ICON.grid} label="Edit layout" onClick={edit} disabled={!layout} />
       )}
       {!editing && <PopPageButton page="hub" />}
       {editing && adding && layout && <AddPanel layout={layout} add={add} />}
-    </header>
+    </PageTools>
   )
 }
 
@@ -391,9 +388,9 @@ function AddPanel({ layout, add }: { layout: Layout; add: (type: WidgetType) => 
                     </span>
                     <span class="hub-add-say ellipsis sub">{k.say}</span>
                   </span>
-                  <button type="button" class="b b-accent b-small" disabled={isFull || isAdded} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
+                  <Button size="small" disabled={isFull || isAdded} aria-label={`Add ${k.name}`} onClick={() => add(k.type)}>
                     {isAdded ? 'Added' : n ? 'Add another' : 'Add'}
-                  </button>
+                  </Button>
                 </div>
               )
             })}

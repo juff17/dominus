@@ -1,4 +1,4 @@
-import { P } from '../../../backend/core/palette.ts'
+import { P } from '../palette.ts'
 
 export const Kind = { Mermaid: 'mermaid', Svg: 'svg' } as const
 export type Kind = (typeof Kind)[keyof typeof Kind]
@@ -17,25 +17,25 @@ export const MERMAID_CONFIG = {
   fontFamily: FONT,
   themeVariables: {
     darkMode: true,
-    background: P.crust,
+    background: P.well,
     fontFamily: FONT,
     textColor: P.text,
-    primaryColor: P.surface0,
+    primaryColor: P.gray1,
     primaryTextColor: P.text,
     primaryBorderColor: P.blue,
-    secondaryColor: P.surface1,
-    tertiaryColor: P.base,
-    lineColor: P.overlay2,
-    edgeLabelBackground: P.crust,
-    clusterBkg: P.mantle,
-    clusterBorder: P.mauve,
-    noteBkgColor: P.surface1,
+    secondaryColor: P.gray2,
+    tertiaryColor: P.sheet,
+    lineColor: P.gray6,
+    edgeLabelBackground: P.well,
+    clusterBkg: P.float,
+    clusterBorder: P.violet,
+    noteBkgColor: P.gray2,
     noteTextColor: P.text,
     noteBorderColor: P.yellow,
-    actorBkg: P.surface0,
+    actorBkg: P.gray1,
     actorBorder: P.blue,
     actorTextColor: P.text,
-    signalColor: P.overlay2,
+    signalColor: P.gray6,
     signalTextColor: P.text,
     dropShadow: 'none',
   },
@@ -89,7 +89,7 @@ export function sized(svg: string): Picture {
   return { svg: svg.replace(root, tag), width, height }
 }
 
-const BACKDROP = P.crust
+const BACKDROP = P.well
 const MARGIN = 24
 const MAX_SIDE = 4096
 const SHARP = 2

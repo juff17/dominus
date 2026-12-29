@@ -1,80 +1,39 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, MonitorState, Need, Screen, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, useApi, useLive, useNav, useOnce, usePinned, useSetting } from '../api.ts'
+import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust } from '../effects.ts'
-import { Ink, Pill } from '../parts.tsx'
+import { Pill } from '../parts.tsx'
 import { STATE } from '../states.ts'
-import { Empty, HIGH_CONTEXT, ICON, Icon, Search, useEscape } from '../ui.tsx'
-import { AgentName, Lane, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
+import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
 import { PopTab } from '../../main/popaddress.ts'
-import { popAgent, popClicks, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
+import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
-import { MonitorGroup } from './monitorgroup.tsx'
-import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
-import { groupMax } from '../fold.ts'
-import { inListOrder, nextAfter, settled } from '../lastsession.ts'
-import { SideGroup } from '../sidegroup.tsx'
+import { PastView, usePast, usePastAgent } from './past.tsx'
+import { settled } from '../lastsession.ts'
 import { OpenIn, WorkTree } from './family.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
-
-const ORDER: State[] = [Lane.Needs, Lane.Working, Lane.Done, Lane.Idle]
-
-const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
-
-const stopping = new Set<string>()
-export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
-  if (stopping.has(a.id)) return false
-  stopping.add(a.id)
-  try {
-    const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
-    const live = a.monitors.filter(m => m.state !== MonitorState.Ended).length
-    const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
-    const working = a.state === Lane.Working
-    const mid = working ? ' mid-task' : ''
-    if (how !== 'job' || askFirst || working) {
-      const text = a.jobId ? `${stopWord(a).replace(' agent', ' background agent')} ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
-      if (!(await ask(text, stopWord(a), true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
-    }
-    return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
-  } finally {
-    stopping.delete(a.id)
-  }
-}
+import { Button } from '../button.tsx'
+import { useAgentList, useStop } from '../agentlist.ts'
+import { canStop, stopIcon, stopWord } from '../stopagent.ts'
+import { Queue } from './queue.tsx'
 
 export function Session() {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const [q, setQ] = useState('')
-  const askFirst = useSetting('hub.askStopAgent') !== false
-  const max = groupMax(useSetting('hub.limitGroups'), useSetting('hub.groupMax'))
-  const agents = inListOrder(
-    (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId),
-    ORDER,
-  )
-  const ql = q.toLowerCase()
-  const matching = agents.filter(x => !ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql))
-  const listed = useRef({ agents, matching })
-  listed.current = { agents, matching }
-  const stop = async (x: Agent) => {
-    const before = listed.current
-    if (!(await stopAgent(x, askFirst))) return
-    const { route: at } = currentNav()
-    if (at.screen !== Screen.Session || at.agentId !== x.id) return
-    const now = listed.current.agents
-    const next = nextAfter(before.matching, x.id, now) ?? nextAfter(before.agents, x.id, now)
-    if (next) void openAgent(next)
-  }
+  const { agents, q } = useAgentList()
+  const past = usePast(q)
+  const stop = useStop()
   const a = usePinned(agents, 'agentId')
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
   const [shellOf, setShellOf] = useState<string | null>(null)
   const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
-  const past = usePast(q)
   const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined, past.page?.agents ?? [])
   const found = shown || ended.past ? 'yes' : !snapshot || ended.isLoading ? 'loading' : 'no'
   useEffect(() => {
@@ -83,56 +42,19 @@ export function Session() {
   }, [route, found])
   const lastPast = useRef<string | null>(null)
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
-  const live = new Set(snapshot.agents.map(x => x.id))
   const pastShown = ended.past
   if (pastShown) lastPast.current = pastShown.id
   return (
     <div class="page">
-      <aside class="side agents-side" aria-label="Agents">
-        <Search label="Filter agents" value={q} onInput={setQ} />
-        {ORDER.map(state => {
-          const rows = matching.filter(x => (x.lane ?? x.state) === state)
-          if (!rows.length) return null
-          return <AgentGroup key={state} state={state} rows={rows} selected={a?.id} isSearching={Boolean(ql)} stop={stop} max={max} />
-        })}
-        <MonitorGroup ql={ql} max={max} />
-        <PastGroup past={past} live={live} selected={route.agentId} />
-      </aside>
+      {popped && <Queue />}
       {shown ? (
         <Agentview key={shown.id} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
-        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Reading the agent…' : 'This agent has ended. Pick another on the left.'}</Empty>
+        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Reading the agent…' : 'This agent has ended. Pick another in the sidebar.'}</Empty>
       )}
     </div>
-  )
-}
-
-function AgentGroup({ state, rows, selected, isSearching, stop, max }: { state: State; rows: Agent[]; selected?: string; isSearching: boolean; stop: (a: Agent) => Promise<void>; max: number }) {
-  const s = STATE[state]
-  return (
-    <SideGroup id={state} name={s.name} tone={s.tone} rows={rows} selected={selected} isSearching={isSearching} first={max}>
-      {r => (
-        <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
-          <button type="button" class={`link side-row agent-row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} {...popClicks(() => popAgent(r), () => void openAgent(r))}>
-            <span class="agent-top">
-              <Ink color={s.color}>{(r.isStopped ? STATE.stopped : s).glyph}</Ink>
-              <b class="ellipsis grow">
-                <AgentName a={r} />
-              </b>
-              <span class="age">{ago(ageOf(r))}</span>
-            </span>
-            <span class="mono ellipsis sub agent-doing">{r.cmd || r.prompt.split('\n')[0]}</span>
-          </button>
-          {canStop(r) && (
-            <button type="button" class="icon-btn small stops row-x" aria-label={`${stopWord(r).split(' ')[0]} ${nameOf(r)}`} title={stopWord(r)} onClick={() => void stop(r)}>
-              <Icon d={stopIcon(r)} size={12} width={2.2} />
-            </button>
-          )}
-        </div>
-      )}
-    </SideGroup>
   )
 }
 
@@ -167,20 +89,16 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
 const Restart = ({ a, then }: { a: Agent; then?: () => void }) => {
   const [busy, once] = useOnce()
   return (
-    <button type="button" class="b b-fill" disabled={busy} onClick={() => void once(() => act('POST', `/v1/agents/${enc(a.id)}/restart`)).then(then)}>
+    <Button kind="main" disabled={busy} onClick={() => void once(() => act('POST', `/v1/agents/${enc(a.id)}/restart`)).then(then)}>
       {busy ? 'Restarting…' : 'Restart'}
-    </button>
+    </Button>
   )
 }
 
-const stopWord = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (!a.jobId ? 'Close tab' : a.failed && !a.pane ? 'Remove agent' : 'Stop agent')
-const stopIcon = (a: Pick<Agent, 'jobId' | 'failed' | 'pane'>): string => (stopWord(a) === 'Stop agent' ? ICON.stop : ICON.close)
-
 const StopButton = ({ a, stop }: { a: Agent; stop: (a: Agent) => Promise<void> }) => (
-  <button type="button" class="b b-danger" onClick={() => void stop(a)}>
-    <Icon d={stopIcon(a)} size={14} width={2} />
+  <Button kind="danger" icon={stopIcon(a)} onClick={() => void stop(a)}>
     {stopWord(a)}
-  </button>
+  </Button>
 )
 
 const tabOf = (tab: string | undefined): PopTab => Object.values(PopTab).find(t => t === tab) ?? PopTab.Terminal
@@ -216,7 +134,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           <SessionHead
             look={s}
             a={a}
-            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), s.name, ago(ageOf(a))].filter(Boolean).join(' · ')}
+            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), ago(ageOf(a))].filter(Boolean).join(' · ')}
             isDocked={isDocked}
             isOpen={details}
             onDetails={() => setDetails(d => !d)}

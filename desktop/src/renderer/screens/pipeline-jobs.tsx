@@ -4,10 +4,11 @@ import { useAdjust, useSync } from '../effects.ts'
 import { ReadError } from '../readerror.tsx'
 import { stageOf } from '../stage-look.ts'
 import { Ink } from '../parts.tsx'
-import { ICON, Icon } from '../ui.tsx'
+import { Glyph, ICON, Icon } from '../icons.tsx'
 import type { Pipeline } from './monitors.tsx'
 import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
 import { AskProduction } from './pipe-status.tsx'
+import { Button } from '../button.tsx'
 
 const LIVE_MS = 5000
 const STILL_MS = 30_000
@@ -90,7 +91,7 @@ function LogPane({ p, job }: { p: Pipeline; job: Job }) {
           return (
             <div key={i} class="pj-line">
               <Ink aria-hidden="true" color={color}>
-                {g}
+                <Glyph mark={g} />
               </Ink>
               <span>{s.name}</span>
             </div>
@@ -112,7 +113,7 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
     <div class={`side-row line pj-job${isOn ? ' sel' : ''}`} data-job={job.name}>
       <button type="button" class="link pj-hit" aria-pressed={isOn} aria-label={`${job.name}, ${wordOf(job)}`} onClick={pick}>
         <Ink aria-hidden="true" class="pj-glyph" color={color}>
-          {g}
+          <Glyph mark={g} />
         </Ink>
         <span class="ellipsis" title={job.name} style={job.state === JobState.Waiting || job.state === JobState.Skipped ? { color: 'var(--sub)' } : undefined}>
           {job.name}
@@ -120,9 +121,9 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
         {!hasButton && <span class="mono sub">{timeOf(job, now) || wordOf(job)}</span>}
       </button>
       {hasButton && (
-        <button type="button" class={`b b-small ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} aria-label={job.scheduled ? `Undo the retry of ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
+        <Button kind={action?.isHot ? 'run' : undefined} size="small" disabled={acting.busy} aria-label={job.scheduled ? `Undo the retry of ${job.name}` : `${action?.full} ${job.name}`} onClick={() => acting.start(job)}>
           {job.scheduled ? 'Undo' : action?.short}
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -141,7 +142,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
     <section aria-label={job.name} class="pj-pane">
       <header>
         <Ink aria-hidden="true" class="pj-glyph" color={color}>
-          {g}
+          <Glyph mark={g} />
         </Ink>
         <h3 class="sect ellipsis" title={job.name}>
           {job.name}
@@ -152,18 +153,18 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />
         {job.url && (
-          <button type="button" class="b b-line" onClick={() => openUrl(job.url)}>
+          <Button onClick={() => openUrl(job.url)}>
             Job
             <Icon d={ICON.external} size={12} width={2.2} />
-          </button>
+          </Button>
         )}
         {acting.asking === job.id ? (
           <AskProduction busy={acting.busy} no={acting.stop} yes={() => acting.sure(job)} />
         ) : (
           (action || job.scheduled) && (
-            <button type="button" class={`b ${action?.isHot ? 'b-warn' : 'b-line'}`} disabled={acting.busy} onClick={() => acting.start(job)}>
+            <Button kind={action?.isHot ? 'run' : undefined} disabled={acting.busy} onClick={() => acting.start(job)}>
               {job.scheduled ? 'Undo' : action?.isHot ? `${action.full} ${job.name}` : action?.full}
-            </button>
+            </Button>
           )
         )}
       </header>

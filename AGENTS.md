@@ -24,7 +24,8 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 - `backend/` is layered, lowest first: core, settings, agents, services, then bin, daemon, mcp and release.
 - `desktop/src/main` is Electron, `desktop/src/renderer` is the app, and `docs/api/openapi.yaml` is the contract of the API between it and dominusd.
 - Every word a user reads is in `backend/core/text.json`, or in the component that shows it.
-- Colors, text sizes and corners are in `theme/verdigris.json`, shared parts in `desktop/src/renderer/parts.tsx`, and hooks to use in place of `useEffect` in `desktop/src/renderer/effects.ts`.
+- Colors, sizes and corners are in `theme/app.json`, buttons in `desktop/src/renderer/button.tsx`, icons in `icons.tsx`, other shared parts in `parts.tsx`, and styles in `styles/`. `docs/design.md` says how they fit together.
+- Hooks to use in place of `useEffect` are in `desktop/src/renderer/effects.ts`.
 - Tests use made-up names only, imported from `tests/fixtures/names.ts`: never a real repo, login, ticket key, team or environment.
 - Use what's there before you write a helper: `backend/core/json.ts`, `lock.ts`, `log.ts`, `git.ts` and `proc.ts`.
 

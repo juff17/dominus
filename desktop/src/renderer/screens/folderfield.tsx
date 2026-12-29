@@ -4,7 +4,8 @@ import { useAdjust } from '../effects.ts'
 import { bare, matching, startedOver, typedPath, under, upFrom } from '../folderpath.ts'
 import { Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import { Chevron, Empty, Hit, ICON, Icon } from '../ui.tsx'
+import { Chevron, ICON, Icon } from '../icons.tsx'
+import { Empty, Hit } from '../ui.tsx'
 
 type Folder = { name: string; isRepoRoot: boolean; hasFolders: boolean }
 type Inside = { path: string; exists: boolean; isReadable: boolean; folders: Folder[]; files?: { name: string }[] }

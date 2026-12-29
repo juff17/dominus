@@ -1,5 +1,7 @@
 import { type Screen, useNav } from '../api.ts'
-import { ICON, Icon } from '../ui.tsx'
+import { IconButton } from '../button.tsx'
+import { ICON } from '../icons.tsx'
+import { ToolSlot } from '../pagetools.tsx'
 import { WindowsMenu } from './popout.tsx'
 import { toggleTermPanel, useTermPanel } from './termpanel.tsx'
 import { WinButtons } from './winbuttons.tsx'
@@ -23,15 +25,12 @@ export function TitleBar() {
   const { isOpen } = useTermPanel()
   return (
     <header class="titlebar" data-testid="titlebar">
-      <span class="title">
-        <Icon d={ICON[route.screen]} size={15} color="var(--dim)" />
-        <span class="ellipsis">{NAME[route.screen]}</span>
-      </span>
+      <h1>{NAME[route.screen]}</h1>
+      <ToolSlot />
+      <WindowsMenu />
+      <IconButton icon={ICON.sidePanel} class="term-toggle" data-termpanel-toggle label="Terminal" title="Terminal (Ctrl+`)" aria-pressed={isOpen} onClick={toggleTermPanel} />
+      <span class="bar-rule" aria-hidden="true" />
       <div class="win-btns">
-        <WindowsMenu />
-        <button type="button" class={`win-btn${isOpen ? ' on' : ''}`} data-termpanel-toggle aria-label="Terminal" aria-pressed={isOpen} title="Terminal (Ctrl+`)" onClick={toggleTermPanel}>
-          <Icon d={ICON.terminal} size={15} />
-        </button>
         <WinButtons />
       </div>
     </header>

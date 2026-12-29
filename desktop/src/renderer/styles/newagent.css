@@ -1,0 +1,29 @@
+.folder-field { anchor-scope: --folder-field; min-width: 0; }
+.folder-field .field { anchor-name: --folder-field; }
+.folder-typed { position: relative; flex: 1; min-width: 0; height: 20px; }
+.folder-typed input, .folder-rest { position: absolute; inset: 0; width: 100%; padding: 0; font: 400 var(--text-md)/20px var(--font-mono); }
+.folder-rest { overflow: hidden; white-space: pre; color: var(--sub); }
+.folder-rest span { visibility: hidden; }
+.folder-menu { position: fixed; position-anchor: --folder-field; inset: auto; top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; width: max(anchor-size(width), 380px); max-width: 92vw; max-height: var(--folder-room, none); margin: 4px 0; color: var(--fg); }
+.folder-menu > * { flex-shrink: 0; }
+.folder-menu > .folder-rows { flex: 0 1 auto; min-height: 0; }
+.folder-rows { max-height: 230px; overflow: auto; }
+.folder-rows .menu-opt { width: 100%; align-items: center; }
+.folder-rows .menu-opt.mono { font-family: var(--font-mono); }
+.folder-rows .menu-opt.sub { color: var(--sub); }
+.folder-rows .menu-opt[aria-selected=true] { background: var(--raised); }
+.folder-more { width: 14px; display: flex; flex-shrink: 0; color: var(--dim); }
+.folder-rows .pane-said { padding: 12px 16px; font-family: var(--font-ui); }
+.folder-rows .tag { background: var(--border); color: var(--fg); }
+.folder-menu .key-hints { margin: 6px -6px -6px; padding: 8px 16px; border-top: 1px solid var(--hairline); }
+.hub-start-prs .host-problem { display: flex; }
+.hub-start-prs .host-problem .banner { flex: 1; }
+.agent-form { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; overflow: auto; }
+.agent-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 14px 16px; }
+.agent-top-lbl { align-self: start; padding-top: 8px; }
+.agent-folder { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.field-err { color: var(--danger); font-size: var(--text-sm); }
+.agent-recent { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-recent > .said { align-self: center; }
+.agent-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.agent-switches { display: flex; flex-wrap: wrap; gap: 22px; }

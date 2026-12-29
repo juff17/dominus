@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { str } from '../../../backend/core/json.ts'
-import { P } from '../../../backend/core/palette.ts'
+import { ICON_COLORS, P } from '../palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
@@ -76,13 +76,13 @@ async function checkSkew(): Promise<void> {
   }
 }
 
-const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 600 }
+const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 540 }
 const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }
 
 function createWindow({ hash, isPopout }: { hash?: string; isPopout: boolean }): BrowserWindow {
   const win = new BrowserWindow({
     ...(isPopout ? POPOUT : MAIN),
-    backgroundColor: P.mantle,
+    backgroundColor: P.well,
     title: 'Dominus',
     autoHideMenuBar: true,
     frame: false,
@@ -308,7 +308,7 @@ ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
 
 const tray = trayHolder({
   make: () => {
-    const { bgra, size } = iconPixels({ gear: P.patina, tile: P.mantle })
+    const { bgra, size } = iconPixels(ICON_COLORS)
     const icon = new Tray(nativeImage.createFromBitmap(Buffer.from(bgra), { width: size, height: size }))
     icon.setToolTip('Dominus')
     icon.setContextMenu(

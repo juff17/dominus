@@ -128,7 +128,7 @@ test('arrange the Hub: drag a widget, make it taller, remove one, undo, and find
     return { y, height: Math.round(height) }
   }
   await widget('Notes').waitFor()
-  await hub.getByRole('button', { name: 'Edit layout' }).click()
+  await page.getByRole('button', { name: 'Edit layout' }).click()
 
   const grip = await widget('Notes').getByRole('heading', { name: 'Notes' }).boundingBox()
   const over = await widget('Tickets').boundingBox()
@@ -148,19 +148,18 @@ test('arrange the Hub: drag a widget, make it taller, remove one, undo, and find
   await widget('Monitors').waitFor()
   await widget('PRs').getByRole('button', { name: 'Remove PRs' }).click()
   await widget('PRs').waitFor({ state: 'detached' })
-  await hub.getByRole('button', { name: 'Done' }).click()
+  await page.getByTestId('titlebar').getByRole('button', { name: 'Done' }).click()
 
   await until('the layout saved', async () => !(await d.get('/v1/hub')).body.widgets.some(x => x.type === 'prs'))
   await page.reload()
-  await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await nav('board')
   await nav('hub')
-  await hub.getByRole('button', { name: 'Edit layout' }).click()
+  await page.getByRole('button', { name: 'Edit layout' }).click()
   const [notes, tickets] = [await place('Notes'), await place('Tickets')]
   assert.ok(notes.y < tickets.y && notes.height > height, `Notes is not where it was put: ${JSON.stringify({ notes, tickets })}`)
   assert.equal(await widget('PRs').count(), 0)
   assert.equal(await widget('Monitors').count(), 1)
-  await hub.getByRole('button', { name: 'Done' }).click()
+  await page.getByTestId('titlebar').getByRole('button', { name: 'Done' }).click()
 })
 
 test('reopen a past agent: find it in Past, read what it did, and carry on with it', async () => {

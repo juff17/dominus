@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { type ProposalSummary, act, enc } from '../api.ts'
 import { Tone } from '../states.ts'
-import { ICON } from '../ui.tsx'
+import { ICON } from '../icons.tsx'
 import { IconBox, RowText } from './approval-parts.tsx'
 
 export function UnderWay({ box, title, message, action, onClick }: { box: ComponentChildren; title: string; message: string; action: string; onClick: () => void }) {

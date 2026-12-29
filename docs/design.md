@@ -1,0 +1,37 @@
+# The desktop app's look
+
+How the design fits together, and where to change it. Nothing about the look is typed by hand in a screen: the checks fail on a raw color, size or corner, a button built by hand, and a style nothing uses.
+
+## Where things are
+
+| To change | Edit |
+|---|---|
+| Colors, text sizes, corners, shadows, control heights | `theme/app.json`, then run `node theme/build.mjs` |
+| Buttons | `button.tsx` for what there is, `.b` in `styles/parts.css` for how it looks |
+| Icons and state marks | `icons.tsx`: `ICON` for drawings, `ART` for the marks a state has |
+| What a state is called, its mark and its color | `STATE` in `states.ts` |
+| Badges, counts, tags, banners, dialogs | `parts.tsx`, styled in `styles/parts.css` |
+| The window: title bar, page tools, sidebar, sheet | `screens/titlebar.tsx`, `pagetools.tsx`, `screens/nav.tsx`, `screens/queue.tsx`, styled in `styles/shell.css` and `styles/sidebar.css` |
+| One screen | its file in `styles/`, for layout only |
+
+Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in the order they apply.
+
+## Rules
+
+- **Surfaces, darkest first:** `--window` behind everything and in wells, such as lanes and terminals, `--bg` for the sheet, `--float` for drawers and dialogs, `--card` for cards and menus.
+- **Controls follow their surface.** Buttons and fields use `--control` and `--control-hover`. A surface lighter than the sheet sets both one step lighter, in the list in `styles/base.css`. Add a new surface there, and never recolor a button inside it.
+- **Scrollbars:** `styles/base.css` draws them all, thin and shown on hover. A list under a heading scrolls by itself, so its scrollbar starts below the heading. To show one all the time, set `--thumb` on the list.
+- **White is for the main action**, one per place: `kind="main"`. Every other button is grey, and color goes in its icon. Red fills a button only in the question that confirms.
+- **A state is a `Badge`** with its mark and word. Color never says something alone.
+- **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
+- **Lists that can grow scroll** under a heading that stays. The sidebar shows five agents that need you, then the rest on request.
+
+## Small windows
+
+The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100 px wide the sidebar starts folded and opens over the page. Under 820 px high its folded strip gets tighter. `desktop/tests/layout.test.mjs` opens every screen at every size and fails on anything cut off or overlapping.
+
+## A new theme
+
+1. Change `theme/app.json` and run `node theme/build.mjs`. `tests/contract/colors.test.mjs` checks that text stays readable on every surface.
+2. Run `npm run look -- all --compare` and look at each screen.
+3. Change parts before screens. A screen that needs its own color usually means a part is missing.

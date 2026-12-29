@@ -3,6 +3,7 @@ import { ago } from '../api.ts'
 import { autoFocus } from '../ui.tsx'
 import { Prose } from './draft-markdown.tsx'
 import type { Said, Thread } from './draft-threads.ts'
+import { Button } from '../button.tsx'
 
 type Show = (n: number) => void
 
@@ -57,12 +58,12 @@ function Reply({ busy, send, close }: { busy: boolean; send: (text: string) => P
           close()
         }}
       />
-      <button type="button" class="b b-line" onClick={close}>
+      <Button onClick={close}>
         Cancel
-      </button>
-      <button type="submit" class="b b-fill" disabled={busy || !text.trim()}>
+      </Button>
+      <Button kind="main" isSubmit disabled={busy || !text.trim()}>
         {isSending ? 'Replying…' : 'Reply'}
-      </button>
+      </Button>
     </form>
   )
 }

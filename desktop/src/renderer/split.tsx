@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { EVEN, Fold, type Split, percentOf, savedShare, splitAt, stepped, wholeHeight } from './split-model.ts'
 import { Dot, Pill } from './parts.tsx'
-import { ICON, Icon } from './ui.tsx'
+import { ICON, Icon } from './icons.tsx'
+import { IconButton } from './button.tsx'
 
 const GAP = 14
 
@@ -16,9 +17,7 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
       <h2>{p.name}</h2>
       {Boolean(p.count) && <Pill>{p.count}</Pill>}
       <span class="ellipsis grow sub">{p.sub}</span>
-      <button type="button" class="icon-btn" aria-label={label} title={label} onClick={onAlone}>
-        <Icon d={isAlone ? ICON.shrink : ICON.grow} size={14} width={2} />
-      </button>
+      <IconButton icon={isAlone ? ICON.shrink : ICON.grow} label={label} onClick={onAlone} />
     </header>
   )
 }

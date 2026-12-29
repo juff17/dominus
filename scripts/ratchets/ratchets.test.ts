@@ -24,7 +24,9 @@ import {
   parseBaseline,
   prune,
   RATCHETS,
+  handMade,
   rawLooks,
+  unusedStyles,
   report,
   suppressions,
 } from './ratchets.ts'
@@ -207,6 +209,26 @@ test('the desktop app’s inline styles and hand-typed looks are counted, but no
   ])
   assert.deepEqual([...(await inlineStyles.collect(ctx(files)))], [[at('screens/board.tsx'), 2]])
   assert.deepEqual([...(await rawLooks.collect(ctx(files)))], [[at('screens/board.tsx'), 1], [at('app.css'), 3]])
+})
+
+test('a part built by hand is counted, but not where the parts are made', async () => {
+  const at = (path: string) => `desktop/src/renderer/${path}`
+  const files = new Map([
+    [at('screens/a.tsx'), '<button class="b b-main" /><button class={`icon-btn${x}`} /><span class="badge" /><div class="board" /><Button class="b-wide" /><button class={q ? \'b b-danger\' : \'b\'} /><i class="grow pill" /><i class="toggle-pill tree-glyph" />'],
+    [at('button.tsx'), '<button class="b" />'],
+    [at('screens/a.test.tsx'), '<button class="b" />'],
+  ])
+  assert.deepEqual([...(await handMade.collect(ctx(files)))], [[at('screens/a.tsx'), 5]])
+})
+
+test('a class no component names is counted, and one put together from parts is not', async () => {
+  const at = (path: string) => `desktop/src/renderer/${path}`
+  const files = new Map([
+    [at('styles/a.css'), '.used, .gone { color: red; }\n.dialog.w-small .lost { width: 1.5px; background: url(x.png); }\n.hljs-title { }'],
+    [at('styles/b.css'), '.used, .dot8 { }'],
+    [at('a.tsx'), '<a class={`used dialog w-${size} dot${n}`} />'],
+  ])
+  assert.deepEqual([...(await unusedStyles.collect(ctx(files)))], [[at('styles/a.css'), 2]])
 })
 
 test('direct effects are counted by hook, so useLayoutEffect is no way around useEffect', async () => {

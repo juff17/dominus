@@ -5,6 +5,7 @@ import { Tone } from '../states.ts'
 import type { Pipeline } from './monitors.tsx'
 import { Ink } from '../parts.tsx'
 import { type Act, actOf, callsOf, saidOf } from './pipe-act-model.ts'
+import { Button } from '../button.tsx'
 
 type Props = { tally: Tally; pipes: readonly Pipeline[] }
 const NAME: Record<Act['kind'], string> = { retry: 'Retry', undo: 'Undo', run: 'Run' }
@@ -19,18 +20,18 @@ export function PipeText({ tally, pipes }: Props) {
 }
 
 export function AskProduction({ busy, title, isSmall, no, yes }: { busy: boolean; title?: string; isSmall?: boolean; no: () => void; yes: () => void }) {
-  const size = isSmall ? ' b-small' : ''
+  const size = isSmall ? 'small' : undefined
   return (
     <fieldset class="pipe-ask" aria-label="Run on production?">
       <span class="pipe-ask-text in-tone" data-tone={Tone.Warn}>
         Run on production?
       </span>
-      <button type="button" class={`b b-line${size}`} onClick={no}>
+      <Button size={size} onClick={no}>
         No
-      </button>
-      <button type="button" class={`b b-warn${size}`} disabled={busy} title={title} onClick={yes}>
+      </Button>
+      <Button kind="run" size={size} disabled={busy} title={title} onClick={yes}>
         Run it
-      </button>
+      </Button>
     </fieldset>
   )
 }
@@ -52,8 +53,8 @@ export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) =
   const isProduction = act.kind !== 'undo' && act.isProduction
   if (asked === key && isProduction) return <AskProduction isSmall busy={busy} title={what} no={() => setAsked('')} yes={go} />
   return (
-    <button type="button" class={`b b-small ${act.kind === 'run' ? 'b-warn' : 'b-line'}`} disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsked(key) : go())}>
+    <Button kind={act.kind === 'run' ? 'run' : undefined} size="small" disabled={busy} title={what} onClick={() => (isProduction ? ask?.(act) || setAsked(key) : go())}>
       {NAME[act.kind]}
-    </button>
+    </Button>
   )
 }

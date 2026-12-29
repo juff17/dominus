@@ -7,18 +7,22 @@ import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
-import { Banner, Ink, Pill, Tag } from '../parts.tsx'
+import { Badge, Banner, Ink, Pill, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
-import { Empty, ICON, Icon, Search, useClickAway } from '../ui.tsx'
+import { Glyph, ICON, Marked } from '../icons.tsx'
+import { Empty, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { statusLine } from './ticket-pr.tsx'
+import type { Line } from './ticket-trail.ts'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
 import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
 import { useTicketMoves } from './ticket-moves.ts'
 import { onBoard, statusOf } from './ticket-search.ts'
+import { Button, IconButton } from '../button.tsx'
+import { PageTools } from '../pagetools.tsx'
 
 export const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 export type Lane = (typeof Lane)[keyof typeof Lane]
@@ -77,8 +81,7 @@ export function Tickets() {
   return (
     <div class="page">
       <main class="main" aria-label="Tickets">
-        <header class="head">
-          <h1>Tickets</h1>
+        <PageTools>
           {data.board && (
             <span class="sub">
               {data.board.name}
@@ -88,20 +91,17 @@ export function Tickets() {
           <span class="grow" />
           <span class="said ticket-read">
             {isReading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
-            <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh" disabled={isReading} onClick={() => void act('POST', '/v1/tickets/refresh')}>
-              <Icon d={ICON.refresh} size={14} width={2} />
-            </button>
+            <IconButton icon={ICON.refresh} label="Refresh" disabled={isReading} onClick={() => void act('POST', '/v1/tickets/refresh')} />
           </span>
           {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={210} />}
           <MoreActions isFolded links={isSetup ? [] : menu} />
           {data.board && (
-            <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
-              <Icon d={ICON.plus} size={14} width={2} />
+            <Button icon={ICON.plus} onClick={() => setCreating(true)}>
               Create ticket
-            </button>
+            </Button>
           )}
           <PopPageButton page="tickets" />
-        </header>
+        </PageTools>
         {data.board && (
           <div role="tablist" aria-label="Tickets views" class="tabs">
             <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: Screen.Tickets })}>
@@ -182,6 +182,20 @@ export const TicketParent = ({ name }: { name?: string }) =>
     </span>
   ) : null
 
+function StatusLine({ line }: { line: Line }) {
+  if (line.role)
+    return (
+      <Badge isSmall tone={line.tone}>
+        <Marked>{line.text}</Marked>
+      </Badge>
+    )
+  return (
+    <span class="ellipsis in-tone" data-tone={line.tone}>
+      <Marked>{line.text}</Marked>
+    </span>
+  )
+}
+
 function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
   const line = statusLine(t, lead)
   return (
@@ -195,19 +209,18 @@ function TicketCard({ t, lead, isOn, isMoving, drag }: { t: Ticket; lead: Lead |
       <span class="ticket-title">{t.title}</span>
       <TicketParent name={t.parent} />
       {(isMoving || line.text) && (
-        <Ink data-status-line class="ellipsis ticket-line" color={isMoving ? undefined : line.color} title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
-          {isMoving ? 'moving in Jira…' : line.text}
-          {!isMoving && line.role && (
-            <>
-              {' '}
-              <RoleTag role={TICKET_ROLE[line.role]} />
-            </>
+        <span data-status-line class="ticket-line" title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
+          {isMoving ? (
+            <span class="sub">moving in Jira…</span>
+          ) : (
+            <StatusLine line={line} />
           )}
-        </Ink>
+          {!isMoving && line.role && <RoleTag role={TICKET_ROLE[line.role]} />}
+        </span>
       )}
       {t.startFailed && !t.agents[t.startFailed.role] && (
         <span data-start-failed={t.startFailed.role} title={t.startFailed.message} class="clamp2 ticket-failed">
-          {STATE.failed.glyph} {ROLE_NAME[t.startFailed.role]} didn’t start: {failedWhy(t)}
+          <Glyph mark={STATE.failed.glyph} /> {ROLE_NAME[t.startFailed.role]} didn’t start: {failedWhy(t)}
         </span>
       )}
     </button>
@@ -221,9 +234,9 @@ const Mark = { Ok: 'ok', Warn: 'warn', No: 'no', Wait: 'wait' } as const
 type Mark = (typeof Mark)[keyof typeof Mark]
 const MARK: Record<Mark, Look> = {
   ok: lookOf('✓', Tone.Ok, 'Set'),
-  warn: lookOf('!', Tone.Warn, 'Warning'),
+  warn: lookOf('▲', Tone.Warn, 'Warning'),
   no: lookOf('✗', Tone.Danger, 'Missing'),
-  wait: lookOf('…', Tone.Quiet, 'Waiting'),
+  wait: lookOf('◌', Tone.Quiet, 'Waiting'),
 }
 
 function Setup({ v, pick }: { v: View; pick: () => void }) {
@@ -244,14 +257,14 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
   ]
   const isReady = !keysMissing.length
   const choose = (
-    <button type="button" key="board" class={`b ${isReady ? 'b-fill' : 'b-line'}`} disabled={!isReady} onClick={pick} title={isReady ? undefined : 'Set the Jira login in Settings › Jira first'}>
+    <Button key="board" kind={isReady ? 'main' : undefined} disabled={!isReady} onClick={pick} title={isReady ? undefined : 'Set the Jira login in Settings › Jira first'}>
       Choose a board
-    </button>
+    </Button>
   )
   const jira = (
-    <button type="button" key="jira" class={`b ${isReady ? 'b-line' : 'b-fill'}`} onClick={() => go({ screen: Screen.Settings, id: 'jira' })}>
+    <Button key="jira" kind={isReady ? undefined : 'main'} onClick={() => go({ screen: Screen.Settings, id: 'jira' })}>
       Set up Jira in Settings…
-    </button>
+    </Button>
   )
   return (
     <section aria-label="Set up Tickets" class="stack ticket-setup">
@@ -262,16 +275,16 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
       <div class="card">
         {rows.map(([name, m, text]) => (
           <div key={name} data-setup={name}>
-            <Ink as="b" color={MARK[m].color}>{MARK[m].glyph}</Ink>
+            <Ink as="b" color={MARK[m].color}><Glyph mark={MARK[m].glyph} /></Ink>
             <span>{name}</span>
             <Ink class="sub" color={m === Mark.No && name === 'Test call' ? MARK.no.color : undefined}>{text}</Ink>
           </div>
         ))}
       </div>
       <div class="ticket-chips">
-        <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
+        <Button onClick={() => void act('POST', '/v1/tickets/refresh')}>
           Check again
-        </button>
+        </Button>
         {isReady ? [jira, choose] : [choose, jira]}
       </div>
     </section>
