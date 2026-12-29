@@ -50,6 +50,14 @@ test('tickets: details give the text as Markdown, links and comments, and say wh
   assert.equal(err, null)
   assert.match(details.description, /^As a partner.*\n\n## Acceptance Criteria\n\n- \[ \] The 101st call in a minute returns 429\n- \[x\] Other tenants are not affected$/s)
   assert.deepEqual([details.reporter, details.labels, details.links[0].how, details.links[0].key], ['Sam Lee', ['exports'], 'blocks', 'ENG-4'])
+  assert.deepEqual(details.fields.map(f => [f.name, f.kind, f.value]), [
+    ['Design', 'link', 'https://design.example.com/exports'],
+    ['Due date', 'date', '2027-01-15'],
+    ['Product area', 'text', 'Partners / Exports'],
+    ['Reviewers', 'person', 'Sam Lee, Kit Moss'],
+    ['Rollout notes', 'long', 'Turn it on for one partner first.'],
+    ['Software engineer', 'person', 'Robin Vale'],
+  ])
   assert.deepEqual([details.commentCount, details.comments[0].by, details.comments[0].body], [1, 'Sam Lee', 'Partners share one key, so limit per tenant.'])
   const none = (await get('/v1/tickets/ENG-2/details')).body
   assert.equal(none.details, null)

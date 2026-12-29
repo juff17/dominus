@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Ended, type TicketPr, branchText, endedLine, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
+import { type Ended, type TicketPr, branchText, endedLine, fieldDate, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
 
 const open = (o: Partial<TicketPr> = {}): TicketPr => ({
   url: 'u',
@@ -61,4 +61,10 @@ test('an agent that needs you shows its question, and any other its recap', () =
   assert.equal(saidBy({ state: 'needs', recap: 'Added limits', last }), 'Which limit?')
   assert.equal(saidBy({ state: 'done', recap: 'Added limits', last }), 'Added limits')
   assert.equal(saidBy({ state: 'working', last: { who: 'you', text: 'go' } }), '')
+})
+
+test('a field’s date is the day Jira gives, and one that can’t be read is shown as it is', () => {
+  assert.equal(fieldDate({ kind: 'date', value: '2027-01-15' }, 'en-US'), 'Jan 15, 2027')
+  assert.match(fieldDate({ kind: 'datetime', value: '2027-01-15T12:30:00.000+0000' }, 'en-US'), /^Jan 1[56], 2027, /)
+  assert.equal(fieldDate({ kind: 'date', value: 'soon' }), 'soon')
 })

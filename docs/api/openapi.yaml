@@ -5689,12 +5689,23 @@ components:
 
     TicketDetails:
       type: object
-      required: [description, components, labels, reporter, links, comments, commentCount]
+      required: [description, components, labels, reporter, fields, links, comments, commentCount]
       properties:
         description: { type: string, description: Markdown }
         components: { type: array, items: { type: string } }
         labels: { type: array, items: { type: string } }
         reporter: { type: string, description: Empty when the tracker names nobody }
+        fields:
+          type: array
+          description: Every other field the ticket has a value for, custom ones too, by name
+          items:
+            type: object
+            required: [id, name, kind, value]
+            properties:
+              id: { type: string, example: customfield_10050 }
+              name: { type: string, example: Software engineer }
+              kind: { type: string, enum: [text, long, person, date, datetime, link], description: "How to show the value: long is Markdown, and date and datetime are ISO" }
+              value: { type: string, description: "Several values are joined with commas" }
         links:
           type: array
           items:

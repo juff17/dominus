@@ -1,3 +1,4 @@
+import { ShownKind, type TicketField } from '../../../../backend/services/tickets/ticket-field.ts'
 import type { Mark } from '../marks.ts'
 import { Tone } from '../states.ts'
 import { ROLE_NAME, Role } from './ticket-model.ts'
@@ -91,9 +92,16 @@ export type TicketDetails = {
   components: string[]
   labels: string[]
   reporter: string
+  fields: TicketField[]
   links: { how: string; key: string; type: string; typeIcon?: string; title: string; url: string; status: string; isDone: boolean }[]
   comments: { id: string; by: string; at: number; body: string }[] | null
   commentCount: number
+}
+
+export function fieldDate(f: Pick<TicketField, 'kind' | 'value'>, locale?: string): string {
+  const at = new Date(f.kind === ShownKind.Date ? `${f.value}T00:00` : f.value)
+  if (Number.isNaN(at.getTime())) return f.value
+  return f.kind === ShownKind.Date ? at.toLocaleDateString(locale, { dateStyle: 'medium' }) : at.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export const nextRole = (hasRun: (role: Role) => boolean): Role | undefined => {

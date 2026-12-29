@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
+import { ShownKind, type TicketField } from '../../../../backend/services/tickets/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
 import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
@@ -14,7 +15,7 @@ import type { EpicColors } from './epic-colors.ts'
 import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
-import { type TicketDetails, howOf, nextRole, saidBy } from './ticket-trail.ts'
+import { type TicketDetails, fieldDate, howOf, nextRole, saidBy } from './ticket-trail.ts'
 import type { Ticket } from './tickets.tsx'
 import { Button } from '../button.tsx'
 
@@ -70,6 +71,12 @@ function TicketText({ d }: { d: TicketDetails }) {
   return (
     <>
       {d.description ? <TicketMarkdown body={d.description} label="Description" /> : <Empty isSmall>No description in Jira.</Empty>}
+      {d.fields.filter(f => f.kind === ShownKind.Long).map(f => (
+        <section key={f.id} aria-label={f.name}>
+          <h3 class="sect">{f.name}</h3>
+          <TicketMarkdown body={f.value} label={f.name} />
+        </section>
+      ))}
       {d.links.length > 0 && (
         <section aria-label="Linked">
           <h3 class="sect">
@@ -111,15 +118,30 @@ function TicketText({ d }: { d: TicketDetails }) {
   )
 }
 
+function FieldValue({ f }: { f: TicketField }) {
+  if (f.kind === ShownKind.Date || f.kind === ShownKind.Datetime) return <>{fieldDate(f)}</>
+  if (f.kind !== ShownKind.Link) return <>{f.value}</>
+  return (
+    <button type="button" class="text-link" title="Open in the browser" onClick={() => void D().open.url(f.value).then(opened)}>
+      {f.value}
+    </button>
+  )
+}
+
 function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: EpicColors }) {
   const updated = Date.parse(t.updated ?? '')
-  const rows: [string, ComponentChildren][] = [
+  const fields = d?.fields.filter(f => f.kind !== ShownKind.Long) ?? []
+  const rowOf = (f: TicketField): [string, ComponentChildren, string] => [f.name, <FieldValue f={f} />, f.id]
+  const rows: [string, ComponentChildren, string?][] = [
+    ['Assignee', t.assignee?.name || 'Unassigned'],
+    ...fields.filter(f => f.kind === ShownKind.Person).map(rowOf),
+    ['Reporter', d?.reporter ?? ''],
     ['Epic', t.parent && <Epic name={t.parent} colors={colors} />],
     ['Priority', t.priority && <span class="ticket-priority"><JiraIcon path={t.priorityIcon} />{t.priority}</span>],
-    ['Reporter', d?.reporter ?? ''],
     ['Points', t.points === undefined ? '' : String(t.points)],
     ['Labels', d?.labels.join(', ') ?? ''],
     ['Components', d?.components.join(', ') ?? ''],
+    ...fields.filter(f => f.kind !== ShownKind.Person).map(rowOf),
     ['Updated', updated > 0 ? ago(updated) : ''],
   ]
   return (
@@ -128,8 +150,8 @@ function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: E
       <dl class="facts">
         {rows
           .filter(([, value]) => value)
-          .map(([name, value]) => (
-            <div key={name}>
+          .map(([name, value, id]) => (
+            <div key={id ?? name}>
               <dt class="sub">{name}</dt>
               <dd>{value}</dd>
             </div>
