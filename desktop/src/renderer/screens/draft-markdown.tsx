@@ -228,8 +228,11 @@ export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedB
 
 type Shown = { body: string; label: string }
 
-function WithBoxes({ was, body, label }: Shown & { was: string }) {
-  const shown = useMemo(() => diffMarkdown(was, body).blocks, [was, body])
+const asIs = (text: string): string => text
+
+function WithBoxes({ was, body, label, read }: Shown & { was: string; read: (text: string) => string }) {
+  const shown = useMemo(() => diffMarkdown(read(was), read(body)).blocks, [was, body, read])
+  if (!shown.length) return <span class="sub">Only hidden HTML, so nothing shows once it’s posted.</span>
   return (
     <HasBoxes.Provider value>
       <Markdown blocks={shown} label={label} />
@@ -237,9 +240,9 @@ function WithBoxes({ was, body, label }: Shown & { was: string }) {
   )
 }
 
-export const ForgeText = ({ was, body, label }: Shown & { was?: string | null }) => <WithBoxes was={forgeMarkdown(was ?? body)} body={forgeMarkdown(body)} label={label} />
+export const ForgeText = ({ was, body, label }: Shown & { was?: string | null }) => <WithBoxes was={was ?? body} body={body} label={label} read={forgeMarkdown} />
 
-export const TicketMarkdown = ({ body, label }: Shown) => <WithBoxes was={body} body={body} label={label} />
+export const TicketMarkdown = ({ body, label }: Shown) => <WithBoxes was={body} body={body} label={label} read={asIs} />
 
 export const Prose = ({ toCode = null, ...shown }: Shown & { toCode?: ToCode | null }) => (
   <CodeRefs.Provider value={toCode}>

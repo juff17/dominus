@@ -75,6 +75,8 @@ test('a very long line of marks, a list item of many lines and a run of spaces a
     assert.equal(blocks(`| a |\n${' '.repeat(50_000)}x`)[0]?.t, 'table')
     assert.equal(blocks(`\`\`\`${' '.repeat(60_000)}- x`)[0]?.t, 'p')
     for (const mark of ['#', '-', '1.']) assert.equal(blocks(`${mark}${' '.repeat(60_000)}x\u2028y`)[0]?.t, 'p')
+    assert.equal(blocks(`\`\`\`${'a'.repeat(60_000)}\``)[0]?.t, 'p')
+    for (const marks of ['**a ', 'https://a(']) assert.ok(inline(marks.repeat(20_000 / marks.length)).length > 0)
   })
   assert.ok(ms < 1000, `${ms} ms`)
 })
@@ -110,6 +112,7 @@ test('a fence keeps what follows its language, closes only on its own marks, and
     { t: 'p', lines: [[{ t: 'text', v: 'after' }]] },
   ])
   assert.deepEqual(blocks('```ts title="a.ts"\nx\n```'), [{ t: 'code', lang: 'ts', v: 'x' }])
+  assert.equal(blocks('```a`b\nx')[0]?.t, 'p')
   assert.deepEqual(blocks('````md\n```ts\nx\n```\n````'), [{ t: 'code', lang: 'md', v: '```ts\nx\n```' }])
 })
 
@@ -123,4 +126,13 @@ test('a line of dashes, stars or underscores is a rule', () => {
 test('a numbered list that carries on after a gap keeps its number', () => {
   const lists = blocks('1. one\n\n2. two\n3. three').flatMap(b => (b.t === 'list' ? listTree(b.items) : []))
   assert.deepEqual(lists.map(l => l.items[0].item.n), [undefined, 2])
+})
+
+test('stars and underscores that hold no word side to side stay as written', () => {
+  for (const said of ['2 ** 3 ** 4', 'my__dunder__name', 'call(**kwargs) then **opts)']) assert.deepEqual(inline(said), [{ t: 'text', v: said }])
+})
+
+test('a bare URL keeps the brackets it holds and leaves the ones around it', () => {
+  const [, link, after] = inline('(https://x.test/Foo_(bar)) then')
+  assert.deepEqual([link, after], [{ t: 'a', href: 'https://x.test/Foo_(bar)', c: [{ t: 'text', v: 'https://x.test/Foo_(bar)' }] }, { t: 'text', v: ') then' }])
 })

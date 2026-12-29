@@ -4,7 +4,7 @@ import { fenceOf, isFenceEnd } from './markdown.ts'
 const CODE_SPAN = /`[^`\n]+`/g
 const KEPT = /\uE002(\d+)\uE003/g
 const OUR_MARKS = /[\uE002\uE003]/g
-const COMMENT = /<!--[\s\S]*?(?:-->|$)/g
+const OPEN_COMMENT = /^ {0,3}<!--/m
 const TAGS = 'a|abbr|b|blockquote|br|center|code|dd|del|details|div|dl|dt|em|font|h[1-6]|hr|i|img|ins|kbd|li|ol|p|picture|pre|q|s|samp|source|span|strike|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|video'
 const BLOCKS = 'blockquote|br|center|dd|details|div|dl|dt|hr|li|ol|p|picture|tbody|td|tfoot|th|thead|tr|ul|video'
 const tag = (names: string) => new RegExp(`</?(?:${names})(?=[\\s/>])[^<>]*>`, 'gi')
@@ -39,9 +39,23 @@ function table(html: string): string {
   return `\n\n${out.join('\n')}\n\n`
 }
 
+function withoutComments(text: string): string {
+  let out = ''
+  let at = 0
+  for (let start = text.indexOf('<!--'); start >= 0; start = text.indexOf('<!--', at)) {
+    const end = text.indexOf('-->', start + 4)
+    if (end < 0) break
+    out += text.slice(at, start)
+    at = end + 3
+  }
+  out += text.slice(at)
+  const open = out.search(OPEN_COMMENT)
+  return open < 0 ? out : out.slice(0, open)
+}
+
 function prose(text: string, kept: string[]): string {
   const keep = (s: string) => `\uE002${kept.push(s) - 1}\uE003`
-  let s = text.replace(CODE_SPAN, keep).replace(COMMENT, '')
+  let s = withoutComments(text.replace(CODE_SPAN, keep))
   s = s.replace(/<pre(?=[\s>])[^<>]*>([\s\S]*?)<\/pre>/gi, (_m, inner: string) => `\n\n${keep(`\`\`\`\n${decode(inner.replace(/<\/?code(?=[\s>])[^<>]*>/gi, '')).replace(/^\n|\n$/g, '')}\n\`\`\``)}\n\n`)
   s = s.replace(/<code(?=[\s>])[^<>]*>([\s\S]*?)<\/code>/gi, (_m, inner: string) => keep(`\`${decode(oneLine(inner))}\``))
   s = s.replace(/<table(?=[\s>])[^<>]*>([\s\S]*?)<\/table>/gi, (_m, inner: string) => table(inner))
@@ -52,7 +66,7 @@ function prose(text: string, kept: string[]): string {
     const label = oneLine(inner)
     return /^https?:\/\//i.test(href) && label ? `[${label}](${href.replace(/[()\s]/g, encodeURIComponent)})` : label
   })
-  s = s.replace(/<img(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => attr(open, 'alt'))
+  s = s.replace(/<img(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => attr(open, 'alt') || 'Image')
   s = s.replace(/<(b|strong)(?=[\s>])[^<>]*>([\s\S]*?)<\/\1>/gi, (_m, _n, inner: string) => (inner.trim() ? `**${inner.trim()}**` : ''))
   s = s.replace(/<(i|em)(?=[\s>])[^<>]*>([\s\S]*?)<\/\1>/gi, (_m, _n, inner: string) => (inner.trim() ? `*${inner.trim()}*` : ''))
   s = s.replace(/<blockquote(?=[\s>])[^<>]*>([\s\S]*?)<\/blockquote>/gi, (_m, inner: string) => `\n\n${inner.trim().split('\n').map(l => `> ${l.trim()}`).join('\n')}\n\n`)
