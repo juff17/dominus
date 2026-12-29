@@ -100,7 +100,7 @@ export const FEATURES = [
     does: 'Every agent in a lane by what it needs: Needs you, Working, Done, Idle. Monitors sit under them. Hovering a card shows the task, the last message and the context used.',
     code: ['desktop/src/renderer/screens/board.tsx', 'backend/agents/board.ts'],
     routes: ['/v1/snapshot', '/v1/events', '/v1/agents'],
-    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/boardtip.test.mjs'],
+    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/boardtip.test.mjs', 'desktop/tests/titletip.test.mjs'],
     tasks: [
       { does: 'See which agent needs you and open it', file: 'desktop/tests/app.test.mjs', test: 'a card opens its session: the sidebar as it was, live terminal, inspector' },
       { does: 'Narrow the agents to the one you look for', file: 'desktop/tests/app.test.mjs', test: 'the filter narrows the board, and the list view orders by need' },
