@@ -232,6 +232,8 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
     }),
 
+    route('GET', '/v1/agents/{agentId}/last-message', RouteScope.Read, req => ok({ message: ctx.lastSaid(need(ctx, req.params.agentId)) })),
+
     route('GET', '/v1/folders', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').toLowerCase()
       const limit = limitOf(req.query, 12, 200)

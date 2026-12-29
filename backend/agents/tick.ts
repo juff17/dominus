@@ -5,7 +5,7 @@ import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, AgentState, type Alive, type Named, type Paired, type ReviewChecker, classify, pairParked, repoOf } from './classify.ts'
+import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, classify, lastSaid, pairParked, repoOf } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
@@ -99,6 +99,7 @@ export type Agentd = {
   stop(): void
   scanNow(): void
   jobsListed(): Promise<void>
+  lastSaid(a: Pick<Agent, 'id' | 'cwd' | 'coder'>): Last | null
 }
 
 export function createAgentd({
@@ -430,5 +431,6 @@ export function createAgentd({
     jobsListed: async () => {
       await listing
     },
+    lastSaid: a => lastSaid(transcripts.read({ sessionId: a.id, cwd: a.cwd, coder: a.coder })),
   }
 }

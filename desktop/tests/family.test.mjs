@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
@@ -31,6 +31,19 @@ const KEPT = {
   monitors: [{ description: 'staging api logs', kind: 'log-watcher', url: '', startedAt: 1 }],
 }
 
+const SAID = 'the session cookie had the wrong path.'
+const LONG = `${SAID}\n\n${'The cookie now covers the whole site, so a login lasts from page to page. '.repeat(8)}\n\n- One row of the list\n- The end of the message`
+
+function transcriptOfDone(claudeDir) {
+  const projects = join(claudeDir, 'projects')
+  return join(projects, readdirSync(projects, { recursive: true }).find(f => f.endsWith('s-done.jsonl')))
+}
+
+function lengthenLastMessage(claudeDir) {
+  const file = transcriptOfDone(claudeDir)
+  writeFileSync(file, readFileSync(file, 'utf8').replace(SAID, JSON.stringify(LONG).slice(1, -1)))
+}
+
 let page
 let shot
 let nav
@@ -39,6 +52,7 @@ let t
 before(async () => {
   t = await launch({
     prepare: w => {
+      lengthenLastMessage(w.box.claude)
       const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
       mkdirSync(state, { recursive: true })
       mkdirSync(join(state, 'monitors'), { recursive: true })
@@ -121,24 +135,31 @@ test('Monitors groups a PR’s monitor with the agents on it', async () => {
   const grip = pane.getByRole('separator')
   const shareNow = async () => Number(await grip.getAttribute('aria-valuenow'))
   const heights = async () => ({ said: (await said.boundingBox()).height, chat: (await pane.getByRole('region', { name: 'Chat' }).boundingBox()).height })
-  const isWhole = () => said.locator('.split-text').evaluate(el => el.scrollHeight <= el.clientHeight)
+  const line = said.locator('.split-line')
+  const whole = said.getByRole('article', { name: 'Last message' })
+  const isCut = () => line.evaluate(el => el.scrollWidth > el.clientWidth && el.clientHeight < 2 * Number.parseFloat(getComputedStyle(el).lineHeight))
   const first = await heights()
-  assert.ok(await isWhole(), 'the last message shows whole')
+  assert.ok(await isCut(), 'the last message is one line, cut where the panel ends')
+  assert.equal(await whole.count(), 0)
   assert.ok(first.said < first.chat, 'the chat gets the rest')
-  const writeText = text => said.locator('.split-text').evaluate((el, s) => { el.firstChild.data = s }, text)
-  const before = await said.locator('.split-text').innerText()
-  await writeText('A longer message that wraps over a few lines. '.repeat(12))
-  await until('the pane to grow with its message', async () => (await heights()).said > first.said && (await isWhole()))
-  await writeText(before)
-  await until('the pane to shrink back', async () => (await heights()).said === first.said)
   await shot('family-monitors-agent')
   const fitted = await shareNow()
   await grip.press('ArrowDown')
   await grip.press('ArrowDown')
   await until('the divider to move', async () => (await shareNow()) > fitted)
+  const end = whole.getByRole('listitem').filter({ hasText: 'The end of the message' })
+  await end.scrollIntoViewIfNeeded()
+  const [paneBox, endBox] = [await said.boundingBox(), await end.boundingBox()]
+  assert.ok(endBox.y >= paneBox.y && endBox.y + endBox.height <= paneBox.y + paneBox.height, 'the end of the message scrolls into the pane')
   await grip.dblclick()
-  await until('a double click to fit the message again', async () => (await heights()).said === first.said)
+  await until('a double click to go back to one line', async () => (await heights()).said === first.said && (await isCut()))
   await pane.getByRole('button', { name: 'Last message only' }).click()
+  await end.waitFor()
+  assert.equal(await line.count(), 0)
+  await shot('family-monitors-agent-whole')
+  const next = { type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: `The tests pass too. ${'Each one ran twice. '.repeat(20)}That was the newest message.` }], stop_reason: 'end_turn' } }
+  appendFileSync(transcriptOfDone(t.w.box.claude), `${JSON.stringify(next)}\n`)
+  await whole.getByText('That was the newest message.').waitFor()
   await pane.getByRole('button', { name: 'Show Chat' }).click()
   await pane.getByRole('button', { name: 'Chat only' }).click()
   await pane.getByRole('button', { name: 'Show Last message' }).click()

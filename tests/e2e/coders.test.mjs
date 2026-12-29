@@ -64,6 +64,7 @@ test('an Antigravity session shows on the board from its hooks, works, rests, an
   assert.deepEqual([a.coder, a.state, a.title, a.cmd, a.repo, a.ctx, a.jobId], ['antigravity', 'working', 'Fix the export', 'Bash(npm test)', 'api', 1000, null])
   const { turns } = await get(`/v1/agents/${ID}/transcript`)
   assert.deepEqual(turns.map(x => [x.role, x.text]), [['tool', 'Bash(npm test)'], ['user', 'Fix the export']])
+  assert.deepEqual((await get(`/v1/agents/${ID}/last-message`)).message, { who: 'you', text: 'Fix the export' })
   agy.stdin.write(`mcp ${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_note', arguments: { title: 'From Antigravity', message: 'The export works' } } })}\n`)
   const { result } = JSON.parse((await answers.next()).value)
   assert.equal(result.isError, false, JSON.stringify(result))

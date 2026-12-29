@@ -699,6 +699,33 @@ paths:
               schema: { $ref: '#/components/schemas/TranscriptPage' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/last-message:
+    get:
+      operationId: getAgentLastMessage
+      x-scope: read
+      summary: The newest message, yours or the agent's own, whole and as it was written
+      tags: [Agents]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The message, or null before the first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: [object, 'null']
+                    required: [who, text]
+                    properties:
+                      who: { type: string, enum: [you, agent] }
+                      text: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/diagrams:
     get:
       operationId: listDiagrams
@@ -4359,7 +4386,7 @@ components:
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
         last:
           type: object
-          description: "The newest message, yours or its own, on one line and cut to 280 characters; left out before the first"
+          description: "The newest message, yours or its own, on one line and cut to 280 characters; left out before the first. GET /v1/agents/{agentId}/last-message has it whole"
           required: [who, text]
           properties:
             who: { type: string, enum: [you, agent] }

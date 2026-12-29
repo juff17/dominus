@@ -31,5 +31,3 @@ export const gist = (s: unknown, n = GIST_MOST): string =>
       .replace(EMPHASIS, ''),
     n,
   )
-
-export const promptGist = (s: unknown): string => gist(typedPart(s)) || gist(s)

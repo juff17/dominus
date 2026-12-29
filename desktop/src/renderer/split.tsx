@@ -98,7 +98,7 @@ export function SplitPanes({ id, isFitted = false, top, bottom, fold, onFold }: 
       ) : (
         <section ref={topPane} class={`split-pane top ${isFitting ? 'fitted' : ''}`} aria-label={top.name} style={isFitting ? undefined : { flexGrow: fold === Fold.Bottom ? 1 : share }}>
           <Head p={top} isAlone={fold === Fold.Bottom} onAlone={() => onFold(fold === Fold.Bottom ? Fold.None : Fold.Bottom)} />
-          {top.body}
+          {isFitting ? <p class="split-line ellipsis">{top.last}</p> : top.body}
         </section>
       )}
       <hr class="split-grip" aria-orientation="horizontal" aria-label={`Share the space between ${top.name} and ${bottom.name}`} aria-valuenow={percentOf({ share, fold })} tabIndex={0} onPointerDown={drag} onDblClick={reset} onKeyDown={onKeyDown} />
