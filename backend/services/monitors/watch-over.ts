@@ -27,7 +27,9 @@ const isWatching = (a: Pick<Agent, 'monitors'>): boolean => a.monitors.some(m =>
 
 export function watchEnd(a: Watcher): WatchEnd | null {
   const last = a.lastWatch
-  if (!a.watcher || isWatching(a) || !last?.event) return null
+  if (!a.watcher || isWatching(a)) return null
+  if (!last) return kindOf({ kind: '', agent: a }) === MonitorKind.Pipe ? WatchEnd.Failed : null
+  if (!last.event) return null
   const { tag, line } = last.event
   if (!own(LAST_TAGS, kindOf({ ...last, agent: a }))?.has(tag)) return null
   const hasFailed = tag === 'stopped' || (tag === 'pipeline' && !PASSED.test(line)) || (tag === 'done' && FAILED.test(line))

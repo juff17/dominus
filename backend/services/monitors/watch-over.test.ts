@@ -68,6 +68,9 @@ test('a watch is over once its PR ended or its pipeline finished', () => {
   assert.equal(watchEnd(agent({ lines: ['[done] test failed on main, so the watch ends'] })), 'failed')
   assert.equal(watchEnd(agent({ lines: ['[pipeline] passed for 1234abcd'] })), null, 'a PR goes on after its pipeline')
   assert.equal(watchEnd(agent({ lines: ['[setup] no login'] })), null)
+  const { lastWatch: _, ...neverWatched } = agent({ prompts: [WATCH_RUN] })
+  assert.equal(watchEnd(neverWatched), 'failed', 'its pipeline was over before it could watch')
+  assert.equal(watchEnd({ ...neverWatched, prompt: WATCH_PR }), null)
   assert.equal(watchEnd(merged({ isRunning: true })), null, 'it watches on after the merge')
 })
 
