@@ -109,6 +109,7 @@ const STATES = [
       await page.locator('aside[aria-label=Agents] [data-monitor="s-mon:t1"]').click()
       await page.locator('section[aria-label=Monitor] aside[aria-label="Selected monitor"]').waitFor()
       await page.locator('aside[aria-label=Agents]').evaluateAll(ns => ns.forEach(n => n.scrollTo(0, 0)))
+      await page.evaluate(() => document.activeElement?.blur())
     },
   ],
   ['monitors, running', async () => (await t.nav('monitors'), page.locator('[data-monitor="s-mon:t1"]').first().click())],
