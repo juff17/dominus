@@ -169,7 +169,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" class="ap-detail">
-      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={crumb === about ? '' : crumb} title={about} action={actionOf(now ?? p)} testId="proposal-title" sub={[where, `proposed ${ago(p.at)} ago`]}>
+      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={`${about}: `.startsWith(`${crumb}: `) ? '' : crumb} title={about} action={actionOf(now ?? p)} testId="proposal-title" sub={[where, `proposed ${ago(p.at)} ago`]}>
         <Stepper
           prev={{ label: 'Previous proposal', disabled: i <= 0, onClick: () => step(list[i - 1]?.id) }}
           next={{ label: 'Next proposal', disabled: i >= list.length - 1, onClick: () => step(list[i + 1]?.id) }}
