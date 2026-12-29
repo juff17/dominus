@@ -16,11 +16,17 @@ test('a newer release is named; the same, an older or a broken one is not', asyn
 })
 
 test('a release made while the app sat in the tray is found by the next check', async t => {
+  const dev = process.env.DOMINUS_DEV
+  process.env.DOMINUS_DEV = ''
   const body = (version: string) => ({ version, url: `https://github.com/acme/dominus/releases/download/v${version}/dominus-${version}-linux-x64.tar.gz`, sha256: 'f'.repeat(64) })
   let out = '2.1.0'
   const said: Notice[] = []
   const releases = watchReleases('2.1.0', n => said.push(n), ((...a) => latest(body(out))(...a)) as typeof fetch)
-  t.after(releases.stop)
+  t.after(() => {
+    releases.stop()
+    if (dev === undefined) delete process.env.DOMINUS_DEV
+    else process.env.DOMINUS_DEV = dev
+  })
   await releases.check()
   assert.deepEqual(said, [])
   out = '2.2.0'
