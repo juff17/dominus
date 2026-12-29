@@ -78,6 +78,22 @@ test('every agent starts with the shared settings, sandboxed or not', () => {
   assert.deepEqual(settingsOf(launch(specs[0]).argv), { ...shared, env: { ...shared.env, DOMINUS_ROLE: 'new' } }, 'unsandboxed: the shared settings as they are, with the role it was started for')
 })
 
+test('a monitor starts without the browser server, and every other agent keeps it', () => {
+  const BROWSER = 'playwright@claude-plugins-official'
+  const monitors: LaunchSpec[] = [
+    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
+    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/a/b/actions/runs/1' },
+    { kind: 'monitor', skill: 'logs', cwd: '/p', target: 'api' },
+    { kind: 'task', cwd: '/p', resume: 's-1', label: 'monitor' },
+  ]
+  for (const spec of monitors) assert.deepEqual(settingsOf(launch(spec).argv).enabledPlugins, { ...file.enabledPlugins, [BROWSER]: false })
+  const workers: LaunchSpec[] = [
+    { kind: 'task', cwd: '/p', prompt: 'go' },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
+  ]
+  for (const spec of workers) assert.equal(settingsOf(launch(spec).argv).enabledPlugins[BROWSER], true)
+})
+
 test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
   for (const localSockets of [false, true]) {
     const s = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true, localSockets }).argv)

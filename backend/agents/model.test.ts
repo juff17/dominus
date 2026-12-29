@@ -7,7 +7,7 @@ import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification
 import { counts, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { sandboxRules } from './sandbox.ts'
-import { agentSettings } from './shared-settings.ts'
+import { agentSettings, monitorSettings } from './shared-settings.ts'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const SHARED = (role: string) => agentSettings(false, false, undefined, undefined, { DOMINUS_ROLE: role })
@@ -717,7 +717,7 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/jd/gizmo/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED('monitor'), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', monitorSettings(false, false, undefined, undefined, { DOMINUS_ROLE: 'monitor' }), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'until: merged;\n brief: be  quick ' })
   assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 until: merged; brief: be quick`)
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
