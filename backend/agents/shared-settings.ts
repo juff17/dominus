@@ -36,11 +36,16 @@ export function withSandbox(shared: ClaudeSettings, rules: ClaudeSettings): Clau
   return { ...shared, ...rules, env: { ...shared.env, ...rules.env }, permissions }
 }
 
-export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?: readonly string[], cwd?: string, env?: Record<string, string>): string {
+function settingsOf(sandbox: boolean, localSockets: boolean, readOnly?: readonly string[], cwd?: string, env?: Record<string, string>): ClaudeSettings {
   const shared = sharedSettings()
   const s = readOnly ? withReadOnly(withSandbox(shared, sandboxRules(localSockets, cwd)), readOnly) : sandbox ? withSandbox(shared, sandboxRules(localSockets, cwd)) : shared
-  return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
+  return env ? { ...s, env: { ...s.env, ...env } } : s
 }
+
+export const agentSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify(settingsOf(...args))
+
+const BROWSER_PLUGIN = 'playwright@claude-plugins-official'
+export const monitorSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify({ ...settingsOf(...args), enabledPlugins: { ...sharedFile.enabledPlugins, [BROWSER_PLUGIN]: false } })
 
 export function writerSettings(env?: Record<string, string>): string {
   const s = withoutWrites(sharedSettings())

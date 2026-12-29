@@ -15,7 +15,7 @@ import { CoderId } from './coders/coder.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { TEST_ENV } from './test-env.ts'
-import { LogsRole, agentSettings, logsBuiltIns, logsSettings, writerSettings } from './shared-settings.ts'
+import { LogsRole, agentSettings, logsBuiltIns, logsSettings, monitorSettings, writerSettings } from './shared-settings.ts'
 import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
 export const SpecKind = { Task: 'task', Monitor: 'monitor', Ticket: 'ticket', Draft: 'draft', Logs: 'logs' } as const
@@ -154,7 +154,8 @@ function options(spec: AgentSpec): string[] {
   const opts = chosen(spec)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
-  opts.push(SETTINGS, spec.kind === SpecKind.Draft ? writerSettings(env) : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
+  const settingsFor = spec.kind === SpecKind.Monitor ? monitorSettings : agentSettings
+  opts.push(SETTINGS, spec.kind === SpecKind.Draft ? writerSettings(env) : settingsFor(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
   return opts
 }
 
