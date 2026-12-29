@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
-import { type Agent, Need } from '../agents/classify.ts'
+import { join } from 'node:path'
+import { type Agent, Need, lastSaid } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
+import { transcriptReader } from '../agents/tail.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
@@ -135,6 +137,7 @@ function shellArgv(a: Agent, name: string): string[] | null {
 
 export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)): Route[] {
   const store = storePaths()
+  const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
 
   return [
     route('POST', '/v1/agents', RouteScope.Spawn, async req => {
@@ -230,6 +233,12 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const a = need(ctx, req.params.agentId)
       const limit = limitOf(req.query, 50, 200)
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
+    }),
+
+    route('GET', '/v1/agents/{agentId}/last-message', RouteScope.Read, req => {
+      const a = need(ctx, req.params.agentId)
+      transcripts.keep(new Set([a.id]))
+      return ok({ message: lastSaid(transcripts.read({ sessionId: a.id, cwd: a.cwd, coder: a.coder })) })
     }),
 
     route('GET', '/v1/folders', RouteScope.Read, req => {

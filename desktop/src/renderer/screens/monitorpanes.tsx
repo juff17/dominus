@@ -1,9 +1,10 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import type { Agent } from '../api.ts'
+import { type Agent, enc, useApi } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { type Pane, SplitPanes, WholeRows } from '../split.tsx'
 import { Fold } from '../split-model.ts'
+import { Prose } from './draft-markdown.tsx'
 import { checkText, eventCount, eventRows } from './event-history.ts'
 import { Events } from './events.tsx'
 import { watcherChat } from './logs/chat.tsx'
@@ -43,6 +44,15 @@ export function MonitorPanes({ id, history, event, agent, children }: { id: stri
   )
 }
 
+function WholeMessage({ agent, text }: { agent: Agent; text: string }) {
+  const { data, error } = useApi<{ message: Agent['last'] | null }>(agent.last ? `/v1/agents/${enc(agent.id)}/last-message` : null, [agent.last?.text, agent.stateSince])
+  return (
+    <div class="split-text">
+      <Prose body={(!error && data?.message?.text) || text} label="Last message" />
+    </div>
+  )
+}
+
 export function AgentPanes({ id, agent, children }: { id: string; agent?: Agent; children: ComponentChildren }) {
   const label = 'Selected agent'
   if (!agent)
@@ -58,11 +68,7 @@ export function AgentPanes({ id, agent, children }: { id: string; agent?: Agent;
     name: 'Last message',
     sub: agent.last && (agent.last.who === 'you' ? 'from you' : 'from the agent'),
     last: text,
-    body: (
-      <p key={id} class="split-text">
-        {text}
-      </p>
-    ),
+    body: <WholeMessage key={id} agent={agent} text={text} />,
   }
   return (
     <SessionPanes id="agent" isFitted label={label} top={said} bottom={{ ...chat, sub: chat.sub === text ? undefined : chat.sub }}>

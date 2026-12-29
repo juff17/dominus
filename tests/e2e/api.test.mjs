@@ -187,6 +187,12 @@ test('terminal and transcript', async () => {
   assert.equal((await get('/v1/agents/nobody/transcript')).status, 404)
 })
 
+test('the last message of an agent comes whole, as it was written', async () => {
+  const { message } = (await get('/v1/agents/s-done/last-message')).body
+  assert.deepEqual(message, { who: 'agent', text: '**Fixed** the login bug: the session cookie had the wrong path.' })
+  assert.equal((await get('/v1/agents/nobody/last-message')).status, 404)
+})
+
 test('changes: the files an agent changed, one file’s diff, and what is refused', async () => {
   const file = join(w.root, 'projects', 'api', 'login.js')
   writeFileSync(file, 'export const path = "/"\n')

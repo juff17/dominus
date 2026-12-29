@@ -147,7 +147,8 @@ button.card:hover { background: var(--raised); }
 .split-pane > header { flex-shrink: 0; height: 36px; padding: 0 4px 0 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--hairline); }
 .split-pane > header h2 { font-size: var(--text-md); font-weight: 600; }
 .split-pane .term { margin: 0; border: 0; border-radius: 0; padding: 8px 12px; }
-.split-text { flex: 1; min-height: 0; margin: 0; padding: 10px 14px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.split-text { flex: 1; min-height: 0; margin: 0; padding: 10px 14px; overflow: auto; overflow-wrap: anywhere; }
+.split-line { flex-shrink: 0; margin: auto 0; padding: 0 14px; }
 .split-rows { flex: 1; min-height: 0; overflow: hidden; }
 .split-rows > div { overflow: hidden auto; }
 .split-fold { flex-shrink: 0; width: 100%; height: 36px; padding: 0 12px 0 14px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: var(--radius-lg); background: var(--raised); text-align: left; }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type AgentState, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
+import { type AgentState, classify, describeTool, lastSaid, monitorProcess, pairParked, repoOf } from './classify.ts'
 import type { Session } from './sessions.ts'
 import { readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
@@ -477,6 +477,15 @@ test('an agent carries its last message, whoever sent it, and a recap only until
   assert.equal(a.last?.who, 'you')
   assert.equal(Array.from(a.last?.text ?? '').length, 280)
   assert.equal(a.recap, undefined)
+})
+
+test('the last message can be read whole, with its lines and Markdown, and a prompt without what Dominus put before it', () => {
+  const long = `## Fixed\n\n${'- the **cookie** path\n'.repeat(40)}`.trim()
+  const t = feed([user(1, 'fix it'), assistant(2, [{ type: 'text', text: long }], { stop_reason: 'end_turn' })])
+  assert.deepEqual(lastSaid(t), { who: 'agent', text: long })
+  addEntry(t, user(3, 'From the hub: work in a worktree.\n\nThe task:\nNow the\nlogout'))
+  assert.deepEqual(lastSaid(t), { who: 'you', text: 'Now the\nlogout' })
+  assert.equal(lastSaid(emptyTranscript()), null)
 })
 
 test('an agent shows the role it was started for, through renames and later prompts, and none without one', () => {
