@@ -100,6 +100,25 @@ test('each proposal names its work: the PR from the agent PR list, the ticket fr
   assert.deepEqual([work.j.repo, work.j.mr?.ref, work.j.ticket, work.j.branch], ['dominus', '#42', 'AB-80', 'AB-80-names'])
 })
 
+test('an approval is about its PR, ticket, new PR, run or worktree, by the best name there is', () => {
+  const about = (kind: string, o: Partial<Proposal>) => summary({ ...proposal('x', kind), ...o }, []).about
+  const pr = { forge: 'github', repo: 'dominus', ref: '#42', number: 42, url: 'https://github.com/o/dominus/pull/42' }
+  assert.deepEqual(about('push', { pr: { ...pr, title: 'Clearer names' } }), { ref: '#42', title: 'Clearer names' })
+  assert.deepEqual(about('push', { pr, branch: 'AB-80-names' }), { ref: '#42', title: 'AB-80-names' })
+  assert.deepEqual(about('jira', { pr: { forge: 'jira', repo: 'AB-80', number: 'AB-80', ref: '', title: 'Name approvals' } }), { ref: 'AB-80', title: 'Name approvals' })
+  assert.deepEqual(about('jira', { pr: { forge: 'jira', repo: 'AB-80', number: 'AB-80', ref: '' } }), { ref: 'AB-80', title: '' })
+  assert.deepEqual(about('open', { pr: { forge: 'github', repo: 'dominus', ref: 'AB-81-group', number: '' }, pr_title: 'Group approvals' }), { ref: '', title: 'Group approvals' })
+  assert.deepEqual(about('deploy', { pr: { forge: 'github', repo: 'dominus', ref: 'run #5', number: 5, isPipeline: true } }), { ref: '', title: 'dominus run #5' })
+  assert.deepEqual(about('worktree', { pr: { forge: '', repo: 'dominus', ref: 'worktree-retry', number: '' }, subject: 'retry' }), { ref: '', title: 'retry' })
+})
+
+test('the live PR title wins over the one saved with the approval', () => {
+  const agent = { id: 'a1', title: 'agent', cwd: '/r/dominus', branch: 'AB-80-names', pane: null, monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
+  const found = [{ forge: 'gh' as const, host: 'github.com', repo: APP_PROJECT, number: 42, url: pullUrl(42, APP_PROJECT), title: 'Renamed since', ref: '#42' }]
+  const p: Proposal = { ...proposal('p', 'push'), claude_session: 'a1', pr: { forge: 'github', repo: 'dominus', ref: '#42', number: 42, title: 'Old name' } }
+  assert.deepEqual(summary(p, [agent], () => found).about, { ref: '#42', title: 'Renamed since' })
+})
+
 test('an approval whose result was written wrong still has a summary', () => {
   const p = JSON.parse('{"id":"x","kind":"reply","status":"pending","result":{"ok":false,"message":{"toString":1},"at":{"toString":1}}}') as Proposal
   assert.deepEqual(summary(p, []).result, { isOk: false, message: '', at: 0 })

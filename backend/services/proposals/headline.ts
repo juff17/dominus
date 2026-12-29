@@ -2,6 +2,7 @@ import { rec, str } from '../../core/json.ts'
 import { ForgeKind, api } from '../../core/forge.ts'
 import { prLabel } from '../../core/pr-label.ts'
 import { type Caller, call, log, parseUrl, proj } from './forge.ts'
+import type { PrInfo } from './types.ts'
 
 export type Headline = { subject: string; action: string; detail: string }
 
@@ -30,13 +31,20 @@ export function pushHeadline(o: { subject: string; reason: PushReason; n: number
   return { subject: o.subject, action: `Rebase + ${AFTER_REBASE[o.reason]}`, detail: `${commits(o.fresh, 'new commit')}, ${where}` }
 }
 
-export async function prBranch(cx: Caller, url: string): Promise<string> {
+type PrFacts = { branch: string; title: string }
+
+export async function prFacts(cx: Caller, url: string): Promise<PrFacts> {
   const { repo: f, number } = parseUrl(url)
   try {
     const pr = rec(await api(call(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
-    return f.kind === ForgeKind.Github ? str(rec(pr.head).ref) : str(pr.source_branch)
+    return { branch: f.kind === ForgeKind.Github ? str(rec(pr.head).ref) : str(pr.source_branch), title: str(pr.title) }
   } catch (err) {
-    log.warn('pr branch unread', { url, err })
-    return ''
+    log.warn('pr facts unread', { url, err })
+    return { branch: '', title: '' }
   }
+}
+
+export async function titled(cx: Caller, pr: PrInfo): Promise<PrInfo> {
+  if (pr.title !== undefined || pr.isPipeline || typeof pr.number !== 'number') return pr
+  return { ...pr, title: (await prFacts(cx, pr.url)).title }
 }

@@ -21,8 +21,8 @@ export const RowText = ({ top, sub, title, isFailed, isTall }: { top: string; su
   </span>
 )
 
-type HeadProps = { box: ComponentChildren; repo?: string; name?: string; title: string; isClamped?: boolean; testId?: string; sub: readonly (string | undefined)[]; children?: ComponentChildren }
-export function DetailHead({ box, repo, name, title, isClamped, testId, sub, children }: HeadProps) {
+type HeadProps = { box: ComponentChildren; repo?: string; name?: string; title: string; action?: { action: string; detail: string }; isClamped?: boolean; testId?: string; sub: readonly (string | undefined)[]; children?: ComponentChildren }
+export function DetailHead({ box, repo, name, title, action, isClamped, testId, sub, children }: HeadProps) {
   return (
     <header class="ap-head">
       {box}
@@ -37,6 +37,12 @@ export function DetailHead({ box, repo, name, title, isClamped, testId, sub, chi
         <h2 class={`pane-title${isClamped ? ' clamp2' : ''}`} title={isClamped ? title : undefined} data-testid={testId}>
           {title}
         </h2>
+        {action && (
+          <span class="ap-action" data-testid="proposal-action">
+            <b>{action.action}</b>
+            {action.detail && ` · ${action.detail}`}
+          </span>
+        )}
         <span class="sub">{sub.filter(Boolean).join(' · ')}</span>
       </span>
       {children}

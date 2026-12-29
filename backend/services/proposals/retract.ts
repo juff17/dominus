@@ -2,7 +2,7 @@ import { ForgeKind } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
 import { type Caller, type Sender, call, forgeOf, parseUrl, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
-import { headed, prBranch, subjectOf } from './headline.ts'
+import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Thread, threadsOn } from './threads.ts'
 import { type Kind, OutdatedError, ProposeError, type Ran, type Stored } from './types.ts'
 
@@ -65,8 +65,9 @@ async function build(kind: RetractKind, req: Record<string, unknown>, cx: Caller
   const why = keptWhy(kind, t)
   if (why) throw invalid(why, 'commentId')
   const where = placeOf(t)
-  const head = headed({ subject: subjectOf(await prBranch(cx, url), pr), action: kind === RetractKind.Delete ? 'Delete comment' : 'Resolve comment', detail: where })
-  return { kind, ...head, key: `retract:${id}`, pr, thread: { id, author: t.author, where, body: t.body, url: t.url }, context, ...body, where: `${pr.repo} ${pr.ref}` }
+  const { branch, title } = await prFacts(cx, url)
+  const head = headed({ subject: subjectOf(branch, pr), action: kind === RetractKind.Delete ? 'Delete comment' : 'Resolve comment', detail: where })
+  return { kind, ...head, key: `retract:${id}`, pr: { ...pr, title }, thread: { id, author: t.author, where, body: t.body, url: t.url }, context, ...body, where: `${pr.repo} ${pr.ref}` }
 }
 
 async function current(kind: RetractKind, p: Stored, cx: Sender): Promise<Thread> {

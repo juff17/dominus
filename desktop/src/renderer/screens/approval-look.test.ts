@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { lookOfApproval, maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
+import { aboutOf, actionLine, lookOfApproval, maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
 import { STATE } from '../states.ts'
 
 test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
   assert.equal(lookOfApproval({ kind: 'push', status: 'failed' }), STATE.failed)
   const waiting = lookOfApproval({ kind: 'push', status: 'pending' })
   assert.deepEqual([waiting.glyph, waiting.name], ['↑', STATE.needs.name])
+})
+
+test('an approval is titled by its PR or ticket, with what it does under it', () => {
+  const headline = { subject: 'AB-80', action: 'Rebase', detail: 'onto main (+3), 2 commits', ref: '#42' }
+  const push = { kind: 'push', title: 'old', headline, about: { ref: '#42', title: 'Clearer names' } }
+  assert.deepEqual([aboutOf(push), actionLine(push)], ['#42: Clearer names', 'Rebase · onto main (+3), 2 commits'])
+  const work = { repo: 'dominus', forge: 'github', mr: null, ticket: '', branch: 'names', base: 'main', worktree: '', agent: '' }
+  const open = { kind: 'open', title: 'old', headline: { ...headline, action: 'Open PR', detail: 'Clearer names' }, about: { ref: '', title: 'Clearer names' }, work }
+  assert.deepEqual([aboutOf(open), actionLine(open)], ['Clearer names', 'Open PR · into main'])
+  const general = { kind: 'general', title: 'Comment on the PR', headline: null, about: { ref: '#42', title: '' } }
+  assert.deepEqual([aboutOf(general), actionLine(general)], ['#42', 'Comment on the PR'])
+  assert.equal(aboutOf({ kind: 'push', title: 'AB-80 · Push', headline: null }), 'AB-80 · Push')
 })
 
 test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {

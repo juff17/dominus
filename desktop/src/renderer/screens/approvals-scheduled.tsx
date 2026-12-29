@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { type ProposalSummary, act, enc } from '../api.ts'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
+import { aboutOf, actionLine } from './approval-look.ts'
 import { IconBox, RowText } from './approval-parts.tsx'
 
 export function UnderWay({ box, title, message, action, onClick }: { box: ComponentChildren; title: string; message: string; action: string; onClick: () => void }) {
@@ -23,7 +24,7 @@ export function Scheduled({ list }: { list: ProposalSummary[] }) {
         Scheduled
       </span>
       {list.map(p => (
-        <UnderWay key={p.id} box={<IconBox icon={ICON.clock} tone={Tone.Info} />} title={p.title} message={p.result?.message || 'runs once what it waits on is done'} action="Reject" onClick={() => void act('POST', `/v1/proposals/${enc(p.id)}/reject`)} />
+        <UnderWay key={p.id} box={<IconBox icon={ICON.clock} tone={Tone.Info} />} title={aboutOf(p)} message={[actionLine(p), p.result?.message || 'runs once what it waits on is done'].join(' · ')} action="Reject" onClick={() => void act('POST', `/v1/proposals/${enc(p.id)}/reject`)} />
       ))}
     </div>
   )

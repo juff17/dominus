@@ -5,7 +5,7 @@ type StoredCore = { id: string; kind: string; status: string; at: number; title:
 export type Stored = StoredCore & Record<string, unknown>
 type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Record<string, unknown>
 
-export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string; isPipeline?: boolean }
+export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string; title?: string; isPipeline?: boolean }
 
 export type Who = { session: string; pane: string; tmux: string }
 

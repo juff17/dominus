@@ -4929,7 +4929,7 @@ components:
 
     ProposalSummary:
       type: object
-      required: [id, kind, status, at, title, headline, preview, agentId, isRunning, isEditable, canAlways, result]
+      required: [id, kind, status, at, title, headline, about, preview, agentId, isRunning, isEditable, canAlways, result]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
@@ -4950,6 +4950,18 @@ components:
             action: { type: string }
             detail: { type: string }
             ref: { type: string }
+        about:
+          type: object
+          description: |
+            What it is about, shown as its heading with the action under it.
+            ref is the PR's (#3, !128) or the ticket's key, '' when it has
+            neither, such as a new PR, a pipeline on a branch or a worktree.
+            title is the PR's or the ticket's, else the best name there is,
+            and '' when the forge or Jira couldn't be read.
+          required: [ref, title]
+          properties:
+            ref: { type: string }
+            title: { type: string }
         preview: { type: string, description: "The start of the text it would post on one line, else why it asks, cut to 200 characters. '' for neither" }
         agentId: { type: [string, 'null'] }
         isRunning: { type: boolean }

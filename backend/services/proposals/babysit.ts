@@ -10,7 +10,7 @@ import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.
 import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, isDirty, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
-import { PUSH_REASONS, PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
+import { PUSH_REASONS, PushReason, headed, prFacts, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { uiShots } from './ui-shots.ts'
 import { RebaseKind } from './babysit-kinds.ts'
@@ -250,13 +250,14 @@ async function buildReply(req: Record<string, unknown>, who: Who, cx: ProposeCx)
   const thread = await fetchComment(cx, url, threadId)
   const out: Record<string, unknown> = { thread, body, ...(await attach(cx, parseUrl(url).repo, body, req)) }
   if (briefing) out.briefing = briefing
-  const subject = subjectOf(notes.branch || (await prBranch(cx, url)), pr)
+  const { branch, ...name } = notes.branch ? { branch: notes.branch } : await prFacts(cx, url)
+  const subject = subjectOf(branch, pr)
   const head = headed({ subject, action: 'Reply', detail: `@${text(thread.author)}${thread.where ? ` on ${text(thread.where)}` : ''}` })
   if (commit !== undefined && commit !== null && commit !== '') {
     if (!notes.worktree) throw invalid('commit needs the worktree saved with the watcher (--set worktree=...)', 'commit')
     out.commit = await commitInfo(cx, notes.worktree, shaOf(commit, 'commit'))
   }
-  return { kind: 'reply', ...head, key: `reply:${threadId}`, pr, ...out, where: whereOf(pr) }
+  return { kind: 'reply', ...head, key: `reply:${threadId}`, pr: { ...pr, ...name }, ...out, where: whereOf(pr) }
 }
 
 async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) {

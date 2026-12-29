@@ -1,5 +1,6 @@
 import type { ProposalSummary, RunGroup } from '../api.ts'
 import { plainText } from '../markdown.ts'
+import { actionLine, isOffItsWork, rowTop } from './approval-look.ts'
 import type { RunWork, Running } from './running-model.ts'
 
 const APPROVAL = 'approval:'
@@ -31,8 +32,9 @@ export function nextAfter(list: readonly Waiting[], id: string): string | undefi
   return next ? approvalKey(next.p.id) : list[i].row.key
 }
 
-export function rowText(p: Pick<ProposalSummary, 'headline' | 'title' | 'status' | 'result' | 'isRunning' | 'preview' | 'kind'>): { top: string; sub: string; isFailed: boolean } {
-  const top = p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title
+export function rowText(p: Pick<ProposalSummary, 'headline' | 'about' | 'title' | 'status' | 'result' | 'isRunning' | 'preview' | 'kind'>): { top: string; sub: string; isFailed: boolean } {
   const isFailed = p.status === 'failed'
-  return { top, sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : plainText(p.preview ?? '') || p.kind, isFailed }
+  const preview = plainText(p.preview ?? '')
+  const waits = isOffItsWork(p) ? [actionLine(p), preview].filter(Boolean).join(' · ') : preview || p.kind
+  return { top: rowTop(p), sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : waits, isFailed }
 }

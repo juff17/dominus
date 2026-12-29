@@ -99,7 +99,7 @@ test('the notes are the babysitter’s file for this PR and session, read only f
 })
 
 test('a reply holds the thread it answers, as the forge has it, and posts exactly its text there', async t => {
-  const b = box(t, COMMENT_55)
+  const b = box(t, { ...COMMENT_55, 'repos/jd/gizmo/pulls/91': { title: 'Retry failed payouts' } })
   const p = await b.propose({ kind: 'reply', prUrl: GH_URL, threadId: 'rc:55', body: 'Fixed in 3f9a1c2.' })
   assert.deepEqual(
     { kind: p.kind, title: p.title, key: p.key, where: p.where, body: p.body, thread: p.thread },
@@ -112,7 +112,7 @@ test('a reply holds the thread it answers, as the forge has it, and posts exactl
       thread: { id: 'rc:55', author: 'alice', where: 'src/auth.py:42', body: 'This checks the cache first.', url: `${GH_URL}#discussion_r55`, reply_to: '55' },
     },
   )
-  assert.deepEqual(p.pr, { key: GH_KEY, url: GH_URL, host: 'github.com', project: PROJECT, number: 91, forge: 'github', repo: REPO_NAME, ref: '#91' })
+  assert.deepEqual(p.pr, { key: GH_KEY, url: GH_URL, host: 'github.com', project: PROJECT, number: 91, forge: 'github', repo: REPO_NAME, ref: '#91', title: 'Retry failed payouts' })
   assert.equal('briefing' in p, false)
   assert.equal(mustAsk(p, b.cx), false)
   assert.deepEqual(b.forge.posts(), [], 'nothing posted before approval')

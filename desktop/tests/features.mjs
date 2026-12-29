@@ -37,7 +37,7 @@ const openedWithShots = async t => {
   const approvals = join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
   const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
   const body = 'The board fits a narrow window.\n\n![After](after.png)\n\n## Why\n\nCards were cut off.'
-  writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, kind: 'open', key: 'open', title: 'Open PR: Fit the board', pr_title: 'Fit the board', base: 'main', from: push.lease, at: Date.now() - 60_000, body, images: [image], image_sources: [image] }))
+  writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, kind: 'open', key: 'open', title: 'jd/sync-retry · Open PR: Fit the board', subject: 'jd/sync-retry', action: 'Open PR', detail: 'Fit the board', pr_title: 'Fit the board', base: 'main', from: push.lease, at: Date.now() - 60_000, body, images: [image], image_sources: [image] }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }

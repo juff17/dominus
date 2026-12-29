@@ -44,7 +44,6 @@ backend/services/monitors/red-main.ts 2
 backend/services/notes.ts 1
 backend/services/proposals/babysit.ts 1
 backend/services/proposals/engine.ts 3
-backend/services/proposals/headline.ts 1
 backend/services/proposals/jira.ts 1
 backend/services/proposals/ui-shots.ts 1
 backend/services/session-links.ts 1

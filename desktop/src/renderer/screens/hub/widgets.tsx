@@ -5,6 +5,7 @@ import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
+import { aboutOf, actionOf, lookOfApproval } from '../approval-look.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
 import { Canvas, type DrawnIn } from '../diagrams.tsx'
@@ -48,15 +49,12 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const { snapshot } = useLive()
   const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const on = isOn(peeked, PeekKind.Approval)
-  const ref = (p: ProposalSummary) => p.headline?.ref || p.work.mr?.ref || p.work.ticket || ''
-  const said = (p: ProposalSummary) => p.headline?.action || p.title
-  const action = (p: ProposalSummary) => (p.status === 'failed' ? name(<Marked>{`${STATE.failed.glyph} ${said(p)}`}</Marked>, STATE.failed.tone) : name(said(p)))
   const cols: Col<ProposalSummary>[] = [
-    { key: 'name', width: 'minmax(0, 1fr)', to: 500, cell: action },
-    { key: 'name', width: '120px', from: 500, cell: action },
-    { key: 'ref', width: '50px', to: 440, cell: p => txt(ref(p), Tone.Link, true) },
-    { key: 'where', width: '122px', from: 440, cell: p => txt([p.work.repo, ref(p)].filter(Boolean).join(' '), Tone.Quiet, true) },
-    { key: 'size', width: 'minmax(0, 1fr)', from: 500, cell: p => txt(p.headline?.detail ?? '', Tone.Quiet, true) },
+    { key: 'glyph', width: '14px', cell: p => glyph(lookOfApproval(p)) },
+    { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), p.status === 'failed' ? STATE.failed.tone : undefined) },
+    { key: 'action', width: '110px', from: 420, cell: p => txt(actionOf(p).action, Tone.Quiet) },
+    { key: 'where', width: '90px', from: 580, cell: p => txt(p.work.repo, Tone.Quiet, true) },
+    { key: 'size', width: 'minmax(0, .6fr)', from: 700, cell: p => txt(actionOf(p).detail, Tone.Quiet, true) },
     { key: 'age', width: '28px', isEnd: true, cell: p => age(p.at) },
     {
       key: 'act',
@@ -71,7 +69,7 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const shown: Shown | null = !snapshot ? { kind: ShownKind.Loading } : list.length ? null : empty('Nothing to approve.')
   return (
     <Frame chrome={chrome} count={snapshot ? list.length : undefined} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.id} label={p => p.title} open={p => peek({ kind: PeekKind.Approval, id: p.id })} isOn={p => on(p.id)} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.id} label={p => `${aboutOf(p)} · ${actionOf(p).action}`} open={p => peek({ kind: PeekKind.Approval, id: p.id })} isOn={p => on(p.id)} />
     </Frame>
   )
 }

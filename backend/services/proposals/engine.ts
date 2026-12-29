@@ -11,6 +11,7 @@ import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
 import { maySkipImages, needsYouToPost, pasteInto, pasteRefused } from './attachments.ts'
 import { JobKind } from './babysit-kinds.ts'
+import { titled } from './headline.ts'
 import { decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { OutdatedError, ProposeError } from './types.ts'
@@ -408,6 +409,7 @@ export function engine(w: World): Engine {
     const at = w.now()
     const p: Stored = {
       ...built,
+      pr: await titled(cx, built.pr),
       id: `${at}-${built.kind}-${randomBytes(3).toString('hex')}`,
       at,
       status: 'pending',

@@ -13,7 +13,7 @@ import { Empty } from '../ui.tsx'
 import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
-import { DOING, VERB, drafts, lookOfApproval, maySkipShots, shotsLabel, takesPaste } from './approval-look.ts'
+import { DOING, VERB, aboutOf, actionOf, drafts, lookOfApproval, maySkipShots, shotsLabel, takesPaste } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Prose } from './draft-markdown.tsx'
 import { Files } from './files.tsx'
@@ -165,10 +165,11 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
     ...(p.pr?.forge === 'jira' ? [] : ticketLinks(ticketOf(named.ticket))),
   ]
   const always: MoreAction | undefined = p.canAlways && !p.notice ? { label: 'Approve always', short: 'Approve always', sub: `This and every ${ALWAYS_NAME[p.kind] ?? p.kind} like it`, icon: ICON.approvals, disabled: busy || p.isRunning || !canApprove, onClick: () => void approve(true) } : undefined
+  const about = aboutOf(now ?? p)
   const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" class="ap-detail">
-      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={crumb} title={p.title} testId="proposal-title" sub={[where, p.kind, `proposed ${ago(p.at)} ago`]}>
+      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={crumb === about ? '' : crumb} title={about} action={actionOf(now ?? p)} testId="proposal-title" sub={[where, `proposed ${ago(p.at)} ago`]}>
         <Stepper
           prev={{ label: 'Previous proposal', disabled: i <= 0, onClick: () => step(list[i - 1]?.id) }}
           next={{ label: 'Next proposal', disabled: i >= list.length - 1, onClick: () => step(list[i + 1]?.id) }}

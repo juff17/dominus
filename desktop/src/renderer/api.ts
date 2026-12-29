@@ -84,6 +84,7 @@ export type ProposalSummary = {
   at: number
   title: string
   headline: { subject: string; action: string; detail: string; ref: string } | null
+  about?: { ref: string; title: string }
   preview?: string
   agentId: string | null
   isRunning: boolean

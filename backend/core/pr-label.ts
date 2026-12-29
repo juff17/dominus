@@ -12,6 +12,8 @@ export const refWord = (ref: string): RefWord => (ref.startsWith('!') ? RefWord.
 
 export const prLabel = (ref: string): string => ref.replace(/^([#!])(\d+)$/, (_m, sign: string, n: string) => `${refWord(sign)}!${n}`)
 
+export const named = (ref: string, title: string): string => (ref && title ? `${ref}: ${title}` : ref || title)
+
 export const isProject = (project: string): boolean => !/[?#%\s\p{Cc}]/u.test(project) && project.split('/').every(p => p !== '' && p !== '.' && p !== '..')
 
 export const LONGEST_LINK = 4000
