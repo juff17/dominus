@@ -18,12 +18,13 @@ await Promise.all([
     format: 'esm',
     jsx: 'automatic',
     jsxImportSource: 'preact',
-    loader: { '.css': 'text' },
+    loader: { '.css': 'text', '.woff2': 'dataurl' },
   }),
-  build({ ...common, entryPoints: [join(HERE, 'src/renderer/styles/index.css')], outfile: join(OUT, 'app.css') }),
+  build({ ...common, entryPoints: [join(HERE, 'src/renderer/styles/index.css')], outfile: join(OUT, 'app.css'), loader: { '.woff2': 'file' }, assetNames: 'fonts/[name]' }),
   build({ ...common, entryPoints: [join(HERE, 'src/renderer/highlight.worker.ts')], outfile: join(OUT, 'highlight.worker.js'), platform: 'browser', format: 'iife' }),
   build({ ...common, entryPoints: [join(HERE, 'src/renderer/dictation/mic.worklet.ts')], outfile: join(OUT, 'mic.worklet.js'), platform: 'browser', format: 'iife' }),
 ])
+for (const font of ['NotoSans', 'JetBrainsMono']) copyFileSync(join(HERE, `src/renderer/fonts/${font}-OFL.txt`), join(OUT, `fonts/${font}-OFL.txt`))
 copyFileSync(join(HERE, 'src/renderer/index.html'), join(OUT, 'index.html'))
 copyFileSync(join(HERE, 'node_modules/@xterm/xterm/css/xterm.css'), join(OUT, 'xterm.css'))
 copyFileSync(join(HERE, 'node_modules/mermaid/dist/mermaid.min.js'), join(OUT, 'mermaid.min.js'))

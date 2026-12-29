@@ -3,7 +3,7 @@ import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
 import { PopKind, type PopAddress, PopTab, routeOfHash } from '../main/popaddress.ts'
-import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, opened, pin, popped, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, opened, pin, popped, say, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -27,6 +27,7 @@ import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
 import { useSync } from './effects.ts'
+import { loadFonts } from './fonts.ts'
 import { Banner } from './parts.tsx'
 import { readName } from './read-names.ts'
 import { useTold } from './readerror.tsx'
@@ -221,4 +222,5 @@ let visits = 0
 if (!popped) D().win.onGo(route => void go({ ...route, visit: ++visits }))
 startLive()
 startWindows()
+if (!(await loadFonts())) say({ isOk: false, message: 'Couldn’t load the app’s fonts, so text may look different.' })
 render(popped ? <PopOut at={popped} /> : <App />, document.getElementById('app') as HTMLElement)
