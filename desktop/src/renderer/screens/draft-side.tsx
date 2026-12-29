@@ -75,7 +75,7 @@ export function Writer({ d }: { d: Draft }) {
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const isEnded = d.state === DraftState.Filed
   const isUnanswered = d.writer.isSession && d.writer.state === WriterState.Waiting && d.notes.some(n => !n.answered)
-  const look = isEnded ? { ...WRITER.ended, name: d.writer.isSession ? 'Your session wrote this' : 'Ended when submitted' } : isUnanswered ? { ...WRITER.waiting, name: 'Hasn’t answered your note' } : WRITER[d.writer.state]
+  const look = isEnded ? { ...WRITER.ended, name: d.writer.isSession ? 'Your session wrote this' : 'Ended when submitted' } : isUnanswered ? { ...WRITER.waiting, name: 'Not answered yet' } : WRITER[d.writer.state]
   return (
     <div class="draft-part">
       <h3 class="side-label">Writer</h3>
