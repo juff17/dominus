@@ -25,7 +25,7 @@ const log = logger('desktop')
 const HERE = import.meta.dirname
 
 let stop: (() => void) | null = null
-let stopReleases: (() => void) | null = null
+let releases: ReturnType<typeof watchReleases> | null = null
 let restartedDaemon = false
 let checkingSkew = false
 
@@ -110,6 +110,10 @@ const windows = windowList({
     logs.closeOwned(owner)
     holds.dropAll(id)
     relay.gone(id)
+  },
+  onMainOpened: () => {
+    notices.forgetDismissed()
+    void releases?.check()
   },
   log,
 })
@@ -337,7 +341,7 @@ app.whenReady().then(() => {
     if (tray.sync() && !windows.list().length) app.quit()
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
-  stopReleases = watchReleases(app.getVersion(), notices.show)
+  releases = watchReleases(app.getVersion(), notices.show)
   guardPermissions()
   tray.sync()
   void windows.openMain()
@@ -355,7 +359,7 @@ app.on('window-all-closed', async () => {
 app.on('will-quit', () => {
   if (!first) return
   stop?.()
-  stopReleases?.()
+  releases?.stop()
   pty.closeAll()
   logs.closeAll()
   releasePid()

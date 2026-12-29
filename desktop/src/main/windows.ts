@@ -12,10 +12,11 @@ type Deps = {
   create: (o: { hash?: string; isPopout: boolean }) => BrowserWindow
   onChange: (open: OpenWindow[]) => void
   onGone: (owner: number, id: number) => void
+  onMainOpened: () => void
   log: Pick<Logger, 'info' | 'warn'>
 }
 
-export function windowList({ create, onChange, onGone, log }: Deps) {
+export function windowList({ create, onChange, onGone, onMainOpened, log }: Deps) {
   const entries = new Map<number, Entry>()
   const raising = new Map<number, Promise<void>>()
 
@@ -44,6 +45,7 @@ export function windowList({ create, onChange, onGone, log }: Deps) {
     })
     log.info('window opened', { id, address: hash })
     onChange(list())
+    if (!address) onMainOpened()
   }
 
   function tell(win: BrowserWindow, channel: string, ...args: unknown[]): void {

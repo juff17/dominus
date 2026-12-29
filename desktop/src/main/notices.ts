@@ -9,6 +9,7 @@ type NoticeBoard = {
   now: () => Notices
   show: (n: Notice) => void
   dismissUpdate: () => void
+  forgetDismissed: () => void
   install: (run: () => Promise<number | null>) => Promise<number | null>
 }
 
@@ -30,6 +31,9 @@ export function noticeBoard(onChange: (n: Notices) => void): NoticeBoard {
       if (!now.update || now.update.isInstalling) return
       dismissed = now.update.version
       set({ update: null })
+    },
+    forgetDismissed: () => {
+      dismissed = ''
     },
     install: async run => {
       const update = now.update

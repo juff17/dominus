@@ -36,6 +36,7 @@ function desk() {
   const made: FakeWindow[] = []
   const gone: number[] = []
   const lists: OpenWindow[][] = []
+  const mains: number[] = []
   const quiet = { info: () => {}, warn: () => {} }
   const windows = windowList({
     create: o => {
@@ -45,9 +46,10 @@ function desk() {
     },
     onChange: open => lists.push(open),
     onGone: owner => gone.push(owner),
+    onMainOpened: () => mains.push(made.length),
     log: quiet,
   })
-  return { made, gone, lists, windows, at: (i: number) => made[i] as FakeWindow }
+  return { made, gone, lists, mains, windows, at: (i: number) => made[i] as FakeWindow }
 }
 
 const session = { kind: 'agent', id: 's-1' }
@@ -61,6 +63,22 @@ test('every live window hears an update, and a closed one hears nothing', async 
   windows.send('api:event', 2)
   assert.deepEqual(at(0).heard, [['api:event', 1], ['api:event', 2]])
   assert.deepEqual(at(1).heard, [['api:event', 1]])
+})
+
+test('opening the main window is told each time it opens anew, not when it comes forward or a pop-out opens', async () => {
+  const { windows, mains, at } = desk()
+  await windows.openMain()
+  assert.deepEqual(mains, [1])
+  await windows.openMain()
+  windows.bringMain()
+  await windows.openPopout(session)
+  assert.deepEqual(mains, [1])
+  at(0).close()
+  windows.bringMain()
+  assert.deepEqual(mains, [1, 3], 'from the tray icon')
+  at(2).close()
+  await windows.openMain()
+  assert.deepEqual(mains, [1, 3, 4], 'from the launcher')
 })
 
 test('only the window that was maximized hears about it', async () => {

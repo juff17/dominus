@@ -24,22 +24,23 @@ export async function newerRelease(have: string, get: typeof fetch = fetch): Pro
   return isNewer(latest.version, have) ? latest.version : null
 }
 
-export function watchReleases(have: string, notify: (n: Notice) => void): () => void {
-  if (isDev()) return () => {}
+type ReleaseWatch = { check: () => Promise<void>; stop: () => void }
+
+export function watchReleases(have: string, notify: (n: Notice) => void, get: typeof fetch = fetch): ReleaseWatch {
+  if (isDev()) return { check: async () => {}, stop: () => {} }
   const check = async () => {
     const t0 = Date.now()
     try {
-      const version = await newerRelease(have)
+      const version = await newerRelease(have, get)
       log.info('update checked', { id: version ?? have, newer: version !== null, ms: Date.now() - t0 })
       if (version) notify({ kind: 'update', version })
     } catch (err) {
       log.warn('update check failed', { err: errorMessage(err), ms: Date.now() - t0 })
     }
   }
-  void check()
   const timer = setInterval(() => void check(), CHECK_EVERY_MS)
   timer.unref()
-  return () => clearInterval(timer)
+  return { check, stop: () => clearInterval(timer) }
 }
 
 export const SkewStep = { Same: 'same', Restart: 'restart', Notice: 'notice' } as const
