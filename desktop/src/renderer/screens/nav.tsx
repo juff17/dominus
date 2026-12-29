@@ -5,7 +5,7 @@ import { useRef, useState } from 'preact/hooks'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
-import { NAV_PAGES, SETTINGS } from '../navpages.ts'
+import { NAV_PAGES, SETTINGS, isShown } from '../navpages.ts'
 import { flipPage, settleSidebar, toggleEditing, toggleSidebar, useSidebar } from '../sidebar.ts'
 import { useAdjust, useDom, useSync } from '../effects.ts'
 import { Button, IconButton, classes } from '../button.tsx'
@@ -17,6 +17,7 @@ import { useWatching } from './logs/reports.ts'
 
 const GEAR_PATH = artPath(GEAR)
 
+type NavPage = (typeof NAV_PAGES)[number]
 type Count = { n: number; tone?: Tone; says?: string }
 const MOST = 99
 const most = (n: number): string => (n > MOST ? `${MOST}+` : `${n}`)
@@ -105,7 +106,7 @@ function BrandName() {
 }
 
 function Pages() {
-  const { isEditing, removed } = useSidebar()
+  const { isEditing, choices } = useSidebar()
   const [moved, setMoved] = useState<PageId | null>(null)
   useAdjust(() => {
     if (!isEditing) setMoved(null)
@@ -124,24 +125,24 @@ function Pages() {
     setMoved(id)
     flipPage(id)
   }
-  const isRemoved = (id: Screen) => removed.some(r => r === id)
-  const gone = NAV_PAGES.filter(p => isRemoved(p.id))
+  const shown = NAV_PAGES.filter(p => isShown(choices, p.id))
+  const more = NAV_PAGES.filter(p => !isShown(choices, p.id))
   return (
     <>
       <div class="nav-pages">
-        {isEditing ? NAV_PAGES.filter(p => !isRemoved(p.id)).map(p => <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} />) : <PageTiles isRemoved={isRemoved} />}
+        {isEditing ? shown.map(p => <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} isOn />) : <PageTiles pages={shown} />}
         <button type="button" key="edit" ref={editButton} class="link item" aria-label={isEditing ? 'Done editing pages' : 'Edit pages'} title={isEditing ? 'Done' : 'Add or remove pages'} onClick={toggleEditing}>
           <Icon d={isEditing ? ICON.check : ICON.grid} />
           <span class="item-name">{isEditing ? 'Done' : 'Edit'}</span>
         </button>
       </div>
       {isEditing && (
-        <section class="nav-removed" aria-label="Removed pages">
-          <h2>Removed</h2>
-          {gone.length ? (
+        <section class="nav-more" aria-label="More pages">
+          <h2>More pages</h2>
+          {more.length ? (
             <div class="nav-pages">
-              {gone.map(p => (
-                <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} isRemoved />
+              {more.map(p => (
+                <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} />
               ))}
             </div>
           ) : (
@@ -153,12 +154,12 @@ function Pages() {
   )
 }
 
-function PageTiles({ isRemoved }: { isRemoved: (id: Screen) => boolean }) {
+function PageTiles({ pages }: { pages: readonly NavPage[] }) {
   const { route } = useNav()
   const counts = useCounts()
   return (
     <>
-      {NAV_PAGES.filter(p => !isRemoved(p.id)).map(({ id, label }) => {
+      {pages.map(({ id, label }) => {
         const count = counts[id]
         return (
           <button type="button" key={id} class="link item" aria-current={route.screen === id ? 'page' : undefined} aria-label={label} title={count?.says ? `${label}: ${count.says}` : label} {...popClicks(popFor(id), () => void go({ screen: id }))} data-screen={id}>
@@ -176,9 +177,9 @@ function PageTiles({ isRemoved }: { isRemoved: (id: Screen) => boolean }) {
   )
 }
 
-type EditTileProps = { page: (typeof NAV_PAGES)[number]; flip: (id: PageId) => void; isMoved: boolean; isRemoved?: boolean }
+type EditTileProps = { page: NavPage; flip: (id: PageId) => void; isMoved: boolean; isOn?: boolean }
 
-function EditTile({ page: { id, label }, flip, isMoved, isRemoved }: EditTileProps) {
+function EditTile({ page: { id, label }, flip, isMoved, isOn }: EditTileProps) {
   if (id === SETTINGS)
     return (
       <button type="button" class="link item" aria-label={label} title="Settings always stays" disabled>
@@ -186,13 +187,13 @@ function EditTile({ page: { id, label }, flip, isMoved, isRemoved }: EditTilePro
         <span class="item-name">{label}</span>
       </button>
     )
-  const name = `${isRemoved ? 'Add' : 'Remove'} ${label}`
+  const name = `${isOn ? 'Remove' : 'Add'} ${label}`
   return (
-    <button type="button" ref={isMoved ? autoFocus : undefined} class={classes('link item', !isRemoved && 'removable')} aria-label={name} title={name} onClick={() => flip(id)}>
+    <button type="button" ref={isMoved ? autoFocus : undefined} class={classes('link item', isOn && 'removable')} aria-label={name} title={name} onClick={() => flip(id)}>
       <Icon d={ICON[id]} />
       <span class="item-name">{label}</span>
       <span class="nav-mark">
-        <Icon d={isRemoved ? ICON.plus : ICON.close} size={10} width={3} />
+        <Icon d={isOn ? ICON.close : ICON.plus} size={10} width={3} />
       </span>
     </button>
   )

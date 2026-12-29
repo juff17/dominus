@@ -189,7 +189,7 @@ const STATES = [
     },
   ],
   [
-    'editing the pages, two removed',
+    'editing the pages, two under More pages',
     async () => {
       await t.escape()
       await setSidebar(true)
@@ -199,7 +199,7 @@ const STATES = [
     },
   ],
   [
-    'editing the pages, none removed',
+    'editing the pages, none under More pages',
     async () => {
       await setSidebar(true)
       await page.getByRole('button', { name: 'Edit pages' }).click()
