@@ -126,10 +126,24 @@ function program(dir, name, text) {
 const adf = (...content) => ({ type: 'doc', version: 1, content })
 const para = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 
+const FIELDS = [
+  ['customfield_10016', 'Story points', { type: 'number', custom: 'com.pyxis.greenhopper.jira:jsw-story-points' }, 3],
+  ['customfield_10019', 'Rank', { type: 'any', custom: 'com.pyxis.greenhopper.jira:gh-lexo-rank' }, '0|i0015f:'],
+  ['customfield_10060', 'Software engineer', { type: 'user', custom: 'acme:userpicker' }, { accountId: 'a1', displayName: 'Robin Vale' }],
+  ['customfield_10061', 'Reviewers', { type: 'array', items: 'user', custom: 'acme:multiuserpicker' }, [{ displayName: 'Sam Lee' }, { displayName: 'Kit Moss' }]],
+  ['customfield_10062', 'Product area', { type: 'option-with-child', custom: 'acme:cascadingselect' }, { value: 'Partners', child: { value: 'Exports' } }],
+  ['customfield_10063', 'Design', { type: 'string', custom: 'acme:url' }, 'https://design.example.com/exports'],
+  ['customfield_10064', 'Rollout notes', { type: 'string', custom: 'acme:textarea' }, adf(para('Turn it on for one partner first.'))],
+  ['customfield_10065', 'QA owner', { type: 'user', custom: 'acme:userpicker' }, null],
+  ['duedate', 'Due date', { type: 'date', system: 'duedate' }, '2027-01-15'],
+]
+
 const JIRA = {
   '/issue/ENG-1/comment': { total: 1, comments: [{ id: '1', author: { displayName: 'Sam Lee' }, created: '2026-11-21T09:00:00.000+0000', body: adf(para('Partners share one key, so limit per tenant.')) }] },
   '/issue/ENG-1?': {
     key: 'ENG-1',
+    names: Object.fromEntries(FIELDS.map(([id, name]) => [id, name])),
+    schema: Object.fromEntries(FIELDS.map(([id, , schema]) => [id, schema])),
     fields: {
       description: adf(
         para('As a partner, I want export calls limited, so that one tenant can’t slow the rest.'),
@@ -139,6 +153,7 @@ const JIRA = {
       components: [],
       labels: ['exports'],
       reporter: { displayName: 'Sam Lee' },
+      ...Object.fromEntries(FIELDS.map(([id, , , value]) => [id, value])),
       issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'ENG-4', fields: { summary: 'Fix the flaky checkout test', status: { name: 'To Do', statusCategory: { key: 'new' } }, issuetype: { name: 'Bug', iconUrl: '/images/icons/issuetypes/bug.svg' } } } }],
     },
   },

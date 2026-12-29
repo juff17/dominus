@@ -272,7 +272,8 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       const ticket = ticketOf(k.m.board, req.params.ticketKey)
       if (!ticket) throw notFound(t('desktop.api.ticketGone'))
       const r = await textOf(ticket.key, ticket.updated)
-      return ok(r.ok ? { details: r.value, err: null } : { details: null, err: r.err || t('desktop.api.jiraFailed') })
+      const points = k.m.board?.pointsField
+      return ok(r.ok ? { details: { ...r.value, fields: r.value.fields.filter(f => f.id !== points) }, err: null } : { details: null, err: r.err || t('desktop.api.jiraFailed') })
     }),
 
     route('GET', '/v1/tickets/{ticketKey}/context', RouteScope.Read, req => {

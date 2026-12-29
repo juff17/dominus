@@ -1,5 +1,6 @@
 import { isRecord } from '../../core/json.ts'
 import type { FieldKind } from './field-kind.ts'
+import type { TicketField } from './ticket-field.ts'
 
 export const Phase = { Todo: 'todo', Doing: 'doing', Done: 'done' } as const
 export type Phase = (typeof Phase)[keyof typeof Phase]
@@ -32,6 +33,7 @@ export type Board = {
   next?: Sprint
   others: string[]
   columns: Column[]
+  pointsField?: string
   unassigned: Ticket[]
   mine: Ticket[]
 }
@@ -69,7 +71,7 @@ export type TicketDetails = { description: string; components: string[]; labels:
 
 export type TicketLink = { how: string; key: string; type: string; typeIcon?: string; title: string; url: string; status: string; isDone: boolean }
 export type TicketComment = { id: string; by: string; at: number; body: string }
-export type TicketText = TicketDetails & { reporter: string; links: TicketLink[]; comments: TicketComment[] | null; commentCount: number }
+export type TicketText = TicketDetails & { reporter: string; fields: TicketField[]; links: TicketLink[]; comments: TicketComment[] | null; commentCount: number }
 
 export type Tracker = {
   id: string

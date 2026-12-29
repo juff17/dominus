@@ -49,12 +49,27 @@ test('a ticket’s sheet shows its text, checkboxes, links, comments and facts f
   assert.deepEqual(await text.getByRole('img').evaluateAll(all => all.map(x => x.getAttribute('aria-label'))), ['Not done', 'Done'])
   assert.match(await sheet.getByRole('region', { name: 'Linked' }).innerText(), /blocks\s+ENG-4/)
   assert.match(await sheet.getByRole('region', { name: 'Comments' }).innerText(), /Sam Lee.*limit per tenant/s)
-  assert.match(await sheet.getByRole('region', { name: 'Facts' }).innerText(), /Reporter\s+Sam Lee/)
+  const facts = await sheet.getByRole('region', { name: 'Facts' }).innerText()
+  assert.match(facts, /Assignee\s+Unassigned\s+Reviewers\s+Sam Lee, Kit Moss\s+Software engineer\s+Robin Vale\s+Reporter\s+Sam Lee/)
+  assert.match(facts, /Design\s+https:\/\/design\.example\.com\/exports\s+Due date\s.*2027\s+Product area\s+Partners \/ Exports/)
+  assert.doesNotMatch(facts, /Rank|Story points|QA owner|Rollout notes/)
+  assert.match(await sheet.getByRole('region', { name: 'Rollout notes' }).innerText(), /one partner first/)
   await t.shot('ticket-sheet')
+  await t.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('open:url')
+    ipcMain.handle('open:url', (_e, url) => {
+      globalThis.openedUrl = url
+      return ''
+    })
+  })
+  await sheet.getByRole('button', { name: 'https://design.example.com/exports' }).click()
+  await until('the link opened', async () => (await t.app.evaluate(() => globalThis.openedUrl)) === 'https://design.example.com/exports')
   await page.keyboard.press('Escape')
   await sheet.waitFor({ state: 'detached' })
   await page.locator('[data-ticket=ENG-2]').click()
-  await page.locator('aside[aria-label=ENG-2]').getByText(/Couldn’t read the ticket’s text/).waitFor()
+  const unread = page.locator('aside[aria-label=ENG-2]')
+  await unread.getByText(/Couldn’t read the ticket’s text/).waitFor()
+  assert.match(await unread.getByRole('region', { name: 'Facts' }).innerText(), /Assignee\s+Me\b/)
 })
 
 const says = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })

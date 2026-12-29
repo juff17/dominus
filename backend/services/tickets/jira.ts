@@ -6,7 +6,7 @@ import { type Board, type BoardChoice, type Column, type Failure, type Person, P
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
 import { iconPath } from './icons.ts'
-import { COMMENTS_SHOWN, TEXT_FIELDS, parseText } from './ticket-text.ts'
+import { COMMENTS_SHOWN, TEXT_QUERY, parseText } from './ticket-text.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
 
@@ -402,7 +402,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       try {
         const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}`
         const [issue, comments] = await Promise.all([
-          call(`${url}?fields=${TEXT_FIELDS}`),
+          call(`${url}?${TEXT_QUERY}`),
           call(`${url}/comment?orderBy=-created&maxResults=${COMMENTS_SHOWN}`).catch((e: unknown) => {
             log.warn('ticket comments not fetched', { id: key, err: errorMessage(e) })
             return null
@@ -486,6 +486,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           next: m.next,
           others: m.others,
           columns: m.columns,
+          pointsField: m.pointsField,
           unassigned: tickets.filter(x => !x.assignee),
           mine: tickets.filter(x => x.assignee?.id === who.id),
         }

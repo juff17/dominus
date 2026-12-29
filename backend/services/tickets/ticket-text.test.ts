@@ -5,7 +5,7 @@ import { type Result, type TicketText, Why, factLines } from './tracker.ts'
 
 const browse = (key: string) => `https://acme.test/browse/${key}`
 const icon = (url: string) => url || undefined
-const TEXT: TicketText = { description: 'd', components: [], labels: [], reporter: '', links: [], comments: [], commentCount: 0 }
+const TEXT: TicketText = { description: 'd', components: [], labels: [], reporter: '', fields: [], links: [], comments: [], commentCount: 0 }
 
 test('links read in the direction Jira gives, and comments keep the full count', () => {
   const type = { inward: 'is blocked by', outward: 'blocks' }

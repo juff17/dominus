@@ -1,9 +1,10 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { num, rec } from '../../core/json.ts'
 import { adfMarkdown } from './adf-markdown.ts'
+import { shownFields } from './shown-fields.ts'
 import { type Result, type TicketComment, type TicketLink, type TicketText, type Tracker, Why } from './tracker.ts'
 
-export const TEXT_FIELDS = 'description,components,labels,reporter,issuelinks'
+export const TEXT_QUERY = 'fields=*all,-comment,-worklog,-attachment&expand=names,schema'
 export const COMMENTS_SHOWN = 20
 const KEPT_MS = 60_000
 const KEPT_MOST = 100
@@ -34,6 +35,7 @@ export function parseText(issue: unknown, comments: unknown, browse: (key: strin
     components: list(f.components).map(c => str(rec(c).name)).filter(Boolean),
     labels: list(f.labels).map(str).filter(Boolean),
     reporter: str(rec(f.reporter).displayName),
+    fields: shownFields(issue),
     links: list(f.issuelinks).map(l => linkOf(l, browse, icon)).filter((l): l is TicketLink => l !== null),
     comments: comments === null ? null : said,
     commentCount: Math.max(said.length, num(rec(comments).total)),
