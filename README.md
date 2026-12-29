@@ -887,22 +887,6 @@ Ids and times that dominusd makes up differ each time, so a failure that hangs o
 tries. The checks are in `tests/fuzz/hooks.py`. Odd path spellings are a test of their own,
 `tests/e2e/api-spellings.test.mjs`. Pin what the API fuzzer finds in `tests/e2e/api-refusals.test.mjs`.
 
-### Merging
-
-[`.github/workflows/auto-merge.yml`](.github/workflows/auto-merge.yml) can turn on GitHub's
-auto-merge for a PR that only touches docs and changelog files, only adds tests, or is a Dependabot
-PR of patch releases. Everything else, CI, the installer and the skills included, always waits for
-you. It merges nothing on its own:
-
-- It is off until you set the repository variable `AUTO_MERGE` to `on`, and turn on auto-merge in
-  the repository's settings.
-- It also waits until `main` has gone two weeks with no red run, and it skips drafts and forks.
-- It reads the PR through the API and runs only `main`'s copy of the rule
-  ([`scripts/merge-risk/`](scripts/merge-risk)), so a PR can't change what it is judged by.
-- The merge still waits for `ci-ok` once `main` requires it.
-
-`node scripts/merge-risk/run.ts owner/repo <number>` shows what it would decide for a PR.
-
 ### Changelog
 
 Every change adds its own file to `changelog.d/`, named for the change, such as
