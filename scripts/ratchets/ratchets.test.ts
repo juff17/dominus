@@ -311,7 +311,7 @@ test('types with the same fields are paired by name, and a different, small or e
   assert.deepEqual(diff, { added: [['a.ts Row = z.ts Third', 1], ['b.tsx Line = z.ts Third', 1]], grown: [], stale: [] })
 
   files.delete('b.tsx')
-  assert.deepEqual([...(await collect()).keys()], ['a.ts Row = z.ts Third', 'e.ts How = e.ts Way'], 'an untracked file is left out')
+  assert.deepEqual([...(await collect()).keys()].sort(), ['a.ts Row = z.ts Third', 'e.ts How = e.ts Way'], 'an untracked file is left out')
 })
 
 test('x! is counted in the backend, the desktop app and the plugins, but not in tests or their setup', async t => {
