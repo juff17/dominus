@@ -106,9 +106,10 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
         <span class="run-refs">
           {f.ticket && <RemoteRef icon={ICON.tickets} text={f.ticket} url={ticket?.url} label={`Open ${f.ticket} in Jira`} />}
           <RemoteRef icon={ICON.pr} text={w.row.target} url={f.url} label={`Open ${refWord(f.ref)} ${f.ref}`} />
-          <span class="grow" />
-          {brief && <Badge isSmall tone={brief.tone} title={brief.text}><Marked>{brief.text}</Marked></Badge>}
-          <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
+          <span class="run-brief">
+            {brief && <Badge isSmall tone={brief.tone} title={brief.text}><Marked>{brief.text}</Marked></Badge>}
+            <Wheel tally={pipeline ? tallyOfPr(pipeline) : null} />
+          </span>
         </span>
       </header>
       <div class="tree-kids">

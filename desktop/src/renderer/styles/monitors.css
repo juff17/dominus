@@ -13,10 +13,11 @@
 .run-title { display: flex; align-items: center; gap: 8px; }
 .run-head h3 { font-size: var(--text-md); line-height: 18px; font-weight: 500; }
 .run-glyph { width: 14px; flex-shrink: 0; display: flex; }
-.run-refs { display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 20px; font-size: var(--text-sm); }
+.run-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; padding-left: 20px; font-size: var(--text-sm); }
 .run-refs .agent-ref { font-size: var(--text-sm); font-family: var(--font-ui); }
 .run-ref { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.run-ref:has(+ .run-ref) { flex-shrink: 0; }
+.run-brief { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: auto; }
+.run-brief:empty { display: none; }
 .run-ref .icon-btn { margin: -4px 0; }
 .run-one { display: grid; grid-template-columns: 14px 58px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .run-said { display: flex; flex-direction: column; min-width: 0; }

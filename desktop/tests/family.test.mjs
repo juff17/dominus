@@ -137,6 +137,31 @@ test('a PR and its ticket in Monitors each open in the browser from the arrow be
   await shot('family-monitors-links')
 })
 
+test('a Monitors card with a ticket, a badge and checks still shows the PR’s whole number', async () => {
+  await t.app.evaluate(({ ipcMain }, pr) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    globalThis.restoreCalls = () => handlers.set('api:call', real)
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      const reply = await real(e, method, path, ...rest)
+      return path === '/v1/prs' ? { ...reply, body: { ...reply.body, prs: [pr] } } : reply
+    })
+  }, { forge: 'github', host: 'github.com', repo: REPO_NAME, number: 77, url: PR, title: 'Retry the sync', draft: false, head: 'ENG-1-retry', base: 'main', pipeline: { state: 'passed', done: 100, total: 100 }, reviews: { changes: true }, branch: { state: 'ok', behind: 0 }, mine: true, review: false, monitorKey: null, reviewAgent: null })
+  try {
+    await page.reload()
+    await nav('monitors')
+    const head = page.locator(`[aria-label="Running monitors"] [data-family="${PR}"] header`)
+    await head.getByText('changes asked').waitFor()
+    await head.getByText('100/100').waitFor()
+    const cut = await head.getByText('#77').evaluate(n => n.scrollWidth - n.clientWidth)
+    assert.equal(cut, 0)
+    await shot('family-monitors-crowded')
+  } finally {
+    await t.app.evaluate(() => globalThis.restoreCalls())
+    await page.reload()
+  }
+})
+
 test('Monitors groups a PR’s monitor with the agents on it', async () => {
   await nav('monitors')
   const list = page.locator('[aria-label="Running monitors"]')
