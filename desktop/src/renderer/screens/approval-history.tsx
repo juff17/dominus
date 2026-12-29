@@ -10,6 +10,7 @@ import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { HANDED } from './approval-look.ts'
 import { CommitRow, DetailHead, IconBox, Thread } from './approval-parts.tsx'
+import { ForgeText, TicketMarkdown } from './draft-markdown.tsx'
 import { Scheduled } from './approvals-scheduled.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
@@ -173,6 +174,7 @@ function Event({ e, isLast, isOpen, toggle }: { e: SettledApproval; isLast: bool
 }
 
 function More({ e }: { e: SettledApproval }) {
+  const Shown = e.kind === 'jira' ? TicketMarkdown : ForgeText
   return (
     <div class="ap-more">
       {e.thread && <Thread thread={e.thread} />}
@@ -182,8 +184,8 @@ function More({ e }: { e: SettledApproval }) {
             {e.outcome === Outcome.Done ? 'What was posted' : 'What it wanted to post'}
             {e.isEdited ? ' · you edited it first' : ''}
           </span>
-          <div data-testid="settled-body" class="panel ap-prose">
-            {e.body}
+          <div data-testid="settled-body" class="panel">
+            <Shown body={e.body} label="Posted text" />
           </div>
         </div>
       )}

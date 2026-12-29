@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
-import { draftWriter, launch, until } from './harness.mjs'
+import { commentSource, draftWriter, launch, until } from './harness.mjs'
 
 let t
 let d
@@ -92,7 +92,7 @@ test('Approvals: an edited reply and an unticked commit outlive a read on window
   await nav('approvals')
   const refocus = id => readAgain(`/v1/proposals/${id}`, () => page.evaluate(() => window.dispatchEvent(new Event('focus'))))
   await page.locator('[data-proposal="1002-reply-ci"]').click()
-  const body = page.getByLabel('Body')
+  const body = await commentSource(page)
   await body.fill('Half a thought')
   await refocus('1002-reply-ci')
   assert.equal(await body.inputValue(), 'Half a thought')

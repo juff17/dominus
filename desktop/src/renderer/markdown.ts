@@ -3,10 +3,11 @@ export type Inline =
   | { t: 'code'; v: string }
   | { t: 'b'; c: Inline[] }
   | { t: 'i'; c: Inline[] }
+  | { t: 's'; c: Inline[] }
   | { t: 'a'; href: string; c: Inline[] }
   | { t: 'img'; ref: string; alt: string }
 
-export type Item = { depth: number; ordered: boolean; c: Inline[] }
+export type Item = { depth: number; ordered: boolean; c: Inline[]; n?: number }
 
 export type Block =
   | { t: 'h'; level: number; c: Inline[] }
@@ -15,19 +16,22 @@ export type Block =
   | { t: 'code'; lang: string; v: string }
   | { t: 'table'; head: Inline[][] | null; rows: Inline[][][] }
   | { t: 'quote'; v: string }
+  | { t: 'hr' }
 
-const FENCE = /^\s*(```|~~~)\s*(?:([\w+-]+)\s*)?$/
+const FENCE = /^\s*(`{3,}|~{3,})\s*(?:([\w{][^\s`]*)(?:\s[^`]*)?)?$/
+const HR = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const HEADING = /^(#{1,6})\s+(?!\s)(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(?!\s)(.*)$/
-const NUMBERED = /^(\s*)\d+[.)]\s+(?!\s)(.*)$/
+const NUMBERED = /^(\s*)(\d+)[.)]\s+(?!\s)(.*)$/
 const WRAPPED = /^\s{2,}\S/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
 const LONGEST_RULE = 2000
 const isRule = (line: string): boolean => line.length <= LONGEST_RULE && TABLE_RULE.test(line)
-const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^[\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^[\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
-const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}_])/gu
+const ATOMS =
+  /`(?<code>[^`]+)`|\\(?<escaped>[\\`*_{}[\]()#+\-.!|>~^])|\[!\[(?<badge>[^[\]]*)\]\([^)\s]+\)\]\((?<badgeUrl>https?:\/\/[^)\s]+)\)|!\[(?<alt>[^[\]]*)\]\((?<ref>[^)\s]+)(?:\s+"[^"]*")?\)|(?<!!)\[(?<label>[^[\]]+)\]\((?<url>https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)|\[Image #(?<image>\d+)\]|<(?<angled>https?:\/\/[^\s<>]+)>|(?<![\p{L}\p{N}_])(?<bare>https?:\/\/(?:[^\s<>()`|]|\([^\s<>()`|]*\))*(?:[^\s<>()`|.,:;!?'"*_~\]]|\([^\s<>()`|]*\)))/gu
+const EMPHASIS = /\*\*\*(?!\s)(.{1,2000}?)(?<!\s)\*\*\*|\*\*(?!\s)(.{1,2000}?)(?<!\s)\*\*|(?<![\p{L}\p{N}_])__(?!\s)(.{1,2000}?)(?<!\s)__(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}_*])\*(?![\s*])(.{1,2000}?)(?<!\s)\*(?![\p{L}\p{N}_*])|(?<![\p{L}\p{N}_])_(?!\s)(.{1,2000}?)(?<!\s)_(?![\p{L}\p{N}_])|~~(?!\s)(.{1,2000}?)(?<!\s)~~/gu
 
 function emphasis(text: string): Inline[] {
   const out: Inline[] = []
@@ -36,6 +40,7 @@ function emphasis(text: string): Inline[] {
     if (m.index > at) out.push({ t: 'text', v: text.slice(at, m.index) })
     if (m[1] !== undefined) out.push({ t: 'b', c: [{ t: 'i', c: emphasis(m[1]) }] })
     else if (m[2] !== undefined || m[3] !== undefined) out.push({ t: 'b', c: emphasis(m[2] ?? m[3] ?? '') })
+    else if (m[6] !== undefined) out.push({ t: 's', c: emphasis(m[6]) })
     else out.push({ t: 'i', c: emphasis(m[4] ?? m[5] ?? '') })
     at = m.index + m[0].length
   }
@@ -46,41 +51,49 @@ function emphasis(text: string): Inline[] {
 const KEPT = /\uE000(\d+)\uE001/g
 const OUR_MARKS = /[\uE000\uE001]/g
 
-function restore(list: Inline[], kept: readonly string[]): Inline[] {
-  return list.map(x => (x.t === 'text' ? { t: 'text', v: x.v.replace(KEPT, (_m, n: string) => kept[Number(n)]) } : x.t === 'b' || x.t === 'i' || x.t === 'a' ? { ...x, c: restore(x.c, kept) } : x))
+function restore(list: readonly Inline[], kept: readonly Inline[]): Inline[] {
+  const out: Inline[] = []
+  const add = (x: Inline) => {
+    const last = out.at(-1)
+    if (x.t !== 'text') out.push(x)
+    else if (last?.t === 'text') last.v += x.v
+    else if (x.v) out.push({ ...x })
+  }
+  for (const x of list) {
+    if (x.t === 'text') for (const [i, part] of x.v.split(KEPT).entries()) add(i % 2 ? kept[Number(part)] : { t: 'text', v: part })
+    else add('c' in x ? { ...x, c: restore(x.c, kept) } : x)
+  }
+  return out
 }
 
 const MOST_STYLED = 20_000
 
+type Atom = Partial<Record<'code' | 'escaped' | 'badge' | 'badgeUrl' | 'alt' | 'ref' | 'label' | 'url' | 'image' | 'angled' | 'bare', string>>
+
+function atomOf(g: Atom, whole: string, isInLink: boolean): Inline {
+  if (g.code !== undefined) return { t: 'code', v: g.code }
+  if (g.escaped !== undefined) return { t: 'text', v: g.escaped }
+  if (g.ref !== undefined) return { t: 'img', ref: g.ref, alt: g.alt ?? '' }
+  if (g.image !== undefined) return { t: 'img', ref: `#${g.image}`, alt: `Image #${g.image}` }
+  const href = g.url ?? g.badgeUrl ?? g.angled ?? g.bare
+  if (isInLink || href === undefined) return { t: 'text', v: whole }
+  return { t: 'a', href, c: g.label !== undefined ? styled(g.label, true) : [{ t: 'text', v: g.badge || href }] }
+}
+
+function styled(text: string, isInLink: boolean): Inline[] {
+  const kept: Inline[] = []
+  const plain = text.replace(ATOMS, (whole: string, ...rest: unknown[]) => `\uE000${kept.push(atomOf(rest.at(-1) as Atom, whole, isInLink)) - 1}\uE001`)
+  return restore(emphasis(plain), kept)
+}
+
 export function inline(said: string): Inline[] {
   const text = said.replace(OUR_MARKS, '')
-  if (text.length > MOST_STYLED) return [{ t: 'text', v: text }]
-  const out: Inline[] = []
-  const kept: string[] = []
-  let at = 0
-  let plain = ''
-  const flush = () => {
-    if (plain) out.push(...restore(emphasis(plain), kept))
-    plain = ''
-  }
-  for (const m of text.matchAll(ATOMS)) {
-    plain += text.slice(at, m.index)
-    at = m.index + m[0].length
-    if (m[2] !== undefined) {
-      kept.push(m[2])
-      plain += `\uE000${kept.length - 1}\uE001`
-      continue
-    }
-    flush()
-    if (m[1] !== undefined) out.push({ t: 'code', v: m[1] })
-    else if (m[4] !== undefined) out.push({ t: 'img', ref: m[4], alt: m[3] ?? '' })
-    else if (m[6] !== undefined) out.push({ t: 'a', href: m[6], c: emphasis(m[5] ?? '') })
-    else out.push({ t: 'img', ref: `#${m[7]}`, alt: `Image #${m[7]}` })
-  }
-  plain += text.slice(at)
-  flush()
-  return out
+  return text.length > MOST_STYLED ? [{ t: 'text', v: text }] : styled(text, false)
 }
+
+const textOf = (list: readonly Inline[]): string => list.map(x => (x.t === 'text' || x.t === 'code' ? x.v : x.t === 'img' ? x.alt : textOf(x.c))).join('')
+
+export const plainText = (said: string): string => textOf(inline(said))
 
 const cells = (row: string): Inline[][] =>
   (TABLE_ROW.exec(row)?.[1] ?? '')
@@ -88,6 +101,16 @@ const cells = (row: string): Inline[][] =>
     .map(c => inline(c.trim()))
 
 const depthOf = (indent: string): number => Math.floor(indent.replace(/\t/g, '  ').length / 2)
+
+export type Fence = { mark: string; lang: string }
+export function fenceOf(line: string): Fence | null {
+  const m = FENCE.exec(line)
+  return m && { mark: m[1], lang: m[2] ?? '' }
+}
+export function isFenceEnd(line: string, open: Fence): boolean {
+  const end = fenceOf(line)
+  return end !== null && !end.lang && end.mark.startsWith(open.mark)
+}
 
 export function blocks(markdown: string): Block[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
@@ -110,12 +133,12 @@ export function blocks(markdown: string): Block[] {
   }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const fence = FENCE.exec(line)
+    const fence = fenceOf(line)
     if (fence) {
       end()
       const body: string[] = []
-      for (i++; i < lines.length && !(FENCE.exec(lines[i])?.[1] === fence[1]); i++) body.push(lines[i])
-      out.push({ t: 'code', lang: fence[2] ?? '', v: body.join('\n') })
+      for (i++; i < lines.length && !isFenceEnd(lines[i], fence); i++) body.push(lines[i])
+      out.push({ t: 'code', lang: fence.lang, v: body.join('\n') })
       continue
     }
     if (TABLE_ROW.test(line)) {
@@ -140,6 +163,11 @@ export function blocks(markdown: string): Block[] {
       end()
       continue
     }
+    if (HR.test(line)) {
+      end()
+      out.push({ t: 'hr' })
+      continue
+    }
     const h = HEADING.exec(line)
     if (h) {
       end()
@@ -152,9 +180,10 @@ export function blocks(markdown: string): Block[] {
     if (li) {
       if (para) end()
       endItem()
+      const start = !list && n ? Number(n[2]) : 1
       list ??= []
-      item = li[2]
-      list.push({ depth: depthOf(li[1]), ordered: !!n, c: inline(li[2]) })
+      item = n ? n[3] : li[2]
+      list.push({ depth: depthOf(li[1]), ordered: !!n, c: inline(item), ...(start === 1 ? {} : { n: start }) })
       continue
     }
     if (list && WRAPPED.test(line)) {

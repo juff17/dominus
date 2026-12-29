@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { Check, LineCount, Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Icon } from '../ui.tsx'
-import { ForgeComment } from './draft-markdown.tsx'
+import { ForgeText } from './draft-markdown.tsx'
 
 export const IconBox = ({ icon, tone, isBig }: { icon: string; tone: Tone; isBig?: boolean }) => (
   <span class={`glyph-box${isBig ? ' big' : ''}`} data-tone={tone} aria-hidden="true">
@@ -77,7 +77,7 @@ export function Thread({ thread: { author, where, body }, testId }: { thread: { 
     <div class="ap-part">
       <span class="lbl">{[author ? `@${author}` : 'The thread', where].filter(Boolean).join(' · ')}</span>
       <div class="quote forge-comment" data-testid={testId}>
-        <ForgeComment body={body ?? ''} />
+        <ForgeText body={body ?? ''} label="Comment" />
       </div>
     </div>
   )

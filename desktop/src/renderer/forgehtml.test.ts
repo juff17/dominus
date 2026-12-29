@@ -55,3 +55,16 @@ test('a comment holding the characters it marks its own places with shows withou
 test('an entity named like something every object has stays as written', () => {
   assert.equal(forgeMarkdown('&constructor; &toString; &amp;'), '&constructor; &toString; &')
 })
+
+test('forgeMarkdown: a GitLab suggestion and a longer fence stay whole', () => {
+  const md = '```suggestion:-0+0\n<b>kept</b>\n```'
+  assert.equal(forgeMarkdown(md), md)
+  const nested = '````md\n```html\n<b>kept</b>\n```\n<i>kept</i>\n````'
+  assert.equal(forgeMarkdown(nested), nested)
+})
+
+test('forgeMarkdown: a comment left open mid-line stays, and a picture with no words says it is one', () => {
+  assert.equal(forgeMarkdown('A bare <!-- opens a comment\n\nRead this'), 'A bare <!-- opens a comment\n\nRead this')
+  assert.equal(forgeMarkdown('a <!-- gone --> b <!-- kept\n  <!-- to the end\nhidden'), 'a  b <!-- kept')
+  assert.equal(forgeMarkdown('<img src="https://x.test/a.png">'), 'Image')
+})

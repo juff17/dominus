@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
 import { autoFocus } from '../ui.tsx'
+import { Prose } from './draft-markdown.tsx'
 import type { Said, Thread } from './draft-threads.ts'
 
 type Show = (n: number) => void
@@ -25,7 +26,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
         </span>
       </span>
       {x.quote && <span class="draft-quote">{x.quote}</span>}
-      {x.text && <span class="draft-text">{x.text}</span>}
+      {x.text && <Prose body={x.text} label={`Note by ${x.who}`} />}
     </div>
   )
 }

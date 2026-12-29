@@ -75,6 +75,64 @@ test('a very long line of marks, a list item of many lines and a run of spaces a
     assert.equal(blocks(`| a |\n${' '.repeat(50_000)}x`)[0]?.t, 'table')
     assert.equal(blocks(`\`\`\`${' '.repeat(60_000)}- x`)[0]?.t, 'p')
     for (const mark of ['#', '-', '1.']) assert.equal(blocks(`${mark}${' '.repeat(60_000)}x\u2028y`)[0]?.t, 'p')
+    assert.equal(blocks(`\`\`\`${'a'.repeat(60_000)}\``)[0]?.t, 'p')
+    for (const marks of ['**a ', 'https://a(']) assert.ok(inline(marks.repeat(20_000 / marks.length)).length > 0)
   })
   assert.ok(ms < 1000, `${ms} ms`)
+})
+
+test('bold, italics and strikethrough hold the code and links inside them', () => {
+  assert.deepEqual(inline('**Use `a*b` or [docs](https://x.test/a)** ~~not `c`~~'), [
+    {
+      t: 'b',
+      c: [
+        { t: 'text', v: 'Use ' },
+        { t: 'code', v: 'a*b' },
+        { t: 'text', v: ' or ' },
+        { t: 'a', href: 'https://x.test/a', c: [{ t: 'text', v: 'docs' }] },
+      ],
+    },
+    { t: 'text', v: ' ' },
+    { t: 's', c: [{ t: 'text', v: 'not ' }, { t: 'code', v: 'c' }] },
+  ])
+})
+
+test('a bare URL, one in angle brackets, a link with a title, code in a link and a linked badge are links', () => {
+  const link = (href: string, ...c: object[]) => ({ t: 'a', href, c })
+  const text = (v: string) => ({ t: 'text', v })
+  assert.deepEqual(inline('See https://x.test/a_b_c. Or <https://x.test/d>'), [text('See '), link('https://x.test/a_b_c', text('https://x.test/a_b_c')), text('. Or '), link('https://x.test/d', text('https://x.test/d'))])
+  assert.deepEqual(inline('[`run`](https://x.test/a "The run")'), [link('https://x.test/a', { t: 'code', v: 'run' })])
+  assert.deepEqual(inline('[https://x.test](https://x.test)'), [link('https://x.test', text('https://x.test'))])
+  assert.deepEqual(inline('[![build](https://x.test/b.svg)](https://x.test/ci)'), [link('https://x.test/ci', text('build'))])
+})
+
+test('a fence keeps what follows its language, closes only on its own marks, and inline marks open none', () => {
+  assert.deepEqual(blocks('```suggestion:-0+0\nconst x = 1\n```\nafter'), [
+    { t: 'code', lang: 'suggestion:-0+0', v: 'const x = 1' },
+    { t: 'p', lines: [[{ t: 'text', v: 'after' }]] },
+  ])
+  assert.deepEqual(blocks('```ts title="a.ts"\nx\n```'), [{ t: 'code', lang: 'ts', v: 'x' }])
+  assert.equal(blocks('```a`b\nx')[0]?.t, 'p')
+  assert.deepEqual(blocks('````md\n```ts\nx\n```\n````'), [{ t: 'code', lang: 'md', v: '```ts\nx\n```' }])
+})
+
+test('a line of dashes, stars or underscores is a rule', () => {
+  assert.deepEqual(
+    blocks('a\n\n---\n* * *\n___\nb').map(b => b.t),
+    ['p', 'hr', 'hr', 'hr', 'p'],
+  )
+})
+
+test('a numbered list that carries on after a gap keeps its number', () => {
+  const lists = blocks('1. one\n\n2. two\n3. three').flatMap(b => (b.t === 'list' ? listTree(b.items) : []))
+  assert.deepEqual(lists.map(l => l.items[0].item.n), [undefined, 2])
+})
+
+test('stars and underscores that hold no word side to side stay as written', () => {
+  for (const said of ['2 ** 3 ** 4', 'my__dunder__name', 'call(**kwargs) then **opts)']) assert.deepEqual(inline(said), [{ t: 'text', v: said }])
+})
+
+test('a bare URL keeps the brackets it holds and leaves the ones around it', () => {
+  const [, link, after] = inline('(https://x.test/Foo_(bar)) then')
+  assert.deepEqual([link, after], [{ t: 'a', href: 'https://x.test/Foo_(bar)', c: [{ t: 'text', v: 'https://x.test/Foo_(bar)' }] }, { t: 'text', v: ') then' }])
 })

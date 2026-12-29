@@ -294,7 +294,6 @@ select.auto-answer option .sub { line-height: 16px; }
 input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); font-weight: 700; }
 .textarea.draft-source { font-size: var(--text-md); }
 .draft-quote { padding-left: 8px; border-left: 2px solid var(--border); color: var(--sub); font-size: var(--text-sm); }
-.draft-text { white-space: pre-wrap; }
 .draft-thread { display: flex; flex-direction: column; gap: 10px; }
 .draft-thread > .quiet-link { align-self: flex-start; color: var(--sub); font-size: var(--text-sm); }
 .draft-answer { margin-left: 6px; padding-left: 12px; border-left: 2px solid var(--border); }
@@ -420,13 +419,11 @@ button.card:hover { background: var(--hover); }
 .ticket-side { flex: 0 0 332px; gap: 16px; padding: 14px 16px 18px; border-left: 1px solid var(--raised); }
 .ticket-cols section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ticket-text .md { line-height: 19px; }
-.ticket-text .md > :last-child { margin-bottom: 0; }
 .ticket-text .md :is(h2, h3, h4, h5, h6) { margin: 18px 0 6px; font-size: var(--text-md); line-height: 18px; font-weight: 600; }
 .ticket-text .md > :first-child { margin-top: 0; }
 .ticket-text .md :is(ul, ol) { padding-left: 18px; }
 .ticket-text .md li { margin: 4px 0; }
 .ticket-text .md li::marker { color: var(--faint); }
-.ticket-text .md li.boxed { list-style: none; }
 .tick { display: inline-block; width: 13px; height: 13px; margin: 0 8px 0 -18px; vertical-align: -2px; border: 1px solid var(--faint); border-radius: var(--radius-xs); }
 .tick.on { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--panel); }
 .ticket-link { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -866,7 +863,10 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 .md > :first-child { margin-top: 0; }
 .md p { margin: 0 0 8px; }
 .md ul, .md ol { margin: 0 0 8px; padding-left: 22px; }
+.md > :last-child { margin-bottom: 0; }
 .md li { margin: 3px 0; }
+.md li.boxed { list-style: none; }
+.md hr { width: 100%; margin: 12px 0; border: 0; border-top: 1px solid var(--border); }
 .md li > ul, .md li > ol { margin: 2px 0; }
 .md code { padding: 1px 5px; border-radius: var(--radius-xs); background: var(--raised); font: var(--text-sm) var(--font-mono); color: var(--caution); }
 .md pre { margin: 4px 0 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--sunken); border: 1px solid var(--raised); overflow: auto; }
@@ -875,11 +875,11 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 .md table th, .md table td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
 .md table th { background: var(--raised); font-weight: 600; }
 .md a { color: var(--accent); }
+.md a.mono { font-size: var(--text-sm); }
 .md blockquote { margin: 0 0 8px; padding: 0 0 0 10px; border-left: 3px solid var(--border); color: var(--sub); }
 .quote.forge-comment { padding: 9px 11px; font: inherit; font-size: var(--text-md); color: var(--sub); overflow-wrap: anywhere; }
 .forge-comment .md { line-height: 19px; }
 .forge-comment .md h2, .forge-comment .md h3, .forge-comment .md h4, .forge-comment .md h5, .forge-comment .md h6 { margin: 12px 0 4px; font-size: var(--text-md); color: var(--fg); }
-.forge-comment .md > :last-child { margin-bottom: 0; }
 .diff-add, .diff-del { --tint: var(--ok-fill); position: relative; border-radius: var(--radius-xs); background: var(--tint); box-shadow: 0 0 0 3px var(--tint); scroll-margin: 80px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .diff-del { --tint: var(--danger-fill); color: var(--sub); text-decoration: line-through; }
 tr.diff-add, tr.diff-del { background: none; box-shadow: none; }
@@ -934,7 +934,6 @@ li:has(> .diff-del) { counter-increment: list-item 0; }
 .ap-desc { display: flex; align-items: center; gap: 10px; }
 .ap-notice { display: flex; flex-direction: column; gap: 12px; }
 .ap-prose { line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ap-prose .mono { font-size: var(--text-sm); }
 .ap-diff { display: flex; flex-direction: column; gap: 10px; }
 .ap-commit { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: var(--panel); }
 .ap-commit.dropped { opacity: .6; }
@@ -945,6 +944,7 @@ li:has(> .diff-del) { counter-increment: list-item 0; }
 .ap-place > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--raised); background: var(--panel); }
 .ap-place > header .mono { font-size: var(--text-sm); }
 .ap-around { display: flex; flex-direction: column; padding: 6px 0; background: var(--sunken); font: var(--text-sm)/20px var(--font-mono); }
+.ap-comment .md { font-size: var(--text-md); }
 .ap-comment { display: flex; flex-direction: column; gap: 8px; margin: 6px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); font-family: var(--font-ui); }
 .ap-comment.inset { margin: 6px 12px 8px 94px; }
 

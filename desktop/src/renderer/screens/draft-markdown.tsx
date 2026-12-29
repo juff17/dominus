@@ -5,6 +5,7 @@ import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
 import { type Mark, type MarkedBlock, type MarkedItem, type MarkedRow, diffMarkdown } from '../markdowndiff.ts'
 import { Tag } from '../parts.tsx'
+import { pieces } from '../refs.ts'
 import type { Draft } from './draft-model.ts'
 
 function useImage(src: string | null): string | null {
@@ -33,14 +34,57 @@ function DraftImage({ d, at, alt }: { d: Draft; at: string; alt: string }) {
   return <img src={url} alt={alt} class="draft-image" />
 }
 
+type ToCode = (path: string, start: number, end?: number) => string | null
+const CodeRefs = createContext<ToCode | null>(null)
+
+function Link({ href, isCode, children }: { href: string; isCode?: boolean; children: ComponentChildren }) {
+  return (
+    <a
+      href={href}
+      class={isCode ? 'mono' : undefined}
+      title={href}
+      onClick={e => {
+        e.preventDefault()
+        void D().open.url(href).then(opened)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
+function CodeRef({ text, isCode }: { text: string; isCode?: boolean }) {
+  const toCode = useContext(CodeRefs)
+  const parts = toCode ? pieces(isCode ? `\`${text}\`` : text, toCode) : [{ text, isCode }]
+  return (
+    <>
+      {parts.map((x, i) =>
+        x.url ? (
+          <Link key={i} href={x.url} isCode={x.isCode}>
+            {x.text}
+          </Link>
+        ) : x.isCode ? (
+          <code key={i}>{x.text}</code>
+        ) : (
+          x.text
+        ),
+      )}
+    </>
+  )
+}
+
+const fileName = (ref: string): string => ref.split('/').pop() || ref
+
 function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {
   return (
     <>
       {list.map((x, i) =>
-        x.t === 'text' ? (
-          x.v
-        ) : x.t === 'code' ? (
-          <code key={i}>{x.v}</code>
+        x.t === 'text' || x.t === 'code' ? (
+          <CodeRef key={i} text={x.v} isCode={x.t === 'code'} />
+        ) : x.t === 's' ? (
+          <s key={i}>
+            <Inlines list={x.c} d={d} />
+          </s>
         ) : x.t === 'b' ? (
           <b key={i}>
             <Inlines list={x.c} d={d} />
@@ -50,20 +94,19 @@ function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {
             <Inlines list={x.c} d={d} />
           </i>
         ) : x.t === 'a' ? (
-          <a
-            key={i}
-            href={x.href}
-            onClick={e => {
-              e.preventDefault()
-              void D().open.url(x.href).then(opened)
-            }}
-          >
-            <Inlines list={x.c} d={d} />
-          </a>
+          <Link key={i} href={x.href}>
+            <CodeRefs.Provider value={null}>
+              <Inlines list={x.c} d={d} />
+            </CodeRefs.Provider>
+          </Link>
         ) : d ? (
           <DraftImage key={i} d={d} at={x.ref} alt={x.alt} />
+        ) : /^https?:/.test(x.ref) ? (
+          <Link key={i} href={x.ref}>
+            {x.alt || 'Image'}
+          </Link>
         ) : (
-          x.alt
+          <Tag key={i}>{x.alt || fileName(x.ref)}</Tag>
         ),
       )}
     </>
@@ -98,7 +141,7 @@ function Lists({ trees, d }: { trees: Tree<MarkedItem>[]; d?: Draft }) {
             </li>
           )
         })
-        return tree.ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>
+        return tree.ordered ? <ol key={i} start={tree.items[0]?.item.n}>{items}</ol> : <ul key={i}>{items}</ul>
       })}
     </>
   )
@@ -157,6 +200,7 @@ function Blocks({ blocks, d }: { blocks: MarkedBlock[]; d?: Draft }) {
           <code>{b.v}</code>
         </pre>
       )
+    if (b.t === 'hr') return <hr key={i} class={diffClass(b.mark)} />
     const heads = b.rows.filter(r => r.isHead)
     return (
       <table key={i}>
@@ -182,19 +226,26 @@ export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedB
   )
 }
 
-export function ForgeComment({ body, label = 'Comment' }: { body: string; label?: string }) {
-  const shown = useMemo(() => {
-    const md = forgeMarkdown(body)
-    return diffMarkdown(md, md).blocks
-  }, [body])
-  return <Markdown blocks={shown} label={label} />
-}
+type Shown = { body: string; label: string }
 
-export function TicketMarkdown({ body, label }: { body: string; label: string }) {
-  const shown = useMemo(() => diffMarkdown(body, body).blocks, [body])
+const asIs = (text: string): string => text
+
+function WithBoxes({ was, body, label, read }: Shown & { was: string; read: (text: string) => string }) {
+  const shown = useMemo(() => diffMarkdown(read(was), read(body)).blocks, [was, body, read])
+  if (!shown.length) return <span class="sub">Only hidden HTML, so nothing shows once it’s posted.</span>
   return (
     <HasBoxes.Provider value>
       <Markdown blocks={shown} label={label} />
     </HasBoxes.Provider>
   )
 }
+
+export const ForgeText = ({ was, body, label }: Shown & { was?: string | null }) => <WithBoxes was={was ?? body} body={body} label={label} read={forgeMarkdown} />
+
+export const TicketMarkdown = ({ body, label }: Shown) => <WithBoxes was={body} body={body} label={label} read={asIs} />
+
+export const Prose = ({ toCode = null, ...shown }: Shown & { toCode?: ToCode | null }) => (
+  <CodeRefs.Provider value={toCode}>
+    <TicketMarkdown {...shown} />
+  </CodeRefs.Provider>
+)

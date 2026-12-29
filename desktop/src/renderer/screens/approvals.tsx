@@ -9,16 +9,17 @@ import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone, counted } from '../states.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
-import { codeUrl, pieces } from '../refs.ts'
-import { ProposalBody } from './approval-body.tsx'
+import { codeUrl } from '../refs.ts'
+import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
 import { DOING, VERB, drafts, lookOfApproval, maySkipShots, shotsLabel, takesPaste } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
+import { Prose } from './draft-markdown.tsx'
 import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { openLink, proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
+import { proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
 type Proposal = ProposalSummary & {
   pr: { url?: string; repo?: string; project?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean } | null
@@ -218,7 +219,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           {p.briefing && (
             <div class="panel">
               <span class="lbl">Why it asks</span>
-              <div class="ap-prose">{typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)}</div>
+              <Prose body={typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)} label="Why it asks" />
             </div>
           )}
           {p.thread?.body && <Thread thread={p.thread} testId="thread-body" />}
@@ -229,7 +230,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
+          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
             <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>
@@ -240,7 +241,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>
-              <div class="ap-prose">{p.noShots}</div>
+              <Prose body={p.noShots} label="No screenshots" />
             </div>
           )}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
@@ -249,11 +250,13 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               <Banner tone={Tone.Warn}>{p.notice.category === 'released' ? 'The fix is a code change in code already merged or being released, so nothing was committed or pushed.' : 'This isn’t a code problem: something outside the repo needs changing.'} Dismiss it once you have read it.</Banner>
               <div class="ap-part">
                 <span class="lbl">Cause</span>
-                <div class="quote ap-prose">{p.notice.cause}</div>
+                <div class="quote forge-comment">
+                  <Prose body={p.notice.cause} label="Cause" />
+                </div>
               </div>
               <div class="ap-part">
                 <span class="lbl">Suggested fix</span>
-                <div class="ap-prose">{p.notice.fix}</div>
+                <Prose body={p.notice.fix} label="Suggested fix" />
               </div>
             </div>
           )}
@@ -358,12 +361,7 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody, paste }: { c
       <div class="ap-around">
         {lines.slice(0, at + 1).map(row)}
         <div class={`ap-comment${lines.length ? ' inset' : ''}`}>
-          <span class="sub">
-            {lines.length ? `Your comment on line ${c.line}` : `Your comment on line ${c.line} (the diff around it wasn’t read)`}
-            {isEditable ? ' · edit it before you post' : ''}
-          </span>
-          <textarea class="textarea" aria-label="Body" rows={4} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onPaste={paste?.onPaste} />
-          {paste?.view}
+          <LineCommentBody heading={`Your comment on line ${c.line}${lines.length ? '' : ' (the diff around it wasn’t read)'}${isEditable ? ' · edit it before you post' : ''}`} body={body} isEditable={isEditable} setBody={setBody} paste={paste} />
         </div>
         {lines.slice(at + 1).map((l, i) => row(l, at + 1 + i))}
       </div>
@@ -372,34 +370,10 @@ function Place({ comment: c, cwd, forge, body, isEditable, setBody, paste }: { c
 }
 
 function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
-  const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])
   return (
     <div data-testid="comment-context" class="panel">
       <span class="lbl">Why</span>
-      <div class="ap-prose">
-        {parts.map((x, i) =>
-          x.url ? (
-            <a
-              key={i}
-              href={x.url}
-              class={`text-link${x.isCode ? ' mono' : ''}`}
-              title={x.url}
-              onClick={e => {
-                e.preventDefault()
-                openLink(x.url as string)
-              }}
-            >
-              {x.text}
-            </a>
-          ) : x.isCode ? (
-            <code key={i} class="mono">
-              {x.text}
-            </code>
-          ) : (
-            x.text
-          ),
-        )}
-      </div>
+      <Prose body={text} label="Why" toCode={(path, start, end) => codeUrl(pr, sha, path, start, end)} />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { fc, holds } from '../../../tests/property.ts'
 import { blocks } from './markdown.ts'
 import { type Diff, Mark, diffMarkdown } from './markdowndiff.ts'
 
-const piece = fc.constantFrom('# Head', 'Some words.', 'Other words.', '- one', '- two', '- three', '1. first', '| a | b |\n| --- | --- |\n| 1 | 2 |', '| c | d |', '```\ncode\n```', '> quote', '')
+const piece = fc.constantFrom('# Head', 'Some words.', 'Other words.', '- one', '- two', '- three', '1. first', '| a | b |\n| --- | --- |\n| 1 | 2 |', '| c | d |', '```\ncode\n```', '> quote', '---', '2. second', '')
 const markdown = fc.array(piece, { maxLength: 8 }).map(pieces => pieces.join('\n'))
 
 type Marked = { mark?: Mark }

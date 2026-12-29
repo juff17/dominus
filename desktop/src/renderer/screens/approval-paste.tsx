@@ -8,7 +8,7 @@ export const forgetPasted = (id: string): void => {
   pastedOf.delete(id)
 }
 
-export type Paste = { onPaste: (e: ClipboardEvent) => void; view: preact.ComponentChildren }
+export type Paste = { onPaste: (e: ClipboardEvent) => void; thumbs: preact.ComponentChildren }
 
 export function usePaste(id: string, body: () => string, setBody: (text: string) => void): { paste: Paste; paths: string[] } {
   const [pasted, setState] = useState<Pasted[]>(pastedOf.get(id) ?? [])
@@ -34,6 +34,6 @@ export function usePaste(id: string, body: () => string, setBody: (text: string)
     setBody(withoutPasted(body(), gone.path))
     keep(pasted.filter(x => x.n !== n))
   }
-  const view = pasted.length ? <Thumbs images={pasted} remove={remove} /> : <span class="said">Paste a picture to attach it</span>
-  return { paste: { onPaste, view }, paths: pasted.map(x => x.path) }
+  const thumbs = pasted.length > 0 && <Thumbs images={pasted} remove={remove} />
+  return { paste: { onPaste, thumbs }, paths: pasted.map(x => x.path) }
 }
