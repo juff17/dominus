@@ -28,13 +28,14 @@ test('a newer release than the dismissed one shows', () => {
   assert.deepEqual(notices.now().update, waiting('0.1.3'))
 })
 
-test('the next time the app opens, a dismissed update shows again', () => {
-  const before = board().notices
-  before.show({ kind: 'update', version: '0.1.2' })
-  before.dismissUpdate()
-  const after = board().notices
-  after.show({ kind: 'update', version: '0.1.2' })
-  assert.deepEqual(after.now().update, waiting('0.1.2'))
+test('the next time the app opens from the tray, a dismissed update shows again', () => {
+  const { notices } = board()
+  notices.show({ kind: 'update', version: '0.1.2' })
+  notices.dismissUpdate()
+  notices.forgetDismissed()
+  assert.equal(notices.now().update, null, 'it waits for the check to find it')
+  notices.show({ kind: 'update', version: '0.1.2' })
+  assert.deepEqual(notices.now().update, waiting('0.1.2'))
 })
 
 test('an update and a warning show side by side, and dismissing the update keeps the warning', () => {

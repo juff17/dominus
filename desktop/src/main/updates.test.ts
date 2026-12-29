@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newerRelease, pluginVersion, skewStep } from './updates.ts'
+import type { Notice } from './notices.ts'
+import { newerRelease, pluginVersion, skewStep, watchReleases } from './updates.ts'
 
 const latest = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 
@@ -12,6 +13,19 @@ test('a newer release is named; the same, an older or a broken one is not', asyn
   assert.equal(await newerRelease('2.3.0', latest({ version: '2.2.0', url, sha256 })), null)
   await assert.rejects(newerRelease('2.1.0', latest({ version: '2.2.0' })), /isn't a release description/)
   await assert.rejects(newerRelease('2.1.0', latest({}, 404)), /answered 404/)
+})
+
+test('a release made while the app sat in the tray is found by the next check', async t => {
+  const body = (version: string) => ({ version, url: `https://github.com/acme/dominus/releases/download/v${version}/dominus-${version}-linux-x64.tar.gz`, sha256: 'f'.repeat(64) })
+  let out = '2.1.0'
+  const said: Notice[] = []
+  const releases = watchReleases('2.1.0', n => said.push(n), ((...a) => latest(body(out))(...a)) as typeof fetch)
+  t.after(releases.stop)
+  await releases.check()
+  assert.deepEqual(said, [])
+  out = '2.2.0'
+  await releases.check()
+  assert.deepEqual(said, [{ kind: 'update', version: '2.2.0' }])
 })
 
 test('a mismatched dominusd is restarted once, then shown', () => {
