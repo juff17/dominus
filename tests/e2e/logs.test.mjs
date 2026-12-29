@@ -235,7 +235,7 @@ test('a comment: typed into the chat, answered under its lines, replied to and r
   assert.match(made.typed, /^\[comment c\d+ · 1 line · p8mbb \d\d:\d\d:\d\d #k\d+\] Is this the same bucket\?$/)
   assert.equal(made.comment.state, 'waiting')
   const path = `/v1/logs/comments/${made.comment.id}`
-  const long = await patch(path, { answer: 'x'.repeat(601) }, chat.headers)
+  const long = await patch(path, { answer: ` ${'x'.repeat(600)}` }, chat.headers)
   assert.deepEqual([long.status, /at most 600/.test(long.body.title)], [422, true])
   assert.equal((await patch(path, { state: 'resolved' }, chat.headers)).status, 422)
   const done = (await patch(path, { answer: 'Yes, renders.' }, chat.headers)).body.comment

@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BOUND_ROUTES, BOUND_SCOPES, UNWATCHED_ROUTE } from '../../backend/daemon/auth.ts'
 import { SPEC_FILE, operations } from '../e2e/openapi.mjs'
 import { world } from '../e2e/world.mjs'
 import { withLogs } from '../fixtures/logs/box.mjs'
 import { STUBS, offlineEnv } from './box.mjs'
-import { REPO_NAME } from '../fixtures/names.ts'
+import { GITLAB_HOST, REPO_NAME, STORE } from '../fixtures/names.ts'
 
 const HERE = import.meta.dirname
 const SCHEMATHESIS = join(HERE, '.venv/bin/schemathesis')
@@ -19,7 +19,7 @@ export const TOKENS = ['mcp', 'stranger', 'none', 'user']
 /**
  * @typedef {{ user: string, mcp: string }} Secrets
  * @typedef {[label: string, status: number, request?: number]} Sent
- * @typedef {{ dir: string, socket: string, secrets: Secrets, caller: string, places: string[], token: string, seed: number, examples?: number, spec?: string, only?: string[], seconds?: number, phases?: string }} Sweep
+ * @typedef {{ dir: string, socket: string, secrets: Secrets, caller: string, places: string[], values?: Record<string, string[]>, settings?: Record<string, unknown>, token: string, seed: number, examples?: number, spec?: string, only?: string[], seconds?: number, phases?: string }} Sweep
  */
 
 export function missing() {
@@ -30,7 +30,7 @@ export function missing() {
 }
 
 /** @param {Sweep} o */
-export function sweep({ dir, socket, secrets, caller, places, token, seed, examples = EXAMPLES, spec = SPEC_FILE, only = [], seconds = SLOW_SECONDS, phases }) {
+export function sweep({ dir, socket, secrets, caller, places, values = {}, settings = {}, token, seed, examples = EXAMPLES, spec = SPEC_FILE, only = [], seconds = SLOW_SECONDS, phases }) {
   mkdirSync(dir, { recursive: true })
   const plan = join(dir, 'plan.json')
   const sentFile = join(dir, 'sent.jsonl')
@@ -42,6 +42,8 @@ export function sweep({ dir, socket, secrets, caller, places, token, seed, examp
       token,
       seed,
       places,
+      values,
+      settings,
       bearer: { mcp: secrets.mcp, stranger: secrets.mcp, user: secrets.user }[token] ?? null,
       caller: token === 'mcp' || token === 'stranger' ? caller : null,
       secrets: Object.values(secrets),
@@ -77,6 +79,30 @@ export function hiddenErrors(dir) {
   return lines.filter(l => / (ERROR dominusd: (action failed|request failed|crashed)|(ERROR|WARN) dominusd: snapshot failed) /.test(l) || (/ (ERROR|WARN) /.test(l) && /\b(TypeError|RangeError|ReferenceError)\b/.test(l)))
 }
 
+/** @param {Awaited<ReturnType<typeof world>>} w */
+function addData(w) {
+  const state = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
+  const approvals = join(state, 'approvals')
+  const read = id => JSON.parse(readFileSync(join(approvals, `${id}.json`), 'utf8'))
+  for (const name of ['api', 'web']) for (const file of ['login.js', 'old.js']) writeFileSync(join(w.root, 'projects', name, file), 'export const x = 1\n')
+  const panes = join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
+  const drawn = JSON.parse(readFileSync(join(panes, 'job-job-done.json'), 'utf8')).diagrams[0]
+  for (const job of ['done', 'work', 'perm', 'mon']) {
+    const diagrams = [1, 2, 3].map(n => ({ ...drawn, title: `Flow ${n}`, file: join(panes, '..', `${job}-${n}.png`) }))
+    for (const d of diagrams) copyFileSync(drawn.file, d.file)
+    writeFileSync(join(panes, `job-job-${job}.json`), JSON.stringify({ diagrams }))
+  }
+  const push = read('1001-push-gizmo')
+  const jira = read('1005-jira-handed')
+  const log = join(jira.images[0], '..', 'run.log')
+  writeFileSync(log, 'boom\n')
+  const { result: _, ...waiting } = jira
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    writeFileSync(join(approvals, `201${n}-push.json`), JSON.stringify({ ...push, id: `201${n}-push` }))
+    writeFileSync(join(approvals, `202${n}-jira.json`), JSON.stringify({ ...waiting, id: `202${n}-jira`, status: 'pending', files: [log] }))
+  }
+}
+
 async function open() {
   const w = await world({ pushesTo: 'github.com/jd/gizmo' })
   withLogs(w)
@@ -87,7 +113,10 @@ async function open() {
   try {
     const d = await w.dominusd()
     const token = name => readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', name), 'utf8').trim()
-    return { w, d, secrets: { user: token('api.token'), mcp: token('mcp.token') } }
+    addData(w)
+    await Promise.all(['prs', 'pipelines'].map(list => d.get(`/v1/${list}?refresh=true`)))
+    const settings = JSON.parse(readFileSync(w.box.env.AGENT_HUB_SETTINGS, 'utf8'))
+    return { w, d, settings, secrets: { user: token('api.token'), mcp: token('mcp.token') } }
   } catch (err) {
     await w.close()
     throw err
@@ -108,16 +137,18 @@ export function problemsOf({ token, isOk, sent, asked, died = '', logged = [] })
 }
 
 const reachedBy = sent => [...new Set(sent.filter(([, status]) => status < 300).map(([label]) => label))]
+const LOG_PLACES = [`${STORE}/upload-worker`, 'local/petstore/api']
+const PIPELINES = [`https://${GITLAB_HOST}/platform/api/-/pipelines/4512`]
 const nameOf = o => `${o.method} ${o.path}`
 
 const placesOf = w => [join(w.root, 'projects', REPO_NAME), join(w.root, 'projects', 'api'), join(w.root, 'no-such-folder'), join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.token')]
 
 async function sweepWorld({ token, seed, examples, phases }) {
   const asked = token === 'stranger' ? operations.filter(o => BOUND_ROUTES.has(nameOf(o))) : operations
-  const { w, d, secrets } = await open()
+  const { w, d, secrets, settings } = await open()
   try {
     const only = asked.length < operations.length ? asked.map(o => o.op.operationId) : []
-    const { isOk, output, sent } = await sweep({ dir: join(w.root, 'fuzz'), socket: w.sock, secrets, caller: String(w.monPid), places: placesOf(w), token, seed, examples, phases, only })
+    const { isOk, output, sent } = await sweep({ dir: join(w.root, 'fuzz'), socket: w.sock, secrets, caller: String(w.monPid), places: placesOf(w), values: { place: LOG_PLACES, target: PIPELINES }, settings: token === 'user' ? settings : {}, token, seed, examples, phases, only })
     const { exitCode, signalCode } = d.child
     const died = exitCode === null && signalCode === null ? '' : `${exitCode ?? signalCode}: ${d.stderr().slice(-2000)}`
     const logged = hiddenErrors(join(w.box.env.XDG_STATE_HOME, 'agent-hub', 'logs'))

@@ -23,7 +23,7 @@ import type { Result } from '../services/result.ts'
 import { startStream } from '../services/watchers/logs-stream.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { type ActionResult, type Context, actionBody } from './context.ts'
-import { type Request, type Route, Problem, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Request, type Route, Problem, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { LIMIT_MOST, aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
 import { transcriptPage } from './transcript.ts'
 import { SourceId } from '../services/logs/place.ts'
@@ -330,8 +330,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
 
     route('POST', '/v1/logs/comments', RouteScope.Act, async req => {
       const o = objectBody(await req.body())
-      const text = (str(o, 'text', { required: true }) ?? '').trim()
-      if (text.length > COMMENT_MOST) throw invalid('text', `A comment is at most ${COMMENT_MOST} characters`)
+      const text = atMost(o, 'text', COMMENT_MOST, true) ?? ''
       const r = chatting(() => chats.comment(chatIdOf(str(o, 'chatId', { required: true }) ?? ''), str(o, 'selection', { required: true }) ?? '', text))
       ctx.publish()
       return ok({ comment: commentView(r.comment), typed: r.typed }, 201)
@@ -343,15 +342,13 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       if (req.caller) {
         if (chats.chatOfAgent(req.caller) !== c.chatId) throw notFound('That comment is gone')
         for (const k of Object.keys(o)) if (k !== 'answer') throw invalid(k, 'An agent only answers a comment')
-        const answer = (str(o, 'answer', { required: true }) ?? '').trim()
-        if (answer.length > ANSWER_MOST) throw invalid('answer', `An answer is at most ${ANSWER_MOST} characters, and this is ${answer.length}: make it shorter`)
+        const answer = atMost(o, 'answer', ANSWER_MOST, true) ?? ''
         const done = chats.answer(req.params.commentId, answer)
         ctx.publish()
         return ok({ comment: commentView(done), typed: null })
       }
-      const reply = str(o, 'reply')?.trim()
+      const reply = atMost(o, 'reply', COMMENT_MOST)
       if (reply) {
-        if (reply.length > COMMENT_MOST) throw invalid('reply', `A reply is at most ${COMMENT_MOST} characters`)
         const r = chats.reply(c.id, reply)
         ctx.publish()
         return ok({ comment: commentView(r.comment), typed: r.typed })

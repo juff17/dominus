@@ -3,9 +3,10 @@ import os
 import re
 import socket
 import sys
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from zlib import crc32
 
+import requests
 import requests.adapters
 import schemathesis
 import urllib3.connection
@@ -16,11 +17,22 @@ with open(os.environ["FUZZ_PLAN"], encoding="utf-8") as f:
 STREAM_SECONDS = 0.2
 STRANGERS = ["0", "-1", "1", "x", "1e3", "4194303", "99999999999"]
 REFUSED = (401, 403)
-NAMES_ONE = re.compile(r"^(id|key|name|file|ref)|(Id|Key)$")
 TAKES_ONE = re.compile(r"id|key|refs?|name|url|target|place|answering|selection", re.IGNORECASE)
 TAKES_PLACE = re.compile(r"folder|path|worktree|repo|root", re.IGNORECASE)
-IDS_KEPT = 60
-known_ids = {}
+WORDS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+OWN_NAMES = ("id", "key")
+OTHER_NAMES = ("name", "ref", "file")
+CHANGES_SETTINGS = re.compile(r"(?!GET )\w+ /v1/(settings|tickets/board)\b")
+VALUES_KEPT = 60
+PARENTS_TRIED = 40
+PLACEHOLDERS = ("0", "", 0)
+READ_SECONDS = 20
+readable = set()
+known_lists = {}
+known_values = {}
+answers = {}
+worked = {}
+reading_for = None
 open_socket = None
 strangers_sent = 0
 
@@ -105,6 +117,7 @@ def bodies_of(node):
 
 @schemathesis.hook
 def before_load_schema(context, raw_schema):
+    note_readable(raw_schema)
     for content in bodies_of(raw_schema):
         content.get("text/event-stream", {}).pop("schema", None)
         for media_type in content:
@@ -123,62 +136,248 @@ def before_load_schema(context, raw_schema):
                 owner["parameters"] = [p for p in owner["parameters"] if p != {"$ref": "#/components/parameters/Caller"}]
 
 
-def ids_in(node):
+def resolved(schema, node):
+    ref = node.get("$ref")
+    if not ref:
+        return node
+    for part in ref.removeprefix("#/").split("/"):
+        schema = schema[part]
+    return schema
+
+
+def note_readable(schema):
+    for path, item in schema["paths"].items():
+        get = item.get("get")
+        if not get or path.startswith("/v1/snapshot"):
+            continue
+        parameters = [resolved(schema, p) for p in [*item.get("parameters", []), *get.get("parameters", [])]]
+        answer = resolved(schema, get["responses"].get("200") or get["responses"].get(200) or {})
+        if "application/json" in answer.get("content", {}) and not any(p.get("required") and p["in"] != "path" for p in parameters):
+            readable.add(parts_of(path))
+
+
+def parts_of(path):
+    return tuple("{}" if p.startswith("{") else p for p in path.split("/")[2:])
+
+
+def learn_values(node, into=known_values):
     if isinstance(node, list):
         for x in node:
-            yield from ids_in(x)
+            learn_values(x, into)
     elif isinstance(node, dict):
-        for k, v in node.items():
-            if isinstance(v, str) and 0 < len(v) < 200 and NAMES_ONE.search(k):
-                yield v
+        for name, value in node.items():
+            if isinstance(value, str) and 0 < len(value) < 200:
+                found = into.setdefault(name.lower(), [])
+                if value not in found and len(found) < VALUES_KEPT:
+                    found.append(value)
             else:
-                yield from ids_in(v)
+                learn_values(value, into)
 
 
-def learn_ids(case, response):
-    if response.status_code >= 300 or "json" not in response.headers.get("content-type", [""])[0]:
+def learn_list(at, items):
+    known_lists[at] = items
+    for item in items:
+        if isinstance(item, dict):
+            for own in {str(item[name]) for name in OWN_NAMES if item.get(name) is not None}:
+                for name, value in item.items():
+                    if isinstance(value, list):
+                        learn_list((*at, own, name), value)
+
+
+def learn(at, body):
+    learn_values(body)
+    if not isinstance(body, dict):
         return
-    ids = known_ids.setdefault(case.path.split("/")[2], [])
-    for found in ids_in(response.json()):
-        if found not in ids and len(ids) < IDS_KEPT:
-            ids.append(found)
+    lists = {name: value for name, value in body.items() if isinstance(value, list)}
+    own = at[-1] if at[-1] in lists else next((name for name, value in lists.items() if value and isinstance(value[0], dict)), None)
+    for name, value in lists.items():
+        learn_list(at if name == own else (*at, name), value)
+        if (name,) not in readable:
+            learn_list((name,), value)
 
 
-def real_value(name, value):
+def read(at):
+    if PLAN["token"] not in ("user", "mcp"):
+        return None
+    if at not in answers:
+        response = requests.get("http://dominusd/v1/" + "/".join(quote(p, safe="") for p in at), timeout=READ_SECONDS)
+        answers[at] = response.json() if response.status_code == 200 else None
+        if answers[at] is not None:
+            learn(at, answers[at])
+    return answers[at]
+
+
+def field_of(item, *names):
+    return next((str(item[x]) for x in names if item.get(x) not in (None, "")), None) if isinstance(item, dict) else str(item)
+
+
+def one_of(items, name, draw):
+    if name == "n":
+        at = draw % len(items)
+        return str(items[at].get("n", at) if isinstance(items[at], dict) else at)
+    wanted = (name, WORDS.findall(name)[-1].lower())
+    inside = [x for item in items if isinstance(item, dict) for v in item.values() if isinstance(v, list) for x in v if isinstance(x, dict)]
+    for some in (items, inside):
+        found = [x for x in (field_of(item, *wanted) for item in some) if x]
+        if found:
+            return found[draw % len(found)]
+    return field_of(items[draw % len(items)], *OWN_NAMES, *OTHER_NAMES)
+
+
+def items_at(at, shape):
+    if shape in readable:
+        read(at)
+    elif shape[:-1] in readable:
+        read(at[:-1])
+    return known_lists.get(at)
+
+
+def leads_on(at, template, shape, i):
+    after = next((j for j in range(i + 1, len(template)) if template[j].startswith("{")), None)
+    return after is None or bool(items_at((*at, *template[i + 1 : after]), shape[:after]))
+
+
+def real_id(at, template, shape, i, value):
+    name = template[i][1:-1]
+    draw = draw_of(PLAN["seed"], reading_for, at, name, value)
+    items = items_at(at, shape[:i])
+    if not items or type(value) not in (str, int) or (draw % 10 >= 8 and value not in PLACEHOLDERS):
+        return None
+    if (at, name) in worked:
+        return worked[(at, name)]
+    first = None
+    for k in range(min(len(items), PARENTS_TRIED)):
+        found = one_of(items, name, draw // 10 + k)
+        if found is not None and leads_on((*at, found), template, shape, i):
+            return found
+        first = first or found
+    return first
+
+
+def bind_path(case, broken):
+    template = case.operation.path.split("/")[2:]
+    shape = parts_of(case.operation.path)
+    at = ()
+    for i, part in enumerate(template):
+        if part.startswith("{"):
+            name = part[1:-1]
+            value = case.path_parameters.get(name)
+            part = None if name in broken else real_id(at, template, shape, i, value)
+            if part is None:
+                part = unquote(str(value))
+            else:
+                case.path_parameters[name] = quote(part, safe="")
+        at = (*at, part)
+    return at
+
+
+def remember_path(case):
+    at = ()
+    for part in case.operation.path.split("/")[2:]:
+        if part.startswith("{"):
+            name = part[1:-1]
+            value = unquote(str(case.path_parameters[name]))
+            worked[(at, name)] = value
+            part = value
+        at = (*at, part)
+
+
+def values_near(case, at):
+    shape = parts_of(case.operation.path)
+    near = {}
+    for other in sorted(readable):
+        if "{}" in shape and other[:-1] in (shape[:-1], shape[:-2]) and (other[-1] != "{}" or other == shape[:-1]):
+            learn_values(read((*at[: len(other) - 1], at[len(other) - 1] if other[-1] == "{}" else other[-1])), near)
+    return near
+
+
+def names_for(name):
+    words = [w.lower() for w in WORDS.findall(name)] or [name.lower()]
+    return list(dict.fromkeys([name.lower(), name.lower().removesuffix("s"), words[-1], words[-1].removesuffix("s")]))
+
+
+def owned_value(name, draw):
+    words = [w.lower() for w in WORDS.findall(name)]
+    if len(words) < 2:
+        return None
+    field = words[-1].removesuffix("s")
+    for at in sorted(readable):
+        if at[-1] == f"{''.join(words[:-1])}s" and "{}" not in at:
+            read(at)
+            found = [x for x in (field_of(item, field) for item in known_lists.get(at, [])) if x]
+            return found[draw % len(found)] if found else None
+    return None
+
+
+def real_value(name, value, near):
     draw = draw_of(name, value)
     if draw % 10 >= 7:
         return value
-    if TAKES_PLACE.search(name):
-        return PLAN["places"][draw // 10 % len(PLAN["places"])]
-    ids = [x for part in known_ids.values() for x in part]
-    return ids[draw // 10 % len(ids)] if ids and TAKES_ONE.search(name) else value
+    draw //= 10
+    if TAKES_PLACE.search(name) and draw % 4 == 0:
+        return PLAN["places"][draw // 4 % len(PLAN["places"])]
+    if TAKES_ONE.search(name) or TAKES_PLACE.search(name):
+        found = owned_value(name, draw)
+        if found is not None:
+            return found
+        for known in (near, PLAN["values"], {} if TAKES_PLACE.search(name) else known_values):
+            for wanted in names_for(name):
+                if known.get(wanted):
+                    return known[wanted][draw % len(known[wanted])]
+    return PLAN["places"][draw % len(PLAN["places"])] if TAKES_PLACE.search(name) else value
 
 
-def with_real_values(node, name=""):
+def broken_names(case):
+    if not case.meta or not case.meta.generation.mode.is_negative:
+        return set()
+    data = case.meta.phase.data
+    mutated = {str(part) for m in data.mutations for part in (*m.path, *m.schema_pointer.split("/"), m.parameter)}
+    return {*mutated, *(data.location or "").split("/"), data.parameter}
+
+
+def with_real_values(node, near, broken, name=""):
     if isinstance(node, dict):
-        return {k: with_real_values(v, k) if isinstance(k, str) else v for k, v in node.items()}
+        return {k: with_real_values(v, near, broken, k) if isinstance(k, str) and k not in broken else v for k, v in node.items()}
     if isinstance(node, list):
-        return [with_real_values(x, name) for x in node]
-    return real_value(name, node) if type(node) is str else node
+        return [with_real_values(x, near, broken, name) for x in node]
+    return real_value(name, node, near) if type(node) is str else node
+
+
+def repair_settings():
+    requests.delete("http://dominusd/v1/settings", timeout=READ_SECONDS).raise_for_status()
+    answer = requests.patch("http://dominusd/v1/settings", json=PLAN["settings"], timeout=READ_SECONDS)
+    assert answer.status_code == 200, f"The fake world's settings were not put back: {answer.status_code} {answer.text}"
+    for path in ("prs", "pipelines"):
+        requests.get(f"http://dominusd/v1/{path}?refresh=true", timeout=READ_SECONDS)
+    requests.post("http://dominusd/v1/tickets/refresh?wait=true", timeout=READ_SECONDS)
 
 
 @schemathesis.hook
 def before_call(context, case, kwargs):
-    ids = known_ids.get(case.path.split("/")[2])
-    for name, value in case.path_parameters.items():
-        draw = draw_of(case.operation.label, name, value)
-        if ids and isinstance(value, str) and draw % 10 < 7:
-            case.path_parameters[name] = quote(ids[draw // 10 % len(ids)], safe="")
+    global reading_for
+    if reading_for != case.operation.label:
+        if PLAN["settings"] and CHANGES_SETTINGS.match(reading_for or ""):
+            repair_settings()
+        reading_for = case.operation.label
+        answers.clear()
+        worked.clear()
+    broken = broken_names(case)
+    at = bind_path(case, broken)
+    query = [name for name, value in (case.query or {}).items() if type(value) is str and name not in broken]
+    near = values_near(case, at) if isinstance(case.body, dict) or query else {}
     if isinstance(case.body, dict):
-        case.body = with_real_values(case.body)
-    for name, value in list((case.query or {}).items()):
-        if type(value) is str:
-            case.query[name] = real_value(name, value)
+        case.body = with_real_values(case.body, near, broken)
+    for name in query:
+        case.query[name] = real_value(name, case.query[name], near)
 
 
 @schemathesis.hook
 def after_call(context, case, response):
-    learn_ids(case, response)
+    if response.status_code < 300:
+        if "json" in response.headers.get("content-type", [""])[0]:
+            learn_values(response.json())
+        if case.operation.method.upper() != "GET":
+            remember_path(case)
     request = response.request
     with open(PLAN["sent"], "a", encoding="utf-8") as f:
         f.write(json.dumps([case.operation.label, response.status_code, draw_of(request.method, request.url, request.body)]) + "\n")
