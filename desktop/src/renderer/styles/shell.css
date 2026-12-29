@@ -20,7 +20,8 @@
 .windows-mark { width: 14px; flex-shrink: 0; text-align: center; }
 .term.elsewhere:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--soft); text-align: center; }
 .term-says:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
-.screen { container: screen / inline-size; isolation: isolate; margin: 0 8px 8px 0; border-radius: var(--radius-xl); background: var(--bg); box-shadow: var(--shadow-sheet); overflow: hidden; }
+.screen { container: screen / inline-size; isolation: isolate; position: relative; margin: 0 8px 8px 0; border-radius: var(--radius-xl); background: var(--bg); box-shadow: var(--shadow-sheet); overflow: hidden; }
+.screen:has(.scrim) { z-index: var(--layer-dialog); }
 .only-narrow { display: none; }
 @container screen (max-width: 640px) {
   .page:has(> .side, > .queue), .run-view, .prs { flex-direction: column; }

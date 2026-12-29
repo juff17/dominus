@@ -87,6 +87,19 @@ test('the sidebar stays folded after a restart, and open again after it was open
   await collapse().waitFor()
 })
 
+test('a dialog a page opens covers the sidebar and the title bar', async () => {
+  await t.nav('todo')
+  await page.getByRole('button', { name: 'Add by hand' }).click()
+  await page.getByRole('dialog', { name: 'Add a todo' }).waitFor()
+  const over = await page.evaluate(() =>
+    ['.queue > header', '.queue .side-group-head', '.titlebar > h1', '[data-screen=hub]'].map(s => {
+      const r = document.querySelector(s).getBoundingClientRect()
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className
+    }),
+  )
+  assert.deepEqual(over, ['scrim', 'scrim', 'scrim', 'scrim'])
+})
+
 test('in a narrow window it starts folded, opens over the page, and folds again when you go somewhere', async () => {
   await t.nav('board')
   await resize(960, 540)
