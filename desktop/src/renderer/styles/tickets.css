@@ -99,6 +99,8 @@ button.card:is(.ticket-card, .hw-ticket):hover { background: var(--border); }
 .ticket-text .md :is(ul, ol) { padding-left: 18px; }
 .ticket-text .md li { margin: 4px 0; }
 .ticket-text .md li::marker { color: var(--faint); }
+.ticket-text .md table { font-size: var(--text-sm); line-height: 17px; }
+.ticket-text .md :is(th, td) { padding: 4px 6px; }
 .ticket-link { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ticket-link > .sub, .ticket-link > .text-link { flex-shrink: 0; }
 .ticket-link > .text-link { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); font-weight: 600; }
