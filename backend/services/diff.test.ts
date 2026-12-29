@@ -162,3 +162,19 @@ test('when the whole diff can’t be read, one file still is', async () => {
   }
   assert.match((await changeOf(fails, dir, from, to, 'a.txt', true)).diff, /^\+two$/m)
 })
+
+test('a file on the 16 MB cut of the whole diff is still read to its end, and one cut at 1 MB says so', async () => {
+  const { dir, git } = repo()
+  const from = git('rev-parse', 'HEAD')
+  const line = `${'x'.repeat(1023)}\n`
+  writeFileSync(join(dir, 'b-big.txt'), line.repeat(16 * 1024 - 200))
+  const last = [...Array.from({ length: 400 }, (_, i) => `${i} ${'y'.repeat(1000)}`), 'the end', ''].join('\n')
+  writeFileSync(join(dir, 'c-on-the-cut.txt'), last)
+  git('add', '.')
+  git('commit', '-qm', 'Big')
+  const to = git('rev-parse', 'HEAD')
+  const [big, cut] = await Promise.all(['b-big.txt', 'c-on-the-cut.txt'].map(p => changeOf(gitAsync, dir, from, to, p)))
+  assert.equal(big.isCut, true)
+  assert.match(cut.diff, /^\+the end$/m, 'A diff that git’s output limit cut short was shown as whole. Drop the last file of a cut diff, so it is read alone.')
+  assert.equal(cut.isCut, false)
+})

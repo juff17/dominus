@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, enc, home, messageOf, opened, say } from '../api.ts'
-import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
+import { type DiffSource, DiffTools, FileList, FileTree, type ViewerFile, useChangesViewer } from '../changesviewer.tsx'
 import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
 import { useAdjust } from '../effects.ts'
@@ -20,7 +20,6 @@ export type Changes = {
   branch: string | null
   main: string | null
   base: string
-  rev: string
   files: ChangeFile[]
   counts: { work: number; branch: number | null }
   commits: { sha: string; subject: string; at: number }[]
@@ -52,8 +51,8 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
       reload()
     })
   }
-  const query = (path: string, full: boolean) => new URLSearchParams({ path, ...(view.base ? { base: view.base } : {}), ...(view.space ? { space: 'true' } : {}), ...(full ? { full: 'true' } : {}), ...(c?.rev ? { rev: c.rev } : {}) })
-  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: (path, full) => `/v1/agents/${enc(a.id)}/changes/diff?${query(path, full)}`, beat: tick }), [a.id, c?.base, c?.rev, view.base, view.space, tick])
+  const query = ({ path, rev }: ViewerFile, full: boolean) => new URLSearchParams({ path, ...(view.base ? { base: view.base } : {}), ...(view.space ? { space: 'true' } : {}), ...(full ? { full: 'true' } : {}), ...(rev ? { rev } : {}) })
+  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: (f, full) => `/v1/agents/${enc(a.id)}/changes/diff?${query(f, full)}`, beat: tick }), [a.id, c?.base, view.base, view.space, tick])
   const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, isViewed, setViewed, marks: { of: `/v1/agents/${enc(a.id)}`, reload }, scroller, review: c?.review, isActive: isShown })
 
   const menu = useRef<HTMLDivElement>(null)

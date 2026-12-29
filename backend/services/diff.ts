@@ -1,7 +1,7 @@
 import { count } from '../core/coerce.ts'
 import { NO_FSMONITOR } from '../core/git.ts'
 import { keeper } from '../core/keeper.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { Level, errorMessage, logger } from '../core/log.ts'
 import { execFile } from 'node:child_process'
 
 const log = logger('dominusd')
@@ -109,6 +109,7 @@ export async function partOf<T>(patch: Promise<Patch>, path: string, shown: (par
   try {
     const part = (await patch).byPath.get(path)
     if (part !== undefined) return shown(part)
+    if (log.enabled(Level.Debug)) log.debug('file not in the whole diff, so it is read alone', { path })
   } catch (err) {
     log.warn('whole diff unread, so one file is read alone', { path, err: errorMessage(err) })
   }
@@ -116,7 +117,7 @@ export async function partOf<T>(patch: Promise<Patch>, path: string, shown: (par
 }
 
 const COMMIT = /^[0-9a-f]{40,64}\^?$/i
-const MOST_KEPT = 6
+const MOST_KEPT = 4
 const lists = keeper<DiffFile[]>(MOST_KEPT)
 const patches = keeper<Patch>(MOST_KEPT)
 

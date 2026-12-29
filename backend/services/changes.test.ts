@@ -210,59 +210,143 @@ test("the branch base is origin's default branch when the repo has both main and
   assert.deepEqual(c.commits.map(x => x.subject), ['Add b'])
 })
 
-const revOf = (c: Awaited<ReturnType<typeof changesOf>>, path: string) => c.files.find(f => f.path === path)?.rev
+type Listing = Awaited<ReturnType<typeof changesOf>>
+const revOf = (c: Listing, path: string): string => {
+  const f = c.files.find(x => x.path === path)
+  assert.ok(f, `${path} is listed`)
+  return f.rev
+}
 
-test("with the list's rev, every file's diff is the one read alone, from one git run", async () => {
+function counting() {
+  const runs: string[][] = []
+  const git: Git = (cwd, args) => {
+    runs.push(args)
+    return gitAsync(cwd, args)
+  }
+  return { runs, git }
+}
+
+const openAll = (git: Git, dir: string, c: Listing, how: Parameters<typeof fileDiffOf>[3]) => Promise.all(c.files.map(f => fileDiffOf(git, dir, f.path, { ...how, rev: f.rev })))
+
+test("with the revs the list gave, every file's diff is the one read alone, from one diff run for the folded and one for the whole files", async () => {
   const { dir, git } = repo()
+  const long = (middle: string, last: string) => [...Array.from({ length: 40 }, (_, i) => (i === 20 ? middle : `line ${i}`)), last, ''].join('\n')
+  writeFileSync(join(dir, 'long.txt'), long('old', 'end'))
+  git('add', 'long.txt')
+  git('commit', '-qm', 'Add long')
+  writeFileSync(join(dir, 'long.txt'), long('new', '    end'))
   git('mv', 'a.txt', 'a two.txt')
-  const asked = [false, true].flatMap(space => ['work', 'branch', git('rev-parse', 'HEAD')].flatMap(base => [false, true].map(full => ({ base, space, full }))))
+  const asked = [false, true].flatMap(space => ['work', 'branch', git('rev-parse', 'HEAD')].map(base => ({ base, space })))
   await Promise.all(
     asked.map(async how => {
-      let runs = 0
-      const counted: Git = (cwd, args) => {
-        runs++
-        return gitAsync(cwd, args)
-      }
+      const { runs, git: counted } = counting()
       const c = await changesOf(counted, dir, how)
-      runs = 0
-      const kept = await Promise.all(c.files.map(f => fileDiffOf(counted, dir, f.path, { ...how, rev: c.rev })))
-      assert.ok(runs <= 1, `${runs} git runs for ${c.files.length} files`)
-      const alone = await Promise.all(c.files.map(f => fileDiffOf(gitAsync, dir, f.path, how)))
-      assert.deepEqual(
-        kept.map(d => [d.path, d.diff, d.rev]),
-        c.files.map((f, i) => [f.path, alone[i].diff, f.rev]),
-      )
+      runs.length = 0
+      const [folded, whole] = await Promise.all([false, true].map(full => openAll(counted, dir, c, { ...how, full })))
+      assert.ok(runs.filter(r => r.includes('diff')).length <= 2, `${runs.length} git runs for ${c.files.length} files`)
+      for (const [kept, full] of [[folded, false], [whole, true]] as const) {
+        // ast-grep-ignore: await-in-loop
+        const alone = await Promise.all(c.files.map(f => fileDiffOf(gitAsync, dir, f.path, { ...how, full })))
+        assert.deepEqual(
+          kept.map(d => [d.path, d.diff, d.rev]),
+          c.files.map((f, i) => [f.path, alone[i].diff, f.rev]),
+        )
+      }
+      if (how.base !== 'work') return
+      const [short, all] = [folded, whole].map(ds => ds.find(d => d.path === 'long.txt')?.diff ?? '')
+      assert.deepEqual([/^ line 1$/m.test(short), /^ line 1$/m.test(all)], [false, true], 'only the whole file shows its first lines')
+      assert.deepEqual([short, all].map(d => /^\+ {4}end$/m.test(d)), [!how.space, !how.space], 'the re-indented line shows unless whitespace is ignored')
     }),
   )
 })
 
 test('a rev holds while a file’s diff does, and only the changed file gets a new one', async () => {
-  const { dir, git } = repo()
+  const { dir } = repo()
   const first = await changesOf(gitAsync, dir, { base: 'branch' })
-  assert.equal((await changesOf(gitAsync, dir, { base: 'branch' })).rev, first.rev)
+  assert.deepEqual((await changesOf(gitAsync, dir, { base: 'branch' })).files, first.files)
   writeFileSync(join(dir, 'a.txt'), 'one\n22\nthree\n')
   const second = await changesOf(gitAsync, dir, { base: 'branch' })
-  assert.notEqual(second.rev, first.rev)
   assert.notEqual(revOf(second, 'a.txt'), revOf(first, 'a.txt'), 'same counts, other text')
   assert.equal(revOf(second, 'src/b.txt'), revOf(first, 'src/b.txt'))
-  const work = await changesOf(gitAsync, dir, { base: 'work' })
-  git('add', '.')
-  git('commit', '-qm', 'All of it')
-  writeFileSync(join(dir, 'src', 'b.txt'), 'b\nmore\nand more\n')
-  assert.notEqual(revOf(await changesOf(gitAsync, dir, { base: 'work' }), 'src/b.txt'), revOf(work, 'src/b.txt'))
 })
 
-test('a file changed after its list is read as it is now, and says its rev isn’t the list’s', async () => {
+test('a commit under an unchanged file gives it a new rev, even with the same counts', async () => {
+  const { dir, git } = repo()
+  const at = (text: string) => writeFileSync(join(dir, 'a.txt'), `one\n${text}\nthree\n`)
+  at('last')
+  const before = await changesOf(gitAsync, dir, { base: 'work' })
+  at('between')
+  git('commit', '-qam', 'Between')
+  at('last')
+  const after = await changesOf(gitAsync, dir, { base: 'work' })
+  const counts = (c: Listing) => c.files.filter(f => f.path === 'a.txt').map(f => [f.add, f.del])
+  assert.deepEqual([counts(before), counts(after)], [[[1, 1]], [[1, 1]]])
+  assert.notEqual(revOf(after, 'a.txt'), revOf(before, 'a.txt'))
+})
+
+test('a repo inside the repo is read again each time, because its folder can’t show that it moved', async () => {
+  const { dir, git } = repo()
+  const inner = join(dir, 'inner')
+  const inGit = (...a: string[]) => git('-C', inner, ...a)
+  mkdirSync(inner)
+  inGit('init', '-q')
+  inGit('commit', '-q', '--allow-empty', '-m', 'One')
+  git('add', 'inner')
+  git('commit', '-qm', 'Add inner')
+  inGit('commit', '-q', '--allow-empty', '-m', 'Two')
+  const c = await changesOf(gitAsync, dir, { base: 'work' })
+  const d = await fileDiffOf(gitAsync, dir, 'inner', { base: 'work', rev: revOf(c, 'inner') })
+  assert.match(d.diff, /^\+Subproject commit /m)
+  assert.equal(d.rev, null)
+})
+
+test('however often another file changes, an unchanged one keeps its rev and is never read alone', async () => {
   const { dir } = repo()
+  const { runs, git } = counting()
+  const first = await changesOf(git, dir, { base: 'branch' })
+  const edits = Array.from({ length: 12 }, (_, i) => `edit ${i}\n`)
+  for (const text of edits) {
+    writeFileSync(join(dir, 'new.txt'), text)
+    // ast-grep-ignore: await-in-loop
+    await changesOf(git, dir, { base: 'branch' })
+  }
+  runs.length = 0
+  const rev = revOf(first, 'a.txt')
+  const got = await Promise.all([false, true].map(full => fileDiffOf(git, dir, 'a.txt', { base: 'branch', full, rev })))
+  assert.deepEqual(got.map(d => d.rev), [rev, rev])
+  assert.equal(runs.filter(r => r.includes('diff')).length, 2)
+})
+
+test('a file changed or deleted after its list is read as it is now, and says its rev isn’t the list’s', async () => {
+  const { dir } = repo()
+  writeFileSync(join(dir, 'gone.txt'), 'soon gone\n')
   const c = await changesOf(gitAsync, dir, { base: 'branch' })
   writeFileSync(join(dir, 'a.txt'), 'one\nlater\nthree\n')
   writeFileSync(join(dir, 'new.txt'), 'later too\n')
-  const a = await fileDiffOf(gitAsync, dir, 'a.txt', { base: 'branch', rev: c.rev })
+  rmSync(join(dir, 'gone.txt'))
+  const [a, added, gone] = await Promise.all(['a.txt', 'new.txt', 'gone.txt'].map(p => fileDiffOf(gitAsync, dir, p, { base: 'branch', rev: revOf(c, p) })))
   assert.match(a.diff, /^\+later$/m)
-  assert.equal(a.rev, null)
-  const added = await fileDiffOf(gitAsync, dir, 'new.txt', { base: 'branch', rev: c.rev })
   assert.match(added.diff, /^\+later too$/m)
-  assert.equal(added.rev, null)
+  assert.equal(gone.diff, '')
+  assert.deepEqual([a.rev, added.rev, gone.rev], [null, null, null])
+})
+
+test('a rename whose old file came back while the diffs were read isn’t kept as a new file', async () => {
+  const { dir, git } = repo()
+  git('mv', 'a.txt', 'moved.txt')
+  const c = await changesOf(gitAsync, dir, { base: 'work' })
+  writeFileSync(join(dir, 'a.txt'), 'one\n2\nthree\n')
+  assert.equal((await fileDiffOf(gitAsync, dir, 'moved.txt', { base: 'work', rev: revOf(c, 'moved.txt') })).rev, null)
+})
+
+test('a filter the repo gains after its list never runs when the diffs are read', async () => {
+  const { dir, git } = repo()
+  const ran = join(dir, '.git', 'ran')
+  const c = await changesOf(gitAsync, dir, { base: 'branch' })
+  git('config', 'filter.sly.clean', `touch '${ran}'; cat`)
+  writeFileSync(join(dir, '.gitattributes'), '*.txt filter=sly\n')
+  await openAll(gitAsync, dir, c, { base: 'branch' })
+  assert.equal(existsSync(ran), false, "The repo's own filter ran in dominusd. Build the guard again before each read, because an agent can add a filter after the list.")
 })
 
 test('a rev from another folder’s list, or one never given, reads the folder asked about', async () => {
@@ -270,7 +354,8 @@ test('a rev from another folder’s list, or one never given, reads the folder a
   const two = repo()
   writeFileSync(join(two.dir, 'a.txt'), 'only here\n')
   const theirs = await changesOf(gitAsync, two.dir, { base: 'branch' })
-  const got = await Promise.all([theirs.rev, 'made-up'].map(rev => fileDiffOf(gitAsync, one.dir, 'a.txt', { base: 'branch', rev })))
+  await changesOf(gitAsync, one.dir, { base: 'branch' })
+  const got = await Promise.all([revOf(theirs, 'a.txt'), 'made-up'].map(rev => fileDiffOf(gitAsync, one.dir, 'a.txt', { base: 'branch', rev })))
   for (const d of got) {
     assert.match(d.diff, /^\+2$/m)
     assert.equal(d.rev, null)
