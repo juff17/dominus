@@ -69,6 +69,8 @@ try {
   await until('the sprint board', async () => (await t.d.get('/v1/tickets')).body.tickets?.length > 0, 30_000)
   for (const name of names) {
     await t.escape()
+    // ast-grep-ignore: await-in-loop
+    await t.allPages()
     await t.page.mouse.move(1, 1)
     await t.app.evaluate(() => void (globalThis.calls = []))
     const path = join(out, `${name}.png`)

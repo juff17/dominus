@@ -7,6 +7,7 @@ import { Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
+import { NAV_PAGES } from '../navpages.ts'
 import { nameOf, whereOf } from './board.tsx'
 import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
@@ -26,6 +27,7 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 const CAP = 6
 const TICKETS = 'Tickets'
 const ACTIONS = 'Actions'
+const PAGES_IN_ACTIONS: ReadonlySet<Screen> = new Set([Screen.Logs, Screen.Approvals, Screen.Automations])
 const keyOf = (name: string, r: Pick<Row, 'id'>) => `${name}\0${r.id}`
 
 export function Palette() {
@@ -91,6 +93,7 @@ export function Palette() {
       ],
     ],
     ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: <Icon d={ICON.todo} size={14} width={2} />, tone: Tone.Quiet, text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
+    ['Pages', NAV_PAGES.filter(p => ql && !PAGES_IN_ACTIONS.has(p.id) && has(p.label)).map(p => ({ id: p.id, glyph: <Icon d={ICON[p.id]} size={14} width={2} />, tone: Tone.Quiet, text: p.label, sub: '', run: () => go({ screen: p.id }) }))],
     [
       ACTIONS,
       [
@@ -178,7 +181,7 @@ export function Palette() {
           <span class="grow">
             <kbd>Ctrl+Enter</kbd> opens an agent in its own window
           </span>
-          <span>Agents, PRs, tickets, todos, settings and actions</span>
+          <span>Agents, PRs, tickets, todos, pages, settings and actions</span>
         </footer>
       </div>
     </>

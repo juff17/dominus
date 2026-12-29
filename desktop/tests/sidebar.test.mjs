@@ -29,6 +29,8 @@ before(async () => {
   page = t.page
   await t.app.evaluate(({ BrowserWindow, ipcMain }, extra) => {
     const more = s => {
+      globalThis.lastSnapshot = s
+      if (globalThis.hidesAgents) return { ...s, agents: [] }
       const a = s.agents?.find(x => x.id === 's-perm')
       if (!a) return s
       const added = Array.from({ length: extra }, (_, i) => ({ ...a, id: `s-more-${i}`, title: `waiting-${i}`, cmd: `Allow Bash(npm run a-long-command-that-does-not-fit-in-the-sidebar -- --part ${i})?` }))
@@ -118,6 +120,116 @@ test('the sidebar stays folded after a reload, and open again after it was opene
   await collapse().waitFor()
 })
 
+const pages = () => page.locator('nav[aria-label=Dominus] .nav-pages').first()
+const morePages = () => page.getByRole('region', { name: 'More pages' })
+const editPages = () => pages().getByRole('button', { name: 'Edit pages' })
+const doneEditing = () => pages().getByRole('button', { name: 'Done editing pages' })
+
+test('Hub and Sessions start under More pages, and stay in the sidebar once added', async () => {
+  try {
+    await t.defaultPages()
+    await editPages().waitFor()
+    const shown = () => pages().locator('[data-screen]').evaluateAll(all => all.map(el => el.dataset.screen))
+    const usual = ['board', 'logs', 'monitors', 'approvals', 'tickets', 'todo', 'diagrams', 'automations', 'settings']
+    assert.deepEqual(await shown(), usual)
+    await t.shot('sidebar-default')
+    await editPages().click()
+    assert.deepEqual(await morePages().getByRole('button').evaluateAll(all => all.map(el => el.getAttribute('aria-label'))), ['Add Hub', 'Add Sessions'])
+    await t.shot('sidebar-edit-default')
+    await morePages().getByRole('button', { name: 'Add Hub' }).click()
+    await morePages().getByRole('button', { name: 'Add Sessions' }).click()
+    await doneEditing().click()
+    await page.reload()
+    await editPages().waitFor()
+    assert.deepEqual(await shown(), ['hub', 'board', 'session', ...usual.slice(1)])
+  } finally {
+    await t.allPages()
+  }
+})
+
+test('a page can be removed from the sidebar and added back, and stays removed after a reload', async () => {
+  try {
+    await t.nav('board')
+    await editPages().click()
+    await morePages().getByText('Click a page to remove it from the sidebar.').waitFor()
+    await t.shot('sidebar-edit')
+    await pages().getByRole('button', { name: 'Remove Diagrams' }).click()
+    await pages().getByRole('button', { name: 'Remove Board' }).click()
+    await page.getByRole('main', { name: 'Board' }).waitFor()
+    assert.equal(await morePages().getByRole('button').count(), 2)
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Add Board', 'the focus follows the page')
+    assert.equal(await pages().getByRole('button', { name: 'Settings' }).isDisabled(), true)
+    await t.shot('sidebar-edit-removed')
+    await doneEditing().click()
+    await morePages().waitFor({ state: 'detached' })
+    await page.reload()
+    await editPages().waitFor()
+    assert.equal(await pages().locator('[data-screen=board], [data-screen=diagrams]').count(), 0)
+    await page.keyboard.press('Control+k')
+    await page.getByRole('dialog', { name: 'Search or run' }).waitFor()
+    await page.keyboard.type('diagrams')
+    await page.getByRole('dialog').getByText('Diagrams', { exact: true }).click()
+    await page.getByTestId('titlebar').getByRole('heading', { name: 'Diagrams' }).waitFor()
+    await editPages().click()
+    await morePages().getByRole('button', { name: 'Add Diagrams' }).click()
+    await morePages().getByRole('button', { name: 'Add Board' }).click()
+    await page.keyboard.press('Escape')
+    await morePages().waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Edit pages', 'the focus was lost with the editing')
+    await t.nav('board')
+  } finally {
+    await t.allPages()
+  }
+})
+
+test('agents that arrive while the pages are edited leave the editing open', async () => {
+  await t.app.evaluate(() => void (globalThis.hidesAgents = true))
+  try {
+    await page.reload()
+    await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+    await t.nav('session')
+    await editPages().click()
+    await morePages().waitFor()
+    assert.equal(await page.getByTestId('session-title').count(), 0)
+    await t.app.evaluate(({ BrowserWindow }) => {
+      globalThis.hidesAgents = false
+      BrowserWindow.getAllWindows()[0].webContents.send('api:event', { type: 'snapshot', data: globalThis.lastSnapshot })
+    })
+    await queue().locator('.agent-row.sel').waitFor()
+    await t.settled()
+    assert.equal(await morePages().count(), 1, 'the editing ended')
+  } finally {
+    await t.app.evaluate(() => void (globalThis.hidesAgents = false))
+    await t.allPages()
+  }
+})
+
+test('Ctrl K finds every page', async () => {
+  const rows = { Hub: 'Hub', Board: 'Board', Sessions: 'Sessions', Logs: /^Logs Stream a service/, Monitors: 'Monitors', Approvals: /^Approvals \d+ waiting/, Tickets: 'Tickets', Todo: 'Todo', Diagrams: 'Diagrams', Automations: /^Automations What happens/, Settings: 'Settings' }
+  await t.nav('board')
+  await page.keyboard.press('Control+k')
+  const find = page.getByRole('textbox', { name: 'Search or run' })
+  for (const [typed, name] of Object.entries(rows)) {
+    // ast-grep-ignore: await-in-loop
+    await find.fill(typed)
+    // ast-grep-ignore: await-in-loop
+    await page.getByRole('option', { name, exact: true }).waitFor()
+  }
+})
+
+test('folded, editing the pages opens the sidebar, and folding it stops the editing', async () => {
+  await collapse().click()
+  await editPages().click()
+  await morePages().waitFor()
+  await collapse().click()
+  await expand().waitFor()
+  await editPages().waitFor()
+  assert.equal(await morePages().count(), 0, 'still editing in the folded strip')
+  await expand().click()
+  await editPages().waitFor()
+  assert.equal(await morePages().count(), 0)
+})
+
 test('a dialog a page opens covers the sidebar and the title bar', async () => {
   await t.nav('todo')
   await page.getByRole('button', { name: 'Add by hand' }).click()
@@ -136,6 +248,12 @@ test('in a narrow window it starts folded, opens over the page, and folds again 
   await resize(960, 540)
   try {
     await expand().waitFor()
+    await editPages().click()
+    await morePages().waitFor()
+    await queue().waitFor()
+    await page.keyboard.press('Escape')
+    await queue().waitFor({ state: 'detached' })
+    assert.equal(await morePages().count(), 0)
     const main = page.getByRole('main', { name: 'Board' })
     const { left } = await box(main)
     await expand().click()

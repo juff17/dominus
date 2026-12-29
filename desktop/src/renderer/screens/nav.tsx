@@ -1,26 +1,27 @@
-import { PAGES } from '../../../../backend/settings/pages.ts'
+import type { PageId } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
-import { Dialog, Screen, act, go, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { Dialog, type Screen, act, go, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { useRef, useState } from 'preact/hooks'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
-import { closeCover, toggleSidebar, useSidebar } from '../sidebar.ts'
-import { useSync } from '../effects.ts'
-import { Button, IconButton } from '../button.tsx'
+import { NAV_PAGES, SETTINGS, isShown } from '../navpages.ts'
+import { flipPage, settleSidebar, toggleEditing, toggleSidebar, useSidebar } from '../sidebar.ts'
+import { useAdjust, useDom, useSync } from '../effects.ts'
+import { Button, IconButton, classes } from '../button.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
-import { useClickAway, useEscape } from '../ui.tsx'
+import { autoFocus, useClickAway, useEscape } from '../ui.tsx'
 import { Queue, QueueRail } from './queue.tsx'
 import { useUnseenDrafts } from './drafts.tsx'
 import { useWatching } from './logs/reports.ts'
 
 const GEAR_PATH = artPath(GEAR)
 
+type NavPage = (typeof NAV_PAGES)[number]
 type Count = { n: number; tone?: Tone; says?: string }
 const MOST = 99
 const most = (n: number): string => (n > MOST ? `${MOST}+` : `${n}`)
 const firstOf = (...counts: Count[]): Count | undefined => counts.find(c => c.n > 0)
-const ITEMS = [...PAGES, { id: Screen.Settings, label: 'Settings' }] as const
 
 function popFor(page: Screen): (() => void) | null {
   const address = popAddress({ kind: PopKind.Page, page })
@@ -51,13 +52,13 @@ function useCounts(): Partial<Record<Screen, Count>> {
 export function Nav() {
   const { isOpen, isCovering } = useSidebar()
   const me = useRef<HTMLElement>(null)
-  const { route } = useNav()
-  useClickAway(me, isCovering, closeCover)
-  useEscape(closeCover)
+  const { visits } = useNav()
+  useClickAway(me, isCovering, settleSidebar)
+  useEscape(settleSidebar)
   useSync(() => {
-    closeCover()
+    settleSidebar()
     return null
-  }, [route])
+  }, [visits])
   const toggle = <IconButton icon={ICON.sidebar} data-keeps-panel label={isOpen ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={isOpen} onClick={toggleSidebar} />
   return (
     <>
@@ -105,11 +106,60 @@ function BrandName() {
 }
 
 function Pages() {
+  const { isEditing, choices } = useSidebar()
+  const [moved, setMoved] = useState<PageId | null>(null)
+  useAdjust(() => {
+    if (!isEditing) setMoved(null)
+  }, [isEditing])
+  const editButton = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(isEditing)
+  useDom(
+    editButton,
+    el => {
+      if (wasEditing.current && !isEditing && document.activeElement === document.body) el.focus()
+      wasEditing.current = isEditing
+    },
+    [isEditing],
+  )
+  const flip = (id: PageId) => {
+    setMoved(id)
+    flipPage(id)
+  }
+  const shown = NAV_PAGES.filter(p => isShown(choices, p.id))
+  const more = NAV_PAGES.filter(p => !isShown(choices, p.id))
+  return (
+    <>
+      <div class="nav-pages">
+        {isEditing ? shown.map(p => <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} isOn />) : <PageTiles pages={shown} />}
+        <button type="button" key="edit" ref={editButton} class="link item" aria-label={isEditing ? 'Done editing pages' : 'Edit pages'} title={isEditing ? 'Done' : 'Add or remove pages'} onClick={toggleEditing}>
+          <Icon d={isEditing ? ICON.check : ICON.grid} />
+          <span class="item-name">{isEditing ? 'Done' : 'Edit'}</span>
+        </button>
+      </div>
+      {isEditing && (
+        <section class="nav-more" aria-label="More pages">
+          <h2>More pages</h2>
+          {more.length ? (
+            <div class="nav-pages">
+              {more.map(p => (
+                <EditTile key={p.id} page={p} flip={flip} isMoved={moved === p.id} />
+              ))}
+            </div>
+          ) : (
+            <p>Click a page to remove it from the sidebar.</p>
+          )}
+        </section>
+      )}
+    </>
+  )
+}
+
+function PageTiles({ pages }: { pages: readonly NavPage[] }) {
   const { route } = useNav()
   const counts = useCounts()
   return (
-    <div class="nav-pages">
-      {ITEMS.map(({ id, label }) => {
+    <>
+      {pages.map(({ id, label }) => {
         const count = counts[id]
         return (
           <button type="button" key={id} class="link item" aria-current={route.screen === id ? 'page' : undefined} aria-label={label} title={count?.says ? `${label}: ${count.says}` : label} {...popClicks(popFor(id), () => void go({ screen: id }))} data-screen={id}>
@@ -123,7 +173,29 @@ function Pages() {
           </button>
         )
       })}
-    </div>
+    </>
+  )
+}
+
+type EditTileProps = { page: NavPage; flip: (id: PageId) => void; isMoved: boolean; isOn?: boolean }
+
+function EditTile({ page: { id, label }, flip, isMoved, isOn }: EditTileProps) {
+  if (id === SETTINGS)
+    return (
+      <button type="button" class="link item" aria-label={label} title="Settings always stays" disabled>
+        <Icon d={ICON[id]} />
+        <span class="item-name">{label}</span>
+      </button>
+    )
+  const name = `${isOn ? 'Remove' : 'Add'} ${label}`
+  return (
+    <button type="button" ref={isMoved ? autoFocus : undefined} class={classes('link item', isOn && 'removable')} aria-label={name} title={name} onClick={() => flip(id)}>
+      <Icon d={ICON[id]} />
+      <span class="item-name">{label}</span>
+      <span class="nav-mark">
+        <Icon d={isOn ? ICON.close : ICON.plus} size={10} width={3} />
+      </span>
+    </button>
   )
 }
 

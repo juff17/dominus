@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { _electron } from '@playwright/test'
 import { world } from '../../tests/e2e/world.mjs'
+import { PAGES } from '../../backend/settings/pages.ts'
 
 const APP = join(import.meta.dirname, '..')
 const SHOTS = join(APP, 'test-results', 'shots')
+const PAGES_KEY = 'dominus.sidebar.pages'
 export const onDesktop = process.env.DOMINUS_TEST_DESKTOP ?? ''
 export const isHeadless = !process.env.DISPLAY && !onDesktop
 
@@ -59,6 +61,15 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   let pid
   let page
   let stderr = ''
+  const live = () => page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  const setPages = async saved => {
+    const isSet = await page.evaluate(([key, to]) => localStorage.getItem(key) === to && !document.querySelector('.nav-more'), [PAGES_KEY, saved])
+    if (isSet) return
+    await page.evaluate(([key, to]) => localStorage.setItem(key, to), [PAGES_KEY, saved])
+    await page.reload()
+    await live()
+  }
+  const allPages = () => setPages(PAGES.map(p => `+${p.id}`).join(','))
   const start = async () => {
     const display = onDesktop ? ['--ozone-platform=wayland', '--disable-gpu'] : isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
     app = await _electron.launch({
@@ -74,7 +85,8 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page.on('crash', () => console.error('renderer crashed'))
     page.on('pageerror', e => console.error('page error', e))
     page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
-    await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+    await live()
+    await allPages()
     await app.evaluate(({ ipcMain }) => {
       const handlers = ipcMain._invokeHandlers
       const real = handlers.get('api:call')
@@ -117,6 +129,8 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page,
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
+    allPages,
+    defaultPages: () => setPages(''),
     toast: () => page.getByTestId('toast'),
     view: (name, screen = 'Monitor') => page.getByRole('tablist', { name: `${screen} views` }).getByRole('tab', { name: new RegExp(`^${name}`) }),
     painted,

@@ -189,6 +189,25 @@ const STATES = [
     },
   ],
   [
+    'editing the pages, two under More pages',
+    async () => {
+      await t.escape()
+      await setSidebar(true)
+      await page.getByRole('button', { name: 'Edit pages' }).click()
+      await page.getByRole('button', { name: 'Remove Automations' }).click()
+      await page.getByRole('button', { name: 'Remove Diagrams' }).click()
+    },
+  ],
+  [
+    'editing the pages, none under More pages',
+    async () => {
+      await setSidebar(true)
+      await page.getByRole('button', { name: 'Edit pages' }).click()
+      await page.getByRole('button', { name: 'Add Automations' }).click()
+      await page.getByRole('button', { name: 'Add Diagrams' }).click()
+    },
+  ],
+  [
     'palette',
     async () => {
       await t.escape()
@@ -233,6 +252,8 @@ for (const [width, height] of sizes) {
       } catch (e) {
         problems.push(`${width}×${height}, ${name}: couldn't get there: ${reason(e)}`)
         await t.escape()
+        // ast-grep-ignore: await-in-loop
+        await t.allPages()
         continue
       }
       for (const open of [true, false]) {

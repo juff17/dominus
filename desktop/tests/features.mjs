@@ -283,8 +283,25 @@ export const FEATURES = [
     },
   },
   {
+    id: 'sidebar',
+    does: 'The pages, with a count on each, over the agents. Edit removes pages and adds them back, and it folds to a strip of icons.',
+    code: ['desktop/src/renderer/screens/nav.tsx', 'desktop/src/renderer/screens/queue.tsx', 'desktop/src/renderer/sidebar.ts', 'desktop/src/renderer/navpages.ts'],
+    routes: ['/v1/snapshot'],
+    tests: ['desktop/tests/sidebar.test.mjs'],
+    tasks: [
+      { does: 'Remove a page you don’t use, and add it back', file: 'desktop/tests/sidebar.test.mjs', test: 'a page can be removed from the sidebar and added back, and stays removed after a reload' },
+    ],
+    views: {
+      'sidebar-edit': async t => {
+        await t.nav('board')
+        await t.page.getByRole('button', { name: 'Edit pages' }).click()
+        await t.page.getByRole('button', { name: 'Remove Diagrams' }).click()
+      },
+    },
+  },
+  {
     id: 'palette',
-    does: 'Ctrl+K: search agents, monitors, PRs, tickets, todos and settings, or run an action, from the keyboard.',
+    does: 'Ctrl+K: search agents, monitors, PRs, tickets, todos, pages and settings, or run an action, from the keyboard.',
     code: ['desktop/src/renderer/screens/palette.tsx'],
     routes: ['/v1/prs', '/v1/tickets', '/v1/todos'],
     tests: ['desktop/tests/tickets.test.mjs', 'desktop/tests/app.test.mjs'],

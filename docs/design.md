@@ -34,6 +34,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A list to pick from is made of `Row`**, or `RowBox` when a row holds buttons of its own. `isMenu` is for a row that names a page or a group of settings.
 - **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
 - **Lists that can grow scroll** under a heading that stays. The sidebar shows five agents that need you, then the rest on request.
+- **A new page shows in the sidebar by itself**, unless `OFF_BY_DEFAULT` in `navpages.ts` lists it. Pages that don’t show wait under More pages. Only the pages the user added or removed are saved, so a changed default reaches everyone who left that page alone.
 
 ## Fonts
 
@@ -45,7 +46,7 @@ The app ships Noto Sans 2.015 and JetBrains Mono 2.304 in `fonts/`, each with it
 
 ## Small windows
 
-The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100 px wide the sidebar starts folded and opens over the page. Under 860 px high its folded strip gets tighter, and under 570 px it leaves out the monitors. `desktop/tests/layout.test.mjs` opens every screen at every size and fails on anything cut off or overlapping.
+The main window goes down to 960 × 540, a quarter of a 1080p screen. Under 1100 px wide the sidebar starts folded and opens over the page. Under 900 px high its folded strip gets tighter, and under 570 px it leaves out the monitors. `desktop/tests/layout.test.mjs` opens every screen at every size and fails on anything cut off or overlapping.
 
 ## A new theme
 
