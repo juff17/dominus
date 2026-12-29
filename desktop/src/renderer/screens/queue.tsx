@@ -110,9 +110,11 @@ export function QueueRail() {
             <span class="grow" />
             <Pill>{rows.length}</Pill>
           </h2>
-          {rows.map(a => (
-            <AgentRow key={a.id} a={a} isHere={a.id === here} stop={stop} opened={close} />
-          ))}
+          <div class="queue-fly-list">
+            {rows.map(a => (
+              <AgentRow key={a.id} a={a} isHere={a.id === here} stop={stop} opened={close} />
+            ))}
+          </div>
         </section>
       )}
     </div>

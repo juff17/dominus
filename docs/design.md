@@ -20,6 +20,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 
 - **Surfaces, darkest first:** `--window` behind everything and in wells, such as lanes and terminals, `--bg` for the sheet, `--float` for drawers and dialogs, `--card` for cards and menus.
 - **Controls follow their surface.** Buttons and fields use `--control` and `--control-hover`. A surface lighter than the sheet sets both one step lighter, in the list in `styles/base.css`. Add a new surface there, and never recolor a button inside it.
+- **Scrollbars:** `styles/base.css` draws them all, thin and shown on hover. A list under a heading scrolls by itself, so its scrollbar starts below the heading. To show one all the time, set `--thumb` on the list.
 - **White is for the main action**, one per place: `kind="main"`. Every other button is grey, and color goes in its icon. Red fills a button only in the question that confirms.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
 - **A page's tools go in the title bar** through `PageTools`. A window of its own shows them under its bar.
