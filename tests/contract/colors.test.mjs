@@ -24,6 +24,7 @@ test('a Claude tab’s glyph and color are the theme’s state', async () => {
   const { STATE, WATCHING } = await import(join(CONF, 'core/palette.ts'))
   for (const s of ['needs', 'working', 'done', 'idle']) assert.deepEqual(STATE[s], state(s), s)
   assert.deepEqual(WATCHING, state('watching'))
+  assert.deepEqual([STATE.needs, STATE.working, STATE.done, STATE.idle, WATCHING].map(s => s.color), [P.orange, P.blue, P.green, P.gray7, P.violet])
 })
 
 function hexes() {
