@@ -81,7 +81,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
     <>
       <PopBar
         glyph={
-          <Ink aria-hidden="true" class="pop-glyph" color={look?.color}>
+          <Ink aria-hidden="true" color={look?.color}>
             {look && <Glyph mark={look.glyph} />}
           </Ink>
         }

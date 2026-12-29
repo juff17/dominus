@@ -1,5 +1,6 @@
 import type { ComponentChildren, HTMLAttributes } from 'preact'
-import { Glyph, ICON, type Mark } from './icons.tsx'
+import { Glyph, ICON } from './icons.tsx'
+import type { Mark } from './marks.ts'
 import { Scrim, autoFocus } from './ui.tsx'
 import type { Look, Tone } from './states.ts'
 import { Button, IconButton } from './button.tsx'

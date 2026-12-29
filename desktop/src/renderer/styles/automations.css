@@ -9,7 +9,7 @@
 .auto-word { display: flex; gap: 6px; flex-shrink: 0; font-size: var(--text-sm); font-weight: 400; }
 .auto-mark { flex-shrink: 0; stroke-width: 1.4; stroke-linejoin: round; fill: currentColor; stroke: currentColor; }
 .auto-mark[data-answer=off] { fill: none; }
-:is(.auto-mark, .auto-answer)[data-answer=off] { color: var(--dim); }
+:is(.auto-mark, .auto-answer)[data-answer=off] { color: var(--sub); }
 :is(.auto-mark, .auto-answer)[data-answer=ask] { color: var(--warn); }
 :is(.auto-mark, .auto-answer)[data-answer=agent] { color: var(--soft); }
 :is(.auto-mark, .auto-answer):is([data-answer=auto], [data-answer=on]) { color: var(--ok); }

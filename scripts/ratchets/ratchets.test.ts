@@ -214,11 +214,11 @@ test('the desktop app’s inline styles and hand-typed looks are counted, but no
 test('a part built by hand is counted, but not where the parts are made', async () => {
   const at = (path: string) => `desktop/src/renderer/${path}`
   const files = new Map([
-    [at('screens/a.tsx'), '<button class="b b-main" /><button class={`icon-btn${x}`} /><span class="badge" /><div class="board" /><Button class="b-wide" />'],
+    [at('screens/a.tsx'), '<button class="b b-main" /><button class={`icon-btn${x}`} /><span class="badge" /><div class="board" /><Button class="b-wide" /><button class={q ? \'b b-danger\' : \'b\'} /><i class="grow pill" /><i class="toggle-pill tree-glyph" />'],
     [at('button.tsx'), '<button class="b" />'],
     [at('screens/a.test.tsx'), '<button class="b" />'],
   ])
-  assert.deepEqual([...(await handMade.collect(ctx(files)))], [[at('screens/a.tsx'), 3]])
+  assert.deepEqual([...(await handMade.collect(ctx(files)))], [[at('screens/a.tsx'), 5]])
 })
 
 test('a class no component names is counted, and one put together from parts is not', async () => {

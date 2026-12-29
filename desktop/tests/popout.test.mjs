@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
 import { clickToClose, isHeadless, launch, until } from './harness.mjs'
+import { measure } from './measure.mjs'
 
 let t
 let app
@@ -124,6 +125,10 @@ test('a page in its own window leaves a terminal where it is until you ask for i
   await attached(main, 'job-work')
   await main.locator('nav[aria-label=Dominus] [data-screen=session]').click({ modifiers: ['Control'] })
   const pop = await popAt('page/session')
+  await pop.locator('aside[aria-label=Agents] [data-agent=s-work]').waitFor()
+  await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('page/session'))?.setContentSize(420, 640))
+  await until('a narrow window', () => pop.evaluate(() => innerWidth === 420))
+  assert.deepEqual(await pop.evaluate(measure), [])
   await pop.locator('aside[aria-label=Agents] [data-agent=s-work]').click()
   await elsewhere(pop).getByText('This terminal is open in the main window.').waitFor()
   await elsewhere(pop).getByRole('button', { name: 'Show it here' }).click()
@@ -149,6 +154,7 @@ test('a link in a pop-out opens in the main window', async () => {
   await t.nav('todo')
   await main.locator('nav[aria-label=Dominus] [data-screen=board]').click({ modifiers: ['Control'] })
   const board = await popAt('page/board')
+  await board.locator('.bar-tools').getByRole('radio', { name: 'List' }).waitFor()
   await board.locator('[data-agent=s-work]').first().click()
   await main.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
   await board.getByRole('main', { name: 'Board' }).waitFor()

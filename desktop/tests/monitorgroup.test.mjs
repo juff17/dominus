@@ -99,7 +99,7 @@ test('Monitors is folded again after a restart, even when it was left open', asy
   assert.equal(await group().locator('[data-monitor]').count(), 0)
 })
 
-test('each agent group folds from its header, stays folded across screens, and opens while searching', async () => {
+test('each agent group folds from its header, stays folded after a reload, and opens while searching', async () => {
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
   for (const [group, agent] of [['needs', 's-perm'], ['working', 's-work'], ['done', 's-done']]) {
@@ -108,7 +108,7 @@ test('each agent group folds from its header, stays folded across screens, and o
     await row.waitFor()
     await head.click()
     await row.waitFor({ state: 'detached' })
-    await nav('board')
+    await page.reload()
     await nav('session')
     await head.waitFor()
     assert.equal(await head.getAttribute('aria-expanded'), 'false')

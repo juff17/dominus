@@ -10,7 +10,7 @@ import { Button } from '../../button.tsx'
 type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
 export const DOT: Record<Level, string> = { error: 'var(--danger)', warn: 'var(--warn)', info: 'var(--faint)', debug: 'var(--border-strong)' }
 const INK: Record<Level, string> = { error: 'var(--danger-soft)', warn: 'var(--warn-soft)', info: 'var(--fg)', debug: 'var(--dim)' }
-const TONE = { key: 'var(--muted)', value: 'var(--info-soft)' } as const
+const TONE = { key: 'var(--dim)', value: 'var(--info-soft)' } as const
 
 export function LineText({ line, query }: { line: LogLine; query: Query }) {
   return (

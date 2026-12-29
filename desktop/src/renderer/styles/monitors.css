@@ -1,5 +1,5 @@
 .run-view { flex: 1; min-height: 0; display: flex; gap: 16px; }
-.run-list { width: 400px; min-width: 220px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.run-list { width: clamp(260px, 34%, 420px); min-width: 220px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .run-group { display: flex; flex-direction: column; gap: 6px; }
 .run-group > .side-label { padding: 0 8px; }
 .run-pane-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
@@ -126,7 +126,7 @@
 }
 .pr-reviews { max-width: 140px; }
 .prs-table .grid tr.marked { background: var(--selected); }
-.prs-table tr.draft { opacity: .55; }
+.prs-table tr.draft td { color: var(--sub); }
 .run-group > h2 { padding: 0 4px; }
 .side-row.run-kid { height: 30px; padding: 0 8px; display: grid; grid-template-columns: 14px 62px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .icon-btn.run-ask-yes:hover:not(:disabled) { background: var(--ok-fill); color: var(--ok); }

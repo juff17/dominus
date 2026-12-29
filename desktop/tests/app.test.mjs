@@ -40,7 +40,7 @@ test('the board puts every agent in its lane, and the monitors under them', asyn
   assert.equal(await lane('Needs you').locator('button:not([data-agent])').count(), 0)
   await page.locator('section[aria-label=Monitors] [data-monitor="s-mon:t1"]').waitFor()
   assert.match(await page.locator('section[aria-label=Monitors]').innerText(), /PR #77 pipeline/)
-  assert.match(await page.locator('[data-screen=board]').innerText(), /1/)
+  await page.locator('[data-screen=board] .nav-count[data-tone=warn]').filter({ hasText: /^1$/ }).waitFor()
   assert.match(await page.locator('[data-screen=approvals]').innerText(), /\d/)
   await shot('board')
 })

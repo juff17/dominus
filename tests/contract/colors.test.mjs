@@ -91,9 +91,11 @@ test('the desktop CSS and the app icon are current with the theme', async () => 
 
 test('text and state colors are readable on every surface of the desktop app', () => {
   const app = read('app.json')
-  const hex = role => app.palette[app.roles[role]]
+  const rgb = color => [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255)
+  const at = name => rgb(app.shades[name] ?? app.palette[app.roles[name]])
+  const mix = (color, percent, under) => color.map((v, i) => v * (Number.parseFloat(percent) / 100) + under[i] * (1 - Number.parseFloat(percent) / 100))
   const light = color => {
-    const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(color.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    const [r, g, b] = color.map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
   const contrast = (a, b) => {
@@ -101,10 +103,17 @@ test('text and state colors are readable on every surface of the desktop app', (
     return (bright + 0.05) / (dark + 0.05)
   }
   const weak = []
-  for (const surface of ['window', 'bg', 'float', 'card', 'raised'])
-    for (const text of ['fg', 'soft', 'sub', 'danger', 'warn', 'caution', 'ok', 'info', 'watch', 'note'])
-      if (contrast(hex(text), hex(surface)) < 4.5) weak.push(`${text} on ${surface}`)
-  for (const [text, surface] of [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']])
-    if (contrast(hex(text), hex(surface)) < 4.5) weak.push(`${text} on ${surface}`)
+  const check = (what, text, surface) => contrast(text, surface) < 4.5 && weak.push(`${what}: ${contrast(text, surface).toFixed(2)}`)
+  const tones = app.tinted.filter(t => t !== 'accent')
+  for (const surface of ['window', 'bg', 'float', 'card', 'raised']) {
+    for (const text of ['fg', 'soft', 'sub', ...tones]) check(`${text} on ${surface}`, at(text), at(surface))
+    if (surface === 'raised') continue
+    for (const tone of tones) {
+      const text = tone === 'danger' ? mix(at(tone), app.soft.danger, [1, 1, 1]) : at(tone)
+      check(`a ${tone} badge on ${surface}`, text, mix(at(tone), app.tints.fill, at(surface)))
+    }
+  }
+  const pairs = [['fg', 'border'], ['soft', 'border'], ['sub', 'border'], ['fg', 'borderStrong'], ['sub', 'hover'], ['sub', 'selected'], ['dim', 'selected'], ['dim', 'hover'], ['muted', 'sunken'], ['muted', 'card'], ['accentInk', 'accent'], ['dangerInk', 'danger'], ['window', 'warn']]
+  for (const [text, surface] of pairs) check(`${text} on ${surface}`, at(text), at(surface))
   assert.deepEqual(weak, [])
 })

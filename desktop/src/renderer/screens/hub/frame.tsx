@@ -186,13 +186,13 @@ export function ShownState({ shown }: { shown: Shown }) {
 
 export type Col<T> = { key: string; width: string; from?: number; to?: number; isEnd?: boolean; cell: (x: T) => ComponentChildren }
 
-export function List<T>({ px, rows, items, cols, keyOf, label, open, isHot, isOn }: { px: number; rows: number; items: readonly T[]; cols: readonly Col<T>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isHot?: (x: T) => boolean; isOn?: (x: T) => boolean }) {
+export function List<T>({ px, rows, items, cols, keyOf, label, open, isOn }: { px: number; rows: number; items: readonly T[]; cols: readonly Col<T>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isOn?: (x: T) => boolean }) {
   const shown = cols.filter(c => px >= (c.from ?? 0) && px < (c.to ?? Number.POSITIVE_INFINITY))
   const template = shown.map(c => c.width).join(' ')
   return (
     <ul class="hw-list" style={{ maxHeight: listRows(rows) * 26 }}>
       {items.map(x => (
-        <li key={keyOf(x)} class={`hw-r${isOn?.(x) ? ' sel' : isHot?.(x) ? ' hot' : ''}`} style={{ gridTemplateColumns: template }}>
+        <li key={keyOf(x)} class={`hw-r${isOn?.(x) ? ' sel' : ''}`} style={{ gridTemplateColumns: template }}>
           {open && <button type="button" class="hw-hit" aria-label={`Open ${label(x)}`} onClick={() => open(x)} />}
           {shown.map(c => (
             <span key={c.key} class={`hw-cell${c.isEnd ? ' end' : ''}`} data-col={c.key}>

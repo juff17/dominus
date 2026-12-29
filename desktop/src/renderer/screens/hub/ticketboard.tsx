@@ -56,7 +56,7 @@ export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
     return (
       <button type="button" key={t.key} class={`card small hw-ticket${on(t.key) ? ' sel' : ''}`} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} data-ticket={t.key} data-moving={moving || undefined} {...cardProps(t)} onClick={() => peek({ kind: PeekKind.Ticket, id: t.key })}>
         <span class="hw-ticket-top">
-          <span class="mono hw-ticket-key">
+          <span class="mono">
             {t.key}
           </span>
           {hasRoomForType && <span class="sub ellipsis">{t.type}</span>}

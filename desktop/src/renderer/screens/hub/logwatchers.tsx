@@ -35,7 +35,7 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
   const isHot = x.mood === Mood.Needs
   const { needs } = x
   return (
-    <li class={`hw-r hw-watch${on ? ' sel' : isHot ? ' hot' : ''}`} title={`${x.name}: ${x.say}`}>
+    <li class={`hw-r hw-watch${on ? ' sel' : ''}`} title={`${x.name}: ${x.say}`}>
       <button type="button" class="hw-hit" aria-label={`Open ${x.name}`} onClick={open} />
       <Dot size={8} color={x.isBad ? 'var(--danger)' : MOOD[x.mood]} />
       <span class="hw-watch-text">

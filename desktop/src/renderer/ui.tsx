@@ -282,9 +282,9 @@ export function AskDialog({ q }: { q: Question }) {
           <Button onClick={() => q.answer(false)}>
             Cancel
           </Button>
-          <button type="button" class={q.isDanger ? 'b b-danger' : 'b b-fill'} ref={autoFocus} onClick={() => q.answer(true, remember)}>
+          <Button kind={q.isDanger ? 'danger' : 'main'} ref={autoFocus} onClick={() => q.answer(true, remember)}>
             {q.yes}
-          </button>
+          </Button>
         </div>
       </div>
     </>

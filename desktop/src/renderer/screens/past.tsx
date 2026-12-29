@@ -40,10 +40,10 @@ export function usePast(q: string) {
   return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<PastPage>(isHelpers ? '/v1/history?helpers=1' : '/v1/history', useDebounced(ql), p => p.agents) }
 }
 
-export function usePastAgent(id: string | undefined): { past: PastAgent | undefined; isLoading: boolean } {
+export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
   const { data, isLoading } = useApi<PastPage>(id ? `/v1/history?ids=${enc(id)}` : null)
   if (!id) return { past: undefined, isLoading: false }
-  return { past: data?.agents[0], isLoading }
+  return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
 }
 
 export function PastGroup({ past: { ql, typed, page, q, older, isHelpers, showHelpers }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {

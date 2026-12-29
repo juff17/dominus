@@ -1,4 +1,4 @@
-import type { Mark } from '../icons.tsx'
+import type { Mark } from '../marks.ts'
 import { Tone } from '../states.ts'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 

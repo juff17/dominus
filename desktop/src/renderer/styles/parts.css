@@ -319,6 +319,7 @@ kbd { display: inline-block; padding: 0 5px; border-radius: var(--radius-xs); ba
 .card.sel { box-shadow: inset 0 0 0 1px var(--border-strong); }
 table.grid td b { font-weight: 500; }
 .badge { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 22px; padding: 0 8px 0 6px; flex-shrink: 0; border-radius: var(--radius-sm); background: var(--tone-fill, var(--control)); color: var(--tone, var(--soft)); font: 500 var(--text-sm)/18px var(--font-ui); white-space: nowrap; vertical-align: middle; }
+.badge[data-tone=danger] { color: var(--danger-soft); }
 .badge[data-tone=quiet] { background: var(--control); color: var(--soft); }
 .badge.small { height: 20px; padding: 0 7px 0 5px; }
 .badge:not(:has(> .glyph)) { padding: 0 7px; }

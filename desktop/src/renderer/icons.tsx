@@ -1,4 +1,5 @@
 import { Fragment, type ComponentChildren } from 'preact'
+import { type Mark, isMark, splitMarks } from './marks.ts'
 
 export const ICON = {
   hub: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5V9M12 15v6.5M2.5 12H9M15 12h6.5',
@@ -70,7 +71,7 @@ export const Chevron = ({ up, isShut, size = 14 }: { up?: boolean; isShut?: bool
 const RING = <circle cx="8" cy="8" r="5.8" />
 const PLAY = <path d="M5.4 3.6v8.8L12.4 8z" fill="currentColor" />
 const PEN = <path d="m3 13 .7-3L10.6 3.2l2.2 2.2L6 12.3z" />
-const ART = {
+const ART: Record<Mark, ComponentChildren> = {
   '▲': <path stroke="none" fill="currentColor" fill-rule="evenodd" d="M8 1.2a6.8 6.8 0 1 0 0 13.6A6.8 6.8 0 0 0 8 1.2zM7.1 4.8a.9.9 0 0 1 1.8 0v3.5a.9.9 0 0 1-1.8 0zM8 10.2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" />,
   '✻': (
     <>
@@ -116,8 +117,7 @@ const ART = {
   '✎': PEN,
   '✕': <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />,
   '⚠': <path d="M8 2.6 14 13H2zM8 6.6v3M8 11.4v.1" />,
-} satisfies Record<string, ComponentChildren>
-export type Mark = keyof typeof ART
+}
 
 export const Glyph = ({ mark, size = 14, isLead }: { mark: Mark; size?: number; isLead?: boolean }) => (
   <svg class={isLead ? 'glyph lead' : 'glyph'} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
@@ -125,7 +125,4 @@ export const Glyph = ({ mark, size = 14, isLead }: { mark: Mark; size?: number; 
   </svg>
 )
 
-const isMark = (s: string): s is Mark => Object.hasOwn(ART, s)
-const MARKS = new RegExp(`([${Object.keys(ART).join('')}])\\uFE0E? ?`, 'u')
-
-export const Marked = ({ children }: { children: string }) => <>{children.split(MARKS).map((s, i) => (isMark(s) ? <Glyph key={i} mark={s} isLead /> : <Fragment key={i}>{s}</Fragment>))}</>
+export const Marked = ({ children }: { children: string }) => <>{splitMarks(children).map((s, i) => (isMark(s) ? <Glyph key={i} mark={s} isLead /> : <Fragment key={i}>{s}</Fragment>))}</>

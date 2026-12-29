@@ -17,7 +17,7 @@
 .cd-file { width: 100%; display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 0; border-radius: var(--radius-sm); text-align: left; background: transparent; color: var(--soft); font: inherit; }
 .cd-file:hover { background: var(--hover); }
 .cd-file[aria-current=true] { background: var(--selected); color: var(--fg); }
-.cd-file.viewed { opacity: .55; }
+.cd-file.viewed { color: var(--sub); }
 .cd-file .st { width: 12px; text-align: right; font: 600 var(--text-sm)/18px var(--font-mono); }
 .cd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; background: var(--card); }
 .cd-scroll { flex: 1; min-width: 0; overflow: auto; font: var(--text-sm)/20px var(--font-mono); }
@@ -27,7 +27,7 @@
 .cd-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .cd-pair > .cd-side:first-child { border-right: 1px solid var(--hairline); }
 .cd-side, .cd-line { position: relative; display: flex; min-width: 0; }
-.cd-n { width: 40px; flex-shrink: 0; padding-right: 8px; text-align: right; color: var(--faint); user-select: none; }
+.cd-n { width: 40px; flex-shrink: 0; padding-right: 8px; text-align: right; color: var(--muted); user-select: none; }
 .cd-line .cd-n:first-child { padding-right: 6px; }
 .cd-sign { width: 14px; flex-shrink: 0; user-select: none; }
 .cd-t { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

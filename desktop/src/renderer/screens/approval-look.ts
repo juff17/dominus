@@ -1,4 +1,4 @@
-import type { Mark } from '../icons.tsx'
+import type { Mark } from '../marks.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 
 const GLYPH: Record<string, Mark> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '▲', follow: '◉' }

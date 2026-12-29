@@ -1,4 +1,4 @@
-import type { Mark } from './icons.tsx'
+import type { Mark } from './marks.ts'
 import { STATE } from './states.ts'
 
 type StageLook = readonly [glyph: Mark, color: string]

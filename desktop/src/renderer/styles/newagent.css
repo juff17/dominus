@@ -2,7 +2,7 @@
 .folder-field .field { anchor-name: --folder-field; }
 .folder-typed { position: relative; flex: 1; min-width: 0; height: 20px; }
 .folder-typed input, .folder-rest { position: absolute; inset: 0; width: 100%; padding: 0; font: 400 var(--text-md)/20px var(--font-mono); }
-.folder-rest { overflow: hidden; white-space: pre; color: var(--muted); }
+.folder-rest { overflow: hidden; white-space: pre; color: var(--sub); }
 .folder-rest span { visibility: hidden; }
 .folder-menu { position: fixed; position-anchor: --folder-field; inset: auto; top: anchor(bottom); left: anchor(left); position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; width: max(anchor-size(width), 380px); max-width: 92vw; max-height: var(--folder-room, none); margin: 4px 0; color: var(--fg); }
 .folder-menu > * { flex-shrink: 0; }

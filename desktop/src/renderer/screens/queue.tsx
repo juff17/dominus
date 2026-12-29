@@ -89,6 +89,7 @@ export function QueueRail() {
   useEscape(close)
   const rowsOf = (lane: State) => agents.filter(a => laneOf(a) === lane)
   const rows = open ? rowsOf(open) : []
+  if (open && !rows.length) close()
   return (
     <div ref={me} class="queue-rail">
       {LANES.map(lane => {

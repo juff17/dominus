@@ -1,5 +1,5 @@
 import type { State } from './api.ts'
-import type { Mark } from './icons.tsx'
+import type { Mark } from './marks.ts'
 
 export const Tone = { Accent: 'accent', Danger: 'danger', Warn: 'warn', Caution: 'caution', Ok: 'ok', Info: 'info', Watch: 'watch', Note: 'note', Merged: 'merged', Quiet: 'quiet' } as const
 export type Tone = (typeof Tone)[keyof typeof Tone]

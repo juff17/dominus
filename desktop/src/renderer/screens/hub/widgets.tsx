@@ -23,7 +23,8 @@ import { LogWatchers } from './logwatchers.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 import { Button } from '../../button.tsx'
-import { Glyph, Marked, type Mark } from '../../icons.tsx'
+import { Glyph, Marked } from '../../icons.tsx'
+import type { Mark } from '../../marks.ts'
 
 const T = 'var(--fg)'
 const S = 'var(--sub)'
@@ -121,7 +122,7 @@ function Sessions({ chrome, peek, peeked }: WidgetProps) {
   const shown: Shown | null = !snapshot ? { kind: ShownKind.Loading } : list.length ? null : empty('No sessions here.')
   return (
     <Frame chrome={chrome} count={snapshot ? list.length : undefined} hot={needsHot(needs)} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={a => a.id} label={a => a.title} open={a => peek({ kind: PeekKind.Agent, id: a.id })} isHot={a => a.lane === State.Needs} isOn={a => on(a.id)} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={a => a.id} label={a => a.title} open={a => peek({ kind: PeekKind.Agent, id: a.id })} isOn={a => on(a.id)} />
     </Frame>
   )
 }
@@ -197,7 +198,7 @@ function Prs({ chrome }: WidgetProps) {
   const shown = readShown(r, 'your PRs') ?? (list.length ? null : empty('No PRs here.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(toReview, 'to review')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.url} label={p => p.title} isHot={p => p.review} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.url} label={p => p.title} />
     </Frame>
   )
 }
@@ -226,7 +227,7 @@ function Pipelines({ chrome }: WidgetProps) {
   const shown = readShown(r, 'the pipelines') ?? (list.length ? null : empty('Nothing waits or fails.'))
   return (
     <Frame chrome={chrome} count={r.data ? list.length : undefined} hot={staleHot(r) ?? hotOf(gates, gates === 1 ? 'waits' : 'wait')} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.key} label={p => [p.project, refOf(p), numberOf(p)].join(' ')} isHot={waits} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={p => p.key} label={p => [p.project, refOf(p), numberOf(p)].join(' ')} />
     </Frame>
   )
 }
@@ -259,7 +260,7 @@ function Monitors({ chrome, peek, peeked }: WidgetProps) {
   const shown = readShown(r, 'the monitors') ?? (list.length ? null : { kind: ShownKind.Empty, text: 'Nothing is being watched.', act: add })
   return (
     <Frame chrome={chrome} acts={chrome.editing ? [] : [add]} count={r.data ? list.length : undefined} hot={staleHot(r) ?? needsHot(needs)} shown={shown}>
-      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => peek({ kind: PeekKind.Monitor, id: m.key })} isHot={m => m.group === RunGroup.Needs} isOn={m => on(m.key)} />
+      <List px={chrome.px} rows={chrome.rows} items={list} cols={cols} keyOf={m => m.key} label={m => m.target || m.title} open={m => peek({ kind: PeekKind.Monitor, id: m.key })} isOn={m => on(m.key)} />
     </Frame>
   )
 }

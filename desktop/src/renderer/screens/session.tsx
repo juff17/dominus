@@ -13,7 +13,7 @@ import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
-import { PastView, usePastAgent } from './past.tsx'
+import { PastView, usePast, usePastAgent } from './past.tsx'
 import { settled } from '../lastsession.ts'
 import { OpenIn, WorkTree } from './family.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
@@ -25,7 +25,8 @@ import { Queue } from './queue.tsx'
 export function Session() {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const { agents } = useAgentList()
+  const { agents, q } = useAgentList()
+  const past = usePast(q)
   const stop = useStop()
   const a = usePinned(agents, 'agentId')
   const last = useRef<Agent | null>(null)
@@ -33,7 +34,7 @@ export function Session() {
   const [shellOf, setShellOf] = useState<string | null>(null)
   const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
-  const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined)
+  const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined, past.page?.agents ?? [])
   const found = shown || ended.past ? 'yes' : !snapshot || ended.isLoading ? 'loading' : 'no'
   useEffect(() => {
     const next = settled(route, found)
