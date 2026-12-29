@@ -1,0 +1,15 @@
+.dia { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dia > header { gap: 8px; padding: 18px 22px 12px; border-bottom: 1px solid var(--hairline); }
+.dia.in-session > header { padding: 8px 18px; }
+.dia-side { width: 280px; padding: 18px 12px; }
+.dia-group { display: flex; gap: 8px; padding: 8px 8px 4px; }
+.dia-closed { flex-shrink: 0; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.dia-side .x-row .side-row { padding-right: 30px; }
+.dia-side .side-row b, .dia-strip b { font-weight: 600; }
+.dia-title { display: flex; flex-direction: column; }
+.dia-title .sub { font-size: var(--text-sm); }
+.dia-strip { flex: 1; min-width: 0; display: flex; gap: 4px; padding: 2px 0; overflow-x: auto; }
+.dia-strip > button { width: auto; max-width: 220px; flex-shrink: 0; }
+.dia-zoom { width: 44px; font-size: var(--text-sm); text-align: center; }
+.dia-canvas { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: flex-start; background: var(--sunken); overflow: auto; }
+.dia-canvas.fit { align-items: center; justify-content: center; }

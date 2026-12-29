@@ -156,7 +156,7 @@ export const inlineStyles: Ratchet = {
   name: 'inline-styles',
   baseline: 'scripts/ratchets/inline-styles.txt',
   collect: ctx => countIn(ctx.files, /style=\{\{/g),
-  fix: 'A new inline style appeared in the desktop app. Use a class from app.css or a part from parts.tsx, so the same thing looks the same on every page.',
+  fix: 'A new inline style appeared in the desktop app. Use a class from desktop/src/renderer/styles or a part from parts.tsx, so the same thing looks the same on every page.',
 }
 
 const RAW_LOOK = /#[0-9a-f]{6}\b|\brgba?\(|(?:font-size|border-radius): *\d+(?:\.\d+)?px|(?:fontSize|borderRadius): *[1-9]/gi

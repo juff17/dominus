@@ -1,0 +1,86 @@
+.envs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.envs-list { flex: 1 0 190px; max-width: 420px; display: flex; flex-direction: column; gap: 8px; }
+.envs-list > div { display: flex; flex-direction: column; gap: 2px; }
+.envs-list > .b { align-self: flex-start; }
+.envs-all { display: flex; flex-direction: column; gap: 16px; }
+.envs-form { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 18px 20px; border: 1px solid var(--raised); border-radius: var(--radius-lg); background: var(--panel); }
+.envs-form input.field { width: 100%; }
+.envs-form > .b { align-self: flex-start; }
+.envs-form :is(section, label) { display: flex; flex-direction: column; gap: 8px; }
+.envs-form .sub { font-size: var(--text-sm); }
+.envs-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.envs-name > label { width: 200px; }
+.envs-name > .sub { padding-bottom: 7px; }
+.envs-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.envs-all > .banner { font-size: var(--text-sm); }
+.envs > .empty { flex: 1; }
+.envs-value { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.envs-vars { display: grid; grid-template-columns: minmax(0, 170px) minmax(120px, 1fr) 40px 24px; gap: 8px; align-items: center; }
+.env-picked { display: flex; align-items: center; padding-right: 3px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.env-change { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 4px 6px 10px; border: 0; border-radius: var(--radius-md); background: transparent; font-size: var(--text-sm); line-height: 17px; text-align: left; }
+.env-change b { font-weight: 600; }
+.env-change .sub { font-size: var(--text-sm); }
+.env-panel { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.env-list { max-height: 165px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
+.env-foot { display: flex; align-items: center; gap: 8px; }
+.env-list + .env-foot { margin-top: 6px; padding: 6px 8px 0 0; border-top: 1px solid var(--raised); }
+.env-foot .quiet-link, .env-option { font-size: var(--text-sm); }
+.env-option { width: 82px; flex-shrink: 0; }
+.env-find { margin-bottom: 6px; }
+.env-new { gap: 8px; padding: 10px; }
+.env-new label { display: flex; flex-direction: column; gap: 4px; }
+.env-new .field { width: 100%; }
+.replacements { width: 420px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.replacements table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-md); }
+.replacements th { padding: 4px 8px; text-align: left; font-size: var(--text-sm); font-weight: 600; color: var(--sub); }
+.replacements td { padding: 1px 8px; border-top: 1px solid var(--raised); overflow-wrap: anywhere; }
+.replacements :is(th, td):last-child { width: 44px; }
+.replacements-add { display: flex; align-items: center; gap: 8px; }
+.replacements-add .field { flex: 1; }
+.replacements > .in-tone { font-size: var(--text-sm); }
+.setting-nav { width: 250px; padding: 18px 12px; gap: 4px; }
+.setting-nav > h1 { margin: 0 6px 8px; }
+.setting-nav > .field { margin-bottom: 6px; }
+.setting-nav > .side-row.line { padding-left: 24px; }
+.setting-group { width: 100%; display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+.setting-group:not(:first-of-type) { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.setting-main { gap: 4px; overflow: auto; }
+.setting-about { margin-bottom: 10px; }
+.setting-head { display: flex; flex-direction: column; gap: 4px; }
+.setting-head > h3 { margin-top: 22px; padding-bottom: 2px; font-size: var(--text-lg); font-weight: 700; }
+.setting { display: flex; align-items: center; gap: 20px; padding: 12px 0; border-bottom: 1px solid var(--hairline); transition: border-color .15s; }
+.setting.stacked { flex-direction: column; align-items: stretch; gap: 10px; }
+.setting.saved { border-color: var(--accent); }
+.setting-top { display: flex; align-items: center; gap: 20px; }
+.setting-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.setting-text .banner { align-self: flex-start; margin-top: 4px; }
+.setting .banner { font-size: var(--text-sm); }
+.setting-name { display: flex; align-items: baseline; gap: 10px; }
+.setting-name > b { font-weight: 600; }
+.setting .sub, .setting-head .sub, .setting .textarea { font-size: var(--text-sm); }
+.setting-line { display: block; }
+.setting-line b { font-weight: 600; color: var(--soft); }
+.setting-control { flex-shrink: 0; max-width: 55%; }
+.setting-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.setting-file { width: 300px; max-width: 100%; }
+.setting-typed { display: flex; align-items: center; gap: 8px; }
+.setting-typed .field { width: 280px; }
+.setting-typed .field.short { width: 100px; }
+.setting .chips .field { width: calc(20ch + 26px); }
+.setting .chips .chip-edit { padding-right: 2px; font-size: var(--text-xs); }
+.setting-order { min-width: 220px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.setting-order > li { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; border: 1px solid var(--raised); border-radius: var(--radius-md); background: var(--sunken); }
+.setting-order .mono { width: 14px; font-weight: 700; }
+.setting-order b { font-weight: 600; }
+.logins > div { display: flex; align-items: center; gap: 12px; }
+.setting .logins span > .sub { font-size: inherit; }
+.login-glyph { width: 14px; flex-shrink: 0; text-align: center; }
+.login-buttons { display: flex; flex-shrink: 0; gap: 6px; }
+.jira-form { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 10px 12px; }
+.jira-form > .b { justify-self: start; }
+.jira-value { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.jira-typed { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.jira-typed .field { width: 320px; }
+.jira-scopes > summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+.jira-scopes > .panel { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: var(--text-sm); }
+.jira-scopes .text-link { display: inline-flex; align-items: center; gap: 4px; }
