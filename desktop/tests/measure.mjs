@@ -62,7 +62,7 @@ export function measure() {
   }
 
   const controls = things.filter(el => el.matches('button, input, textarea, select, [role=tab], [role=option]') && !el.classList.contains('scrim'))
-  const topLayer = el => el.closest('[role=dialog], .over, .drawer, .nav.covers, [role=tooltip]')
+  const topLayer = el => el.closest('[role=dialog], .over, .drawer, .nav.covers, [role=tooltip], .toasts')
   const seen = el => {
     const r = el.getBoundingClientRect()
     const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
