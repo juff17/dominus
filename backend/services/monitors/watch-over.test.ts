@@ -7,7 +7,7 @@ import { type Agent, classify } from '../../agents/classify.ts'
 import { addEntry, emptyTranscript } from '../../agents/transcript.ts'
 import type { Closable } from '../agents.ts'
 import { type Result, bad, ok } from '../result.ts'
-import { IDLE_MS, type WatchOverWorld, closeOverWatches, watchEnd } from './watch-over.ts'
+import { IDLE_MS, POLLS_ON_MS, type WatchOverWorld, closeOverWatches, watchEnd } from './watch-over.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'watch-over-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -43,9 +43,10 @@ function closer(first: Agent, more: Partial<WatchOverWorld> = {}) {
   const w: WatchOverWorld = {
     agents: () => [at.agent],
     hasProposal: () => false,
-    isPrOver: async url => {
-      asked.push(url)
-      return false
+    isWatched: () => false,
+    targetEnd: async target => {
+      asked.push(target)
+      return null
     },
     closable: () => 'yes',
     close: async a => {
@@ -68,16 +69,13 @@ test('a watch is over once its PR ended or its pipeline finished', () => {
   assert.equal(watchEnd(agent({ lines: ['[done] test failed on main, so the watch ends'] })), 'failed')
   assert.equal(watchEnd(agent({ lines: ['[pipeline] passed for 1234abcd'] })), null, 'a PR goes on after its pipeline')
   assert.equal(watchEnd(agent({ lines: ['[setup] no login'] })), null)
-  const { lastWatch: _, ...neverWatched } = agent({ prompts: [WATCH_RUN] })
-  assert.equal(watchEnd(neverWatched), 'failed', 'its pipeline was over before it could watch')
-  assert.equal(watchEnd({ ...neverWatched, prompt: WATCH_PR }), null)
   assert.equal(watchEnd(merged({ isRunning: true })), null, 'it watches on after the merge')
 })
 
 test('a session that wrote code and was told to watch its PR later is never closed here', async () => {
   const author = merged({ prompts: ['Fix the login page', WATCH_PR] })
   assert.equal(author.prompt, WATCH_PR)
-  const c = closer(author, { isPrOver: async () => true })
+  const c = closer(author, { targetEnd: async () => 'fine' })
   c.at.now = T0 + 10 * IDLE_MS
   await c.step()
   assert.deepEqual(c.closed, [])
@@ -133,9 +131,9 @@ test('a watch that broke off closes once its PR is over, asked about every ten m
   let isOver = false
   const asked: string[] = []
   const c = closer(agent({ lines: ['[unwatched] stopped by the user'] }), {
-    isPrOver: async url => {
-      asked.push(url)
-      return isOver
+    targetEnd: async target => {
+      asked.push(target)
+      return isOver ? 'fine' : null
     },
   })
   c.at.now = T0 + IDLE_MS
@@ -175,4 +173,93 @@ test('a closed monitor the user reopens stays open, also after a restart of domi
   c.at.agent = merged()
   await again()
   assert.deepEqual(c.closed, ['a', 'a'])
+})
+
+const agy = (prompt: string, more: Partial<Agent> = {}): Agent => ({ ...classify({ session: { sessionId: 'a', pid: 1, cwd: root, kind: 'bg', jobId: 'j', status: 'idle', startedAt: T0, statusUpdatedAt: T0, coder: 'antigravity' }, t: emptyTranscript(), launched: prompt, now: T0 }), ...more })
+
+test('an Antigravity monitor closes once the forge says its PR or pipeline is over', async () => {
+  const closes = async (prompt: string, target: string) => {
+    let end: 'fine' | null = null
+    const asked: string[] = []
+    const a = agy(prompt)
+    assert.equal(a.monitor, true, 'it is shown as watching')
+    const c = closer(a, {
+      targetEnd: async x => {
+        asked.push(x)
+        return end
+      },
+    })
+    c.at.now = T0 + IDLE_MS
+    await c.step()
+    assert.deepEqual([asked, c.closed], [[target], []], 'still open')
+    end = 'fine'
+    c.at.now += 2 * IDLE_MS
+    await c.step()
+    assert.deepEqual(c.closed, ['a'], target)
+  }
+  await Promise.all([closes(WATCH_PR, PR), closes(WATCH_RUN, RUN), closes('/dominus:pr-babysit github.com/u/app@main', 'github.com/u/app@main')])
+})
+
+test('an Antigravity monitor whose watcher follows main after the merge stays', async () => {
+  const c = closer(agy(WATCH_PR), { isWatched: target => target === PR, targetEnd: async () => 'fine' })
+  c.at.now = T0 + 10 * IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, [])
+})
+
+test('an Antigravity monitor that polls on after its PR merged closes after half an hour', async () => {
+  const c = closer(agy(WATCH_PR), { targetEnd: async () => 'fine' })
+  const poll = async () => {
+    c.at.agent = agy(WATCH_PR, { stateSince: c.at.now - 60_000 })
+    await c.step()
+  }
+  c.at.now = T0 + IDLE_MS
+  await poll()
+  c.at.now += POLLS_ON_MS - 1
+  await poll()
+  assert.deepEqual(c.closed, [])
+  c.at.now += 1
+  await poll()
+  assert.deepEqual(c.closed, ['a'])
+})
+
+test('an Antigravity monitor whose pipeline failed stays until the user opened it', async () => {
+  const c = closer(agy(WATCH_RUN, { state: 'done' }), { targetEnd: async () => 'failed' })
+  c.at.now = T0 + 10 * POLLS_ON_MS
+  await c.step()
+  assert.deepEqual(c.closed, [])
+  c.at.agent = agy(WATCH_RUN, { state: 'idle' })
+  await c.step()
+  c.at.now += IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, ['a'])
+})
+
+test('an Antigravity monitor whose failed pipeline runs again stays', async () => {
+  let end: 'failed' | null = 'failed'
+  const c = closer(agy(WATCH_RUN, { state: 'idle' }), { targetEnd: async () => end })
+  c.at.now = T0 + IDLE_MS
+  await c.step()
+  end = null
+  c.at.now += IDLE_MS
+  await c.step()
+  c.at.now += IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, [])
+})
+
+test('a failure found after the user last looked waits five minutes, in time for the agent to say so', async () => {
+  let end: 'failed' | null = null
+  const c = closer(agy(WATCH_RUN, { state: 'idle' }), { targetEnd: async () => end })
+  c.at.now = T0 + IDLE_MS
+  await c.step()
+  end = 'failed'
+  c.at.now += 10 * IDLE_MS
+  await c.step()
+  c.at.now += IDLE_MS - 1
+  await c.step()
+  assert.deepEqual(c.closed, [])
+  c.at.now += 1
+  await c.step()
+  assert.deepEqual(c.closed, ['a'])
 })
