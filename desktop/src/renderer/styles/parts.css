@@ -92,6 +92,7 @@ select.field::picker-icon { display: none; }
 button.card:hover { background: var(--raised); }
 .quote.trust-why { font-family: var(--font-ui); }
 .glyph-box { width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--control); color: var(--soft); display: flex; align-items: center; justify-content: center; }
+.glyph-box[data-tone] { background: var(--tone-fill); color: var(--tone); }
 .quote { padding: 7px 9px; border-radius: var(--radius-md); background: var(--sunken); font: var(--text-sm)/17px var(--font-mono); word-break: break-word; }
 .tip { position: absolute; z-index: var(--layer-menu); overflow: hidden; border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-menu); pointer-events: none; overflow-wrap: anywhere; }
 .tip-said { display: flex; gap: 8px; padding: 10px 12px; }
