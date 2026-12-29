@@ -15,7 +15,7 @@
 .md table { border-collapse: collapse; margin: 4px 0 10px; font-size: var(--text-md); }
 .md table th, .md table td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
 .md table th { background: var(--raised); font-weight: 600; }
-.md a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.md a { color: var(--link); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .md blockquote { margin: 0 0 8px; padding: 0 0 0 10px; border-left: 3px solid var(--border); color: var(--sub); }
 .forge-comment .md { line-height: 19px; }
 .forge-comment .md h2, .forge-comment .md h3, .forge-comment .md h4, .forge-comment .md h5, .forge-comment .md h6 { margin: 12px 0 4px; font-size: var(--text-md); color: var(--fg); }

@@ -54,6 +54,7 @@
     "info": "blue",
     "watch": "violet",
     "note": "sky",
+    "link": "blue",
     "merged": "violet"
   },
   "shades": { "hairline": "#2a2a2f", "hover": "#25252a", "selected": "#303035" },

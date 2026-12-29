@@ -225,7 +225,7 @@ table.grid tbody tr:hover { background: var(--hover); }
 .icon-btn[aria-haspopup][aria-expanded=true] { background: var(--control); color: var(--fg); }
 .icon-btn.small { width: var(--size-control-sm); height: var(--size-control-sm); border-radius: var(--radius-sm); }
 .icon-btn.stops:hover:not(:disabled) { background: var(--danger-fill); color: var(--danger); }
-.text-link { margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font-weight: 500; text-align: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
+.text-link { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font-weight: 500; text-align: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; cursor: pointer; }
 .text-link:hover { text-decoration-color: currentColor; }
 .pill { color: var(--sub); font: 500 var(--text-sm)/18px var(--font-ui); font-variant-numeric: tabular-nums; flex-shrink: 0; white-space: nowrap; }
 .pill[data-tone] { color: var(--tone); }

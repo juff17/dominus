@@ -47,6 +47,7 @@
   --info: var(--blue);
   --watch: var(--violet);
   --note: var(--sky);
+  --link: var(--blue);
   --merged: var(--violet);
   --hairline: #2a2a2f;
   --hover: #25252a;
