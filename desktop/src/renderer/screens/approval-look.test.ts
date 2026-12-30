@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { aboutOf, actionLine, lookOfApproval, maySkipShots, shotsLabel, takesPaste, withPasted, withoutPasted } from './approval-look.ts'
+import { aboutOf, actionLine, drafts, forgetTyped, lookOfApproval, maySkipShots, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
 import { STATE } from '../states.ts'
 
 test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
@@ -48,4 +48,16 @@ test('only an editable PR comment or reply that GitHub takes pictures for takes 
   const p = { kind: 'comment', isEditable: true, isShownOnly: false, status: 'pending' }
   assert.equal(takesPaste(p), true)
   for (const other of [{ kind: 'jira' }, { kind: 'push' }, { isShownOnly: true }, { isEditable: false }, { status: 'done' }]) assert.equal(takesPaste({ ...p, ...other }), false, JSON.stringify(other))
+})
+
+test('approving sends the text and pictures as they are at that moment, and nothing once they are forgotten', () => {
+  assert.deepEqual(typedInto('p1'), {})
+  drafts.set('p1', 'First try')
+  assert.deepEqual(typedInto('p1'), { body: 'First try' })
+  drafts.set('p1', 'Second try\n![](image-2.png)')
+  pictures.set('p1', { added: [{ n: 2, path: '/s/images/comment/image-2.png', url: 'blob:2' }], removed: ['/s/images/comment/image-1.png'] })
+  assert.deepEqual(typedInto('p1'), { body: 'Second try\n![](image-2.png)', images: ['/s/images/comment/image-2.png'], dropImages: ['/s/images/comment/image-1.png'] })
+  assert.deepEqual(typedInto('p2'), {}, 'another approval has its own')
+  forgetTyped('p1')
+  assert.deepEqual(typedInto('p1'), {})
 })

@@ -1,6 +1,6 @@
 import type { RefObject } from 'preact'
 import { useSyncExternalStore } from 'preact/compat'
-import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 type Undo = () => void
 
@@ -17,6 +17,25 @@ export function useAdjust(adjust: () => void, deps: readonly unknown[], { isAtSt
   if (was && was.length === deps.length && was.every((x, i) => Object.is(x, deps[i]))) return
   setWas(deps)
   adjust()
+}
+
+export function useRetry(isUp: boolean, hasFailed: boolean, again: () => void): void {
+  useAdjust(() => {
+    if (isUp && hasFailed) again()
+  }, [isUp])
+}
+
+export function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...a: A) => void {
+  const isShown = useRef(true)
+  useSync(
+    () => () => {
+      isShown.current = false
+    },
+    [],
+  )
+  return (...a) => {
+    if (isShown.current) run(...a)
+  }
 }
 
 export type Changes = { tell: () => void; useChanges: () => void }

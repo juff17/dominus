@@ -393,10 +393,12 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     await autoStart()
   }
 
-  async function refreshForge(forge: ForgeId): Promise<void> {
-    await refreshPrs([forge])
+  async function readAndStart(forges?: readonly ForgeId[]): Promise<void> {
+    await refreshPrs(forges)
     await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
+    void reviews.check(d.hosts, d.checkouts).catch(err => log.error('review agents not checked', { err: errorMessage(err) }))
   }
+  const refreshForge = (forge: ForgeId): Promise<void> => readAndStart([forge])
 
   const polling = new Set<ForgeId>()
   function poll(): void {
@@ -506,9 +508,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     monitorDue: pr => !d.autoWaits.has(sameUrl(pr.url)) && dueForMonitor([pr], w.settings()).length > 0,
     findClones,
     refresh: async () => {
-      await refreshPrs()
-      await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
-      void reviews.check(d.hosts, d.checkouts).catch(err => log.error('review agents not checked', { err: errorMessage(err) }))
+      await readAndStart()
       await refreshPipes()
     },
     refreshPrs,

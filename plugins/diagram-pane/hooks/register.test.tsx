@@ -49,6 +49,7 @@ const fakeRenders = (
     links = [],
     present = [],
     refused = [],
+    isLive = false,
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -65,6 +66,7 @@ const fakeRenders = (
     links?: string[]
     present?: string[]
     refused?: string[]
+    isLive?: boolean
   } = {},
 ) => {
   const ran: string[][] = []
@@ -110,6 +112,7 @@ const fakeRenders = (
   on('fs.read', (_, e) => {
     reads.push(e.path)
     if (e.path in files) return { value: files[e.path]! }
+    if (isLive && e.path in written) return { value: written[e.path]! }
     return { value: { base64: pngHeader(...png) } }
   })
   on('fs.stat', (_, e) => {
@@ -240,6 +243,16 @@ test('in tmux the tabs go to a file for the pane, named for its session', async 
   const state = JSON.parse(written[PANE_FILE]!)
   expect(state.session).toBe('sess-1')
   expect(state.diagrams.map((d: { title: string }) => d.title)).toEqual(['Loop'])
+})
+
+test('diagrams drawn at the same time all show', async ($, on) => {
+  const { written } = fakeRenders(on, { tmux: true, isLive: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const calls = await Promise.all([show($, 'One'), show($, 'Two'), showSvg($, 'Three')])
+  expect(calls.map(call => call.deny)).toEqual([undefined, undefined, undefined])
+  const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
+  expect(titles.sort()).toEqual(['One', 'Three', 'Two'])
 })
 
 test('a tab an older viewer closed stays closed', async ($, on) => {

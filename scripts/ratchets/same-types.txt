@@ -1,4 +1,3 @@
-backend/agents/history.ts Past = desktop/src/renderer/api.ts PastAgent 1
 backend/agents/holds.ts UntrustedRepo = desktop/src/renderer/api.ts UntrustedRepo 1
 backend/agents/test-env.ts Value = backend/core/prompts/environment.ts Named 1
 backend/agents/test-env.ts Value = backend/settings/environments.ts Value 1

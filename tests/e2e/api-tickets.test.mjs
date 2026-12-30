@@ -53,6 +53,10 @@ test('when Jira fails, boards and fields say so', async () => {
   }
 })
 
+test('the fields of a draft that is gone are not found, so no other board’s are offered for it', async () => {
+  assert.equal((await api.get('/v1/tickets/fields?draftId=nope')).status, 404)
+})
+
 test('a ticket has one worker at a time, and a closed one is reopened in its own session', async () => {
   const path = '/v1/tickets/ENG-2/agents'
   const first = await api.post(`${path}?wait=true`, { role: 'work' })

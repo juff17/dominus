@@ -14,6 +14,18 @@ const withStatus = (checks: readonly Job[], status: string): string[] => checks.
 
 export const blockingOf = (checks: readonly Job[]): Job[] => checks.filter(c => !c.allow_failure)
 
+export const runsOf = (blocking: readonly Job[]): string =>
+  createHash('sha1')
+    .update(
+      blocking
+        .map(c => `${show(c.id)}${runOf(c)}=${c.status}`)
+        .sort()
+        .join('\n'),
+      'utf8',
+    )
+    .digest('hex')
+    .slice(0, 12)
+
 export function reportChecks({ sha, checks, runs_open, isFresh }: Seen, state: State, stuckAfter: number, emit: Emit, onStage: (name: string, progress: string) => void = () => {}): Result | null {
   const sh = sha.slice(0, 8)
   const groups = stages(checks)
@@ -44,17 +56,7 @@ export function reportChecks({ sha, checks, runs_open, isFresh }: Seen, state: S
   const failed = withStatus(blocking, 'failed')
   const canceled = withStatus(blocking, 'canceled')
   const [result, names] = failed.length ? [Result.Failed, failed] : canceled.length ? [Result.Canceled, canceled] : [Result.Passed, []]
-  const runs = createHash('sha1')
-    .update(
-      blocking
-        .map(c => `${show(c.id)}${runOf(c)}=${c.status}`)
-        .sort()
-        .join('\n'),
-      'utf8',
-    )
-    .digest('hex')
-    .slice(0, 12)
-  if (once(state, `${sha}:pipeline:${result}:${blocking.length}:${runs}`)) {
+  if (once(state, `${sha}:pipeline:${result}:${blocking.length}:${runsOf(blocking)}`)) {
     const detail = names.length ? `: ${names.join(', ')}` : ''
     emit('pipeline', `${result} for ${sh}${duration(blocking)}, ${names.length} of ${blocking.length} checks ${names.length ? result : 'failed'}${detail}${tail}`)
   }

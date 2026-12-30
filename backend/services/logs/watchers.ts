@@ -348,10 +348,7 @@ export function watcherService(w: WatcherWorld) {
         end(x, WatcherState.Failed, x.why || 'Its session kept ending')
         return { isOk: false, message: 'Its session kept ending' }
       }
-      const r = await w.resume(x, watcherAgain(why, w.command(id)), () => {
-        held.delete(id)
-        return resumeOne(id, why)
-      })
+      const r = await w.resume(x, watcherAgain(why, w.command(id)), async () => (held.delete(id) ? resumeOne(id, why) : { isOk: true, message: '' }))
       waiting.delete(id)
       goneSince.delete(id)
       unwaitedSince.delete(id)
@@ -435,7 +432,7 @@ export function watcherService(w: WatcherWorld) {
       waiting.delete(id)
       goneSince.delete(id)
       const isDoneDoing = x.doing !== '' && a.state !== AgentState.Working && now - x.doingAt > 3000
-      if (x.session !== a.id || isDoneDoing) saved.put({ ...x, session: a.id, ...(isDoneDoing ? { doing: '' } : {}) })
+      if (x.session !== a.id || isDoneDoing) saved.put({ ...(saved.get(id) ?? x), session: a.id, ...(isDoneDoing ? { doing: '' } : {}) })
       if (live.isWaited || a.state === AgentState.Working || a.state === AgentState.Needs || w.isCut(a.id)) {
         unwaitedSince.delete(id)
         return

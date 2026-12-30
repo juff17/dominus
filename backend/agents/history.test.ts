@@ -150,6 +150,20 @@ test('a transcript that is back is found within the hour, so one bad read can’
   assert.deepEqual(h.list(new Set()).map(p => p.id), ['a'])
 })
 
+test('a session reopened under a new job keeps the new job’s folder and end, whatever the old job still says', t => {
+  const w = world(t)
+  const old = job('a', 'done', '/r/x/.claude/worktrees/fix', { startedAt: 1000 })
+  const next = job('a', 'stopped', '/r/x/.claude/worktrees/fix-2', { id: 'job-new', startedAt: 2000 })
+  w.transcript('a', old.cwd, 'hello')
+  w.h.record([old])
+  assert.deepEqual(w.h.list(new Set()).map(p => p.jobId), ['job-a'])
+  w.h.record([next, old])
+  assert.deepEqual(w.h.list(new Set()).map(p => [p.jobId, p.cwd, p.how]), [['job-new', next.cwd, 'closed']])
+  const version = w.h.version()
+  w.h.record([next, old])
+  assert.equal(w.h.version(), version)
+})
+
 test('a removed entry comes back after it runs again and ends', t => {
   const w = world(t)
   w.transcript('a', '/r/x', 'hello')

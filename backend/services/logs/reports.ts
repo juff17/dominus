@@ -68,7 +68,7 @@ export class ReportError extends Error {
 
 export type ReportBook = ReturnType<typeof reportBook>
 
-export function reportBook(o: { now: () => number; log: Logger; dir?: string; note: (r: Report) => string; editNote: (id: string, r: Report) => void; dropNote: (id: string) => void }) {
+export function reportBook(o: { now: () => number; log: Logger; dir?: string; note: (r: Report) => string; editNote: (id: string, r: Report) => boolean; dropNote: (id: string) => void }) {
   const saved: Collection<Report> = collection(join(o.dir ?? centerDir(), 'reports.json'), reportOf, o.log)
   const close = (r: Report, state: ReportState): Report => {
     if (r.note) o.dropNote(r.note)
@@ -96,10 +96,7 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
       if (other) tell(other)
       return quiet
     }
-    if (r.note) {
-      o.editNote(r.note, r)
-      return r
-    }
+    if (r.note) return o.editNote(r.note, r) ? r : saved.put({ ...r, note: o.note(r) })
     const root = rootOf(r.id)
     const isTold = saved.all().some(x => x.state === ReportState.Open && x.note !== '' && rootOf(x.id) === root)
     return isTold ? r : saved.put({ ...r, note: o.note(r) })

@@ -41,6 +41,16 @@ export const bodyOf = (d: Draft): Body => ({
     }),
 })
 
+export function afterSave(now: Draft | null, sent: Draft, saved: Environment): Draft | null {
+  if (now === sent) return draftOf(saved)
+  if (!now || now.id !== sent.id) return now
+  const variables = now.variables.map(v => {
+    const was = sent.variables.find(x => x.key === v.key)
+    return was?.name.trim() ? { ...v, from: was.name.trim(), isSaved: was.isSecret } : v
+  })
+  return { ...now, id: saved.id, variables }
+}
+
 export type Quick = { name: string; url: string; username: string; password: string }
 
 const withScheme = (url: string): string => (!url || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `${/^(localhost|127\.|\[::1\])/i.test(url) ? 'http' : 'https'}://${url}`)

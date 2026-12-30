@@ -7,6 +7,7 @@ import { type Logger, errorMessage } from '../../core/log.ts'
 import { type Runner, pool } from '../../core/proc.ts'
 import { type Pipeline, githubPipeline, gitlabPipeline } from './checks.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
+import { isMissing } from './jobs.ts'
 import { type Watching, othersThan, watchedSearches } from './watching.ts'
 
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }
@@ -364,18 +365,25 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
-  async function github(host: string, watching?: Watching): Promise<Read> {
+  async function github(host: string, before?: HostResult, watching?: Watching): Promise<Read> {
     const cmd = [CLI.gh, ...githubArgs(host)]
     const answer = await partial(cmd)
     const data = rec(rec(answer).data)
-    const isWhole = isRecord(data.viewer) && (await githubMore(host, data)) && !losesPrs(rec(answer))
+    let isWhole = isRecord(data.viewer) && (await githubMore(host, data)) && !losesPrs(rec(answer))
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
     const found: (Pr | null)[] = []
-    for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone))
-      await partly(host, 'watched', '', async () => {
+    let isFound = true
+    for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone)) {
+      const isRead = await partly(host, 'watched', '', async () => {
         found.push(...githubWatched(await gql(host, WATCHED_SEARCH, { q }), host))
       })
+      isFound &&= isRead
+    }
+    if (!isFound) {
+      isWhole = false
+      found.push(...(before?.prs ?? []).filter(p => p.watched).map(p => ({ ...p, mark: '' })))
+    }
     return { me: parsed.me, prs: withWatched(parsed.prs, found), ...(isWhole ? {} : { isPartial: true as const }) }
   }
 
@@ -408,6 +416,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const assigned = (await assignedTo()).filter(item => str(rec(rec(item).author).username) !== me)
     const others = watching?.isAnyone ? [''] : othersThan(watching?.authors ?? [], me)
     const watched: unknown[] = []
+    const unread = new Set<string>()
     for (const project of others.length ? (watching?.repos ?? []) : [])
       for (const author of others)
         try {
@@ -415,6 +424,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         } catch (err) {
           const { why, err: message, fields } = failure(err)
           log.warn('pages not fetched', { forge: 'gl', host, what: 'watched', id: project, why, err: message, ...fields })
+          if (!isMissing(err)) unread.add(project.toLowerCase())
         }
     const flags = new Map<string, { item: unknown; mine: boolean; asked: boolean; assigned: boolean; watched: boolean }>()
     for (const [items, flag] of [
@@ -473,7 +483,8 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const mark = markOf([stamp, detail.detailed_merge_status, detail.has_conflicts, detail.diverged_commits_count, pipelineKey, shown, [...approvedBy].sort(), threads])
       return { ...pr, pipeline: shown, reviews, mine, review, asked, ...seen, gitlab, mark }
     })
-    return { me, prs: prs.filter((p): p is Pr => p !== null), ...(isWhole ? {} : { isPartial: true as const }) }
+    const kept = (before?.prs ?? []).filter(p => p.watched && unread.has(p.repo.toLowerCase())).map(p => ({ ...p, mark: '' }))
+    return { me, prs: withWatched(prs.filter((p): p is Pr => p !== null), kept), ...(isWhole && !unread.size ? {} : { isPartial: true as const }) }
   }
 
   async function resetAt(forge: ForgeId, host: string): Promise<number> {
@@ -495,7 +506,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const started = now()
       log.debug('prs fetch started', { forge, host })
       try {
-        const { me, prs, isPartial } = forge === ForgeId.Gh ? await github(host, watching) : await gitlab(host, before, watching)
+        const { me, prs, isPartial } = forge === ForgeId.Gh ? await github(host, before, watching) : await gitlab(host, before, watching)
         const ms = now() - started
         log.debug('prs fetched', { forge, host, ms, prs: prs.length, mine: prs.filter(p => p.mine).length, review: prs.filter(p => p.review).length, watched: prs.filter(p => p.watched).length })
         return { forge, host, me, at: now(), ms, prs, ...(isPartial ? { isPartial } : {}), ok: true }

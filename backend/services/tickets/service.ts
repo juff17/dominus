@@ -48,7 +48,7 @@ export type TicketsService = {
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
   icon: (path: string) => Promise<TrackerResult<TicketIcon>>
-  writer: () => TicketWriter | null
+  writer: (board?: string) => TicketWriter | null
   tracker: () => Tracker
   busy: () => boolean
   settled: () => Promise<void>
@@ -80,13 +80,17 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return client.tracker
   }
   let mcp: Cache['mcp'] = null
-  let writing: { tracker: JiraTracker; writer: TicketWriter } | null = null
+  let writing: { tracker: JiraTracker; writers: Map<string, TicketWriter> } | null = null
 
-  function writer(): TicketWriter | null {
+  function writer(board = ''): TicketWriter | null {
     if (missing(s.setup).length || !io.writer) return null
     const tr = tracker()
-    if (writing?.tracker !== tr) writing = { tracker: tr, writer: io.writer(configOf(io.env(), io.settings()), () => tr.base()) }
-    return writing.writer
+    const config = configOf(io.env(), io.settings())
+    const boardId = board || config.boardId
+    if (writing?.tracker !== tr) writing = { tracker: tr, writers: new Map() }
+    const made = writing.writers.get(boardId) ?? io.writer({ ...config, boardId }, () => tr.base())
+    writing.writers.set(boardId, made)
+    return made
   }
 
   function saveCache(): void {
@@ -393,10 +397,11 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       }
     }
     if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
-    const live = ticketOf(b, ticket.key)
-    const notes = role === Role.Work && live ? await moves.claim(live, s.me, b) : []
+    const now = s.board?.id === b.id ? s.board : b
+    const live = ticketOf(now, ticket.key)
+    const notes = role === Role.Work && live ? await moves.claim(live, s.me, now) : []
     if (picked) hub.push(picked.line)
-    const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, b))
+    const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, now))
     const unopened = picked?.open()
     if (unopened) return unopened
     const spec: TicketSpec = {

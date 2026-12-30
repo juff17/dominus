@@ -7,7 +7,7 @@ import { stageOf } from '../stage-look.ts'
 import { Ink, RowBox } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import type { Pipeline } from './monitors.tsx'
-import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, questionOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
 import { AskProduction } from './pipe-status.tsx'
 import { Button } from '../button.tsx'
 
@@ -159,7 +159,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
             <Icon d={ICON.external} size={12} width={2.2} />
           </Button>
         )}
-        {acting.asking === job.id ? (
+        {acting.asking && acting.asking === questionOf(job) ? (
           <AskProduction busy={acting.busy} no={acting.stop} yes={() => acting.sure(job)} />
         ) : (
           (action || job.scheduled) && (
@@ -199,7 +199,7 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
   useAdjust(() => {
     if (!asked) return
     setPicked(idOf(asked))
-    setAsking(asked.id)
+    setAsking(questionOf(asked))
   }, [askedId, ask])
   const first = firstOf(jobs)
   const firstId = first ? idOf(first) : ''
@@ -235,7 +235,7 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
     start: j => {
       if (!mustAsk(j) || j.scheduled) return sure(j)
       setPicked(idOf(j))
-      setAsking(j.id)
+      setAsking(questionOf(j))
     },
   }
   const groups = groupsOf(jobs)

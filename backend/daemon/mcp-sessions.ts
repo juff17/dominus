@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { num, readJsonFile, rec, records, str } from '../core/json.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { procStart, readStat, statFields } from '../core/procfs.ts'
+import { writeStateFile } from '../core/state-file.ts'
 import { RouteScope } from './auth.ts'
 import { CALLER_HEADER, callerPidOf, unknownCaller } from './caller.ts'
 import { Problem, type Route, ok, route } from './http.ts'
@@ -21,15 +23,30 @@ export function processStart(pid: number): string | null {
   }
 }
 
-export function mcpSessions(startOf: (pid: number) => string | null = processStart): McpSessions {
+function savedIn(path: string): Map<number, string> {
+  const saved = records(rec(readJsonFile(path, log, 'connected sessions unreadable')).sessions)
+  return new Map(saved.flatMap(s => (num(s.pid) > 0 && str(s.start) ? [[num(s.pid), str(s.start)] as const] : [])))
+}
+
+function saveIn(path: string, open: ReadonlyMap<number, string>): void {
+  try {
+    writeStateFile(path, { sessions: [...open].map(([pid, start]) => ({ pid, start })) })
+  } catch (err) {
+    log.warn('connected sessions not saved', { path, err: errorMessage(err) })
+  }
+}
+
+export function mcpSessions(startOf: (pid: number) => string | null = processStart, file = ''): McpSessions {
   const secret = randomBytes(32)
-  const open = new Map<number, string>()
+  const open = file ? savedIn(file) : new Map<number, string>()
   const seal = (pid: number, start: string): Buffer => createHmac('sha256', secret).update(`${pid}.${start}`).digest()
   return {
     tokenFor: pid => {
       const start = startOf(pid)
       if (!start) return null
+      const isNew = open.get(pid) !== start
       open.set(pid, start)
+      if (file && isNew) saveIn(file, open)
       return `${pid}.${start}.${seal(pid, start).toString('base64url')}`
     },
     pidOf: authorization => {

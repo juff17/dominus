@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Environment, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import { type Environment, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 import { QA_URL } from '../../../../tests/fixtures/names.ts'
 
 const QA: Environment = {
@@ -72,4 +72,17 @@ test('an environment made on the tester card keeps its password a secret, leaves
   assert.deepEqual(urlOf(''), [])
   assert.equal(urlOf('localhost:3000')[0]?.value, 'http://localhost:3000')
   assert.equal(urlOf('http://qa.acme.example')[0]?.value, 'http://qa.acme.example')
+})
+
+test('what you type while an environment is saved stays, on the environment that was saved', () => {
+  const sent = { ...draftOf(null), name: 'QA', variables: [renamed(blankVariable(), 'PASSWORD')].map(v => ({ ...v, value: 'pass word' })) }
+  const saved: Environment = { id: 'a1', name: 'QA', instructions: '', variables: [{ name: 'PASSWORD', isSecret: true }] }
+  assert.deepEqual(bodyOf(afterSave(sent, sent, saved) ?? sent), bodyOf(draftOf(saved)), 'nothing typed, so it shows what was saved')
+  const typed = { ...sent, instructions: 'Log in first', variables: sent.variables.map(v => renamed(v, 'LOGIN_PASSWORD')) }
+  const kept = afterSave(typed, sent, saved)
+  assert.deepEqual([kept?.id, kept?.instructions], ['a1', 'Log in first'])
+  assert.deepEqual(kept && bodyOf(kept).variables, [{ name: 'LOGIN_PASSWORD', isSecret: true, value: 'pass word', from: 'PASSWORD' }])
+  const other = draftOf(QA)
+  assert.equal(afterSave(other, sent, saved), other, 'another one opened meanwhile stays open')
+  assert.equal(afterSave(null, sent, saved), null)
 })

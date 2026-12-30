@@ -889,6 +889,7 @@
       "oneInBackground": "Handed to an agent in the background: {title}",
       "manyInBackground": "Handed {n} todos to agents in the background",
       "repoGone": "{repo} is gone from disk",
+      "settled": "{title} is done or gone from the list, so no agent started on it",
       "noClaude": "couldn’t start claude: {err}",
       "bgFailed": "claude --bg failed: {out}"
     },
@@ -1025,6 +1026,7 @@
       "noMe": "Couldn’t ask Jira who you are: {err}",
       "starting": "Starting a {role} on {key}…",
       "writing": "Writing a ticket draft: {title}",
+      "notWriting": "The ticket draft {title} needs no writer any more, so none started",
       "startFailed": "{key}: the agent didn’t start: {err}",
       "noBranch": "{key}: a sandboxed {role} can’t start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",

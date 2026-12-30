@@ -66,6 +66,7 @@ export const ACTIONS: Record<JobCan, { short: string; full: string; isHot?: bool
 const IN_LIST: ReadonlySet<JobCan | null> = new Set([JobCan.Run, JobCan.Retry, JobCan.Later])
 export const isInList = (j: Job): boolean => !!j.scheduled || IN_LIST.has(j.can)
 export const mustAsk = (j: Job): boolean => j.isProduction && j.can !== null && j.can !== JobCan.Cancel
+export const questionOf = (j: Job): string => (mustAsk(j) ? `${j.can} ${j.id}` : '')
 
 export function wordOf(j: Job): string {
   if (j.scheduled) return 'retries when the run ends'

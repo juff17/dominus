@@ -88,7 +88,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
       return nudge({ ...clients, isMoving }, a, prompt)
     },
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
-    writer: () => k.svc.writer(),
+    writer: board => k.svc.writer(board),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),
     provider: 'jira',
     settings,
@@ -183,7 +183,10 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
     }),
 
     route('GET', '/v1/tickets/fields', RouteScope.Read, async req => {
-      const r = await d.fields(flag(req.query, 'fresh'))
+      const asked = req.query.get('draftId')
+      if (asked !== null && req.caller && !d.owns(draftId(asked), req.caller)) throw notFound(`no draft ${asked} of yours`)
+      const id = asked === null ? req.caller && d.writtenBy(req.caller) : draftId(asked)
+      const r = await d.fields(flag(req.query, 'fresh'), id || '').catch(problemOf)
       if (!r.ok) throw r.why === Why.Missing ? new Problem(422, 'not-set-up', r.err) : conflict('tracker-failed', r.err)
       if (flag(req.query, 'all')) return ok(r.value)
       return ok({ ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
@@ -314,7 +317,9 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return ctx.act(req, 'file draft', { id, version }, async () => {
         try {
           const r = await d.file(id, version)
-          return r.ok ? { isOk: true, message: `Submitted as ${r.value.filed?.key}` } : { isOk: false, tone: Tone.Bad, message: r.err }
+          if (!r.ok) return { isOk: false, tone: Tone.Bad, message: r.err }
+          const { key, warnings } = r.value.filed ?? {}
+          return warnings ? { isOk: true, tone: Tone.Warn, message: `Submitted as ${key}, but ${warnings.join(', and ')}` } : { isOk: true, message: `Submitted as ${key}` }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, tone: Tone.Bad, message: err.message }
           throw err

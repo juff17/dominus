@@ -6,8 +6,9 @@ import { DRAFT_TOOLS } from './draft-tools.ts'
 import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
-import { type Args, type Op, PIPELINE_URL, POLL_MS, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
+import { GET_PROPOSAL, waitFor } from './wait.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
@@ -51,7 +52,7 @@ const OPS = {
   getSettings: { id: 'getSettings', method: 'GET', path: '/v1/settings' },
   getAutomations: { id: 'getAutomations', method: 'GET', path: '/v1/automations' },
   listProposals: { id: 'listProposals', method: 'GET', path: '/v1/proposals' },
-  getProposal: { id: 'getProposal', method: 'GET', path: '/v1/proposals/{proposalId}' },
+  getProposal: GET_PROPOSAL,
   createProposal: { id: 'createProposal', method: 'POST', path: '/v1/proposals' },
   withdrawProposal: { id: 'withdrawProposal', method: 'POST', path: '/v1/proposals/{proposalId}/withdraw' },
   selfApproveProposal: { id: 'selfApproveProposal', method: 'POST', path: '/v1/proposals/{proposalId}/self-approve' },
@@ -83,22 +84,6 @@ const jobTool = (kind: JobKind, description: string): Tool =>
     a => ({ body: { kind, ...some(a, ['prUrl', 'pipelineUrl']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
   )
 
-
-async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
-  const id = String(args.id)
-  const most = Math.min(WAIT_MOST_S, Math.max(1, Number(args.timeoutSeconds ?? WAIT_MOST_S))) * 1000
-  const end = cx.now() + most
-  const path = `/v1/proposals/${enc(id)}`
-  for (;;) {
-    const r = await cx.api.call('GET', path)
-    if (r.status === 404) return { text: `Proposal ${id} is gone: withdrawn, dismissed by the user, or replaced by a newer one.`, isError: true }
-    if (r.status !== 200) return reply(r, OPS.getProposal)
-    const p = r.body as { status?: string; isRunning?: boolean }
-    if (p.status !== 'pending' && !p.isRunning) return { text: pretty(r.body) }
-    if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${pretty(r.body)}` }
-    await cx.sleep(POLL_MS)
-  }
-}
 
 async function listNotes(_args: Args, cx: ToolContext): Promise<ToolResult> {
   const r = await cx.api.call(OPS.getSnapshot.method, OPS.getSnapshot.path)

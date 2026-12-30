@@ -34,7 +34,7 @@ import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
 import { dictationRoutes } from './dictation.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
 import { loginRoutes, openLogins } from './logins.ts'
-import { type McpAccess, mcpSessionRoutes, mcpSessions } from './mcp-sessions.ts'
+import { type McpAccess, mcpSessionRoutes, mcpSessions, processStart } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
 import { approvalHistoryRoutes, openApprovalHistory } from './approval-history.ts'
@@ -297,7 +297,7 @@ async function main(): Promise<void> {
   let mcp: HttpMcp
   let carrying: CarryOn
   let jobs: Job[] | null = null
-  const sessions = mcpSessions()
+  const sessions = mcpSessions(processStart, join(RUN, 'mcp-sessions.json'))
   let lastUsed = Date.now()
   const touch = () => {
     lastUsed = Date.now()
@@ -351,6 +351,10 @@ async function main(): Promise<void> {
   }, PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })
 
+  const approvalsSettled = async () => {
+    await ctx.settled()
+    await sharedEngine().settled()
+  }
   let stopping = false
   let stopFollowing = () => {}
   const stop = async (reason: string) => {
@@ -390,7 +394,7 @@ async function main(): Promise<void> {
       await agentd.clearTabs()
       letGo()
     }
-    await ctx.settled()
+    await approvalsSettled()
     sharedEngine().saveUnsaved()
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
@@ -408,13 +412,13 @@ async function main(): Promise<void> {
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()
-    if (idleNow()) stopOnceSettled('idle', () => ctx.settled(), idleNow)
+    if (idleNow()) stopOnceSettled('idle', approvalsSettled, idleNow)
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
   if (!stay)
     stopFollowing = onNewBuild((from, to) => {
       log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
-      stopOnceSettled('new code', () => Promise.all([ctx.settled(), requests.idle()]))
+      stopOnceSettled('new code', () => Promise.all([approvalsSettled(), requests.idle()]))
     })
 }
 

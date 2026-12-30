@@ -1,8 +1,12 @@
+import { join } from 'node:path'
 import type { Logger } from '../../core/log.ts'
+import { CLAUDE_DIR } from '../../core/paths.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { type Tmux, noServer } from '../../core/tmux.ts'
 import type { Job } from '../stopped.ts'
-import { CoderId } from './coder.ts'
+import { findTranscript } from '../tail.ts'
+import { CoderId, type HookedId } from './coder.ts'
+import { isHooked } from './hooked.ts'
 import { type HostJob, listHostJobs, newJobId, newSessionId, readHostJob, removeHostJob, saveHostJob, splitClaudeArgv, updateHostJob, writeJobScript } from './jobs.ts'
 
 const HOST_PANE_FORMAT = '#{session_name}\t#{pane_id}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_current_path}'
@@ -89,7 +93,11 @@ export function jobStateOf(job: HostJob, pane: HostPane | undefined): { state: s
   return { state: 'failed', live: false }
 }
 
-export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tmux: Tmux; log: Pick<Logger, 'info' | 'warn' | 'error' | 'debug'>; now?: () => number }): Host {
+const hookedOf = (job: HostJob): { coder?: HookedId } => (isHooked(job.coder) ? { coder: job.coder } : {})
+
+type HostWorld = { dir: string; tmux: Tmux; log: Pick<Logger, 'info' | 'warn' | 'error' | 'debug'>; now?: () => number; projects?: string }
+
+export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLAUDE_DIR, 'projects') }: HostWorld): Host {
   const isGone = (r: RunResult): boolean => r.ok || noServer(r.err) || /can't find session/.test(r.err)
 
   async function listPanesRaw(): Promise<{ ok: true; panes: Map<string, HostPane> } | { ok: false; err: string }> {
@@ -199,17 +207,22 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
         startedAt: current.startedAt,
         live: isLive,
         state,
+        ...hookedOf(current),
       })
     }
     return { ok: true, jobs }
   }
 
   async function stop(jobId: string): Promise<RunResult> {
+    const had = readHostJob(dir, jobId, log)
+    if (had) updateHostJob(dir, jobId, { stoppedByUser: true }, log)
+    else log.warn('hosted job record missing on stop', { id: jobId })
     const r = await tmux('kill-session', '-t', jobId)
-    if (!isGone(r)) return r
-    if (!updateHostJob(dir, jobId, { stoppedByUser: true, endedAt: now() }, log)) {
-      log.warn('hosted job record missing on stop', { id: jobId })
+    if (!isGone(r)) {
+      if (had) updateHostJob(dir, jobId, { stoppedByUser: had.stoppedByUser }, log)
+      return r
     }
+    if (had) updateHostJob(dir, jobId, { stoppedByUser: true, endedAt: now() }, log)
     return r.ok ? r : okResult()
   }
 
@@ -218,7 +231,8 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
     if (!job) return { ok: false, out: '', err: `no hosted job ${jobId}`, exit: 1 }
     const listed = await listPanesRaw()
     if (!listed.ok) return { ok: false, out: '', err: listed.err || 'tmux list-panes failed', exit: 1 }
-    const script = writeJobScript(dir, job, true, false)
+    const hasConversation = findTranscript(projects, { sessionId: job.sessionId, cwd: job.worktreePath || job.cwd, ...hookedOf(job) }) !== null
+    const script = writeJobScript(dir, job, hasConversation, !hasConversation && !job.hasStarted)
     const existing = listed.panes.get(jobId)
     const r = existing
       ? await tmux('respawn-pane', '-k', '-t', `${jobId}:`, '--', '/bin/sh', script)
@@ -272,6 +286,7 @@ export function createHost({ dir, tmux, log, now = Date.now }: { dir: string; tm
 }
 
 export function mergeJobs(hosted: readonly Job[], legacy: readonly Job[]): Job[] {
-  const seen = new Set(hosted.map(j => j.id))
-  return [...hosted, ...legacy.filter(j => !seen.has(j.id))]
+  const ids = new Set(hosted.map(j => j.id))
+  const sessions = new Set(hosted.map(j => j.sessionId))
+  return [...hosted, ...legacy.filter(j => !ids.has(j.id) && !sessions.has(j.sessionId))]
 }

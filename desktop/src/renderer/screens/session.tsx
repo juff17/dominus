@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
-import { useAdjust } from '../effects.ts'
+import { useAdjust, useRetry } from '../effects.ts'
 import { Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
@@ -196,19 +196,19 @@ export function AgentTerminal(props: AgentTerminalProps) {
   return <OwnTerminal {...props} />
 }
 
-function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps) {
+type Argv = { argv: string[]; cwd: string }
+function useArgv(path: string, where = '', starts = () => {}): { argv: Argv | null; why: string; again: () => void } {
   const { isUp } = useLive()
-  const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
+  const [argv, setArgv] = useState<Argv | null>(null)
   const [why, setWhy] = useState('')
   const [n, setN] = useState(0)
-  const inSession = useRef(false)
-  const where = `${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
+  const again = () => setN(x => x + 1)
   useEffect(() => {
     let gone = false
-    inSession.current = false
+    starts()
     setArgv(null)
     setWhy('')
-    void call<{ argv: string[]; cwd: string }>('GET', `/v1/agents/${enc(a.id)}/terminal`).then(r => {
+    void call<Argv>('GET', path).then(r => {
       if (gone) return
       if (r.status === 200) setArgv(r.body)
       else setWhy(messageOf(r).message)
@@ -216,15 +216,22 @@ function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps)
     return () => {
       gone = true
     }
-  }, [a.id, a.isStopped, where, n])
-  useAdjust(() => {
-    if (isUp && why) setN(x => x + 1)
-  }, [isUp])
+  }, [path, where, n])
+  useRetry(isUp, why !== '', again)
+  return { argv, why, again }
+}
+
+function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps) {
+  const inSession = useRef(false)
+  const where = `${a.isStopped}:${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
+  const { argv, why, again } = useArgv(`/v1/agents/${enc(a.id)}/terminal`, where, () => {
+    inSession.current = false
+  })
   if (why)
     return (
       <div class="term term-says" hidden={!isShown}>
         <span class="sub">{why}</span>
-        {a.isStopped && <Restart a={a} then={() => setN(x => x + 1)} />}
+        {a.isStopped && <Restart a={a} then={again} />}
       </div>
     )
   if (!argv) return <div class="term" hidden={!isShown} />
@@ -249,19 +256,7 @@ function ShellTerminal(props: { a: Agent; onExit: () => void }) {
 }
 
 function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
-  const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
-  const [why, setWhy] = useState('')
-  useEffect(() => {
-    let gone = false
-    void call<{ argv: string[]; cwd: string }>('GET', `/v1/agents/${enc(a.id)}/shell`).then(r => {
-      if (gone) return
-      if (r.status === 200) setArgv(r.body)
-      else setWhy(messageOf(r).message)
-    })
-    return () => {
-      gone = true
-    }
-  }, [a.id])
+  const { argv, why } = useArgv(`/v1/agents/${enc(a.id)}/shell`)
   if (why)
     return (
       <div class="term term-says">

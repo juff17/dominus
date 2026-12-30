@@ -21,6 +21,7 @@ export type HostJob = {
   endedAt?: number
   exitCode?: number | null
   stoppedByUser?: boolean
+  hasStarted?: boolean
   worktreePath?: string
   worktreeBranch?: string
 }
@@ -58,6 +59,7 @@ function toHostJob(v: unknown): HostJob | null {
     ...(maybeNum(v.endedAt) !== undefined ? { endedAt: maybeNum(v.endedAt) } : {}),
     ...(typeof v.exitCode === 'number' || v.exitCode === null ? { exitCode: v.exitCode } : {}),
     ...(v.stoppedByUser === true ? { stoppedByUser: true } : {}),
+    ...(v.hasStarted === true ? { hasStarted: true } : {}),
     ...(maybeStr(v.worktreePath) ? { worktreePath: maybeStr(v.worktreePath) } : {}),
     ...(maybeStr(v.worktreeBranch) ? { worktreeBranch: maybeStr(v.worktreeBranch) } : {}),
   }
@@ -95,7 +97,7 @@ export function listHostJobs(dir: string, log: Pick<Logger, 'warn'>): HostJob[] 
   return jobs
 }
 
-export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser' | 'sessionId' | 'worktreePath'>>, log: Pick<Logger, 'warn'>): HostJob | null {
+export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser' | 'hasStarted' | 'sessionId' | 'worktreePath'>>, log: Pick<Logger, 'warn'>): HostJob | null {
   const current = readHostJob(dir, id, log)
   if (!current) return null
   const next: HostJob = { ...current, ...patch, id: current.id }

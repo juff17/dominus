@@ -7,6 +7,7 @@ import { sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
 import { filled, items, need, opt, show, textIn } from './reply.ts'
 import { expire } from './babysit.ts'
+import { blockingOf, runsOf } from './pr-checks.ts'
 import {
   type Emit,
   FIRST_CALL_WAITS,
@@ -178,8 +179,8 @@ function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: str
   }
 
   if (finished) {
-    if (once(state, `pipeline:${snap.result}`)) {
-      const counted = snap.jobs.filter(j => !j.allow_failure)
+    const counted = blockingOf(snap.jobs)
+    if (once(state, `pipeline:${snap.result}:${runsOf(counted)}`)) {
       const failed = counted.filter(j => j.status === 'failed').map(j => j.name)
       const detail = failed.length ? `, ${failed.length} of ${counted.length} jobs failed: ${failed.join(', ')}` : ''
       const summary = `${snap.result} "${flat(snap.name, 120)}" on ${snap.ref} at ${short(snap.sha)}${duration(snap.jobs)}${detail}`
@@ -189,7 +190,7 @@ function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: str
     return 'finished'
   }
   if (until === 'fails' && stopOn !== null) {
-    if (once(state, 'stopped')) {
+    if (once(state, `stopped:${show(stopOn.id)}`)) {
       emit('stopped', `${stopOn.name} failed, so the watch ends as asked (until it fails) id=${show(stopOn.id)} ${stopOn.url}${tail}`)
       note(titleOf(forge, snap), `Pipeline failing: ${stopOn.job ?? ''} failed`, { detail: `${stopOn.name} failed`, url: stopOn.url })
     }

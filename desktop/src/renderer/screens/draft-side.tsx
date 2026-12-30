@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { ago, home, openAgent, useLive } from '../api.ts'
+import { useAdjust } from '../effects.ts'
 import { Tone } from '../states.ts'
 import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
@@ -137,7 +138,7 @@ function Fact({ name, children }: { name: string; children: ComponentChildren })
 }
 
 function FieldPick({ f, d, busy, set }: { f: FieldSpec; d: Draft; busy: boolean; set: (x: Fields) => void }) {
-  if (f.id === 'labels') return <Labels d={d} set={set} />
+  if (f.id === 'labels') return <Labels d={d} busy={busy} set={set} />
   if (f.id === 'priority')
     return (
       <select class="field" aria-label={f.name} value={d.fields.priority ?? ''} disabled={busy} onChange={e => set({ priority: (e.target as HTMLSelectElement).value })}>
@@ -167,7 +168,13 @@ function FieldPick({ f, d, busy, set }: { f: FieldSpec; d: Draft; busy: boolean;
   )
 }
 
-function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
-  const [text, setText] = useState((d.fields.labels ?? []).join(' '))
-  return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} />
+function Labels({ d, busy, set }: { d: Draft; busy: boolean; set: (x: Fields) => void }) {
+  const saved = (d.fields.labels ?? []).join(' ')
+  const [text, setText] = useState(saved)
+  useAdjust(() => setText(saved), [saved])
+  const commit = () => {
+    const labels = text.split(/[\s,]+/).filter(Boolean)
+    if (labels.join(' ') !== saved) set({ labels })
+  }
+  return <input class="field" aria-label="Labels" value={text} placeholder="none" disabled={busy} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={commit} />
 }

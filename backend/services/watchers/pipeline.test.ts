@@ -293,6 +293,22 @@ describe('a watch over several polls', () => {
     assert.deepEqual([code, lines.length], [0, 1])
   })
 
+  test('a pipeline that fails, runs again and fails again is told both times, with or without --until fails', async () => {
+    const unit = (id: number, status: string) => glJob(id, 'unit', 'test', status, '2026-11-09T10:00:00Z', status === 'failed' ? '2026-11-09T10:05:00Z' : null)
+    const tags = (lines: string[]) => lines.map(l => l.split(' ')[0])
+    let [code, lines] = await watch(GL_URL, [gl('running', unit(12, 'running')), gl('failed', unit(12, 'failed'))])
+    assert.deepEqual([code, tags(lines).at(-1)], [0, '[pipeline]'])
+    ;[code, lines] = await watch(GL_URL, [gl('running', unit(21, 'running')), gl('failed', unit(21, 'failed'))])
+    assert.deepEqual([code, tags(lines)], [0, ['[watch]', '[failed]', '[pipeline]']])
+    assert.deepEqual(notes().map(n => n.message), ['Pipeline failed', 'Pipeline failed'])
+    const e2e = glJob(16, 'e2e', 'test', 'running', '2026-11-09T10:00:00Z')
+    const untilFails = (id: number) => watch(GL_URL, [gl('running', unit(id, 'running'), e2e), gl('running', unit(id, 'failed'), e2e)], ['--until', 'fails'])
+    ;[code, lines] = await untilFails(31)
+    assert.deepEqual([code, tags(lines)], [0, ['[watch]', '[failed]', '[stopped]']])
+    ;[code, lines] = await untilFails(41)
+    assert.deepEqual([code, tags(lines)], [0, ['[watch]', '[failed]', '[stopped]']])
+  })
+
   test('a ref watch keeps its pipeline when a newer one starts', async () => {
     assert.equal((await watch('gitlab.com/grp/app@main', [glRoutes()]))[0], 'killed')
     const [code, lines] = await watch('gitlab.com/grp/app@main', [glRoutes('running', undefined, 901)])

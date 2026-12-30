@@ -8,6 +8,7 @@ export type Notices = { update: Update | null; warning: Warning | null }
 type NoticeBoard = {
   now: () => Notices
   show: (n: Notice) => void
+  settle: (kind: WarningKind) => void
   dismissUpdate: () => void
   forgetDismissed: () => void
   install: (run: () => Promise<number | null>) => Promise<number | null>
@@ -26,6 +27,9 @@ export function noticeBoard(onChange: (n: Notices) => void): NoticeBoard {
       if (n.kind !== 'update') return set({ warning: n })
       if (n.version === dismissed || now.update?.isInstalling) return
       set({ update: { version: n.version, isInstalling: false } })
+    },
+    settle: kind => {
+      if (now.warning?.kind === kind) set({ warning: null })
     },
     dismissUpdate: () => {
       if (!now.update || now.update.isInstalling) return

@@ -76,6 +76,7 @@ export type Agent = {
   monitors: Monitor[]
   lastWatch?: LastWatch
   stopped?: boolean
+  isStarting?: boolean
   failed?: boolean
   cut?: boolean
   toReview?: number
@@ -363,6 +364,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     draftWriter: startedToDraft(t.startPrompt?.text),
     ...(role ? { role } : {}),
     ...(session.coder ? { coder: session.coder } : {}),
+    ...(session.isStarting ? { isStarting: true } : {}),
     monitors,
     ...(lastWatch ? { lastWatch } : {}),
     ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),

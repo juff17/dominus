@@ -596,7 +596,7 @@ test('a hosted Claude session, whose own file says interactive, is a background 
   assert.deepEqual([a?.kind, a?.jobId, a?.role], ['bg', 'aa11bb22', 'logs'])
 })
 
-type HostedWorld = { session: (over?: object) => void; job: (over?: object) => void; read: () => { sessionId: string; worktreePath?: string }; shown: () => Promise<unknown[][]>; tick: (ms: number) => void }
+type HostedWorld = { session: (over?: object) => void; job: (over?: object) => void; read: () => { sessionId: string; worktreePath?: string; hasStarted?: boolean }; shown: () => Promise<unknown[][]>; isStarting: () => Promise<boolean>; tick: (ms: number) => void }
 function hostedWorld(t: { after: (fn: () => void) => void }): HostedWorld {
   const child = spawn('sleep', ['60'], { stdio: 'ignore' })
   t.after(() => child.kill())
@@ -611,6 +611,7 @@ function hostedWorld(t: { after: (fn: () => void) => void }): HostedWorld {
     job: over => writeFileSync(path, JSON.stringify({ id: 'aa11bb22', coder: 'claude', sessionId: 'hosted-2', cwd: '/p/dominus', name: 'fix', program: 'claude', args: [], startedAt: BASE, ...over })),
     read: () => JSON.parse(readFileSync(path, 'utf8')),
     shown: async () => (await d.tick()).filter(a => a.jobId === 'aa11bb22' || a.id.startsWith('hosted-') || a.id === 'cleared').map(a => [a.id, a.kind, a.jobId, a.state]),
+    isStarting: async () => (await d.tick()).some(a => a.jobId === 'aa11bb22' && a.isStarting === true),
     tick,
   }
 }
@@ -642,6 +643,14 @@ test('a hosted Claude that writes no session within 20 seconds needs the user, b
   assert.deepEqual(await w.shown(), [['hosted-2', 'bg', 'aa11bb22', 'needs']])
   w.session()
   assert.deepEqual(await w.shown(), [['hosted-2', 'bg', 'aa11bb22', 'idle']])
+})
+
+test('a hosted agent is starting until its own session shows, and its job then remembers it started', async t => {
+  const w = hostedWorld(t)
+  w.job()
+  assert.deepEqual([await w.isStarting(), w.read().hasStarted], [true, undefined])
+  w.session()
+  assert.deepEqual([await w.isStarting(), w.read().hasStarted], [false, true])
 })
 
 test('a session resumed by hand after its hosted job ended is not that job', async t => {

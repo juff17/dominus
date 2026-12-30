@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { RunResult } from '../../core/proc.ts'
 import { createHost, jobStateOf, mergeJobs, parseHostPanes } from './host.ts'
-import { listHostJobs, readHostJob, splitClaudeArgv, writeJobScript } from './jobs.ts'
+import { listHostJobs, readHostJob, splitClaudeArgv, updateHostJob, writeJobScript } from './jobs.ts'
 
 const quietLog = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
@@ -190,7 +190,56 @@ test('an ended job is kept two weeks from when it ended, and a job that only jus
   assert.equal(listHostJobs(dir, quietLog).length, 0)
 }))
 
-test('mergeJobs prefers hosted jobs and keeps legacy jobs with other ids', () => {
-  const j = (id: string, state: string) => ({ id, sessionId: `s-${id}`, name: '', nameSource: '', cwd: '/', branch: '', startedAt: 1, live: state === 'running', state })
+test('a restart resumes a conversation only when there is one, and sends the first prompt only if no session ever took it', withDir(async dir => {
+  const projects = join(dir, 'projects')
+  const host = createHost({ dir, tmux: async () => ok(), log: quietLog, projects })
+  const started = await host.start({ cwd: '/repo', program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  assert.ok(started.ok)
+  const { id, sessionId } = started.job
+  const restarted = async () => {
+    assert.ok((await host.restart(id)).ok)
+    return readFileSync(join(dir, id, 'launch.sh'), 'utf8')
+  }
+  const lost = await restarted()
+  assert.ok(lost.includes(`'--session-id' '${sessionId}'`), 'claude --resume exits when the session has no conversation')
+  assert.match(lost, /prompt\.txt/)
+
+  updateHostJob(dir, id, { hasStarted: true }, quietLog)
+  const cleared = await restarted()
+  assert.ok(cleared.includes(`'--session-id' '${sessionId}'`))
+  assert.doesNotMatch(cleared, /prompt\.txt/, 'a prompt from before a /clear must not run again')
+
+  mkdirSync(join(projects, '-repo'), { recursive: true })
+  writeFileSync(join(projects, '-repo', `${sessionId}.jsonl`), '{}\n')
+  const talked = await restarted()
+  assert.ok(talked.includes(`'--resume' '${sessionId}'`))
+  assert.doesNotMatch(talked, /prompt\.txt/)
+}))
+
+test('a job is marked stopped before its pane is killed, so a listing in between can’t take it for a crash, and a failed kill takes the mark back', withDir(async dir => {
+  let isKilled = true
+  const during: (boolean | undefined)[] = []
+  let id = ''
+  const tmux = async (...args: string[]): Promise<RunResult> => {
+    if (args[0] !== 'kill-session') return ok()
+    during.push(readHostJob(dir, id, quietLog)?.stoppedByUser)
+    return isKilled ? ok() : { ok: false, out: '', err: 'server busy', exit: 1 }
+  }
+  const host = createHost({ dir, tmux, log: quietLog })
+  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  assert.ok(started.ok)
+  id = started.job.id
+  isKilled = false
+  assert.equal((await host.stop(id)).ok, false)
+  assert.equal(readHostJob(dir, id, quietLog)?.stoppedByUser, undefined)
+  isKilled = true
+  assert.equal((await host.stop(id)).ok, true)
+  assert.equal(readHostJob(dir, id, quietLog)?.stoppedByUser, true)
+  assert.deepEqual(during, [true, true])
+}))
+
+test('mergeJobs prefers hosted jobs and keeps legacy jobs of other sessions', () => {
+  const j = (id: string, state: string, sessionId = `s-${id}`) => ({ id, sessionId, name: '', nameSource: '', cwd: '/', branch: '', startedAt: 1, live: state === 'running', state })
   assert.deepEqual(mergeJobs([j('a', 'running')], [j('a', 'stopped'), j('b', 'failed')]).map(x => [x.id, x.state]), [['a', 'running'], ['b', 'failed']])
+  assert.deepEqual(mergeJobs([j('new', 'running', 's-1')], [j('old', 'done', 's-1')]).map(x => x.id), ['new'], 'a session reopened under the host is one job')
 })

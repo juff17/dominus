@@ -62,7 +62,7 @@ export type DraftWorld = {
   stop: (jobId: string) => Promise<{ ok: boolean; err: string }>
   tell: (a: Agent, prompt: string) => Promise<Nudged>
   hasSession: (session: string, cwd: string) => boolean
-  writer: () => TicketWriter | null
+  writer: (board?: string) => TicketWriter | null
   board: () => DraftBoard | null
   provider: string
   settings: () => Settings
@@ -136,9 +136,9 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
 
 const isRefusal = (status = 0): boolean => status >= 400 && status < 500
 
-const filedIn = (t: NewTicket, fields: TicketFields): { type?: string; sprint?: string } => {
+const filedIn = (t: NewTicket, fields: TicketFields, isOffSprint = false): { type?: string; sprint?: string } => {
   const type = fields.types.find(x => x.id === t.type)?.name
-  const sprint = t.sprint ? fields.sprints.find(s => s.id === t.sprint)?.name : 'Backlog'
+  const sprint = t.sprint && !isOffSprint ? fields.sprints.find(s => s.id === t.sprint)?.name : 'Backlog'
   return { ...(type ? { type } : {}), ...(sprint ? { sprint } : {}) }
 }
 
@@ -242,7 +242,7 @@ export function draftsService(w: DraftWorld) {
       if (!stopped.ok) log.warn('draft writer not stopped', { id: d.id, job: live.jobId, err: stopped.err })
     }
     const at = w.now()
-    const { err, name, jobId } = await w.start({ ...spec, cwd, resume: session }, again, titleOf(d))
+    const { err, name, jobId } = await w.start({ ...spec, cwd, coder: 'claude', resume: session }, again, titleOf(d))
     if (!err) return { name, at, session, cwd, ...(jobId ? { jobId } : {}) }
     log.warn('draft writer not resumed', { id: d.id, session, err })
     return null
@@ -270,7 +270,9 @@ export function draftsService(w: DraftWorld) {
       name: `draft-${slug(current(d)?.title || d.ask)}`.slice(0, 60),
     }
     const again: Again = async () => {
-      if (!w.store.get(d.id)) w.store.put(d)
+      const now = w.store.get(d.id)
+      if (revise && !(now && isOpen(now) && openNotes(now).length)) return { isOk: false, message: t('tickets.notes.notWriting', { title: titleOf(d) }) }
+      if (!now) w.store.put(d)
       const r = await startWriter(need(d.id), revise)
       if (!r.ok && !revise) w.store.remove(d.id)
       return r.ok ? { isOk: true, message: t('tickets.notes.writing', { title: titleOf(d) }) } : { isOk: false, message: r.err }
@@ -368,21 +370,23 @@ export function draftsService(w: DraftWorld) {
 
   async function file(id: string, version: number): Promise<Result<Draft>> {
     if (filing.has(id)) return { ok: false, why: Why.Failed, err: 'This draft is already being submitted' }
-    const writer = w.writer()
+    const was = need(id)
+    const writer = w.writer(was.board.id)
     if (!writer) return { ok: false, why: Why.Missing, err: 'set up the Jira login and board in Tickets first' }
-    const d = startFiling(need(id), version, w.now())
+    const d = startFiling(was, version, w.now())
+    const latest = (): Draft => w.store.get(id) ?? d
     filing.add(id)
     w.store.put(d)
     try {
       const f = await writer.fields()
       if (!f.ok) {
-        w.store.put(filedRefused(d, RefusedBy.Dominus, f.err, w.now()))
+        w.store.put(filedRefused(latest(), RefusedBy.Dominus, f.err, w.now()))
         return f
       }
       const t = ticketOf(d, f.value)
       if (typeof t === 'string') {
         log.warn('draft not ready to file', { id, project: f.value.project, type: d.fields.type ?? '', err: t })
-        w.store.put(filedRefused(d, RefusedBy.Dominus, t, w.now()))
+        w.store.put(filedRefused(latest(), RefusedBy.Dominus, t, w.now()))
         return { ok: false, why: Why.Failed, err: t }
       }
       const r = await writer.file(t)
@@ -390,16 +394,19 @@ export function draftsService(w: DraftWorld) {
         const named = refusedFields(typeOf(d, f.value)?.fields ?? [], r.err, r.fields ?? [])
         const unsaid = named.filter(x => !r.err.toLowerCase().includes(x.name.toLowerCase())).map(x => x.name)
         const err = unsaid.length ? `${unsaid.join(', ')}: ${r.err}` : r.err
-        w.store.put(filedRefused(d, isRefusal(r.status) ? RefusedBy.Tracker : RefusedBy.Dominus, err, w.now(), named.map(x => x.id)))
+        const by = r.isUnsure ? RefusedBy.Unsure : isRefusal(r.status) ? RefusedBy.Tracker : RefusedBy.Dominus
+        w.store.put(filedRefused(latest(), by, err, w.now(), named.map(x => x.id)))
         return { ...r, err }
       }
-      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached, ...filedIn(t, f.value) }, !!find(w.settings().automations, App.Jira, 'filed', 'draft'))
+      const { key, url, attached, warnings, isOffSprint } = r.value
+      const filed = { key, url, at: w.now(), attached, ...filedIn(t, f.value, isOffSprint), ...(warnings.length ? { warnings } : {}) }
+      const done = filedOk({ ...latest(), board: { ...d.board, project: t.project } }, filed, !!find(w.settings().automations, App.Jira, 'filed', 'draft'))
       w.store.put(done)
       prune()
-      log.info('draft filed', { id, key: r.value.key, warnings: r.value.warnings.length })
+      log.info('draft filed', { id, key, warnings: warnings.length })
       return { ok: true, value: done }
     } catch (err) {
-      w.store.put(filedRefused(d, RefusedBy.Dominus, errorMessage(err), w.now()))
+      w.store.put(filedRefused(latest(), RefusedBy.Dominus, errorMessage(err), w.now()))
       log.error('draft filing failed', { id, err: errorMessage(err) })
       return { ok: false, why: Why.Failed, err: errorMessage(err) }
     } finally {
@@ -475,14 +482,15 @@ export function draftsService(w: DraftWorld) {
     open: () => sorted().filter(isOpen),
     unseen: () => w.store.all().filter(isUnseen).length,
     isFiling: (id: string) => filing.has(id),
-    fields: (fresh = false): Promise<Result<TicketFields>> => {
-      const writer = w.writer()
-      return writer ? writer.fields(fresh) : Promise.resolve({ ok: false, why: 'missing', err: 'set up the Jira login and board in Tickets first' })
+    fields: async (fresh = false, id = ''): Promise<Result<TicketFields>> => {
+      const writer = w.writer(id ? need(id).board.id : undefined)
+      return writer ? writer.fields(fresh) : { ok: false, why: Why.Missing, err: 'set up the Jira login and board in Tickets first' }
     },
     owns: (id: string, caller: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId'>): boolean => {
       const d = w.store.get(id)
       return !!d?.writer && isWriter(caller, d.writer)
     },
+    writtenBy: (caller: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId' | 'draftWriter'>): string | undefined => (caller.draftWriter ? w.store.all().find(d => d.writer && isWriter(caller, d.writer))?.id : undefined),
     sweepKeep: (): Set<string> => new Set(w.store.all().flatMap(d => d.images)),
     fieldsOf: (id: string): DraftFields => need(id).fields,
   }

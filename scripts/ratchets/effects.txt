@@ -17,7 +17,6 @@ desktop/src/renderer/screens/draft-card.tsx 5
 desktop/src/renderer/screens/draft-markdown.tsx 1
 desktop/src/renderer/screens/environments.tsx 1
 desktop/src/renderer/screens/folderfield.tsx 1
-desktop/src/renderer/screens/hub/add.tsx 1
 desktop/src/renderer/screens/hub/frame.tsx 3
 desktop/src/renderer/screens/hub/screen.tsx 2
 desktop/src/renderer/screens/logs/chat.tsx 2
@@ -37,7 +36,7 @@ desktop/src/renderer/screens/pipelines-tab.tsx 1
 desktop/src/renderer/screens/popout.tsx 2
 desktop/src/renderer/screens/releasenotes.tsx 1
 desktop/src/renderer/screens/running.tsx 1
-desktop/src/renderer/screens/session.tsx 6
+desktop/src/renderer/screens/session.tsx 5
 desktop/src/renderer/screens/settingrow.tsx 1
 desktop/src/renderer/screens/settings.tsx 1
 desktop/src/renderer/screens/shots.tsx 2

@@ -10,7 +10,7 @@ import { couldntRead } from '../../read-names.ts'
 import { LogsChat, sendTo, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
-import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, hasLines, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, sayCut, withNotes } from './model.ts'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, hasLines, isReadable, keyOfRef, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, sayCut, withNotes } from './model.ts'
 import { ChoiceList, LOOK, Path, levelsOf } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
@@ -82,7 +82,7 @@ export function Live() {
     return notes.filter(c => off.has(c.id))
   }, [aRows, bRows, comments, env])
   const isDraftShown = draft !== null && [...aRows, ...(s.isSplit ? bRows : [])].some(r => refsIn(r).includes(draft.at))
-  const targetKey = useMemo(() => (s.target ? ([...aRows, ...bRows].find(r => refsIn(r).includes(s.target ?? ''))?.key ?? null) : null), [aRows, bRows, s.target])
+  const targetKey = useMemo(() => (s.target ? keyOfRef([...aRows, ...bRows], s.target) : null), [aRows, bRows, s.target])
   const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
 
   const shownPaths = useRef(s.paths)
@@ -123,12 +123,19 @@ export function Live() {
     let t: ReturnType<typeof setTimeout>
     const send = async () => {
       const r = await call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, body)
-      if (!isGone && r.status >= 400) t = setTimeout(() => void send(), VIEW_RETRY_MS)
+      if (!isGone && r.status >= 400) sendIn(VIEW_RETRY_MS)
     }
-    t = setTimeout(() => void send(), 250)
+    const sendIn = (ms: number) => {
+      clearTimeout(t)
+      t = setTimeout(() => void send(), ms)
+    }
+    const onFocus = () => sendIn(0)
+    sendIn(250)
+    window.addEventListener('focus', onFocus)
     return () => {
       isGone = true
       clearTimeout(t)
+      window.removeEventListener('focus', onFocus)
     }
   }, [viewKey, env, isUp])
   useEffect(() => () => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, { panes: [] }), [env])

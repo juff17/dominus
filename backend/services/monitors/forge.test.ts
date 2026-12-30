@@ -299,6 +299,42 @@ test('GitLab: PRs opened by a watched name are read per project, and a project t
   assert.equal(warned[0]?.[0], 'pages not fetched')
 })
 
+test('GitHub: a watched search that fails keeps the PRs it found last, and says the read is partial', async () => {
+  const node = (n: number) => ({ number: n, url: pullUrl(n), title: 'Bump', author: { login: 'renovate' }, repository: { nameWithOwner: PROJECT }, createdAt: '2026-11-11T00:00:00Z' })
+  let isDown = false
+  const runner: Runner = async args => {
+    if (!args.some(a => a.startsWith('q='))) return answer({ data: { viewer: { login: LOGIN }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned: { nodes: [] } } })
+    return isDown ? { ok: false, out: '', err: 'gh: HTTP 502', exit: 1 } : answer({ data: { search: { nodes: [node(2)] } } })
+  }
+  const client = forgeClient({ run: runner, log: quiet })
+  const watching = { authors: ['renovate[bot]'], repos: [PROJECT] }
+  const before = await client.fetch('gh', 'github.com', undefined, watching)
+  assert.deepEqual([before.prs.map(p => p.number), before.isPartial], [[2], undefined])
+  isDown = true
+  const after = await client.fetch('gh', 'github.com', before, watching)
+  assert.deepEqual([after.ok, after.prs.map(p => [p.number, p.watched, p.mark]), after.isPartial], [true, [[2, true, '']], true])
+})
+
+test('GitLab: a watched project that can’t be read keeps the PRs it had, one that is gone doesn’t', async () => {
+  const mr = { iid: 9, project_id: 4, web_url: mrUrl(9, TEAM_PROJECT, GITLAB_HOST), author: { username: 'renovate-bot' }, references: { full: `${TEAM_PROJECT}!9` } }
+  let err = ''
+  const runner: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    if (path === 'user') return answer({ username: LOGIN })
+    if (path.startsWith('projects/platform%2Fapi/merge_requests?')) return err ? { ok: false, out: '', err, exit: 1 } : answer([mr])
+    return answer(path.startsWith('merge_requests') ? [] : {})
+  }
+  const client = forgeClient({ run: runner, log: quiet })
+  const watching = { authors: ['renovate-bot'], repos: [TEAM_PROJECT] }
+  const before = await client.fetch('gl', GITLAB_HOST, undefined, watching)
+  err = 'glab: 502 Bad Gateway'
+  const down = await client.fetch('gl', GITLAB_HOST, before, watching)
+  assert.deepEqual([down.prs.map(p => p.number), down.isPartial], [[9], true])
+  err = 'glab: 404 Not Found'
+  const gone = await client.fetch('gl', GITLAB_HOST, before, watching)
+  assert.deepEqual([gone.prs.map(p => p.number), gone.isPartial], [[], undefined])
+})
+
 test('onPath: finds an executable in a PATH folder', () => {
   const dir = mkdtempSync(join(tmpdir(), 'forge-path-'))
   try {

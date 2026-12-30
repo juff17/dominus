@@ -8,7 +8,7 @@ import { type Spec, OptKind, fail, parse } from './args.ts'
 import { type Notes, type Outcome, type Tell, NotesError, dropFollow, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
 import { sessionOr } from './cli.ts'
 import type { Forge } from './forge.ts'
-import { type AfterCx, type Ask, afterOf, answerAfter, askToFollow, startAfter, stepAfter } from './pr-after.ts'
+import { type AfterCx, type Ask, afterOf, answerAfter, askAgain, askToFollow, startAfter, stepAfter } from './pr-after.ts'
 import { reportChecks } from './pr-checks.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
 import { type PrForge, type Snap, LOG, prUrl } from './pr-forge.ts'
@@ -74,6 +74,10 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${what}`, line)
   })
 
+  if (snap.state === 'open') {
+    const standing = new Set(snap.reviews.map(r => `review:${show(r.id)}`))
+    for (const key of state.events) if (typeof key === 'string' && key.startsWith('review:approval:') && !standing.has(key)) state.events.delete(key)
+  }
   for (const r of snap.reviews) {
     if (r.author !== me && once(state, `review:${show(r.id)}`)) emit('review', `@${show(r.author)} ${show(r.state)} ${show(r.url)}`)
   }
@@ -278,6 +282,7 @@ class Watch {
     if (!this.attached && a) this.emit('watch', `resumed ${this.args.url}, merged, watching ${a.base} at ${a.sha} after the merge, polling every ${this.args.interval}s`)
     this.attached = true
     try {
+      await askAgain(this.afterCx(), { url: this.args.url, branch: this.notes.branch ?? '' }, this.args.session ?? '', this.deps.ask ?? askToFollow)
       const isOver = await stepAfter(this.afterCx(), (sha, base) => this.forge.mergeRun(sha, base))
       this.failures = 0
       this.save()

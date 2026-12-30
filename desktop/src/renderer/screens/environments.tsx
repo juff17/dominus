@@ -6,7 +6,7 @@ import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { Empty, Search, Switch, autoFocus } from '../ui.tsx'
-import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 import { Button } from '../button.tsx'
 
 const PATH = '/v1/environments'
@@ -45,7 +45,7 @@ export function EnvironmentsPanel() {
       return
     }
     say({ isOk: true, message: `Saved ${r.body.name}` })
-    setDraft(draftOf(r.body))
+    setDraft(now => afterSave(now, draft, r.body))
     reload()
   }
   const remove = async () => {

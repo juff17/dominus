@@ -754,6 +754,26 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
   }
 })
 
+test('polling: a PR that asks you to review gets its reviewer from a poll, with no refresh', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const theirs = { ...PR, number: 78, url: pullUrl(78), author: 'sam', mine: false, review: true, asked: true }
+    const { w, calls, settings } = autoWorld(dir, [theirs], false)
+    Object.assign(settings, { automations: rulesWith({ 'github-asked-me-review': { isOn: true } }) })
+    let now = NOW
+    w.now = () => now
+    w.run = async args => (calls.push(['run', ...args]), { ok: true, out: args.includes('remote') ? `origin\t${CLONE_URL} (fetch)` : 'abc123def4567890', err: '', exit: 0 })
+    const m = monitors(w, () => [], () => [])
+    now += settings['monitors.githubPoll'] * 1000
+    m.poll()
+    await settle()
+    assert.ok(calls.some(c => c[0] === 'run' && c.includes('refs/pull/78/head')))
+  } finally {
+    done()
+  }
+})
+
 const OPENED = { forge: PR.forge, host: PR.host, repo: PR.repo, number: PR.number, url: PR.url, openedBy: 'writer' }
 
 test('a PR just opened gets its monitor at once, with no read, and the reads that list it later start no second one', async () => {

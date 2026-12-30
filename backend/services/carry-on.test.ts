@@ -103,6 +103,24 @@ test('one never seen working, one that finished and one the user closed are left
   assert.deepEqual(h.seen.told, [])
 })
 
+test('one the user closed mid-turn and reopened is left alone, but one that was in work still carries on after it starts up', async () => {
+  const starting = agent({ isStarting: true })
+  const reopened = hub()
+  await reopened.show([working])
+  reopened.c.closed('s1')
+  await reopened.show([])
+  await reopened.show([starting])
+  await reopened.show([cut])
+  await reopened.wait(60_000)
+  assert.deepEqual(reopened.seen.told, [])
+  const restarted = hub()
+  await restarted.show([working])
+  await restarted.show([starting])
+  await restarted.show([cut])
+  await restarted.wait(SETTLE_MS)
+  assert.deepEqual(restarted.seen.told, ['s1'])
+})
+
 test('a transcript written a moment after the session went idle still counts', async () => {
   const h = hub()
   await h.show([working])

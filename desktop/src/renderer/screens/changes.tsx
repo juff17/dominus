@@ -38,15 +38,23 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const [note, setNote] = useState<{ path: string; line: Line; text: string } | null>(null)
   const [sending, setSending] = useState(false)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
-  useAdjust(() => setTicked({}), [list.data])
+  const saves = useRef(new Map<string, number>())
+  const isSaving = (path: string): boolean => Boolean(saves.current.get(path))
+  const dropTicks = (isDropped: (path: string) => boolean) => setTicked(t => Object.fromEntries(Object.entries(t).filter(([p]) => isSaving(p) || !isDropped(p))))
+  useAdjust(() => dropTicks(() => true), [list.data])
   const isViewed = (f: ChangeFile): boolean => ticked[f.path] ?? Boolean(f.viewed)
   const setViewed = (paths: string[], on: boolean) => {
+    const count = (by: 1 | -1) => {
+      for (const p of paths) saves.current.set(p, (saves.current.get(p) ?? 0) + by)
+    }
+    count(1)
     setTicked(t => ({ ...t, ...Object.fromEntries(paths.map(p => [p, on])) }))
     void call('PUT', `/v1/agents/${enc(a.id)}/changes/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on, ...(view.base ? { base: view.base } : {}) }).then(r => {
+      count(-1)
       const m = messageOf(r)
       if (!m.isOk) {
         say({ isOk: false, message: paths.length === 1 ? `Couldn’t mark ${split(paths[0])[1]} viewed: ${m.message}` : `Couldn’t ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
-        setTicked(t => Object.fromEntries(Object.entries(t).filter(([p]) => !paths.includes(p))))
+        dropTicks(p => paths.includes(p))
       }
       reload()
     })
@@ -80,7 +88,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     try {
       await type(noteText(note.path, note.line.n ?? 0, note.line.text, note.text))
       say({ isOk: true, message: `Sent to ${name}` })
-      setNote(null)
+      setNote(n => (n === note ? null : n))
     } catch (err) {
       say({ isOk: false, message: `Couldn’t type into ${name}’s terminal: ${err instanceof Error ? err.message : String(err)}` })
     } finally {

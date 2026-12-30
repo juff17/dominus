@@ -12,8 +12,8 @@ import { ICON, Icon } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
-import { forgetPasted, type Paste, usePaste } from './approval-paste.tsx'
-import { DOING, VERB, aboutOf, actionOf, drafts, lookOfApproval, maySkipShots, shotsLabel, takesPaste } from './approval-look.ts'
+import { type Paste, usePaste } from './approval-paste.tsx'
+import { DOING, VERB, aboutOf, actionOf, drafts, forgetTyped, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
 import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Prose } from './draft-markdown.tsx'
 import { Files } from './files.tsx'
@@ -144,12 +144,11 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
-    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(pasting.paths.length && takesPaste(p) ? { images: pasting.paths } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
+    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...typedInto(id), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
   }
   const decide = (method: string, path: string) => settle(Settling.Decide, () => act(method, path))
   const next = () => {
-    drafts.delete(id)
-    forgetPasted(id)
+    forgetTyped(id)
     marks.delete(id)
     if (!isShown(id)) return
     const after = list[i + 1] ?? list[i - 1]
@@ -226,14 +225,14 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.thread?.body && <Thread thread={p.thread} testId="thread-body" />}
-          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
+          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting : undefined} />}
           {p.open && (
             <div class="ap-part">
               <span class="lbl">{prWord(p.pr?.forge)} into {p.open.base}</span>
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting.paste : undefined} />}
+          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
             <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>

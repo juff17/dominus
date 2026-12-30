@@ -4,6 +4,7 @@ import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, AgentKind, AgentState, namedBy, repoOf, titleOf } from './classify.ts'
+import type { HookedId } from './coders/coder.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 import { findTranscript, readLines } from './tail.ts'
 import { promptLine, short } from './text.ts'
@@ -16,7 +17,7 @@ const FAILED_KEEP_MS = 3 * 24 * 3600_000
 const STARTING_MS = 30_000
 const FINISHED = new Set(['done', 'stopped'])
 
-export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string }
+export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string; coder?: HookedId }
 
 export const isFinished = (j: Pick<Job, 'state'>): boolean => FINISHED.has(j.state)
 
@@ -106,7 +107,7 @@ function lastNames(fd: number, from: number, size: number): string[] {
   return names.filter((l, i) => i >= firstAi || l.includes('"type":"custom-title"'))
 }
 
-export function readHead(path: string): Head {
+export function readHead(path: string, coder?: HookedId): Head {
   const fd = openSync(path, 'r')
   try {
     const { size } = fstatSync(fd)
@@ -122,10 +123,10 @@ export function readHead(path: string): Head {
       const end = at >= size ? data.length : data.lastIndexOf(10) + 1
       rest = data.subarray(end)
       for (const line of data.subarray(0, end).toString('utf8').split('\n')) {
-        if (!isFound() || NAME_LINE.test(line)) readLines(tr, line, path)
+        if (!isFound() || NAME_LINE.test(line)) readLines(tr, line, path, coder)
       }
     }
-    for (const line of lastNames(fd, at - rest.length, size)) readLines(tr, line, path)
+    for (const line of lastNames(fd, at - rest.length, size)) readLines(tr, line, path, coder)
     const said = tr.startPrompt?.text ?? ''
     return { prompt: promptLine(said), said, names: tr.names, branch: tr.branch }
   } finally {
@@ -133,19 +134,19 @@ export function readHead(path: string): Head {
   }
 }
 
-function fromTranscript(path: string | null): { head: Head | null; at: number } {
+function fromTranscript(path: string | null, coder?: HookedId): { head: Head | null; at: number } {
   if (!path) return { head: null, at: 0 }
   const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
   try {
-    return { head: readHead(path), at }
+    return { head: readHead(path, coder), at }
   } catch (err) {
     warnOnce(log, 'transcript head unreadable', err, { path })
     return { head: null, at }
   }
 }
 
-export function headOf(path: string | null): { head: Head | null; at: number } {
-  return fromTranscript(path)
+export function headOf(path: string | null, coder?: HookedId): { head: Head | null; at: number } {
+  return fromTranscript(path, coder)
 }
 
 export function jobTitle(j: Pick<Job, 'name' | 'nameSource'>, head: Head | null, repo: string): string {
@@ -157,7 +158,7 @@ export function jobTitle(j: Pick<Job, 'name' | 'nameSource'>, head: Head | null,
 
 export function stoppedAgent(projects: string, j: Job, recorded: AgentRole | null = null): Agent {
   const { repo, worktree } = repoOf(j.cwd)
-  const { head, at } = fromTranscript(findTranscript(projects, { sessionId: j.sessionId, cwd: j.cwd }))
+  const { head, at } = fromTranscript(findTranscript(projects, j), j.coder)
   const prompt = head?.prompt ?? ''
   const since = at || j.startedAt
   const role = roleOf(recorded, head?.said)
@@ -184,6 +185,7 @@ export function stoppedAgent(projects: string, j: Job, recorded: AgentRole | nul
     monitor: false,
     monitors: [],
     ...(role ? { role } : {}),
+    ...(j.coder ? { coder: j.coder } : {}),
     stopped: true,
     ...(j.state === 'failed' ? { failed: true } : {}),
   }

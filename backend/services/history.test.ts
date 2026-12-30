@@ -49,7 +49,12 @@ test('Reopen is refused when the folder is gone; Reopen in new worktree when it 
 
 test('a reopened agent resumes the same session with the shared settings a new task gets', () => {
   const spec = reopenSpec(past({}), '/r/payments', VALUES)
-  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false, label: null })
+  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', coder: 'claude', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false, label: null })
+})
+
+test('a reopened agent runs in the coding agent it ran in, whichever one new agents get', () => {
+  assert.equal(reopenSpec(past({}), '/r/payments', { ...VALUES, 'general.coder': 'antigravity' }).coder, 'claude')
+  assert.equal(reopenSpec(past({ coder: 'antigravity' }), '/r/payments', VALUES).coder, 'antigravity')
 })
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {

@@ -50,6 +50,17 @@ function releasePid(): void {
 
 const notices = noticeBoard(n => windows.send('app:notices', n))
 
+function checkPlugin(): void {
+  const plugin = isDev() ? '' : installedPlugin()
+  if (!plugin) return
+  if (plugin === app.getVersion()) {
+    notices.settle('plugin')
+    return
+  }
+  log.warn('plugin skew', { id: plugin, app: app.getVersion() })
+  notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
+}
+
 async function checkSkew(): Promise<void> {
   if (checkingSkew) return
   checkingSkew = true
@@ -58,11 +69,8 @@ async function checkSkew(): Promise<void> {
     const daemon = r.status === 200 ? String((r.body as { build?: unknown }).build ?? '') : ''
     const step = skewStep(app.getVersion(), daemon, restartedDaemon)
     if (step === SkewStep.Same) {
-      const plugin = isDev() ? '' : installedPlugin()
-      if (plugin && plugin !== app.getVersion()) {
-        log.warn('plugin skew', { id: plugin, app: app.getVersion() })
-        notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
-      }
+      if (daemon) notices.settle('skew')
+      checkPlugin()
       return
     }
     log.warn('version skew', { id: daemon, app: app.getVersion(), step })
@@ -357,6 +365,10 @@ app.whenReady().then(() => {
 }).catch(err => log.error('desktop start failed', { err: errorMessage(err), stack: err instanceof Error ? err.stack : undefined }))
 
 process.on('SIGTERM', () => app.quit())
+
+app.on('browser-window-focus', () => {
+  if (notices.now().warning?.kind === 'plugin' && installedPlugin() === app.getVersion()) notices.settle('plugin')
+})
 
 app.on('window-all-closed', async () => {
   const isKept = await tray.keepsRunning()

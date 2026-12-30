@@ -28,7 +28,7 @@ backend/daemon/watch.ts 2
 backend/mcp/http.test.ts 3
 backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
-backend/mcp/tools.ts 5
+backend/mcp/tools.ts 3
 backend/release/cli.ts 1
 backend/services/agents.test.ts 1
 backend/services/agents.ts 2

@@ -6,6 +6,7 @@ import { contextPct } from '../../../../backend/settings/context.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
 import type { AgentRole } from '../../../../backend/agents/roles.ts'
 import { type Agent, type AgentPr, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { useDom } from '../effects.ts'
 import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
@@ -72,10 +73,14 @@ export function Board() {
   const [hover, setHover] = useState<Hover | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(hoverTimer.current), [])
+  const tipBox = useRef<HTMLDivElement>(null)
+  useDom(tipBox, () => {
+    if (hover && !hover.el.isConnected) setHover(null)
+  }, [hover, snapshot, q, view, hidden, isStripHidden])
   const hoverOn = (id: string, el: HTMLElement) => {
     clearTimeout(hoverTimer.current)
     const show = () => {
-      if (el.isConnected) setHover({ id, ...tipPlace(el.getBoundingClientRect()) })
+      if (el.isConnected) setHover({ id, el, ...tipPlace(el.getBoundingClientRect()) })
     }
     if (hover) show()
     else hoverTimer.current = setTimeout(show, TIP_DELAY_MS)
@@ -294,7 +299,7 @@ export function Board() {
         </section>
       )}
       {hover && (tipAgent || tipMon) && (
-        <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, width: hover.width, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
+        <div ref={tipBox} role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, width: hover.width, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
           {tipAgent ? <AgentTip a={tipAgent} /> : tipMon && <MonitorTip a={tipMon.a} m={tipMon.m} />}
         </div>
       )}
@@ -311,13 +316,13 @@ function CountChip({ look, n, words, isOn, onClick }: { look: Look; n: number; w
   )
 }
 
-type Hover = { id: string; x: number; y: number; width: number; isAbove: boolean }
+type Hover = { id: string; el: HTMLElement; x: number; y: number; width: number; isAbove: boolean }
 const TIP_DELAY_MS = 250
 const TIP_WIDTH = { least: 290, most: 340 }
 const TIP_ROOM = 230
 const TIP_EDGE = 8
 
-function tipPlace(r: DOMRect): Omit<Hover, 'id'> {
+function tipPlace(r: DOMRect): Omit<Hover, 'id' | 'el'> {
   const width = Math.min(TIP_WIDTH.most, Math.max(TIP_WIDTH.least, r.width))
   const isAbove = r.bottom + TIP_ROOM > innerHeight
   return { x: Math.max(TIP_EDGE, Math.min(r.left, innerWidth - width - TIP_EDGE)), y: isAbove ? r.top - 6 : r.bottom + 6, width, isAbove }

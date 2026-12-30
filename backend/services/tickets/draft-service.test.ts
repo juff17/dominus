@@ -6,13 +6,14 @@ import { test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
+import type { Again } from '../../agents/holds.ts'
 import { type DraftSpec, launch } from '../../agents/launch.ts'
 import { CONF } from '../../core/paths.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { Nudged } from '../nudge.ts'
 import { type DraftWorld, draftsService, ticketOf, withPictures } from './draft-service.ts'
 import { draftOf, draftStore, newDraft, saveByAgent } from './drafts.ts'
-import type { NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
+import type { FiledTicket, NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
 
 const FIELDS: TicketFields = {
   project: 'AB',
@@ -25,7 +26,7 @@ const FIELDS: TicketFields = {
   defaults: {},
 }
 
-function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; told?: () => Nudged['how']; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
+function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; told?: () => Nudged['how']; file?: (t: NewTicket) => Result<FiledTicket> } = {}) {
   let now = 1_800_000_000_000
   const started: DraftSpec[] = []
   const stopped: string[] = []
@@ -130,6 +131,7 @@ test('a saved writer rests, and a note stops its job and resumes the same sessio
   tick(3 * 24 * 3600_000)
   assert.ok((await svc.note(id, { text: 'split it' })).ok)
   assert.deepEqual([stopped, started.length, started[1].resume, started[1].revise], [['job1'], 2, 'a-job1', true])
+  assert.equal(started[1].coder, 'claude', 'its session is Claude Code’s, whichever coding agent new agents get')
   const { argv } = launch(started[1])
   assert.deepEqual(argv.slice(argv.indexOf('--resume'), argv.indexOf('--resume') + 2), ['--resume', 'a-job1'])
   assert.ok(JSON.parse(argv[argv.indexOf('--settings') + 1]).permissions.deny.includes('Edit'))
@@ -294,6 +296,92 @@ test('a filed draft keeps the names of its type and sprint, through a restart', 
     assert.deepEqual([d.filed?.type, d.filed?.sprint], ['Story', name])
     assert.deepEqual(draftOf(JSON.parse(JSON.stringify(d)))?.filed, d.filed)
   }
+})
+
+async function typedDraft(o: Parameters<typeof world>[0] = {}) {
+  const x = await savedDraft(o)
+  x.svc.edit(x.id, { fields: { type: 'Story' }, version: 1 })
+  x.rest('job1')
+  x.tick(6000)
+  return x
+}
+
+test('a draft is submitted to the board it was made for, after another one is chosen', async () => {
+  const { svc, w, id } = await typedDraft()
+  const writer = w.writer()
+  const asked: (string | undefined)[] = []
+  w.writer = board => {
+    asked.push(board)
+    return writer
+  }
+  w.board = () => ({ id: '9', name: 'CD board', sprint: null })
+  await svc.fields(false, id)
+  await svc.fields()
+  assert.ok((await svc.file(id, 1)).ok)
+  assert.deepEqual(asked, ['3', undefined, '3'])
+  assert.equal(svc.writtenBy({ ...bg('job1'), draftWriter: true }), id)
+  assert.equal(svc.writtenBy(bg('job1')), undefined)
+})
+
+test('a ticket Jira kept out of its sprint is filed in the backlog, with what went wrong, through a restart', async () => {
+  const warnings = ['not added to the sprint: HTTP 403']
+  const { svc, id } = await typedDraft({ file: () => ({ ok: true, value: { key: 'AB-71', url: 'https://x/browse/AB-71', attached: 0, warnings, isOffSprint: true } }) })
+  assert.ok((await svc.file(id, 1)).ok)
+  const { filed } = svc.get(id)
+  assert.deepEqual([filed?.sprint, filed?.warnings], ['Backlog', warnings])
+  assert.deepEqual(draftOf(JSON.parse(JSON.stringify(svc.get(id))))?.filed, filed)
+})
+
+test('a ticket Jira never confirmed says it may exist, through a restart', async () => {
+  const { svc, id } = await typedDraft({ file: () => ({ ok: false, why: 'failed', err: 'timed out after 20 s', isUnsure: true }) })
+  assert.ok(!(await svc.file(id, 1)).ok)
+  assert.equal(draftOf(JSON.parse(JSON.stringify(svc.get(id))))?.refused?.by, 'unsure')
+})
+
+test('a writer that starts while its draft is submitted is kept, so after a refusal it can still save', async () => {
+  const { svc, w, id } = await typedDraft()
+  const { start } = w
+  let go = () => {}
+  w.start = async (spec, again, title) => {
+    await new Promise<void>(r => (go = r))
+    return start(spec, again, title)
+  }
+  const noted = svc.note(id, { text: 'split it' })
+  await new Promise(r => setImmediate(r))
+  const writer = w.writer()
+  assert.ok(writer)
+  w.writer = () => ({
+    ...writer,
+    file: async () => {
+      go()
+      await noted
+      return { ok: false, why: 'failed', err: 'HTTP 400', status: 400 }
+    },
+  })
+  assert.ok(!(await svc.file(id, 1)).ok)
+  const { state, writer: link, notes } = svc.get(id)
+  assert.deepEqual([state, link?.jobId], ['refused', 'job2'])
+  assert.equal(svc.saveFromAgent(id, bg('job2'), { title: 'T2', body: 'b', version: 1, answering: [notes[0].id] }).state, 'ready')
+})
+
+test('a start held for a note runs later only while the draft still waits for an answer', async () => {
+  const held = async (settle: (x: Awaited<ReturnType<typeof typedDraft>>) => unknown) => {
+    const x = await typedDraft()
+    const { start } = x.w
+    const agains: Again[] = []
+    x.w.start = async (_spec, again) => {
+      agains.push(again)
+      return { err: 'not trusted', name: '', jobId: '' }
+    }
+    assert.ok(!(await x.svc.note(x.id, { text: 'split it' })).ok)
+    x.w.start = start
+    await settle(x)
+    const r = await agains.at(-1)?.()
+    return [r?.isOk, x.started.length, x.w.store.get(x.id)?.state]
+  }
+  assert.deepEqual(await held(({ svc, id }) => svc.discard(id)), [false, 1, undefined])
+  assert.deepEqual(await held(({ svc, id }) => svc.file(id, 1)), [false, 1, 'filed'])
+  assert.deepEqual(await held(() => undefined), [true, 2, 'revising'])
 })
 
 test('a draft with no type is refused before the tracker is called', () => {

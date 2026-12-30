@@ -24,6 +24,10 @@ export function loadBoards(): Promise<BoardList> {
   return got
 }
 
+export function forgetBoards(): void {
+  boardList = null
+}
+
 const matches = (b: BoardChoice, words: string): boolean => `${b.name} ${b.project ?? ''}`.toLowerCase().includes(words)
 
 const focusFilter = (el: HTMLElement | null): void => autoFocus(el?.querySelector('input') ?? null)

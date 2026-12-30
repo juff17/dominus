@@ -227,6 +227,15 @@ describe('report', () => {
     assert.deepEqual(poll(snap({ reviews: r }), st), [])
   })
 
+  test('a GitLab approval a push took back is told again when it returns', () => {
+    const st = fresh()
+    const bob = [{ id: 'approval:bob', author: 'bob', state: 'approved', url: 'https://x/mr' }]
+    assert.equal(poll(snap({ reviews: bob }), st).length, 1)
+    assert.deepEqual(poll(snap({ reviews: [] }), st), [])
+    assert.deepEqual(poll(snap({ reviews: bob }), st), ['[review] @bob approved https://x/mr'])
+    assert.deepEqual(poll(snap({ reviews: bob }), st), [])
+  })
+
   test('the saved state keeps every told event, and a reload repeats nothing', () => {
     const st = fresh()
     const s = snap({

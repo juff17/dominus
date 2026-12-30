@@ -13,7 +13,7 @@ import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { BgWhatKind, startInBackground } from '../launch.ts'
 import { type Result, Tone, bad, ok, warn } from '../result.ts'
-import { FilingState, HandoffWhere, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec } from './store.ts'
+import { FilingState, HandoffWhere, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
 import { Starter, sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('todo')
@@ -111,7 +111,9 @@ export function todoServices(w: TodoWorld): TodoServices {
       kind: BgWhatKind.Agent,
       title: item.title,
       again: async () => {
-        const one = await handOffOne(item, at, how)
+        const now = load().find(i => i.id === item.id)
+        if (!now || now.done) return bad(t('todo.handOff.settled', { title: item.title }))
+        const one = await handOffOne(now, at, how)
         return one.error === undefined ? handoffResult([item], [], one.storeError) : bad(one.error)
       },
     })

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, saveByAgent, seen, startFiling } from './drafts.ts'
+import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, saveByAgent, seen, startFiling, withWriter } from './drafts.ts'
 
 const NOW = 1_800_000_000_000
 const board = { id: '3', name: 'AB board', project: '' }
@@ -139,6 +139,20 @@ test('an edit with only fields keeps the version, and a refused draft is ready a
   assert.equal(current(e)?.n, 1)
   assert.deepEqual(e.fields, { components: ['10'], labels: ['ui'] })
   refused(() => editByUser(v1, { fields: { labels: ['two words'] }, version: 1 }, NOW), 'invalid')
+})
+
+test('a refused draft whose note is still open goes back to revising when you change it', () => {
+  const { draft } = addNote(saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW), { text: 'split it' }, NOW)
+  const no = filedRefused(draft, 'tracker', 'Component is required', NOW)
+  assert.equal(editByUser(no, { fields: { components: ['10'] }, version: 1 }, NOW).state, 'revising')
+  assert.equal(editByUser(no, { body: 'mine', version: 1 }, NOW).state, 'revising')
+})
+
+test('a writer whose start ends after its draft is filed is marked to close', () => {
+  const saved = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
+  const link = { name: 'draft-t', at: NOW, jobId: 'job2' }
+  assert.deepEqual(withWriter(filedOk(saved, { key: 'AB-1', url: '', at: NOW, attached: 0 }, true), link).closing, [link])
+  assert.deepEqual(withWriter(saved, link).closing, [])
 })
 
 test('a filed draft refuses every change', () => {

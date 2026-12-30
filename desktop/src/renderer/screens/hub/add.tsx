@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { prRef } from '../../../../../backend/core/pr-label.ts'
 import { Whose, act, say, useApi } from '../../api.ts'
+import { useWhileShown } from '../../effects.ts'
 import { Banner, Check } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Empty, Search, Seg } from '../../ui.tsx'
@@ -10,19 +11,6 @@ import { HostBanner } from '../logins.tsx'
 import { WatchForm } from '../logs/menus.tsx'
 import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
 import type { PrList } from '../monitors.tsx'
-
-function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...a: A) => void {
-  const isShown = useRef(true)
-  useEffect(
-    () => () => {
-      isShown.current = false
-    },
-    [],
-  )
-  return (...a) => {
-    if (isShown.current) run(...a)
-  }
-}
 
 export function NewMonitor({ onStarted }: { onStarted: () => void }) {
   const { data, error } = useApi<PrList>('/v1/prs')

@@ -310,10 +310,11 @@ export function proposalRoutes(ctx: Context): Route[] {
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       const drop = strings(o, 'drop')
       const images = strings(o, 'images', MOST_PASTED)
+      const dropImages = strings(o, 'dropImages', MOST_PASTED)
       const skipImages = bool(o, 'skipImages')
       if (images && images.length > MOST_IMAGES) throw invalid('images', `images has at most ${MOST_IMAGES} pictures`)
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
-        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),
+        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(dropImages?.length ? { dropImages } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),
       )
     }),
 
