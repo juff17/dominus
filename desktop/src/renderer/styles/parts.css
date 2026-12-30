@@ -13,7 +13,7 @@
 .icon-btn { width: var(--size-control); height: var(--size-control); flex-shrink: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--sub); display: flex; align-items: center; justify-content: center; }
 .x-row { position: relative; }
 .x-row .row-x { position: absolute; top: 4px; right: 4px; visibility: hidden; }
-.x-row > .line ~ .row-x { top: calc(50% - var(--size-control-sm) / 2); }
+.x-row > :is(.line, .agent-row) ~ .row-x { top: 3px; }
 .x-row :is(.row-x, .row-x > .icon-btn):hover:not(:disabled) { background: transparent; }
 .x-row:is(:hover, :focus-within, :has(.sel)) .row-x { visibility: visible; }
 .x-row.has-x:is(:hover, :focus-within, :has(.sel)) .age { visibility: hidden; }
@@ -271,7 +271,7 @@ input[type=checkbox] { width: 14px; height: 14px; margin: 0; flex-shrink: 0; acc
 .side-row.plain { color: var(--sub); font-weight: 500; }
 .side-row.auto-line { gap: 10px; padding: 0 10px; font-weight: 500; }
 .side-row.pj-job { padding: 0 4px 0 9px; }
-.side-row:hover, :where(.x-row:hover) > .side-row:not(.sel) { background: var(--hover); }
+:is(.side-row:hover, :where(.x-row:hover) > .side-row):where(:not(.sel)) { background: var(--hover); }
 .x-row:hover > .menu-opt { background: var(--border); }
 .side-row[aria-current]:not([aria-current=false], .sel) { background: var(--selected); color: var(--fg); font-weight: 500; }
 .menu-opt.thin { min-height: 28px; padding: 5px 8px; }
