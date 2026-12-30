@@ -133,20 +133,22 @@ test('a monitor’s More actions menu opens over the pane: whole, with no scroll
   await menu.waitFor({ state: 'detached' })
 })
 
-test('Monitors is folded again after a restart, even when it was left open', async () => {
-  const group = () => page.locator('aside[aria-label=Agents] [data-group=monitors]')
-  const head = () => group().locator('.side-group-head')
-  await nav('session')
-  await head().waitFor()
-  await page.evaluate(() => localStorage.setItem('dominus.sessions.group.monitors', 'open'))
-  if ((await head().getAttribute('aria-expanded')) === 'false') await head().click()
-  await group().locator('[data-monitor]').first().waitFor()
-  page = await t.restart()
-  await nav('session')
-  await head().waitFor()
-  assert.equal(await head().getAttribute('aria-expanded'), 'false')
-  assert.equal(await group().locator('[data-monitor]').count(), 0)
-})
+for (const [name, id, row] of [['Monitors', 'monitors', '[data-monitor]'], ['Past', 'past', '[data-past]']]) {
+  test(`${name} is folded again after a restart, even when it was left open`, async () => {
+    const group = () => page.locator(`aside[aria-label=Agents] [data-group=${id}]`)
+    const head = () => group().locator('.side-group-head')
+    await nav('session')
+    await head().waitFor()
+    await page.evaluate(key => localStorage.setItem(key, 'open'), `dominus.sessions.group.${id}`)
+    if ((await head().getAttribute('aria-expanded')) === 'false') await head().click()
+    await group().locator(row).first().waitFor()
+    page = await t.restart()
+    await nav('session')
+    await head().waitFor()
+    assert.equal(await head().getAttribute('aria-expanded'), 'false')
+    assert.equal(await group().locator(row).count(), 0)
+  })
+}
 
 test('each agent group folds from its header, stays folded after a reload, and opens while searching', async () => {
   await nav('session')
