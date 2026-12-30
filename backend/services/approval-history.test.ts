@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
@@ -188,6 +188,28 @@ test('the comments posted on a PR are the line comments that went out there, wha
     ])
     assert.deepEqual([...h.postedOn('https://github.com/JD/gizmo/pull/77/files')].sort(), ['1-comment-a body', 'see ![a](https://up/a.png)'])
     assert.equal(h.postedOn('not a link').size, 0)
+  } finally {
+    s.done()
+  }
+})
+
+test('history that can’t be read is never replaced by an empty one', { skip: process.getuid?.() === 0 }, () => {
+  const s = store()
+  const dir = dirname(s.file)
+  try {
+    s.open().add([settled()])
+    const good = readFileSync(s.file, 'utf8')
+    chmodSync(s.file, 0o000)
+    const past = s.open()
+    assert.throws(() => past.add([settled({ id: '2-push' })]), /EACCES/)
+    chmodSync(s.file, 0o600)
+    past.add([settled({ id: '3-push' })])
+    assert.deepEqual(past.list().approvals.map(e => e.id).sort(), ['1-push', '3-push'])
+    writeFileSync(s.file, good.slice(0, -5))
+    s.open().add([settled({ id: '4-push' })])
+    assert.deepEqual(s.open().list().approvals.map(e => e.id), ['4-push'])
+    const kept = readdirSync(dir).filter(f => f.includes('.broken-'))
+    assert.deepEqual(kept.map(f => readFileSync(join(dir, f), 'utf8')), [good.slice(0, -5)])
   } finally {
     s.done()
   }

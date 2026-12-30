@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { readStateFile, updateStateFile, withFileLock, writeStateFile } from './state-file.ts'
+import { mayReadLater, readStateFile, updateStateFile, withFileLock, writeStateFile } from './state-file.ts'
 
 const folder = (t: { after: (fn: () => void) => void }): string => {
   const dir = mkdtempSync(join(tmpdir(), 'state-file-'))
@@ -80,4 +80,42 @@ test('the lock goes when the change throws', t => {
     }),
   )
   assert.equal(existsSync(`${file}.lock`), false)
+})
+
+const brokenIn = (dir: string): string[] => readdirSync(dir).filter(f => f.includes('.broken-'))
+
+test('a file that can’t be parsed is kept aside, never written over', t => {
+  const dir = folder(t)
+  const file = join(dir, 'a.json')
+  writeFileSync(file, '{"mine":1,')
+  assert.deepEqual(readStateFile({ file, parse: counts, log: quiet }), {})
+  writeStateFile(file, { theirs: 2 })
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { theirs: 2 })
+  assert.deepEqual(brokenIn(dir).map(f => readFileSync(join(dir, f), 'utf8')), ['{"mine":1,'])
+  writeStateFile(file, { theirs: 3 })
+  assert.equal(brokenIn(dir).length, 1, 'a later write has nothing to keep aside')
+})
+
+test('an update keeps a damaged file aside and starts again', t => {
+  const dir = folder(t)
+  const file = join(dir, 'a.json')
+  writeFileSync(file, 'half')
+  assert.deepEqual(updateStateFile({ file, parse: counts, log: quiet }, now => ({ ...now, mine: 1 })), { mine: 1 })
+  assert.deepEqual(brokenIn(dir).map(f => readFileSync(join(dir, f), 'utf8')), ['half'])
+})
+
+test('a file that can’t be opened for now is never written over, until a read gets it', { skip: process.getuid?.() === 0 }, t => {
+  const dir = folder(t)
+  const file = join(dir, 'a.json')
+  writeStateFile(file, { mine: 1 })
+  chmodSync(file, 0o000)
+  assert.deepEqual(readStateFile({ file, parse: counts, log: quiet }), {})
+  assert.equal(mayReadLater(file), true)
+  assert.throws(() => writeStateFile(file, {}), /EACCES/)
+  assert.throws(() => updateStateFile({ file, parse: counts, log: quiet }, now => now), /EACCES/)
+  chmodSync(file, 0o600)
+  assert.throws(() => writeStateFile(file, {}), /couldn’t be read before/)
+  assert.deepEqual(updateStateFile({ file, parse: counts, log: quiet }, now => ({ ...now, theirs: 2 })), { mine: 1, theirs: 2 })
+  assert.equal(mayReadLater(file), false)
+  assert.deepEqual(brokenIn(dir), [])
 })

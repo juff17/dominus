@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -205,6 +205,21 @@ test('a start that failed says why, and is tried again only after a while', asyn
     b.later(RETRY_MS)
     await b.agents.check([host([PR])], b.checkouts)
     assert.equal(b.starts.length, 2)
+  } finally {
+    b.done()
+  }
+})
+
+test('a start that can’t be written down is still not started twice', { skip: process.getuid?.() === 0 }, async () => {
+  const b = box()
+  try {
+    const file = join(b.dir, 'review-agents.json')
+    writeFileSync(file, '{}')
+    chmodSync(file, 0o000)
+    await b.agents.check([host([PR])], b.checkouts)
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 1)
+    assert.equal(b.agents.states().get(PR.url)?.state, 'started')
   } finally {
     b.done()
   }

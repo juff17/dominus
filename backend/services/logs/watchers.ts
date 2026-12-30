@@ -484,7 +484,7 @@ export function watcherService(w: WatcherWorld) {
     if (w.now() - savedSeenAt >= SEEN_EVERY_MS) keepMarks()
   }
 
-  if (saved.isBroken) w.note({ session: '' } as Watcher, 'Couldn’t read your log watchers', 'Their saved file is broken, so none of them is watching. The old file is kept beside it, ending in .broken.')
+  if (saved.isBroken) w.note({ session: '' } as Watcher, 'Couldn’t read your log watchers', 'Their saved file is broken, so none of them is watching. The next change keeps the old file beside it, named watchers.json.broken and the time.')
   for (const x of running()) {
     if (!w.isNewLogin) continue
     if (!w.resumesAfterRestart()) {

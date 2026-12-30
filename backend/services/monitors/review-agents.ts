@@ -5,7 +5,7 @@ import type { Again, AgainResult } from '../../agents/holds.ts'
 import { Role, SpecKind, type TicketSpec, coderRefusal, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import { Scope, isTesting } from '../../core/scope.ts'
-import type { Logger } from '../../core/log.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
@@ -172,11 +172,16 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     testEnv?.started(job)
     missed.delete(key)
     const at = w.now()
-    started = updateStateFile(
-      { file: w.file, parse: startedOf },
-      onDisk => Object.fromEntries([...Object.entries(onDisk).filter(([, r]) => at - r.at < KEEP_MS), [key, { at, job }]]),
-      true,
-    )
+    started = { ...started, [key]: { at, job } }
+    try {
+      started = updateStateFile(
+        { file: w.file, parse: startedOf },
+        onDisk => Object.fromEntries([...Object.entries(onDisk).filter(([, r]) => at - r.at < KEEP_MS), [key, { at, job }]]),
+        true,
+      )
+    } catch (err) {
+      w.log.error('review agent record not written', { id: pr.url, path: w.file, err: errorMessage(err) })
+    }
     w.log.info('review agent started', { id: pr.url, scope, job, ms: at - began })
   }
 

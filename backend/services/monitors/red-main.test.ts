@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -148,9 +148,10 @@ test('once told, anyone’s run can clear it, such as a teammate’s fix', async
   assert.doesNotMatch(s.calls[0], /actor=/)
 })
 
-test('a note that can’t be recorded is taken back, so a look never piles up copies', async () => {
+test('a note that can’t be recorded is taken back, so a look never piles up copies', { skip: process.getuid?.() === 0 }, async () => {
   const { s, make, file } = world()
-  mkdirSync(join(file, 'in-the-way'), { recursive: true })
+  writeFileSync(file, '{}')
+  chmodSync(file, 0o000)
   s.runs = [run(2, 'failure')]
   await make().look()
   await make().look()
