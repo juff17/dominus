@@ -24,18 +24,18 @@ export const chromeArgs = (profile: string): string[] => [
   '--disable-background-networking',
   '--disable-sync',
   '--disable-features=OptimizationHints,OptimizationGuideModelDownloading',
-  'about:blank',
+  '--no-startup-window',
 ]
 
-const OPENERS = ['xdg-open', 'xdg-email']
+export const DESKTOP_TOOLS = ['xdg-open', 'xdg-email', 'xdg-settings', 'xdg-mime', 'xdg-desktop-menu', 'xdg-icon-resource', 'kdialog', 'zenity', 'xmessage']
 
-export function awayFromDesktop(openers: string, { DISPLAY: _, ...env }: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, PATH: `${openers}:${env.PATH ?? '/usr/bin:/bin'}`, WAYLAND_DISPLAY: 'none', DBUS_SESSION_BUS_ADDRESS: 'disabled:' }
+export function awayFromDesktop(tools: string, { DISPLAY: _, ...env }: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, PATH: `${tools}:${env.PATH ?? '/usr/bin:/bin'}`, WAYLAND_DISPLAY: 'none', DBUS_SESSION_BUS_ADDRESS: 'disabled:' }
 }
 
-function deadOpeners(profile: string): string {
-  const dir = join(profile, 'openers')
-  for (const name of OPENERS) writeAtomic(join(dir, name), '#!/bin/sh\n', 0o700)
+function deadTools(profile: string): string {
+  const dir = join(profile, 'tools')
+  for (const name of DESKTOP_TOOLS) writeAtomic(join(dir, name), '#!/bin/sh\nexit 1\n', 0o700)
   return dir
 }
 
@@ -63,7 +63,7 @@ export function launchChrome(path: string, profile: string, log: Logger): Chrome
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   const now = new Date()
   utimesSync(profile, now, now)
-  const child = spawn(path, chromeArgs(profile), { env: awayFromDesktop(deadOpeners(profile)), stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+  const child = spawn(path, chromeArgs(profile), { env: awayFromDesktop(deadTools(profile)), stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   const to = child.stdio[3] as Writable
   const from = child.stdio[4] as Readable
   let isGone = false
