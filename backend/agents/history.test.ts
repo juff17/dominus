@@ -116,6 +116,40 @@ test('an entry whose transcript Claude Code deleted drops out, and removing one 
   assert.ok(existsSync(kept))
 })
 
+test('an entry whose transcript is gone drops out once, and its job, still listed, doesn’t bring it back until it runs again', t => {
+  const w = world(t)
+  const drops: unknown[] = []
+  const h = history({ file: join(w.root, 'history.json'), projects: w.projects, log: { ...log, info: (_, fields) => void drops.push(fields?.ids) } })
+  const jobs = [job('a', 'done'), job('b', 'done')]
+  w.transcript('a', '/r/payments', 'Fix the login')
+  h.record(jobs)
+  assert.deepEqual(h.list(new Set()).map(p => p.id), ['a'])
+  const version = h.version()
+  h.record(jobs)
+  assert.equal(h.version(), version, 'the same jobs must not rewrite the history file: everything that reads it starts over each time')
+  assert.deepEqual(h.list(new Set()).map(p => p.id), ['a'])
+  assert.deepEqual(drops, [['b']])
+  h.record([job('a', 'done'), job('b', 'running')])
+  w.transcript('b', '/r/payments', 'Carry on')
+  h.record(jobs)
+  assert.deepEqual(h.list(new Set()).map(p => p.id).sort(), ['a', 'b'])
+})
+
+test('a transcript that is back is found within the hour, so one bad read can’t empty History for good', t => {
+  const w = world(t)
+  const clock = { now: 1_000_000 }
+  const h = history({ file: join(w.root, 'history.json'), projects: w.projects, log, now: () => clock.now })
+  h.record([job('a', 'done')])
+  assert.deepEqual(h.list(new Set()), [])
+  w.transcript('a', '/r/payments', 'Fix the login')
+  clock.now += 59 * 60_000
+  h.record([job('a', 'done')])
+  assert.deepEqual(h.list(new Set()), [])
+  clock.now += 60_000
+  h.record([job('a', 'done')])
+  assert.deepEqual(h.list(new Set()).map(p => p.id), ['a'])
+})
+
 test('a removed entry comes back after it runs again and ends', t => {
   const w = world(t)
   w.transcript('a', '/r/x', 'hello')
