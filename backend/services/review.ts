@@ -6,9 +6,10 @@ import { sigOf, viewedAt, viewedOf } from './viewed.ts'
 
 const log = logger('watch')
 
-const REVIEW_EVERY_MS = 10_000
+const REVIEW_EVERY_MS = 60_000
+const RETRY_MS = 10_000
 
-type Entry = { review: Review | null; checked: number; marksAt: number; since: number }
+type Entry = { review: Review | null; nextAt: number; marksAt: number; since: number }
 
 export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, now = Date.now }: { dir: string; git?: Git; every?: number; now?: () => number }): ReviewChecker {
   const known = new Map<string, Entry>()
@@ -31,6 +32,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
     for (const a of due) {
       const marksAt = viewedAt(dir, a.id)
       let review: Review | null = known.get(a.id)?.review ?? null
+      let wait = every
       try {
         let files = byCwd.get(a.cwd)
         if (!files) byCwd.set(a.cwd, (files = current(a.cwd)))
@@ -41,8 +43,9 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
         review = { left, at: marksAt }
       } catch (err) {
         warnOnce(log, 'review check failed', err, { id: a.id, cwd: a.cwd })
+        wait = RETRY_MS
       }
-      known.set(a.id, { review, checked: now(), marksAt, since: a.since })
+      known.set(a.id, { review, nextAt: now() + wait, marksAt, since: a.since })
     }
   }
 
@@ -54,7 +57,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
       if (running) return
       const due = agents.filter(a => {
         const e = known.get(a.id)
-        return !e || e.since !== a.since || at - e.checked >= every || viewedAt(dir, a.id) !== e.marksAt
+        return !e || e.since !== a.since || at >= e.nextAt || viewedAt(dir, a.id) !== e.marksAt
       })
       if (!due.length) return
       const started = now()

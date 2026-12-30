@@ -64,6 +64,54 @@ test('a finished agent has every changed file to review until each is viewed as 
   assert.equal((await check(2))?.left, 2)
 })
 
+test('a resting agent’s changes are read once a minute, and at once when it works again or a file is viewed', async () => {
+  const cwd = repo()
+  const marks = temp('viewed-')
+  let clock = 1000
+  let reads = 0
+  const git: typeof gitAsync = (...args) => {
+    reads++
+    return gitAsync(...args)
+  }
+  const checker = reviewChecker({ dir: marks, git, now: () => clock })
+  const readsAt = async (at: number, since = 1): Promise<boolean> => {
+    clock = at
+    const before = reads
+    checker.refresh([{ id: 's1', cwd, since }], clock)
+    await checker.settled()
+    return reads > before
+  }
+  assert.equal(await readsAt(1000), true)
+  assert.equal(await readsAt(60_999), false, 'each read runs several git commands, and with many resting agents that is most of what Dominus spends')
+  assert.equal(await readsAt(61_000), true)
+  assert.equal(await readsAt(62_000, 2), true, 'it worked again')
+  markAllViewed(marks, 's1', new Map([['a.txt', 'x']]))
+  assert.equal(await readsAt(63_000, 2), true, 'a file was viewed')
+  assert.equal(await readsAt(64_000, 2), false)
+})
+
+test('a read that failed is tried again after 10 seconds, not a minute', async () => {
+  const cwd = repo()
+  let clock = 1000
+  let isBroken = true
+  const git: typeof gitAsync = async (...args) => {
+    if (isBroken) throw new Error('git took too long')
+    return gitAsync(...args)
+  }
+  const checker = reviewChecker({ dir: temp('viewed-'), git, now: () => clock })
+  const check = async () => {
+    checker.refresh([{ id: 's1', cwd, since: 1 }], clock)
+    await checker.settled()
+    return checker.get('s1')?.left
+  }
+  assert.equal(await check(), undefined)
+  isBroken = false
+  clock += 9_999
+  assert.equal(await check(), undefined)
+  clock += 1
+  assert.equal(await check(), 2)
+})
+
 test('a mark written while the changes are read is counted on the next refresh, not left stale until the next full check', async () => {
   const cwd = repo()
   const marks = temp('viewed-')
