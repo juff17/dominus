@@ -507,70 +507,6 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
-  /v1/agents/{agentId}/browser/stream:
-    get:
-      operationId: streamAgentBrowser
-      x-scope: local
-      summary: Server-sent events of the agent's own browser
-      description: |
-        A `text/event-stream` of an agent whose hasBrowser is true. `state` comes
-        first and again on every change: `{isRunning, problem, tabs, tab, dialog}`,
-        where tabs are `{id, title, url}`, tab is the one shown, dialog is
-        `{kind, message}` or null and problem is `no-chrome`, `failed` or null.
-        `frame` is the page as it now looks: `{data, width, height}`, a JPEG in
-        base64 and the page's size in CSS pixels. Watching doesn't start the
-        browser: the agent does, or a `navigate` input. An open stream keeps
-        dominusd up.
-      tags: [Agents]
-      parameters: [{ $ref: '#/components/parameters/AgentId' }]
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: The stream
-          content:
-            text/event-stream:
-              schema: { type: string }
-        '404': { $ref: '#/components/responses/Problem' }
-
-  /v1/agents/{agentId}/browser/input:
-    post:
-      operationId: sendAgentBrowserInput
-      x-scope: local
-      summary: Clicks, keys and addresses for the agent's own browser
-      description: |
-        Events apply in order. `size` sets the page's size in CSS pixels
-        (width, height) and the frames' size in screen pixels (pixelWidth,
-        pixelHeight). `navigate` takes an http or https address, or a host, and
-        starts the browser if it isn't running.
-      tags: [Agents]
-      parameters: [{ $ref: '#/components/parameters/AgentId' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [events]
-              properties:
-                events:
-                  type: array
-                  maxItems: 200
-                  items:
-                    type: object
-                    required: [type]
-                    properties:
-                      type: { type: string, enum: [mouse, key, text, navigate, back, forward, reload, tab, dialog, size] }
-      responses:
-        '204': { description: Done }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Problem' }
-
   /v1/agents/{agentId}/shell:
     get:
       operationId: getAgentShell
@@ -4488,7 +4424,6 @@ components:
         monitor: { type: boolean, description: A monitor of its own is running now }
         watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
         role: { type: string, enum: [worker, reviewer, writer, todo, new, monitor, logs], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }
-        hasBrowser: { type: boolean, description: "Started with Settings › General › Browser in each session on, so /v1/agents/{agentId}/browser answers for it. Left out otherwise" }
         coder: { type: string, enum: [antigravity], description: "The coding agent it runs, when that isn't Claude Code; left out for Claude Code" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }

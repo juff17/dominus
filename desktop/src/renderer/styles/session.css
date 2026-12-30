@@ -24,17 +24,6 @@
 .session-says .sub { color: var(--soft); }
 .session-facts { padding: 0 8px; }
 .session-facts > p { margin: 16px 0 0; font-size: var(--text-sm); }
-.browser { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 8px; border-radius: var(--radius-lg); background: var(--window); overflow: hidden; }
-.browser-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 6px; }
-.browser-bar > form { flex: 1; min-width: 0; display: flex; }
-.browser-bar input.field { flex: 1; }
-.browser-bar select.field { flex-shrink: 1; min-width: 0; width: 200px; }
-.browser-asks { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 0 10px 8px; }
-.browser-asks > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.browser-stage { flex: 1; min-height: 0; position: relative; }
-.browser-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: top left; outline: none; }
-.browser-stage > canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.browser-stage > p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; text-align: center; color: var(--soft); pointer-events: none; }
 @container screen (max-width: 1099px) {
   .inspector { display: none; }
   .only-narrow { display: inline-flex; }

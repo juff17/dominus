@@ -192,9 +192,8 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
             res.on('data', (chunk: string) => {
               clearTimeout(silent)
               silent = setTimeout(() => req.destroy(new Error('no word from dominusd')), SILENT_MS)
-              const unread = Math.max(0, buf.length - 1)
               buf += chunk
-              for (let i = buf.indexOf('\n\n', unread); i >= 0; i = buf.indexOf('\n\n')) {
+              for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
                 const block = buf.slice(0, i)
                 buf = buf.slice(i + 2)
                 let type = 'message'

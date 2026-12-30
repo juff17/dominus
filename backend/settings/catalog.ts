@@ -48,8 +48,6 @@ const DEFINED = [
     choice('general.coder', [['claude', 'Claude'], ['antigravity', 'AGY']] as const, 'claude'),
     choice('general.homePage', PAGES.map(p => [p.id, p.label] as const), HOME),
     bool('general.tray', true),
-    head('browser'),
-    bool('general.sessionBrowser', false),
     head('folders'),
     file('general.folder', { dir: true }),
     head('sandbox'),

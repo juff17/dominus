@@ -10,7 +10,6 @@ This page stays short, because a rule nobody tests goes stale. Before you add on
 
 Sandboxed agents can write their own working folder, git config included, and the paths under `allowWrite` in `backend/agents/sandbox.json`. dominusd runs outside the sandbox, so treat what it reads from any of them as hostile. State that makes dominusd run something, or use the user's login, goes in a folder `denyWrite` closes.
 
-- `backend/services/browser/chrome.ts`: dominusd runs this program outside the sandbox, on pages an agent picked. Only run one from a folder a sandboxed agent can't write, keep Chrome's own sandbox on, and drive it over the pipe, never a TCP port.
 - `plugins/diagram-pane/render/draw.mjs`: the drawing can come from anything an agent read, so it must not run script, read a local file or reach the network. The text match in `checkSvg` can miss a spelling, so the page's own limits and Chromium's sandbox have to hold without it.
 - `backend/services/approval-history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
 

@@ -13,7 +13,6 @@ import { iconPixels } from '../gear.ts'
 import { call, follow } from './api.ts'
 import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
-import * as browser from './browser.ts'
 import * as logs from './logs.ts'
 import { isMicAllowed } from './permissions.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
@@ -117,7 +116,6 @@ const windows = windowList({
   onGone: (owner, id) => {
     pty.closeOwned(owner)
     logs.closeOwned(owner)
-    browser.closeOwned(owner)
     holds.dropAll(id)
     relay.gone(id)
   },
@@ -225,12 +223,6 @@ ipcMain.on('logs:open', (e, id: unknown, place: unknown) => {
   if (typeof id === 'string' && typeof place === 'string') logs.open(sender.id, id, place, ev => !sender.isDestroyed() && sender.send('logs:event', id, ev))
 })
 ipcMain.on('logs:close', (e, id: unknown) => typeof id === 'string' && logs.close(e.sender.id, id))
-
-ipcMain.on('browser:open', (e, agentId: unknown) => {
-  const sender = e.sender
-  if (typeof agentId === 'string') browser.open(sender.id, agentId, ev => !sender.isDestroyed() && sender.send('browser:event', agentId, ev))
-})
-ipcMain.on('browser:close', (e, agentId: unknown) => typeof agentId === 'string' && browser.close(e.sender.id, agentId))
 
 let desktop: Promise<Backend | null> | null = null
 const backend = (): Promise<Backend | null> => {
@@ -391,7 +383,6 @@ app.on('will-quit', () => {
   releases?.stop()
   pty.closeAll()
   logs.closeAll()
-  browser.closeAll()
   releasePid()
   log.info('desktop stopped', {})
 })
