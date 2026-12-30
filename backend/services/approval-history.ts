@@ -5,7 +5,7 @@ import { parsePrUrl } from '../core/forge.ts'
 import { STATE } from '../core/paths.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
-import { prLabel, prRef, sameUrl } from '../core/pr-label.ts'
+import { named, prLabel, prRef, sameUrl } from '../core/pr-label.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { Opener } from './monitors/families.ts'
@@ -68,7 +68,7 @@ export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => Pr
     by,
     proposedAt: p.at ?? 0,
     settledAt: num(result.at) || (p.at ?? 0),
-    title: s.headline ? [s.headline.action, s.headline.detail].filter(Boolean).join(' · ') : s.title,
+    title: s.headline ? [s.headline.action, p.kind === 'jira' ? named(s.about.ref, s.about.title) : '', s.headline.detail].filter(Boolean).join(' · ') : s.title,
     message: text(result.message),
     url: url || (p.thread?.url ?? p.pr?.url ?? ''),
     body: text(p.body),

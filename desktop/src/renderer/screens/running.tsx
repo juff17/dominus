@@ -8,7 +8,7 @@ import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { ageOf } from './board.tsx'
-import { HANDED } from './approval-look.ts'
+import { HANDED, aboutOf, actionLine } from './approval-look.ts'
 import { memberLabel, troubleOf } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
@@ -216,7 +216,7 @@ function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
         <div key={p.id} class="card" data-tone={Tone.Warn}>
           <GlyphBox look={STATE.needs} />
           <span class="grow">
-            <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
+            <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · {ago(p.at)} ago</span>
           </span>
           <Button size="small" onClick={() => show(approvalKey(p.id))}>
             Review
@@ -263,7 +263,7 @@ export function MonitorPane({ m }: { m: Running }) {
             <div key={p.id} class="card">
               <GlyphBox look={HANDED} />
               <span class="grow">
-                <b>{p.title}</b> <span class="sub">· approved, the session does it now</span>
+                <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · approved, the session does it now</span>
               </span>
             </div>
           ))}

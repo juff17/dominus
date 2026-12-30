@@ -1,3 +1,5 @@
+import { named } from '../../../../backend/core/pr-label.ts'
+import type { ProposalSummary } from '../api.ts'
 import type { Mark } from '../marks.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 
@@ -7,6 +9,20 @@ export const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushin
 
 export const HANDED = lookOf('↩', Tone.Info, 'Handed back')
 export const lookOfApproval = (p: { kind: string; status: string }): Look => (p.status === 'failed' ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
+
+type Said = Pick<ProposalSummary, 'kind' | 'title' | 'headline'> & Partial<Pick<ProposalSummary, 'about' | 'work'>>
+export const aboutOf = (p: Said): string => named(p.about?.ref ?? '', p.about?.title ?? '') || p.title
+export function actionOf(p: Said): { action: string; detail: string } {
+  if (!p.headline) return { action: p.title, detail: '' }
+  const { action, detail } = p.headline
+  return { action, detail: p.kind !== 'open' ? detail : p.work?.base ? `into ${p.work.base}` : '' }
+}
+export const actionLine = (p: Said): string => {
+  const { action, detail } = actionOf(p)
+  return [action, detail].filter(Boolean).join(' · ')
+}
+export const isOffItsWork = (p: Pick<ProposalSummary, 'kind'>): boolean => p.kind === 'jira'
+export const rowTop = (p: Said): string => (isOffItsWork(p) ? aboutOf(p) : p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title)
 
 export const drafts = new Map<string, string>()
 

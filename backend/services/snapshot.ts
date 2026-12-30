@@ -1,10 +1,10 @@
 import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
-import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
+import { type Proposal, type ProposalPr, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { text } from '../core/coerce.ts'
-import { num } from '../core/json.ts'
+import { num, str } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
 import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
@@ -35,6 +35,7 @@ export type ProposalSummary = {
   at: number
   title: string
   headline: { subject: string; action: string; detail: string; ref: string } | null
+  about: { ref: string; title: string }
   preview: string
   agentId: string | null
   isRunning: boolean
@@ -50,13 +51,16 @@ export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: str
 
 const lastPart = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? ''
 
+const same = (a: string | undefined, b: string): boolean => !a || a.toLowerCase() === b.toLowerCase()
+const prIn = (prs: readonly AgentPr[], pr: ProposalPr, n: string | number | undefined): AgentPr | undefined => prs.find(x => String(x.number) === String(n) && same(pr.host, x.host) && same(pr.project, x.repo))
+
 function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]): Work {
   const pr = p.pr ?? {}
   const isJira = pr.forge === 'jira'
   const isMr = !isJira && !pr.isPipeline && pr.number !== undefined && pr.number !== ''
   const branch = p.branch || (!isJira && !isMr && !pr.isPipeline ? (pr.ref ?? '') : '') || agent?.branch || ''
-  const listed = isMr ? prs.find(x => String(x.number) === String(pr.number)) : prs[0]
-  const mr = isMr ? { ref: pr.ref ?? `#${pr.number}`, title: listed?.title ?? '', url: pr.url ?? listed?.url ?? '' } : listed ? { ref: listed.ref, title: listed.title, url: listed.url } : null
+  const listed = isMr ? prIn(prs, pr, pr.number) : prs[0]
+  const mr = isMr ? { ref: pr.ref ?? `#${pr.number}`, title: listed?.title || pr.title || '', url: pr.url ?? listed?.url ?? '' } : listed ? { ref: listed.ref, title: listed.title, url: listed.url } : null
   return {
     repo: (!isJira && pr.repo) || lastPart(agent?.repo ?? ''),
     forge: isJira ? '' : (pr.forge ?? listed?.forge ?? ''),
@@ -67,6 +71,18 @@ function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]):
     worktree: p.worktree || agent?.worktree || '',
     agent: agent?.title ?? '',
   }
+}
+
+function aboutOf(p: Proposal, work: Work, prs: readonly AgentPr[]): ProposalSummary['about'] {
+  const pr = p.pr ?? {}
+  if (pr.forge === 'jira') return { ref: String(pr.number ?? ''), title: pr.title ?? '' }
+  if (p.kind === 'open') return { ref: '', title: str(p.pr_title) || work.branch }
+  if (pr.isPipeline) {
+    const from = prIn(prs, pr, p.job?.pr_number)
+    return from ? { ref: from.ref, title: from.title } : { ref: '', title: `${pr.repo ?? ''} ${pr.ref ?? ''}`.trim() }
+  }
+  if (p.kind !== 'worktree' && work.mr) return { ref: work.mr.ref, title: work.mr.title || p.branch || '' }
+  return { ref: '', title: p.subject || work.branch || work.agent }
 }
 
 type Openings = Pick<FamilySources, 'openersOf' | 'prOf'> & { linksOf: (id: string) => SessionLinks }
@@ -93,6 +109,8 @@ const previewOf = (p: Proposal): string => [p.body, p.briefing, p.context, p.job
 
 export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[], prsOf: PrsOf = noPrs): ProposalSummary {
   const agent = sessionOf(p, agents)
+  const prs = agent ? prsOf(agent) : []
+  const work = workOf(p, agent, prs)
   return {
     id: p.id,
     kind: p.kind,
@@ -100,6 +118,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     at: p.at ?? 0,
     title: p.title ?? p.kind,
     headline: p.subject && p.action ? { subject: p.subject, action: p.action, detail: p.detail ?? '', ref: p.pr?.ref ?? '' } : null,
+    about: aboutOf(p, work, prs),
     preview: previewOf(p),
     agentId: agent?.id ?? null,
     isRunning: runningNow(p.running),
@@ -107,7 +126,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     isOnApprovals: onApprovals(p),
     canAlways: canAlways(p),
     result: p.result ? { isOk: Boolean(p.result.ok), message: text(p.result.message), at: num(p.result.at) } : null,
-    work: workOf(p, agent, agent ? prsOf(agent) : []),
+    work,
   }
 }
 

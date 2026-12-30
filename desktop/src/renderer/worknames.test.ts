@@ -7,15 +7,15 @@ const mr42 = { ref: '#42', title: 'Clearer approval names', url: 'https://github
 
 test('the heading is the first name the work has in the chosen order, and the subtext the next one', () => {
   const full = work({ mr: mr42, ticket: 'AB-80', branch: 'AB-80-names' })
-  assert.deepEqual(namesOf(full, ['mr', 'ticket', 'branch']), { name: '#42 Clearer approval names', sub: 'AB-80' })
-  assert.deepEqual(namesOf(full, ['ticket', 'mr', 'branch']), { name: 'AB-80', sub: '#42 Clearer approval names' })
+  assert.deepEqual(namesOf(full, ['mr', 'ticket', 'branch']), { name: '#42: Clearer approval names', sub: 'AB-80' })
+  assert.deepEqual(namesOf(full, ['ticket', 'mr', 'branch']), { name: 'AB-80', sub: '#42: Clearer approval names' })
   assert.deepEqual(namesOf(full, ['branch', 'ticket', 'mr']), { name: 'AB-80-names', sub: 'AB-80' })
 })
 
 test('a GitHub PR is named #n and a GitLab MR !n, with or without a title', () => {
   const order = orderOf(undefined)
   assert.equal(namesOf(work({ mr: { ref: '#9', title: '', url: '' } }), order).name, '#9')
-  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, '!9 Retry payouts')
+  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, '!9: Retry payouts')
 })
 
 test('with no PR the ticket names the work, with no ticket the branch, and one name alone has no subtext', () => {
@@ -41,7 +41,7 @@ test('proposals for one PR share a group across agents, and repos with no repo s
   assert.deepEqual(
     groups.map(g => [g.repo, g.items.map(i => [i.name, i.sub, i.rows.map(r => r.id)])]),
     [
-      ['dominus', [['#42 Clearer approval names', 'AB-80', ['push', 'retry']], ['AB-81', 'AB-81-group', ['open']]]],
+      ['dominus', [['#42: Clearer approval names', 'AB-80', ['push', 'retry']], ['AB-81', 'AB-81-group', ['open']]]],
       ['', [['', '', ['notice']]]],
     ],
   )
@@ -55,7 +55,7 @@ test('a proposal from the branch before its PR was seen joins the PR group', () 
   const [g] = groupWork(list, orderOf(undefined))
   assert.deepEqual(
     g.items.map(i => [i.name, i.sub, i.rows.map(r => r.id)]),
-    [['#42 Clearer approval names', 'AB-80', ['push', 'early']]],
+    [['#42: Clearer approval names', 'AB-80', ['push', 'early']]],
   )
 })
 

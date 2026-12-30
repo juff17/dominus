@@ -17,8 +17,8 @@ export const withProposalLock = <T>(dir: string, id: string, fn: () => T): T => 
 
 export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed', Scheduled: 'scheduled' } as const
 export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus]
-export type ProposalPr = { url?: string; host?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number; isPipeline?: boolean }
-export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string }
+export type ProposalPr = { url?: string; host?: string; project?: string; forge?: string; repo?: string; ref?: string; title?: string; number?: string | number; isPipeline?: boolean }
+export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string; pr_number?: string | number }
 export type ProposalThread = { url?: string; where?: string; id?: string | number; author?: string; body?: string }
 export type ProposalCommit = { sha: string; subject?: string; note?: string; added?: number; removed?: number }
 export type ProposalCheck = { ok: boolean; name: string }
@@ -146,7 +146,7 @@ export function cleanProposal(p: Unchecked): Proposal {
   for (const k of RECORD_LISTS) if (k in out) out[k] = Array.isArray(out[k]) ? (out[k] as unknown[]).filter(isRecordValue) : []
   for (const k of RECORDS) if (k in out && !isRecordValue(out[k])) delete out[k]
   if ('images' in out) out.images = Array.isArray(out.images) ? out.images.filter((i): i is string => typeof i === 'string') : []
-  for (const [record, keys] of [['pr', ['url', 'repo', 'ref', 'project', 'forge', 'key']], ['thread', ['url', 'body', 'where', 'author']]] as const) {
+  for (const [record, keys] of [['pr', ['url', 'repo', 'ref', 'title', 'project', 'forge', 'key']], ['thread', ['url', 'body', 'where', 'author']]] as const) {
     const r = out[record]
     if (isRecordValue(r)) out[record] = Object.fromEntries(Object.entries(r).filter(([k, v]) => !(keys as readonly string[]).includes(k) || typeof v === 'string'))
   }

@@ -5,7 +5,7 @@ import { ApiError, AuthError, ForgeKind, type Repo, api, parsePrUrl } from '../.
 import { prRef, prWord } from '../../core/pr-label.ts'
 import { attach, hasFiles, uploaded } from './attachments.ts'
 import { type Caller, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
-import { headed, prBranch, subjectOf } from './headline.ts'
+import { headed, prFacts, subjectOf } from './headline.ts'
 import type { Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -140,8 +140,9 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   Object.assign(comment, f.kind === ForgeKind.Github ? await githubContext(cx, f, number, path, line, side) : await gitlabPlace(cx, f, number, path, line, side))
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
   const attached = await attach(cx, f, body, req)
-  const head = headed({ subject: subjectOf(await prBranch(cx, url), pr), action: 'Comment', detail: `${path}:${line}` })
-  return { kind: 'comment', ...head, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, ...attached, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
+  const { branch, title } = await prFacts(cx, url)
+  const head = headed({ subject: subjectOf(branch, pr), action: 'Comment', detail: `${path}:${line}` })
+  return { kind: 'comment', ...head, key: `comment:${side}:${path}:${line}:${digest}`, pr: { ...pr, title }, comment, body, ...attached, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
 }
 
 async function runComment(p: Stored, cx: RunCx): Promise<Ran> {

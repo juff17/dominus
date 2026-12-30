@@ -142,7 +142,7 @@ test('Hub: the panel closes once its approval or note is settled, and stays whil
   const closed = () => panel.waitFor({ state: 'detached' })
 
   await open('approvals', /FAIL push/)
-  await panel.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
+  await panel.getByTestId('proposal-action').filter({ hasText: 'FAIL push' }).waitFor()
   await d.call('PATCH', '/v1/settings', { 'approvals.requireViewed': false })
   await actions.getByRole('button', { name: 'Push', exact: true }).click()
   await panel.locator('.banner').filter({ hasText: 'This failed' }).waitFor()

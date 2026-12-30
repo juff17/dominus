@@ -78,13 +78,13 @@ test('approving posts the approved text and its screenshots, from dominusd’s o
   const fake = b.jira()
   const p = await b.propose({ body: 'Tested on 3f9a1c2: 12/12 pass.', images: [b.shot] })
   assert.deepEqual([p.kind, p.title, p.key, p.where, p.body], ['jira', 'ENG-412 · Jira comment: 1 screenshot', 'jira:test-ENG-412', 'ENG-412', 'Tested on 3f9a1c2: 12/12 pass.'])
-  assert.deepEqual(p.pr, { key: 'jira:ENG-412', url: ticketUrl('ENG-412'), number: 'ENG-412', forge: 'jira', repo: 'ENG-412', ref: '' })
+  assert.deepEqual(p.pr, { key: 'jira:ENG-412', url: ticketUrl('ENG-412'), number: 'ENG-412', forge: 'jira', repo: 'ENG-412', ref: '', title: '' })
   const [copy] = p.images as string[]
   assert.ok(copy.startsWith(join(b.root, 'state', 'agent-hub', 'images', 'proposals')), copy)
   assert.equal(basename(copy), '01-upload.png', 'kept under its own name, which it is attached under')
   assert.deepEqual(readFileSync(copy), PNG)
   assert.deepEqual(p.image_sources, [realpathSync(b.shot)])
-  assert.equal(fake.calls.length, 0, 'nothing goes to Jira until it’s approved')
+  assert.deepEqual(fake.calls.splice(0).map(c => [c.method, new URL(c.url).search]), [['GET', '?fields=summary']], 'only the ticket’s title is read until it’s approved')
   unlinkSync(b.shot)
   const edited = 'Tested on **3f9a1c2**: all 12 cases pass.\n\n![The upload page](01-upload.png)'
   assert.deepEqual(await b.approve({ ...p, body: edited }), { message: 'Posted to ENG-412', extra: { url: 'https://acme.atlassian.net/browse/ENG-412?focusedCommentId=10001' } })
@@ -135,6 +135,14 @@ test('without a login nothing is proposed', async t => {
   await assert.rejects(b.propose({ body: 'x' }), refused('forge-failed', /No Jira login/))
 })
 
+test('a comment keeps its ticket’s title, and is proposed without one when Jira won’t say', async t => {
+  const b = box(t)
+  b.jira({ '/rest/api/2/issue/ENG-412': { fields: { summary: 'Retry failed payouts' } } })
+  assert.equal((await b.propose({ body: 'Tested.' })).pr.title, 'Retry failed payouts')
+  b.jira({ '/rest/api/2/issue/ENG-412': 403 })
+  assert.equal((await b.propose({ body: 'Tested.' })).pr.title, undefined)
+})
+
 test('two sessions’ comments on one ticket both wait', async t => {
   const b = box(t)
   const tester = await b.propose({ body: 'Evidence.' })
@@ -148,6 +156,7 @@ test('a scoped token goes through the gateway, and tenant_info is asked without 
   const fake = b.jira({ '/_edge/tenant_info': { cloudId: 'c-123' }, '/ex/jira/c-123/rest/api/2/issue/ENG-412/comment': { id: '7' } })
   const p = await b.propose({ body: 'Tested.' })
   assert.equal(p.pr.url, ticketUrl('ENG-412'))
+  assert.equal(fake.calls.splice(0).at(-1)?.url, 'https://api.atlassian.com/ex/jira/c-123/rest/api/2/issue/ENG-412?fields=summary')
   assert.deepEqual(await b.approve(p), { message: 'Posted to ENG-412', extra: { url: 'https://acme.atlassian.net/browse/ENG-412?focusedCommentId=7' } })
   assert.deepEqual(
     fake.calls.map(c => c.url),
@@ -219,8 +228,8 @@ test('only pictures go up, only from a test run’s folder or the images store, 
   await assert.rejects(b.propose({ body: 'x', images: [key] }), refused('invalid', /Not a picture/))
   await assert.rejects(b.propose({ body: 'x', images: [join(b.runs, 'gone.png')] }), refused('invalid', /No such screenshot/))
   await assert.rejects(b.propose({ body: 'x', images: ['relative.png'] }), refused('invalid', /absolute path/))
-  const fake = b.jira()
   const p = await b.propose({ body: 'x', images: [b.shot] })
+  const fake = b.jira()
   await assert.rejects(b.approve({ ...p, images: [key] }), /Not a picture/)
   await assert.rejects(b.approve({ ...p, images: [elsewhere] }), /Not in a test run’s folder/)
   await assert.rejects(b.approve({ ...p, images: [], pr: { ...p.pr, url: 'https://evil.example/browse/ENG-412' } }), /isn’t on the hub’s Jira site/)

@@ -2,7 +2,7 @@ import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
 import { ApiError, ForgeKind, MERGE_REF, type Repo, api } from '../../core/forge.ts'
 import { type Caller, type Sender, call, forgeOf, headNow, prUrlOf, proj, send, targetOf, testsHead, text } from './forge.ts'
-import { headed, prBranch, subjectOf } from './headline.ts'
+import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Kind, OutdatedError, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { built, mustAsk, ran, savedNotes, whereOf } from './babysit.ts'
 import { JOB_KINDS, JobKind } from './babysit-kinds.ts'
@@ -91,9 +91,10 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
   const url = pr.isPipeline ? '' : prUrlOf(req)
-  const branch = url ? savedNotes(cx.env, url, who.session).branch || (await prBranch(cx, url)) : ''
+  const saved = url ? savedNotes(cx.env, url, who.session).branch : ''
+  const { branch, ...title } = url && !saved ? await prFacts(cx, url) : { branch: saved ?? '' }
   const subject = subjectOf(branch, pr)
-  return { kind, ...headed({ subject, action, detail: `${text(stored.name)}${envs ? ` (${envs})` : ''}` }), key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
+  return { kind, ...headed({ subject, action, detail: `${text(stored.name)}${envs ? ` (${envs})` : ''}` }), key: `${kind}:${id}`, pr: { ...pr, ...title }, job: stored, where: whereOf(pr) }
 }
 
 async function runJob(p: Stored, cx: Sender): Promise<Ran> {

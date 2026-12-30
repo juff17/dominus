@@ -1,5 +1,5 @@
 import { trimEnds } from '../../core/trim.ts'
-import { isRecord, readPlain, rec } from '../../core/json.ts'
+import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
@@ -13,6 +13,7 @@ import { Why } from '../tickets/tracker.ts'
 type Env = Record<string, string | undefined>
 
 const TIMEOUT_S = 30
+const TITLE_TIMEOUT_S = 5
 const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
 const SCOPES = 'write:comment:jira and write:attachment:jira'
 
@@ -253,19 +254,30 @@ function ticketInfo(url: string): Stored['pr'] {
   return { key: `jira:${m[1]}`, url, number: m[1], forge: 'jira', repo: m[1], ref: '' }
 }
 
+async function ticketTitle({ fetch }: CallCx, c: JiraLogin, key: string): Promise<string> {
+  const cx: CallCx = { fetch, clock: { left: () => TITLE_TIMEOUT_S, inTime: () => {} } }
+  const issue = rec(await call(cx, c, `${await base(cx, c)}/rest/api/2/issue/${key}?fields=summary`))
+  return str(rec(issue.fields).summary)
+}
+
 async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const { ticket, body, images } = req
   if (typeof body !== 'string' || !body) throw new ProposeError(422, 'invalid', 'A Jira comment needs body', 'body')
   if (typeof ticket !== 'string' || !KEY.test(ticket)) throw new ProposeError(422, 'invalid', `ticket must be a Jira key such as ENG-412, not ${JSON.stringify(ticket ?? '')}`, 'ticket')
-  let site: string
+  let login: JiraLogin
   try {
-    site = config(cx.env).site
+    login = config(cx.env)
   } catch (e) {
     if (e instanceof JiraError) throw new ProposeError(422, 'forge-failed', e.message)
     throw e
   }
-  const pr = ticketInfo(browseUrl(site, ticket))
+  const pr = ticketInfo(browseUrl(login.site, ticket))
   const shots = keepShots(images, cx.env)
+  try {
+    pr.title = await ticketTitle(cx, login, ticket)
+  } catch (err) {
+    log.warn('ticket title unread', { id: ticket, err })
+  }
   const n = shots.images.length
   return {
     kind: 'jira',

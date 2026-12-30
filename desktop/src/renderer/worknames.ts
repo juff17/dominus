@@ -1,3 +1,5 @@
+import { named } from '../../../backend/core/pr-label.ts'
+
 type WorkMr = { ref: string; title: string; url: string }
 export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
 export const NameField = { Mr: 'mr', Ticket: 'ticket', Branch: 'branch' } as const
@@ -8,7 +10,7 @@ const NAME_ORDER: NameField[] = [NameField.Mr, NameField.Ticket, NameField.Branc
 export const orderOf = (v: unknown): NameField[] =>
   Array.isArray(v) && v.length === NAME_ORDER.length && NAME_ORDER.every(f => v.includes(f)) ? (v as NameField[]) : NAME_ORDER
 
-const mrName =(mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
+const mrName = (mr: WorkMr | null): string => (mr ? named(mr.ref, mr.title) : '')
 
 const nameOf = (w: Work, f: NameField): string => (f === NameField.Mr ? mrName(w.mr) : f === NameField.Ticket ? w.ticket : w.branch)
 
