@@ -76,6 +76,7 @@ export type Agent = {
   tickets?: string[]
   pastMonitors?: PastMonitor[]
   role?: AgentRole
+  hasBrowser?: boolean
 }
 export type ProposalSummary = {
   id: string

@@ -36,7 +36,8 @@
         "/run/user/*/agent-hub/api.token",
         "/tmp/agent-hub/api.token",
         "/run/user/*/agent-hub/mcp.token",
-        "/tmp/agent-hub/mcp.token"
+        "/tmp/agent-hub/mcp.token",
+        "~/.local/state/agent-hub/browser"
       ],
       "allowWrite": [
         "~/.npm",
@@ -56,6 +57,7 @@
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.local/state/agent-hub/test-env-secrets",
+        "~/.local/state/agent-hub/browser",
         "~/.cache/ghostty-layout",
         "~/.cache/pr-babysit"
       ]
