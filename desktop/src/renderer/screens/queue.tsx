@@ -86,7 +86,7 @@ type RailGroup = { id: RailId; look: Look; n: number; list: () => ComponentChild
 export function QueueRail() {
   const { agents, here } = useAgentList()
   const stop = useStop()
-  const { live: monitors } = useMonitorRows()
+  const { live: monitors, here: monitorHere } = useMonitorRows()
   const [open, setOpen] = useState<RailId | null>(null)
   const me = useRef<HTMLDivElement>(null)
   const close = () => setOpen(null)
@@ -97,7 +97,7 @@ export function QueueRail() {
       const rows = agents.filter(a => laneOf(a) === lane)
       return { id: lane, look: STATE[lane], n: rows.length, list: () => rows.map(a => <AgentRow key={a.id} a={a} isHere={a.id === here} stop={stop} opened={close} />) }
     }),
-    { id: 'monitors', look: MONITORS, n: monitors.length, list: () => monitors.map(({ id, m, owner }) => <MonitorRow key={id} m={m} owner={owner} opened={close} />) },
+    { id: 'monitors', look: MONITORS, n: monitors.length, list: () => monitors.map(({ id, m, owner }) => <MonitorRow key={id} m={m} owner={owner} isHere={m.key === monitorHere} opened={close} />) },
   ]
   const shown = groups.find(g => g.id === open && g.n > 0)
   if (open && !shown) close()

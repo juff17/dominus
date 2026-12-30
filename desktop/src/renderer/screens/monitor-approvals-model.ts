@@ -13,6 +13,11 @@ export type Waiting = { row: Running; p: ProposalSummary }
 
 export const waitsOf = (row: Pick<Running, 'waits'>, proposals: readonly ProposalSummary[]): ProposalSummary[] => proposals.filter(p => row.waits.includes(p.id))
 
+export function monitorAt<T extends Pick<Running, 'key' | 'waits'>>(rows: readonly T[], id: string | undefined): T | undefined {
+  const asked = approvalOfKey(id)
+  return rows.find(r => (asked === null ? r.key === id : r.waits.includes(asked)))
+}
+
 const rowsOf = (w: RunWork): Running[] => (w.family ? w.kids.flatMap(k => (k.row ? [k.row] : [])) : [w.row])
 
 export function inOrder(works: readonly RunWork[], groups: readonly RunGroup[], proposals: readonly ProposalSummary[]): Waiting[] {

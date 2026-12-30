@@ -1,9 +1,10 @@
-import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, useLive } from '../api.ts'
+import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useApi, useLive, useNav } from '../api.ts'
 import { Ink, Row, Tag } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { MONITORS, Tone } from '../states.ts'
 import { Glyph, ICON } from '../icons.tsx'
 import { nameOf } from './board.tsx'
+import { monitorAt } from './monitor-approvals-model.ts'
 import { KIND, RUN_LOOK, type Running } from './running-model.ts'
 import { IconButton } from '../button.tsx'
 
@@ -11,6 +12,7 @@ const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 
 export function useMonitorRows(ql = '') {
   const { snapshot } = useLive()
+  const { route } = useNav()
   const all = useApi<{ monitors: Running[] }>('/v1/monitors').data?.monitors ?? []
   const ownerOf = (m: Running) => snapshot?.agents.find(x => x.id === m.agentId)
   const matches = (m: Running) => {
@@ -21,34 +23,30 @@ export function useMonitorRows(ql = '') {
     .filter(matches)
     .sort((a, b) => ORDER[a.group] - ORDER[b.group])
     .map(m => ({ id: m.key, m, owner: ownerOf(m) }))
-  return { rows, live: rows.filter(r => r.m.group !== RunGroup.Ended) }
+  const here = route.screen === Screen.Monitors ? monitorAt(all, route.id)?.key : undefined
+  return { rows, here, live: rows.filter(r => r.m.group !== RunGroup.Ended) }
 }
 
 export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
-  const { rows, live } = useMonitorRows(ql)
+  const { rows, here, live } = useMonitorRows(ql)
   if (!rows.length) return null
   return (
-    <SideGroup id="monitors" name={MONITORS.name} look={MONITORS} rows={rows} count={live.length} isSearching={Boolean(ql)} isShutOnRestart first={max}>
-      {({ m, owner }) => <MonitorRow key={m.key} m={m} owner={owner} />}
+    <SideGroup id="monitors" name={MONITORS.name} look={MONITORS} rows={rows} selected={here} count={live.length} isSearching={Boolean(ql)} isShutOnRestart first={max}>
+      {({ m, owner }) => <MonitorRow key={m.key} m={m} owner={owner} isHere={m.key === here} />}
     </SideGroup>
   )
 }
 
-export function MonitorRow({ m, owner, opened }: { m: Running; owner?: Agent; opened?: () => void }) {
+export function MonitorRow({ m, owner, isHere, opened }: { m: Running; owner?: Agent; isHere: boolean; opened?: () => void }) {
   const canStop = m.group !== RunGroup.Ended && !m.standIn
   const description = owner?.monitors.find(x => x.key === m.key)?.description ?? m.title
-  const showMonitor = () => {
+  const open = (show: () => Promise<boolean>) => () => {
     opened?.()
-    void go({ screen: Screen.Monitors, tab: 'running', id: m.key })
-  }
-  const show = () => {
-    if (!owner) return showMonitor()
-    opened?.()
-    void openAgent(owner)
+    void show()
   }
   return (
     <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>
-      <Row class="agent-row" data-monitor={m.key} title={owner ? `Go to ${nameOf(owner)}` : 'Open in Monitors'} onClick={show}>
+      <Row class="agent-row" isOn={isHere} data-monitor={m.key} title={description} onClick={open(() => go({ screen: Screen.Monitors, tab: 'running', id: m.key }))}>
         <span class="agent-top">
           <Ink tone={RUN_LOOK[m.state].tone}><Glyph mark={RUN_LOOK[m.state].glyph} /></Ink>
           <Tag>{KIND[m.kind]}</Tag>
@@ -64,9 +62,7 @@ export function MonitorRow({ m, owner, opened }: { m: Running; owner?: Agent; op
           </span>
         )}
       </Row>
-      {owner && (
-        <IconButton icon={ICON.monitors} isSmall class="row-x go" label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor} />
-      )}
+      {owner && <IconButton icon={ICON.session} isSmall class="row-x go" label={`Go to session: ${nameOf(owner)}`} title="Go to session" onClick={open(() => openAgent(owner))} />}
       {canStop && (
         <IconButton icon={ICON.stop} isSmall isStop class="row-x" label={`Stop monitor ${description}`} title="Stop monitor" onClick={() => void stopMonitor({ key: m.key, description }, owner ? nameOf(owner) : description)} />
       )}

@@ -368,7 +368,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
         : { kind: ShownKind.Gone, text: 'This agent has ended. Pick another in the ⋯ menu.' }
       : readShown(r, 'the session')
   return (
-    <Frame chrome={chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name, tone: STATE.needs.tone } : null)} shown={shown}>
+    <Frame chrome={a ? { ...chrome, open: () => void openAgent(a) } : chrome} hot={staleHot(r) ?? (a?.lane === State.Needs ? { text: STATE.needs.name, tone: STATE.needs.tone } : null)} shown={shown}>
       {a && (
         <div class="hw-term">
           <button type="button" class="hw-lines mono" aria-label={`Open ${a.title}`} onClick={() => void openAgent(a)}>

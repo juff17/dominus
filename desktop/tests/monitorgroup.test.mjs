@@ -22,7 +22,7 @@ beforeEach(async () => {
   await t.escape()
 })
 
-test('Sessions lists every monitor in a group under Idle that starts folded and opens a monitor’s session or the monitor itself', async () => {
+test('Sessions lists every monitor in a group under Idle that starts folded and opens a monitor in Monitors or its session', async () => {
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
   await side.locator('[data-agent=s-perm]').click()
@@ -41,10 +41,22 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await row.waitFor()
   await shot('session-monitors')
   await row.click()
-  await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+  const listed = page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]')
+  await listed.waitFor()
+  await page.getByRole('complementary', { name: 'Selected monitor' }).waitFor()
+  assert.equal(await page.locator('.titlebar h1').innerText(), 'Monitors')
+  assert.equal(await row.getAttribute('aria-current'), 'page')
+  assert.equal(await side.locator('[data-agent][aria-current=page]').count(), 0)
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.mouse.move(700, 5)
+  const toSession = group.getByRole('button', { name: /^Go to session/ })
+  const [icon, name] = [await toSession.boundingBox(), await row.locator('b').boundingBox()]
+  assert.ok(name.x + name.width <= icon.x, 'the name stops before the icons on the open monitor')
+  await shot('sidebar-monitor-open')
   await row.hover()
-  await row.locator('..').getByRole('button', { name: /in Monitors$/ }).click()
-  await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
+  await toSession.click()
+  await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+  assert.equal(await row.getAttribute('aria-current'), null)
   await nav('board')
   await nav('session')
   await row.waitFor()
@@ -79,7 +91,7 @@ test('folded, the sidebar counts monitors too, and opens them in a list', async 
     assert.equal(await fly.locator('[data-monitor]').count(), 1)
     await shot('sidebar-fly-monitors')
     await fly.locator('[data-monitor="s-mon:t1"]').click()
-    await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+    await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
     await fly.waitFor({ state: 'detached' })
   } finally {
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
