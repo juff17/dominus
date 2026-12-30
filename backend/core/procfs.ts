@@ -12,11 +12,11 @@ export const parentPid = (stat: string): number => Number(statFields(stat)[1])
 export const readStat = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'stat'), 'utf8')
 export const programOf = (stat: string): string => stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
 export const argvOf = (pid: number | string, dir = '/proc'): string[] => readFileSync(join(dir, String(pid), 'cmdline'), 'utf8').split('\0')
-const TICKS_PER_S = 100
+export const TICKS_PER_S = 100
 export const startedAt = (stat: string, now: number, uptime = readFileSync('/proc/uptime', 'utf8')): number => Math.round(now - (Number.parseFloat(uptime) - Number(procStart(stat)) / TICKS_PER_S) * 1000)
 export const readCmdline = (pid: number | string, dir = '/proc'): string => readFileSync(join(dir, String(pid), 'cmdline'), 'utf8').replaceAll('\0', ' ')
 
-const isGone = (err: unknown): boolean => errCode(err) === 'ENOENT' || errCode(err) === 'ESRCH'
+export const isGone = (err: unknown): boolean => errCode(err) === 'ENOENT' || errCode(err) === 'ESRCH'
 
 export function ofProcess<T>(pid: number, read: (pid: number) => T): T | undefined {
   try {
@@ -44,15 +44,18 @@ function eachProc<T>(read: (pid: string) => T, onError: (pid: string, err: unkno
   return list
 }
 
-export function processes(dir = '/proc'): Proc[] {
-  const read = (pid: string): Proc => {
-    const f = statFields(readStat(pid, dir))
-    return { pid: Number(pid), ppid: Number(f[1]), pgid: Number(f[2]), start: Number(f[19]), cmdline: readCmdline(pid, dir) }
-  }
-  return eachProc(read, (_, err) => {
+const procOf = (pid: string, f: string[], dir: string): Proc => ({ pid: Number(pid), ppid: Number(f[1]), pgid: Number(f[2]), start: Number(f[19]), cmdline: readCmdline(pid, dir) })
+
+const eachStat = <T>(read: (pid: string, f: string[]) => T, dir: string): T[] =>
+  eachProc(pid => read(pid, statFields(readStat(pid, dir))), (_, err) => {
     throw err
   }, dir)
-}
+
+export const processes = (dir = '/proc'): Proc[] => eachStat((pid, f) => procOf(pid, f, dir), dir)
+
+export type TimedProc = Proc & { own: number; reaped: number }
+export const timedProcesses = (dir = '/proc'): TimedProc[] =>
+  eachStat((pid, f) => ({ ...procOf(pid, f, dir), own: Number(f[11]) + Number(f[12]), reaped: Number(f[13]) + Number(f[14]) }), dir)
 
 export function scanProcs(dir = '/proc'): string[] | null {
   try {
