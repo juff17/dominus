@@ -376,6 +376,28 @@ test('a move takes the transition that reaches one of the column\'s statuses, an
   assert.deepEqual(JSON.parse(post.body ?? ''), { transition: { id: '21' } })
 })
 
+test('columns read without their statuses are never kept as real ones, unless Jira refuses that read', async () => {
+  const status: Record<string, number> = { '/rest/api/3/status': 503 }
+  const { fetch } = fakeFetch(ANSWERS, { status })
+  const jira = jiraClient({ config: CONFIG, fetch, log: quiet })
+  assert.ok(!(await jira.board()).ok)
+  delete status['/rest/api/3/status']
+  const r = await jira.board()
+  assert.ok(r.ok)
+  assert.equal(startedColumn(r.value.columns)?.name, 'In Progress')
+  assert.ok((await jiraClient({ config: CONFIG, fetch: fakeFetch(ANSWERS, { status: { '/rest/api/3/status': 403 } }).fetch, log: quiet }).board()).ok)
+})
+
+test('where a ticket stands is its status and assignee now, and an answer without a status is a failure', async () => {
+  const issueOf = (assignee: unknown, status: unknown) => ({ fields: { assignee, status } })
+  const { fetch } = fakeFetch({ ...ANSWERS, '/issue/ENG-1?fields=assignee,status': issueOf({ accountId: 'a1', displayName: 'Robin Vale' }, { id: '3' }), '/issue/ENG-2?': issueOf(null, { id: '1' }), '/issue/ENG-3?': issueOf(null, null) })
+  const jira = jiraClient({ config: CONFIG, fetch, log: quiet })
+  assert.deepEqual(await jira.standing('ENG-1'), { ok: true, value: { statusId: '3', assignee: { id: 'a1', name: 'Robin Vale' } } })
+  assert.deepEqual(await jira.standing('ENG-2'), { ok: true, value: { statusId: '1', assignee: undefined } })
+  assert.equal((await jira.standing('ENG-3')).ok, false)
+  assert.equal((await jira.standing('ENG-9')).ok, false)
+})
+
 test('an assign puts the account on the issue, and a refusal says why', async () => {
   const { fetch, calls } = fakeFetch({ ...ANSWERS, '/issue/ENG-1/assignee': '' }, { status: { '/issue/ENG-1/assignee': 204 } })
   const jira = jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet })

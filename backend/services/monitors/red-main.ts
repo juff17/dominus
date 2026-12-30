@@ -125,6 +125,10 @@ export function redMain(w: RedMainWorld): RedMain {
     const run = `${r.id}@${r.try}`
     const had = told[key]
     const isTold = had?.run === run
+    if (had && isTold && !had.login) {
+      told[key] = { ...had, login: w.login }
+      return save(told)
+    }
     if (had && (isTold ? had.login === w.login : r.id < idOf(had.run))) return
     const jobs = await jobsOf(p, r.id)
     const message = [r.title, jobs ? t('monitors.redMain.jobs', { jobs }) : ''].filter(Boolean).join(' · ') || t('monitors.redMain.open')

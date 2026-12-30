@@ -11,7 +11,7 @@ import { jira } from './jira.ts'
 import { comment, commentLink, excerpt, general, keptLine } from './review.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import type { Fetch, ProposeCx, Stored } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-review-'))
@@ -345,4 +345,21 @@ test('a GitLab proof that would show a dead picture is refused, and not posted w
   assert.deepEqual(b.forge.calls, [], 'refused before anything is uploaded')
   await b.approve(p)
   assert.match(b.forge.posts().at(-1)?.fields.body ?? '', /^!\[a\]\(\/uploads\/abc\/01-2\.png\)/)
+})
+
+test('a comment whose send got no answer says to check first; one the forge refused or never reached just failed', async t => {
+  const b = proofBox(t)
+  const p = await b.propose({ prUrl: GL_URL, body: 'Should archived projects show here?' })
+  const fails = (stderr: string) => {
+    b.forge.serve({ [`${GL_PR}/notes`]: { _exit: 1, _stderr: stderr } })
+    return b.approve(p).then(() => null, (e: unknown) => e as Error)
+  }
+  const lost = await fails('Post "https://gitlab.com/api/v4/notes": context deadline exceeded')
+  assert.ok(lost instanceof OnlyUserError)
+  assert.match(lost.message, /^No answer came back .*deadline exceeded.* may be posted already\. Check MR!5 first/)
+  for (const stderr of ['HTTP 502: Bad Gateway', 'dial tcp: lookup gitlab.com: no such host', 'HTTP 401: Unauthorized']) {
+    // ast-grep-ignore: await-in-loop
+    const e = await fails(stderr)
+    assert.ok(e && !(e instanceof OnlyUserError), stderr)
+  }
 })

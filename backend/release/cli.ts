@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { call } from '../core/api.ts'
+import { claim, release } from '../agents/lifetime.ts'
+import { readProposals } from '../agents/proposals.ts'
+import { call, startDominusd } from '../core/api.ts'
 import { file } from '../core/contract.ts'
+import { rec } from '../core/json.ts'
+import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
-import { claudeBin, currentLink, installRoot } from '../core/paths.ts'
-import { alivePid, readCmdline } from '../core/procfs.ts'
+import { bin, claudeBin, currentLink, installRoot } from '../core/paths.ts'
+import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import {
   DEV,
   type Latest,
@@ -40,6 +45,7 @@ const fail = (s: string): number => {
 }
 
 const STOP_MS = 5000
+export const SEND_MS = 190_000
 const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 
@@ -126,6 +132,10 @@ function refreshPlugins(): void {
       log.info('plugin step ran', { cmd: [claude, ...args], ms: Date.now() - t0 })
       continue
     }
+    if (errCode(r.error) === 'ENOENT') {
+      log.info('plugins skipped without claude', { cmd: [claude, ...args] })
+      return
+    }
     const err = (r.stderr || r.error?.message || `exit ${r.status}`).trim()
     log.warn('plugin step failed', { cmd: [claude, ...args], exit: r.status, err, ms: Date.now() - t0 })
     say(`  couldn’t run claude ${args.join(' ')}: ${err}. Run it yourself, then /reload-plugins.`)
@@ -145,7 +155,19 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 export const StopResult = { None: 'none', Stopped: 'stopped', Killed: 'killed' } as const
 export type StopResult = (typeof StopResult)[keyof typeof StopResult]
-export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS): Promise<StopResult> {
+function killed(pid: number): boolean {
+  try {
+    process.kill(pid, 'SIGKILL')
+    return true
+  } catch (err) {
+    if (errCode(err) !== 'ESRCH') throw err
+    log.debug('process already gone', { pid })
+    return false
+  }
+}
+
+type Busy = { is: (pid: number) => boolean; waitMs: number; say: () => void }
+export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS, busy?: Busy): Promise<StopResult> {
   const pid = pidIn(pidFile)
   if (!pid || !alivePid(pid)) return 'none'
   let cmdline = ''
@@ -160,23 +182,53 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
     return 'none'
   }
   process.kill(pid, 'SIGTERM')
-  const end = Date.now() + waitMs
-  while (Date.now() < end) {
-    if (!alivePid(pid)) {
-      log.info('process stopped', { id: name, pid })
-      return 'stopped'
+  const started = Date.now()
+  let limit = waitMs
+  while (alivePid(pid)) {
+    if (Date.now() - started >= limit) {
+      if (!busy || limit >= busy.waitMs || !busy.is(pid)) {
+        if (!killed(pid)) break
+        log.warn('process killed', { id: name, pid, ms: limit })
+        return 'killed'
+      }
+      limit = busy.waitMs
+      log.info('process still busy', { id: name, pid, ms: limit })
+      busy.say()
     }
     await sleep(100)
   }
-  process.kill(pid, 'SIGKILL')
-  log.warn('process killed', { id: name, pid, ms: waitMs })
-  return 'killed'
+  log.info('process stopped', { id: name, pid, ms: Date.now() - started })
+  return 'stopped'
 }
 
 const isDominusd = (cmdline: string): boolean => cmdline.includes('daemon/dominusd.ts')
 const isApp = (cmdline: string): boolean => /electron/.test(cmdline)
 
-function rebuildApp(dir: string): boolean {
+const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
+const stopDominusd = (): Promise<StopResult> =>
+  stopFrom(file('dominusdPid'), isDominusd, 'dominusd', STOP_MS, {
+    is: isSending,
+    waitMs: SEND_MS,
+    say: () => say('  dominusd is still finishing something, such as a push you approved. Waiting for it, up to 3 minutes.'),
+  })
+
+function startDaemon(dir: string | null): void {
+  const path = dir ? join(dir, 'backend', 'bin', 'dominusd') : bin('dominusd')
+  if (!existsSync(path)) {
+    log.error('dominusd missing', { path })
+    say(`  dominusd: not started (${path} is missing)`)
+    return
+  }
+  startDominusd(path)
+  say('  dominusd: started')
+}
+
+function outliveTerminal(): void {
+  process.on('SIGHUP', () => log.info('terminal closed, carrying on', { pid: process.pid }))
+  for (const out of [process.stdout, process.stderr]) out.on('error', err => log.debug('output not shown', { err: errorMessage(err) }))
+}
+
+async function rebuildApp(dir: string): Promise<boolean> {
   const desktop = join(dir, 'desktop')
   if (!existsSync(join(desktop, 'node_modules'))) {
     say(`  skipped the rebuild: ${desktop}/node_modules is missing (run ./install.sh --desktop)`)
@@ -184,20 +236,26 @@ function rebuildApp(dir: string): boolean {
   }
   say('  rebuilding the desktop app from the checkout')
   const t0 = Date.now()
-  const r = spawnSync(process.execPath, ['build.mjs'], { cwd: desktop, stdio: 'inherit' })
-  log.info('desktop rebuilt', { ok: r.status === 0, exit: r.status, ms: Date.now() - t0 })
-  return r.status === 0
+  const child = spawn(process.execPath, ['build.mjs'], { cwd: desktop, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  let err = ''
+  child.stdout.on('data', (d: Buffer) => void process.stdout.write(d))
+  child.stderr.on('data', (d: Buffer) => {
+    err = `${err}${d}`.slice(-2000)
+    process.stderr.write(d)
+  })
+  const [exit] = await once(child, 'close')
+  const ok = exit === 0
+  log.info('desktop rebuilt', { ok, exit, ms: Date.now() - t0, ...(ok ? {} : { err }) })
+  return ok
 }
 
 export function startApp(dir = currentDir(root)): string {
   if (!dir) return 'nothing is installed: run the installer first'
   const { cmd, args } = appCommand(dir)
   if (!existsSync(cmd)) return `the desktop app isn’t installed (${cmd} is missing)`
-  const env = {
-    ...process.env,
-    DOMINUS_REPO: currentLink(root),
-    ...(isCheckout(dir) ? { DOMINUS_DEV: '1' } : {}),
-  }
+  const env: NodeJS.ProcessEnv = { ...process.env, DOMINUS_REPO: currentLink(root) }
+  if (isCheckout(dir)) env.DOMINUS_DEV = '1'
+  else delete env.DOMINUS_DEV
   const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env })
   child.on('error', err => log.error('app not started', { cmd: [cmd, ...args], err: errorMessage(err) }))
   child.unref()
@@ -208,17 +266,23 @@ export function startApp(dir = currentDir(root)): string {
 export async function restart({ daemonOnly = false } = {}): Promise<number> {
   const dir = currentDir(root)
   const staged = !daemonOnly && dir && isCheckout(dir) ? stagePackages(dir, say) : []
-  const daemon = await stopFrom(file('dominusdPid'), isDominusd, 'dominusd')
-  say(`  dominusd: ${daemon === StopResult.None ? 'not running' : daemon}`)
-  if (daemonOnly) return 0
+  outliveTerminal()
+  const daemon = await stopDominusd()
+  const wasRunning = daemon !== StopResult.None
+  say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
+  if (daemonOnly) {
+    if (wasRunning) startDaemon(dir)
+    return 0
+  }
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
   if (app !== StopResult.None) say(`  desktop app: ${app}`)
   if (dir && isCheckout(dir)) {
     swapPackages(staged, say)
-    rebuildApp(dir)
+    await rebuildApp(dir)
   }
   const why = startApp(dir)
   say(`  desktop app: ${why || 'started'}`)
+  if (why && wasRunning) startDaemon(dir)
   return 0
 }
 
@@ -254,6 +318,24 @@ export function prune(): void {
     }
     rmSync(dir, { recursive: true, force: true })
     log.info('version removed', { id: name })
+  }
+}
+
+const UPDATING = join(root, 'update.pid')
+const LOCK_STALE_MS = 10_000
+const isUpdating = (pid: number): boolean => pid !== process.pid && alivePid(pid) && (ofProcess(pid, p => readCmdline(p))?.includes('release/cli.ts') ?? false)
+
+async function alone(run: () => Promise<number>, { isInstall = false } = {}): Promise<number> {
+  if (isInstall) mkdirSync(versionsDir(root), { recursive: true })
+  else if (!existsSync(versionsDir(root))) return run()
+  if (!withLockSync(`${UPDATING}.lock`, { staleMs: LOCK_STALE_MS, log }, () => claim(UPDATING, process.pid, isUpdating))) {
+    log.warn('another update is running', { id: pidIn(UPDATING) })
+    return fail('another command is already updating Dominus or switching its version. Wait for it to finish, then try again.')
+  }
+  try {
+    return await run()
+  } finally {
+    release(UPDATING, process.pid)
   }
 }
 
@@ -352,16 +434,16 @@ export async function main(argv: string[]): Promise<number> {
     case 'open':
       return open()
     case 'update':
-      return update()
+      return alone(update, { isInstall: true })
     case 'restart':
       return restart({ daemonOnly: rest.includes('--daemon') })
     case 'rollback':
-      return rollback()
+      return alone(rollback)
     case 'use':
-      return use(rest[0])
+      return alone(() => use(rest[0]))
     case 'install':
       if (!rest[0]) return fail('install which file? dominus install <dominus-x.y.z-linux-x64.tar.gz>')
-      return installTarball(rest[0])
+      return alone(() => installTarball(rest[0]), { isInstall: true })
     case 'version':
       return version()
     case '-h':

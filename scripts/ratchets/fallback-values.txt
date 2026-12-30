@@ -48,7 +48,7 @@ backend/services/proposals/jira.ts 1
 backend/services/proposals/ui-shots.ts 1
 backend/services/session-links.ts 1
 backend/services/tickets/follow.ts 1
-backend/services/tickets/jira.ts 2
+backend/services/tickets/jira.ts 1
 backend/services/todos/store.ts 2
 backend/services/viewed.ts 1
 backend/services/watchers/babysit.ts 2

@@ -1076,7 +1076,8 @@ paths:
         One entry each time a proposal settles, so one that failed and was
         tried again has two. Kept for 90 days across restarts, with the names
         of its PR, ticket, branch and agent as they were then. A proposal its
-        agent withdrew or replaced, and a notice, leave no entry.
+        agent withdrew or replaced, and a notice, leave no entry. A caller-bound
+        token gets only its own agent's.
       tags: [Proposals]
       parameters:
         - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored, or whose id is this" }
@@ -1445,7 +1446,7 @@ paths:
     post:
       operationId: stopMonitor
       x-scope: act
-      summary: Stop one monitor; its agent stays
+      summary: Stop one monitor; its agent stays, unless the monitor is its whole session, as in Antigravity
       tags: [Monitors]
       parameters:
         - { in: path, name: monitorKey, required: true, schema: { type: string }, description: '<session id>:<task id>, URL-encoded' }
@@ -2263,7 +2264,7 @@ paths:
       parameters:
         - { in: query, name: fresh, description: true reads it again, schema: { type: boolean, default: false } }
         - { in: query, name: all, description: true lists the optional fields too, schema: { type: boolean, default: false } }
-        - { in: query, name: draftId, description: "Reads the board this draft was made for, not the one chosen now. A draft's writer agent gets its own draft's board without it", schema: { type: string } }
+        - { in: query, name: draftId, description: "Reads the board this draft was made for, not the one chosen now. An agent names only a draft it writes. A draft's writer agent gets its own draft's board without it", schema: { type: string } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2544,7 +2545,7 @@ paths:
       operationId: noteTicketDraft
       x-scope: act
       summary: Ask the writer to change something
-      description: Resumes the writer's session with the note, or starts a new writer if it can't be resumed. A note sent while the writer works is answered in that turn, or wakes it once the turn ends.
+      description: Resumes the writer's session with the note, or starts a new writer if it can't be resumed. A note sent while the writer works is answered in that turn, or wakes it once the turn ends. isOk says the note is saved, so don't send it again. If the writer didn't start, tone is warn and the message says why.
       tags: [Tickets]
       parameters:
         - { in: path, name: draftId, required: true, schema: { type: string } }
@@ -3240,7 +3241,7 @@ paths:
       operationId: addDictationAudio
       x-scope: act
       summary: Add the next piece of audio, and read the words heard so far
-      description: The words can still change until the dictation is finished. Send one piece at a time, in order. Audio past 15 minutes is left out. Nothing is written to disk or logged.
+      description: The words can still change until the dictation is finished. Send one piece at a time, in order. Audio past 15 minutes is left out, and `isFull` says so. Finish then, to keep the words. Nothing is written to disk or logged.
       tags: [Dictation]
       parameters:
         - { in: path, name: dictationId, required: true, schema: { type: string } }
@@ -4247,10 +4248,11 @@ components:
 
     DictationText:
       type: object
-      required: [text, isLoud]
+      required: [text, isLoud, isFull]
       properties:
         text: { type: string }
         isLoud: { type: boolean, description: The microphone is so loud that the sound is distorted }
+        isFull: { type: boolean, description: It reached 15 minutes, so audio since then was left out }
 
     HubPlace:
       type: object

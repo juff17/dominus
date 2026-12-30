@@ -3,7 +3,7 @@ import type { Logger } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { type Tmux, noServer } from '../../core/tmux.ts'
-import type { Job } from '../stopped.ts'
+import { type Job, isFinished } from '../stopped.ts'
 import { findTranscript } from '../tail.ts'
 import { CoderId, type HookedId } from './coder.ts'
 import { isHooked } from './hooked.ts'
@@ -207,6 +207,7 @@ export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLA
         startedAt: current.startedAt,
         live: isLive,
         state,
+        ...(!isLive && current.endedAt !== undefined ? { endedAt: current.endedAt } : {}),
         ...hookedOf(current),
       })
     }
@@ -287,6 +288,8 @@ export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLA
 
 export function mergeJobs(hosted: readonly Job[], legacy: readonly Job[]): Job[] {
   const ids = new Set(hosted.map(j => j.id))
-  const sessions = new Set(hosted.map(j => j.sessionId))
-  return [...hosted, ...legacy.filter(j => !ids.has(j.id) && !sessions.has(j.sessionId))]
+  const isLater = (j: Job, h: Job): boolean => !h.live && (j.live || (!isFinished(j) && j.startedAt > h.startedAt))
+  const kept = legacy.filter(j => !ids.has(j.id) && hosted.every(h => h.sessionId !== j.sessionId || isLater(j, h)))
+  const taken = new Set(kept.map(j => j.sessionId))
+  return [...hosted.filter(h => !taken.has(h.sessionId)), ...kept]
 }

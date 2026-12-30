@@ -4,7 +4,7 @@ import { isRecord, rec, str } from '../../core/json.ts'
 import { ApiError, AuthError, ForgeKind, type Repo, api, parsePrUrl } from '../../core/forge.ts'
 import { prRef, prWord } from '../../core/pr-label.ts'
 import { attach, hasFiles, uploaded } from './attachments.ts'
-import { type Caller, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
+import { type Caller, call, forgeOf, headNow, lines, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import type { Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -151,7 +151,7 @@ async function runComment(p: Stored, cx: RunCx): Promise<Ran> {
   const body = await uploaded(p, cx, f)
   if (body !== p.body) p.posted_body = body
   if (f.kind === ForgeKind.Github) {
-    await send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line })
+    await posting(p, () => send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line }))
   } else {
     const refs = rec(c.refs)
     if (!refs.head_sha) throw new Error('The proposal names no version of the MR’s diff; propose the comment again')
@@ -166,7 +166,7 @@ async function runComment(p: Stored, cx: RunCx): Promise<Ran> {
       old_path: c.old_path || c.path,
       ...(kept ? { old_line: kept[0], new_line: kept[1] } : { [line]: c.line }),
     }
-    await sendJson(cx, f, `${proj(f)}/merge_requests/${number}/discussions`, { body, position })
+    await posting(p, () => sendJson(cx, f, `${proj(f)}/merge_requests/${number}/discussions`, { body, position }))
   }
   return { message: `Posted the comment on ${str(c.path)}:${String(c.line)}` }
 }
@@ -208,7 +208,7 @@ async function buildGeneral(req: Record<string, unknown>, cx: ProposeCx) {
 async function runGeneral(p: Stored, cx: RunCx): Promise<Ran> {
   const { repo: f, number } = forgeOf(p)
   const body = await uploaded(p, cx, f)
-  await send(cx, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+  await posting(p, () => send(cx, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body }))
   return { message: `Posted the comment on ${f.project}${prRef(f.kind, number)}` }
 }
 

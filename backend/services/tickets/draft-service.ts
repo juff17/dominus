@@ -232,15 +232,19 @@ export function draftsService(w: DraftWorld) {
     return next
   }
 
+  async function stopJob(id: string, job: string | null | undefined): Promise<void> {
+    if (!job) return
+    const { ok, err } = await w.stop(job).catch((e: unknown) => ({ ok: false, err: errorMessage(e) }))
+    if (ok) log.info('draft writer stopped', { id, job })
+    else log.warn('draft writer not stopped', { id, job, err })
+  }
+
   async function resumeWriter(d: Draft, spec: DraftSpec, again: Again): Promise<WriterLink | null> {
     const live = liveWriter(d)
     const session = d.writer?.session ?? live?.id
     const cwd = d.writer?.cwd ?? spec.cwd
+    await stopJob(d.id, live?.jobId)
     if (!session || !isDir(cwd) || !w.hasSession(session, cwd)) return null
-    if (live?.jobId) {
-      const stopped = await w.stop(live.jobId)
-      if (!stopped.ok) log.warn('draft writer not stopped', { id: d.id, job: live.jobId, err: stopped.err })
-    }
     const at = w.now()
     const { err, name, jobId } = await w.start({ ...spec, cwd, coder: 'claude', resume: session }, again, titleOf(d))
     if (!err) return { name, at, session, cwd, ...(jobId ? { jobId } : {}) }
@@ -291,6 +295,7 @@ export function draftsService(w: DraftWorld) {
     const now = w.store.get(d.id)
     const next = withWriter(now ?? d, link)
     if (now) w.store.put(next)
+    else await stopJob(d.id, link.jobId)
     log.info('draft writer started', { id: d.id, revise, resumed: !!resumed, name: link.name, job: link.jobId })
     return { ok: true, value: next }
   }
@@ -426,8 +431,11 @@ export function draftsService(w: DraftWorld) {
     const d = need(id)
     if (d.state === DraftState.Filed) throw new DraftRefused('filed', 'This draft was submitted: it stays in History')
     if (filing.has(id)) throw new DraftRefused('filing', 'This draft is being submitted')
+    const isNew = d.writer && w.now() - d.writer.at < STARTING_MS
+    const job = d.writer?.isSession ? null : (liveWriter(d)?.jobId ?? (isNew ? d.writer?.jobId : null))
     w.store.remove(id)
     log.info('draft discarded', { id })
+    void stopJob(id, job)
     return d
   }
 

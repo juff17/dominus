@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from '../agents/classify.ts'
 import type { RunResult } from '../core/proc.ts'
+import type { Host } from '../agents/coders/host.ts'
+import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { type AgentWorld, agentServices } from './agents.ts'
+
+process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'agents-settings-')), 'settings.json')
 
 type Call = string[]
 const okRun = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
 const failRun = (err: string): RunResult => ({ ok: false, out: '', err, exit: 1 })
 
-function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined, claudeDir = '/c') {
+function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined, claudeDir = '/c', over: Partial<AgentWorld> = {}) {
   const calls: Call[] = []
   const record = (call: Call) => {
     calls.push(call)
@@ -30,6 +34,7 @@ function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = 
     processes: () => [],
     kill: () => {},
     markStopped: () => {},
+    ...over,
   } as unknown as AgentWorld
   return { svc: agentServices(w), calls }
 }
@@ -130,4 +135,38 @@ test('a second answer while the first is still checking the screen sends no key,
   const { svc, calls } = world([asking], call => (call.includes('capture-pane') ? okRun(screen) : undefined), claudeDir)
   await Promise.all([svc.answer(asking, true), svc.answer(asking, true)])
   assert.equal(calls.filter(c => c.includes('send-keys')).length, 1, 'Refuse a second key press while the first is still checking the screen. It could land on the next dialog and approve a call the user never saw.')
+})
+
+type Started = Parameters<Host['start']>[0]
+function hosted(agents: Agent[] = []) {
+  const started: Started[] = []
+  const host = {
+    has: () => true,
+    stop: async () => okRun(),
+    remove: async () => okRun(),
+    start: async (spec: Started) => (started.push(spec), { ok: true, job: { id: 'job9' } }),
+  } as unknown as Host
+  return { ...world(agents, () => undefined, '/c', { host, fetchFirst: () => false }), started }
+}
+
+test('closing an Antigravity agent names the command that opens it again', async () => {
+  const a = agent({ jobId: 'job3', coder: 'antigravity' })
+  assert.equal((await hosted([a]).svc.close(a, 'bg')).message, 'Stopped Run the suite; agy --conversation fin resumes it')
+  const failed = agent({ jobId: 'job3', coder: 'antigravity', stopped: true, failed: true })
+  assert.equal((await hosted([failed]).svc.close(failed, 'bg')).message, 'Removed Run the suite; agy --conversation fin still opens its conversation')
+})
+
+test('an Antigravity agent starts in a worktree made for it, and one that can’t be sandboxed is refused before any is made', async () => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'agents-repo-')))
+  mkdirSync(join(repo, '.git'))
+  const spec = { kind: 'task', cwd: repo, prompt: 'Fix the export', worktree: true, coder: 'antigravity' } as const
+  const made = hosted()
+  assert.equal((await made.svc.start(spec)).isOk, true)
+  const path = join(repo, '.claude', 'worktrees', 'fix-the-export')
+  assert.deepEqual([made.calls.some(c => c.includes('worktree') && c.includes(path)), made.started[0]?.cwd], [true, path])
+  assert.ok(made.started[0]?.argv.some(x => x.includes(MADE_WORKTREE)))
+  const refused = hosted()
+  const r = await refused.svc.start({ ...spec, sandbox: true })
+  assert.deepEqual([r.isOk, refused.calls, refused.started], [false, [], []])
+  assert.match(r.message, /sandboxed/)
 })

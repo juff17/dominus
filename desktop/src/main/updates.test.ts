@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Notice } from './notices.ts'
-import { newerRelease, pluginVersion, skewStep, watchReleases } from './updates.ts'
+import { newerRelease, oneAtATime, pluginVersion, skewStep, watchReleases } from './updates.ts'
 
 const latest = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 
@@ -39,6 +39,21 @@ test('a mismatched dominusd is restarted once, then shown', () => {
   assert.equal(skewStep('2.1.0', '', false), 'same', 'an old dominusd says no build: nothing to compare')
   assert.equal(skewStep('2.1.0', '2.0.0', false), 'restart')
   assert.equal(skewStep('2.1.0', '2.0.0', true), 'notice')
+})
+
+test('a connection that arrives while the version check runs is checked after it, once however many there were', async () => {
+  const ends: (() => void)[] = []
+  const check = oneAtATime(() => new Promise<void>(r => void ends.push(r)))
+  const first = check()
+  await check()
+  await check()
+  assert.equal(ends.length, 1, 'never two at once')
+  ends[0]?.()
+  await new Promise(setImmediate)
+  assert.equal(ends.length, 2)
+  ends[1]?.()
+  await first
+  assert.equal(ends.length, 2)
 })
 
 test('the dominus plugin Claude Code installed for the user, from installed_plugins.json', () => {

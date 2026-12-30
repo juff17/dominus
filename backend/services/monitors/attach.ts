@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 
 import { isRecord } from '../../core/json.ts'
-import type { Logger } from '../../core/log.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
 import { settingsFile } from '../../settings/settings.ts'
 import { Until } from '../../settings/catalog.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
@@ -77,6 +77,18 @@ export function isArming(url: string, attached: Attached, rows: readonly RunRow[
   const want = sameUrl(url)
   const at = Math.max(0, ...Object.entries(attached).flatMap(([u, r]) => (sameUrl(u) === want ? [r.at] : [])))
   return now - at < ARMING_MS && !rows.some(r => !r.standIn && sameUrl(r.url) === want && r.m.startedAt > at - ARMING_MS)
+}
+
+export function disarm(d: { attached: Attached }, urls: Iterable<string>, startedAt: number, log: Pick<Logger, 'warn'>, now = Date.now(), file = attachedFile()): void {
+  const wanted = new Set([...urls].map(sameUrl))
+  if (!Object.keys(d.attached).some(u => wanted.has(sameUrl(u)))) return
+  const isIts = (u: string, r: AttachRecord): boolean => wanted.has(sameUrl(u)) && startedAt > r.at - ARMING_MS
+  const aged = (r: AttachRecord): AttachRecord => ({ ...r, at: Math.min(r.at, now - ARMING_MS) })
+  try {
+    d.attached = updateStateFile({ file, parse: attachedOf }, onDisk => Object.fromEntries(Object.entries(onDisk).map(([u, r]) => [u, isIts(u, r) ? aged(r) : r])), true)
+  } catch (err) {
+    log.warn('attach records not written', { path: file, err: errorMessage(err) })
+  }
 }
 
 export function recordAttached(urls: readonly string[], o: AttachOptions, now: number, file = attachedFile()): Attached {

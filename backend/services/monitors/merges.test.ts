@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import type { HostResult, Pr } from './forge.ts'
-import { MOST_TRIES, mergeWatch, stateOf, statePath } from './merges.ts'
+import { ASK_OPEN_MS, KEEP_OPEN_MS, MOST_AWAY, MOST_TRIES, mergeWatch, stateOf, statePath } from './merges.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'merges-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -18,6 +18,7 @@ const host = (prs: Pr[], ok = true): HostResult => ({ forge: 'gh', host: 'github
 
 function watch(answers: Record<string, unknown[]>, file = newFile()) {
   const calls: string[] = []
+  const clock = { now: 1000 }
   const w = mergeWatch({
     call: async (_forge, _host, path) => {
       calls.push(path)
@@ -27,8 +28,9 @@ function watch(answers: Record<string, unknown[]>, file = newFile()) {
     },
     log: quiet,
     file,
+    now: () => clock.now,
   })
-  return { w, calls }
+  return { w, calls, clock }
 }
 
 test('reads the state of a GitHub and a GitLab PR', () => {
@@ -85,6 +87,52 @@ test('a state that cannot be read is asked again on the next list, then given up
   await failing.w.seen([host([pr(2)])])
   for (let i = 0; i < MOST_TRIES + 2; i++) await failing.w.seen([host([])])
   assert.equal(failing.calls.length, MOST_TRIES)
+})
+
+test('a PR that leaves the list while still open is asked about now and then, also after a restart, so its merge is seen', async () => {
+  const file = newFile()
+  const path = 'repos/u/app/pulls/1'
+  const before = watch({ [path]: [{ state: 'open' }, { state: 'open' }] }, file)
+  await before.w.seen([host([pr(1)])])
+  assert.deepEqual(await before.w.seen([host([])]), [])
+  await before.w.seen([host([])])
+  assert.equal(before.calls.length, 1)
+  before.clock.now += ASK_OPEN_MS
+  assert.deepEqual(await before.w.seen([host([], false)]), [], 'a host that is down is not asked')
+  assert.equal(before.calls.length, 1)
+  assert.deepEqual(await before.w.seen([host([])]), [])
+  assert.equal(before.calls.length, 2)
+  before.w.save()
+
+  const after = watch({ [path]: [{ state: 'open' }, new Error('down'), { merged: true }] }, file)
+  await after.w.seen([host([])])
+  after.clock.now += ASK_OPEN_MS
+  assert.deepEqual(await after.w.seen([host([])]), [], 'a failed read is not a merge')
+  assert.deepEqual((await after.w.seen([host([])])).map(g => [g.pr.number, g.state]), [[1, 'merged']])
+  after.clock.now += ASK_OPEN_MS
+  assert.deepEqual(await after.w.seen([host([])]), [])
+  assert.equal(after.calls.length, 3)
+})
+
+test('PRs that left the list while open are not asked about forever', async () => {
+  const paths = Array.from({ length: MOST_AWAY + 2 }, (_, i) => i + 1)
+  const answers = () => Object.fromEntries(paths.map(n => [`repos/u/app/pulls/${n}`, Array.from({ length: 3 }, () => ({ state: 'open' }))]))
+  const many = watch(answers())
+  await many.w.seen([host(paths.map(pr))])
+  await many.w.seen([host([])])
+  many.calls.length = 0
+  many.clock.now += ASK_OPEN_MS
+  await many.w.seen([host([])])
+  assert.equal(many.calls.length, MOST_AWAY)
+
+  const old = watch(answers())
+  await old.w.seen([host([pr(1)])])
+  await old.w.seen([host([])])
+  old.clock.now += KEEP_OPEN_MS + 1
+  await old.w.seen([host([])])
+  old.clock.now += ASK_OPEN_MS
+  await old.w.seen([host([])])
+  assert.equal(old.calls.length, 2)
 })
 
 test('a PR that comes back to the list is no longer asked about', async () => {

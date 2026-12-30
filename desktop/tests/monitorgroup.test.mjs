@@ -99,7 +99,7 @@ test('folded, the sidebar counts monitors too, and opens them in a list', async 
 })
 
 test('a monitor’s More actions menu opens over the pane: whole, with no scroll bar, and closed by Escape or a click away', async () => {
-  rmSync(join(t.w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', '1005-jira-handed.json'))
+  rmSync(join(t.w.env.XDG_STATE_HOME, 'dominus', 'approvals', '1005-jira-handed.json'))
   await nav('monitors')
   await page.locator('[data-monitor="s-mon:t1"]').click()
   const about = page.locator('.run-about')

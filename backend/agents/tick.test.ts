@@ -89,6 +89,7 @@ function agentd(opts: Fake = {}) {
     claudeDir: box.claude,
     run,
     state: run,
+    approvals: join(run, 'approvals'),
     jobsDir: join(run, 'jobs'),
     tabsSocket: 'tabs-sock',
     scanProcs: () => procs.slice(),
@@ -568,7 +569,7 @@ test('the job list is asked for with --all, because without it Claude Code leave
   const run = join(box.root, `run-${Math.random().toString(36).slice(2)}`)
   for (const d of ['reviewed', 'stopped', 'clients']) mkdirSync(join(run, d), { recursive: true })
   const runner: Runner = async args => ({ ok: true, out: args.includes('agents') ? JSON.stringify(args.includes('--all') ? REBOOT_JOBS : []) : '', err: '', exit: 0 })
-  const d = createAgentd({ runner, now: () => BASE, claudeDir: box.claude, run, state: run, tabsSocket: 'tabs-sock', scanProcs: () => [] })
+  const d = createAgentd({ runner, now: () => BASE, claudeDir: box.claude, run, state: run, approvals: join(run, 'approvals'), tabsSocket: 'tabs-sock', scanProcs: () => [] })
   try {
     assert.ok((await listedTick(d)).some(a => a.id === 'mid-turn'))
   } finally {
@@ -582,6 +583,20 @@ test('a failed job leaves the board three days after its last write', async () =
   assert.ok((await listedTick(d)).some(a => a.id === 'mid-turn'))
   tick(3 * DAY)
   assert.ok(!(await listedTick(d)).some(a => a.id === 'mid-turn'))
+})
+
+test('a hosted agent lost in a reboot shows for three days from when that was noticed, however old its transcript', async () => {
+  setRestart(false)
+  const { d, run, tick } = agentd()
+  const jobs = join(run, 'jobs')
+  mkdirSync(jobs, { recursive: true })
+  const write = (id: string, o: object) => writeFileSync(join(jobs, `${id}.json`), JSON.stringify({ id, coder: 'claude', sessionId: `s-${id}`, cwd: '/p/dominus', name: id, program: 'claude', args: [], startedAt: BASE - 9 * DAY, ...o }))
+  write('aa11bb22', {})
+  write('cc33dd44', { endedAt: BASE - 8 * DAY, exitCode: 1 })
+  const failed = async () => (await listedTick(d)).filter(a => a.failed).map(a => a.jobId)
+  assert.deepEqual(await failed(), ['aa11bb22'])
+  tick(3 * DAY)
+  assert.deepEqual(await failed(), [])
 })
 
 test('a hosted Claude session, whose own file says interactive, is a background agent with its job and role', async t => {
@@ -683,7 +698,7 @@ test('every tmux and claude call from the tick has a time limit, so one hung tmu
     return { ok: true, out: args.includes('agents') ? JSON.stringify(JOBS) : '', err: '', exit: 0 }
   }
   let clock = BASE
-  const d = createAgentd({ runner, now: () => clock, claudeDir: box.claude, run, state: run, tabsSocket: 'tabs-sock', scanProcs: () => [] })
+  const d = createAgentd({ runner, now: () => clock, claudeDir: box.claude, run, state: run, approvals: join(run, 'approvals'), tabsSocket: 'tabs-sock', scanProcs: () => [] })
   try {
     await d.tick()
     clock += 5000

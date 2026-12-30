@@ -89,10 +89,10 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
   }
   assert.deepEqual([(await put('/v1/flags', { flags: [] })).body.type, (await call('POST', '/v1/mcp/sessions', {}, mcp)).status], ['unknown-caller', 201])
 
-  const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
-  w.box.write(join(run, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })
-  w.box.write(join(run, 'approvals', '1009-reply-perm.json'), { id: '1009-reply-perm', kind: 'reply', status: 'pending', at: Date.now(), title: 'Not yours', claude_session: 's-perm' })
-  w.box.write(join(run, 'notes', 'note-perm.json'), { title: 'Not yours', message: 'flaky', session: 's-perm', pane: '', at: Date.now() })
+  const closed = join(w.box.env.XDG_STATE_HOME, 'dominus')
+  w.box.write(join(closed, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })
+  w.box.write(join(closed, 'approvals', '1009-reply-perm.json'), { id: '1009-reply-perm', kind: 'reply', status: 'pending', at: Date.now(), title: 'Not yours', claude_session: 's-perm' })
+  w.box.write(join(closed, 'notes', 'note-perm.json'), { title: 'Not yours', message: 'flaky', session: 's-perm', pane: '', at: Date.now() })
   try {
     const all = (await get('/v1/snapshot')).body
     assert.ok(all.proposals.some(p => p.id === '1009-reply-perm'))
@@ -109,11 +109,11 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     assert.equal((await call('GET', '/v1/proposals/1009-reply-perm', undefined, mcp)).status, 404)
     assert.equal((await call('GET', '/v1/proposals/1008-retry-mon', undefined, mcp)).status, 200)
     assert.equal((await call('DELETE', '/v1/notes/note-perm', undefined, mcp)).status, 404)
-    assert.ok(readdirSync(join(run, 'notes')).includes('note-perm.json'))
+    assert.ok(readdirSync(join(closed, 'notes')).includes('note-perm.json'))
 
     const made = await call('POST', '/v1/notes', { title: 'gizmo #77', message: 'Pipeline failed\non test:unit', detail: 'failed "CI" on main', url: 'https://gitlab.com/gizmo/-/pipelines/9' }, mcp)
     assert.deepEqual([made.status, made.body.message, made.body.detail, made.body.url], [201, 'Pipeline failed on test:unit', 'failed "CI" on main', 'https://gitlab.com/gizmo/-/pipelines/9'])
-    const written = JSON.parse(readFileSync(join(run, 'notes', `${made.body.id}.json`), 'utf8'))
+    const written = JSON.parse(readFileSync(join(closed, 'notes', `${made.body.id}.json`), 'utf8'))
     assert.deepEqual([written.session, written.title], ['s-mon', 'gizmo #77'])
     const shown = (await call('GET', '/v1/snapshot', undefined, mcp)).body.notes.find(n => n.file === made.body.id)
     assert.deepEqual([shown?.detail, shown?.url], ['failed "CI" on main', 'https://gitlab.com/gizmo/-/pipelines/9'])
@@ -124,8 +124,8 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     const yours = await post('/v1/notes', { title: 't', message: 'm' })
     assert.deepEqual([yours.status, yours.body.type], [403, 'unknown-caller'])
   } finally {
-    rmSync(join(run, 'approvals', '1008-retry-mon.json'), { force: true })
-    rmSync(join(run, 'approvals', '1009-reply-perm.json'), { force: true })
-    rmSync(join(run, 'notes', 'note-perm.json'), { force: true })
+    rmSync(join(closed, 'approvals', '1008-retry-mon.json'), { force: true })
+    rmSync(join(closed, 'approvals', '1009-reply-perm.json'), { force: true })
+    rmSync(join(closed, 'notes', 'note-perm.json'), { force: true })
   }
 })

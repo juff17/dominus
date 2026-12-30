@@ -19,7 +19,7 @@ import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
 import { windowList } from './windows.ts'
-import { SkewStep, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
+import { SkewStep, installedPlugin, isDev, oneAtATime, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
@@ -27,7 +27,6 @@ const HERE = import.meta.dirname
 let stop: (() => void) | null = null
 let releases: ReturnType<typeof watchReleases> | null = null
 let restartedDaemon = false
-let checkingSkew = false
 
 const PID_FILE = file('desktopPid')
 
@@ -61,9 +60,7 @@ function checkPlugin(): void {
   notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
 }
 
-async function checkSkew(): Promise<void> {
-  if (checkingSkew) return
-  checkingSkew = true
+const checkSkew = oneAtATime(async () => {
   try {
     const r = await call('GET', '/v1/health')
     const daemon = r.status === 200 ? String((r.body as { build?: unknown }).build ?? '') : ''
@@ -79,10 +76,8 @@ async function checkSkew(): Promise<void> {
     await runCli(['restart', '--daemon'], { wait: true })
   } catch (err) {
     log.warn('skew check failed', { err: errorMessage(err) })
-  } finally {
-    checkingSkew = false
   }
-}
+})
 
 const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 540 }
 const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }

@@ -43,6 +43,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
     note: (_x, title, message) => `n${notes.push(`${title}: ${message}`)}`,
     dropNote: id => void calls.push(['dropNote', id]),
     dropHold: x => void calls.push(['dropHold', x.id]),
+    isAntigravity: () => false,
     isHeld: () => true,
     isTrusted: () => false,
     command: id => `wait ${id}`,
@@ -519,4 +520,40 @@ test('a saved place it can’t read is left out, and logged with the reason', as
   const { w } = setup(dir, { log: { ...log, warn: (...said) => void warned.push(said) } })
   assert.deepEqual(w.views()[0]?.reads, ['prod-1/ns/api'])
   assert.deepEqual(warned, [['saved place unreadable', { id: 'wabcde', place: 'prod-1', err: 'It names no service to read' }]])
+})
+
+test('a watcher that ran in Antigravity is started anew in Claude Code with its whole request, and its old session closed', async () => {
+  const a = setup()
+  await a.w.start(ask)
+  await a.w.step()
+  a.w.close()
+  const starts: string[] = []
+  const b = setup(a.dir, { isNewLogin: true, start: async (_x, prompt) => (starts.push(prompt), { isOk: true, message: '', jobId: 'job-2' }) })
+  b.state.agents = [agent({ stopped: true, failed: true, coder: 'antigravity' })]
+  b.at.now = a.at.now + 1000
+  await b.w.step()
+  await b.w.step()
+  assert.equal(starts.length, 1)
+  assert.match(starts[0], /^Dominus log watcher wabcde\nThe user asks: Tell me if payments break\n[\s\S]*The waiting command: wait wabcde\n\nYou take over this watch.*prod-1\/ns\/api/)
+  assert.deepEqual(b.calls.filter(c => c[0] !== 'claim'), [['close', 's1']])
+  const [x] = b.w.views()
+  assert.deepEqual([x.state, x.jobId, b.w.get('wabcde')?.session], ['running', 'job-2', ''])
+  b.state.agents = [agent({ id: 's2', jobId: 'job-2' })]
+  await b.w.step()
+  assert.equal(b.w.get('wabcde')?.session, 's2')
+  b.w.close()
+})
+
+test('a watcher from Antigravity that can’t start in Claude Code keeps its session and says why', async () => {
+  const a = setup()
+  await a.w.start(ask)
+  await a.w.step()
+  a.w.close()
+  const b = setup(a.dir, { isNewLogin: true, isAntigravity: s => s === 's1', start: async () => ({ isOk: false, message: 'Claude Code isn’t installed' }) })
+  b.state.agents = [agent({ stopped: true })]
+  b.at.now = a.at.now + 1000
+  await b.w.step()
+  assert.deepEqual([b.calls.filter(c => c[0] !== 'claim'), b.w.get('wabcde')?.session], [[], 's1'])
+  assert.match(b.w.get('wabcde')?.why ?? '', /isn’t installed/)
+  b.w.close()
 })

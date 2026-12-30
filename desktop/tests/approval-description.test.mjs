@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { commentSource, launch } from './harness.mjs'
+import { commentSource, launch, until } from './harness.mjs'
 import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const MARKED = '**Saved in `lib/run.js`.**\n\n- [x] tested\n\n<details><summary>More</summary>\n\n~~Old~~ way\n\n</details>'
@@ -26,7 +26,7 @@ after(async () => {
 })
 
 async function propose(id, more) {
-  const approvals = join(t.w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const approvals = join(t.w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
   const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
   const { lease, head } = push
   writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, at: Date.now(), body: 'Retries three times.\n\nA new line.', body_was: 'Retries three times.\n\nA line that goes.', ...more({ lease, head }) }))
@@ -66,7 +66,7 @@ async function shows(comment) {
 test('approvals: a comment shows formatted, and its Markdown can be edited', async () => {
   const id = '2003-general-gizmo'
   const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
-  writeFileSync(join(t.w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now(), title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body: MARKED, where: 'gizmo #77' }))
+  writeFileSync(join(t.w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now(), title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body: MARKED, where: 'gizmo #77' }))
   await t.nav('approvals')
   await t.page.locator(`[data-proposal="${id}"]`).click()
   const comment = t.page.getByRole('article', { name: 'Comment' })
@@ -76,6 +76,21 @@ test('approvals: a comment shows formatted, and its Markdown can be edited', asy
   await (await commentSource(t.page)).fill('Now *this*.')
   await t.page.getByRole('region', { name: 'Comment', exact: true }).getByText('Preview', { exact: true }).click()
   assert.equal(await comment.locator('i').innerText(), 'this')
+})
+
+test('approvals: a note shown because nothing else waits stays when a proposal arrives', async () => {
+  const approvals = join(t.w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
+  const retry = JSON.parse(readFileSync(join(approvals, '1003-retry.json'), 'utf8'))
+  for (const f of readdirSync(approvals).filter(f => f.endsWith('.json'))) rmSync(join(approvals, f))
+  await until('Approvals to hold no proposal', async () => (await t.page.locator('[data-proposal]').count()) === 0)
+  await t.nav('board')
+  await t.nav('approvals')
+  const note = t.page.getByTestId('note-detail')
+  await note.waitFor()
+  writeFileSync(join(approvals, '2009-retry.json'), JSON.stringify({ ...retry, id: '2009-retry', at: Date.now() }))
+  await t.page.locator('[data-proposal="2009-retry"]').waitFor()
+  assert.equal(await note.getByRole('button', { name: 'Dismiss', exact: true }).count(), 1)
+  assert.equal(await t.page.getByTestId('proposal-title').count(), 0)
 })
 
 test('approvals: what was posted shows formatted in the history', async () => {

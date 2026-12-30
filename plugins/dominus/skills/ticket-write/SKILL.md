@@ -39,9 +39,9 @@ MCP server or CLI: only the user files it, from the desktop app.
 1. **Read the draft.** `get_ticket_draft` with the id gives its version, its
    title and body as they are now (the user may have edited them), its
    images, its fields and the user's notes.
-2. **Read the fields.** `ticket_fields` gives the issue types, priorities,
-   components and any required field the board's project has, with their
-   ids. Pick the type that fits (a bug is a Bug, most else a Story or Task),
+2. **Read the fields.** `ticket_fields` with the draft's id gives the issue
+   types, priorities, components and any required field the project of the
+   draft's board has, with their ids. Pick the type that fits (a bug is a Bug, most else a Story or Task),
    and set every required field, so the draft files first time.
 3. **Read the code** the ticket is about, so the requirements name real files,
    services and behaviour, and the scope is right. Read each image the prompt

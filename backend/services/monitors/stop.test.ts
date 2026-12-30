@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { monitorsOf } from '../../agents/board.ts'
-import type { Agent } from '../../agents/classify.ts'
+import { type Agent, classify } from '../../agents/classify.ts'
+import { emptyTranscript } from '../../agents/transcript.ts'
 import type { Proc } from '../../core/procfs.ts'
 import { type StopMonitorWorld, stopMonitor, stopMonitorCheck } from './stop.ts'
 import { pullUrl } from '../../../tests/fixtures/names.ts'
@@ -20,6 +21,7 @@ function world(over: Partial<StopMonitorWorld> = {}) {
     processes: () => [{ ...proc, pid: 99, ppid: 1 }, proc],
     kill: (pid, signal) => void killed.push([pid, signal]),
     markStopped: (session, task) => void marked.push(`${session} ${task}`),
+    close: async () => assert.fail('its session stays'),
     log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     ...over,
   }
@@ -51,4 +53,27 @@ test('a monitor that could not be stopped is not marked stopped, and says why', 
   assert.deepEqual([r.isOk, r.message, denied.marked], [false, 'Couldn’t stop PR 7: EPERM', []])
   const unread = world({ processes: () => { throw new Error('no /proc') } })
   assert.deepEqual([(await stopMonitor(monitor(), unread.w)).isOk, unread.killed, unread.marked], [false, [], []])
+})
+
+const agy = (jobId?: string, stopped?: Set<string>): Agent =>
+  classify({ session: { sessionId: 's1', pid: 40, cwd: '/p/app', kind: 'bg', status: 'idle', startedAt: 1, coder: 'antigravity', ...(jobId ? { jobId } : {}) }, t: emptyTranscript(), launched: `/dominus:pr-babysit ${pullUrl(7)}`, stopped, now: 2 })
+
+test('an Antigravity monitor is its whole session, so stopping it closes that and its row goes', async () => {
+  const closed: string[] = []
+  const a = agy('job1')
+  const { w, killed, marked } = world({ agents: () => [a], close: async x => (closed.push(x.id), { isOk: true, tone: 'ok', message: 'Stopped' }) })
+  assert.equal((await stopMonitor(monitor(a), w)).isOk, true)
+  assert.deepEqual([closed, killed, marked], [['s1'], [], ['s1 watcher']])
+  assert.deepEqual(agy('job1', new Set(['watcher'])).monitors, [])
+})
+
+test('an Antigravity monitor that can’t be closed, or runs in the user’s own terminal, stays and says so', async () => {
+  const a = agy('job1')
+  const failing = world({ agents: () => [a], close: async () => ({ isOk: false, tone: 'bad', message: 'Couldn’t close it' }) })
+  assert.deepEqual([(await stopMonitor(monitor(a), failing.w)).message, failing.marked], ['Couldn’t close it', []])
+  const own = agy()
+  const outside = world({ agents: () => [own] })
+  const r = await stopMonitor(monitor(own), outside.w)
+  assert.deepEqual([r.isOk, outside.marked], [false, []])
+  assert.match(r.message, /Close it there/)
 })

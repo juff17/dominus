@@ -14,11 +14,12 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
 const { engine, fileStore, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
 const { MAX_S } = await import('./forge.ts')
 const { WAIT_MS } = await import('../../core/api.ts')
+const { SEND_MS } = await import('../../release/cli.ts')
 type World = import('./engine.ts').World
 type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
 const { LockHeld } = await import('../../core/lock.ts')
-const { OutdatedError } = await import('./types.ts')
+const { OnlyUserError, OutdatedError } = await import('./types.ts')
 const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
 
 const who = { session: 's-1', pane: '%3', tmux: '' }
@@ -428,7 +429,7 @@ test('reject, dismiss and withdraw; none while an approval runs, which also refu
   }
 })
 
-test('an agent may approve its own only while the kind is set to agent, never a deploy or one that must ask', async () => {
+test('an agent may approve its own only while the kind is set to agent or automatic, never a deploy or one that must ask', async () => {
   const kind = fakeKind()
   let gate: Gate = 'agent'
   const { w, done } = world(kind, () => rulesWith({ 'github-answer-rest-reply': { gate }, 'github-flaky-pr-retry': { gate: 'agent' } }))
@@ -441,6 +442,9 @@ test('an agent may approve its own only while the kind is set to agent, never a 
     assert.equal(e.mayAgentApprove(p), false, 'read at call time')
     assert.equal(e.mayAgentApprove((await e.propose({ kind: 'deploy' }, who)).p), false)
     assert.equal(e.mayAgentApprove((await e.propose({ kind: 'retry', body: 'briefed' }, who)).p), false)
+    gate = 'auto'
+    assert.equal(e.mayAgentApprove(p), true, 'a rule made automatic lets the ones already waiting through')
+    assert.equal(e.mayAgentApprove((await e.propose({ kind: 'deploy', thing: 2 }, who)).p), false)
     gate = 'agent'
     const r = await e.approve(p.id, { by: 'agent' })
     const stored = w.store.load(p.id)
@@ -461,6 +465,10 @@ test("the deadline: a step that sends refuses to start with under a minute and a
 
 test('the approval clock outlasts its slowest step, a push, so no push is cut off part way', () => {
   assert.ok(DEADLINE_S > MAX_S, `The ${DEADLINE_S} s approval clock must stay longer than its slowest step, a ${MAX_S} s push, or a push is cut off part way. Raise DEADLINE_S or shorten MAX_S.`)
+})
+
+test('an update waits longer than the approval clock before it kills dominusd, so it never cuts off a send', () => {
+  assert.ok(SEND_MS > (DEADLINE_S + 10) * 1000, 'dominusd finishes what is being sent before it ends. Keep SEND_MS in backend/release/cli.ts above DEADLINE_S, with room to stop in.')
 })
 
 test('a ?wait=true call waits longer than the approval behind it, so the client never reports a failure for one that succeeded', () => {
@@ -671,6 +679,60 @@ test('what you ask for yourself runs at once, whatever the rules say', async () 
     await assert.rejects(e.propose({ kind: 'retry' }, who))
     const mine = await e.propose({ kind: 'retry', body: 'briefed' }, { session: '', pane: '', tmux: '' }, true)
     assert.deepEqual([(await mine.started)?.status, w.store.history().at(-1)?.auto], ['done', false])
+  } finally {
+    done()
+  }
+})
+
+test('a post that got no answer is sent again only by you, also when its agent proposes it anew', async () => {
+  let isAnswered = false
+  const sent: string[] = []
+  const kind = fakeKind({
+    build: async req => ({ kind: String(req.kind), title: 'Comment', key: 'general:0123456789ab', pr, body: String(req.body) }),
+    kinds: ['reply'],
+    mustAsk: () => false,
+    run: async p => {
+      sent.push(String(p.body))
+      if (!isAnswered) throw new OnlyUserError('No answer came back')
+      return { message: 'Posted' }
+    },
+  })
+  const { w, done } = world(kind, () => rulesWith({ 'github-answer-rest-reply': { gate: 'auto' } }))
+  try {
+    const e = engine(w)
+    const first = await e.propose({ kind: 'reply', body: 'one' }, who)
+    assert.equal((await first.started)?.status, 'failed')
+    assert.equal(e.mayAgentApprove(w.store.load(first.p.id) as Stored), false)
+    assert.deepEqual([(await e.approve(first.p.id, { by: 'agent' })).message, sent], ['No answer came back', ['one']])
+    assert.equal(e.withdraw(first.p.id).ok, true)
+    const again = await e.propose({ kind: 'reply', body: 'one' }, who)
+    assert.deepEqual([again.policy, again.started, sent], ['ask', null, ['one']])
+    assert.match(String(again.p.briefing), /may be posted already/)
+    isAnswered = true
+    assert.equal((await e.approve(again.p.id)).ok, true)
+    assert.equal((await e.propose({ kind: 'reply', body: 'next' }, who)).policy, 'auto', 'one that went through lifts it')
+    await e.settled()
+  } finally {
+    done()
+  }
+})
+
+test('a settled proposal is forgotten after a week, and one that failed or waits is not', async () => {
+  const { w, done } = world(fakeKind())
+  let now = 1000
+  w.now = () => now
+  try {
+    const e = engine(w)
+    const [posted, failed, waiting] = await Promise.all([{ thing: 1 }, { thing: 2, body: 'fail' }, { thing: 3 }].map(async o => (await e.propose({ kind: 'reply', ...o }, who)).p.id))
+    await e.approve(posted)
+    await e.approve(failed)
+    const left = () => w.store.every().map(p => p.id).sort()
+    now += 6 * 24 * 3600_000
+    await e.tick()
+    assert.deepEqual(left(), [posted, failed, waiting].sort())
+    now += 2 * 24 * 3600_000
+    await e.tick()
+    assert.deepEqual(left(), [failed, waiting].sort())
   } finally {
     done()
   }

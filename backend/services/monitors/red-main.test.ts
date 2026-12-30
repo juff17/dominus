@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -70,6 +70,21 @@ test('a reboot clears the notes, so a run still red is told once more, and its p
   s.runs = [run(3, 'success')]
   await make('b').look()
   assert.equal(s.notes.size, 0)
+})
+
+test('a note told by a version that saved no login is not told again after the update, but is after the next reboot', async () => {
+  const { s, make, file } = world()
+  s.runs = [run(2, 'failure')]
+  await make().look()
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  for (const x of Object.values<{ login?: string }>(saved.told)) delete x.login
+  writeFileSync(file, JSON.stringify(saved))
+  s.notes.clear()
+  await make().look()
+  await make().look()
+  assert.equal(s.n, 1)
+  await make('b').look()
+  assert.deepEqual([...s.notes.keys()], ['n2'])
 })
 
 test('the note goes once main passes, and a later failure or a failed rerun is told again', async () => {

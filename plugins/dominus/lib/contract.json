@@ -2,6 +2,7 @@
   "dirs": {
     "run": { "env": "XDG_RUNTIME_DIR", "fallback": "/tmp", "name": "agent-hub" },
     "state": { "env": "XDG_STATE_HOME", "fallback": "~/.local/state", "name": "agent-hub" },
+    "closedState": { "env": "XDG_STATE_HOME", "fallback": "~/.local/state", "name": "dominus" },
     "cache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "agent-hub" },
     "layoutCache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "ghostty-layout" }
   },
@@ -12,8 +13,8 @@
     "images": { "dir": "state", "path": "images", "override": "AGENT_HUB_IMAGES" },
     "diagrams": { "dir": "state", "path": "diagrams" },
     "recents": { "dir": "cache", "path": "recents.json" },
-    "approvals": { "dir": "run", "path": "approvals" },
-    "notes": { "dir": "run", "path": "notes" },
+    "approvals": { "dir": "closedState", "path": "approvals" },
+    "notes": { "dir": "closedState", "path": "notes" },
     "sessions": { "dir": "run", "path": "sessions" },
     "jobs": { "dir": "state", "path": "jobs", "override": "DOMINUS_JOBS_DIR" },
     "stopRequests": { "dir": "run", "path": "stop-requests" },

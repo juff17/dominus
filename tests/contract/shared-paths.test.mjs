@@ -139,6 +139,17 @@ test('the sandbox protects the state folder the contract names', () => {
   assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
 })
 
+test('a sandboxed agent can’t write what waits in Approvals or the notes, also one started before they moved there', () => {
+  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
+  const { fallback, name } = contract.dirs.closedState
+  for (const f of ['approvals', 'notes']) {
+    assert.equal(contract.files[f].dir, 'closedState', `${f} left the closed state folder. dominusd acts on these files, so keep them where no sandboxed agent can write.`)
+    const path = `${fallback}/${name}/${contract.files[f].path}`
+    assert.deepEqual(fs.allowWrite.filter(w => path.startsWith(`${w}/`)), [], `${path} is under a folder the sandbox opens. A session started before its rules changed could forge an approval.`)
+  }
+  assert.ok(fs.denyWrite.includes(`${fallback}/${name}`), 'an agent whose own folder holds it can’t write it either')
+})
+
 function homePaths() {
   const box = sandbox('shared-paths-home')
   try {

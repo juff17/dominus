@@ -10,12 +10,17 @@ import { open } from './open.ts'
 import { type PostedOn, retractKinds } from './retract.ts'
 import { comment, general } from './review.ts'
 import type { Kind } from './types.ts'
-import { worktree } from './worktree.ts'
+import { type TreeUsers, worktreeKind } from './worktree.ts'
 
 let past: ApprovalHistory | null = null
 export const postedOn: PostedOn = url => (past ??= approvalHistory({ file: APPROVAL_HISTORY, log: logger('approvals') })).postedOn(url)
 
-const KINDS: readonly Kind[] = [...BABYSIT_KINDS, follow, job, open, comment, general, ...retractKinds(postedOn), jira, notice, worktree]
+let treeUsers: TreeUsers = () => null
+export const treeUsersFrom = (of: TreeUsers): void => {
+  treeUsers = of
+}
+
+const KINDS: readonly Kind[] = [...BABYSIT_KINDS, follow, job, open, comment, general, ...retractKinds(postedOn), jira, notice, worktreeKind(path => treeUsers(path))]
 
 const kindNamed = (name: string): Kind | undefined => KINDS.find(k => k.kinds.includes(name))
 

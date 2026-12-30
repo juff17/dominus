@@ -14,7 +14,7 @@ const proposal = id => async t => {
 }
 
 const githubProof = async t => {
-  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const { XDG_STATE_HOME } = t.w.box.env
   const id = '1010-general-gizmo'
   const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '2-proof', '0')
   mkdirSync(kept, { recursive: true })
@@ -22,19 +22,19 @@ const githubProof = async t => {
   writeFileSync(image, await t.page.screenshot())
   const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
   const body = 'PASS 2/2, tested on `abc1234def56`.\n\n- Saving shows the toast: passed\n- A failed save shows the error: passed'
-  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gizmo #77' }))
+  writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gizmo #77' }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }
 
 const openedWithShots = async t => {
-  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const { XDG_STATE_HOME } = t.w.box.env
   const id = '1012-open-gizmo'
   const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '4-open', '0')
   mkdirSync(kept, { recursive: true })
   const image = join(kept, 'after.png')
   writeFileSync(image, await t.page.screenshot())
-  const approvals = join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const approvals = join(XDG_STATE_HOME, 'dominus', 'approvals')
   const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
   const body = 'The board fits a narrow window.\n\n![After](after.png)\n\n## Why\n\nCards were cut off.'
   writeFileSync(join(approvals, `${id}.json`), JSON.stringify({ ...push, id, kind: 'open', key: 'open', title: 'jd/sync-retry · Open PR: Fit the board', subject: 'jd/sync-retry', action: 'Open PR', detail: 'Fit the board', pr_title: 'Fit the board', base: 'main', from: push.lease, at: Date.now() - 60_000, body, images: [image], image_sources: [image] }))
@@ -43,7 +43,7 @@ const openedWithShots = async t => {
 }
 
 const describedPush = async t => {
-  const approvals = join(t.w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const approvals = join(t.w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
   const id = '1013-push-gizmo'
   const push = JSON.parse(readFileSync(join(approvals, '1001-push-gizmo.json'), 'utf8'))
   const body = 'A failed payout is retried up to three times, and the user can cancel it.\n\n## Why\n\nOne network error lost the payout.\n\n## What changed\n\n- Each payout is tried three times\n- A waiting retry has a Cancel button'
@@ -53,7 +53,7 @@ const describedPush = async t => {
 }
 
 const attachments = async t => {
-  const { XDG_RUNTIME_DIR, XDG_STATE_HOME } = t.w.box.env
+  const { XDG_STATE_HOME } = t.w.box.env
   const id = '1011-comment-gizmo'
   const batch = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '3-inline')
   for (const n of ['0', '1']) mkdirSync(join(batch, n), { recursive: true })
@@ -64,7 +64,7 @@ const attachments = async t => {
   const pr = { key: 'gitlab.com/jd/gizmo!78', url: 'https://gitlab.com/jd/gizmo/-/merge_requests/78', host: 'gitlab.com', project: PROJECT, number: 78, forge: 'gitlab', repo: REPO_NAME, ref: '!78' }
   const comment = { path: 'src/menu.ts', line: 12, side: 'RIGHT', sha: 'abc1234', around: [{ old: 11, new: 11, kind: '', text: 'function open() {' }, { old: null, new: 12, kind: 'add', text: '  menus.push(menu)', at: true }, { old: 12, new: 13, kind: '', text: '}' }] }
   const body = 'Opening it twice leaves two menus on screen:\n\n![Two menus](menu.png)'
-  writeFileSync(join(XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'comment', status: 'pending', at: Date.now() - 60_000, title: 'Comment: src/menu.ts:12', claude_session: 's-mon', session: 's-mon', key: 'comment:RIGHT:src/menu.ts:12:0123456789ab', pr, comment, body, images: [image], image_sources: [image], files: [log], file_sources: [log], where: 'gizmo !78' }))
+  writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'comment', status: 'pending', at: Date.now() - 60_000, title: 'Comment: src/menu.ts:12', claude_session: 's-mon', session: 's-mon', key: 'comment:RIGHT:src/menu.ts:12:0123456789ab', pr, comment, body, images: [image], image_sources: [image], files: [log], file_sources: [log], where: 'gizmo !78' }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
 }

@@ -1,9 +1,10 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
+import { t as say } from '../../core/text.ts'
 import { attachment, wiki } from '../proposals/jira.ts'
 import { names, picture } from '../proposals/pictures.ts'
-import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall, mayHaveWorked, trimSite } from './jira.ts'
+import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, isSprintless, jiraCall, mayHaveWorked, trimSite } from './jira.ts'
 import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
 import { readTeams } from './jira-teams.ts'
 import { fieldDefaults } from './options.ts'
@@ -157,6 +158,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     const [types, sprints] = await Promise.all([
       call(`${b}/rest/api/3/issue/createmeta/${p}/issuetypes?maxResults=50`),
       call(`${b}/rest/agile/1.0/board/${encodeURIComponent(config.boardId)}/sprint?state=active,future&maxResults=50`).catch((e: unknown) => {
+        if (!isSprintless(e)) throw e
         log.debug('board has no sprints', { id: config.boardId, err: errorMessage(e) })
         return { values: [] }
       }),
@@ -229,8 +231,9 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
         await call(`${b}/rest/agile/1.0/sprint/${encodeURIComponent(t.sprint)}/issue`, { method: 'POST', body: JSON.stringify({ issues: [key] }), headers: json })
       } catch (e) {
         isOffSprint = true
-        warnings.push(`not added to the sprint: ${errorMessage(e)}`)
-        log.warn('ticket not added to sprint', { id: key, sprint: t.sprint, err: errorMessage(e) })
+        const { why, err } = fail(e)
+        warnings.push(`not added to the sprint: ${why === Why.Auth ? say('tickets.notes.sprintDenied', { err }) : err}`)
+        log.warn('ticket not added to sprint', { id: key, sprint: t.sprint, why, err })
       }
     }
     let n = 0

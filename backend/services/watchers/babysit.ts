@@ -114,10 +114,11 @@ function busy(pid: unknown): boolean {
   return false
 }
 
-export function removeProposal(pid: unknown, before?: () => void): boolean {
+export function removeProposal(pid: unknown, before?: () => void, isWanted: (p: Dict) => boolean = () => true): boolean {
   const path = pathOf(pid)
   return withProposalLock(approvalsDir(), String(pid), () => {
-    if (busy(pid)) return false
+    const now = loadProposal(pid)
+    if (busy(pid) || (now && !isWanted(now))) return false
     before?.()
     try {
       unlinkSync(path)
@@ -189,7 +190,11 @@ function outcome(p: Dict, tell?: Tell): Outcome | null {
     const edited = filled(p.edited) ? ` with the ${show(need(p, 'kind'))} as the user edited it` : ''
     event = { text: `${what} approved${edited}: ${show(opt(r, 'message', ''))}`, ran: true }
   } else if (status === 'failed') {
-    const next = isFinal(p) ? "It can't be tried again, so it left Approvals; go by the newest head's pipeline" : 'Work out why, fix what you can, and propose it again'
+    const next = isFinal(p)
+      ? "It can't be tried again, so it left Approvals; go by the newest head's pipeline"
+      : opt(r, 'isForUser', false) === true
+        ? "Don't propose it again: the user checks whether it's there, and tries again from Approvals"
+        : 'Work out why, fix what you can, and propose it again'
     event = { text: `${what} failed: ${show(opt(r, 'message', ''))}. ${next}`, ran: false }
   } else if (status === 'rejected') {
     event = { text: `${what} rejected by the user; keep it for the briefing`, ran: false }

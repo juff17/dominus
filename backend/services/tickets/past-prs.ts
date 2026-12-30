@@ -5,16 +5,17 @@ import { prRef } from '../../core/pr-label.ts'
 import { repoKey } from '../monitors/checkout.ts'
 import { stateOf } from '../monitors/merges.ts'
 import { sameUrl } from '../monitors/rows.ts'
+import { sameLogin } from '../../settings/automations.ts'
 import type { Links } from './board.ts'
-import { type PrMark, type TrailWorld, pastOf } from './trail.ts'
+import { type PrMark, type TrailWorld, isOnlyMine, pastOf } from './trail.ts'
 
-type Place = { forge: ForgeId; host: string; repo: string }
+type Place = { forge: ForgeId; host: string; repo: string; onlyBy?: string }
 export type Unmatched = { id: string; key: string; role: Role; jobId: string | undefined; branch: string; places: Place[] }
 
-function placesOf(cwd: string, w: TrailWorld): Place[] {
+function placesOf(cwd: string, w: TrailWorld, isMineOnly: boolean): Place[] {
   return [...w.remotes(cwd)].flatMap(remote => {
     const h = w.hosts.find(x => x.ok && remote.startsWith(repoKey(x.host, '')))
-    return h ? [{ forge: h.forge, host: h.host, repo: remote.slice(repoKey(h.host, '').length) }] : []
+    return h ? [{ forge: h.forge, host: h.host, repo: remote.slice(repoKey(h.host, '').length), ...(isMineOnly ? { onlyBy: h.me } : {}) }] : []
   })
 }
 
@@ -26,7 +27,7 @@ export function unmatched(links: Record<string, Links>, tickets: readonly string
       const link = roles[role]
       const past = link && !w.live(link) ? pastOf(link, w.pasts) : undefined
       if (!past?.branch || !past.cwd) return []
-      const places = placesOf(past.cwd, w)
+      const places = placesOf(past.cwd, w, isOnlyMine(role, key, past.branch))
       return places.length ? [{ id: `${past.id} ${past.endedAt}`, key, role, jobId: link?.jobId, branch: past.branch, places }] : []
     })
   })
@@ -44,6 +45,7 @@ export function marksIn(p: Place, branch: string, answer: unknown, now: number):
     const number = num(isGitlab ? a.iid : a.number)
     const head = isGitlab ? str(a.source_branch) : str(rec(a.head).ref)
     if (!url || !number || head !== branch) return []
+    if (p.onlyBy && !isGitlab && !sameLogin(str(rec(a.user).login), p.onlyBy)) return []
     return [{ forge: p.forge, host: p.host, repo: parsePrUrl(url)?.repo.project ?? p.repo, number, url, title: str(a.title), ref: prRef(p.forge, number), state: stateOf(p.forge, a), at: Date.parse(str(a.created_at)) || now }]
   })
 }

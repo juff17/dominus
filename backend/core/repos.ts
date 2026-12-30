@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger, warnOnce } from './log.ts'
 
@@ -11,6 +11,24 @@ export const isDir = (path: string): boolean => {
     warnOnce(log, 'folder unreadable', err, { path })
     return false
   }
+}
+
+export const TREES = /^(.*)\/\.claude\/worktrees\/(.+)$/
+
+export function treeAt(dir: string): { repo: string; path: string } | null {
+  const [, repo, rest] = TREES.exec(dir) ?? []
+  if (!repo || !rest) return null
+  let path = join(repo, '.claude', 'worktrees')
+  for (const part of rest.split('/').filter(Boolean)) {
+    path = join(path, part)
+    if (existsSync(join(path, '.git'))) return { repo, path }
+  }
+  return null
+}
+
+export function checkoutOf(dir: string): string {
+  const tree = treeAt(dir)
+  return tree?.path === dir ? tree.repo : dir
 }
 
 const SKIP = new Set(['node_modules', '.git', '.claude', '.cache', 'vendor', 'target', 'dist', 'build'])

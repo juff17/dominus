@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 
 import type { Again } from '../../agents/holds.ts'
-import { type TicketSpec, Role, launch, roleFact, slug } from '../../agents/launch.ts'
+import { type TicketSpec, Role, coderRefusal, launch, roleFact, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
@@ -158,7 +158,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   async function check(): Promise<Result> {
     reread()
-    void checkMcp()
+    void checkMcp(true)
     const lacking = missing(s.setup)
     if (JIRA_NEEDED.some(k => !s.setup.env[k])) return warn(t('desktop.api.ticketsSetup', { missing: lacking.join(', ') }))
     s.setup.check = { state: CheckState.Running }
@@ -218,10 +218,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     reread()
     if (missing(s.setup).length && !s.board) return warn(t('desktop.api.ticketsSetup', { missing: missing(s.setup).join(', ') }))
     const checking = !s.board && s.setup.check.state !== CheckState.Ok
-    if (checking) {
-      s.setup.check = { state: CheckState.Running }
-      void checkMcp()
-    }
+    if (checking) s.setup.check = { state: CheckState.Running }
+    if (checking || (fresh && !s.board)) void checkMcp(fresh)
     s.fetch = { ...s.fetch, state: FetchState.Loading }
     const keys = [...owed]
     owed.clear()
@@ -304,7 +302,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
 
   function spawnBg(spec: TicketSpec, key: string, title: string, isAuto: boolean, again: Again): Promise<BgStarted> {
-    const what = { id: key, kind: BgWhatKind.Agent, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
+    const what = { id: `${key}:${spec.role ?? Role.Work}`, kind: BgWhatKind.Agent, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
     return startInBackground({ spawn: io.spawn, claude: io.claude(), host: io.host, log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
   }
 
@@ -376,10 +374,15 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       log.warn('ticket skill missing', { id: ticket.key, role, skill: chosen })
       return bad(t('tickets.notes.noSkill', { key: ticket.key, role: t(`tickets.roles.${role}`), skill: chosen }), 'no-skill')
     }
+    const run = { ...roleSettings(v, role), ...(picked ? { sandbox: false } : {}) }
+    const cannotRun = coderRefusal({ sandbox: run.sandbox })
+    if (cannotRun) {
+      log.warn('ticket agent not started', { id: ticket.key, role, err: cannotRun })
+      return bad(cannotRun)
+    }
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
     let cwd = repo ?? folder
-    const run = { ...roleSettings(v, role), ...(picked ? { sandbox: false } : {}) }
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
     const guarded = run.sandbox && isCheckout(cwd)
@@ -399,7 +402,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
     const now = s.board?.id === b.id ? s.board : b
     const live = ticketOf(now, ticket.key)
-    const notes = role === Role.Work && live ? await moves.claim(live, s.me, now) : []
+    const { notes, left } = role === Role.Work && live ? await moves.claim(live, s.me, now) : { notes: [], left: '' }
     if (picked) hub.push(picked.line)
     const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, now))
     const unopened = picked?.open()
@@ -432,7 +435,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     saveLinks()
     s.agents = io.agents() ?? s.agents
     if (role === Role.Work) for (const ms of [30_000, 120_000]) io.later(() => void refresh({ reconcile: [ticket.key] }), ms)
-    return { ...ok(t('tickets.notes.started', { key: ticket.key, role: t(`tickets.roles.${role}`) })), data: { name } }
+    const what = { key: ticket.key, role: t(`tickets.roles.${role}`) }
+    return { ...(left ? warn(t('tickets.notes.startedLeft', { ...what, why: left }), true) : ok(t('tickets.notes.started', what))), data: { name } }
   }
 
   return {

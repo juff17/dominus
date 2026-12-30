@@ -236,6 +236,8 @@ function jiraServer(callsFile, said) {
     if (method === 'POST' && url.endsWith('/rest/api/2/issue')) return { id: '5', key: NEW_ISSUE }
     const moved = method === 'POST' && /\/issue\/([^/]+)\/transitions$/.exec(url)?.[1]
     if (moved) return move(moved, body.transition.id)
+    const asked = /\/issue\/([^/?]+)\?fields=assignee,status$/.exec(url)?.[1]
+    if (asked) return jira['/sprint/8/issue'].issues.find(x => x.key === asked) ?? null
     const key = Object.keys(jira).find(k => url.includes(k))
     return key && !url.includes('/rest/software/') ? jira[key] : null
   }
@@ -430,7 +432,7 @@ export async function world({ pushesTo = '' } = {}) {
     trusted[join(box.home, 'projects', name)] = { hasTrustDialogAccepted: true }
   }
   box.write(join(box.claude, '.claude.json'), { projects: trusted })
-  const approvals = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const approvals = join(box.env.XDG_STATE_HOME, 'dominus', 'approvals')
   mkdirSync(approvals, { recursive: true })
   const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
   proposal({
@@ -522,7 +524,7 @@ export async function world({ pushesTo = '' } = {}) {
     result: { ok: true, message: 'Approved: the reviewer posts it to ENG-1', at: min(1), auto: false },
   })
 
-  const notes = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')
+  const notes = join(box.env.XDG_STATE_HOME, 'dominus', 'notes')
   mkdirSync(notes, { recursive: true })
   writeFileSync(join(notes, 'note-1.json'), JSON.stringify({ title: 'Pipeline passed', message: 'PR #77 is green', session: 's-mon', pane: '', at: min(1) }))
 

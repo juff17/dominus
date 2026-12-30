@@ -6,7 +6,8 @@ import { alwaysPlaces, canAlways, proposalServices } from '../services/proposals
 import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
-import { postedOn, sharedEngine } from '../services/proposals/kinds.ts'
+import { agentsIn } from '../services/close-cleanup.ts'
+import { postedOn, sharedEngine, treeUsersFrom } from '../services/proposals/kinds.ts'
 import { postedComments } from '../services/proposals/retract.ts'
 import { By, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
@@ -183,6 +184,7 @@ export function proposalRoutes(ctx: Context): Route[] {
   }
   const isProposalFile = (name: string) => name.endsWith('.json')
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
+  treeUsersFrom(path => (ctx.state()?.isListed ? agentsIn(path, ctx.agents()) : null))
   eng.settleCutOff()
   setInterval(() => {
     eng

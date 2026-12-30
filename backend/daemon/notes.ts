@@ -7,7 +7,7 @@ import { RouteScope } from './auth.ts'
 
 const FIELDS = new Set(['title', 'message', 'detail', 'url'])
 
-export function noteRoutes(ctx: Context): Route[] {
+export function noteRoutes(ctx: Context, dismissed: (id: string) => void): Route[] {
   return [
     route('POST', '/v1/notes', RouteScope.Propose, async req => {
       const o = objectBody(await req.body())
@@ -41,6 +41,7 @@ export function noteRoutes(ctx: Context): Route[] {
       const note = readNotes().find(n => n.file === id)
       if (!note || (req.caller && !ownsNote(req.caller, note, ctx.agents()))) throw notFound(t('desktop.api.noteGone'))
       dropNote(note.file)
+      dismissed(note.file)
       ctx.publish()
       return none()
     }),

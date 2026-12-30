@@ -5,7 +5,7 @@ type Store = (typeof Store)[keyof typeof Store]
 export type Environments = { environments: Environment[]; store: Store; hasKeyring: boolean }
 
 export type DraftVariable = { key: number; name: string; from: string; isSecret: boolean; isSaved: boolean; value: string | null }
-export type Draft = { id: string | null; name: string; instructions: string; variables: DraftVariable[] }
+export type Draft = { key: number; id: string | null; name: string; instructions: string; variables: DraftVariable[] }
 export type Body = { name: string; instructions: string; variables: { name: string; isSecret: boolean; value?: string; from?: string }[] }
 
 const SECRET_NAME = /PASS|TOKEN|SECRET|KEY|CREDENTIAL|PRIVATE/i
@@ -15,8 +15,8 @@ export const blankVariable = (): DraftVariable => ({ key: ++keys, name: '', from
 
 export const draftOf = (e: Environment | null): Draft =>
   e
-    ? { id: e.id, name: e.name, instructions: e.instructions, variables: e.variables.map(v => ({ key: ++keys, name: v.name, from: v.name, isSecret: v.isSecret, isSaved: v.isSecret, value: v.isSecret ? null : (v.value ?? '') })) }
-    : { id: null, name: '', instructions: '', variables: [blankVariable()] }
+    ? { key: ++keys, id: e.id, name: e.name, instructions: e.instructions, variables: e.variables.map(v => ({ key: ++keys, name: v.name, from: v.name, isSecret: v.isSecret, isSaved: v.isSecret, value: v.isSecret ? null : (v.value ?? '') })) }
+    : { key: ++keys, id: null, name: '', instructions: '', variables: [blankVariable()] }
 
 export function renamed(v: DraftVariable, name: string): DraftVariable {
   const looksSecret = !v.from && SECRET_NAME.test(name) && !SECRET_NAME.test(v.name)
@@ -43,7 +43,7 @@ export const bodyOf = (d: Draft): Body => ({
 
 export function afterSave(now: Draft | null, sent: Draft, saved: Environment): Draft | null {
   if (now === sent) return draftOf(saved)
-  if (!now || now.id !== sent.id) return now
+  if (!now || now.key !== sent.key) return now
   const variables = now.variables.map(v => {
     const was = sent.variables.find(x => x.key === v.key)
     return was?.name.trim() ? { ...v, from: was.name.trim(), isSaved: was.isSecret } : v

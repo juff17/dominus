@@ -49,7 +49,7 @@ async function harness(gap) {
       renameSync(`${plan}.new`, plan)
     },
     state: join(w.env.XDG_STATE_HOME, 'agent-hub'),
-    approvals: join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals'),
+    approvals: join(w.env.XDG_STATE_HOME, 'dominus', 'approvals'),
     pushed: () => spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim() === w.shas.head,
     pushes: () => (existsSync(pushes) ? readFileSync(pushes, 'utf8').trim().split('\n').length : 0),
     log: name => {

@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
 import { CoderId } from '../agents/coders/coder.ts'
 import type { Host } from '../agents/coders/host.ts'
-import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
+import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, coderRefusal, launch, ticketSessionOf } from '../agents/launch.ts'
 import { Starter, sandboxed } from '../agents/sandbox-policy.ts'
 import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
-import { WORKTREE_PATH, reopenWorktree } from '../agents/worktree.ts'
+import { reopenWorktree, worktreeOf } from '../agents/worktree.ts'
 import type { Logger } from '../core/log.ts'
 import { brief, clean } from '../core/plain.ts'
 import type { Runner } from '../core/proc.ts'
@@ -39,9 +39,9 @@ const ReopenRefusalCode = { FolderGone: 'folder-gone', NoWorktree: 'no-worktree'
 type ReopenRefusalCode = (typeof ReopenRefusalCode)[keyof typeof ReopenRefusalCode]
 export type ReopenRefusal = { code: ReopenRefusalCode; message: string }
 
-export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, where: Where): ReopenRefusal | null {
+export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title' | 'branch'>, where: Where): ReopenRefusal | null {
   if (where === Where.Same) return p.hasFolder ? null : { code: ReopenRefusalCode.FolderGone, message: t('desktop.history.folderGone', { path: p.cwd }) }
-  const repo = p.cwd.match(WORKTREE_PATH)?.[1]
+  const repo = worktreeOf(p.cwd, p.branch)?.repo
   if (!repo) return { code: ReopenRefusalCode.NoWorktree, message: t('desktop.history.noWorktree', { title: p.title }) }
   if (!existsSync(repo)) return { code: ReopenRefusalCode.RepoGone, message: t('desktop.history.repoGone', { path: repo }) }
   return null
@@ -87,6 +87,12 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     w.log.info('agent not reopened', { id: p.id, where, reason: refused.code })
     return { ...info(refused.message, refused.code), data: { jobId: '' } }
   }
+  const values = w.values?.() ?? settings()
+  const cannotRun = coderRefusal(reopenSpec(p, p.cwd, values))
+  if (cannotRun) {
+    w.log.info('agent not reopened', { id: p.id, where, reason: 'coder', coder: p.coder })
+    return { ...bad(cannotRun), data: { jobId: '' } }
+  }
   let cwd = p.cwd
   if (where === Where.New) {
     const made = await reopenWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, p.cwd, p.branch)
@@ -98,7 +104,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     cwd = made.path
   }
   w.onReopen?.(p)
-  const spec = reopenSpec(p, cwd, w.values?.() ?? settings(), ticketOf(w, p))
+  const spec = reopenSpec(p, cwd, values, ticketOf(w, p))
   return startReopened(w, p, where, launch(spec), cwd)
 }
 

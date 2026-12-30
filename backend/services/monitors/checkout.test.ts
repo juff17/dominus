@@ -45,6 +45,10 @@ test('a worktree reads its main repo’s config, and counts as that repo', () =>
   try {
     assert.equal(gitConfigOf(wt), join(home, 'projects/platform-api/.git/config'))
     assert.equal(repoRootOf(join(wt, 'src')), join(home, 'projects/platform-api'))
+    const nested = join(home, 'projects/platform-api/.claude/worktrees/feature/ENG-1')
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(join(nested, '.git'), 'gitdir: x\n')
+    assert.equal(repoRootOf(nested), join(home, 'projects/platform-api'))
     assert.equal(repoRootOf(home), null)
   } finally {
     rmSync(home, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
-import { contract } from '../core/contract.ts'
+import { contract, file } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -71,6 +71,7 @@ export type AgentdOptions = {
   jobsSocket?: string
   run?: string
   state?: string
+  approvals?: string
   tabsSocket?: string
   scanProcs?: () => string[] | null
   dismiss?: Dismiss
@@ -110,6 +111,7 @@ export function createAgentd({
   jobsSocket = JOBS_SOCKET,
   run = RUN,
   state = STATE,
+  approvals = file('approvals'),
   tabsSocket = TABS_SOCKET,
   scanProcs = scanAllProcs,
   dismiss,
@@ -129,7 +131,7 @@ export function createAgentd({
   const STOPPED = join(run, 'stopped')
   const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
   const RESTARTED = restartedDir(run)
-  const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
+  const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const place = jobPlacer(claudeDir)
   const facts = jobFacts(claudeDir, jobsDir)

@@ -36,7 +36,7 @@ function hub({ file = newFile(), login = 'a', isOn = true, agents = [], isCutSho
     now: () => seen.now,
     log: quiet,
   })
-  return { file, seen, step: r.step }
+  return { file, seen, step: r.step, closed: r.closed }
 }
 
 const onDisk = (file: string): string[] => Object.keys(JSON.parse(readFileSync(file, 'utf8')).sessions)
@@ -112,6 +112,35 @@ test('a closed or finished monitor is forgotten after a while, so a shutdown tha
   h.seen.now += 1
   await h.step()
   assert.deepEqual(onDisk(h.file), [])
+})
+
+test('a monitor whose session the user closed is not resumed after a reboot, even while the list still shows it', async () => {
+  const h = hub({ agents: [agent(), agent({ id: 's2', jobId: 'job2' })] })
+  await h.step()
+  h.closed('s1')
+  assert.deepEqual(onDisk(h.file), ['s2'])
+  await h.step()
+  assert.deepEqual(onDisk(h.file), ['s2'], 'a list read before the close brings nothing back')
+  const next = hub({ file: h.file, login: 'b' })
+  await next.step()
+  assert.deepEqual(next.seen.resumed, ['s2'])
+})
+
+test('a closed session opened again with a new monitor is kept again', async () => {
+  const h = hub({ agents: [agent()] })
+  await h.step()
+  h.closed('s1')
+  h.seen.agents = [agent({ monitors: [monitor(), monitor({ key: 's1:t2', task: 't2', startedAt: h.seen.now + 1 })] })]
+  await h.step()
+  assert.deepEqual(onDisk(h.file), ['s1'])
+})
+
+test('a session closed while another is being resumed is not resumed after it', async () => {
+  const h = hub({ file: await beforeRestart([agent(), agent({ id: 's2', jobId: 'job2' })]), login: 'b' })
+  const step = h.step()
+  h.closed('s2')
+  await step
+  assert.deepEqual([h.seen.resumed, onDisk(h.file)], [['s1'], ['s1']])
 })
 
 test('a monitor armed again within that time is kept', async () => {
@@ -196,4 +225,16 @@ test('a monitor the shutdown killed was cut short; one whose watch finished or w
   assert.equal(wasCutShort([m('a', 5, 'Monitor "a" stream ended'), m('a', 1, 'expired')]), false, 'only the last of one watch counts')
   assert.equal(wasCutShort([m('a', 1, 'Monitor "a" stopped'), m('b', 2, 'Monitor "b" stream ended')]), true)
   assert.equal(wasCutShort([]), false)
+})
+
+test('an Antigravity monitor cut off by a restart can’t be told to watch again, so the user is told once instead', async () => {
+  const file = await beforeRestart([agent({ coder: 'antigravity' })])
+  const h = hub({ file, login: 'b' })
+  await h.step()
+  await h.step()
+  assert.deepEqual([h.seen.resumed, h.seen.notes.length, onDisk(file)], [[], 1, []])
+  assert.match(h.seen.notes[0], /AGY can’t pick a monitor back up/)
+  const stopped = hub({ file: await beforeRestart([agent({ coder: 'antigravity' })]), login: 'b', isCutShort: false })
+  await stopped.step()
+  assert.deepEqual(stopped.seen.notes, [], 'one the user stopped just before says nothing')
 })

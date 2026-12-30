@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton, Row } from '../parts.tsx'
@@ -254,8 +254,18 @@ function ListControl({ r, label, change }: { r: Item; label: string; change: (v:
   const [isBehind, put] = useCaughtUp(r.value, change)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
-  const stop = () => (setText(''), setAdding(false))
+  const isTyping = useRef(false)
+  const start = () => {
+    isTyping.current = true
+    setAdding(true)
+  }
+  const stop = () => {
+    isTyping.current = false
+    setText('')
+    setAdding(false)
+  }
   const add = async () => {
+    if (!isTyping.current) return
     const v = text.trim()
     if (!v || items.includes(v)) return stop()
     if (!isBehind && (await put([...items, v]))) stop()
@@ -279,7 +289,7 @@ function ListControl({ r, label, change }: { r: Item; label: string; change: (v:
             <input aria-label={`New ${label}`} class="field mono" ref={autoFocus} placeholder="Type one, then Enter" value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => void add()} onKeyDown={e => e.key === 'Escape' && stop()} />
           </form>
         ) : (
-          <Button icon={ICON.plus} onClick={() => setAdding(true)}>
+          <Button icon={ICON.plus} onClick={start}>
             {ADD[r.key ?? ''] ?? 'Add'}
           </Button>
         )}

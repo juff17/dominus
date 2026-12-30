@@ -57,7 +57,7 @@ before(async () => {
       mkdirSync(state, { recursive: true })
       mkdirSync(join(state, 'monitors'), { recursive: true })
       writeFileSync(join(state, 'monitors', 'session-links.json'), JSON.stringify({ v: 1, sessions: { 's-stopped': KEPT, 's-past': KEPT } }))
-      const asks = join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+      const asks = join(w.env.XDG_STATE_HOME, 'dominus', 'approvals')
       const ask = (id, kind, title, session) => writeFileSync(join(asks, `${id}.json`), JSON.stringify({ id, kind, status: 'pending', at: Date.now() - 60_000, title, claude_session: session, session }))
       ask('1008-manual', 'manual', 'Run deploy:staging', 's-mon')
       ask('1009-open', 'open', 'Open a PR for fix-flaky', 's-perm')

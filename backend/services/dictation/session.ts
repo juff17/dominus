@@ -4,7 +4,7 @@ import { SAMPLE_RATE, bytesIn, clippedIn, quietestCut, secondsOf } from './audio
 import type { Engine } from './engine-process.ts'
 import { replaceWords, joined } from './words.ts'
 
-export type Heard = { text: string; isLoud: boolean }
+export type Heard = { text: string; isLoud: boolean; isFull: boolean }
 type Dictation = {
   start: () => string
   add: (id: string, pcm: Uint8Array) => Heard | null
@@ -24,7 +24,7 @@ const QUIET_MS = 30_000
 const ENGINE_IDLE_MS = 5 * 60_000
 const LOUD_SHARE = 0.02
 
-type Session = { id: string; pending: Buffer; heard: number; kept: string; tail: string; bytes: number; clipped: number; at: number; startedAt: number; running: Promise<void> | null; err: Error | null; isGone: boolean; isEnding: boolean }
+type Session = { id: string; pending: Buffer; heard: number; kept: string; tail: string; bytes: number; clipped: number; at: number; startedAt: number; running: Promise<void> | null; err: Error | null; isGone: boolean; isEnding: boolean; isFull: boolean }
 
 type Options = { engine: Engine; isOn: () => boolean; words: () => readonly string[]; log: Logger }
 
@@ -38,7 +38,7 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
     if (session === s) session = null
     log.info('dictation dropped', { id: s.id, reason })
   }
-  const heardBy = (s: Session): Heard => ({ text: replaceWords(joined(s.kept, s.tail), words()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE })
+  const heardBy = (s: Session): Heard => ({ text: replaceWords(joined(s.kept, s.tail), words()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE, isFull: s.isFull })
 
   const work = async (s: Session, isLast: boolean) => {
     const [step, shortest] = isLast ? [1, SHORTEST] : [STEP, PREVIEW_FROM]
@@ -72,7 +72,7 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
     start: () => {
       if (session) drop(session, 'another started')
       const id = randomBytes(9).toString('base64url')
-      session = { id, pending: Buffer.alloc(0), heard: 0, kept: '', tail: '', bytes: 0, clipped: 0, at: Date.now(), startedAt: Date.now(), running: null, err: null, isGone: false, isEnding: false }
+      session = { id, pending: Buffer.alloc(0), heard: 0, kept: '', tail: '', bytes: 0, clipped: 0, at: Date.now(), startedAt: Date.now(), running: null, err: null, isGone: false, isEnding: false, isFull: false }
       engine.warm()
       log.info('dictation started', { id })
       return id
@@ -85,7 +85,11 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
         throw s.err
       }
       s.at = Date.now()
-      if (s.bytes + pcm.length <= LONGEST) {
+      if (!s.isFull && s.bytes + pcm.length > LONGEST) {
+        s.isFull = true
+        log.info('dictation full', { id, secs: Math.round(secondsOf(s.bytes)) })
+      }
+      if (!s.isFull) {
         s.pending = Buffer.concat([s.pending, pcm])
         s.bytes += pcm.length
         s.clipped += clippedIn(pcm)

@@ -29,10 +29,10 @@ test('every tool calls an operation in the contract, at its method and path, nee
   assert.deepEqual(bad, [], failure('Make each tool’s op match docs/api/openapi.yaml: the same operationId, method and path, with x-scope read, act or propose.', bad))
 })
 
-test("the MCP server's token reaches exactly the routes its tools, the logs chat's hook, a watcher's wait and the header script call, and health", () => {
+test("the MCP server's token reaches exactly the routes its tools, a wait for a cleared proposal, the logs chat's hook, a watcher's wait and the header script call, and health", () => {
   const called = new Set(TOOLS.filter(t => t.op).map(t => `${t.op.method} ${t.op.path}`))
   assert.deepEqual([...called].filter(r => !BOUND_ROUTES.has(r)), [], 'a tool calls a route the token may not')
-  assert.deepEqual([...BOUND_ROUTES].filter(r => !called.has(r)).sort(), ['GET /v1/health', 'GET /v1/logs/context', 'GET /v1/watchers/{watcherId}/feed', 'POST /v1/mcp/sessions'])
+  assert.deepEqual([...BOUND_ROUTES].filter(r => !called.has(r)).sort(), ['GET /v1/approval-history', 'GET /v1/health', 'GET /v1/logs/context', 'GET /v1/watchers/{watcherId}/feed', 'POST /v1/mcp/sessions'])
 })
 
 test('only the two log tools run without dominusd, and tool names are unique', () => {

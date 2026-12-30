@@ -4,8 +4,7 @@ import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
 import type { Host } from '../agents/coders/host.ts'
 import { type Again, holdRestart } from '../agents/holds.ts'
-import { type BgSpawn, type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch } from '../agents/launch.ts'
-import { isCheckout } from '../agents/sandbox.ts'
+import { type BgSpawn, type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from '../agents/launch.ts'
 import { newWorktree } from '../agents/worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { NotShown, answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
@@ -58,7 +57,7 @@ export const CloseHow = { TabJob: 'tab+job', Tab: 'tab', Job: 'job' } as const
 export type CloseHow = (typeof CloseHow)[keyof typeof CloseHow]
 export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
 
-type CloseOptions = { before?: () => unknown; whileBusy?: boolean }
+type CloseOptions = { before?: () => unknown; whileBusy?: boolean; isAsked?: boolean }
 
 export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string, whileBusy = false): CloseQuestion {
   if (!whileBusy && (a.state === AgentState.Working || a.state === AgentState.Needs)) return { refuse: t('hub.close.refuseBusy') }
@@ -180,7 +179,7 @@ export function agentServices(w: AgentWorld): AgentServices {
       return r.ok ? ok(what) : bad(t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }))
     }
     const jobId = a.jobId as string
-    const words = { place, title: a.title, resume: w.host?.has(jobId) ? `claude --resume ${a.id}` : `claude attach ${jobId}` }
+    const words = { place, title: a.title, resume: a.coder ? `agy --conversation ${a.id}` : w.host?.has(jobId) ? `claude --resume ${a.id}` : `claude attach ${jobId}` }
     const stopJob = () => (w.host?.has(jobId) ? w.host.stop(jobId) : w.run([w.claude, 'stop', jobId]))
     const killTab = () => closeTab(w, a.pane?.window ?? '')
     const dropTerm = async () => {
@@ -202,7 +201,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     if (a.failed) {
       const rm = await (w.host?.has(jobId) ? w.host.remove(jobId) : w.run([w.claude, 'rm', jobId]))
       if (rm.ok) await dropTerm()
-      return done(rm, t('hub.notes.removedJob', words))
+      return done(rm, t(a.coder ? 'hub.notes.removedAgyJob' : 'hub.notes.removedJob', words))
     }
     const stop = await stopJob()
     if (stop.ok) await dropTerm()
@@ -232,10 +231,10 @@ export function agentServices(w: AgentWorld): AgentServices {
     return n === still.length ? ok(message) : bad(message)
   }
 
-  const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, w)
+  const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, { ...w, close: a => close(a, '', { whileBusy: true }) })
 
-  async function madeWorktree(spec: TaskSpec, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
-    const made = await newWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, spec.cwd, name, dir => `worktree-${dir}`)
+  async function madeWorktree(spec: TaskSpec, repo: string, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
+    const made = await newWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, repo, name, dir => `worktree-${dir}`)
     if ('err' in made) return made
     return { spec: { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
   }
@@ -243,9 +242,10 @@ export function agentServices(w: AgentWorld): AgentServices {
   async function start(asked: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string }>> {
     let spec = asked
     let plan = launch(spec)
-    if (plan.refused && spec.kind === SpecKind.Task && spec.worktree && isCheckout(spec.cwd)) {
-      const made = await madeWorktree(spec, plan.name)
-      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: brief(made.err) })), data: { name: plan.name, jobId: '' } }
+    const repo = spec.kind === SpecKind.Task ? worktreeRepo(spec, plan) : null
+    if (spec.kind === SpecKind.Task && repo) {
+      const made = await madeWorktree(spec, repo, slug(plan.name))
+      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: repo, err: brief(made.err) })), data: { name: plan.name, jobId: '' } }
       spec = made.spec
       plan = launch(spec)
     }

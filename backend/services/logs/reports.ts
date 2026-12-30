@@ -25,6 +25,7 @@ export type Report = {
   state: ReportState
   isSeen: boolean
   note: string
+  isDismissed: boolean
   at: number
 }
 export const LIMITS = { title: 80, why: 400, next: 160, news: 200, lines: 10, services: 10, updates: 20 } as const
@@ -49,6 +50,7 @@ const reportOf = (v: Record<string, unknown>): Report | null =>
         state: STATES.find(s => s === v.state) ?? ReportState.Open,
         isSeen: v.isSeen === true,
         note: str(v.note),
+        isDismissed: v.isDismissed === true,
         at: num(v.at),
       }
     : null
@@ -88,17 +90,18 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
 
   function tell(r: Report): Report {
     if (r.kind !== ReportKind.NeedsYou) {
-      if (!r.note) return r
-      o.dropNote(r.note)
-      const quiet = saved.put({ ...r, note: '' })
+      if (!r.note && !r.isDismissed) return r
+      if (r.note) o.dropNote(r.note)
+      const quiet = saved.put({ ...r, note: '', isDismissed: false })
       const root = rootOf(r.id)
       const other = saved.all().find(x => x.state === ReportState.Open && x.kind === ReportKind.NeedsYou && rootOf(x.id) === root)
       if (other) tell(other)
       return quiet
     }
+    if (r.isDismissed) return r
     if (r.note) return o.editNote(r.note, r) ? r : saved.put({ ...r, note: o.note(r) })
     const root = rootOf(r.id)
-    const isTold = saved.all().some(x => x.state === ReportState.Open && x.note !== '' && rootOf(x.id) === root)
+    const isTold = saved.all().some(x => x.state === ReportState.Open && (x.note !== '' || x.isDismissed) && rootOf(x.id) === root)
     return isTold ? r : saved.put({ ...r, note: o.note(r) })
   }
 
@@ -107,7 +110,7 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
     if (n.sameAs && !same) throw new ReportError('sameAs', `There is no report ${n.sameAs}: list_reports names the open ones`)
     if (same && same.state !== ReportState.Open) throw new ReportError('sameAs', `${same.id} is no longer open: send this without sameAs`)
     if (same && same.watcherId === n.watcherId) throw new ReportError('sameAs', `${same.id} is your own report: use update_report if this has the same cause, or leave sameAs out if it is something else`)
-    const made = saved.put({ ...n, id: `r${saved.next()}`, sameAs: same ? rootOf(same.id) : null, updates: [], state: ReportState.Open, isSeen: false, note: '', at: o.now() })
+    const made = saved.put({ ...n, id: `r${saved.next()}`, sameAs: same ? rootOf(same.id) : null, updates: [], state: ReportState.Open, isSeen: false, note: '', isDismissed: false, at: o.now() })
     const now = o.now()
     saved.keep(r => (r.state === ReportState.Open && r.kind === ReportKind.NeedsYou) || now - changedAt(r) < KEPT_MS)
     return tell(made)
@@ -147,6 +150,10 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
       const root = rootOf(id)
       for (const x of saved.all().filter(x => x.state === ReportState.Open && x.id !== id && rootOf(x.id) === root)) close(x, ReportState.Done)
       return close(r, ReportState.Done)
+    },
+    dismissed: (note: string): void => {
+      const r = saved.all().find(x => x.note === note)
+      if (r) saved.put({ ...r, note: '', isDismissed: true })
     },
     seen: (id: string): Report | undefined => {
       const r = saved.get(id)

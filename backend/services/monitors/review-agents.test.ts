@@ -13,7 +13,7 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
 
 const { RETRY_MS, headRef, prWorktree, reviewAgents, reviewSpec, reviewsDue } = await import('./review-agents.ts')
 const { launch } = await import('../../agents/launch.ts')
-const { load } = await import('../../settings/settings.ts')
+const { load, set } = await import('../../settings/settings.ts')
 type Pr = import('./forge.ts').Pr
 type HostResult = import('./forge.ts').HostResult
 type Settings = import('../../settings/catalog.ts').Settings
@@ -302,5 +302,21 @@ test('a rule that tests with an environment hands the reviewer its values, outsi
     assert.equal(gone.agents.states().get(PR.url)?.state, 'failed')
   } finally {
     gone.done()
+  }
+})
+
+test('a read-only review Antigravity can’t run is refused before a worktree is made', async t => {
+  const was = process.env.AGENT_HUB_SETTINGS
+  t.after(() => {
+    process.env.AGENT_HUB_SETTINGS = was
+  })
+  process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'review-settings-')), 'settings.json')
+  set('general.coder', 'antigravity')
+  const b = box()
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.deepEqual([b.gitCalls, b.starts, b.agents.states().get(PR.url)?.state], [[], [], 'failed'])
+  } finally {
+    b.done()
   }
 })

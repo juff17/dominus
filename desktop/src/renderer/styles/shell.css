@@ -32,6 +32,7 @@
   .attach { width: auto; max-height: 60%; }
 }
 .termpanel { position: fixed; top: var(--size-bar); right: 0; bottom: 0; z-index: var(--layer-drawer); width: min(720px, 60vw); display: flex; flex-direction: column; background: var(--float); border-left: 1px solid var(--hairline); box-shadow: var(--shadow-drawer); transform: translateX(100%); visibility: hidden; }
+.pop-bar ~ .termpanel { width: min(720px, 100vw); }
 .termpanel.open { transform: none; visibility: visible; transition: transform .16s ease-out; }
 .term-tabs { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 4px 16px 0; border-bottom: 1px solid var(--hairline); }
 .term-tabs .tabs { min-width: 0; flex-shrink: 1; border: 0; }

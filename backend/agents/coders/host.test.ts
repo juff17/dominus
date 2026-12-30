@@ -243,3 +243,13 @@ test('mergeJobs prefers hosted jobs and keeps legacy jobs of other sessions', ()
   assert.deepEqual(mergeJobs([j('a', 'running')], [j('a', 'stopped'), j('b', 'failed')]).map(x => [x.id, x.state]), [['a', 'running'], ['b', 'failed']])
   assert.deepEqual(mergeJobs([j('new', 'running', 's-1')], [j('old', 'done', 's-1')]).map(x => x.id), ['new'], 'a session reopened under the host is one job')
 })
+
+test('a session resumed outside Dominus after its hosted job ended is the newer job, live or not', () => {
+  const j = (id: string, o: { live?: boolean; state?: string; startedAt?: number }) => ({ id, sessionId: 's-1', name: '', nameSource: '', cwd: '/', branch: '', startedAt: 1, live: false, state: 'done', ...o })
+  const idsOf = (hosted: ReturnType<typeof j>, legacy: ReturnType<typeof j>) => mergeJobs([hosted], [legacy]).map(x => x.id)
+  assert.deepEqual(idsOf(j('host', {}), j('bg', { live: true, state: 'running' })), ['bg'])
+  assert.deepEqual(idsOf(j('host', {}), j('bg', { state: 'running', startedAt: 2 })), ['bg'], 'one Claude Code closed is still there to restart')
+  assert.deepEqual(idsOf(j('host', { live: true, state: 'running' }), j('bg', { live: true, state: 'running', startedAt: 2 })), ['host'])
+  assert.deepEqual(idsOf(j('host', { state: 'failed', startedAt: 2 }), j('bg', { state: 'failed' })), ['host'])
+  assert.deepEqual(idsOf(j('host', { state: 'failed' }), j('bg', { startedAt: 2 })), ['host'])
+})

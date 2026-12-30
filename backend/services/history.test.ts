@@ -128,3 +128,15 @@ test('Reopen in new worktree beside a live one carries the transcript over so th
   assert.equal(s.calls[0]?.cwd, next)
   assert.ok(existsSync(join(claudeDir, 'projects', slug(next), 'sess-1.jsonl')))
 })
+
+test('an Antigravity agent that would be sandboxed is refused before a worktree is made for it', async () => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'reopen-agy-')))
+  const cwd = join(repo, '.claude', 'worktrees', 'fix')
+  mkdirSync(cwd, { recursive: true })
+  writeFileSync(join(cwd, '.git'), 'gitdir: /x\n')
+  const s = spawner()
+  const git: string[][] = []
+  const r = await reopen({ run: async args => (git.push(args), { ok: true, out: '', err: '', exit: 0 }), spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => ({ ...VALUES, 'sandbox.agents': 'all' }) }, past({ cwd, worktree: 'fix', branch: 'worktree-fix', coder: 'antigravity' }), 'new')
+  assert.deepEqual([r.isOk, git, s.calls], [false, [], []])
+  assert.match(r.message, /sandboxed/)
+})

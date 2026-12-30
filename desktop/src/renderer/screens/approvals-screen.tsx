@@ -17,17 +17,19 @@ export function Approvals() {
   return route.tab === ApprovalsTab.History ? <ApprovalHistory /> : <Waiting />
 }
 
+const noteId = (n: Note): string => `${NOTE_ID}${n.file}`
+
 function Waiting() {
   const { snapshot } = useLive()
   const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const handed = snapshot?.handed ?? []
   const notes = snapshot?.notes ?? []
   const { route } = useNav()
-  const chosen = usePinned(list, 'id')
+  const shown = usePinned([...list, ...notes.map(n => ({ id: noteId(n) }))], 'id')
+  const chosen = list.find(p => p.id === shown?.id)
+  const note = notes.find(n => noteId(n) === shown?.id)
   const order = orderOf(useSetting('approvals.groupBy'))
   const groups = groupWork(list, order)
-  const named = route.id?.startsWith(NOTE_ID) ? route.id.slice(NOTE_ID.length) : null
-  const note = named !== null ? notes.find(n => n.file === named) : chosen === null ? notes[0] : undefined
   const agentOf = (id: string | null) => snapshot?.agents.find(a => a.id === id)
   return (
     <div class="page">
@@ -83,18 +85,12 @@ function Waiting() {
           </div>
         )}
       </aside>
-      {named !== null ? (
-        note ? (
-          <NoteDetail key={note.file} note={note} notes={notes} />
-        ) : (
-          <Empty>That note was dismissed. Pick another on the left.</Empty>
-        )
-      ) : chosen ? (
+      {chosen ? (
         <Detail key={chosen.id} id={chosen.id} list={list} />
-      ) : chosen === undefined && list.length ? (
-        <Empty>That one was settled or dismissed. Pick another on the left.</Empty>
       ) : note ? (
         <NoteDetail key={note.file} note={note} notes={notes} />
+      ) : shown === undefined && list.length + notes.length > 0 ? (
+        <Empty>{route.id?.startsWith(NOTE_ID) ? 'That note was dismissed.' : 'That one was settled or dismissed.'} Pick another on the left.</Empty>
       ) : (
         <Empty>When an agent proposes a push, a reply or a job, it waits here.</Empty>
       )}
@@ -116,7 +112,7 @@ function ProposalRow({ p, isOn }: { p: ProposalSummary; isOn: boolean }) {
 
 function NoteRow({ n, from, isOn }: { n: Note; from?: string; isOn: boolean }) {
   return (
-    <Row class="ap-row" isOn={isOn} data-note={n.file} onClick={() => go({ screen: Screen.Approvals, id: `${NOTE_ID}${n.file}` })}>
+    <Row class="ap-row" isOn={isOn} data-note={n.file} onClick={() => go({ screen: Screen.Approvals, id: noteId(n) })}>
       <IconBox icon={ICON.note} tone={Tone.Note} />
       <RowText top={plainText(n.message)} sub={[n.title, from].filter(Boolean).join(' · ')} isTall />
       <span class="age">{ago(n.at)}</span>

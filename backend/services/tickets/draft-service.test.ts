@@ -154,7 +154,7 @@ test('a note starts a new writer when the session is gone or refuses to resume',
   gone.rest('job1')
   gone.tick(6000)
   assert.ok((await gone.svc.note(gone.id, { text: 'split it' })).ok)
-  assert.deepEqual([gone.stopped, gone.started.map(s => s.resume)], [[], [undefined, undefined]])
+  assert.deepEqual([gone.stopped, gone.started.map(s => s.resume)], [['job1'], [undefined, undefined]], 'the old writer is not left running')
   const refused = await savedDraft({ startErr: s => (s.resume ? 'no conversation found' : '') })
   refused.rest('job1')
   refused.tick(6000)
@@ -621,4 +621,34 @@ test('submitting a session’s draft never marks that session to close, only a w
   assert.ok((await taken.svc.note(taken.id, { text: 'split it' })).ok)
   assert.ok((await taken.svc.file(taken.id, 1)).ok)
   assert.deepEqual(taken.svc.get(taken.id).closing.map(l => l.jobId), ['job1'])
+})
+
+test('discarding a draft stops its writer agent, one that was still starting too, but never the user’s own session', async () => {
+  const x = await savedDraft()
+  x.svc.discard(x.id)
+  assert.deepEqual(x.stopped, ['job1'])
+  const young = world()
+  const made = await young.svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  young.svc.discard(made.value.id)
+  assert.deepEqual(young.stopped, ['job1'])
+  const mid = await savedDraft()
+  mid.rest('job1')
+  mid.tick(6000)
+  const { start } = mid.w
+  let go = () => {}
+  mid.w.start = async (spec, again, title) => {
+    await new Promise<void>(r => (go = r))
+    return start(spec, again, title)
+  }
+  const noted = mid.svc.note(mid.id, { text: 'one' })
+  await new Promise(r => setImmediate(r))
+  mid.agents.length = 0
+  mid.svc.discard(mid.id)
+  go()
+  await noted
+  assert.deepEqual(mid.stopped, ['job1', 'job2'])
+  const own = chatDraft()
+  own.svc.discard(own.id)
+  assert.deepEqual(own.stopped, [])
 })

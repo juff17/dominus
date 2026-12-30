@@ -112,7 +112,7 @@ export function chatService(w: ChatWorld) {
       const now = view(id)
       if (now.state === ChatState.Running) return { isOk: true, message: '', jobId: now.jobId }
       const a = agentOf(chats.get(id))
-      if (a?.stopped) {
+      if (a?.stopped && !a.coder) {
         const r = await w.restart(a)
         const was = chats.get(id)
         if (r.isOk && was) chats.put({ ...was, restartedAt: w.now() })

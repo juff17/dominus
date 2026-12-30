@@ -73,6 +73,8 @@ export type TicketLink = { how: string; key: string; type: string; typeIcon?: st
 export type TicketComment = { id: string; by: string; at: number; body: string }
 export type TicketText = TicketDetails & { reporter: string; fields: TicketField[]; links: TicketLink[]; comments: TicketComment[] | null; commentCount: number }
 
+export type Standing = { statusId: string; assignee?: Person }
+
 export type Tracker = {
   id: string
   me(): Promise<Result<Person>>
@@ -80,6 +82,7 @@ export type Tracker = {
   boards(name: string): Promise<Result<BoardChoice[]>>
   details(key: string): Promise<Result<TicketDetails>>
   text(key: string): Promise<Result<TicketText>>
+  standing(key: string): Promise<Result<Standing>>
   move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
   assign(key: string, accountId: string): Promise<Result<null>>
 }

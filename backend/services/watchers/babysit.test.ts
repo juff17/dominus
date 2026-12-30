@@ -11,11 +11,11 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'watchers-babysit-'
 test('a sweep skips a file not named for its id, so it never removes another proposal’s file', t => {
   const why = 'A sweep removed a proposal file other than the one it read. Skip any file whose name isn’t <id>.json, so a dismiss or sweep can’t remove another file.'
   const root = mkdtempSync(join(tmpdir(), 'babysit-sweep-'))
-  const was = process.env.XDG_RUNTIME_DIR
-  process.env.XDG_RUNTIME_DIR = root
+  const was = process.env.XDG_STATE_HOME
+  process.env.XDG_STATE_HOME = root
   t.after(() => {
-    if (was === undefined) delete process.env.XDG_RUNTIME_DIR
-    else process.env.XDG_RUNTIME_DIR = was
+    if (was === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = was
     rmSync(root, { recursive: true, force: true })
   })
   const dir = approvalsDir()

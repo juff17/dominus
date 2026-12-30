@@ -39,7 +39,7 @@ export function approvalHistoryRoutes(ctx: Context, past: ApprovalHistory): Rout
   return [
     route('GET', '/v1/approval-history', RouteScope.Read, req => {
       const limit = limitOf(req.query, DEFAULT_LIMIT, MOST)
-      return ok(past.list(req.query.get('q') ?? '', limit, flag(req.query, 'whole')))
+      return ok(past.list(req.query.get('q') ?? '', limit, flag(req.query, 'whole'), req.caller?.id))
     }),
   ]
 }

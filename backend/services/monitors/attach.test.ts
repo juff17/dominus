@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { row } from '../../settings/catalog.ts'
 import { pullUrl } from '../../../tests/fixtures/names.ts'
-import { ARMING_MS, type AttachOptions, UNTILS, WATCH_KEYS, attachLine, isArming, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
+import { ARMING_MS, type AttachOptions, UNTILS, WATCH_KEYS, attachLine, disarm, isArming, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
 import type { RunRow } from './rows.ts'
 
 const OPTIONS: AttachOptions = { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: 'sonnet', effort: 'medium', brief: '' }
@@ -53,6 +53,25 @@ test('a PR whose monitor was just started is arming until the monitor shows, or 
   assert.equal(isIt([row(at + 500)]), false)
   assert.equal(isIt([], at + ARMING_MS), false)
   assert.equal(isIt([], at + 1000, pullUrl(2)), false)
+})
+
+test('stopping a PR’s new monitor ends the wait for it but keeps its record, and stopping an older one doesn’t', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'attach-'))
+  try {
+    const file = join(dir, 'attached.json')
+    const at = 10 * ARMING_MS
+    const now = at + 60_000
+    const d = { attached: recordAttached([pullUrl(1), pullUrl(2)], OPTIONS, at, file) }
+    const quiet = { warn: () => {} }
+    disarm(d, [pullUrl(1)], at - ARMING_MS, quiet, now, file)
+    assert.equal(isArming(pullUrl(1), d.attached, [], now), true)
+    disarm(d, [`${pullUrl(1)}/`], at + 500, quiet, now, file)
+    assert.deepEqual([1, 2].map(n => isArming(pullUrl(n), d.attached, [], now)), [false, true])
+    assert.deepEqual(Object.keys(readAttached(file)), [pullUrl(1), pullUrl(2)])
+    assert.equal(isArming(pullUrl(1), recordAttached([pullUrl(1)], OPTIONS, now, file), [], now + 1), true, 'added again')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('Settings › Monitors’ Watch by default and Until are the drawer’s toggles and untils', () => {

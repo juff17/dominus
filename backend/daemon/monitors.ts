@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
+import { SESSION_WATCH } from '../agents/coders/coder.ts'
 import { createHost } from '../agents/coders/host.ts'
+import { readHostJob } from '../agents/coders/jobs.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
-import { gitSync } from '../core/git.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
@@ -15,7 +16,7 @@ import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths
 import { tmuxOf } from '../core/tmux.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
-import { attachedFile, isArming, monitorsDir } from '../services/monitors/attach.ts'
+import { attachedFile, disarm, isArming, monitorsDir } from '../services/monitors/attach.ts'
 import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../services/monitors/handoff.ts'
 import { handoffPart } from '../core/prompts/monitor.ts'
 import { typedPart } from '../settings/prompts.ts'
@@ -23,6 +24,7 @@ import { readTurns } from './transcript.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
+import { isHiddenRole } from '../agents/roles.ts'
 import { ProposalStatus, readProposals } from '../agents/proposals.ts'
 import { t } from '../core/text.ts'
 import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
@@ -32,23 +34,17 @@ import { MODEL_IDS } from '../settings/models.ts'
 import { dropNote, readNotes, writeNote } from '../services/notes.ts'
 import { openedPr } from '../services/monitors/opened.ts'
 import { redMain } from '../services/monitors/red-main.ts'
-import { closable } from '../services/agents.ts'
-import { sessionOf } from '../services/owner.ts'
-import { closeOverWatches } from '../services/monitors/watch-over.ts'
-import { isPrWatched, targetEnd } from '../services/monitors/watch-end.ts'
-import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
-import { authorLine, authorOf } from '../services/monitors/links.ts'
-import type { HostResult } from '../services/monitors/forge.ts'
-import { mergeWatch } from '../services/monitors/merges.ts'
+import { authorLine, authorOf, watchedUrls } from '../services/monitors/links.ts'
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { BgWhatKind, startInBackground } from '../services/launch.ts'
 import { servicesOf } from './agents.ts'
+import { POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
-import { MonitorKind, roleCounts, sameUrl } from '../services/monitors/rows.ts'
+import { monitorUrl, roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../services/monitors/jobs.ts'
 import { retryJob } from '../services/monitors/retry.ts'
@@ -58,11 +54,8 @@ import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
 import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
-import { MonitorState } from '../agents/classify.ts'
+import { type Agent, MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
-
-
-const POLL_TICK_MS = 5000
 
 export function openMonitors(ctx: Context): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
@@ -107,6 +100,7 @@ export function openMonitors(ctx: Context): Monitors {
   watchMerges(ctx, m, log)
   closeEnded(ctx, m, log)
   resumeMonitors(ctx, log)
+  ctx.onAgentClosed(a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log))
   autoWatcher({
     settings,
     hosts: () => m.data.hosts,
@@ -151,91 +145,19 @@ function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
     return (await startInBackground({ spawn, claude: claudeBin(), host, log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
   const resumer = monitorResumer({
-    agents: () => ctx.state()?.agents ?? null,
+    agents: () => ctx.state()?.agents.filter(a => !isHiddenRole(a.role)) ?? null,
     login: loginId(join(RUN, 'login')),
     isOn: () => settings()['hub.restartStopped'],
     claim: jobId => void claimRestart(restartedDir(RUN), jobId),
-    wasCutShort: (id, cwd) => wasCutShort(Object.values(transcripts.read({ sessionId: id, cwd }).monitors)),
+    wasCutShort: (id, s) => (s.coder ? !readHostJob(JOBS_DIR, s.jobId, log)?.stoppedByUser : wasCutShort(Object.values(transcripts.read({ sessionId: id, cwd: s.cwd }).monitors))),
     resume,
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     file: join(monitorsDir(), 'running.json'),
     now: Date.now,
     log,
   })
+  ctx.onAgentClosed(a => resumer.closed(a.id))
   setInterval(() => void resumer.step().catch(err => log.error('monitors not resumed', { err: errorMessage(err) })), POLL_TICK_MS).unref()
-}
-
-function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
-  const svc = servicesOf(ctx)
-  const call = forgeCall(jsonCall(run, 30_000))
-  const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json') })
-  const cleanup = mergeCleanup({
-    settings,
-    git: gitSync,
-    note: (title, message, session) => {
-      const a = ctx.agent(session)
-      writeNote(title, message, { session, pane: a?.pane?.pane ?? '', pid: a?.pid ?? process.pid })
-    },
-    log,
-    agents: () => ctx.agents(),
-    prsOf: ctx.workPrsOf,
-    isOpeningPr: ctx.isOpeningPr,
-    closable,
-    close: a => svc.close(a, ''),
-    babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
-    file: join(monitorsDir(), 'merge-cleanup.json'),
-    now: Date.now,
-  })
-  let seen: readonly HostResult[] | null = null
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    if (!wantsMerges(settings().automations)) {
-      seen = null
-      return
-    }
-    const hosts = m.data.hosts
-    busy = true
-    const step = async () => {
-      if (hosts !== seen) {
-        seen = hosts
-        cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
-        for (const ended of await merges.seen(hosts)) await cleanup.gone(ended)
-        merges.save()
-      }
-      await cleanup.tick()
-    }
-    step()
-      .catch(err => log.error('merge cleanup failed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, POLL_TICK_MS).unref()
-}
-
-function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
-  const svc = servicesOf(ctx)
-  const step = closeOverWatches({
-    agents: () => ctx.agents(),
-    hasProposal: a => readProposals().some(p => sessionOf(p, [a])),
-    isWatched: isPrWatched,
-    targetEnd: targetEnd({ hosts: () => m.data.hosts, call: forgeCall(jsonCall(run, 30_000)) }),
-    closable,
-    close: a => svc.close(a, ''),
-    file: join(monitorsDir(), 'closed-monitors.json'),
-    now: Date.now,
-    log,
-  })
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    busy = true
-    step()
-      .catch(err => log.error('ended monitors not closed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, POLL_TICK_MS).unref()
 }
 
 const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; isPartial?: true; why?: unknown; err?: unknown; until?: number }) => ({
@@ -384,6 +306,7 @@ function jobsView(pipe: Pipe, { jobs, isLive }: PipeRead) {
 }
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
+  const svc = servicesOf(ctx)
   const log = logger('monitors')
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
@@ -414,8 +337,12 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         processes,
         kill: (pid: number, sig: NodeJS.Signals) => process.kill(pid, sig),
         markStopped,
+        close: (a: Agent) => svc.close(a, '', { whileBusy: true, isAsked: true }),
       }
-      return ok(actionBody(await stopMonitor(found, w)))
+      const r = await stopMonitor(found, w)
+      if (r.isOk) disarm(m.data, [monitorUrl(found)], found.startedAt, log)
+      if (r.isOk && found.task === SESSION_WATCH) ctx.agentClosed(found.agent)
+      return ok(actionBody(r))
     }),
 
     route('GET', '/v1/prs', RouteScope.Read, async req => {

@@ -811,6 +811,8 @@
       "started": "Started {n} agents in {folder}",
       "notSaved": "Couldn’t trust {folder}: {err}",
       "gone": "Nothing is waiting for that repo any more",
+      "lostTitle": { "one": "An agent didn’t start", "other": "{n} agents didn’t start" },
+      "lost": "Dominus restarted before you trusted {folder}, so these didn’t start: {titles}. Start them again if you still want them.",
       "brings": {
         "hooks": { "one": "{n} hook", "other": "{n} hooks" },
         "mcpServers": { "one": "{n} MCP server", "other": "{n} MCP servers" },
@@ -858,6 +860,7 @@
       "monitorNoProcess": "Couldn’t find the process for {name}; it may have just ended",
       "monitorStopped": "Stopped {name}; {title} keeps running",
       "monitorStopFailed": "Couldn’t stop {name}: {err}",
+      "monitorElsewhere": "{title} runs in a terminal of its own. Close it there to stop {name}.",
       "stopMonitorAsk": "Stop monitor {name}? {title} and its other monitors keep running.",
       "startFailed": "Couldn’t start claude: {err}",
       "startedBg": "Started {name} in the background",
@@ -874,9 +877,14 @@
       },
       "restartedAll": "Restarted {ok} of {n} stopped agents",
       "removedJob": "Removed {title}; claude --resume still lists its conversation",
+      "removedAgyJob": "Removed {title}; {resume} still opens its conversation",
       "treeRemoved": "Deleted its worktree {path} and branch",
-      "treeAsked": "Its worktree {path} has unsaved work: delete it or keep it in Approvals"
+      "treeAsked": "Its worktree {path} has unsaved work: delete it or keep it in Approvals",
+      "treeFailed": "Couldn’t delete its worktree {path}: {err}"
     }
+  },
+  "logs": {
+    "noClaude": "Logs chats and log watchers run on Claude Code, which isn’t installed. Install it, then try again."
   },
   "shell": {
     "attachFailed": "claude attach {id} failed (exit {exit}).\nPress any key to close.",
@@ -908,6 +916,8 @@
       "done": "Done",
       "failed": "Failed"
     },
+    "unanswered": "No answer came back ({err}), so it may be posted already. Check {ref} first, then try again if it isn’t there",
+    "maybePosted": "An earlier try got no answer, so this may be posted already. Check before you approve it.",
     "reply": {
       "posted": "Posted as you, exactly as shown.",
       "postedEdited": "Posted as you, exactly as shown, with your edit."
@@ -934,8 +944,13 @@
       "action": "Delete worktree",
       "briefing": "The session using {path} closed. The worktree holds {lost}. Delete removes the worktree and its branch {branch} for good. Keep leaves both as they are.",
       "gone": "{path} is no longer a worktree, so there’s nothing to delete",
+      "holdsTrees": "{path} has another worktree inside it, so it was left alone",
       "moved": "{path} is now on {branch}, so it was left alone",
-      "deleted": "Deleted {path} and its branch {branch}"
+      "deleted": "Deleted {path} and its branch {branch}",
+      "nothing": "nothing unsaved",
+      "inUse": "{agent} works in {path}, so it was left alone. Close that session first",
+      "unlisted": "Dominus doesn’t know yet which sessions use {path}, so it was left alone. Try again in a few seconds",
+      "changed": "{path} changed since you were asked, so nothing was deleted. It now holds {lost}. Approve again to delete it all"
     }
   },
   "monitors": {
@@ -961,6 +976,7 @@
       "notResumed": "Couldn’t restart it after the computer restarted: {err}",
       "notRearmed": "It restarted with the computer but isn’t watching. Open its session to see why.",
       "resumed": "Watching again: {title}",
+      "agyNotResumed": "AGY can’t pick a monitor back up. Start it again in Monitors.",
       "watchTitle": "Watch {what}",
       "logsTitle": "Watch logs on {env}"
     },
@@ -1030,6 +1046,12 @@
       "startFailed": "{key}: the agent didn’t start: {err}",
       "noBranch": "{key}: a sandboxed {role} can’t start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",
+      "startedLeft": "Started a {role} on {key}, but {why}",
+      "taken": "{name} has the ticket in Jira now, so it wasn’t assigned to you or moved",
+      "someone": "someone else",
+      "unread": "Jira didn’t say who has the ticket, so it wasn’t assigned to you or moved: {err}",
+      "sprintDenied": "Jira refused ({err}). The token needs write:sprint:jira-software, and you need permission to change the sprint",
+      "noteKept": "Your note is saved, but the writer didn’t start: {err}",
       "moved": "Moved {key} to {column}",
       "moving": "{key} is still moving: wait for Jira to answer",
       "noColumn": "{key}: the board has no such column any more. Refresh it",
@@ -1318,7 +1340,7 @@
         },
         "merged-session": {
           "name": "Close merged sessions",
-          "about": "When a PR is merged. A session closes once it is idle, every PR it wrote or reviewed is done, and none waits in Approvals to be opened."
+          "about": "When a PR is merged. A session closes once it is idle, every PR it wrote or reviewed is done, and nothing it proposed waits in Approvals."
         },
         "merged-monitor": {
           "name": "Remove monitor worktrees",
@@ -1326,7 +1348,7 @@
         },
         "closed": {
           "name": "Close unmerged sessions",
-          "about": "When a PR is closed without merging. A session closes once it is idle, every PR it wrote or reviewed is done, and none waits in Approvals to be opened."
+          "about": "When a PR is closed without merging. A session closes once it is idle, every PR it wrote or reviewed is done, and nothing it proposed waits in Approvals."
         }
       },
       "jira": {

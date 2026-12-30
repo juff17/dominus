@@ -8,6 +8,7 @@ import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { Kind, imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
+import { t } from '../core/text.ts'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, claudeBin, expandHome } from '../core/paths.ts'
 import { createHost } from '../agents/coders/host.ts'
 import { tmuxOf } from '../core/tmux.ts'
@@ -301,7 +302,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       return ctx.act(req, 'draft note', { id }, async () => {
         try {
           const r = await d.note(id, { text, quote, replyTo, version })
-          return r.ok ? { isOk: true, message: 'Sent to the writer' } : { isOk: false, message: r.err }
+          return r.ok ? { isOk: true, message: 'Sent to the writer' } : { isOk: true, tone: Tone.Warn, message: t('tickets.notes.noteKept', { err: r.err }) }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, message: err.message }
           throw err

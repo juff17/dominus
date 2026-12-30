@@ -7,6 +7,9 @@ export type HookedId = Exclude<CoderId, typeof CoderId.Claude>
 export const SessionStatus = { Busy: 'busy', Idle: 'idle', Waiting: 'waiting' } as const
 export type SessionStatus = (typeof SessionStatus)[keyof typeof SessionStatus]
 
+export const SESSION_WATCH = 'watcher'
+export const watchesWithSession = (monitorKey: string): boolean => monitorKey.endsWith(`:${SESSION_WATCH}`)
+
 export type HookedSession = { sessionId: string; cwd: string; status: SessionStatus }
 
 export type SharedTool = { name: string; input: JsonRecord }

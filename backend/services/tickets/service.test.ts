@@ -14,6 +14,7 @@ import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/pro
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { systemPrompt } from '../../settings/prompts.ts'
+import { set } from '../../settings/settings.ts'
 import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache, readLinks } from './files.ts'
@@ -332,6 +333,7 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
   mkdirSync(join(repo, '.git'), { recursive: true })
   const real = realpathSync(repo)
   const tree = join(real, '.claude', 'worktrees', 'ENG-1-retry')
+  mkdirSync(join(tree, '.git'), { recursive: true })
   const { w, spawned } = fakeWorld(dir)
   w.settings = () => ({ ...SETTINGS, 'tickets.folder': repo }) as Settings
   w.run = async args => ({ ok: true, out: args.includes('list') ? `worktree ${real}\nHEAD 0\nbranch refs/heads/main\n\nworktree ${tree}\nHEAD 1\nbranch refs/heads/ENG-1-retry\n` : '', err: '', exit: 0 })
@@ -387,28 +389,6 @@ test("an agent on a ticket with an earlier branch in its repo starts in that bra
   }
 })
 
-test('an agent refused for an untrusted folder says where to trust it', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const { w } = fakeWorld(dir)
-  w.spawn = () => {
-    const child = new EventEmitter() as ChildProcess
-    const stderr = new EventEmitter()
-    Object.assign(child, { stdout: new EventEmitter(), stderr, unref: () => {} })
-    setImmediate(() => {
-      stderr.emit('data', Buffer.from('Workspace not trusted. Run `claude` in /work once and accept the trust prompt, then retry.\n'))
-      child.emit('close', 1)
-    })
-    return child
-  }
-  const s = start(setup, prefs)
-  const fx = ticketsService(s, w)
-  await fx.refresh()
-  const r = await fx.start(BOARD.unassigned[0], 'work', true)
-  assert.equal(r.tone, 'bad')
-  assert.match(r.message, /^Claude doesn’t trust .+ yet\. Trust it on the Board to start ENG-1 worker: /)
-})
-
 test('the Atlassian MCP counts as set up under its own name or as the Atlassian plugin', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -426,6 +406,22 @@ test('the Atlassian MCP counts as set up under its own name or as the Atlassian 
     assert.equal(s.setup.mcp, ok, found || 'neither')
     assert.deepEqual(asked, found === 'atlassian' ? ['atlassian'] : ['atlassian', 'plugin:atlassian:atlassian'])
   }
+})
+
+test('Check again asks for the Atlassian MCP again, set up or not', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const s = start({ ...setup, mcp: null }, prefs)
+  const fx = ticketsService(s, w)
+  for (const again of [() => fx.check(), () => fx.refresh({ fresh: true })])
+    for (const ok of [false, true]) {
+      s.board = null
+      w.run = async () => ({ ok, out: '', err: '', exit: ok ? 0 : 1 })
+      // ast-grep-ignore: await-in-loop
+      await again().then(() => new Promise(r => setImmediate(r)))
+      assert.equal(s.setup.mcp, ok)
+    }
 })
 
 test('the token kind and board come from .env and Settings', () => {
@@ -827,4 +823,23 @@ test('a start a rule makes that fails is kept on the ticket with why, until that
   installed = true
   await fx.start(BOARD.unassigned[0], 'work', false)
   assert.equal(s.failed['ENG-1'], undefined)
+})
+
+test('a sandboxed start Antigravity can’t make is refused before the ticket is claimed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true })
+    set('general.coder', 'claude')
+  })
+  set('general.coder', 'antigravity')
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.sandbox': true }) as Settings
+  const asked: string[] = []
+  const tracker = w.tracker(configOf(w.env(), w.settings()))
+  w.tracker = () => ({ ...tracker, assign: async () => (asked.push('assign'), { ok: true, value: null }), move: async () => (asked.push('move'), { ok: true, value: { status: 'In Progress' } }) }) as JiraTracker
+  const fx = ticketsService(start(setup, prefs), w)
+  await fx.refresh()
+  const r = await fx.start(BOARD.unassigned[0], 'work', true)
+  assert.deepEqual([r.isOk, asked, spawned], [false, [], []])
+  assert.match(r.message, /sandboxed/)
 })

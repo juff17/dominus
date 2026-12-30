@@ -137,7 +137,7 @@ function writesSettings(command: string, cwd: string): boolean {
 
 function touchesApi(command: string, cwd: string): boolean {
   const secrets = [...protectedFiles('api', true), ...protectedFiles('apiToken', true), ...protectedFiles('mcpToken', true)]
-  return [API_WORD, ...mcpWords()].some(word => names(command, word, cwd)) || namesFile(command, secrets, cwd) || writes(command, cwd, protectedFiles('apiTokens'), STORE_WORD, STORE_PATH)
+  return [API_WORD, ...mcpWords(command)].some(word => names(command, word, cwd)) || namesFile(command, secrets, cwd) || writes(command, cwd, protectedFiles('apiTokens'), STORE_WORD, STORE_PATH)
 }
 
 const readsTestEnv = (command: string, cwd: string): boolean => names(command, TEST_ENV_WORD, cwd) || namesFile(command, testEnvFiles(), cwd)

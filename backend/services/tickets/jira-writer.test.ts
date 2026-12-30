@@ -113,6 +113,27 @@ test('a ticket made but not added to the sprint is still filed, with a warning',
   assert.equal(r.value.isOffSprint, true)
 })
 
+test('a sprint Jira refuses the token for names the scope it needs', async () => {
+  const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'AB-72' } }, 'sprint/7/issue': { status: 403 } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => SITE_URL, log: quiet, read: () => new Uint8Array() }).file({ ...TICKET, images: [] })
+  assert.ok(r.ok)
+  assert.match(r.value.warnings[0], /^not added to the sprint: Jira refused \(HTTP 403 .*write:sprint:jira-software/)
+  assert.equal(r.value.isOffSprint, true)
+})
+
+test('sprints that couldn’t be read are asked for again, never kept as none; a board without sprints has none', async () => {
+  const sprints: { status?: number; json?: unknown } = { status: 503 }
+  const { fetch } = jira({ ...META, 'board/3/sprint?': sprints })
+  const writer = jiraWriter({ config: CONFIG, fetch, base: async () => SITE_URL, log: quiet })
+  assert.equal((await writer.fields()).ok, false)
+  Object.assign(sprints, { status: 200, ...META['board/3/sprint?'] })
+  const read = await writer.fields()
+  assert.deepEqual(read.ok && read.value.sprints.map(s => s.id), ['7', '8'])
+  sprints.status = 400
+  const none = await writer.fields(true)
+  assert.deepEqual(none.ok && none.value.sprints, [])
+})
+
 test('a refusal says what Jira said, and nothing else is tried', async () => {
   const { fetch, calls } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 400, json: { errorMessages: [], errors: { components: 'Component is required.' } } } })
   const r = await jiraWriter({ config: CONFIG, fetch, base: async () => SITE_URL, log: quiet, read: () => new Uint8Array() }).file(TICKET)

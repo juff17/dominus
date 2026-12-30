@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'preact/hooks'
 import { type LogSpan, isService } from '../../../../../backend/services/hub/layout.ts'
 import { Tone } from '../../../../../backend/services/logs/types.ts'
-import { Screen, go, say } from '../../api.ts'
+import { say } from '../../api.ts'
 import { DOT, LineText } from '../logs/lines.tsx'
 import { type EventRow, type LineRow, RowKind, clock, isReadable, lineRows, nameOf, pathOf, placeOf, podColor, readQuery, serviceName } from '../logs/model.ts'
 import { ChoiceList, LOOK, levelsOf } from '../logs/path.tsx'
-import { setLive, showLine } from '../logs/state.ts'
+import { openLogs } from '../logs/state.ts'
 import { type PaneTime, TimeMode, useStream } from '../logs/stream.ts'
-import { LogsTab } from '../logs/tabs.tsx'
 import { useTally } from '../logs/tally.ts'
 import { VirtualList } from '../logs/virtual.tsx'
 import { useSync } from '../../effects.ts'
@@ -23,7 +22,6 @@ const ROW_PX = 18
 const PODS_FROM_PX = 520
 const SERVICE_AT = 3
 
-const openLive = () => void go({ screen: Screen.Logs, tab: LogsTab.Live })
 const sayService = (path: readonly string[]): string => `${serviceName(path)} · ${nameOf(path[0] ?? '')}`
 
 export function LogTail({ chrome }: WidgetProps) {
@@ -89,10 +87,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
   const hasPods = chrome.px >= PODS_FROM_PX
   const head: Chrome = {
     ...chrome,
-    open: () => {
-      setLive({ paths: [path], isSplit: false, query: '', off: [], time: LIVE, target: null })
-      openLive()
-    },
+    open: () => openLogs(path),
   }
   const shown = rows.length
     ? null
@@ -161,10 +156,7 @@ function Tail({ chrome, place, acts, again }: { chrome: Chrome; place: string; a
 function TailRow({ row, hasPods, path }: { row: LineRow | EventRow; hasPods: boolean; path: string[] }) {
   const l = row.line
   const isEvent = row.kind === RowKind.Event
-  const open = () => {
-    showLine(l, path)
-    openLive()
-  }
+  const open = () => openLogs(path, l)
   return (
     <button type="button" tabIndex={-1} class={`hw-tail-row ${isEvent ? 'event' : l.level}`} title={l.text} onClick={open}>
       <span class="at">{clock(l.at)}</span>

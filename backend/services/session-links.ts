@@ -1,14 +1,13 @@
 import { type Agent, MonitorState } from '../agents/classify.ts'
-import { type ForgeId, failure } from '../core/forge.ts'
+import { failure } from '../core/forge.ts'
 import { num, rec, records, str } from '../core/json.ts'
-import type { Logger } from '../core/log.ts'
 import { prRef, sameUrl } from '../core/pr-label.ts'
 import { pool } from '../core/proc.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import type { LinkedPr } from './approval-history.ts'
 import { FamilyState, type KeptPr, Part } from './monitors/families.ts'
 import type { HostResult } from './monitors/forge.ts'
-import { PrState, stateOf, statePath } from './monitors/merges.ts'
+import { type MergesWorld, PrState, stateOf, statePath } from './monitors/merges.ts'
 import { monitorUrl, parsePrUrl } from './monitors/rows.ts'
 import type { Snapshot } from './snapshot.ts'
 
@@ -101,13 +100,6 @@ function parse(v: unknown): Map<string, Entry> {
 
 const saved = ({ prs, tickets, monitors, at }: Entry) => ({ at, prs: prs.map(({ url, title, part, state }) => ({ url, title, part, state })), tickets, monitors })
 
-type LinksWorld = {
-  file: string
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
-  log: Pick<Logger, 'debug' | 'info' | 'warn'>
-  now: () => number
-}
-
 export type SessionLinkStore = {
   of: (id: string) => SessionLinks | undefined
   add: (found: ReadonlyMap<string, Partial<SessionLinks>>) => boolean
@@ -115,7 +107,7 @@ export type SessionLinkStore = {
   version: () => number
 }
 
-export function sessionLinkStore(w: LinksWorld): SessionLinkStore {
+export function sessionLinkStore(w: MergesWorld): SessionLinkStore {
   const read = () => readStateFile({ file: w.file, parse, log: w.log, unreadable: 'session links unreadable' })
   const sessions = read()
   const asked = new Map<string, number>()

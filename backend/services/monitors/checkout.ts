@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { readTextFile } from '../../core/json.ts'
 import { logger, onceLogger } from '../../core/log.ts'
-import { isDir, reposUnder } from '../../core/repos.ts'
+import { checkoutOf, isDir, reposUnder } from '../../core/repos.ts'
 
 const log = logger('monitors')
 
@@ -33,7 +33,7 @@ export function gitConfigOf(dir: string): string | null {
 
 export function repoRootOf(dir: string): string | null {
   for (let d = dir; d && d !== '/'; d = dirname(d)) {
-    if (isDir(join(d, '.git')) || readText(join(d, '.git')) !== null) return d.replace(/\/\.claude\/worktrees\/[^/]+$/, '')
+    if (isDir(join(d, '.git')) || readText(join(d, '.git')) !== null) return checkoutOf(d)
   }
   return null
 }

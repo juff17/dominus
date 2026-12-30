@@ -30,6 +30,7 @@ ensure_prompts() {
 }
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
+agy_cmd() { command -v agy || echo "$HOME/.local/bin/agy"; }
 
 path_hint() {
   [[ -z ${DOMINUS_TARGET:-} && ":$PATH:" != *":$HOME/.local/bin:"* ]] || return 0
@@ -81,6 +82,12 @@ install_plugin() {
 refresh_plugin() {
   echo "==> Claude Code plugin $1 (update)"
   "$(claude_cmd)" plugin update "$1" --scope user || echo "    couldn't update $1: run claude plugin update $1 --scope user" >&2
+}
+
+install_agy_plugin() {
+  local from=$MARKET_DIR/plugins/antigravity
+  echo "==> AGY (Antigravity) plugin"
+  "$(agy_cmd)" plugin install "$from" || echo "    couldn't install the AGY plugin: run agy plugin install $from" >&2
 }
 
 official=0
@@ -193,7 +200,7 @@ run_walkthrough() {
   esac
 }
 
-apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 electron=0 desktop=keep
+apt=() toolkits=() refresh=() claude=0 plugin=0 agy_plugin=0 diagrams=0 bwrap=0 electron=0 desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
@@ -202,6 +209,7 @@ read_plan() {
       bwrap) bwrap=1 ;;
       claude) claude=1 ;;
       plugin) plugin=1 ;;
+      agy-plugin) agy_plugin=1 ;;
       refresh) refresh+=("$rest") ;;
       toolkit) toolkits+=("$rest") ;;
       diagrams) diagrams=1 ;;
@@ -270,6 +278,7 @@ install_plugins() {
   if ((diagrams)); then install_diagrams; fi
   for id in "${refresh[@]}"; do refresh_plugin "$id"; done
   for t in "${toolkits[@]}"; do install_toolkit "$t"; done
+  if ((agy_plugin)); then install_agy_plugin; fi
 }
 
 OLD_DESKTOP=$DEST/.local/share/dominus-desktop

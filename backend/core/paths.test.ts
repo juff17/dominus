@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { claudeBin } from './paths.ts'
+import { claudeBin, stable } from './paths.ts'
 
 const missing = () => {
   throw Object.assign(new Error('no file'), { code: 'ENOENT' })
@@ -19,6 +19,17 @@ test('claude is AGENT_HUB_CLAUDE, then the first that runs of PATH’s, the save
   assert.equal(claudeBin({ env: { HOME: '/h' }, read: missing, runnable: runs('/h/.local/bin/claude') }), '/h/.local/bin/claude')
   assert.equal(claudeBin({ env: { HOME: '/h' }, read: missing, runnable: runs('/h/.claude/local/claude') }), '/h/.claude/local/claude')
   assert.equal(claudeBin({ env: {}, read: () => '\n', runnable: () => false }), 'claude')
+})
+
+test('a program is named by the current link when that runs, so its path outlives the version', t => {
+  const root = mkdtempSync(join(tmpdir(), 'install-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const old = join(root, 'versions', '2.0.0', 'backend', 'bin', 'dominus-env')
+  const link = join(root, 'current', 'backend', 'bin')
+  assert.equal(stable(old, root), old)
+  mkdirSync(link, { recursive: true })
+  writeFileSync(join(link, 'dominus-env'), '', { mode: 0o755 })
+  assert.equal(stable(old, root), join(link, 'dominus-env'))
 })
 
 test('a saved claude path that is missing is normal on a fresh install, so it is not a warning; one that can’t be read is', t => {

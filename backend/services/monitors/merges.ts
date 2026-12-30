@@ -15,9 +15,13 @@ export type MergesWorld = {
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   log: Pick<Logger, 'debug' | 'info' | 'warn'>
   file: string
+  now: () => number
 }
 
 export const MOST_TRIES = 5
+export const ASK_OPEN_MS = 10 * 60_000
+export const KEEP_OPEN_MS = 30 * 24 * 3600_000
+export const MOST_AWAY = 50
 
 export const statePath = (pr: Pick<MergedPr, 'forge' | 'repo' | 'number'>): string =>
   pr.forge === ForgeId.Gl ? `projects/${quote(pr.repo)}/merge_requests/${pr.number}` : `repos/${pr.repo}/pulls/${pr.number}`
@@ -38,7 +42,9 @@ const asMerged = (p: Pr): MergedPr => ({ forge: p.forge, host: p.host, repo: p.r
 const isMergedPr = (v: unknown): v is MergedPr =>
   isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && ['host', 'repo', 'url', 'head'].every(k => typeof v[k] === 'string') && typeof v.number === 'number'
 
-type OpenHost = { forge: ForgeId; host: string; prs: MergedPr[] }
+type SeenPr = MergedPr & { awaySince?: number }
+type Away = { pr: SeenPr; since: number; tries: number; askAt: number }
+type OpenHost = { forge: ForgeId; host: string; prs: SeenPr[] }
 
 const isOpenHost = (v: unknown): v is OpenHost => isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && typeof v.host === 'string' && Array.isArray(v.prs)
 
@@ -54,9 +60,9 @@ export type Merges = {
 
 export function mergeWatch(w: MergesWorld): Merges {
   const saved = readStateFile({ file: w.file, parse: parseOpen, log: w.log, unreadable: 'open prs file unreadable' })
-  const open = new Map(saved.map(h => [hostKey(h), { forge: h.forge, host: h.host, prs: new Map(h.prs.map(p => [sameUrl(p.url), p])) }]))
+  const open = new Map(saved.map(h => [hostKey(h), { forge: h.forge, host: h.host, prs: new Map<string, SeenPr>(h.prs.map(p => [sameUrl(p.url), p])) }]))
   let said = ''
-  const unsure = new Map<string, { pr: MergedPr; tries: number }>()
+  const away = new Map<string, Away>()
 
   async function confirm(pr: MergedPr): Promise<PrState | null> {
     try {
@@ -68,45 +74,52 @@ export function mergeWatch(w: MergesWorld): Merges {
     }
   }
 
+  function dropOld(now: number): void {
+    const byAge = [...away].sort(([, a], [, b]) => b.since - a.since)
+    for (const [i, [url, a]] of byAge.entries()) if (i >= MOST_AWAY || now - a.since > KEEP_OPEN_MS) away.delete(url)
+  }
+
   return {
     seen: async hosts => {
-      const gone: MergedPr[] = []
+      const at = w.now()
+      const read = new Set<string>()
       for (const h of hosts) {
         if (!h.ok) continue
         const key = hostKey(h)
+        read.add(key)
         const now = new Map(h.prs.map(p => [sameUrl(p.url), asMerged(p)]))
         const had = open.get(key)?.prs
         open.set(key, { forge: h.forge, host: h.host, prs: now })
-        for (const url of now.keys()) unsure.delete(url)
+        for (const url of now.keys()) away.delete(url)
         if (!had) continue
-        for (const [url, p] of had) if (!now.has(url) && !unsure.has(url)) gone.push(p)
+        for (const [url, pr] of had) if (!now.has(url) && !away.has(url)) away.set(url, { pr, since: pr.awaySince ?? at, tries: 0, askAt: at })
       }
-      for (const [url, u] of unsure) {
-        if (!gone.some(g => sameUrl(g.url) === url)) gone.push(u.pr)
-      }
-      if (!gone.length) return []
-      const states = await pool(gone, 4, confirm)
+      const due = [...away].filter(([, a]) => read.has(hostKey(a.pr)) && at >= a.askAt)
+      const states = await pool(due, 4, ([, a]) => confirm(a.pr))
       const ended: GonePr[] = []
-      gone.forEach((pr, i) => {
-        const url = sameUrl(pr.url)
+      due.forEach(([url, a], i) => {
         const state = states[i]
-        if (state === null) {
-          const tries = (unsure.get(url)?.tries ?? 0) + 1
-          if (tries < MOST_TRIES) unsure.set(url, { pr, tries })
-          else {
-            unsure.delete(url)
-            w.log.warn('pr state given up', { id: pr.url, tries })
-          }
+        if (state === PrState.Open) {
+          away.set(url, { ...a, tries: 0, askAt: at + ASK_OPEN_MS })
+          w.log.debug('pr left the list', { id: a.pr.url, state })
           return
         }
-        unsure.delete(url)
-        w.log.debug('pr left the list', { id: pr.url, state })
-        if (state !== PrState.Open) ended.push({ pr, state })
+        if (state === null && a.tries + 1 < MOST_TRIES) {
+          away.set(url, { ...a, tries: a.tries + 1 })
+          return
+        }
+        away.delete(url)
+        if (state === null) w.log.warn('pr state given up', { id: a.pr.url, tries: a.tries + 1 })
+        else {
+          w.log.debug('pr left the list', { id: a.pr.url, state })
+          ended.push({ pr: a.pr, state })
+        }
       })
+      dropOld(at)
       return ended
     },
     save: () => {
-      const asking = [...unsure.values()].map(u => u.pr)
+      const asking = [...away.values()].map((a): SeenPr => ({ ...a.pr, awaySince: a.since }))
       const hosts = [...open].map(([key, h]) => ({ forge: h.forge, host: h.host, prs: [...h.prs.values(), ...asking.filter(p => hostKey(p) === key)] }))
       const next = JSON.stringify(hosts)
       if (next === said) return

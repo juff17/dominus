@@ -5,7 +5,7 @@ import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, rmSyn
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { clickInRow, commentSource, isHeadless, launch, until } from './harness.mjs'
-import { REPO_NAME } from '../../tests/fixtures/names.ts'
+import { QA_URL, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 let w
 let d
@@ -734,6 +734,29 @@ test('settings: reset them all, and search them', async () => {
   })
   await page.getByLabel('Filter settings').fill('sandbox')
   await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
+})
+
+test('settings: Escape on a new list entry saves nothing, and leaving the field saves it', async () => {
+  const HOST = new URL(QA_URL).host
+  const hosts = async () => (await d.get('/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.githubHosts')?.value
+  const was = await hosts()
+  await nav('settings')
+  await page.getByLabel('Filter settings').fill('host')
+  const row = page.locator('[data-setting="monitors.githubHosts"]')
+  const typed = async () => {
+    await row.getByRole('button', { name: 'Add a host' }).click()
+    await row.locator('input').fill(HOST)
+  }
+  await typed()
+  await row.locator('input').press('Escape')
+  await row.getByRole('button', { name: 'Add a host' }).waitFor()
+  await t.settled()
+  assert.deepEqual(await hosts(), was)
+  await typed()
+  await row.locator('input').blur()
+  await until('the host to be saved', async () => (await hosts())?.includes(HOST))
+  await d.call('PATCH', '/v1/settings', { 'monitors.githubHosts': was })
+  await page.getByLabel('Filter settings').fill('')
 })
 
 test('Stop on a session row stops it, and Don’t ask again stops the next without asking', async () => {

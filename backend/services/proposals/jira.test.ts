@@ -10,7 +10,7 @@ import { engine, fileStore } from './engine.ts'
 import { config, jira, wiki } from './jira.ts'
 import { names } from './pictures.ts'
 import type { Exec, Fetch, ProposeCx, Stored } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 import { ticketUrl } from '../../../tests/fixtures/names.ts'
 import { cpuMs } from '../../../tests/cpu.ts'
 
@@ -207,6 +207,16 @@ test('a comment Jira refuses is logged without the token, even at debug', async 
   assert.equal((await e.approve(p.id)).ok, false)
   assert.match(readFileSync(join(logs, 'approvals.log'), 'utf8'), /proposal failed .*write:comment:jira/)
   for (const f of readdirSync(logs)) assert.ok(!readFileSync(join(logs, f), 'utf8').includes(TOKEN), f)
+})
+
+test('a comment Jira may have taken before it failed to answer says to check first; a refused one just failed', async t => {
+  const b = box(t)
+  const p = await b.propose({ body: 'Tested.' })
+  for (const [status, isUnsure] of [[504, true], [400, false]] as const) {
+    b.jira({ '/rest/api/2/issue/ENG-412/comment': status })
+    // ast-grep-ignore: await-in-loop
+    await assert.rejects(b.approve(p), (e: unknown) => (e instanceof OnlyUserError) === isUnsure, String(status))
+  }
 })
 
 test('a screenshot already attached by a failed try is not sent again; one the text doesn’t place goes at the end', async t => {

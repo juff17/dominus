@@ -148,6 +148,7 @@ export type CleanupWorld = WorktreeWorld & {
   agents: () => readonly Agent[]
   prsOf: (a: Agent) => AgentPr[]
   isOpeningPr: (a: Agent) => boolean
+  hasProposal: (a: Agent) => boolean
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
   babysitLive: (pr: Pick<MergedPr, 'url'>, session: string) => boolean
@@ -186,7 +187,8 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
 
   const save = () => {
     const now = w.now()
-    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS) merged.delete(url)
+    const held = new Set([...matched.values()].flatMap(urls => [...urls]))
+    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS && !held.has(url)) merged.delete(url)
     const next = JSON.stringify({ v: 1, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged) })
     if (next === said) return
     try {
@@ -236,7 +238,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const a = w.agents().find(x => x.id === id)
       if (!a) continue
       const can = w.closable(a)
-      if (can === Closable.Busy || w.isOpeningPr(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
+      if (can === Closable.Busy || w.isOpeningPr(a) || w.hasProposal(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)
       done.add(a.id)
       const prs = [...urls].sort()

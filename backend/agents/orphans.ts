@@ -48,6 +48,7 @@ export type Orphans = {
 export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: OrphanOptions): Orphans {
   const goneSince = new Map<string, number>()
   let sweptAt = Number.NEGATIVE_INFINITY
+  let firstAt = Number.POSITIVE_INFINITY
   let busy = false
 
   const drop = async (p: Proposal): Promise<boolean> => (await dismiss(p)).ok
@@ -55,6 +56,7 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
   async function sweep(live: ReadonlySet<string>, at: number, jobsListed = true): Promise<void> {
     if (busy || at - sweptAt < SWEEP_MS || !listable(sessionsDir)) return
     sweptAt = at
+    firstAt = Math.min(firstAt, at)
     busy = true
     try {
       await dropOrphans(live, at, jobsListed)
@@ -64,8 +66,8 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
   }
 
   async function dropOrphans(live: ReadonlySet<string>, at: number, jobsListed: boolean): Promise<void> {
-    const old = (p: Proposal): boolean => p.at !== undefined && at - p.at >= UNLISTED_KEEP_MS
-    const outlives = (p: Proposal): boolean => p.kind === CLOSED_SESSION_KIND || p.status === ProposalStatus.Scheduled
+    const old = (p: Proposal): boolean => p.at !== undefined && at - Math.max(p.at, firstAt) >= UNLISTED_KEEP_MS
+    const outlives = (p: Proposal): boolean => p.kind === CLOSED_SESSION_KIND || p.status === ProposalStatus.Scheduled || (p.status === ProposalStatus.Failed && p.scheduled_by !== undefined)
     const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session) && !outlives(p) && (jobsListed || old(p)))
     const ids = new Set(orphans.map(p => p.id))
     for (const id of goneSince.keys()) if (!ids.has(id)) goneSince.delete(id)

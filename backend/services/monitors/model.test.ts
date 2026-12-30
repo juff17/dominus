@@ -14,6 +14,7 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
 const { monitors } = await import('./model.ts')
 const { MOST_PRS, configuredHosts, inUse, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
+const { disarm } = await import('./attach.ts')
 const { load } = await import('../../settings/settings.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).monitorSettings(false, false, undefined, undefined, { DOMINUS_ROLE: 'monitor' })
 const { GENERAL } = await import('../../core/prompts/shared.ts')
@@ -567,6 +568,21 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
     await m.refresh()
     assert.deepEqual(spawnedFor(calls), [PR.url, OTHER.url])
     assert.equal(m.data.autoWaits.size, 0)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: a monitor stopped right after it started is not started again by itself', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const { w, calls } = autoWorld(dir, [PR])
+    const m = monitors(w, () => [], () => [])
+    await m.refresh()
+    disarm(m.data, [PR.url], NOW, { warn: () => {} }, NOW, w.attachedFile)
+    await m.refresh()
+    assert.deepEqual(spawnedFor(calls), [PR.url])
   } finally {
     done()
   }

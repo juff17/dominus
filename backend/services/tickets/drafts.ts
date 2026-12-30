@@ -126,6 +126,9 @@ const unrefused = (d: Draft): Draft => {
   return refused ? rest : d
 }
 
+const MAY_EXIST: readonly (RefusedBy | undefined)[] = [RefusedBy.Stopped, RefusedBy.Unsure]
+const reworked = (d: Draft): Draft => (MAY_EXIST.includes(d.refused?.by) ? d : unrefused(d))
+
 const refuse = (code: string, message: string): never => {
   throw new DraftRefused(code, message)
 }
@@ -178,7 +181,7 @@ export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   const notes = d.notes.map(x => (answering.has(x.id) ? { ...x, answered: { at: now, version: n, reply: (s.reply ?? '').trim().slice(0, NOTE_MOST) } } : x))
   const left = notes.some(x => !x.answered)
   return {
-    ...(isSame ? unrefused(d) : withHead(unrefused(d), last)),
+    ...(isSame ? reworked(d) : withHead(reworked(d), last)),
     state: left ? DraftState.Revising : DraftState.Ready,
     updatedAt: now,
     versions: isSame ? d.versions : [...d.versions, { n, by: VersionBy.Agent, at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}), ...(at === last ? {} : { from: at }) }],
@@ -245,7 +248,7 @@ export function addNote(was: Draft, { text, quote, replyTo, version }: NewNote, 
   if (!t) refuse('invalid', 'the note is empty')
   if (t.length > NOTE_MOST) refuse('invalid', `the note is over ${NOTE_MOST} characters`)
   const note: DraftNote = { id: `n${now.toString(36)}${randomBytes(2).toString('hex')}`, at: now, text: t, ...(quote?.trim() ? { quote: quote.trim().slice(0, 1000) } : {}), ...(replyTo ? { replyTo: threadOf(d, replyTo) } : {}) }
-  return { draft: { ...unrefused(d), notes: [...d.notes, note], state: d.versions.length ? DraftState.Revising : d.state, updatedAt: now }, note }
+  return { draft: { ...reworked(d), notes: [...d.notes, note], state: d.versions.length ? DraftState.Revising : d.state, updatedAt: now }, note }
 }
 
 export function startFiling(d: Draft, version: number, now: number): Draft {

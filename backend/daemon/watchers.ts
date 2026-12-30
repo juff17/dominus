@@ -14,7 +14,7 @@ const MOST_REPORTS = 200
 const UPDATE_KINDS = [ReportKind.NeedsYou, ReportKind.WorthKnowing] as const
 
 const watcherView = (x: WatcherView) => ({ ...x, wakeSays: x.wakeOn.map(sayRule) })
-const reportView = ({ note: _, ...r }: Report) => r
+const reportView = ({ note: _, isDismissed: _dismissed, ...r }: Report) => r
 
 async function ruled<T>(work: () => Promise<T> | T): Promise<T> {
   try {

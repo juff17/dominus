@@ -84,6 +84,21 @@ test('Hub: Log tail pauses, and a line opens in Logs', async () => {
   await tail.locator('.hw-tail-row').first().waitFor()
 })
 
+test('Hub: a line clicked in a popped-out Hub opens its service and line in the main window', async () => {
+  await page.locator('nav[aria-label=Dominus] [data-screen=hub]').click({ modifiers: ['Control'] })
+  const pop = await until('the popped-out Hub', () => t.app.windows().find(p => p.url().endsWith('#pop/page/hub')))
+  await t.nav('board')
+  await page.evaluate(() => localStorage.removeItem('dominus.logs.live'))
+  workerLog(Date.now(), 'level=info msg="clicked in the pop-out"')
+  await pop.locator('[data-widget=log-tail] .hw-tail-row').filter({ hasText: 'clicked in the pop-out' }).click()
+  await page.locator('.log-line').filter({ hasText: 'clicked in the pop-out' }).first().waitFor()
+  await until('the service to be kept', () => page.evaluate(() => /upload-worker/.test(localStorage.getItem('dominus.logs.live') ?? '')))
+  await page.evaluate(async () => {
+    for (const w of await window.dominus.win.list()) if (w.address) window.dominus.win.closePopout(w.id)
+  })
+  await t.nav('hub')
+})
+
 test('Hub: Log watchers shows a finding, opens it in the side panel, and hands it to an agent', async () => {
   const list = widget('log-watchers')
   await list.getByText('Nothing is watching your logs.').waitFor()

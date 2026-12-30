@@ -1,7 +1,7 @@
 import { ForgeKind } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
-import { type Caller, type Sender, call, forgeOf, parseUrl, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
+import { type Caller, type Sender, call, forgeOf, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Thread, threadsOn } from './threads.ts'
 import { type Kind, OutdatedError, ProposeError, type Ran, type Stored } from './types.ts'
@@ -97,7 +97,7 @@ async function runResolve(p: Stored, cx: Sender): Promise<Ran> {
   const isGithub = f.kind === ForgeKind.Github
   const thread = `${proj(f)}/merge_requests/${number}/discussions/${t.node}`
   if (p.isReplied !== true) {
-    await send(cx, f, isGithub ? `repos/${f.project}/pulls/${number}/comments/${t.id.split(':')[1]}/replies` : `${thread}/notes`, 'POST', { body: str(p.body) })
+    await posting(p, () => send(cx, f, isGithub ? `repos/${f.project}/pulls/${number}/comments/${t.id.split(':')[1]}/replies` : `${thread}/notes`, 'POST', { body: str(p.body) }))
     p.isReplied = true
   }
   try {

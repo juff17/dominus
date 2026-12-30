@@ -65,3 +65,10 @@ export const watcherPrompt = (f: WatcherFacts): string =>
   ].join('\n')
 
 export const watcherAgain = (why: string, command: string): string => `${why} That ended your waiting command. Start it again now, with the Bash tool and run_in_background true, then end your turn: ${command}`
+
+export const watcherTakeOver = (reads: readonly string[], wakes: readonly string[], quietAbout: string): string =>
+  [
+    'You take over this watch from an earlier session that ended.',
+    reads.length ? `It is already set up: it reads ${reads.join(', ')}, and wakes you for ${wakes.join(', ')}${quietAbout ? `. It stays quiet about ${quietAbout}` : ''}. Change that with update_watch only if it is wrong.` : 'It has no places to read yet, so set it up first.',
+    'Call list_reports to see what was already reported. Then start the waiting command and end your turn.',
+  ].join(' ')

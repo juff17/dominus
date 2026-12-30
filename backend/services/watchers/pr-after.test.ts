@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { sharedEngine } from '../proposals/kinds.ts'
-import { every, loadNotes, notesPath, prBase } from './babysit.ts'
+import { approvalsDir, every, loadNotes, notesPath, prBase } from './babysit.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
 import type { MergeRun } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
@@ -173,7 +173,18 @@ test('rejected, withdrawn or left unanswered, it ends without reading main', asy
   assert.deepEqual([askedGone, askedLate, waiting()], [[], [], []])
 })
 
-test('a reboot clears the question, so the next watch asks it again', async () => {
+test('an answer given while no watch ran counts, however late the next watch comes', async () => {
+  rule({ gate: 'ask' })
+  const stop = new Error('killed')
+  await assert.rejects(watch([run()], { sleep: async () => { throw stop } }), /killed/)
+  await Promise.all(waiting().map(p => sharedEngine().approve(p.id)))
+  const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { now: () => Date.now() + 3 * 3_600_000 })
+  assert.equal(code, 0)
+  assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
+  assert.deepEqual([asked.length, waiting()], [1, []])
+})
+
+test('a question lost with a reboot is asked again by the next watch', async () => {
   rule({ gate: 'ask' })
   const hub = join(b.run, 'agent-hub')
   mkdirSync(hub, { recursive: true })
@@ -182,7 +193,7 @@ test('a reboot clears the question, so the next watch asks it again', async () =
   writeFileSync(join(hub, 'login'), 'before')
   await assert.rejects(watch([run()], killed), /killed/)
   assert.equal(waiting().length, 1)
-  rmSync(join(hub, 'approvals'), { recursive: true })
+  rmSync(approvalsDir(), { recursive: true })
   writeFileSync(join(hub, 'login'), 'after')
   const [code, lines] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => void (await Promise.all(waiting().map(p => sharedEngine().approve(p.id)))) })
   assert.equal(code, 0)

@@ -73,11 +73,11 @@ export const DRAFT_TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'ticket_fields',
-    "What a ticket on the user's board can be: the project, its issue types with the priority, component and label fields and any other required one, each with its kind and the values the tracker allows, the board's sprints, the teams for a field of kind team, and defaults: the values the user's settings fill in. Fill the draft's fields from it so it files first time.",
-    obj({ fresh: { type: 'boolean', description: 'Read it from the tracker again (it is kept 15 minutes)' }, all: { type: 'boolean', description: 'List the optional fields too, for one the user names or the tracker refused the ticket over' } }),
+    "What a ticket on the user's board can be: the project, its issue types with the priority, component and label fields and any other required one, each with its kind and the values the tracker allows, the board's sprints, the teams for a field of kind team, and defaults: the values the user's settings fill in. Fill the draft's fields from it so it files first time. A draft is filed on the board it was made for, so once you have one, give its id: without it you get the board the user has chosen now, which can be another one.",
+    obj({ id: DRAFT, fresh: { type: 'boolean', description: 'Read it from the tracker again (it is kept 15 minutes)' }, all: { type: 'boolean', description: 'List the optional fields too, for one the user names or the tracker refused the ticket over' } }),
     OPS.getTicketFields,
     a => {
-      const query = ['fresh', 'all'].filter(k => a[k]).map(k => `${k}=true`).join('&')
+      const query = [...(a.id ? [`draftId=${enc(String(a.id))}`] : []), ...['fresh', 'all'].filter(k => a[k]).map(k => `${k}=true`)].join('&')
       return { path: `/v1/tickets/fields${query ? `?${query}` : ''}` }
     },
   ),
