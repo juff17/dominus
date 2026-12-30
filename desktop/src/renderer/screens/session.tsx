@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry } from '../effects.ts'
-import { SessionBrowser } from './browser.tsx'
 import { Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
@@ -120,11 +119,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
   useAdjust(() => setDetails(false), [tab])
-  const isDocked = tab !== 'changes' && tab !== 'diagrams' && tab !== 'browser'
-  const hasBrowser = Boolean(a.hasBrowser) && !ended
-  useAdjust(() => {
-    if (tab === 'browser' && !hasBrowser) setTabState(PopTab.Terminal)
-  }, [tab, hasBrowser])
+  const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)
@@ -155,15 +150,13 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
             { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
-            ...(hasBrowser ? [{ id: PopTab.Browser, name: 'Browser' }] : []),
           ]}
           onPick={setTab}
         />
-        {(tab === 'terminal' || tab === 'diagrams' || tab === 'browser' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
+        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
         {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={drawn ?? []} />}
-        {tab === 'browser' && hasBrowser && <SessionBrowser key={a.id} a={a} />}
       </section>
       {stop && (
         <Inspector isDocked={isDocked} isOpen={details} close={() => setDetails(false)}>

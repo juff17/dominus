@@ -212,7 +212,7 @@ export function createAgentd({
       seen.set(s.sessionId, at)
     }
     const files = byFiles ? (checker?.get(s.sessionId) ?? null) : null
-    return classify({ session: s, t, launched, resumed: resumedOf(s, t), recorded: roles(s.jobId), hasBrowser: Boolean(facts(s.jobId).browser), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
+    return classify({ session: s, t, launched, resumed: resumedOf(s, t), recorded: roles(s.jobId), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
   function refreshStopped(live: Set<string>, at: number): void {
