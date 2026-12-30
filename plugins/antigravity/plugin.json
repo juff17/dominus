@@ -1,5 +1,5 @@
 {
   "name": "dominus",
-  "version": "0.4.35",
+  "version": "0.5.0",
   "description": "Shows your Antigravity sessions in Dominus: a hook tells it when a session starts, works, asks you something or stops."
 }

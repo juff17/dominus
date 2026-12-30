@@ -6,6 +6,129 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.5.0] - 2026-12-30
+
+### New
+
+- **Your agents on every page.** The sidebar lists them by what they need, with their question. Folded, it shows a count for each state, and a click opens that list.
+- **Open the PR or ticket from Monitors.** A PR's card in the Running list has an arrow beside its number that opens it in your browser, and one beside its ticket that opens Jira.
+- **Memory and CPU record.** Dominus notes every 5 minutes what it, your agents and what they start use. It stays on your computer for 30 days.
+- **Pick the pages in your sidebar.** Click Edit under the pages to remove the ones you don’t use, or add others from More pages. Hub and Sessions now start there. Every page still opens from Ctrl K.
+- **Tabs in the terminal panel.** Press + to open another terminal beside the ones you have. Each keeps running while it’s hidden, a login from Settings gets its own tab, and a list holds them all when they don’t fit.
+- **Ask any session for a ticket.** It writes the draft itself and puts it in Tickets › Drafts for you to review and submit. Notes you send on the draft go back to that same session.
+- **Dismiss messages.** The messages in the bottom right have an × that closes them at once.
+
+### Improved
+
+- **An approval says what it's about first.** Its title is the PR's or ticket's number and name, and what it will do is right under it. The Hub, Monitors and the scheduled and handed back lists match.
+- **Diagrams match the app.** New diagrams agents draw use the Graphite greys, with blue for the part that matters. Older hand-drawn ones keep their colors.
+- **More room for a monitor's chat.** Events start folded each time you pick a monitor, with the newest one on the line. Click it to open them.
+- **Diffs open much faster.** Changes and Approvals read every file's diff at once, and Changes reads one again only when its file changed.
+- **A new look.** The whole app is redrawn in Graphite: calmer greys, one rounded page, drawn icons in place of symbols, and color kept for what needs you.
+- **More room on every page.** A page's name, counts and buttons now sit in the title bar.
+- **Smaller windows work.** Dominus fits a quarter of a 1080p screen, and the sidebar opens over the page when the window is narrow.
+- **The terminal workspace matches the app.** The Ghostty workspace is now in Graphite, with the same colors as the terminals inside Dominus.
+- **A new icon.** The gear in the app launcher and the tray is white on a dark tile, easy to see on a dark or a light panel.
+- **Idle agents cost less.** Dominus looks for new changes in a resting agent's folder once a minute instead of every 10 seconds, and still at once when the agent works again or you view a file.
+- **Tickets are easier to tell apart.** Cards stand off their column, show Jira’s own type and priority icons, and give each epic a color.
+- **A clearer ticket panel.** The agents and facts sit on a darker side, and code stands out in the text.
+- **Logs agents always run on Claude Code.** On AGY they never got the lines you picked or their command limits.
+- **Monitors use less memory.** A new monitor no longer starts a browser server it doesn't use, about 90 MB each. Monitors started before this update keep theirs.
+- **Past starts closed.** The past chats in the sidebar are folded each time you start the app, even when you left them open.
+- **Monitors stand out like the other groups.** In the sidebar they have a purple badge and a heading that stays as you scroll. The folded sidebar counts them too, and the Board has a button that hides or shows them.
+- **Tabs work the same on every page.** The arrow keys, Home and End move between tabs, Enter opens one, and screen readers announce each as a tab.
+- **A monitor in the sidebar opens the Monitors page.** Click one to see it there, with its events, its chat and what waits for your approval. The icon on its row goes to the session that runs it.
+- **Ctrl K finds every page.** Type a page’s name to go there.
+- **Tooltips match the app.** The text you see when you hover a button, a name or a badge now uses the Dominus look instead of your desktop's. It also shows when you move to a button with the keyboard.
+- **A ticket shows its custom Jira fields.** Its assignee, the people on it and every custom field with a value are in Facts, under the names Jira gives them. Long text is under the description.
+- **Tooltips wait longer.** One shows only after you stay on something for 1.5 seconds, so they no longer pop up as you move across the sidebar. The details you see over a card on the Board come up as fast as before.
+
+### Fixed
+
+- **The installer installs the AGY plugin.** It listed the plugin and said Done, but skipped it.
+- **AGY monitors can be stopped.** Stop monitor now closes the session, and one lost in a reboot leaves a note.
+- **AGY agents get their worktree.** Dominus makes it before the agent starts, so it doesn't work in your main checkout.
+- **AGY is refused before anything changes.** When it can't run sandboxed, the ticket isn't claimed and no worktree is made.
+- **Draft writers don't pile up.** Asking an AGY writer for changes closes the one before it.
+- **Approvals stay until you answer.** The question about a closed session's unsaved worktree, and a retry you scheduled, no longer disappear a minute after the session ends.
+- **Try again works after a cut-off push.** A push that had already landed is finished instead of being refused as someone else's.
+- **Restarts wait for approvals.** An update no longer cuts off a push or comment that is being sent.
+- **Removed pictures stay removed.** A pasted picture you took out after a failed post is no longer posted.
+- **Approving from a list sends your edit.** The ✓ on a monitor's row posts the text and pictures you see.
+- **Production jobs ask about what you see.** An open question closes when the job changes, so it can't cancel or run it twice.
+- **Approvals and notes survive a reboot.** What waited for you, and retries you scheduled, were lost when the computer restarted.
+- **Deleting a worktree is checked again.** An old question no longer deletes work from a session you reopened. If the folder changed or a session uses it, nothing is deleted.
+- **Agents hear that a post went out.** Some were told an approved push or comment was gone, and could propose it again.
+- **Comments aren't posted twice.** When a send gets no answer, only you can send it again, and Dominus says to check the PR first.
+- **Failed scheduled retries stay.** One that failed after its agent closed left Approvals a minute later.
+- **What you read stays put.** A new proposal no longer replaces the note you're looking at, so Dismiss can't turn into Approve.
+- **The × on a diagram sits in the middle of its row.** It's the same small button other lists use. The stop button on an agent is centered too.
+- **Antigravity monitors close by themselves too.** Dominus asks GitHub or GitLab whether the PR or pipeline is over, then closes the monitor once it has been idle for five minutes.
+- **Finished monitors close by themselves.** One closes five idle minutes after its PR merged or its pipeline passed, whatever Close merged sessions is set to. After a failed pipeline, it waits until you've opened it.
+- **Know when a link can’t open.** If your browser fails to start, Dominus now says so instead of doing nothing. This works on KDE.
+- **Dominus uses less CPU with a long history.** Past agents whose transcript is gone were dropped from History and added back every 5 seconds, which also slowed the app down. Now they stay out.
+- **Read an agent's whole last message in Monitors.** It stays on one line until you expand it or drag it taller, and then shows everything the agent wrote.
+- **Code changes are easier to scan.** The line that opens each part of a file is violet again.
+- **Links look like links again.** They are a soft blue on every page, and so are ticket keys and PR numbers.
+- **Approvals icons have their colors back.** Orange waits for you, light blue is a note and blue went back to its session.
+- **Stopped monitors can start again at once.** Adding one back within three minutes was refused.
+- **Merging closes only your sessions.** Someone else's PR from a branch with the same name no longer closes them, and a session with something in Approvals stays open.
+- **Merges aren't missed.** PRs that leave your list, or merge weeks apart, now close their sessions too.
+- **Closed monitors stay closed.** One you closed just before a reboot no longer comes back.
+- **A second pipeline isn't a new push.** On GitLab, another pipeline for the same commit no longer ends the watch.
+- **Watched PRs keep up.** Merged ones no longer linger while a search fails.
+- **Daily log checks aren't skipped.** One missed because the computer slept past midnight is made in the morning.
+- **Dismissed notes stay dismissed.** Those from log reports no longer return with each update.
+- **Reviewers start on their own.** Review new PRs and Review when I'm asked now act each time Dominus reads your PRs, not only when you press Refresh.
+- **Monitors keep up after a retry or a restart.** A pipeline that fails again after a retry is reported again. After a reboot, the note about a failing main comes back, and so does the question about watching main after a merge.
+- **One monitor per PR.** Adding a monitor to a PR right after one started no longer starts a second.
+- **Page names fit their tiles.** The names in the sidebar are slightly smaller, so "Automations" no longer hangs over the edge of its background.
+- **Past sessions show their real titles.** A session you started from Dominus was listed under the first words of its prompt, or as new-session. It now shows the title Claude gave it, and so do the ones already in the list.
+- **Updates wait for a push being sent.** Dominus was ended five seconds in, which could cut one off.
+- **Restarting from the app's terminal works.** The app closed and never opened again.
+- **Two updates no longer collide.** The second says that one is already running.
+- **A daemon restart starts it again.** With the app closed, open sessions lost Dominus's tools.
+- **Log in works in pop-out windows.** Nothing happened when you clicked it.
+- **A popped-out Hub opens the right logs.** The main window now gets the service and line you clicked.
+- **Escape cancels a list entry.** In Settings, it added what you had typed.
+- **Dictation says when it's full.** After 15 minutes it stops and keeps your words, instead of dropping new ones.
+- **Shared worktrees are kept.** Closing a session no longer deletes a folder that a stopped session would restart in.
+- **Quiet agents come back after a reboot.** One untouched for three days was hidden instead of restarted.
+- **Closed agents stay closed.** One you closed while it waited to carry on could start again.
+- **Failed deletes are said.** When a session's worktree can't be deleted, the message says so.
+- **Branch names with a slash work.** Their worktrees get a flat folder, so cleanup and reopening find them.
+- **Starts waiting for trust aren't lost quietly.** If Dominus restarts before you trust the folder, a note names what didn't start.
+- **Sessions reopen in their own coding agent.** Changing the default no longer breaks reopening older ones.
+- **History stays put.** Antigravity agents are listed, and a reopened session no longer shows its old folder.
+- **Closed agents stay closed.** Reopening one no longer tells it to carry on by itself.
+- **Restart works before the first message.** An agent that never started a conversation now starts.
+- **Logs watchers tell you more.** A busy log can no longer push out a crash or a daily check, and an expired note comes back with news.
+- **Panes recover after a reconnect.** Shell, past transcripts and diagrams read again instead of keeping the error.
+- **Settings and hub widgets keep up.** A failed widget keeps retrying, and the plugin warning clears once you update.
+- **Dominus's tools stay connected after an update.** With the app closed, Dominus could stop a minute after restarting itself, and your open sessions lost its tools.
+- **Adding a project no longer changes Show.** In Settings › Pipelines, editing Projects or Branches and tags turned that list on or off by itself.
+- **Reset all resets everything.** Values saved by an older version came back after a reset.
+- **Diagrams drawn together all show.** When two were drawn at the same moment, one could go missing.
+- **The same look on every computer.** Dominus now brings its own fonts, so text no longer wraps or cuts off differently when yours doesn't have them.
+- **The Hub's Terminal widget opens its own session.** **Go to session** in its menu opened the last session you had open instead.
+- **A ticket draft goes to its own board.** Choosing another board no longer changes where a draft you already have is submitted.
+- **Submitting a draft says what really happened.** If the sprint or an image didn't make it, the draft names it. If Jira never answered, it says the ticket may already be there, so you don't make it twice.
+- **Draft cards keep up.** Labels follow what the agent saves, text you type while a note is sending stays, and after a note from an older version you see the new one.
+- **Starting a worker respects the board as it is now.** A ticket someone took or moved while Dominus looked for its repo is no longer reassigned or moved back.
+- **Choose a board lists the right boards.** After you change the Jira login, it reads them again.
+- **A ticket fits its panel.** A wide table wraps its text to the space there is, so the ticket no longer scrolls sideways. Drafts, notes and approvals do the same.
+- **Duplicate tickets are still warned about.** The warning that a draft may already be in Jira stays until you submit again.
+- **Starting never takes a teammate's ticket.** Dominus asks Jira who has it just before assigning it to you.
+- **Tickets reach the sprint.** One failed read of the sprints no longer sends the next tickets to the backlog.
+- **Scoped Jira tokens can add to a sprint.** The list of scopes now has write:sprint:jira-software. Add it to your token if adding to a sprint is refused.
+- **Notes to a draft aren't doubled.** If the writer can't start, Dominus says your note is saved.
+- **Check again checks again.** Setup asks for the Atlassian tools anew instead of using yesterday's answer.
+
+### Internal
+
+- **Fewer flaky tests in CI.** The fake Claude no longer loses jobs when agents restart together, desktop tests never ask GitHub for updates, and five tests wait for what they check.
+- **Ticket cards use the shared parts.** Lifted cards, chips and link colors come from one place.
+
 ## [0.4.35] - 2026-12-29
 
 ### Fixed
