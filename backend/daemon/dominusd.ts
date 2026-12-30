@@ -22,6 +22,7 @@ import type { CarryOn } from '../services/carry-on.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
+import { type SessionBrowsers, sessionBrowsers } from './browser.ts'
 import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
 import { flagRoutes } from './flags.ts'
@@ -65,7 +66,7 @@ const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED, isCut: CarryOn['isWaiting'] = () => false): Route[] {
+export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED, isCut: CarryOn['isWaiting'] = () => false, browser: SessionBrowsers = sessionBrowsers(ctx)): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
@@ -120,6 +121,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...mediaRoutes(ctx),
     ...dictationRoutes(ctx),
     ...diagramRoutes(ctx, diagrams),
+    ...browser.routes,
     ...noteRoutes(ctx),
     ...logRoutes(ctx, logs),
     ...watcherRoutes(ctx, logs),
@@ -296,6 +298,7 @@ async function main(): Promise<void> {
   let server: Server
   let mcp: HttpMcp
   let carrying: CarryOn
+  let browser: SessionBrowsers
   let jobs: Job[] | null = null
   const sessions = mcpSessions(processStart, join(RUN, 'mcp-sessions.json'))
   let lastUsed = Date.now()
@@ -322,10 +325,12 @@ async function main(): Promise<void> {
     diagrams = openDiagrams(ctx, past)
     carrying = openCarryOn(ctx, () => jobs)
     openUsage(ctx)
+    browser = sessionBrowsers(ctx)
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests))
+    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting, browser), touch, tok, idempotency(), requests))
     await listen(server, sock)
     mcp.start()
+    browser.start(listen)
   } finally {
     starting()
   }
@@ -369,6 +374,7 @@ async function main(): Promise<void> {
     ticks.stop()
     await mcp.drain(MCP_DRAIN_MS)
     mcp.close()
+    browser.close()
     server.close()
     const letGo = () => {
       try {

@@ -15,7 +15,7 @@ import { WinButtons } from './winbuttons.tsx'
 import { Button, IconButton } from '../button.tsx'
 
 type PopPage = Extract<PopAddress, { kind: typeof PopKind.Page }>['page']
-const TAB_NAME: Record<PopTab, string> = { terminal: 'Terminal', shell: 'Shell', changes: 'Changes', diagrams: 'Diagrams' }
+const TAB_NAME: Record<PopTab, string> = { terminal: 'Terminal', shell: 'Shell', changes: 'Changes', diagrams: 'Diagrams', browser: 'Browser' }
 const pageName = (page: string): string => PAGES.find(p => p.id === page)?.label ?? page
 const lookOf = (a: Agent) => (a.isStopped ? STATE.stopped : STATE[a.state])
 

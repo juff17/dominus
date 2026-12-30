@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { WORK_SKILL, skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX, workSkillLine } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX, SESSION_BROWSER, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
@@ -10,6 +10,7 @@ import { load as settings } from '../settings/settings.ts'
 import { rec } from '../core/json.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
+import { browserEnv } from './browser-env.ts'
 import { antigravityLaunchArgs, antigravityRefusal } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
 import { sandboxRefusal } from './sandbox.ts'
@@ -122,6 +123,9 @@ const SETTINGS = '--settings'
 
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === SpecKind.Ticket ? Role.Work : undefined)
 
+const hasBrowser = (spec: AgentSpec): boolean =>
+  (spec.kind === SpecKind.Task || spec.kind === SpecKind.Ticket) && (spec.coder ?? settings()['general.coder']) === CoderId.Claude && settings()['general.sessionBrowser']
+
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
 
 function standingRules(spec: AgentSpec): (string | false | undefined)[] {
@@ -133,6 +137,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
     spec.kind === SpecKind.Task && spec.worktree && OWN_WORKTREE,
     spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
+    hasBrowser(spec) && SESSION_BROWSER,
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
     ...(spec.readOnly ? [] : flagRules()),
@@ -179,7 +184,7 @@ function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
   const role = agentRole(spec)
   const ticket = ticketEnv(spec)
   const resumed = spec.kind === 'task' && spec.resume ? { [RESUMED_ENV]: spec.resume } : undefined
-  const env = { ...(role ? { [ROLE_ENV]: role } : {}), ...ticket, ...resumed }
+  const env = { ...(role ? { [ROLE_ENV]: role } : {}), ...ticket, ...resumed, ...(hasBrowser(spec) ? browserEnv() : {}) }
   return Object.keys(env).length ? env : undefined
 }
 
