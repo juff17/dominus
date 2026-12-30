@@ -19,7 +19,6 @@ type Props<T extends { id: string }> = {
   foot?: ComponentChildren
   selected?: string
   isSearching: boolean
-  isShutAtFirst?: boolean
   isShutOnRestart?: boolean
   isTail?: boolean
   first: number
@@ -28,9 +27,9 @@ type Props<T extends { id: string }> = {
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, look, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutAtFirst = false, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, look, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
   const kept = isShutOnRestart ? sessionStorage : localStorage
-  const [isExpanded, setExpanded] = useState(() => (kept.getItem(keyOf(id)) ?? (isShutAtFirst || isShutOnRestart ? 'shut' : 'open')) === 'open')
+  const [isExpanded, setExpanded] = useState(() => (kept.getItem(keyOf(id)) ?? (isShutOnRestart ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
   const isOpen = isExpanded || isSearching
   const { shown, hidden } = folded(rows, selected, isSearching || isAll, first)
