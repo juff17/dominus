@@ -110,6 +110,7 @@ test('a ticket made but not added to the sprint is still filed, with a warning',
   assert.ok(r.ok)
   assert.equal(r.value.key, 'AB-72')
   assert.match(r.value.warnings[0], /not added to the sprint: .*Sprint is closed/)
+  assert.equal(r.value.isOffSprint, true)
 })
 
 test('a refusal says what Jira said, and nothing else is tried', async () => {
@@ -157,6 +158,19 @@ test('a refusal carries the ids of the fields Jira names', async () => {
   const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 400, json: { errorMessages: [], errors: { customfield_9: 'Specify a valid value' } } } })
   const r = await file(fetch, { ...TICKET, images: [] })
   assert.deepEqual(!r.ok && r.fields, ['customfield_9'])
+})
+
+test('a ticket Jira was asked for and never confirmed is unsure; one it refused or never heard of is not', async () => {
+  const dropped = (e: Error): FetchLike => async () => {
+    throw e
+  }
+  const answered = (status: number) => jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status } }).fetch
+  const late = dropped(Object.assign(new Error('late'), { name: 'TimeoutError' }))
+  const offline = dropped(new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) }))
+  const plain = { ...TICKET, images: [] }
+  const tries: [FetchLike, NewTicket][] = [[late, plain], [answered(504), plain], [answered(201), plain], [offline, plain], [answered(400), plain], [late, PERSON]]
+  const all = await Promise.all(tries.map(([fetch, t]) => file(fetch, t)))
+  assert.deepEqual(all.map(r => !r.ok && !!r.isUnsure), [true, true, true, false, false, false])
 })
 
 test('every page of a type’s fields is read', async () => {

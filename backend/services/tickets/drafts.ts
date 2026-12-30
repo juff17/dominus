@@ -23,9 +23,9 @@ export type DraftFields = { type?: string; priority?: string; components?: strin
 
 export type WriterLink = Link & { session?: string; cwd?: string; isSession?: true }
 
-export type Filed = { key: string; url: string; at: number; attached: number; type?: string; sprint?: string }
+export type Filed = { key: string; url: string; at: number; attached: number; type?: string; sprint?: string; warnings?: string[] }
 
-export const RefusedBy = { Tracker: 'tracker', Dominus: 'dominus', Stopped: 'stopped' } as const
+export const RefusedBy = { Tracker: 'tracker', Dominus: 'dominus', Stopped: 'stopped', Unsure: 'unsure' } as const
 export type RefusedBy = (typeof RefusedBy)[keyof typeof RefusedBy]
 const refusedByOf = (v: unknown): RefusedBy | undefined => Object.values(RefusedBy).find(x => x === v)
 
@@ -197,7 +197,9 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   if (e.version !== at) refuse('stale', `the draft changed to v${currentLabel(d)} while you edited it`)
   const fields = e.fields ? cleanFields(mergeFields(d.fields, e.fields)) : d.fields
   const texts = e.title !== undefined || e.body !== undefined
-  if (!texts) return { ...d, fields, updatedAt: now, state: d.state === DraftState.Refused ? DraftState.Ready : d.state }
+  const reopened = openNotes(d).length ? DraftState.Revising : DraftState.Ready
+  const state = d.state === DraftState.Refused ? reopened : d.state
+  if (!texts) return { ...d, fields, updatedAt: now, state }
   const { title, body } = clean(e.title ?? was?.title ?? '', e.body ?? was?.body ?? '')
   if (title === was?.title && body === was?.body) return { ...d, fields, updatedAt: now }
   const last = newest(d)
@@ -205,7 +207,7 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
     ...withHead(d, last),
     fields,
     updatedAt: now,
-    state: d.state === DraftState.Refused ? DraftState.Ready : d.state,
+    state,
     versions: [...d.versions, { n: last + 1, by: VersionBy.You, at: now, title, body, ...(at === last ? {} : { from: at }) }],
     seenVersion: last + 1,
   }
@@ -261,7 +263,7 @@ export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unre
 export const filedRefused = (d: Draft, by: RefusedBy, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: DraftState.Refused, refused: { at: now, err: err.slice(0, 2000), by, ...(fields.length ? { fields } : {}) }, updatedAt: now })
 
 export function withWriter(d: Draft, w: WriterLink): Draft {
-  return { ...d, writer: w, writers: d.writers + 1, earlier: writersOf(d).filter(l => !w.jobId || l.jobId !== w.jobId) }
+  return { ...d, writer: w, writers: d.writers + 1, earlier: writersOf(d).filter(l => !w.jobId || l.jobId !== w.jobId), ...(isOpen(d) ? {} : { closing: [...d.closing, w] }) }
 }
 
 export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 0 })
@@ -293,7 +295,7 @@ export function draftOf(v: unknown): Draft | null {
   if (!isRecord(v) || typeof v.id !== 'string' || !DRAFT_ID.test(v.id) || !(DRAFT_STATES as readonly string[]).includes(str(v.state))) return null
   const b = isRecord(v.board) ? v.board : {}
   const f = isRecord(v.fields) ? v.fields : {}
-  const filed = isRecord(v.filed) && typeof v.filed.key === 'string' ? { key: v.filed.key, url: str(v.filed.url), at: num(v.filed.at), attached: num(v.filed.attached), ...(str(v.filed.type) ? { type: str(v.filed.type) } : {}), ...(str(v.filed.sprint) ? { sprint: str(v.filed.sprint) } : {}) } : undefined
+  const filed = isRecord(v.filed) && typeof v.filed.key === 'string' ? { key: v.filed.key, url: str(v.filed.url), at: num(v.filed.at), attached: num(v.filed.attached), ...(str(v.filed.type) ? { type: str(v.filed.type) } : {}), ...(str(v.filed.sprint) ? { sprint: str(v.filed.sprint) } : {}), ...(strs(v.filed.warnings).length ? { warnings: strs(v.filed.warnings) } : {}) } : undefined
   const by = isRecord(v.refused) ? refusedByOf(v.refused.by) : undefined
   const refused = isRecord(v.refused) ? { at: num(v.refused.at), err: str(v.refused.err), ...(by ? { by } : {}), ...(strs(v.refused.fields).length ? { fields: strs(v.refused.fields) } : {}) } : undefined
   return {

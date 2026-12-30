@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
+import { CoderId } from '../agents/coders/coder.ts'
 import type { Host } from '../agents/coders/host.ts'
 import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { Starter, sandboxed } from '../agents/sandbox-policy.ts'
@@ -46,10 +47,11 @@ export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, wher
   return null
 }
 
-export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
+export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role' | 'coder'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
   return {
     kind: 'task',
     cwd,
+    coder: p.coder ?? CoderId.Claude,
     resume: p.id,
     name: p.title,
     model: String(v['newAgent.task.model'] ?? ''),
@@ -61,8 +63,8 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role'>, cwd: string, 
   }
 }
 
-const ticketOf = (w: ReopenWorld, p: Pick<Past, 'id' | 'cwd'>): TicketSession | null =>
-  ticketSessionOf(headOf(findTranscript(join(w.claudeDir, 'projects'), { sessionId: p.id, cwd: p.cwd })).head?.said ?? '')
+const ticketOf = (w: ReopenWorld, p: Pick<Past, 'id' | 'cwd' | 'coder'>): TicketSession | null =>
+  ticketSessionOf(headOf(findTranscript(join(w.claudeDir, 'projects'), { sessionId: p.id, cwd: p.cwd, coder: p.coder }), p.coder).head?.said ?? '')
 
 function carryTranscript(w: ReopenWorld, p: Pick<Past, 'id' | 'cwd'>, to: string): string | null {
   const projects = join(w.claudeDir, 'projects')
@@ -89,7 +91,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
   if (where === Where.New) {
     const made = await reopenWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, p.cwd, p.branch)
     if ('err' in made) return { ...bad(t('desktop.history.worktreeFailed', { err: brief(made.err) })), data: { jobId: '' } }
-    if (made.isMoved) {
+    if (made.isMoved && !p.coder) {
       const why = carryTranscript(w, p, made.path)
       if (why) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(why) })), data: { jobId: '' } }
     }

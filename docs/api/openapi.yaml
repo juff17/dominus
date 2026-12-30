@@ -1079,7 +1079,7 @@ paths:
         agent withdrew or replaced, and a notice, leave no entry.
       tags: [Proposals]
       parameters:
-        - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored" }
+        - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored, or whose id is this" }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 500 } }
         - { in: query, name: whole, schema: { type: boolean, default: false }, description: "Past the limit, also give the older ones for the same PR, branch, ticket or agent as one within it, so no piece of work is cut" }
       responses:
@@ -1373,7 +1373,8 @@ paths:
         `body` replaces an editable proposal's text (a reply, a comment).
         `images` adds pictures you pasted into a PR comment, reply or general
         comment, as the paths `POST /v1/images?for=comment` gave, each
-        named in `body` by its file name.
+        named in `body` by its file name. `dropImages` takes out ones an
+        earlier try that failed had added.
         `skipImages` leaves a push's or a new PR's screenshots out of what is
         posted. `drop` leaves those commits out of a push. `always` approves this
         kind from now on, as the Approve always button does.
@@ -1391,6 +1392,7 @@ paths:
               properties:
                 body: { type: string }
                 images: { type: array, maxItems: 20, items: { type: string } }
+                dropImages: { type: array, maxItems: 20, items: { type: string } }
                 drop: { type: array, items: { type: string } }
                 skipImages: { type: boolean }
                 always: { type: boolean, default: false }
@@ -1469,7 +1471,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '409':
-          description: A monitor already watches each of these PRs (`watched`)
+          description: A monitor already watches each of these PRs, or was started on it in the last few minutes (`watched`)
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -2261,6 +2263,7 @@ paths:
       parameters:
         - { in: query, name: fresh, description: true reads it again, schema: { type: boolean, default: false } }
         - { in: query, name: all, description: true lists the optional fields too, schema: { type: boolean, default: false } }
+        - { in: query, name: draftId, description: "Reads the board this draft was made for, not the one chosen now. A draft's writer agent gets its own draft's board without it", schema: { type: string } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2269,6 +2272,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TicketFields' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
@@ -4424,6 +4428,7 @@ components:
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
+        isStarting: { type: boolean, description: "Its process runs but has opened no session yet; left out otherwise" }
         failed: { type: boolean, description: "Its background job died mid-turn, so closing it removes it; left out otherwise" }
         lane:
           type: [string, 'null']
@@ -5312,6 +5317,7 @@ components:
           type: [string, 'null']
           enum: [worker, reviewer, writer, todo, new, monitor, null]
           description: What it was started to do, kept after its job is gone, or null when it had none
+        coder: { type: string, enum: [antigravity], description: "The coding agent it ran, when that isn't Claude Code; left out for Claude Code" }
         hasFolder: { type: boolean, description: Whether its folder still exists }
 
     TranscriptPage:
@@ -5695,8 +5701,8 @@ components:
             state: { type: string, enum: [starting, working, waiting, needs, ended, none] }
             agentId: { type: [string, 'null'] }
             name: { type: string }
-        refused: { type: [object, 'null'], properties: { at: { type: integer }, err: { type: string }, by: { type: string, enum: [tracker, dominus, stopped], description: 'Who stopped it: the tracker refused it, Dominus could not send it, or Dominus stopped part way, so the ticket may exist' }, fields: { type: array, items: { type: string }, description: The fields the tracker named } } }
-        filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer }, type: { type: string, description: The issue type's name }, sprint: { type: string, description: 'The sprint''s name, or Backlog' } } }
+        refused: { type: [object, 'null'], properties: { at: { type: integer }, err: { type: string }, by: { type: string, enum: [tracker, dominus, stopped, unsure], description: 'Who stopped it: the tracker refused it, Dominus could not send it, Dominus stopped part way, or the tracker never confirmed it. After the last two the ticket may exist' }, fields: { type: array, items: { type: string }, description: The fields the tracker named } } }
+        filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer }, type: { type: string, description: The issue type's name }, sprint: { type: string, description: 'The sprint''s name, or Backlog' }, warnings: { type: array, items: { type: string }, description: 'What went wrong after the ticket was made, such as an image that was not attached' } } }
         isUnseen: { type: boolean }
 
     Ticket:

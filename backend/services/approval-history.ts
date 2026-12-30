@@ -116,6 +116,7 @@ const parse = (v: unknown): SettledApproval[] => records(rec(v).approvals).flatM
 
 const matches = (e: SettledApproval, q: string): boolean => {
   const { work: w } = e
+  if (e.id === q) return true
   return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr && `${prLabel(w.mr.ref)} ${w.mr.title}`, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
 }
 

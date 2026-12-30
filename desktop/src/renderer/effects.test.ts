@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type ComponentChild, h, options, render } from 'preact'
 import { useState } from 'preact/hooks'
-import { changes, useAdjust, useDom, useSync } from './effects.ts'
+import { changes, useAdjust, useDom, useRetry, useSync, useWhileShown } from './effects.ts'
 
 Object.assign(options, { requestAnimationFrame: (draw: () => void) => void setImmediate(draw) })
 const settle = async () => {
@@ -30,6 +30,23 @@ test('useAdjust changes state before the component is drawn, and leaves typed te
   at.draw({ value: 'a', other: 2 })
   at.draw({ value: 'b', other: 2 })
   assert.deepEqual(drawn, ['a:a:1', 'a:typed:2', 'b:b:2'])
+})
+
+test('useRetry reads again once when dominusd comes back, and only after a failed read', () => {
+  let tries = 0
+  const Part = ({ isUp, hasFailed }: { isUp: boolean; hasFailed: boolean }) => {
+    useRetry(isUp, hasFailed, () => void tries++)
+    return null
+  }
+  const at = mount(Part, { isUp: true, hasFailed: false })
+  at.draw({ isUp: false, hasFailed: false })
+  at.draw({ isUp: true, hasFailed: false })
+  assert.equal(tries, 0)
+  at.draw({ isUp: false, hasFailed: true })
+  assert.equal(tries, 0)
+  at.draw({ isUp: true, hasFailed: true })
+  at.draw({ isUp: true, hasFailed: true })
+  assert.equal(tries, 1)
 })
 
 test('useAdjust runs on the first render only when asked to', () => {
@@ -65,6 +82,22 @@ test('useSync undoes the last connection before the next, and when the component
   at.end()
   await settle()
   assert.deepEqual(log, ['+a', '-a', '+b', '-b', '+c', '-c'])
+})
+
+test('useWhileShown runs what it is given until the component goes', async () => {
+  const ran: string[] = []
+  let run = (_: string) => {}
+  const Part = () => {
+    run = useWhileShown((x: string) => void ran.push(x))
+    return null
+  }
+  const at = mount(Part, {})
+  await settle()
+  run('open')
+  at.end()
+  await settle()
+  run('closed')
+  assert.deepEqual(ran, ['open'])
 })
 
 test('changes draws every listener again on tell, also for a tell before it subscribed', async () => {

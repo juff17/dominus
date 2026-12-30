@@ -137,7 +137,7 @@ export function createAgentd({
   const resumedNames = new Map<string, Named | null>()
   const servers = tmuxOf({ log, run: timed(runner), socket: tabsSocket })
   const hostServers = tmuxOf({ log, run: timed(runner), socket: jobsSocket })
-  const host = createHost({ dir: jobsDir, tmux: hostServers.tabs, log, now })
+  const host = createHost({ dir: jobsDir, tmux: hostServers.tabs, log, now, projects: join(claudeDir, 'projects') })
   const restartJob: Restart = jobId => (host.has(jobId) ? respawnOnce(jobId, () => host.restart(jobId)) : restart(jobId))
   const out = async (call: Tmux, args: string[]): Promise<string | null> => {
     const r = await call(...args)
@@ -307,8 +307,8 @@ export function createAgentd({
 
   function followed(job: HostJob, s: Session): HostJob {
     const worktreePath = repoOf(s.cwd).worktree ? s.cwd : undefined
-    if (job.sessionId === s.sessionId && job.worktreePath === worktreePath) return job
-    const patch = { sessionId: s.sessionId, worktreePath }
+    if (job.hasStarted && job.sessionId === s.sessionId && job.worktreePath === worktreePath) return job
+    const patch = { sessionId: s.sessionId, worktreePath, hasStarted: true }
     if (!readOnly) {
       if (job.sessionId !== s.sessionId) log.info('hosted agent changed session', { id: job.id, from: job.sessionId, to: s.sessionId })
       updateHostJob(jobsDir, job.id, patch, log)
@@ -326,6 +326,7 @@ export function createAgentd({
       cwd: job.worktreePath || job.cwd,
       kind: 'bg',
       jobId: job.id,
+      isStarting: true,
       ...(isHooked(job.coder) ? { coder: job.coder } : {}),
       status: isAsking ? SessionStatus.Waiting : SessionStatus.Busy,
       ...(isAsking ? { waitingFor: t('agents.cmd.startQuestion') } : {}),

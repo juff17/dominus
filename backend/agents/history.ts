@@ -5,6 +5,8 @@ import type { Logger } from '../core/log.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { repoOf } from './classify.ts'
+import type { HookedId } from './coders/coder.ts'
+import { isHooked } from './coders/hooked.ts'
 import { type AgentRole, type JobRoles, isAgentRole, isHiddenRole, roleOf } from './roles.ts'
 import { type Head, type Job, headOf, isFinished, jobTitle } from './stopped.ts'
 import { findTranscript } from './tail.ts'
@@ -14,7 +16,7 @@ export type How = (typeof How)[keyof typeof How]
 export const PastKind = { Agent: 'agent', Monitor: 'monitor', Drafter: 'drafter' } as const
 export type PastKind = (typeof PastKind)[keyof typeof PastKind]
 
-type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; isHidden?: boolean }
+type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; coder?: HookedId; isHidden?: boolean }
 
 export type Past = {
   id: string
@@ -31,6 +33,7 @@ export type Past = {
   how: How
   kind: PastKind
   role: AgentRole | null
+  coder?: HookedId
   hasFolder: boolean
 }
 
@@ -61,12 +64,12 @@ function parse(v: unknown): Store {
   const raw = isRecord(v) && isRecord(v.agents) ? v.agents : {}
   for (const [id, e] of Object.entries(raw)) {
     if (!isRecord(e) || !str(e.cwd)) continue
-    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(str(e.branch) ? { branch: str(e.branch) } : {}), ...(isAgentRole(e.role) ? { role: e.role } : {}), ...(e.isHidden === true ? { isHidden: true } : {}) }
+    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(str(e.branch) ? { branch: str(e.branch) } : {}), ...(isAgentRole(e.role) ? { role: e.role } : {}), ...(isHooked(e.coder) ? { coder: e.coder } : {}), ...(e.isHidden === true ? { isHidden: true } : {}) }
   }
   return { v: 1, agents }
 }
 
-const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.branch === b.branch && a.role === b.role && a.isHidden === b.isHidden
+const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.branch === b.branch && a.role === b.role && a.coder === b.coder && a.isHidden === b.isHidden
 
 export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number; roles?: JobRoles }
 
@@ -97,9 +100,9 @@ export function history(w: HistoryWorld): History {
       const had = s.agents[j.sessionId]
       const live = !isFinished(j) && j.live
       if (live) lost.delete(j.sessionId)
-      if (!had && isLost(j.sessionId)) continue
+      if (had ? had.jobId !== j.id && had.startedAt > j.startedAt : isLost(j.sessionId)) continue
       const role = w.roles?.(j.id) ?? had?.role
-      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(role ? { role } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}) }
+      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(role ? { role } : {}), ...(j.coder ? { coder: j.coder } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}) }
       if (!next.cwd || (had && same(had, next))) continue
       s.agents[j.sessionId] = next
       changed = true
@@ -118,13 +121,15 @@ export function history(w: HistoryWorld): History {
 
   const isPast = (k: Kept, onBoard: ReadonlySet<string>): boolean => !onBoard.has(k.id) && (isFinished(k) || k.state === 'failed' || (listed !== null && !listed.has(k.id)))
 
+  const transcriptOf = (k: Kept): string | null => findTranscript(w.projects, { sessionId: k.id, cwd: k.cwd, coder: k.coder })
+
   function pastOf(k: Kept): Past | null {
-    const path = findTranscript(w.projects, { sessionId: k.id, cwd: k.cwd })
+    const path = transcriptOf(k)
     if (!path) return null
     const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
     const cached = seen.get(k.id)
-    if (cached?.past && cached.at === at && cached.past.how === howOf(k.state)) return { ...cached.past, hasFolder: existsSync(k.cwd) }
-    const { head } = headOf(path)
+    if (cached?.past && cached.at === at && cached.past.jobId === k.jobId && cached.past.how === howOf(k.state)) return { ...cached.past, hasFolder: existsSync(k.cwd) }
+    const { head } = headOf(path, k.coder)
     const past = toPast(k, head, at)
     seen.set(k.id, { at, past })
     return past
@@ -148,7 +153,8 @@ export function history(w: HistoryWorld): History {
     withFileLock(w.file, () => {
       const s = read()
       for (const id of ids) {
-        if (findTranscript(w.projects, { sessionId: id, cwd: s.agents[id]?.cwd ?? '' })) continue
+        const k = Object.hasOwn(s.agents, id) ? s.agents[id] : undefined
+        if (k && transcriptOf(k)) continue
         delete s.agents[id]
         seen.delete(id)
         lost.set(id, now())
@@ -206,6 +212,7 @@ function toPast(k: Kept, head: Head | null, endedAt: number): Past {
     how: howOf(k.state),
     kind: kindOf(head?.said ?? ''),
     role: roleOf(k.role, head?.said),
+    ...(k.coder ? { coder: k.coder } : {}),
     hasFolder: existsSync(k.cwd),
   }
 }

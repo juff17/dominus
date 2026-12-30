@@ -15,10 +15,11 @@ function setup() {
   const notes: string[] = []
   const edits: string[][] = []
   const drops: string[] = []
-  const book = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: r => `n${notes.push(r.title)}`, editNote: (id, r) => void edits.push([id, r.title]), dropNote: id => void drops.push(id) })
+  const gone = new Set<string>()
+  const book = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: r => `n${notes.push(r.title)}`, editNote: (id, r) => !gone.has(id) && edits.push([id, r.title]) > 0, dropNote: id => void drops.push(id) })
   const add = (title: string, o: Partial<NewReport> = {}) => book.add({ watcherId: 'wa', watcher: 'A', kind: 'needs_you', title, why: '', next: '', services: [], lines: [], sameAs: null, ...o })
   const update = (id: string, o: Partial<ReportNews> = {}) => book.update(id, { watcherId: 'wa', news: 'more', services: [], lines: [], ...o })
-  return { book, add, update, notes, edits, drops, dir }
+  return { book, add, update, notes, edits, drops, gone, dir }
 }
 
 const line = (ref: string, at: number): LogLine => ({ ref, at, place: 'p', pod: 'p', short: 'p', container: 'c', level: 'error', text: ref, kind: 'line', head: null })
@@ -44,6 +45,16 @@ test('an update that starts to need the user leaves a note, and one that stops t
   assert.deepEqual([notes, drops], [['down'], []])
   assert.equal(update(r.id, { kind: 'worth_knowing', news: 'It recovered' }).note, '')
   assert.deepEqual(drops, ['n1'])
+})
+
+test('an update that still needs the user leaves a new note when the first one has expired', () => {
+  const { book, add, update, notes, edits, gone } = setup()
+  const r = add('API down')
+  gone.add('n1')
+  update(r.id, { title: 'API and orders down' })
+  assert.deepEqual([notes, edits, book.get(r.id)?.note], [['API down', 'API and orders down'], [], 'n2'])
+  update(r.id, { title: 'All down' })
+  assert.deepEqual([notes.length, edits], [2, [['n2', 'All down']]])
 })
 
 test('when one report on a card recovers, another that still needs the user takes over the note', () => {
@@ -73,7 +84,7 @@ test('only the newest 20 updates and 10 lines are kept, and they survive a resta
   const { add, update, dir } = setup()
   const r = add('outage')
   for (let i = 1; i <= 25; i++) update(r.id, { news: `n${i}`, lines: [line(`L${i}`, i)] })
-  const again = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: () => '', editNote: () => {}, dropNote: () => {} }).get(r.id)
+  const again = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: () => '', editNote: () => true, dropNote: () => {} }).get(r.id)
   assert.deepEqual([again?.updates.length, again?.updates[0]?.text, again?.updates.at(-1)?.text, again?.lines[0]?.ref], [20, 'n6', 'n25', 'L16'])
 })
 

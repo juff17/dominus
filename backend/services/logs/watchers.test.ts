@@ -35,7 +35,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
   const notes: string[] = []
   const w = watcherService({
     hub,
-    reports: reportBook({ now: () => at.now, log, dir, note: () => 'n1', editNote: () => {}, dropNote: id => void calls.push(['drop', id]) }),
+    reports: reportBook({ now: () => at.now, log, dir, note: () => 'n1', editNote: () => true, dropNote: id => void calls.push(['drop', id]) }),
     agents: () => state.agents,
     start: async () => ({ isOk: true, message: '', jobId: 'job-1' }),
     resume: async (x, prompt) => (calls.push(['resume', x.session || x.jobId, prompt]), { isOk: true, message: '', jobId: 'job-1' }),
@@ -221,6 +221,21 @@ test('a place it can’t read is told to the user after a while, and taken back 
   s.w.close()
 })
 
+test('the note about a place it can’t read is not left again when its turn ends in the same check', async () => {
+  const s = setup()
+  const { watcher } = await s.w.start(ask)
+  assert.ok(watcher)
+  s.w.take(watcher, () => {}, () => {})
+  for (const l of listeners) l({ type: 'problem', problem: 'Log in again' })
+  await s.w.step()
+  await s.w.update(watcher, { doing: 'Checking' })
+  s.at.now += 181_000
+  await s.w.step()
+  await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.doing, s.notes.length], ['', 1])
+  s.w.close()
+})
+
 test('a change made while another watcher is being resumed is kept', async () => {
   let n = 0
   let go = () => {}
@@ -339,6 +354,34 @@ test('a resume held until its folder is trusted waits for it, once, and runs thr
   trusted = true
   assert.equal((await trust()).isOk, true)
   assert.deepEqual([s.calls.filter(c => c[0] === 'resume').length, s.w.get(s.w.views()[0]?.id ?? '')?.jobId], [2, 'job-2'])
+  s.w.close()
+})
+
+test('a held resume the check already ran is not run a second time when the Board gets to it', async () => {
+  let isHeld = true
+  let n = 0
+  let trust: () => Promise<{ isOk: boolean; message: string }> = async () => ({ isOk: false, message: '' })
+  const s = setup(undefined, {
+    resume: async (_x, _prompt, again) => {
+      if (++n > 1) return { isOk: true, message: '', jobId: 'job-2' }
+      trust = again
+      return { isOk: false, message: 'Trust it', isHeld: true }
+    },
+    isHeld: () => isHeld,
+    isTrusted: () => true,
+  })
+  await s.w.start(ask)
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  s.at.now += 30_000
+  await s.w.step()
+  s.at.now += 30_000
+  await s.w.step()
+  isHeld = false
+  await s.w.step()
+  assert.equal(n, 2)
+  assert.deepEqual([await trust(), n], [{ isOk: true, message: '' }, 2])
   s.w.close()
 })
 

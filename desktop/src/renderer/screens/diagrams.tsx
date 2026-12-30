@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { type Kind, drawSource, pngOf } from '../drawing.ts'
+import { useRetry } from '../effects.ts'
 import { withFont } from '../fonts.ts'
 import { Banner, Row, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -193,12 +194,15 @@ async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; wid
 }
 
 export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram; zoom: Zoom; pad: number }) {
+  const { isUp } = useLive()
   const [url, setUrl] = useState<string | null>(null)
   const [width, setWidth] = useState(d.width ?? 800)
   const [why, setWhy] = useState('')
+  const [n, setN] = useState(0)
   useEffect(() => {
     let made = ''
     let gone = false
+    setWhy('')
     pictureOf(session, d).then(
       picture => {
         if (gone) return
@@ -212,7 +216,8 @@ export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram;
       gone = true
       if (made) URL.revokeObjectURL(made)
     }
-  }, [session, d.id, d.kind])
+  }, [session, d.id, d.kind, n])
+  useRetry(isUp, why !== '', () => setN(x => x + 1))
   return (
     <div class={`dia-canvas${zoom === 'fit' ? ' fit' : ''}`} style={{ padding: pad }}>
       {why && <Banner tone={Tone.Danger}>{why}</Banner>}

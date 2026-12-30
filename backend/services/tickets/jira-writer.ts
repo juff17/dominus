@@ -3,7 +3,7 @@ import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { attachment, wiki } from '../proposals/jira.ts'
 import { names, picture } from '../proposals/pictures.ts'
-import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
+import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall, mayHaveWorked, trimSite } from './jira.ts'
 import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
 import { readTeams } from './jira-teams.ts'
 import { fieldDefaults } from './options.ts'
@@ -208,21 +208,27 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     }
     let b: string
     let key: string
+    let isAsked = false
     try {
       b = await o.base()
-      const made = rec(await call(`${b}/rest/api/2/issue`, { method: 'POST', body: JSON.stringify(issueBody({ ...t, custom: { ...t.custom, ...(await peopleOf(b, t)) } }, attached)), headers: json }))
+      const custom = { ...t.custom, ...(await peopleOf(b, t)) }
+      isAsked = true
+      const made = rec(await call(`${b}/rest/api/2/issue`, { method: 'POST', body: JSON.stringify(issueBody({ ...t, custom }, attached)), headers: json }))
       key = str(made.key)
-      if (!key) return { ok: false, why: Why.Failed, err: 'Jira made no ticket key' }
+      if (!key) return { ok: false, why: Why.Failed, err: 'Jira gave no ticket key', isUnsure: true }
     } catch (e) {
       const f = fail(e)
-      log.error('ticket not filed', { project: t.project, type: t.type, why: f.why, err: f.err, fields: f.fields ?? [], ms: now() - started })
-      return f
+      const isUnsure = isAsked && mayHaveWorked(e)
+      log.error('ticket not filed', { project: t.project, type: t.type, why: f.why, err: f.err, fields: f.fields ?? [], isUnsure, ms: now() - started })
+      return isUnsure ? { ...f, isUnsure } : f
     }
     const warnings: string[] = []
+    let isOffSprint = false
     if (t.sprint && !t.sprintField) {
       try {
         await call(`${b}/rest/agile/1.0/sprint/${encodeURIComponent(t.sprint)}/issue`, { method: 'POST', body: JSON.stringify({ issues: [key] }), headers: json })
       } catch (e) {
+        isOffSprint = true
         warnings.push(`not added to the sprint: ${errorMessage(e)}`)
         log.warn('ticket not added to sprint', { id: key, sprint: t.sprint, err: errorMessage(e) })
       }
@@ -238,7 +244,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
       }
     }
     log.info('ticket filed', { id: key, project: t.project, sprint: t.sprint ?? '', attached: n, warnings: warnings.length, ms: now() - started })
-    return { ok: true, value: { key, url: browseUrl(trimSite(config.site), key), attached: n, warnings } }
+    return { ok: true, value: { key, url: browseUrl(trimSite(config.site), key), attached: n, warnings, ...(isOffSprint ? { isOffSprint } : {}) } }
   }
 
   return { id: 'jira', fields, file }

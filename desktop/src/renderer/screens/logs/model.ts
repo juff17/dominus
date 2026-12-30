@@ -56,6 +56,8 @@ export const hasLines = (rows: readonly (LineRow | EventRow | Extract<PairRow, {
 
 export const refsIn = (row: LineRow | EventRow | null): string[] => (row?.kind === RowKind.Line ? [row.key, ...row.folded] : [])
 
+export const keyOfRef = (rows: readonly (LineRow | EventRow)[], ref: string): string | null => rows.find(r => r.key === ref || refsIn(r).includes(ref))?.key ?? null
+
 export function notesOff(rows: readonly (LineRow | EventRow)[], notes: readonly Asked[]): Set<string> {
   const shown = new Set(rows.flatMap(refsIn))
   return new Set(notes.filter(n => !shown.has(n.refs.at(-1) ?? '')).map(n => n.id))

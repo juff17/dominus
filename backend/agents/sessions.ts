@@ -25,6 +25,7 @@ export type Session = {
   parkedJobId?: string
   tmux?: string
   coder?: HookedId
+  isStarting?: boolean
 }
 
 function toSession(v: unknown): Session | null {

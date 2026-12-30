@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type AgentPr, type PastAgent, type PastMonitor, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
+import { type AgentPr, type PastAgent, type PastMonitor, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi, useLive } from '../api.ts'
+import { useRetry } from '../effects.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
@@ -174,10 +175,12 @@ type Page = { turns: Turn[]; nextCursor: string | null }
 const PAGE = 200
 
 export function Transcript({ id }: { id: string }) {
+  const { isUp } = useLive()
   const [turns, setTurns] = useState<Turn[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [isRead, setRead] = useState(false)
+  const [n, setN] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const below = useRef(0)
   useLayoutEffect(() => {
@@ -187,12 +190,14 @@ export function Transcript({ id }: { id: string }) {
     void call<Page>('GET', `/v1/history/${enc(id)}/transcript?limit=${PAGE}${from ? `&cursor=${enc(from)}` : ''}`).then(r => {
       setRead(true)
       if (r.status !== 200) return setWhy(messageOf(r).message)
+      setWhy('')
       below.current = kept.length && box.current ? box.current.scrollHeight - box.current.scrollTop : 0
       setTurns([...[...r.body.turns].reverse(), ...kept])
       setCursor(r.body.nextCursor)
     })
   }
-  useEffect(() => load(null, []), [])
+  useEffect(() => load(cursor, turns), [n])
+  useRetry(isUp, why !== '', () => setN(x => x + 1))
   return (
     <div class="transcript" role="log" aria-label="Transcript, read-only">
       <div class="transcript-bar">

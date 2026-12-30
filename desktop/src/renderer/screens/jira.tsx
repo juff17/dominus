@@ -7,6 +7,7 @@ import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon } from '../icons.tsx'
 import { Pick } from '../ui.tsx'
+import { forgetBoards } from './boardpicker.tsx'
 import { SettingRow } from './settingrow.tsx'
 import { Button } from '../button.tsx'
 
@@ -79,6 +80,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     const name = (r.body as JiraLogin | null)?.name
     say({ isOk: true, message: name ? `${done} Jira knows you as ${name}.` : done })
     setToken('')
+    forgetBoards()
     reload()
     return true
   }

@@ -54,7 +54,7 @@ export const Why = { Missing: 'missing', Auth: 'auth', Limited: 'limited', Faile
 export type Why = (typeof Why)[keyof typeof Why]
 export const Refusal = { NoTransition: 'no-transition', NeedsFields: 'needs-fields' } as const
 export type Refusal = (typeof Refusal)[keyof typeof Refusal]
-export type Failure = { ok: false; why: Why; err: string; retryAfter?: number; status?: number; refused?: Refusal; fields?: string[] }
+export type Failure = { ok: false; why: Why; err: string; retryAfter?: number; status?: number; refused?: Refusal; fields?: string[]; isUnsure?: true }
 export type Result<T> = { ok: true; value: T } | Failure
 
 export type HandoffFacts = {
@@ -108,7 +108,7 @@ export type NewTicket = {
   images: string[]
 }
 
-export type FiledTicket = { key: string; url: string; attached: number; warnings: string[] }
+export type FiledTicket = { key: string; url: string; attached: number; warnings: string[]; isOffSprint?: true }
 
 export type TicketWriter = {
   id: string

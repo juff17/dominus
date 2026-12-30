@@ -9,7 +9,7 @@ import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
-import { maySkipImages, needsYouToPost, pasteInto, pasteRefused } from './attachments.ts'
+import { maySkipImages, needsYouToPost, pasteInto, pasteRefused, takeOutPasted } from './attachments.ts'
 import { JobKind } from './babysit-kinds.ts'
 import { titled } from './headline.ts'
 import { decide } from './policy.ts'
@@ -26,7 +26,7 @@ export const SEND_S = 90
 export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
-export type Approval = { body?: string; images?: readonly string[]; drop?: readonly string[]; skipImages?: boolean; by?: By; isDue?: boolean }
+export type Approval = { body?: string; images?: readonly string[]; dropImages?: readonly string[]; drop?: readonly string[]; skipImages?: boolean; by?: By; isDue?: boolean }
 type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -280,7 +280,7 @@ export function engine(w: World): Engine {
     }
   }
 
-  function finish(p: Stored, status: string, ok: boolean, message: string, by: By, extra: Record<string, unknown> = {}): Settled {
+  function finish(p: Stored, status: string, ok: boolean, message: string, by: By, extra: Record<string, unknown> = {}, isLate = false): Settled {
     const auto = by === By.Auto
     const fields = { id: p.id, kind: p.kind, status, ok, auto, by }
     if (ok) log.info('proposal settled', fields)
@@ -290,7 +290,7 @@ export function engine(w: World): Engine {
     delete p.running
     p.result = { ok, message, at: w.now(), auto, ...extra }
     if (by === By.Agent) p.approved_by = 'agent'
-    p.reported = by === By.Agent && !extra.isCutOff
+    p.reported = by === By.Agent && !extra.isCutOff && !isLate
     try {
       saveSettled(p)
     } catch (err) {
@@ -331,6 +331,7 @@ export function engine(w: World): Engine {
       p.body = a.body
       p.edited = true
     }
+    if (a.dropImages?.length) takeOutPasted(p, a.dropImages, w.env)
     if (a.images?.length) {
       const refused = pasteRefused(p)
       if (refused) return { ok: false, message: refused, id }
@@ -375,11 +376,11 @@ export function engine(w: World): Engine {
         const done = await kind.run(p, runCx())
         if (done.isLater) {
           p.scheduled_by = by
-          return finish(p, 'scheduled', true, done.message, by, done.extra)
+          return finish(p, 'scheduled', true, done.message, by, done.extra, a.isDue)
         }
-        return finish(p, 'done', true, done.message, by, done.extra)
+        return finish(p, 'done', true, done.message, by, done.extra, a.isDue)
       } catch (err) {
-        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : {})
+        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : {}, a.isDue)
       }
     })()
       .catch((err: unknown): Settled => {

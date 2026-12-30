@@ -15,7 +15,7 @@ import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths
 import { tmuxOf } from '../core/tmux.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
-import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
+import { attachedFile, isArming, monitorsDir } from '../services/monitors/attach.ts'
 import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../services/monitors/handoff.ts'
 import { handoffPart } from '../core/prompts/monitor.ts'
 import { typedPart } from '../settings/prompts.ts'
@@ -130,6 +130,7 @@ export function openMonitors(ctx: Context): Monitors {
     call: forgeCall(jsonCall(run, 30_000)),
     note: (title, message, url) => writeNote(title, message, { session: '', pane: '', pid: process.pid }, { url, isKept: true }).file,
     dropNote: id => void (readNotes().some(n => n.file === id) && dropNote(id)),
+    login: loginId(join(RUN, 'login')),
     file: join(monitorsDir(), 'red-main.json'),
     now: Date.now,
     log,
@@ -443,7 +444,9 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         return pr
       })
       const watching = new Set(prsView(m).prs.filter(p => p.monitorKey).map(p => sameUrl(p.url)))
-      const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !watching.has(sameUrl(pr.url)))
+      const rows = m.running()
+      const isTaken = (url: string) => watching.has(sameUrl(url)) || isArming(url, m.data.attached, rows, Date.now())
+      const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !isTaken(pr.url))
       if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
       m.findClones()
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images)))

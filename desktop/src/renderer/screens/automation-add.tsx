@@ -55,6 +55,8 @@ function AddMenu({ v, app, o, rows, add }: Props) {
   const [said, setSaid] = useState<(Pick<Reply, 'message' | 'bot'> & { isBad?: boolean }) | null>(null)
   const [isAsking, setAsking] = useState(false)
   const alive = useRef(true)
+  const latest = useRef(typed)
+  latest.current = typed
   const form = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => form.current?.querySelector('input')?.focus(), [])
   useEffect(
@@ -79,6 +81,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     const reply = await call<Reply>('POST', '/v1/automations/people', { app, name })
     if (!alive.current) return
     setAsking(false)
+    if (latest.current !== typed) return
     if (reply.status !== 200) setSaid({ message: messageOf(reply).message, isBad: true })
     else if (reply.body.status === ReplyStatus.Found && reply.body.name) take(`@${reply.body.name}`)
     else setSaid(reply.body)

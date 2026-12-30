@@ -547,7 +547,9 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
   assert.deepEqual(p.removes, [])
   assert.equal(p.command, `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=feat:${lease} --end-of-options origin ${head}:refs/heads/feat`)
   assert.equal(mustAsk(p, b.cx), false)
-  assert.deepEqual(await b.approve(p), { message: `Pushed 2 commits to feat, now at ${head.slice(0, 7)}`, extra: { head } })
+  const did = { message: `Pushed 2 commits to feat, now at ${head.slice(0, 7)}`, extra: { head } }
+  assert.deepEqual(await b.approve(p), did)
+  assert.deepEqual(await b.approve(p), did, 'one cut off after it landed is finished by trying again, not blamed on someone else')
   assert.equal(git(remote, 'rev-parse', 'feat'), head)
 })
 

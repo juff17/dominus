@@ -2,7 +2,7 @@ import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
-import { type ApprovalResult, type Proposal, readProposalFile, readProposals, runningNow, withProposalLock } from './proposals.ts'
+import { type ApprovalResult, type Proposal, ProposalStatus, readProposalFile, readProposals, runningNow, withProposalLock } from './proposals.ts'
 import { t } from '../core/text.ts'
 
 const log = logger('watch')
@@ -10,6 +10,7 @@ const log = logger('watch')
 export const ORPHAN_GRACE_MS = 60_000
 export const UNLISTED_KEEP_MS = 3 * 24 * 3600_000
 const SWEEP_MS = 10_000
+const CLOSED_SESSION_KIND = 'worktree'
 
 export type Dismiss = (p: Proposal) => Promise<ApprovalResult>
 const removeFile =
@@ -64,7 +65,8 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
 
   async function dropOrphans(live: ReadonlySet<string>, at: number, jobsListed: boolean): Promise<void> {
     const old = (p: Proposal): boolean => p.at !== undefined && at - p.at >= UNLISTED_KEEP_MS
-    const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session) && (jobsListed || old(p)))
+    const outlives = (p: Proposal): boolean => p.kind === CLOSED_SESSION_KIND || p.status === ProposalStatus.Scheduled
+    const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session) && !outlives(p) && (jobsListed || old(p)))
     const ids = new Set(orphans.map(p => p.id))
     for (const id of goneSince.keys()) if (!ids.has(id)) goneSince.delete(id)
     for (const p of orphans) {

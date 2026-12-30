@@ -217,10 +217,10 @@ export function useRead<T>(path: string | null, deps: unknown[] = []): Read<T> {
     if (r.data && !r.error) okAt.current = Date.now()
   }, [r.data, r.error])
   useEffect(() => {
-    if (!r.error) return
+    if (!r.error || r.isLoading) return
     const id = setTimeout(r.reload, RETRY_MS)
     return () => clearTimeout(id)
-  }, [r.error])
+  }, [r.error, r.isLoading])
   return { ...r, okAt: okAt.current }
 }
 

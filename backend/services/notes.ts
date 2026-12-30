@@ -45,13 +45,14 @@ export function writeNote(title: string, message: string, to: NoteFor, more: Not
   return { file: id, ...note }
 }
 
-export function editNote(id: string, title: string, message: string, detail = '', dir = notesDir(), now = Date.now()): void {
+export function editNote(id: string, title: string, message: string, detail = '', dir = notesDir(), now = Date.now()): boolean {
   const path = join(dir, `${id}.json`)
   const had = readJsonFile(path, onceLogger(log), 'note not changed')
-  if (!isRecord(had)) return
+  if (!isRecord(had)) return false
   const { detail: _, ...rest } = had
   const more = oneLine(detail).slice(0, DETAIL_MOST)
   writeAtomic(path, JSON.stringify({ ...rest, title: oneLine(title).slice(0, TITLE_MOST), message: oneLine(message).slice(0, MESSAGE_MOST), ...(more ? { detail: more } : {}), at: now }))
+  return true
 }
 
 export function readNotes(now = Date.now(), dir = notesDir()): Note[] {

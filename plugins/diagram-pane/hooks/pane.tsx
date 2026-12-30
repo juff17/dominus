@@ -74,12 +74,12 @@ async function pruneSessions($: EngineInterface) {
   }
 }
 
-let saving: Promise<void> = Promise.resolve()
+let working: Promise<unknown> = Promise.resolve()
 
-function persist($: EngineInterface) {
-  const next = () => save($)
-  saving = saving.then(next, next)
-  return saving
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = working.then(work, work)
+  working = turn
+  return turn
 }
 
 async function save($: EngineInterface) {
@@ -245,7 +245,11 @@ async function syncFromViewer($: EngineInterface) {
   await update($, current, () => clamp(Number(shown.current) || 0, 0, Math.max(0, list.length - 1)))
 }
 
-export async function restore($: EngineInterface) {
+export function restore($: EngineInterface) {
+  return inTurn(() => restoreNow($))
+}
+
+async function restoreNow($: EngineInterface) {
   await $.store.delete('diagrams')
   await $.store.delete('current')
   await migrateSessions($)
@@ -263,13 +267,17 @@ export async function restore($: EngineInterface) {
 }
 
 async function prepare($: EngineInterface) {
-  if (loadedSession !== (await $.session.id())) await restore($)
+  if (loadedSession !== (await $.session.id())) await restoreNow($)
   await syncFromViewer($)
 }
 
-export async function endSession($: EngineInterface, reason: string) {
+export function endSession($: EngineInterface, reason: string) {
+  return inTurn(() => endNow($, reason))
+}
+
+async function endNow($: EngineInterface, reason: string) {
   await syncFromViewer($)
-  await persist($)
+  await save($)
   loadedSession = undefined
   const file = await paneFile($)
   if (!file) return
@@ -297,7 +305,11 @@ async function pruneJobFiles($: EngineInterface) {
   }
 }
 
-export async function addDiagram($: EngineInterface, diagram: Diagram) {
+export function addDiagram($: EngineInterface, diagram: Diagram) {
+  return inTurn(() => addNow($, diagram))
+}
+
+async function addNow($: EngineInterface, diagram: Diagram) {
   await prepare($)
   let list = [...(await read($, diagrams)), diagram]
   while (list.length > MAX_DIAGRAMS) {
@@ -307,6 +319,6 @@ export async function addDiagram($: EngineInterface, diagram: Diagram) {
   }
   await update($, diagrams, () => list)
   await update($, current, () => list.length - 1)
-  await persist($)
+  await save($)
   return list.length
 }

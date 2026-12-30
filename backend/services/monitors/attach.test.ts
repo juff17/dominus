@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { row } from '../../settings/catalog.ts'
-import { type AttachOptions, UNTILS, WATCH_KEYS, attachLine, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
+import { ARMING_MS, type AttachOptions, UNTILS, WATCH_KEYS, attachLine, isArming, readAttached, recordAttached, untilOf, watchOf } from './attach.ts'
+import type { RunRow } from './rows.ts'
 
 const OPTIONS: AttachOptions = { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: 'sonnet', effort: 'medium', brief: '' }
 
@@ -39,6 +41,18 @@ test('records: written per PR, read back, old and broken ones left out', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a PR whose monitor was just started is arming until the monitor shows, or a few minutes passed without one', () => {
+  const at = 10 * ARMING_MS
+  const attached = { [pullUrl(1)]: { ...OPTIONS, at } }
+  const row = (startedAt: number, more = {}) => ({ url: pullUrl(1), m: { startedAt }, ...more }) as RunRow
+  const isIt = (rows: RunRow[], now = at + 1000, url = pullUrl(1)) => isArming(url, attached, rows, now)
+  assert.equal(isIt([]), true)
+  assert.equal(isIt([row(1), row(at + 500, { standIn: 'gone' })]), true, 'a monitor from before, or a proposal left by one, is not the new one')
+  assert.equal(isIt([row(at + 500)]), false)
+  assert.equal(isIt([], at + ARMING_MS), false)
+  assert.equal(isIt([], at + 1000, pullUrl(2)), false)
 })
 
 test('Settings › Monitors’ Watch by default and Until are the drawer’s toggles and untils', () => {

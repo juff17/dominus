@@ -469,17 +469,18 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   if (now !== head) throw new Error(`${text(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   if (typeof p.pushes_to === 'string' && p.pushes_to !== (await pushesTo(cx, wt, str(p.remote)))) throw new Error(`${text(p.remote)} points at another repo than when this was proposed; nothing was pushed`)
   const theirs = await remoteHead(cx, wt, str(p.remote), branch)
-  if (theirs !== lease) throw new Error(`Someone pushed to ${branch} since ${lease.slice(0, 7)} (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
+  const isPushed = theirs === head
+  if (theirs !== lease && !isPushed) throw new Error(`Someone pushed to ${branch} since ${lease.slice(0, 7)} (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
   const { removes } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, { base: str(p.base), base_remote: str(p.base_remote) }))
   const shown = (Array.isArray(p.removes) ? p.removes : []).map(c => str(rec(c).sha))
   if (removes.length !== shown.length || removes.some((sha, i) => sha !== shown[i])) throw new Error('The commits this push would take off the branch changed; propose it again')
   const hasShots = Array.isArray(p.images) && p.images.length > 0
   const shots = hasShots ? await illustrated(p, cx, forgeOf(p).repo, `Screenshots of ${head.slice(0, 7)}:`) : null
-  await lfsFirst(cx, wt, p)
+  if (!isPushed) await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
   const isDescribed = await describe(cx, p)
   try {
-    if (head !== lease) await git(cx, wt, ...pushArgs(p))
+    if (!isPushed) await git(cx, wt, ...pushArgs(p))
   } catch (e) {
     if (!isDescribed) throw e
     throw new Error(`The description was updated, but the push failed (${errorMessage(e)}). Try again pushes it`)

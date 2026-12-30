@@ -12,7 +12,7 @@ import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { ReplacementList } from './replacements.tsx'
-import { SettingHead, SettingRow, useFlash } from './settingrow.tsx'
+import { SettingHead, SettingRow, useCaughtUp, useFlash } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 import { Button, IconButton } from '../button.tsx'
@@ -122,7 +122,7 @@ export function Settings() {
               ) : r.key ? (
                 <ValueRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
-                <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
+                <PromptRow key={`p:${r.prompt}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
               ) : r.login === 'gh' || r.login === 'glab' ? (
                 <ForgeLoginRow key={`${r.login}-login`} cli={r.login} label={r.label ?? 'Login'} sub={r.sub ?? ''} />
               ) : r.login === 'jira' ? (
@@ -251,20 +251,21 @@ const ADD: Record<string, string> = { 'monitors.githubHosts': 'Add a host', 'mon
 function ListControl({ r, label, change }: { r: Item; label: string; change: (v: unknown) => Promise<boolean> }) {
   const items = Array.isArray(r.value) ? (r.value as string[]) : []
   const keep = new Set(r.keep ?? [])
+  const [isBehind, put] = useCaughtUp(r.value, change)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const stop = () => (setText(''), setAdding(false))
   const add = async () => {
     const v = text.trim()
     if (!v || items.includes(v)) return stop()
-    if (await change([...items, v])) stop()
+    if (!isBehind && (await put([...items, v]))) stop()
   }
   return (
     <ul class="chips" aria-label={label}>
       {items.map(x => (
         <li key={x} class="chip-edit mono">
           {x}
-          {!keep.has(x) && <RemoveButton isSmall label={`Remove ${x}`} onClick={() => void change(items.filter(y => y !== x))} />}
+          {!keep.has(x) && <RemoveButton isSmall label={`Remove ${x}`} disabled={isBehind} onClick={() => void put(items.filter(y => y !== x))} />}
         </li>
       ))}
       <li>

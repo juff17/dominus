@@ -106,6 +106,18 @@ export function pasteInto(p: Stored, paths: readonly string[], env: Record<strin
   log.info('pasted pictures added', { id: p.id, n: kept.images.length })
 }
 
+export function takeOutPasted(p: Stored, paths: readonly string[], env: Record<string, string | undefined>): void {
+  const pasted = `${realPath(join(file('images', env), 'comment'))}${sep}`
+  const out = new Set(paths.map(realPath).filter(path => path.startsWith(pasted)))
+  const sources = texts(p.image_sources)
+  const isKept = (_: string, i: number) => !out.has(sources[i])
+  if (sources.every(isKept)) return
+  p.images = texts(p.images).filter(isKept)
+  p.image_sources = sources.filter(isKept)
+  delete p.uploads
+  log.info('pasted pictures taken out', { id: p.id, n: out.size })
+}
+
 export const hasFiles = (p: Stored): boolean => Array.isArray(p.files) && p.files.length > 0
 
 function attachedTo(p: Stored) {

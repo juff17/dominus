@@ -335,6 +335,26 @@ describe('sessions', () => {
     assert.deepEqual(s.closed, ['a'])
   })
 
+  test('a session that starts working while another one closes waits until it is idle, and then closes', async () => {
+    const s = sessions({ agents: [agent('a'), agent('b')], prs: { a: [1], b: [1] } })
+    let list = [agent('a'), agent('b')]
+    const c = mergeCleanup({
+      ...s.w,
+      agents: () => list,
+      closable: a => (a.state === 'working' ? 'busy' : 'yes'),
+      close: async a => {
+        list = [agent('b', a.id === 'a' ? 'working' : 'idle')]
+        return s.w.close(a)
+      },
+    })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, ['a'])
+    list = [agent('b')]
+    await c.tick()
+    assert.deepEqual(s.closed, ['a', 'b'])
+  })
+
   test('the matches survive a restart', async () => {
     const prs: Record<string, number[]> = { a: [1] }
     const first = sessions({ agents: [agent('a')], prs })

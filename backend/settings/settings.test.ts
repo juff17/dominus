@@ -267,6 +267,27 @@ test('Pipelines shows yours and those you review, and keeps what an older versio
   assert.deepEqual(show({ 'monitors.pipelines.fromPrs': true, 'monitors.pipelines.show': ['review'] }), ['review'])
 })
 
+test('adding or removing a project, a branch or a host changes no other setting', () => {
+  const file = fresh()
+  const shown = () => load(file)['monitors.pipelines.show']
+  set('monitors.pipelines.projects', [`gitlab.com/${TEAM_PROJECT}`], file)
+  assert.deepEqual(shown(), ['mine', 'review', 'started'])
+  set('monitors.pipelines.refs', ['main'], file)
+  assert.deepEqual(shown(), ['mine', 'review', 'started'])
+  set('monitors.gitlabHosts', ['gl.example'], file)
+  assert.equal(load(file)['monitors.gitlab'], false)
+  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.projects': [`gitlab.com/${TEAM_PROJECT}`] }))
+  set('monitors.pipelines.projects', [], file)
+  assert.deepEqual(shown(), ['mine', 'review', 'started', 'branches'], 'what an older version listed stays listed')
+})
+
+test('Reset to defaults also clears what an older version saved under a key since replaced', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.keepFinished': '7d', 'monitors.pipelines.fromPrs': true, 'tray.noteHours': 3, 'jira.sprintTeam': 'customfield_10050=7' }))
+  const v = resetAll(file)
+  for (const key of ['monitors.pipelines.keepMins', 'monitors.pipelines.show', 'tray.noteMins', 'jira.fieldDefaults'] as const) assert.deepEqual(v[key], row(key).default, key)
+})
+
 test('a code color saved under its old British key carries over, and the old key goes on the next save', () => {
   const file = fresh()
   writeFileSync(file, JSON.stringify({ 'general.codeColours': 'nord' }))

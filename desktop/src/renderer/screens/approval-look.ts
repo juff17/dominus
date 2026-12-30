@@ -2,6 +2,7 @@ import { named } from '../../../../backend/core/pr-label.ts'
 import type { ProposalSummary } from '../api.ts'
 import type { Mark } from '../marks.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
+import type { Pasted } from '../ui.tsx'
 
 const GLYPH: Record<string, Mark> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '▲', follow: '◉' }
 export const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', delete: 'Delete', resolve: 'Reply and resolve', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete', follow: 'Watch' }
@@ -25,6 +26,18 @@ export const isOffItsWork = (p: Pick<ProposalSummary, 'kind'>): boolean => p.kin
 export const rowTop = (p: Said): string => (isOffItsWork(p) ? aboutOf(p) : p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title)
 
 export const drafts = new Map<string, string>()
+export const pictures = new Map<string, { added: readonly Pasted[]; removed: readonly string[] }>()
+
+export function typedInto(id: string): { body?: string; images?: string[]; dropImages?: string[] } {
+  const body = drafts.get(id)
+  const { added, removed } = pictures.get(id) ?? { added: [], removed: [] }
+  return { ...(body === undefined ? {} : { body }), ...(added.length ? { images: added.map(x => x.path) } : {}), ...(removed.length ? { dropImages: [...removed] } : {}) }
+}
+
+export function forgetTyped(id: string): void {
+  drafts.delete(id)
+  pictures.delete(id)
+}
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 

@@ -1,7 +1,7 @@
 import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
 import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
-import { VERB, drafts, lookOfApproval } from './approval-look.ts'
+import { VERB, forgetTyped, lookOfApproval, typedInto } from './approval-look.ts'
 import { RowText } from './approval-parts.tsx'
 import { Detail } from './approvals.tsx'
 import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
@@ -30,12 +30,11 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
   const settle = async (send: () => Promise<{ isOk: boolean }>) => {
     const res = await once(send)
     if (!res?.isOk) return
-    drafts.delete(p.id)
+    forgetTyped(p.id)
     if (isShown(p.id) && after) show(after)
   }
   const path = `/v1/proposals/${enc(p.id)}`
-  const draft = drafts.get(p.id)
-  const approve = () => settle(() => act('POST', `${path}/approve`, { always: false, ...(draft === undefined ? {} : { body: draft }) }))
+  const approve = () => settle(() => act('POST', `${path}/approve`, { always: false, ...typedInto(p.id) }))
   const reject = () => settle(() => (isFailed ? act('DELETE', path) : act('POST', `${path}/reject`)))
   return (
     <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>

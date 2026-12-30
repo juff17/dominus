@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Level, type LogLine, envOfLine, fieldTree, hasLines, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayCut, sayField, termFor, withNotes, withTerm } from './model.ts'
+import { type Level, type LogLine, envOfLine, fieldTree, hasLines, keyOfRef, lineRows, marksOf, merged, moment, notesOff, pairRows, partsOf, pathOf, placeOf, readQuery, refsIn, sayCut, sayField, termFor, withNotes, withTerm } from './model.ts'
 import { PROD } from '../../../../../tests/fixtures/names.ts'
 
 let n = 0
@@ -40,6 +40,14 @@ test('comments and the box to write one sit under the last line they are about',
   const folded = lineRows([head, tail], shape())
   assert.deepEqual(withNotes(folded, refsIn, [], tail.ref).map(r => r.kind), ['line', 'draft'], 'one about a folded line sits under its first line')
   assert.deepEqual([...notesOff(folded, [{ id: 'c1', refs: [tail.ref] }, { id: 'c2', refs: ['gone'] }])], ['c2'])
+})
+
+test('a line, a folded line and a restart are each found by their ref', () => {
+  const head = line('Error: x', { level: 'error' })
+  const tail = line('  at y', { head: head.ref })
+  const restart = line('api restarted', { kind: 'event' })
+  const rows = lineRows([head, tail, restart], shape())
+  assert.deepEqual([head.ref, tail.ref, restart.ref, 'gone'].map(ref => keyOfRef(rows, ref)), [head.ref, head.ref, restart.ref, null])
 })
 
 test('a JSON line reads as its message and then its fields', () => {

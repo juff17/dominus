@@ -5,6 +5,8 @@ import type { Logger } from '../../core/log.ts'
 import { settingsFile } from '../../settings/settings.ts'
 import { Until } from '../../settings/catalog.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import type { RunRow } from './rows.ts'
 
 export type Watch = { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }
 export type WatchKey = keyof Watch
@@ -67,6 +69,14 @@ const attachedOf = (raw: unknown): Attached =>
 
 export function readAttached(file = attachedFile(), log?: Pick<Logger, 'warn'>): Attached {
   return readStateFile({ file, parse: attachedOf, log, unreadable: 'attach records unreadable' })
+}
+
+export const ARMING_MS = 3 * 60_000
+
+export function isArming(url: string, attached: Attached, rows: readonly RunRow[], now: number): boolean {
+  const want = sameUrl(url)
+  const at = Math.max(0, ...Object.entries(attached).flatMap(([u, r]) => (sameUrl(u) === want ? [r.at] : [])))
+  return now - at < ARMING_MS && !rows.some(r => !r.standIn && sameUrl(r.url) === want && r.m.startedAt > at - ARMING_MS)
 }
 
 export function recordAttached(urls: readonly string[], o: AttachOptions, now: number, file = attachedFile()): Attached {

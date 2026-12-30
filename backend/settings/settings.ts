@@ -99,6 +99,7 @@ const RETIRED: Record<string, string> = { [`${HUB_PLUGIN}:ticket-work`]: `${HUB_
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
+const REPLACED: readonly string[] = ['monitors.pipelines.keepFinished', 'monitors.pipelines.fromPrs', 'tray.noteHours', 'jira.sprintTeam']
 const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
 const isListed = (v: unknown): boolean => Array.isArray(v) && v.length > 0
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
@@ -186,9 +187,10 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
     if (same(value, r.default)) delete saved[key]
     else saved[key] = value
   }
-  for (const [, key, value] of rows) {
-    const d = derived(saved)
-    if (key in d && !same(d[key], value)) saved[key] = value
+  const given = new Map<string, SettingValue>(rows.map(([, key, value]) => [key, value]))
+  for (const [key, value] of Object.entries(derived(saved))) {
+    const want = given.get(key) ?? BY_KEY.get(key)?.default
+    if (!same(value, want)) saved[key] = want
   }
   writeJson(file, saved)
 }
@@ -215,7 +217,7 @@ export function resetAll(file = settingsFile()): Settings {
     } catch (e) {
       log.warn('broken settings replaced', { path: file, err: errorMessage(e) })
     }
-    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => (BY_KEY.get(k)?.type === RowType.Data || !BY_KEY.has(k)) && !(k in RENAMED)))
+    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => (BY_KEY.get(k)?.type === RowType.Data || !BY_KEY.has(k)) && !(k in RENAMED) && !REPLACED.includes(k)))
     writeJson(file, kept)
   })
   cache = undefined

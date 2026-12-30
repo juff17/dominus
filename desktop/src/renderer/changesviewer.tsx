@@ -91,6 +91,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const bar = useRef(0)
   bar.current = o.barH ?? 0
   const pinned = useRef<string | null>(null)
+  const want = useRef<{ path: string; land: 'first' | 'last' } | null>(null)
   useEffect(() => {
     if (!scroller) return
     let frame = 0
@@ -110,6 +111,7 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     }
     const unpin = () => {
       pinned.current = null
+      want.current = null
     }
     spy()
     scroller.addEventListener('scroll', spy, { passive: true })
@@ -123,8 +125,8 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
 
   const [cur, setCur] = useState<Spot | null>(null)
   const starts = useRef(new Map<string, number[]>())
-  const want = useRef<{ path: string; land: 'first' | 'last' } | null>(null)
   const pin = (path: string) => {
+    want.current = null
     pinned.current = path
     setAt(path)
   }
@@ -147,10 +149,10 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     else starts.current.delete(path)
   }
   const land = (path: string, rows: readonly number[]) => {
-    if (want.current?.path !== path || !rows.length) return
+    if (want.current?.path !== path) return
     const row = want.current.land === 'first' ? rows[0] : rows[rows.length - 1]
     want.current = null
-    goRow({ path, row })
+    if (rows.length) goRow({ path, row })
   }
   const here = () => at ?? cur?.path ?? order[0]?.path ?? null
   const step = (dir: 1 | -1) => {
@@ -165,8 +167,9 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
       if (shut.has(next)) continue
       const rows = starts.current.get(next)
       if (rows === undefined) {
+        jump(next)
         want.current = { path: next, land: dir === 1 ? 'first' : 'last' }
-        return jump(next)
+        return
       }
       if (rows.length) return goRow({ path: next, row: dir === 1 ? rows[0] : rows[rows.length - 1] })
     }

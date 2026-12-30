@@ -8,7 +8,7 @@ import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Scrim, Seg } from '../ui.tsx'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, DraftState, type Fields, REFUSED, RefusedBy, STATE, type TicketFields, titleOf } from './draft-model.ts'
+import { type Draft, DraftState, type Fields, REFUSED, REFUSED_NEXT, RefusedBy, STATE, type TicketFields, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
 import { DraftFields, VersionHistory, Writer } from './draft-side.tsx'
@@ -64,7 +64,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   useEffect(() => {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
-  const { data: fields, error: fieldsErr } = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields?all=true')
+  const { data: fields, error: fieldsErr } = useApi<TicketFields>(isFiled ? null : `/v1/tickets/fields?all=true&draftId=${enc(d.id)}`)
   const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
   const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
@@ -118,18 +118,21 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const cause = version ? madeBy(threads, version.n) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
   const save = () => main(Doing.Save, () => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title, body }))
+  const follow = () => setShown(was => (was === version?.n ? null : was))
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
       const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text: note, ...(quote ? { quote } : {}), ...from })
-      if (r.isOk) {
-        setNote('')
-        setQuote('')
-      }
+      if (!r.isOk) return
+      setNote(was => (was === note ? '' : was))
+      setQuote(was => (was === quote ? '' : was))
+      follow()
     })
   const reply = async (replyTo: string, text: string): Promise<boolean> => {
     const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo, ...from }))
-    return r?.isOk === true
+    if (!r?.isOk) return false
+    follow()
+    return true
   }
   const restore = () =>
     main(Doing.Restore, async () => {
@@ -183,7 +186,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     <Glyph mark={STATE.refused.glyph} /> {REFUSED[d.refused.by ?? RefusedBy.Dominus]}
                   </b>
                   <span class="draft-said">{d.refused.err}</span>
-                  <span class="said">{d.refused.by === RefusedBy.Stopped ? 'Your draft is kept as it was.' : 'Your draft is kept as it was. Fix it and submit again, or ask the agent below.'}</span>
+                  <span class="said">{REFUSED_NEXT[d.refused.by ?? RefusedBy.Dominus]}</span>
                 </Banner>
               </div>
             )}
@@ -201,6 +204,11 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                 </span>
               </Banner>
             )}
+            {d.filed?.warnings?.map(w => (
+              <Banner key={w} tone={Tone.Warn}>
+                <span class="draft-said">Needs a fix in Jira: {w}</span>
+              </Banner>
+            ))}
             {version && (viewing || isDiff) && (
               <div class="draft-bar">
                 <Banner>

@@ -11,7 +11,6 @@ backend/services/logs/chat.ts 9
 backend/services/logs/stream.test.ts 14
 backend/services/monitors/autowatch.ts 16
 backend/services/monitors/red-main.ts 16
-backend/services/proposals/attachments.test.ts 10
 backend/services/proposals/review.ts 14
 backend/services/tickets/context.test.ts 35
 backend/services/tickets/fixtures.test.ts 23
@@ -30,7 +29,6 @@ desktop/src/renderer/screens/hub/widgets.tsx 6
 desktop/src/renderer/screens/jira.tsx 5
 desktop/src/renderer/screens/logs/chat.tsx 10
 desktop/src/renderer/screens/logs/lines.tsx 10
-desktop/src/renderer/screens/session.tsx 18
 desktop/src/renderer/screens/ticket-pr.tsx 11
 desktop/src/renderer/split.tsx 10
 install/walkthrough/jira.ts 7

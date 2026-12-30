@@ -39,7 +39,7 @@ export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & {
     recovered.add(p.id)
     const started = performance.now()
     try {
-      const { monitors } = transcriptReader(projects).read({ sessionId: p.id, cwd: p.cwd })
+      const { monitors } = transcriptReader(projects).read({ sessionId: p.id, cwd: p.cwd, coder: p.coder })
       const found = Object.values(monitors).map(m => ({ description: m.description, kind: monitorKind(m.command), command: m.command, startedAt: m.at }))
       if (store.add(new Map([[p.id, monitorLinks(found, p.prompt)]]))) log.info('session links recovered', { id: p.id, monitors: found.length, ms: Math.round(performance.now() - started) })
     } catch (err) {

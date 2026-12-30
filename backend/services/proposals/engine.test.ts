@@ -532,6 +532,32 @@ test('a run that must wait leaves it scheduled; the tick runs it once due, by wh
   }
 })
 
+test('an agent told its retry is scheduled still hears how it went once the tick runs it', async () => {
+  let isDue = false
+  const kind = fakeKind({
+    run: async p => {
+      if (!isDue) return { message: 'Runs when run 5 ends', isLater: true }
+      if (p.key === 'retry:broken') throw new Error('HTTP 502')
+      return { message: 'Did it' }
+    },
+    isDue: async () => isDue,
+  })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const [fine, broken] = await Promise.all(['fine', 'broken'].map(async thing => (await e.propose({ kind: 'retry', thing }, who)).p.id))
+    const reported = () => [fine, broken].map(id => [w.store.load(id)?.status, w.store.load(id)?.reported])
+    await Promise.all([fine, broken].map(id => e.approve(id, { by: 'agent' })))
+    assert.deepEqual(reported(), [['scheduled', true], ['scheduled', true]], 'the approve call told it')
+    isDue = true
+    await e.tick()
+    await e.tick()
+    assert.deepEqual(reported(), [['done', false], ['failed', false]])
+  } finally {
+    done()
+  }
+})
+
 test('one schedule that cannot be checked does not hold up the others', async () => {
   let isDue = false
   const kind = fakeKind({

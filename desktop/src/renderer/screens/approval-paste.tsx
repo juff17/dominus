@@ -1,27 +1,23 @@
 import { useState } from 'preact/hooks'
 import { ImageFor, type Pasted, Thumbs, pastedImages } from '../ui.tsx'
-import { withPasted, withoutPasted } from './approval-look.ts'
+import { pictures, withPasted, withoutPasted } from './approval-look.ts'
 
-const pastedOf = new Map<string, Pasted[]>()
-
-export const forgetPasted = (id: string): void => {
-  pastedOf.delete(id)
-}
+const MOST_REMOVED = 20
 
 export type Paste = { onPaste: (e: ClipboardEvent) => void; thumbs: preact.ComponentChildren }
 
-export function usePaste(id: string, body: () => string, setBody: (text: string) => void): { paste: Paste; paths: string[] } {
-  const [pasted, setState] = useState<Pasted[]>(pastedOf.get(id) ?? [])
-  const keep = (list: Pasted[]) => {
-    pastedOf.set(id, list)
-    setState(list)
+export function usePaste(id: string, body: () => string, setBody: (text: string) => void): Paste {
+  const [pasted, setState] = useState<readonly Pasted[]>(pictures.get(id)?.added ?? [])
+  const keep = (added: readonly Pasted[], removed: readonly string[] = pictures.get(id)?.removed ?? []) => {
+    pictures.set(id, { added, removed })
+    setState(added)
   }
   const onPaste = (e: ClipboardEvent) => {
     const box = e.currentTarget as HTMLTextAreaElement
     const at = [box.selectionStart, box.selectionEnd] as const
     void pastedImages(e, ImageFor.Comment).then(got => {
       if (!got.length) return
-      const had = pastedOf.get(id) ?? []
+      const had = pictures.get(id)?.added ?? []
       const last = had.reduce((n, x) => Math.max(n, x.n), 0)
       const added = got.map((g, k) => ({ ...g, n: last + k + 1 }))
       setBody(withPasted(body(), at, added.map(a => a.path)))
@@ -32,8 +28,8 @@ export function usePaste(id: string, body: () => string, setBody: (text: string)
     const gone = pasted.find(x => x.n === n)
     if (!gone) return
     setBody(withoutPasted(body(), gone.path))
-    keep(pasted.filter(x => x.n !== n))
+    keep(pasted.filter(x => x.n !== n), [...(pictures.get(id)?.removed ?? []), gone.path].slice(-MOST_REMOVED))
   }
   const thumbs = pasted.length > 0 && <Thumbs images={pasted} remove={remove} />
-  return { paste: { onPaste, thumbs }, paths: pasted.map(x => x.path) }
+  return { onPaste, thumbs }
 }

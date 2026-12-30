@@ -230,9 +230,11 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
     const agents = w.agents()
     track(agents)
-    for (const a of agents) {
-      const urls = matched.get(a.id)
+    for (const { id } of agents) {
+      const urls = matched.get(id)
       if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
+      const a = w.agents().find(x => x.id === id)
+      if (!a) continue
       const can = w.closable(a)
       if (can === Closable.Busy || w.isOpeningPr(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)

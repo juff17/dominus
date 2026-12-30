@@ -48,6 +48,19 @@ test('an update and a warning show side by side, and dismissing the update keeps
   assert.deepEqual(notices.now(), { update: null, warning: skew })
 })
 
+test('a warning goes away once its versions match, and settling another kind keeps it', () => {
+  const { sent, notices } = board()
+  const plugin = { kind: 'plugin', app: '0.1.1', plugin: '0.1.0' } as const
+  notices.show({ kind: 'update', version: '0.1.2' })
+  notices.show(plugin)
+  notices.settle('skew')
+  assert.deepEqual(notices.now().warning, plugin)
+  notices.settle('plugin')
+  assert.deepEqual(notices.now(), { update: waiting('0.1.2'), warning: null })
+  notices.settle('plugin')
+  assert.equal(sent.length, 3, 'the window hears only what changed')
+})
+
 test('an update installs once at a time, can’t be dismissed meanwhile, and is offered again when it ends', async () => {
   const { notices } = board()
   let runs = 0

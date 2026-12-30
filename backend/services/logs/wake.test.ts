@@ -152,6 +152,19 @@ test('a flood is cut, and it is told how much was left out', async () => {
   assert.match(s.of(0).at(-1)?.text ?? '', /^4 more lines matched/)
 })
 
+test('a flood never pushes out a time of day, a digest or a crash that came after it', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }, { on: 'pods' }, { on: 'digest', everyMins: 5 }, { on: 'daily', at: '12:05' }], { flood: 5 })
+  const words = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar'.split(' ')
+  s.say(...words.flatMap(a => words.map(b => s.line(`${a} ${b} failed`, 'error'))))
+  s.status({ say: '3 ready' })
+  s.status({ say: '3 of 3 not ready', tone: 'bad' })
+  s.pass(6 * MIN)
+  s.wait()
+  await s.settle()
+  assert.deepEqual(s.of(0).map(e => e.kind), ['line', 'line', 'line', 'line', 'line', 'pods', 'digest', 'daily', 'note'])
+  assert.match(s.of(0).at(-1)?.text ?? '', /^220 more lines matched/)
+})
+
 test('a regex that hangs is switched off and told, and the other rules go on', async () => {
   const s = setup([{ on: 'lines', query: '/^(a+)+$/' }, { on: 'lines', level: 'error' }])
   s.wait()

@@ -1,12 +1,14 @@
 import { randomInt } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
+import { CoderId } from '../agents/coders/coder.ts'
 import { type AgainResult, heldStarts } from '../agents/holds.ts'
+import { findTranscript } from '../agents/tail.ts'
 import { isTrusted } from '../agents/trust.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
+import { CLAUDE_DIR, RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import type { AgentServices } from '../services/agents.ts'
 import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, CommentState, chatService, readAsked, typedOf } from '../services/logs/chat.ts'
@@ -43,6 +45,7 @@ const stable = (program: string): string => {
 }
 const picked = (v: string, fallback: string): string => (v === 'default' ? fallback : v)
 const started = (r: Result<{ name: string; jobId?: string; isHeld?: boolean }>): ActionResult => ({ ...actionBody(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}), ...(r.data?.isHeld ? { isHeld: true } : {}) })
+const hasClaudeTranscript = (sessionId: string, cwd: string): boolean => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId, cwd }) !== null
 const holdKey = (id: string): string => `log watcher ${id}`
 
 export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: string) => boolean = () => false): Logs {
@@ -89,7 +92,7 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
   const nameOf = (x: { name: string }): string => `watch ${x.name}`.slice(0, 60)
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
+    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume, ...(hasClaudeTranscript(resume, x.cwd) ? { coder: CoderId.Claude } : {}) } : {}) }, again, holdKey(x.id)))
   }
   const watchers = watcherService({
     hub,

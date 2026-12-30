@@ -17,7 +17,7 @@ export const WAITS_MS = [0, 15_000, 30_000, 60_000, 2 * 60_000]
 const AT_ONCE = 2
 
 type Tried = { tries: number; at: number }
-type Watched = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'title' | 'pane' | 'state' | 'stopped' | 'cut' | 'coder'>
+type Watched = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'title' | 'pane' | 'state' | 'stopped' | 'cut' | 'coder' | 'isStarting'>
 type Listed = Pick<Job, 'id' | 'sessionId' | 'cwd' | 'name' | 'live' | 'state'>
 
 export type CarryOnWorld = {
@@ -85,7 +85,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
 
   function trackLive(a: Watched, now: number): void {
     if (a.state === AgentState.Working || a.state === AgentState.Needs) {
-      if (!inWork.has(a.id) && PLAIN_ID.test(a.id)) inWork.set(a.id, { tries: 0, at: 0 })
+      if (!a.isStarting && !inWork.has(a.id) && PLAIN_ID.test(a.id)) inWork.set(a.id, { tries: 0, at: 0 })
       settle(a.id)
       return
     }

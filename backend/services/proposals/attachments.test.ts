@@ -160,11 +160,16 @@ test('an attached file is read back from dominusd’s own copy only, as text whe
   assert.equal(fileOf(p, 3, b.env), null)
 })
 
-test('pictures you paste while approving are uploaded with the comment, and only ones pasted for a comment', async t => {
-  const b = box(t)
+function pasting(b: ReturnType<typeof box>) {
   const e = engine({ store: fileStore(join(b.root, 'approvals')), kind: name => [comment, general, reply].find(k => k.kinds.includes(name)), exec: b.cx.exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env: b.env, now: () => 1000, clock: s => realClock(s) })
   const pasted = join(b.root, 'state', 'agent-hub', 'images', 'comment')
   mkdirSync(pasted, { recursive: true })
+  return { e, pasted }
+}
+
+test('pictures you paste while approving are uploaded with the comment, and only ones pasted for a comment', async t => {
+  const b = box(t)
+  const { e, pasted } = pasting(b)
   const shot = b.write('image-1.png', PNG, pasted)
   const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'Overlaps.' }, who)
   const stray = await e.approve(p.id, { body: 'Overlaps.', images: [b.write('x.png')] })
@@ -180,9 +185,7 @@ test('pictures you paste while approving are uploaded with the comment, and only
 
 test('trying a failed comment again with the same pasted picture adds it once', async t => {
   const b = box(t, { 'POST repos/jd/gizmo/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
-  const e = engine({ store: fileStore(join(b.root, 'approvals')), kind: name => [comment].find(k => k.kinds.includes(name)), exec: b.cx.exec, fetch: noFetch, rules: () => rulesWith(), mayRunManual: () => false, env: b.env, now: () => 1000, clock: s => realClock(s) })
-  const pasted = join(b.root, 'state', 'agent-hub', 'images', 'comment')
-  mkdirSync(pasted, { recursive: true })
+  const { e, pasted } = pasting(b)
   const shot = b.write('image-1.png', PNG, pasted)
   const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'x' }, who)
   assert.equal((await e.approve(p.id, { images: [shot] })).ok, false)
@@ -190,4 +193,16 @@ test('trying a failed comment again with the same pasted picture adds it once', 
   assert.equal((await e.approve(p.id, { images: [shot] })).ok, true)
   assert.equal(b.forge.posts().filter(c => c.path.startsWith('https://uploads.')).length, 1)
   assert.equal(b.forge.posts().at(-1)?.fields.body, `x\n\n![image-1.png](${ASSET})`)
+})
+
+test('a pasted picture you take out after a failed try is not posted on the next one', async t => {
+  const b = box(t, { 'POST repos/jd/gizmo/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
+  const { e, pasted } = pasting(b)
+  const wrong = b.write('image-1.png', PNG, pasted)
+  const right = b.write('image-2.png', PNG, pasted)
+  const { p } = await e.propose({ kind: 'comment', prUrl: GH, path: 'a.ts', line: 3, body: 'x', images: [b.write('01.png')] }, who)
+  assert.equal((await e.approve(p.id, { images: [wrong] })).ok, false)
+  b.forge.serve({ 'POST repos/jd/gizmo/pulls/91/comments': { id: 1 } })
+  assert.equal((await e.approve(p.id, { images: [right], dropImages: [wrong] })).ok, true)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `x\n\n![01.png](${ASSET})\n\n![image-2.png](${ASSET})`)
 })

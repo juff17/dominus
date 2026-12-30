@@ -4,17 +4,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import type { Settings } from '../../settings/catalog.ts'
 import { startModel as start } from './board.ts'
-import { BOARD, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
 import { ticketsService } from './service.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-function world(t: { after(fn: () => void): void }) {
+function world(t: { after(fn: () => void): void }, over: Partial<Settings> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, ...over })
   const tr = w.tracker({} as JiraConfig)
   const s = start(setup, prefsAt('/work'))
   const prompt = (): string => spawned.at(-1)?.args.at(-1) ?? ''
@@ -39,6 +41,29 @@ test('the hub assigns an unassigned to-do ticket and moves it to the started col
   assert.equal(calls.length, 3, 'nor one already assigned, nor for a reviewer')
   assert.ok(prompt().includes('\nStatus: To Do\n'))
   assert.equal(s.moving['ENG-1'], undefined)
+})
+
+test('a ticket someone took or moved while the repo was looked for is not taken or moved back', async t => {
+  const { tr, fx, prompt } = world(t, { 'tickets.findRepo': true })
+  const calls: string[] = []
+  tr.assign = async (key, id) => (calls.push(`assign ${key} ${id}`), { ok: true, value: null })
+  tr.move = async (key, ids) => (calls.push(`move ${key} ${ids.join(',')}`), { ok: true, value: { status: 'In Progress' } })
+  await fx.refresh()
+  const later = structuredClone(BOARD)
+  later.unassigned = later.unassigned.filter(x => x.key !== 'ENG-1').map(x => (x.key === 'ENG-2' ? { ...x, column: '2' } : x))
+  const { board } = tr
+  tr.details = async () => {
+    tr.board = async () => ({ ok: true, value: structuredClone(later) })
+    await fx.refresh({ fresh: true })
+    return { ok: false, why: 'failed', err: 'no answer' }
+  }
+  await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.deepEqual(calls, [])
+  tr.board = board
+  await fx.refresh({ fresh: true })
+  await fx.start(BOARD.unassigned[1], 'work', false)
+  assert.deepEqual(calls, ['assign ENG-2 me-1'])
+  assert.ok(prompt().includes('\nStatus: In Review\n'))
 })
 
 test('a refused assign or move still starts the worker, and the hub tells it so', async t => {

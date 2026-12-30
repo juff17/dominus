@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
+import { useWhileShown } from '../effects.ts'
 import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
@@ -197,15 +198,13 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
 }
 
 export function CreateTicket({ close }: { close: () => void }) {
+  const written = useWhileShown(() => {
+    void go({ screen: Screen.Tickets, tab: 'drafts' })
+    close()
+  })
   return (
     <Dialog label="Create ticket" close={close} width="medium">
-      <TicketForm
-        close={close}
-        onWritten={() => {
-          void go({ screen: Screen.Tickets, tab: 'drafts' })
-          close()
-        }}
-      />
+      <TicketForm close={close} onWritten={written} />
     </Dialog>
   )
 }

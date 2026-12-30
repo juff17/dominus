@@ -13,6 +13,8 @@ const scratch = mkdtempSync(join(tmpdir(), 'todo-work-test-'))
 process.env.TODO_FILE = join(scratch, 'todos.json')
 process.env.AGENT_HUB_SETTINGS = join(scratch, 'settings.json')
 const { todoServices } = await import('./work.ts')
+const { add, change } = await import('./store.ts')
+const { heldStarts } = await import('../../agents/holds.ts')
 
 const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
 
@@ -33,7 +35,7 @@ const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '
 const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
 const sandboxedSettings = () => ({ 'sandbox.agents': 'all', 'worktree.fetch': false }) as unknown as Settings
 
-function world(gitOk: boolean, over: object = {}) {
+function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded job-1\n', exit: 0 }) {
   const git: string[][] = []
   const spawned: { args: readonly string[]; cwd: string }[] = []
   const w = todoServices({
@@ -41,8 +43,8 @@ function world(gitOk: boolean, over: object = {}) {
       spawned.push({ args, cwd: String(opts.cwd) })
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
       setImmediate(() => {
-        child.stdout.emit('data', 'backgrounded job-1\n')
-        child.emit('close', 0)
+        child.stdout.emit('data', answer.out)
+        child.emit('close', answer.exit)
       })
       return child as never
     },
@@ -92,6 +94,17 @@ test('a sandboxed hand-off on this branch in the checkout is still refused', asy
   assert.match(r.error ?? '', /Dominus itself/)
   assert.equal(git.length, 0)
   assert.equal(spawned.length, 0)
+})
+
+test('a hand-off held for an untrusted folder starts nothing once its todo is done', async () => {
+  const { w, spawned } = world(true, {}, { out: 'Workspace not trusted. Run `claude` in /work once and accept the trust prompt, then retry.\n', exit: 1 })
+  const left = add({ title: 'Tidy the notes', root: scratch, repo: 'none' })
+  assert.ok(left)
+  const r = await w.handOffOne(left, { folder: scratch, root: scratch, repo: 'none', worktree: '', branch: '' }, { worktree: false, model: 'opus' })
+  assert.match(r.error ?? '', /doesn’t trust/)
+  change(left.id, { done: Date.now() })
+  assert.deepEqual(await heldStarts.startRest(scratch), { isOk: false, message: 'Tidy the notes is done or gone from the list, so no agent started on it' })
+  assert.equal(spawned.length, 1)
 })
 
 test('a hand-off loads the Work skill, and is refused when that skill is gone', async () => {

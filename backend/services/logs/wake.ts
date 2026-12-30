@@ -264,7 +264,9 @@ export class Watch {
     this.held.set(e, held)
     if (this.queue.length >= MOST_QUEUED) {
       this.dropped++
-      return
+      const line = e.kind === WakeEventKind.Line ? -1 : this.queue.findIndex(x => x.kind === WakeEventKind.Line)
+      if (line < 0) return
+      this.queue.splice(line, 1)
     }
     this.queue.push(e)
     this.offer()
@@ -283,7 +285,13 @@ export class Watch {
     if (!take || !this.queue.some(e => !e.isSoft)) return
     const most = this.timing().flood
     const all = this.queue
-    const sent = all.slice(0, most)
+    const room: Partial<Record<WakeEventKind, number>> = { [WakeEventKind.Line]: most, [WakeEventKind.Pods]: most }
+    const sent = all.filter(e => {
+      const left = room[e.kind]
+      if (left === undefined) return true
+      room[e.kind] = left - 1
+      return left > 0
+    })
     const cut = all.length - sent.length + this.dropped
     this.queue = []
     this.dropped = 0

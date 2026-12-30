@@ -8,9 +8,12 @@ export const DraftBy = { Agent: 'agent', You: 'you' } as const
 export type DraftBy = (typeof DraftBy)[keyof typeof DraftBy]
 export const DraftState = { Writing: 'writing', Ready: 'ready', Revising: 'revising', Filing: 'filing', Refused: 'refused', Filed: 'filed' } as const
 export type DraftState = (typeof DraftState)[keyof typeof DraftState]
-export const RefusedBy = { Tracker: 'tracker', Dominus: 'dominus', Stopped: 'stopped' } as const
+export const RefusedBy = { Tracker: 'tracker', Dominus: 'dominus', Stopped: 'stopped', Unsure: 'unsure' } as const
 export type RefusedBy = (typeof RefusedBy)[keyof typeof RefusedBy]
-export const REFUSED: Record<RefusedBy, string> = { tracker: 'Jira refused the ticket, so nothing was submitted.', dominus: 'The ticket couldn’t be submitted.', stopped: 'Dominus stopped while it was submitting, so the ticket may already be in Jira.' }
+export const REFUSED: Record<RefusedBy, string> = { tracker: 'Jira refused the ticket, so nothing was submitted.', dominus: 'The ticket couldn’t be submitted.', stopped: 'Dominus stopped while it was submitting, so the ticket may already be in Jira.', unsure: 'Jira didn’t confirm the ticket, so it may already be there.' }
+const KEPT = 'Your draft is kept as it was.'
+const FIX = `${KEPT} Fix it and submit again, or ask the agent below.`
+export const REFUSED_NEXT: Record<RefusedBy, string> = { tracker: FIX, dominus: FIX, stopped: KEPT, unsure: `${KEPT} Check Jira before you submit it again.` }
 export type Draft = {
   id: string
   board: { id: string; name: string; project: string }
@@ -29,7 +32,7 @@ export type Draft = {
   notes: DraftNote[]
   writer: { state: WriterState; agentId: string | null; name: string; isSession: boolean }
   refused: { at: number; err: string; by?: RefusedBy; fields?: string[] } | null
-  filed: { key: string; url: string; at: number; attached: number; type?: string; sprint?: string } | null
+  filed: { key: string; url: string; at: number; attached: number; type?: string; sprint?: string; warnings?: string[] } | null
   isUnseen: boolean
 }
 export type DraftList = { drafts: Draft[]; unseen: number }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Job, firstOf, groupsOf, isInList, mustAsk, noLogText, numberOf, refOf, repoOf, span, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import { type Job, firstOf, groupsOf, isInList, mustAsk, noLogText, numberOf, questionOf, refOf, repoOf, span, timeOf, wordOf } from './pipeline-jobs-model.ts'
 import { TEAM_PROJECT } from '../../../../tests/fixtures/names.ts'
 
 const job = (name: string, more: Partial<Job> = {}): Job => ({ id: name, name, stage: 'test', state: 'success', isOptional: false, env: '', startedAt: 0, seconds: 0, url: '', gateKey: '', isProduction: false, steps: [], can: null, scheduled: null, ...more })
@@ -38,4 +38,13 @@ test('words and times', () => {
   assert.deepEqual([timeOf(job('a', { state: 'running', startedAt: 1000 }), 63_000), timeOf(job('a', { seconds: 41 }), 0), timeOf(job('a', { startedAt: 1000, seconds: 41 }), 90_000), timeOf(job('a'), 0)], ['1m 02s', '41s', '41s', ''])
   assert.match(noLogText(job('a', { state: 'running' }), 'gh'), /once the job ends/)
   assert.match(noLogText(job('a', { state: 'running' }), 'gl'), /first line/)
+})
+
+test('a question about production is dropped once the job it asked about can do something else', () => {
+  const deploy = (can: Job['can']) => job('deploy', { id: '9', isProduction: true, can })
+  const asked = questionOf(deploy('run'))
+  assert.notEqual(asked, '')
+  assert.equal(questionOf(deploy('run')), asked)
+  for (const can of ['cancel', 'again', 'retry', null] as const) assert.notEqual(questionOf(deploy(can)), asked, `${can}: someone else started it`)
+  assert.equal(questionOf(deploy('cancel')), '')
 })

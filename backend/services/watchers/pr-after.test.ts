@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { sharedEngine } from '../proposals/kinds.ts'
@@ -170,6 +171,24 @@ test('rejected, withdrawn or left unanswered, it ends without reading main', asy
   assert.match(late.at(-1) ?? '', /^\[done\] nobody answered about watching main in 2 hours/)
   assert.ok(two.endedAt() > 1 && two.endedAt() < 1.5, JUST_OVER)
   assert.deepEqual([askedGone, askedLate, waiting()], [[], [], []])
+})
+
+test('a reboot clears the question, so the next watch asks it again', async () => {
+  rule({ gate: 'ask' })
+  const hub = join(b.run, 'agent-hub')
+  mkdirSync(hub, { recursive: true })
+  const stop = new Error('killed')
+  const killed = { sleep: async () => { throw stop } }
+  writeFileSync(join(hub, 'login'), 'before')
+  await assert.rejects(watch([run()], killed), /killed/)
+  assert.equal(waiting().length, 1)
+  rmSync(join(hub, 'approvals'), { recursive: true })
+  writeFileSync(join(hub, 'login'), 'after')
+  const [code, lines] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => void (await Promise.all(waiting().map(p => sharedEngine().approve(p.id)))) })
+  assert.equal(code, 0)
+  assert.equal(lines[0], '[after] waiting for the user in Approvals: watch main for cccccccc until it finishes?')
+  assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
+  assert.deepEqual(waiting(), [])
 })
 
 test('a merge commit the user said no to watching keeps its follows note, so dominusd starts no second monitor on that run either', async () => {

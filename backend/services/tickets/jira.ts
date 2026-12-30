@@ -1,6 +1,6 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { maybeNum, rec } from '../../core/json.ts'
-import { errorMessage, type Logger } from '../../core/log.ts'
+import { errCode, errorMessage, type Logger } from '../../core/log.ts'
 import { parseJson } from '../../core/parse.ts'
 import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -37,13 +37,20 @@ export class JiraFailed extends Error {
   readonly status?: number
   readonly retryAfter?: number
   readonly fields?: string[]
-  constructor(why: Why, message: string, status?: number, retryAfter?: number, fields?: string[]) {
+  readonly isUnsent: boolean
+  constructor(why: Why, message: string, status?: number, retryAfter?: number, fields?: string[], isUnsent = false) {
     super(message)
     this.why = why
     this.status = status
     this.retryAfter = retryAfter
     this.fields = fields
+    this.isUnsent = isUnsent
   }
+}
+
+export function mayHaveWorked(e: unknown): boolean {
+  if (!(e instanceof JiraFailed)) return false
+  return e.status === undefined ? !e.isUnsent : e.status < 300 || e.status >= 500
 }
 
 export const fail = (e: unknown): Failure =>
@@ -55,10 +62,12 @@ const basic = (c: JiraLogin): string => `Basic ${Buffer.from(`${c.email}:${c.tok
 
 export type CallOptions = { method?: string; body?: Uint8Array | string; headers?: Record<string, string>; auth?: boolean; timeoutMs?: number }
 
+const NO_CONNECTION: readonly unknown[] = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']
+const causeOf = (e: unknown): unknown => (e instanceof Error ? (e.cause ?? e) : e)
+
 function whyNoAnswer(e: unknown, ms: number): string {
   if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return `timed out after ${Math.round(ms / 1000)} s`
-  const cause = e instanceof Error ? (e as Error & { cause?: unknown }).cause : undefined
-  return errorMessage(cause ?? e)
+  return errorMessage(causeOf(e))
 }
 
 function jiraSays(text: string): string {
@@ -93,7 +102,7 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
     }
   } catch (e) {
     if (e instanceof JiraFailed) throw e
-    throw new JiraFailed(Why.Failed, `Jira didn’t answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
+    throw new JiraFailed(Why.Failed, `Jira didn’t answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`, undefined, undefined, undefined, NO_CONNECTION.includes(errCode(causeOf(e))))
   }
   try {
     return text ? JSON.parse(text) : null

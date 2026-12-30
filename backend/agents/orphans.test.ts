@@ -112,6 +112,15 @@ test("on its own the sweep removes the file and runs no approval.py; one being a
   assert.equal(existsSync(join(base, 'ran')), false)
 })
 
+test('a retry you approved that waits for its run, and the question about a closed session’s worktree, outlive the session', async () => {
+  const w = world()
+  w.propose('later', 'gone', { status: 'scheduled' })
+  w.propose('tree', 'gone', { kind: 'worktree' })
+  await w.sweeper.sweep(new Set(), T0)
+  await w.sweeper.sweep(new Set(), T0 + 2 * ORPHAN_GRACE_MS)
+  assert.deepEqual(w.left(), ['later.json', 'tree.json'])
+})
+
 test("a proposal with no session id, or while the sessions folder can't be read, is never dropped", async () => {
   const w = world()
   w.propose('p1', '')

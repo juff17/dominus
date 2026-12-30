@@ -14,7 +14,7 @@ const SETTINGS = join(TMP, 'settings.json')
 process.env.AGENT_HUB_SETTINGS = SETTINGS
 process.env.AGENT_HUB_TABS_SOCKET = 'notes-test-tabs'
 const { TABS_SOCKET } = await import('../core/paths.ts')
-const { DETAIL_MOST, MESSAGE_MOST, dropNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
+const { DETAIL_MOST, MESSAGE_MOST, dropNote, editNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
 const { agentOf } = await import('./owner.ts')
 
 const NOTES = join(TMP, 'notes')
@@ -48,6 +48,20 @@ test('a note keeps a one-line detail and a web link, and drops a link that is no
     assert.deepEqual([read?.detail, read?.url], ['passed "CI" on main', 'https://ci.example/runs/7'])
     writeFileSync(join(dir, 'bad.json'), JSON.stringify({ title: 't', message: 'm', url: 'file:///etc/passwd', at: 1_764_851_200_123 }))
     assert.equal(readNotes(1_764_851_200_123, dir).find(x => x.file === 'bad')?.url, undefined)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a changed note is new again, and one that has expired says it was not changed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'notes-'))
+  try {
+    const at = 1_764_851_200_123
+    const n = writeNote('API down', 'It times out', { session: 's', pane: '', pid: 1 }, {}, dir, at)
+    assert.equal(editNote(n.file, 'API and orders down', 'Both time out', '', dir, at + MIN), true)
+    assert.deepEqual(readNotes(at + MIN, dir).map(x => [x.title, x.at]), [['API and orders down', at + MIN]])
+    assert.deepEqual(readNotes(at + 24 * HOUR, dir), [])
+    assert.equal(editNote(n.file, 'All down', 'Everything times out', '', dir, at + 24 * HOUR), false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

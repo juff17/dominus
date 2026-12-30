@@ -454,6 +454,19 @@ test('a new token of the same length makes a new Jira client', async t => {
   assert.deepEqual(made, ['secret-token', 'fresh-token!'])
 })
 
+test('a ticket writer is made for the board asked for, once each', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const made: string[] = []
+  const unread = () => assert.fail('nothing is read')
+  const writer: World['writer'] = c => (made.push(c.boardId), { id: 'jira', fields: unread, file: unread })
+  const fx = ticketsService(start(setup, prefs), { ...fakeWorld(dir).w, writer })
+  const chosen = fx.writer()
+  assert.notEqual(fx.writer('7'), chosen)
+  assert.equal(fx.writer('42'), chosen)
+  assert.deepEqual(made, ['42', '7'])
+})
+
 test('another JIRA_SITE asks its own cloud id, not the saved one, and who "me" is again', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

@@ -392,6 +392,15 @@ test('wait_for_proposal polls until settled, says when it is gone, and gives up 
   assert.ok(slow.calls.length <= 3)
 })
 
+test('wait_for_proposal tells the outcome of one its watcher cleared first', async () => {
+  const past = (outcome: string) => fakeApi({ 'GET /v1/approval-history?q=1-a&limit=1': { status: 200, body: { approvals: [{ id: '1-a', outcome, message: 'Pushed 2 commits', url: '' }], total: 1 } } })
+  const done = await callTool(past('done'), 'wait_for_proposal', { id: '1-a' })
+  assert.equal(done.isError, false)
+  assert.match(done.content[0].text, /"status": "done"[\s\S]*Pushed 2 commits/)
+  const failed = await callTool(past('failed'), 'wait_for_proposal', { id: '1-a' })
+  assert.deepEqual([failed.isError, /is gone.*last try failed/.test(failed.content[0].text)], [true, true])
+})
+
 test('dominusd unreachable is a tool error, not a crash', async () => {
   const api: Api = {
     call: async () => {

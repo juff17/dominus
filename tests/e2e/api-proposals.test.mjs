@@ -8,12 +8,14 @@ import { asAgentOf, asker } from './ask.mjs'
 import { world } from './world.mjs'
 
 let w
+let daemon
 let api
 let mcp
 
 before(async () => {
   w = await world()
-  api = asker(await w.dominusd())
+  daemon = await w.dominusd()
+  api = asker(daemon)
   mcp = asAgentOf(w)
 })
 after(async () => {
@@ -122,4 +124,17 @@ test('flags: off they are refused; on, a PR waits until its diff is checked, and
     assert.equal((await api.put(`${path}/flags/reviewed`, {})).status, 422)
     assert.equal((await api.put(`${path}/flags/reviewed`, { id: 'gone' })).status, 409)
   }
+})
+
+test('a stop waits for an approval that runs by itself, so it isn’t cut off part way', async () => {
+  await flakyGate('auto')
+  const sent = retries().length
+  const made = await mine('POST', '/v1/proposals', { kind: 'retry', pipelineUrl: 'https://gitlab.example.com/platform/api/-/pipelines/4512', job: { id: '9000', name: 'scan', stage: 'test' }, reason: 'It died again' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  await new Promise(resolve => {
+    daemon.child.once('exit', resolve)
+    daemon.child.kill('SIGTERM')
+  })
+  assert.equal(JSON.parse(readFileSync(fileOf(made.body.id), 'utf8')).status, 'done')
+  assert.equal(retries().length, sent + 1)
 })
