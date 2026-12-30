@@ -56,6 +56,8 @@ const DEFINED = [
     head('appearance'),
     choice('general.codeColors', CODE_COLORS, CodeColor.Dominus),
     number('general.terminalTextSize', TERMINAL_TEXT.start, { min: TERMINAL_TEXT.min, max: TERMINAL_TEXT.max }),
+    head('usage'),
+    bool('general.recordUsage', true),
   ]),
   define('editor', SectionGroup.App, [
     head('opening'),

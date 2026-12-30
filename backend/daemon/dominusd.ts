@@ -50,6 +50,7 @@ import { watcherRoutes } from './watchers.ts'
 import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import { openSessionLinks } from './session-links.ts'
+import { openUsage } from './usage.ts'
 import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
     past = openHistory(ctx)
     diagrams = openDiagrams(ctx, past)
     carrying = openCarryOn(ctx, () => jobs)
+    openUsage(ctx)
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
     server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests))
     await listen(server, sock)
