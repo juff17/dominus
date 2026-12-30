@@ -31,7 +31,7 @@ export type AgentWorld = StopWorld & {
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
   home?: string
   fetchFirst?: () => boolean
-  sandboxHost?: (localSockets: boolean) => string | null
+  sandboxHost: (localSockets: boolean) => string | null
 }
 
 export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
