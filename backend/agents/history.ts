@@ -81,16 +81,23 @@ export type History = {
 
 type Seen = { at: number; past: Past }
 
+const LOOK_AGAIN_MS = 3600_000
+
 export function history(w: HistoryWorld): History {
   const read = (): Store => readStateFile({ file: w.file, parse, log: w.log, unreadable: 'history unreadable' })
   let listed: Set<string> | null = null
   const seen = new Map<string, Seen>()
+  const lost = new Map<string, number>()
+  const now = w.now ?? Date.now
+  const isLost = (id: string): boolean => now() - (lost.get(id) ?? Number.NEGATIVE_INFINITY) < LOOK_AGAIN_MS
 
   function merge(s: Store, jobs: readonly Job[]): boolean {
     let changed = false
     for (const j of jobs) {
       const had = s.agents[j.sessionId]
       const live = !isFinished(j) && j.live
+      if (live) lost.delete(j.sessionId)
+      if (!had && isLost(j.sessionId)) continue
       const role = w.roles?.(j.id) ?? had?.role
       const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(role ? { role } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}) }
       if (!next.cwd || (had && same(had, next))) continue
@@ -144,6 +151,7 @@ export function history(w: HistoryWorld): History {
         if (findTranscript(w.projects, { sessionId: id, cwd: s.agents[id]?.cwd ?? '' })) continue
         delete s.agents[id]
         seen.delete(id)
+        lost.set(id, now())
       }
       writeStateFile(w.file, s)
     })
