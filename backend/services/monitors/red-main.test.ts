@@ -25,7 +25,7 @@ function world({ on = true, projects = [] as string[] } = {}) {
   const v: Settings = { ...base, 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': false, 'monitors.pipelines.projects': projects, automations }
   const s = { runs: [] as object[], isDown: false, calls: [] as string[], notes: new Map<string, [string, string, string]>(), n: 0 }
   const file = join(root, `told-${++files}.json`)
-  const make = (login = 'a') =>
+  const make = () =>
     redMain({
       settings: () => v,
       hosts: () => [host],
@@ -42,7 +42,6 @@ function world({ on = true, projects = [] as string[] } = {}) {
         return `n${s.n}`
       },
       dropNote: id => void s.notes.delete(id),
-      login,
       file,
       now: () => Date.parse('2026-12-26T12:00:00Z'),
       log: quiet,
@@ -59,17 +58,19 @@ test('a run that fails on main is told once, with its failed jobs, also after a 
   assert.equal(s.n, 1)
 })
 
-test('a reboot clears the notes, so a run still red is told once more, and its pass clears that note', async () => {
+test('a note the user dismissed is not told again by a restart, a reboot or an update, and its run passing is still fine', async () => {
   const { s, make } = world()
   s.runs = [run(2, 'failure')]
   await make().look()
   s.notes.clear()
-  await make('b').look()
-  await make('b').look()
-  assert.deepEqual([...s.notes.keys()], ['n2'])
+  await make().look()
+  await make().look()
+  assert.equal(s.n, 1)
   s.runs = [run(3, 'success')]
-  await make('b').look()
-  assert.equal(s.notes.size, 0)
+  await make().look()
+  s.runs = [run(4, 'failure')]
+  await make().look()
+  assert.deepEqual([...s.notes.keys()], ['n2'])
 })
 
 test('the note goes once main passes, and a later failure or a failed rerun is told again', async () => {

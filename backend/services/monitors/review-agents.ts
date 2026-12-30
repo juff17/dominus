@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Again, AgainResult } from '../../agents/holds.ts'
-import { Role, SpecKind, type TicketSpec, slug } from '../../agents/launch.ts'
+import { Role, SpecKind, type TicketSpec, coderRefusal, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import { Scope, isTesting } from '../../core/scope.ts'
 import type { Logger } from '../../core/log.ts'
@@ -145,9 +145,9 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     const key = pr.url
     const began = w.now()
     w.log.debug('review agent starting', { id: pr.url, scope, cwd: clone, ...(due.env ? { env: due.env } : {}) })
-    let err = ''
+    let err = coderRefusal(reviewSpec(pr, clone, clone, '', w.settings(), scope, due.env ? { line: '', env: {} } : undefined)) ?? ''
     let job = ''
-    const picked = due.env ? pickEnvironment(refOf(pr), Role.Review, scope, due.env, w.settings(), w) : null
+    const picked = due.env && !err ? pickEnvironment(refOf(pr), Role.Review, scope, due.env, w.settings(), w) : null
     if (picked && 'isOk' in picked) err = picked.message
     const testEnv = picked && !('isOk' in picked) ? picked : null
     if (!err)

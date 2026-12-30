@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Agent, Last } from '../agents/classify.ts'
+import { isWatcher } from '../agents/board.ts'
 import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
@@ -63,8 +64,8 @@ export type Context = {
   streams: () => number
   closeStreams: () => void
   hold: (s: Stream) => () => void
-  agentClosed: (a: Pick<Agent, 'id' | 'jobId'>) => void
-  onAgentClosed: (fn: (a: Pick<Agent, 'id' | 'jobId'>) => void) => void
+  agentClosed: (a: Agent) => void
+  onAgentClosed: (fn: (a: Agent) => void) => void
   act: (req: Request, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>
   settled: () => Promise<void>
 }
@@ -74,7 +75,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   let steppedAt = Date.now()
   const streams = new Set<Stream>()
   const held = new Set<Stream>()
-  const onClosed: ((a: Pick<Agent, 'id' | 'jobId'>) => void)[] = []
+  const onClosed: ((a: Agent) => void)[] = []
   let last = ''
   const running = new Set<Promise<unknown>>()
 
@@ -104,7 +105,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   let reviewedBy: ReviewedBy = () => []
   let linksOf: LinksOf = () => NO_LINKS
   let lastSaid: LastSaid = () => null
-  const workPrsOf: Context['workPrsOf'] = a => withOpened(listedPrsOf(a), [reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
+  const workPrsOf: Context['workPrsOf'] = a => withOpened(prsOfAgent(a, prHosts(), remotes, p => p.mine && !isWatcher(a)), [...openedBy(a.id).map(o => o.url), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
   let ticketsOf: TicketsOf = () => ({})
   const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
   const publish = () => {

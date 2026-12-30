@@ -51,6 +51,26 @@ export function skewStep(app: string, daemon: string, restarted: boolean): SkewS
   return restarted ? SkewStep.Notice : SkewStep.Restart
 }
 
+export function oneAtATime(run: () => Promise<void>): () => Promise<void> {
+  let isRunning = false
+  let isAskedAgain = false
+  const start = async (): Promise<void> => {
+    if (isRunning) {
+      isAskedAgain = true
+      return
+    }
+    isRunning = true
+    isAskedAgain = false
+    try {
+      await run()
+    } finally {
+      isRunning = false
+    }
+    if (isAskedAgain) await start()
+  }
+  return start
+}
+
 export function pluginVersion(text: string, id = 'dominus@dominus'): string {
   try {
     const list = records(rec(rec(JSON.parse(text)).plugins)[id])

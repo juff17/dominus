@@ -185,7 +185,7 @@ type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; 
 export type ApprovalHistory = {
   isNew: () => boolean
   add: (entries: readonly SettledApproval[]) => void
-  list: (q?: string, limit?: number, isWhole?: boolean) => { approvals: SettledApproval[]; total: number }
+  list: (q?: string, limit?: number, isWhole?: boolean, agentId?: string) => { approvals: SettledApproval[]; total: number }
   openedBy: (session: string) => readonly Opened[]
   openersOf: (url: string) => readonly Opener[]
   linkedTo: (session: string) => readonly LinkedPr[]
@@ -221,9 +221,9 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
       }),
-    list: (q = '', limit = MAX_KEPT, isWhole = false) => {
+    list: (q = '', limit = MAX_KEPT, isWhole = false, agentId) => {
       const needle = q.trim().toLowerCase()
-      const found = kept(read()).filter(e => !needle || matches(e, needle))
+      const found = kept(read()).filter(e => (agentId === undefined || e.agentId === agentId) && (!needle || matches(e, needle)))
       return { approvals: isWhole ? wholeWork(found, limit) : found.slice(0, limit), total: found.length }
     },
     openedBy: session => current().opened.get(session) ?? [],

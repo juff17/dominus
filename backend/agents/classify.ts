@@ -1,6 +1,6 @@
 import { basename, relative } from 'node:path'
 import { text as asText } from '../core/coerce.ts'
-import { CoderId } from './coders/coder.ts'
+import { CoderId, SESSION_WATCH } from './coders/coder.ts'
 import * as text from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import type { Proc } from '../core/procfs.ts'
@@ -319,13 +319,13 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
   const bg = session.kind === 'bg' || session.kind === 'background'
   const start = t.startPrompt?.text ?? launched
   const watcher = startedToWatch(start)
-  if (watcher && !monitors.length && session.coder === CoderId.Antigravity && !stopped.has('watcher')) {
+  if (watcher && !monitors.length && session.coder === CoderId.Antigravity && !stopped.has(SESSION_WATCH)) {
     const kind = start.includes('log-watcher') || start.startsWith('Dominus log watcher') ? 'log-watcher' : 'pr-babysit'
     const first = start.split('\n')[0] ?? ''
     const target = first.match(/^\/\S+\s+(.+)/)?.[1] ?? first
     monitors.push({
-      key: `${session.sessionId}:watcher`,
-      task: 'watcher',
+      key: `${session.sessionId}:${SESSION_WATCH}`,
+      task: SESSION_WATCH,
       description: target || session.name || kind,
       kind,
       command: '',

@@ -428,7 +428,7 @@ describe('the watch loop', () => {
   })
 
   function propose(id: string, fields: Record<string, unknown> = {}): string {
-    const dir = join(b.run, 'agent-hub', 'approvals')
+    const dir = join(b.root, 'state', 'dominus', 'approvals')
     mkdirSync(dir, { recursive: true })
     const p: Record<string, unknown> = { id, kind: 'reply', session: 's1', pr: { key: 'github.com/jd/gizmo#91' }, status: 'done', title: 'Reply to @alice', result: { message: 'Posted the reply to @alice' }, reported: false, ...fields }
     for (const k of Object.keys(p)) if (p[k] === null) delete p[k]
@@ -454,7 +454,7 @@ describe('the watch loop', () => {
 
   test('an outcome is told and settled under the proposal’s lock; a held lock leaves it for the next look', () => {
     const key = 'github.com/jd/gizmo#91'
-    const dir = join(b.run, 'agent-hub', 'approvals')
+    const dir = join(b.root, 'state', 'dominus', 'approvals')
     const removed = propose('5-reply-done')
     const kept = propose('6-reply-failed', { status: 'failed', result: { message: 'no' } })
     const free = (id: string): boolean => {
@@ -495,11 +495,13 @@ describe('the watch loop', () => {
     const final = propose('7-retry-old', { kind: 'retry', status: 'failed', title: 'Retry job: unit', result: { message: 'unit is from an older head', isFinal: true } })
     const told = propose('8-retry-told', { kind: 'retry', status: 'failed', title: 'Retry job: lint', result: { message: 'lint is from an older head', isFinal: true }, reported: true })
     const again = propose('9-retry-again', { kind: 'retry', status: 'failed', title: 'Retry job: e2e', result: { message: 'HTTP 502' } })
+    propose('9-reply-unsure', { kind: 'reply', status: 'failed', title: 'Reply', result: { message: 'no answer', isForUser: true } })
     const key = 'github.com/jd/gizmo#91'
     assert.deepEqual(
       outcomes(key, 's1').map(o => o.text),
       [
         "retry 7-retry-old (Retry job: unit) failed: unit is from an older head. It can't be tried again, so it left Approvals; go by the newest head's pipeline",
+        "reply 9-reply-unsure (Reply) failed: no answer. Don't propose it again: the user checks whether it's there, and tries again from Approvals",
         'retry 9-retry-again (Retry job: e2e) failed: HTTP 502. Work out why, fix what you can, and propose it again',
       ],
     )
@@ -510,7 +512,7 @@ describe('the watch loop', () => {
     propose('p1', { kind: 'retry', status: 'pending' })
     propose('p2', { kind: 'retry', status: 'pending', pr: { key: 'github.com/jd/gizmo#910' } })
     await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
-    assert.deepEqual(readdirSync(join(b.run, 'agent-hub', 'approvals')), ['p2.json'])
+    assert.deepEqual(readdirSync(join(b.root, 'state', 'dominus', 'approvals')), ['p2.json'])
   })
 
   test('a push withdraws the waiting job approvals of the old head’s pipeline and keeps the rest', async () => {
@@ -524,7 +526,7 @@ describe('the watch loop', () => {
     propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/jd/gizmo#910' } })
     propose('its-run', { kind: 'retry', status: 'pending', job: { id: '13', sha: A, pr_number: 91 }, pr: { key: 'github.com/jd/gizmo/pipelines/5' } })
     propose('other-run', { kind: 'retry', status: 'pending', job: { id: '14', sha: A, pr_number: 910 }, pr: { key: 'github.com/jd/gizmo/pipelines/6' } })
-    const dir = join(b.run, 'agent-hub', 'approvals')
+    const dir = join(b.root, 'state', 'dominus', 'approvals')
     let left: string[] = []
     const forge = stand([snap(), snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
       if (n === 1) left = readdirSync(dir).sort()

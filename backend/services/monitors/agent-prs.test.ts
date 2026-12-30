@@ -49,6 +49,11 @@ test('no PR for a branch without one, a detached checkout, or a checkout with no
   assert.deepEqual(prsOfAgent({ cwd: '/r/none', branch: 'AB-1-fix' }, hosts, remotes), [])
 })
 
+test('a PR that doesn’t count is left out', () => {
+  const got = prsOfAgent({ cwd: '/r/app', branch: 'AB-1-fix' }, hosts, remotesFor({ '/r/app': ['github.com/jd/app'] }), p => p.number === 9)
+  assert.deepEqual(got.map(p => p.ref), ['#9'])
+})
+
 test('a PR on a same-named branch in another repo does not match', () => {
   const got = prsOfAgent({ cwd: '/r/app', branch: 'AB-1-fix' }, hosts, remotesFor({ '/r/app': ['github.com/jd/app'] }))
   assert.ok(!got.some(p => p.repo === 'jd/other'))

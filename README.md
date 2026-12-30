@@ -255,6 +255,7 @@ read:jql:jira
 write:comment:jira                     # the comments you approve
 write:attachment:jira                  # their screenshots
 write:jira-work                        # moving a ticket, and assigning it when its worker starts
+write:sprint:jira-software             # adding a ticket you submit to its sprint
 ```
 
 Where the token is kept:
@@ -442,7 +443,8 @@ Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
 ### Other coding agents
 
 Dominus runs Claude Code, and can also show the [Antigravity CLI](https://antigravity.google/docs/cli/headless.md)
-sessions you start in a terminal. Install its plugin once, and again after an update:
+sessions you start in a terminal. `./install.sh` installs its plugin when you pick AGY and `agy` is on your
+computer. After a `dominus update`, install it again:
 
 ```sh
 agy plugin install ~/.local/share/dominus/current/plugins/antigravity
@@ -510,7 +512,7 @@ everything else agents run.
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
-| [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which you run |
+| [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which `./install.sh` runs when you pick AGY |
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
 | [`theme/`](theme) | the theme of the desktop app and the Ghostty workspace (`app.json`, [docs/design.md](docs/design.md)), and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
@@ -562,8 +564,7 @@ everything else agents run.
 In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
 backend. To try a worktree's:
 
-- **dominusd:** stop it (`dominus restart --daemon` stops it, and `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`
-  does too) and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
+- **dominusd:** stop it with `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"` and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
   socket. Stop it when you're done, and the next client starts the main checkout's again.
 - **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
 - **The Ghostty workspace:** point the layout's tmux at it with

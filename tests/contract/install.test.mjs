@@ -171,6 +171,30 @@ test('a plugin installed already is updated, since Claude Code runs a copy made 
   }
 })
 
+const AGY = { asked: true, desktop: false, coders: ['antigravity'] }
+
+test('picking AGY installs its plugin from the version in use, and none of Claude Code’s', () => {
+  const { r, calls, box } = install(['--yes'], { answers: AGY, more: { agy: ':' } })
+  try {
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.match(r.stdout, /AGY \(Antigravity\) plugin/)
+    assert.deepEqual(calls.filter(c => /^(agy|claude) plugin install/.test(c)), [`agy plugin install ${MARKET(box)}/plugins/antigravity`])
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('an AGY plugin that can’t be installed says how to do it by hand, and the install goes on', () => {
+  const { r, box } = install(['--yes'], { answers: AGY, more: { agy: 'exit 1' } })
+  try {
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.match(r.stderr, /couldn't install the AGY plugin: run agy plugin install \S+\/plugins\/antigravity/)
+    assert.match(r.stdout, /==> Done/)
+  } finally {
+    box.cleanup()
+  }
+})
+
 test('every repo plugin installed already is updated on a re-run, diagram-pane too', () => {
   const ids = '[{"id":"dominus@dominus","scope":"user"},{"id":"diagram-pane@dominus","scope":"user"}]'
   const listed = `case "$*" in "plugin list --json") echo '${ids}' ;; *"list --json"*) echo "[]" ;; esac`

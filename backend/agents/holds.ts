@@ -9,6 +9,7 @@ export type AgainResult = { isOk: boolean; message: string }
 export type Again = () => Promise<AgainResult>
 export type Refused = { key: string; title: string; cwd: string; isAuto: boolean; again: Again }
 export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
+export type HeldStart = { key: string; title: string; folder: string }
 
 type Held = Refused & { root: string; at: number; isDismissed: boolean }
 
@@ -28,6 +29,9 @@ export type Holds = {
   trustFolder: (dir: string) => void
   startRest: (dir: string) => Promise<AgainResult | null>
   dismiss: (id: string) => boolean
+  starts: () => HeldStart[]
+  restore: (starts: readonly HeldStart[]) => void
+  giveUp: () => HeldStart[]
   onChange: (f: () => void) => void
 }
 
@@ -35,6 +39,7 @@ const idOf = (root: string): string => createHash('sha1').update(root).digest('h
 
 export function createHolds(w: HoldsWorld): Holds {
   const held = new Map<string, Held>()
+  const lost = new Map<string, HeldStart>()
   const brings = new Map<string, Brings[]>()
   const watchers: (() => void)[] = []
   const changed = (): void => {
@@ -70,6 +75,7 @@ export function createHolds(w: HoldsWorld): Holds {
       const root = trustRoot(r.cwd)
       held.set(r.key, { ...r, root, at: had?.at ?? w.now(), isDismissed: r.isAuto && (had?.isDismissed ?? false) })
       brings.set(root, bringsOf(root))
+      lost.delete(r.key)
       changed()
       return said({ root, title: r.title })
     },
@@ -78,7 +84,8 @@ export function createHolds(w: HoldsWorld): Holds {
       return h && !w.isTrusted(h.cwd) ? said(h) : null
     },
     drop: key => {
-      if (held.delete(key)) changed()
+      const wasLost = lost.delete(key)
+      if (held.delete(key) || wasLost) changed()
     },
     list: () => {
       const byRoot = Map.groupBy(
@@ -103,6 +110,15 @@ export function createHolds(w: HoldsWorld): Holds {
       }
       if (mine.length) changed()
       return mine.length > 0
+    },
+    starts: () => [...lost.values(), ...shown().map(h => ({ key: h.key, title: h.title, folder: h.root }))],
+    restore: starts => {
+      for (const s of starts) if (!held.has(s.key)) lost.set(s.key, s)
+    },
+    giveUp: () => {
+      const gone = [...lost.values()]
+      lost.clear()
+      return gone
     },
     onChange: f => void watchers.push(f),
   }

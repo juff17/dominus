@@ -148,3 +148,12 @@ test('a reply the chat answers in plain text is marked answered', async () => {
   s.c.settle()
   assert.equal(s.c.commentOf(first.comment.id)?.state, 'answered')
 })
+
+test('a stopped chat that ran in Antigravity is replaced by a new one, as it would come back without its hooks', async () => {
+  const s = setup()
+  await s.c.open('prod')
+  s.state.agents = [agent({ stopped: true, coder: 'antigravity' })]
+  s.at.now += 120_000
+  await s.c.open('prod')
+  assert.deepEqual(s.calls, ['start prod', 'start prod'])
+})

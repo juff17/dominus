@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -84,6 +84,21 @@ test('a token is given only for a running process, to a caller that names one', 
 test('the same idempotency key gives each process its own token', { skip: blocked }, async () => {
   const key = { 'idempotency-key': 'same' }
   assert.notEqual((await open(w.monPid, key)).body.token, (await open(process.pid, key)).body.token)
+})
+
+test('a wait for a proposal its watcher already cleared says how it went, but only to its own session', { skip: blocked }, async () => {
+  const mine = await sessionHeaders()
+  const { id } = JSON.parse((await tool(mine, 'propose_jira', { ticket: 'ENG-8', body: 'Tested.' })).content[0].text)
+  assert.equal((await d.call('POST', `/v1/proposals/${id}/reject`, {})).status, 200)
+  rmSync(join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`))
+  const told = await tool(mine, 'wait_for_proposal', { id })
+  assert.equal(told.isError, false, told.content[0].text)
+  assert.equal(JSON.parse(told.content[0].text).status, 'rejected')
+  const theirs = { authorization: `Bearer ${(await open(w.monPid)).body.token}` }
+  assert.match((await tool(theirs, 'wait_for_proposal', { id })).content[0].text, /is gone/)
+  const past = await d.call('GET', '/v1/approval-history', undefined, asAgentOf(w))
+  assert.deepEqual(check('GET', '/v1/approval-history', past), [])
+  assert.deepEqual([past.body.total, [...new Set(past.body.approvals.map(a => a.agentId))]], [past.body.approvals.length, ['s-mon']])
 })
 
 test('stopping dominusd ends a wait with a word to try again, and its next start refuses the old token', { skip: blocked }, async () => {

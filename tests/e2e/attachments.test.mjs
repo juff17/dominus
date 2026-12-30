@@ -23,7 +23,7 @@ after(async () => {
 })
 
 test('proposals: an attached file is read as text, only from dominusd’s own copy', async () => {
-  const file = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', '1005-jira-handed.json')
+  const file = join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', '1005-jira-handed.json')
   const kept = readFileSync(file, 'utf8')
   const p = JSON.parse(kept)
   const log = join(p.images[0], '..', 'run.log')
@@ -53,7 +53,7 @@ test('proposals: a Jira comment’s screenshots, only dominusd’s own copies of
   for (const n of ['2', '-1', '1.0', 'x']) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, n)
   assert.equal((await get('/v1/proposals/1001-push-gizmo/images/0')).status, 404)
   assert.equal((await get('/v1/proposals/nope/images/0')).status, 404)
-  const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const approvals = join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
   const file = join(approvals, '1005-jira-handed.json')
   const kept = readFileSync(file, 'utf8')
   const secret = join(w.box.home, 'secret.png')

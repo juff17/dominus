@@ -1,8 +1,9 @@
 import { errorMessage, type Logger } from '../../core/log.ts'
-import { notAssigned, notMoved } from '../../core/prompts/ticket.ts'
+import { notAssigned, notClaimed, notMoved, takenBy } from '../../core/prompts/ticket.ts'
+import { t } from '../../core/text.ts'
 import { ticketOf } from './board.ts'
 import { moveRefused } from './roles.ts'
-import { type Board, type Column, type Person, Phase, type Result, type Ticket, type Tracker, Why, startedColumn } from './tracker.ts'
+import { type Board, type Column, type Person, Phase, type Result, type Standing, type Ticket, type Tracker, Why, startedColumn } from './tracker.ts'
 
 export type ClaimDeps = {
   tracker: () => Tracker
@@ -13,6 +14,8 @@ export type ClaimDeps = {
   reread: (key: string) => void
   log: Logger
 }
+
+type Claimed = { notes: string[]; left: string }
 
 export function ticketMoves(d: ClaimDeps) {
   async function shift(ticket: Ticket, to: Column, b: Board): Promise<Result<{ status: string }>> {
@@ -61,19 +64,47 @@ export function ticketMoves(d: ClaimDeps) {
     return []
   }
 
-  async function claim(ticket: Ticket, me: Person, b: Board): Promise<string[]> {
-    const notes = await assign(ticket, me)
-    if (b.columns.find(c => c.id === ticket.column)?.phase !== Phase.Todo) return notes
+  async function toStarted(ticket: Ticket, b: Board): Promise<string[]> {
     const to = startedColumn(b.columns)
     if (!to) {
       d.log.warn('ticket not moved', { id: ticket.key, why: 'no started column' })
-      return [...notes, notMoved('the board has no started column')]
+      return [notMoved('the board has no started column')]
     }
-    if (d.moving[ticket.key]) return [...notes, notMoved('a move on the board was still running')]
+    if (d.moving[ticket.key]) return [notMoved('a move on the board was still running')]
     const r = await shift(ticket, to, b)
-    if (!r.ok) return [...notes, notMoved(moveRefused(ticket.key, to.name, r))]
-    d.reread(ticket.key)
-    return notes
+    return r.ok ? [] : [notMoved(moveRefused(ticket.key, to.name, r))]
+  }
+
+  async function standing(key: string): Promise<Result<Standing>> {
+    try {
+      return await d.tracker().standing(key)
+    } catch (err) {
+      return { ok: false, why: Why.Failed, err: errorMessage(err) }
+    }
+  }
+
+  async function claim(ticket: Ticket, me: Person, b: Board): Promise<Claimed> {
+    const { key } = ticket
+    const isTodo = (column?: string): boolean => b.columns.find(c => c.id === column)?.phase === Phase.Todo
+    if (ticket.assignee && !isTodo(ticket.column)) return { notes: [], left: '' }
+    const now = await standing(key)
+    if (!now.ok) {
+      d.log.warn('ticket not claimed', { id: key, why: now.why, err: now.err })
+      return { notes: [notClaimed(now.err)], left: t('tickets.notes.unread', { err: now.err }) }
+    }
+    const { assignee, statusId } = now.value
+    const column = d.moving[key] ? ticket.column : b.columns.find(c => c.statusIds.includes(statusId))?.id
+    ticket.assignee = assignee
+    ticket.column = column ?? ticket.column
+    if (assignee && assignee.id !== me.id) {
+      d.log.info('ticket not claimed', { id: key, why: 'taken' })
+      d.reread(key)
+      return { notes: [takenBy], left: t('tickets.notes.taken', { name: assignee.name || t('tickets.notes.someone') }) }
+    }
+    const notes = await assign(ticket, me)
+    if (isTodo(column)) notes.push(...(await toStarted(ticket, b)))
+    d.reread(key)
+    return { notes, left: '' }
   }
 
   return { shift, claim }

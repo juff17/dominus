@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import { clickToClose, isHeadless, launch, until } from './harness.mjs'
 import { measure } from './measure.mjs'
@@ -119,6 +121,27 @@ test('a shell moves to the pop-out too', async () => {
   await elsewhere(main).getByRole('button', { name: 'Bring it back' }).click()
   await closed()
   await main.getByTestId('terminal').waitFor()
+})
+
+test('Log in on a page in its own window opens the login there, and it can be closed', async t0 => {
+  const gh = join(t.w.root, 'bin', 'gh')
+  const works = readFileSync(gh, 'utf8')
+  t0.after(async () => {
+    writeFileSync(gh, works)
+    await t.d.call('POST', '/v1/prs/refresh?wait=true')
+  })
+  writeFileSync(gh, '#!/bin/sh\necho "To get started with GitHub CLI, please run:  gh auth login" >&2\nexit 4\n')
+  await t.d.call('POST', '/v1/prs/refresh?wait=true')
+  await main.locator('nav[aria-label=Dominus] [data-screen=monitors]').click({ modifiers: ['Control'] })
+  const pop = await popAt('page/monitors')
+  await pop.getByRole('tablist', { name: 'Monitor views' }).getByRole('tab', { name: /^PRs/ }).click()
+  await pop.locator('[data-host-problem=auth]').getByRole('button', { name: 'Log in' }).first().click()
+  const panel = pop.getByTestId('terminal-panel')
+  await panel.and(pop.locator('.open')).waitFor()
+  await panel.getByRole('tab', { name: /^Log in to / }).waitFor()
+  assert.equal(await main.getByTestId('terminal-panel').count(), 0)
+  await panel.getByRole('button', { name: /^Close Log in to / }).click()
+  await panel.waitFor({ state: 'detached' })
 })
 
 test('a page in its own window leaves a terminal where it is until you ask for it', async () => {

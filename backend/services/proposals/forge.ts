@@ -4,12 +4,13 @@ import { join } from 'node:path'
 
 import { ApiError, AuthError, type Call, ForgeKind, type Repo, Why, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { LIST_FILTERS, SAFE_GIT, withoutRepoFilters } from '../../core/git.ts'
-import { logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { rec } from '../../core/json.ts'
-import { prRef } from '../../core/pr-label.ts'
+import { prLabel, prRef } from '../../core/pr-label.ts'
+import { t } from '../../core/text.ts'
 import { multipart, typeOf } from './pictures.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 
 
 export const log = logger('approvals')
@@ -133,6 +134,19 @@ async function sendBody(cx: Sender, f: Repo, path: string, body: Uint8Array | st
 export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<string, unknown>, method = 'POST'): Promise<unknown> {
   cx.clock.inTime('sending it')
   return sendBody(cx, f, path, JSON.stringify(body), 'application/json', method)
+}
+
+const NOT_SENT = /error connecting to|check your internet connection|no such host|connection refused|network is unreachable|dial tcp/i
+const isUnanswered = (e: unknown): boolean => e instanceof SyntaxError || (e instanceof ApiError && (e.http ? e.http >= 500 : e.why === Why.Failed && !NOT_SENT.test(e.message)))
+
+export async function posting<T>(p: Stored, post: () => Promise<T>): Promise<T> {
+  try {
+    return await post()
+  } catch (e) {
+    if (!isUnanswered(e)) throw e
+    log.warn('post got no answer', { id: p.id, kind: p.kind, err: e })
+    throw new OnlyUserError(t('approvals.unanswered', { err: errorMessage(e), ref: prLabel(text(p.pr.ref)) }))
+  }
 }
 
 export async function uploadFile(cx: Sender, f: Repo, name: string, data: Uint8Array): Promise<string> {

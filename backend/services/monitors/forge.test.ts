@@ -11,7 +11,7 @@ import { type Pr, forgeClient, parseGithub } from './forge.ts'
 import { Role, rolePrs } from './rows.ts'
 import { noTally } from './tally.ts'
 import { othersThan, watchedSearches } from './watching.ts'
-import { GITLAB_HOST, LOGIN, mrUrl, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
+import { APP_PROJECT, GITLAB_HOST, LOGIN, mrUrl, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
@@ -333,6 +333,45 @@ test('GitLab: a watched project that can’t be read keeps the PRs it had, one t
   err = 'glab: 404 Not Found'
   const gone = await client.fetch('gl', GITLAB_HOST, before, watching)
   assert.deepEqual([gone.prs.map(p => p.number), gone.isPartial], [[], undefined])
+})
+
+test('GitHub: a failed watched search keeps only PRs it covers, so one that merged, or whose name or repo is no longer watched, goes', async () => {
+  const node = (n: number, who: string, project = PROJECT) => ({ number: n, url: pullUrl(n, project), title: 'Bump', author: { login: who }, repository: { nameWithOwner: project }, createdAt: '2026-11-11T00:00:00Z' })
+  let isDown = false
+  const runner: Runner = async args => {
+    const q = args.find(a => a.startsWith('q='))
+    if (!q) return answer({ data: { viewer: { login: LOGIN }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned: { nodes: [] } } })
+    const isBot = q.includes('author:app/renovate')
+    if (isDown) return isBot ? { ok: false, out: '', err: 'gh: HTTP 502', exit: 1 } : answer({ data: { search: { nodes: [] } } })
+    return answer({ data: { search: { nodes: isBot ? [node(2, 'renovate'), node(3, 'renovate', APP_PROJECT)] : [node(4, 'sam')] } } })
+  }
+  const client = forgeClient({ run: runner, log: quiet })
+  const before = await client.fetch('gh', 'github.com', undefined, { authors: ['renovate[bot]', 'sam'], repos: [PROJECT, APP_PROJECT] })
+  assert.deepEqual(before.prs.map(p => p.number), [2, 3, 4])
+  isDown = true
+  const kept = async (authors: string[], repos: string[]) => (await client.fetch('gh', 'github.com', before, { authors, repos })).prs.map(p => p.number)
+  assert.deepEqual(await kept(['renovate[bot]', 'sam'], [PROJECT, APP_PROJECT]), [2, 3], 'sam’s search answered without #4, so #4 is over')
+  assert.deepEqual(await kept(['renovate[bot]'], [PROJECT]), [2])
+  assert.deepEqual(await kept(['sam'], [PROJECT]), [])
+})
+
+test('GitLab: a watched project that can’t be read for one name keeps only that name’s PRs', async () => {
+  const mr = (iid: number, username: string) => ({ iid, project_id: 4, web_url: mrUrl(iid, TEAM_PROJECT, GITLAB_HOST), author: { username }, references: { full: `${TEAM_PROJECT}!${iid}` } })
+  let isDown = false
+  const runner: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    if (path === 'user') return answer({ username: LOGIN })
+    if (!path.startsWith('projects/platform%2Fapi/merge_requests?')) return answer(path.startsWith('merge_requests') ? [] : {})
+    const isBot = path.includes('author_username=renovate-bot')
+    if (isDown) return isBot ? { ok: false, out: '', err: 'glab: 502 Bad Gateway', exit: 1 } : answer([])
+    return answer([isBot ? mr(9, 'renovate-bot') : mr(10, 'sam')])
+  }
+  const client = forgeClient({ run: runner, log: quiet })
+  const watching = { authors: ['renovate-bot', 'sam'], repos: [TEAM_PROJECT] }
+  const before = await client.fetch('gl', GITLAB_HOST, undefined, watching)
+  assert.deepEqual(before.prs.map(p => p.number), [9, 10])
+  isDown = true
+  assert.deepEqual((await client.fetch('gl', GITLAB_HOST, before, watching)).prs.map(p => p.number), [9])
 })
 
 test('onPath: finds an executable in a PATH folder', () => {

@@ -1,13 +1,14 @@
 import { trimEnds } from '../../core/trim.ts'
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
-import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
+import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, mayHaveWorked, trimSite } from '../tickets/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
 import { headed } from './headline.ts'
 import { keepShots, lastPart, multipart, names, picture, placesOf } from './pictures.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 import { Why } from '../tickets/tracker.ts'
 
 type Env = Record<string, string | undefined>
@@ -237,10 +238,11 @@ async function comment(cx: RunCx, url: string, body: string, images: readonly st
   }
   const text = wiki(body, placesOf(attached, images, sources))
   cx.clock.inTime('posting the comment')
-  const made = await call(cx, c, `${root}/rest/api/2/issue/${key}/comment`, {
-    method: 'POST',
-    body: JSON.stringify({ body: text }),
-    headers: { 'Content-Type': 'application/json' },
+  const sent = { method: 'POST', body: JSON.stringify({ body: text }), headers: { 'Content-Type': 'application/json' } }
+  const made = await call(cx, c, `${root}/rest/api/2/issue/${key}/comment`, sent).catch((err: unknown) => {
+    if (!mayHaveWorked(err)) throw err
+    log.warn('post got no answer', { id: key, kind: 'jira', err })
+    throw new OnlyUserError(t('approvals.unanswered', { err: errorMessage(err), ref: key }))
   })
   const cid = isRecord(made) ? asText(made.id ?? '') : ''
   const link = `${c.site}/browse/${key}${cid ? `?focusedCommentId=${cid}` : ''}`

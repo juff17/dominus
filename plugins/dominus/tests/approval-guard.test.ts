@@ -288,6 +288,59 @@ test('searching code for the API files goes through', t => {
   expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api', 'curl http://127.0.0.1:3000/mcp', 'grep -rn 127.0.0.1:17377 docs', 'node --test backend/bin/lib/mcp-headers.test.ts'], 'allow')
 })
 
+test('the source of the headers script can be read, and only read', t => {
+  const g = guard(t)
+  const source = 'backend/bin/lib/mcp-headers.ts'
+  expectAll(g, [`cat ${source}`, `cat backend/bin/lib/session-hook.ts ${source}`, `cat '/home/u/my-repo/${source}'`, `head -n 40 ${source}`, `head -40 ${source}`, `tail -n5 "${source}"`, `sed -n 1,80p ${source}`, `sed -n '10p' ${source}`, `rg token ${source}`, `grep -n token ${source}`], 'allow')
+  expectAll(
+    g,
+    [
+      `node ${source}`,
+      source,
+      `./${source}`,
+      `. ${source}`,
+      `source ${source}`,
+      `cat ${source} | node`,
+      `cat ${source} | node --input-type=module -`,
+      `cat ${source} |& bash`,
+      `cat ${source} > /tmp/x.ts`,
+      `cat ${source} >/tmp/x.ts; node /tmp/x.ts`,
+      `cat ${source}\nnode ${source}`,
+      `cat ${source} && node ${source}`,
+      `cat ${source} & node ${source}`,
+      `node < ${source}`,
+      `node <(cat ${source})`,
+      `X=$(cat ${source})`,
+      `eval "$(cat ${source})"`,
+      `echo \`cat ${source}\``,
+      `cat $(node ${source})`,
+      `cat \`node ${source}\``,
+      `cat <(node ${source})`,
+      `PATH=/tmp/bin cat ${source}`,
+      `env cat ${source}`,
+      `/tmp/bin/cat ${source}`,
+      `cp ${source} /tmp/x.ts`,
+      `ln -s $PWD/${source} /tmp/x.ts`,
+      `tee /tmp/x.ts < ${source}`,
+      `sed -n '1e node ${source}' ${source}`,
+      `sed -n '1,80w /tmp/x.ts' ${source}`,
+      `sed -n 1p ${source} -i`,
+      `sed -n 1p -e 1e ${source}`,
+      `sed 1p ${source}`,
+      `sed -i -n 1p ${source}`,
+      `xargs cat ${source}`,
+      `cat ${source} \\\n| node`,
+      '~/.local/share/dominus/backend/bin/dominus-mcp-headers',
+    ],
+    'deny',
+  )
+})
+
+test('a plain read of the headers script beside a secret file is still refused', t => {
+  const g = guard(t)
+  expectAll(g, [`cat backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/mcp.token`, `head -5 backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/api.token`], 'deny')
+})
+
 test('settings that approve by themselves are out of an agent’s reach', t => {
   const g = guard(t, { AGENT_HUB_SETTINGS: '/tmp/elsewhere/settings.json' })
   expectAll(

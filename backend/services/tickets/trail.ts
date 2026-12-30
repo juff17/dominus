@@ -1,6 +1,6 @@
 import type { Agent } from '../../agents/classify.ts'
 import { How, type Past } from '../../agents/history.ts'
-import { ROLES, type Role } from '../../agents/launch.ts'
+import { ROLES, Role } from '../../agents/launch.ts'
 import { type AgentPr, type RemotesOf, prsOfAgent } from '../monitors/agent-prs.ts'
 import type { Pipeline } from '../monitors/checks.ts'
 import { BranchState, type HostResult, type Pr, type Reviews } from '../monitors/forge.ts'
@@ -52,10 +52,12 @@ function placeOf(link: Link, w: TrailWorld): { cwd: string; branch: string } | n
   return p?.branch && p.cwd ? { cwd: p.cwd, branch: p.branch } : null
 }
 
-function markLink(link: Link, w: TrailWorld): Link | null {
+export const isOnlyMine = (role: Role, key: string, branch: string): boolean => role === Role.Work && !branch.toLowerCase().includes(key.toLowerCase())
+
+function markLink(link: Link, key: string, role: Role, w: TrailWorld): Link | null {
   const where = placeOf(link, w)
   if (!where) return null
-  const found = prsOfAgent(where, w.hosts, w.remotes)
+  const found = prsOfAgent(where, w.hosts, w.remotes, p => p.mine || !isOnlyMine(role, key, where.branch))
   if (!found.length) return null
   const marks = [...(link.prs ?? [])]
   let changed = false
@@ -77,7 +79,7 @@ export function markLinks(links: Record<string, Links>, w: TrailWorld): Record<s
   for (const [key, roles] of Object.entries(links))
     for (const role of ROLES) {
       const link = roles[role]
-      const next = link && markLink(link, w)
+      const next = link && markLink(link, key, role, w)
       if (!next) continue
       out ??= { ...links }
       out[key] = { ...out[key], [role]: next }

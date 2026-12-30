@@ -97,15 +97,16 @@ async function newerOnGitHub(forge: GitHub, run: unknown, sha: string): Promise<
   return head && head !== sha ? `#${show(n)} is at ${short(head)} now` : null
 }
 
-async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string): Promise<string | null> {
+async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string, sha: string): Promise<string | null> {
+  const isSameCommit = (of: unknown): boolean => sha !== '' && show(opt(of, 'sha')) === sha
   let iid: unknown = MR_REF.exec(ref)?.[1] ?? null
   if (!iid) {
     const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'MRs')
-    if (mrs.length !== 1) return null
+    if (mrs.length !== 1 || isSameCommit(mrs[0])) return null
     iid = need(mrs[0], 'iid')
   }
   const [latest] = items((await forge.api(`${forge.proj()}/merge_requests/${show(iid)}/pipelines?per_page=1`)) ?? [], 'pipelines')
-  if (!latest || Number(need(latest, 'id')) <= Number(pid)) return null
+  if (!latest || Number(need(latest, 'id')) <= Number(pid) || isSameCommit(latest)) return null
   return `!${show(iid)} has pipeline ${show(need(latest, 'id'))} at ${short(opt(latest, 'sha'))} now`
 }
 
@@ -132,7 +133,7 @@ async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap>
   const sha = show(opt(p, 'sha'))
   const status = textIn(need(p, 'status'), 'status').replace(/_/g, ' ')
   const jobs = await forge.pipelineJobs(pid)
-  const newer = result === null && ref ? await newerOnGitLab(forge, pid, ref) : null
+  const newer = result === null && ref ? await newerOnGitLab(forge, pid, ref, sha) : null
   return { id: pid, url, name, ref, sha, status, result, approval: false, jobs, newer }
 }
 

@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { claim, holds, release } from './lifetime.ts'
+import { claim, claimSoon, holds, release } from './lifetime.ts'
 import { MARK_STALE_MS, goneMarks, moveOld, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { sessions } from './sessions.ts'
 import { paneOf, parsePanes, tabMarkArgs, type MarkedAgent, type Pane } from './panes.ts'
@@ -63,6 +63,22 @@ test('two copies that both took a stale pid file: only the one it names keeps it
   assert.equal(holds(file, 200, pid => pid === 300), false, 'A steps aside')
   assert.equal(holds(file, 300, pid => pid === 200), true)
   assert.equal(readFileSync(file, 'utf8'), '300')
+})
+
+test('a new copy waits for one that is letting go, and never runs beside one that stays', async () => {
+  const file = join(tmp(), 'agentd.pid')
+  const take = () => claim(file, 200, pid => pid === 100)
+  writeFileSync(file, '100')
+  assert.equal(await claimSoon(take, async () => true, 5000), false, 'the old one still answers')
+  assert.equal(await claimSoon(take, async () => false, 0), false, 'the old one never lets go')
+  assert.equal(readFileSync(file, 'utf8'), '100')
+  let asked = 0
+  const lettingGo = async () => {
+    if (++asked === 2) release(file, 100)
+    return false
+  }
+  assert.equal(await claimSoon(take, lettingGo, 5000), true)
+  assert.equal(readFileSync(file, 'utf8'), '200')
 })
 
 test('a pid file removed from under the running copy is claimed again', () => {

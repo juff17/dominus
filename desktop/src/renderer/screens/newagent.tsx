@@ -42,7 +42,8 @@ export function NewAgent() {
   const modes = choicesOf(settings.data, 'newAgent.task.mode', FALLBACK.mode)
   const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
   const skills = [...choicesOf(settings.data, 'agents.skill', []), NO_SKILL]
-  const hasSkills = savedValue(settings.data, 'general.coder') !== CoderId.Antigravity
+  const isAgy = savedValue(settings.data, 'general.coder') === CoderId.Antigravity
+  const hasSkills = !isAgy
   const [sandbox, setSandbox] = useState(false)
   const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
@@ -80,7 +81,18 @@ export function NewAgent() {
   const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean; untrusted?: { folder: string; brings: Brings[] } | null }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
   const isMissing = check.data?.path === folder.trim() && !check.data.exists
   const notRepo = sandboxSetBy === SandboxMode.Each && check.data?.path === folder.trim() && check.data.exists && !check.data.isGitRepo
-  const inSandbox = sandbox && !notRepo
+  const cannotSandbox = isAgy && sandboxSetBy === SandboxMode.Each
+  const inSandbox = sandbox && !notRepo && !cannotSandbox
+  const sandboxNote =
+    isAgy && sandboxSetBy === SandboxMode.All
+      ? 'Settings › General › Sandbox runs every agent in the sandbox, which AGY can’t run in yet'
+      : sandboxSetBy !== SandboxMode.Each
+        ? `Settings › General › Sandbox runs ${sandboxSetBy === SandboxMode.All ? 'every agent in the sandbox' : 'no agent in the sandbox'}`
+        : cannotSandbox
+          ? 'AGY can’t run in the sandbox yet, so the agent runs outside it'
+          : notRepo
+            ? 'The folder isn’t a git repo, so the agent runs outside the sandbox'
+            : undefined
   const untrusted = check.data?.path === folder.trim() ? check.data.untrusted : null
   const start = async () => {
     if (!prompt.trim() || !folder || !settings.data || sending.current) return
@@ -202,8 +214,8 @@ export function NewAgent() {
               label="Run in the sandbox"
               on={inSandbox}
               onChange={on => ((picked.current.sandbox = on), setSandbox(on))}
-              disabled={sandboxSetBy !== SandboxMode.Each || notRepo}
-              title={sandboxSetBy !== SandboxMode.Each ? `Settings › General › Sandbox runs ${sandboxSetBy === SandboxMode.All ? 'every agent in the sandbox' : 'no agent in the sandbox'}` : notRepo ? 'The folder isn’t a git repo, so the agent runs outside the sandbox' : undefined}
+              disabled={sandboxSetBy !== SandboxMode.Each || notRepo || cannotSandbox}
+              title={sandboxNote}
             >
               Run in the sandbox
             </Switch>

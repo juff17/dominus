@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { asAgentOf, asker, until } from './ask.mjs'
@@ -143,19 +143,39 @@ test('a draft: the writer saves it, you edit and read each version, and filing s
   assert.equal(posted('/rest/api/2/issue').length, before + 2, 'the ticket was made twice')
 })
 
-test('a note on a draft whose writer is resting brings that writer back', async () => {
-  const { id } = (await api.post('/v1/tickets/drafts', { ask: 'Round the totals' })).body
+async function restingWriter(ask) {
+  const { id } = (await api.post('/v1/tickets/drafts', { ask })).body
   const { args } = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${id}`), 'draft writer')
   const session = join(w.box.claude, 'sessions', `${args[1]}.json`)
   await until('the writer on the board', async () => (await api.snapshot()).agents.find(a => a.id === args[1]))
   const was = JSON.parse(readFileSync(session, 'utf8'))
-  const saved = await api.call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: '[api] Round the totals', body: 'x' }, asAgentOf(w, was.pid))
+  const saved = await api.call('POST', `/v1/tickets/drafts/${id}/versions`, { version: 0, title: `[api] ${ask}`, body: 'x' }, asAgentOf(w, was.pid))
   assert.equal(saved.status, 201)
   w.box.write(session, { ...was, status: 'idle', statusUpdatedAt: Date.now() })
   await until('the writer waiting', async () => (await api.get(`/v1/tickets/drafts/${id}`)).body.writer.state === 'waiting')
+  return { id, session: args[1] }
+}
+
+test('a note on a draft whose writer is resting brings that writer back', async () => {
+  const { id, session } = await restingWriter('Round the totals')
   assert.equal((await api.post(`/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'Half up' })).body.isOk, true)
-  const back = await w.waitCall(c => c.args[0] === '--resume' && c.args[1] === args[1], 'the writer resumed')
+  const back = await w.waitCall(c => c.args[0] === '--resume' && c.args[1] === session, 'the writer resumed')
   assert.match(back.args.at(-1), new RegExp(`revise draft ${id}`))
+})
+
+test('a note whose writer can’t start says it is saved, so it isn’t sent twice', async () => {
+  const { id } = await restingWriter('Round the taxes')
+  const config = join(w.env.CLAUDE_CONFIG_DIR, '.claude.json')
+  const trusted = readFileSync(config, 'utf8')
+  writeFileSync(config, '{}')
+  try {
+    const { body } = await api.post(`/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'Half down' })
+    assert.deepEqual([body.isOk, body.tone], [true, 'warn'], body.message)
+    assert.match(body.message, /^Your note is saved, but the writer didn’t start: Claude doesn’t trust/)
+    assert.deepEqual((await api.get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => n.text), ['Half down'])
+  } finally {
+    writeFileSync(config, trusted)
+  }
 })
 
 test('rules and people: what doesn’t fit is refused and the saved rules stay', async () => {

@@ -1,5 +1,6 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Heard } from '../../../../backend/services/dictation/session.ts'
 import { D, type Reply, call, messageOf, useSetting } from '../api.ts'
 import { type Mic, openMic } from './mic.ts'
 import { type Spot, caretAfter, movedSpot, writeAt } from './spot.ts'
@@ -7,11 +8,11 @@ import { type Spot, caretAfter, movedSpot, writeAt } from './spot.ts'
 export const Phase = { Off: 'off', Starting: 'starting', Listening: 'listening', Finishing: 'finishing' } as const
 export type Phase = (typeof Phase)[keyof typeof Phase]
 export type Dictation = { isOn: boolean; phase: Phase; problem: string; isLoud: boolean; toggle: () => void }
-type Heard = { text: string; isLoud: boolean }
-type Run = { phase: Phase; isGone: boolean; mic: Mic | null; id: string; queue: Int16Array[]; sent: Promise<void> | null; spot: Spot; seen: string; stop: () => Promise<void> }
+type Run = { phase: Phase; isGone: boolean; isFull: boolean; mic: Mic | null; id: string; queue: Int16Array[]; sent: Promise<void> | null; spot: Spot; seen: string; stop: () => Promise<void> }
 
 const SEND_MS = 300
 const SESSIONS = '/v1/dictation/sessions'
+const FULL = 'Dictation stopped at 15 minutes, the most it takes at once. Your words are kept. Start it again to go on.'
 let active: Run | null = null
 
 const why = (err: unknown): string => {
@@ -83,11 +84,14 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
   const send = async (run: Run) => {
     if (run.isGone || !run.queue.length) return
     const bytes = bytesOf(run.queue.splice(0))
-    land(run, heardFrom((await D().upload(`${SESSIONS}/${run.id}/audio`, bytes, 'audio/l16')) as Reply))
+    const heard = heardFrom((await D().upload(`${SESSIONS}/${run.id}/audio`, bytes, 'audio/l16')) as Reply)
+    run.isFull ||= heard.isFull
+    land(run, heard)
   }
   const pump = async (run: Run) => {
     while (!run.isGone && run.phase === Phase.Listening) {
       await send(run)
+      if (run.isFull && !run.isGone) return void stop(run)
       await new Promise(resolve => setTimeout(resolve, SEND_MS))
     }
   }
@@ -102,7 +106,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
       await send(run)
       if (run.isGone) return
       land(run, heardFrom(await call('POST', `${SESSIONS}/${run.id}/finish`)))
-      end(run)
+      end(run, run.isFull ? FULL : '')
     } catch (err) {
       drop(run, why(err))
     }
@@ -113,7 +117,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     const el = box.current
     if (!el || active || mine.current || el.disabled) return
     el.focus()
-    const run: Run = { phase: Phase.Starting, isGone: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, stop: () => stop(run) }
+    const run: Run = { phase: Phase.Starting, isGone: false, isFull: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, stop: () => stop(run) }
     active = run
     mine.current = run
     setShown({ phase: Phase.Starting, problem: '', isLoud: false })

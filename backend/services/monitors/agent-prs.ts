@@ -27,14 +27,14 @@ export function withOpened(found: readonly AgentPr[], opened: readonly string[],
   return [...all.values()].sort(byNumber)
 }
 
-export function prsOfAgent(agent: { cwd: string; branch: string }, hosts: readonly HostResult[], remotes: RemotesOf): AgentPr[] {
+export function prsOfAgent(agent: { cwd: string; branch: string }, hosts: readonly HostResult[], remotes: RemotesOf, isCounted: (p: Pr) => boolean = () => true): AgentPr[] {
   if (!agent.branch || !agent.cwd) return []
   const mine = remotes(agent.cwd)
   if (!mine.size) return []
   const found = new Map<string, AgentPr>()
   for (const h of hosts) {
     for (const p of h.prs) {
-      if (p.head !== agent.branch || !mine.has(repoKey(p.host, p.repo)) || found.has(p.url)) continue
+      if (p.head !== agent.branch || !mine.has(repoKey(p.host, p.repo)) || found.has(p.url) || !isCounted(p)) continue
       found.set(p.url, agentPr(p))
     }
   }

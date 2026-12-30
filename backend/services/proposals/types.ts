@@ -23,6 +23,8 @@ export class ProposeError extends Error {
 
 export class OutdatedError extends Error {}
 
+export class OnlyUserError extends Error {}
+
 export type Exec = (args: string[], opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string | undefined> }) => Promise<RunResult>
 
 export type Fetch = FetchLike
@@ -38,7 +40,7 @@ export type ProposeCx = {
 
 export type RunCx = { exec: Exec; fetch: Fetch; clock: Clock; env: Record<string, string | undefined> }
 
-export type HistoryEntry = { at?: number; pr?: string; kind?: string; job?: unknown; name?: unknown; ok?: boolean; auto?: boolean; claude_session?: string }
+export type HistoryEntry = { at?: number; pr?: string; kind?: string; job?: unknown; name?: unknown; ok?: boolean; auto?: boolean; claude_session?: string; place?: string; isUnsure?: boolean }
 
 export type Ran = { message: string; extra?: Record<string, unknown>; isLater?: boolean }
 

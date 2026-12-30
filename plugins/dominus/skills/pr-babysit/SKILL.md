@@ -423,6 +423,8 @@ something changes.
 
 - Someone pushed since the lease: handle the `[push]`, then propose again.
 - The branch moved: propose again.
+- It says no answer came back and it may be posted already: don't propose it
+  again. The user checks, and tries again from Approvals.
 - Anything you can't fix, like the login or a thread that's gone: add a note
   and tell the user.
 

@@ -7,6 +7,7 @@ import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
+import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
 import type { AgentRole } from '../../../backend/agents/roles.ts'
 import type { PrFamily } from '../../../backend/services/monitors/families.ts'
 
@@ -259,7 +260,7 @@ export function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: stri
   return onlyOne(`stop:${m.key}`, async () => {
     const s = await call<SettingsRows>('GET', '/v1/settings')
     const askFirst = s.status !== 200 || s.body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopMonitor')?.value !== false
-    if (askFirst && !(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
+    if (askFirst && !(await ask(`Stop monitor ${m.description}? ${watchesWithSession(m.key) ? `This also closes its session, ${owner}.` : `${owner} and its other monitors keep running.`}`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
     return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
   })
 }

@@ -8,6 +8,12 @@ const SEARCH_MOST = 256
 
 const authorIs = (a: string): string => ` author:${/\[bot\]$/i.test(a) ? `app/${a.slice(0, -5)}` : a}`
 
+export function covers(search: string, pr: { author: string; repo: string }): boolean {
+  const words = search.toLowerCase().split(' ')
+  const author = words.find(x => x.startsWith('author:'))?.replace(/^author:(app\/)?/, '')
+  return words.includes(`repo:${pr.repo.toLowerCase()}`) && (author === undefined || sameLogin(author, pr.author))
+}
+
 export function watchedSearches(authors: readonly string[], repos: readonly string[], isAnyone = false): string[] {
   const out: string[] = []
   for (const who of isAnyone ? [''] : authors.map(authorIs)) {

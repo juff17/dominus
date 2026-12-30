@@ -72,14 +72,17 @@ test('a session back within the grace keeps its proposal, and its clock starts o
   assert.deepEqual(w.left(), [])
 })
 
-test('with the background jobs unlisted, only a proposal written days ago counts as an orphan', async () => {
+test('with the background jobs unlisted, a proposal counts as an orphan only after days of looking, however old it is', async () => {
   const w = world()
-  w.propose('new', 'gone', { at: T0 - 60_000 })
-  w.propose('old', 'gone', { at: T0 - UNLISTED_KEEP_MS })
+  w.propose('old', 'gone', { at: T0 - 2 * UNLISTED_KEEP_MS })
   w.propose('undated', 'gone')
   await w.sweeper.sweep(new Set(), T0, false)
   await w.sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS, false)
-  assert.deepEqual(w.left(), ['new.json', 'undated.json'], 'a stopped job can still be restarted and hear them')
+  assert.deepEqual(w.left(), ['old.json', 'undated.json'], 'after a reboot a stopped job can still be restarted and hear them')
+  await w.sweeper.sweep(new Set(), T0 + UNLISTED_KEEP_MS, false)
+  w.propose('new', 'gone', { at: T0 + UNLISTED_KEEP_MS })
+  await w.sweeper.sweep(new Set(), T0 + UNLISTED_KEEP_MS + ORPHAN_GRACE_MS, false)
+  assert.deepEqual(w.left(), ['new.json', 'undated.json'])
 })
 
 test('one being approved right now is left, and tried again on the next sweep', async () => {
@@ -112,13 +115,14 @@ test("on its own the sweep removes the file and runs no approval.py; one being a
   assert.equal(existsSync(join(base, 'ran')), false)
 })
 
-test('a retry you approved that waits for its run, and the question about a closed session’s worktree, outlive the session', async () => {
+test('a retry you approved that waits for its run, or failed when it ran, and the question about a closed session’s worktree, outlive the session', async () => {
   const w = world()
   w.propose('later', 'gone', { status: 'scheduled' })
   w.propose('tree', 'gone', { kind: 'worktree' })
+  w.propose('late', 'gone', { status: 'failed', scheduled_by: 'user' })
   await w.sweeper.sweep(new Set(), T0)
   await w.sweeper.sweep(new Set(), T0 + 2 * ORPHAN_GRACE_MS)
-  assert.deepEqual(w.left(), ['later.json', 'tree.json'])
+  assert.deepEqual(w.left(), ['late.json', 'later.json', 'tree.json'])
 })
 
 test("a proposal with no session id, or while the sessions folder can't be read, is never dropped", async () => {

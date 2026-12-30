@@ -141,6 +141,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
   }
 
   async function tell(a: Watched): Promise<void> {
+    if (!w.isOn() || !inWork.has(a.id) || !cutSince.has(a.id)) return
     const last = triesOf(a.id)
     if (last.tries >= WAITS_MS.length) return failedTry(a.id, a.title, last.tries, t('hub.notes.keptStopping'))
     const tries = last.tries + 1
@@ -152,6 +153,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
       w.log.info('agent carried on', { id: a.id, job: a.jobId, tries, ms: w.now() - started })
       return
     }
+    if (!inWork.has(a.id)) return
     if (r.how === Nudged.Busy) {
       inWork.set(a.id, last)
       busyUntil.set(a.id, w.now() + RESTED_MS)
@@ -168,6 +170,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
 
   async function reopen(job: Listed): Promise<void> {
     const id = job.sessionId
+    if (!w.isOn() || !inWork.has(id) || !deadSince.has(id)) return
     const started = w.now()
     deadSince.set(id, started)
     const r = await w.restart(job.id).catch((err: unknown) => ({ ok: false, err: errorMessage(err) }))
@@ -175,6 +178,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
       w.log.info('cut agent restarted', { id, job: job.id, ms: w.now() - started })
       return
     }
+    if (!inWork.has(id)) return
     const tries = triesOf(id).tries + 1
     inWork.set(id, { tries, at: started })
     failedTry(id, job.name, tries, r.err)

@@ -62,6 +62,8 @@ export const ENV = { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TO
 
 export type Spawned = { cmd: string; args: readonly string[]; cwd?: string }
 
+export const notAsked = async () => ({ ok: false, why: 'failed', err: 'not asked' }) as const
+
 export function fakeWorld(dir: string) {
   const spawned: Spawned[] = []
   const timers: number[] = []
@@ -73,6 +75,12 @@ export function fakeWorld(dir: string) {
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
     text: async () => ({ ok: true, value: { description: 'Retry payouts that failed.', components: [], labels: [], reporter: '', fields: [], links: [], comments: [], commentCount: 0 } }),
+    standing: async key => {
+      const r = await tracker.board()
+      if (!r.ok) return r
+      const found = [...r.value.unassigned, ...r.value.mine].find(x => x.key === key)
+      return { ok: true, value: { statusId: r.value.columns.find(c => c.id === found?.column)?.statusIds[0] ?? '', assignee: found?.assignee } }
+    },
     move: async () => ({ ok: true, value: { status: 'In Progress' } }),
     assign: async () => ({ ok: true, value: null }),
   }

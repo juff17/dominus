@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { file } from '../core/contract.ts'
 import { readJsonFile, readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
+import { checkoutOf } from '../core/repos.ts'
 import { load as settings } from './settings.ts'
 
 const log = logger('prefs')
@@ -42,7 +43,7 @@ export function frecency(home: string, now = Date.now() / 1000, file = process.e
 
 export function repoRoot(dir: string): string | null {
   for (let d = dir; d && d !== '/'; d = dirname(d)) {
-    if (existsSync(join(d, '.git'))) return d.replace(/\/\.claude\/worktrees\/[^/]+$/, '')
+    if (existsSync(join(d, '.git'))) return checkoutOf(d)
     if (dirname(d) === d) break
   }
   return null

@@ -12,9 +12,9 @@ backend/services/logs/stream.test.ts 14
 backend/services/monitors/autowatch.ts 16
 backend/services/monitors/red-main.ts 16
 backend/services/proposals/review.ts 14
-backend/services/tickets/context.test.ts 35
+backend/services/tickets/context.test.ts 28
 backend/services/tickets/fixtures.test.ts 23
-backend/services/tickets/limits.test.ts 14
+backend/services/tickets/limits.test.ts 5
 backend/services/tickets/service.test.ts 42
 backend/services/viewed.test.ts 10
 backend/services/watchers/fixtures/fake-forge.mjs 9

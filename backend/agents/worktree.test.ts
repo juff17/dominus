@@ -57,6 +57,29 @@ test("a ticket's branch without a worktree gets one, and a reviewer with nothing
   assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-done'), branch: 'AB-21-done', found: true })
 })
 
+test("a branch name with a slash gets a flat folder, and the next free one when that is taken", async t => {
+  const repo = await repoWithCommit(t)
+  await git(repo, 'branch', 'feature/AB-21-done')
+  mkdirSync(join(repo, '.claude', 'worktrees', 'feature-AB-21-done'), { recursive: true })
+  const made = await ticketWorktree(io, repo, 'AB-21', null)
+  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'feature-AB-21-done-2'), branch: 'feature/AB-21-done', found: true })
+})
+
+test("a ticket's worktree deleted by hand is made again on its branch, and a locked one is left for its owner", async t => {
+  const repo = await repoWithCommit(t)
+  await git(repo, 'branch', 'AB-21-another')
+  const path = join(repo, '.claude', 'worktrees', 'AB-21-work')
+  await git(repo, 'worktree', 'add', '-q', '-b', 'AB-21-work', path)
+  rmSync(path, { recursive: true, force: true })
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', null), { path, branch: 'AB-21-work', found: true })
+  assert.equal(await git(path, 'branch', '--show-current'), 'AB-21-work')
+  await git(repo, 'worktree', 'lock', path)
+  rmSync(path, { recursive: true, force: true })
+  const locked = await ticketWorktree(io, repo, 'AB-21', null)
+  assert.ok(locked && 'err' in locked)
+  assert.match(await git(repo, 'worktree', 'list', '--porcelain'), /^locked$/m)
+})
+
 test("a checkout with the ticket's branch out is the answer itself, as git won't add a second worktree for it", async t => {
   const repo = await repoWithCommit(t)
   await git(repo, 'checkout', '-q', '-b', 'AB-21-here')
@@ -168,4 +191,15 @@ test('reopening in a new worktree beside one that still exists branches from its
 
 test('reopening in a new worktree refuses a folder that is not a worktree', async () => {
   assert.deepEqual(await reopenWorktree(io, '/tmp/somewhere', 'main'), { err: '/tmp/somewhere is not a worktree' })
+})
+
+test('a worktree nested under its branch name reopens in place when deleted, and beside itself in a flat folder when not', async t => {
+  const repo = await repoWithCommit(t)
+  const path = join(repo, '.claude', 'worktrees', 'feature', 'AB-9-fix')
+  await git(repo, 'worktree', 'add', '-q', '-b', 'feature/AB-9-fix', path)
+  assert.deepEqual(await reopenWorktree(io, path, 'feature/AB-9-fix'), { path: join(repo, '.claude', 'worktrees', 'feature-AB-9-fix-2'), branch: 'feature/AB-9-fix-2', isMoved: true })
+  mkdirSync(join(path, 'src'))
+  assert.deepEqual(await reopenWorktree(io, join(path, 'src'), 'feature/AB-9-fix'), { err: `${join(path, 'src')} is not a worktree` })
+  rmSync(path, { recursive: true, force: true })
+  assert.deepEqual(await reopenWorktree(io, path, 'feature/AB-9-fix'), { path, branch: 'feature/AB-9-fix', isMoved: false })
 })

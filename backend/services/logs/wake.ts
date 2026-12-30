@@ -336,7 +336,9 @@ export class Watch {
       const [h, m] = r.at.split(':').map(Number)
       const due = new Date(now)
       due.setHours(h ?? 0, m ?? 0, 0, 0)
-      if (this.lastStep < due.getTime() && now >= due.getTime()) this.add({ kind: WakeEventKind.Daily, at: now, place: '', text: `It is ${r.at}`, line: null, count: 1, isSoft: false }, { step: this.lastStep })
+      const isLate = due.getTime() > now
+      if (isLate) due.setDate(due.getDate() - 1)
+      if (this.lastStep < due.getTime()) this.add({ kind: WakeEventKind.Daily, at: now, place: '', text: isLate ? `The ${r.at} check is late: it was due yesterday` : `It is ${r.at}`, line: null, count: 1, isSoft: false }, { step: this.lastStep })
     }
     this.lastStep = now
   }

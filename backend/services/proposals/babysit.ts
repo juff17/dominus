@@ -9,7 +9,7 @@ import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
-import { type Caller, type Sender, GitError, call, forgeOf, git, isDirty, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
+import { type Caller, type Sender, GitError, call, forgeOf, git, isDirty, lines, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prFacts, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { uiShots } from './ui-shots.ts'
@@ -421,15 +421,15 @@ async function runReply(p: Stored, cx: RunCx): Promise<Ran> {
   const number = text(p.pr.number)
   if (f.kind === ForgeKind.Github) {
     const body = await uploaded(p, cx, f)
-    if (kind === 'rc') await send(cx, f, `repos/${f.project}/pulls/${number}/comments/${text(t.reply_to || num)}/replies`, 'POST', { body })
-    else await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
+    const path = kind === 'rc' ? `repos/${f.project}/pulls/${number}/comments/${text(t.reply_to || num)}/replies` : `repos/${f.project}/issues/${number}/comments`
+    await posting(p, () => send(cx, f, path, 'POST', { body }))
   } else {
     const found = (await pages(call(cx), f, `${proj(f)}/merge_requests/${number}/discussions`)).find(d =>
       (Array.isArray(rec(d).notes) ? (rec(d).notes as unknown[]) : []).some(n => text(rec(n).id) === num),
     )
     if (!found) throw new Error(`The thread for note ${num} is gone`)
     const body = await uploaded(p, cx, f)
-    await send(cx, f, `${proj(f)}/merge_requests/${number}/discussions/${text(rec(found).id)}/notes`, 'POST', { body })
+    await posting(p, () => send(cx, f, `${proj(f)}/merge_requests/${number}/discussions/${text(rec(found).id)}/notes`, 'POST', { body }))
   }
   return { message: `Posted the reply to @${text(t.author)}` }
 }

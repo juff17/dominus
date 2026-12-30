@@ -148,6 +148,7 @@ export type CleanupWorld = WorktreeWorld & {
   agents: () => readonly Agent[]
   prsOf: (a: Agent) => AgentPr[]
   isOpeningPr: (a: Agent) => boolean
+  hasProposal: (a: Agent) => boolean
   closable: (a: Agent) => Closable
   close: (a: Agent) => Promise<Result>
   babysitLive: (pr: Pick<MergedPr, 'url'>, session: string) => boolean
@@ -166,11 +167,13 @@ type Saved = { matched: Record<string, string[]>; merged: Record<string, number>
 const KEEP_MERGED_MS = 7 * 24 * 3600_000
 export const FORGET_SESSION_MS = 2 * 60_000
 
+const SAVED_AS = 2
+
 const parseSaved = (v: unknown): Saved => {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
   const obj = (x: unknown): Record<string, unknown> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
   return {
-    matched: Object.fromEntries(Object.entries(obj(o.matched)).flatMap(([k, urls]) => (Array.isArray(urls) ? [[k, urls.filter((u): u is string => typeof u === 'string')]] : []))),
+    matched: Object.fromEntries(Object.entries(o.v === SAVED_AS ? obj(o.matched) : {}).flatMap(([k, urls]) => (Array.isArray(urls) ? [[k, urls.filter((u): u is string => typeof u === 'string')]] : []))),
     merged: Object.fromEntries(Object.entries(obj(o.merged)).filter((e): e is [string, number] => typeof e[1] === 'number')),
   }
 }
@@ -186,8 +189,9 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
 
   const save = () => {
     const now = w.now()
-    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS) merged.delete(url)
-    const next = JSON.stringify({ v: 1, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged) })
+    const held = new Set([...matched.values()].flatMap(urls => [...urls]))
+    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS && !held.has(url)) merged.delete(url)
+    const next = JSON.stringify({ v: SAVED_AS, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged) })
     if (next === said) return
     try {
       writeStateFile(w.file, JSON.parse(next))
@@ -236,7 +240,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const a = w.agents().find(x => x.id === id)
       if (!a) continue
       const can = w.closable(a)
-      if (can === Closable.Busy || w.isOpeningPr(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
+      if (can === Closable.Busy || w.isOpeningPr(a) || w.hasProposal(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)
       done.add(a.id)
       const prs = [...urls].sort()

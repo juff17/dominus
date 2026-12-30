@@ -15,7 +15,7 @@ import { QuotedLine } from './lines.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, Mood, type Report, ReportKind, ReportState, type Watcher, WatcherState, cardsOf, changedAt, handoff, headline, placeName, useWatchers } from './reports.ts'
-import { setLive, showLine } from './state.ts'
+import { openLogs } from './state.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, LogsTabs } from './tabs.tsx'
 import { Button, IconButton } from '../../button.tsx'
@@ -191,11 +191,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
   return (
     <div class="log-acts">
       {place.length > 1 && (
-        <Button kind="quiet" onClick={() => {
-            if (line) showLine(line, place)
-            else setLive({ paths: [place], isSplit: false, query: '', off: [], time: { mode: 'live' }, target: null })
-            void go({ screen: Screen.Logs, tab: 'live' })
-          }}>
+        <Button kind="quiet" onClick={() => openLogs(place, line)}>
           Open in Logs
         </Button>
       )}

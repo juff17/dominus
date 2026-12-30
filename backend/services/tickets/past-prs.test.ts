@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
 import type { Past } from '../../agents/history.ts'
 import type { HostResult } from '../monitors/forge.ts'
+import { APP_PROJECT, LOGIN, pullUrl } from '../../../tests/fixtures/names.ts'
 import type { Links } from './board.ts'
 import { branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'
 import { type PrMark, type TrailWorld, liveOf } from './trail.ts'
@@ -32,6 +33,14 @@ test('a GitLab PR is looked up by source branch and read with its state and repo
   assert.deepEqual(marksIn(place, 'ENG-1-x', [mr, { ...mr, iid: 10, source_branch: 'other' }], 5), [
     { forge: 'gl', host: 'git.acme.io', repo: 'grp/sub/API', number: 9, url: mr.web_url, title: 'T', ref: '!9', state: 'merged', at: Date.parse(mr.created_at) },
   ])
+})
+
+test('a closed worker on a branch not named for its ticket gets only your PRs', () => {
+  const github = { forge: 'gh', host: 'github.com', me: LOGIN, ok: true, prs: [] } as unknown as HostResult
+  const w = world({ pasts: [{ ...past, branch: 'main' }], hosts: [github], remotes: () => new Set([`github.com/${APP_PROJECT}`]) })
+  const [u] = unmatched(links, ['ENG-1'], w)
+  const by = (number: number, login: string) => ({ number, html_url: pullUrl(number, APP_PROJECT), title: 'T', state: 'closed', created_at: '2026-12-14T10:00:00Z', head: { ref: 'main' }, user: { login } })
+  assert.deepEqual(marksIn(u.places[0], u.branch, [by(1, 'sam'), by(2, LOGIN)], 5).map(m => m.number), [2])
 })
 
 test('marks go on the link they were looked up for, not on one restarted meanwhile', () => {

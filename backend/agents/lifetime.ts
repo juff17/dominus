@@ -1,7 +1,9 @@
 import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
 const log = logger('watch')
+const CLAIM_EVERY_MS = 100
 
 export function claim(pidFile: string, pid: number, alivePid: (pid: number) => boolean): boolean {
   for (let i = 0; i < 2; i++) {
@@ -30,6 +32,17 @@ export function claim(pidFile: string, pid: number, alivePid: (pid: number) => b
     }
   }
   return false
+}
+
+export async function claimSoon(claimNow: () => boolean, isServing: () => Promise<boolean>, waitMs: number): Promise<boolean> {
+  const end = Date.now() + waitMs
+  while (!claimNow()) {
+    // ast-grep-ignore: await-in-loop
+    if (Date.now() >= end || (await isServing())) return false
+    // ast-grep-ignore: await-in-loop
+    await sleep(CLAIM_EVERY_MS)
+  }
+  return true
 }
 
 export function holds(pidFile: string, pid: number, alivePid: (pid: number) => boolean): boolean {

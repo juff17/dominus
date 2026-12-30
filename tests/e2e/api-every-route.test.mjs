@@ -43,9 +43,9 @@ function filesIn(path) {
 }
 const kept = () => {
   const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
-  const run = join(w.env.XDG_RUNTIME_DIR, 'agent-hub')
+  const closed = join(w.env.XDG_STATE_HOME, 'dominus')
   const config = join(w.env.XDG_CONFIG_HOME, 'dominus')
-  const files = [w.env.AGENT_HUB_SETTINGS, w.env.TODO_FILE, w.env.DOMINUS_ENV_FILE, config, join(state, 'hub.json'), join(state, 'flags'), join(state, 'tickets', 'drafts'), join(run, 'approvals'), join(run, 'notes')]
+  const files = [w.env.AGENT_HUB_SETTINGS, w.env.TODO_FILE, w.env.DOMINUS_ENV_FILE, config, join(state, 'hub.json'), join(state, 'flags'), join(state, 'tickets', 'drafts'), join(closed, 'approvals'), join(closed, 'notes')]
   return {
     files: Object.fromEntries(files.flatMap(filesIn)),
     started: w.calls('claude-calls').filter(c => c.args[0] !== 'agents').map(c => c.args.slice(0, 2)),

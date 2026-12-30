@@ -10,11 +10,12 @@ const root = mkdtempSync(join(tmpdir(), 'shared-settings-root-'))
 process.env.DOMINUS_HOME = root
 process.env.AGENT_HUB_PROMPTS = join(root, 'prompts')
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
-const { APPEND_SYSTEM, launch } = await import('./launch.ts')
+const { APPEND_SYSTEM, launch, worktreeRepo } = await import('./launch.ts')
+const { set } = await import('../settings/settings.ts')
 const { sandboxRules } = await import('./sandbox.ts')
 const { LogsRole, logsSettings, sharedSettings, withSandbox } = await import('./shared-settings.ts')
 const { PromptFile, instructions } = await import('../settings/prompts.ts')
-const { GENERAL } = await import('../core/prompts/shared.ts')
+const { GENERAL, OWN_WORKTREE } = await import('../core/prompts/shared.ts')
 
 const FILE = fileURLToPath(new URL('./claude-settings.json', import.meta.url))
 const raw = readFileSync(FILE, 'utf8')
@@ -202,4 +203,37 @@ test('a logs agent gets only its own system prompt, never the general one that t
     assert.ok(prompt.length > 0, spec.kind)
     for (const part of general) assert.ok(!prompt.includes(part), `${part.slice(0, 40)}: ${message}`)
   }
+})
+
+test('a logs agent runs on Claude Code whichever coding agent new agents get, as only its hooks hold it to its tools', t => {
+  t.after(() => set('general.coder', 'claude'))
+  set('general.coder', 'antigravity')
+  for (const role of ['chat', 'watcher'] as const) {
+    const plan = launch({ kind: 'logs', role, cwd: '/code', name: 'x', gate: '/g', command: 'wait w1', prompt: 'go' })
+    assert.deepEqual([plan.argv[0], plan.coder], ['claude', undefined])
+    assert.ok(settingsOf(plan.argv).hooks.PreToolUse.length)
+  }
+})
+
+test('Antigravity takes no prompt when it resumes, so a draft writer there starts anew with the whole prompt', () => {
+  const { argv } = launch({ kind: 'draft', cwd: '/p', id: 'd1', lines: ['Open notes: 1.'], coder: 'antigravity', revise: true, resume: 'conv-1' })
+  assert.ok(!argv.includes('--conversation'))
+  assert.match(argv[argv.indexOf('-i') + 1] ?? '', /revise draft d1\nOpen notes: 1\./)
+})
+
+test('an Antigravity agent with its own worktree gets one made in its repo, unless it is refused or there is no repo', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'agy-repo-'))
+  mkdirSync(join(repo, '.git'))
+  mkdirSync(join(repo, 'src'))
+  const made = (o: object) => {
+    const spec = { kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder: 'antigravity', ...o } as const
+    return worktreeRepo(spec, launch(spec))
+  }
+  assert.deepEqual([made({}), made({ cwd: join(repo, 'src') })], [repo, repo])
+  assert.deepEqual([made({ worktree: false }), made({ sandbox: true }), made({ cwd: root }), made({ coder: 'claude' })], [null, null, null, null])
+  const rules = (coder: 'claude' | 'antigravity') => {
+    const { argv } = launch({ kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder })
+    return argv[argv.indexOf(APPEND_SYSTEM) + 1] ?? ''
+  }
+  assert.deepEqual([rules('claude').includes(OWN_WORKTREE), rules('antigravity').includes(OWN_WORKTREE)], [true, false], 'Antigravity has no EnterWorktree tool')
 })

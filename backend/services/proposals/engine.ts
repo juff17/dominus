@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { runGroup, runningHere, runningNow, withProposalLock } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
-import { writeAtomic } from '../../core/json.ts'
+import { rec, str, writeAtomic } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
@@ -13,8 +13,9 @@ import { maySkipImages, needsYouToPost, pasteInto, pasteRefused, takeOutPasted }
 import { JobKind } from './babysit-kinds.ts'
 import { titled } from './headline.ts'
 import { decide } from './policy.ts'
+import { historyEntry, isLongSettled, mayBePosted } from './settled.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
-import { OutdatedError, ProposeError } from './types.ts'
+import { OnlyUserError, OutdatedError, ProposeError } from './types.ts'
 
 const log = logger('approvals')
 
@@ -30,6 +31,8 @@ export type Approval = { body?: string; images?: readonly string[]; dropImages?:
 type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
+const PRIVATE = { recursive: true, mode: 0o700 }
+const HISTORY_MOST = 512 * 1024
 
 export type Store = {
   dir: string
@@ -62,7 +65,7 @@ export function fileStore(dir = file('approvals')): Store {
     locked: (id, fn) => (ID.test(id) ? withProposalLock(dir, id, fn) : fn()),
     load: id => (ID.test(id) ? read(pathOf(id)) : null),
     save: p => {
-      mkdirSync(dir, { recursive: true })
+      mkdirSync(dir, PRIVATE)
       writeAtomic(pathOf(p.id), JSON.stringify(p, null, 2))
     },
     every: () => {
@@ -105,10 +108,9 @@ export function fileStore(dir = file('approvals')): Store {
       })
     },
     logSettled: p => {
-      mkdirSync(dir, { recursive: true })
-      const job = (p.job ?? {}) as { id?: unknown; name?: unknown }
-      const r = (p.result ?? {}) as { ok?: boolean; auto?: boolean }
-      appendFileSync(logFile, `${JSON.stringify({ at: Date.now(), pr: p.pr?.key, kind: p.kind, job: job.id ?? null, name: job.name ?? null, ok: Boolean(r.ok), auto: Boolean(r.auto), claude_session: String(p.claude_session ?? '') })}\n`)
+      mkdirSync(dir, PRIVATE)
+      appendFileSync(logFile, `${JSON.stringify(historyEntry(p, Date.now()))}\n`, { mode: 0o600 })
+      if (statSync(logFile).size > HISTORY_MOST) writeAtomic(logFile, readFileSync(logFile, 'utf8').slice(-HISTORY_MOST / 2).replace(/^.*\n/, ''))
     },
   }
 }
@@ -241,6 +243,16 @@ export function engine(w: World): Engine {
     }
   }
 
+  function forget(p: Stored): void {
+    try {
+      w.store.unlink(p.id)
+      dropCopies(p)
+      log.info('settled proposal forgotten', { id: p.id, kind: p.kind, status: p.status })
+    } catch (err) {
+      warnOnce(log, 'settled proposal not forgotten', err, { id: p.id })
+    }
+  }
+
   async function tick(): Promise<number> {
     const started = w.now()
     saveUnsaved()
@@ -248,6 +260,7 @@ export function engine(w: World): Engine {
     const seen = new Set<string>()
     let ran = 0
     for (const p of w.store.every()) {
+      if (isLongSettled(p, w.now()) && !isRunning(p)) forget(p)
       if (p.status !== 'scheduled' || isRunning(p) || seen.has(p.pr?.key)) continue
       const kind = w.kind(p.kind)
       if (!kind?.isDue) continue
@@ -322,6 +335,8 @@ export function engine(w: World): Engine {
     const isDue = a.isDue === true && p.status === 'scheduled'
     if (p.status !== 'pending' && p.status !== 'failed' && !isDue) return { ok: false, message: `Already ${p.status}`, id }
     if (a.by !== undefined && a.by !== By.User && (p.result as { isCutOff?: unknown } | undefined)?.isCutOff) return { ok: false, message: CUT_OFF, id }
+    const tried = rec(p.result)
+    if (tried.isForUser === true && a.by !== undefined && a.by !== By.User) return { ok: false, message: str(tried.message), id }
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
     if (a.by !== undefined && a.by !== By.User && MANUAL.has(p.kind) && !w.mayRunManual()) return { ok: false, message: t('monitors.pipes.notes.manualOff'), id }
@@ -372,6 +387,8 @@ export function engine(w: World): Engine {
     const work = (async (): Promise<Settled> => {
       if (handed) return finish(p, 'handed', true, handed.message, by, handed.extra)
       if (wasCutOff) return finish(p, 'failed', false, CUT_OFF, by, { isCutOff: true })
+      const was = rec(p.result)
+      const isForUser = was.isForUser === true || was.isCutOff === true
       try {
         const done = await kind.run(p, runCx())
         if (done.isLater) {
@@ -380,7 +397,7 @@ export function engine(w: World): Engine {
         }
         return finish(p, 'done', true, done.message, by, done.extra, a.isDue)
       } catch (err) {
-        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : {}, a.isDue)
+        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : isForUser || err instanceof OnlyUserError ? { isForUser: true } : {}, a.isDue)
       }
     })()
       .catch((err: unknown): Settled => {
@@ -393,11 +410,14 @@ export function engine(w: World): Engine {
     return work
   }
 
+  const needsYou = (p: Stored, kind: Kind, cx: ProposeCx): boolean => kind.mustAsk?.(p, cx) === true || mayBePosted(p, cx.history())
+
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
     if (!kind || p.kind === 'deploy' || (MANUAL.has(p.kind) && !w.mayRunManual())) return false
-    if (decide(p, w.rules()).policy !== Policy.Agent) return false
-    return !kind.mustAsk?.(p, proposeCx())
+    const { policy } = decide(p, w.rules())
+    if (policy !== Policy.Agent && policy !== Policy.Auto) return false
+    return !needsYou(p, kind, proposeCx())
   }
 
   async function propose(req: Record<string, unknown>, who: Who, isByUser = false): Promise<Proposed> {
@@ -419,8 +439,9 @@ export function engine(w: World): Engine {
       pane: who.pane,
       tmux: who.tmux,
     }
+    if (mayBePosted(p, cx.history())) p.briefing = [t('approvals.maybePosted'), str(p.briefing)].filter(Boolean).join('\n\n')
     const said = decide(p, w.rules())
-    const policy: Policy = isByUser ? Policy.Ask : said.policy !== Policy.Off && kind.mustAsk?.(p, cx) ? Policy.Ask : said.policy
+    const policy: Policy = isByUser ? Policy.Ask : said.policy !== Policy.Off && needsYou(p, kind, cx) ? Policy.Ask : said.policy
     let replaced: string | null
     try {
       if (policy === Policy.Off) throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))

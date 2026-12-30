@@ -7,12 +7,13 @@ import { type Image, imageList, imagesLine, withoutImages } from '../core/images
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
+import { repoRoot } from '../settings/prefs.ts'
 import { rec } from '../core/json.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
 import { antigravityLaunchArgs, antigravityRefusal } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
-import { sandboxRefusal } from './sandbox.ts'
+import { isCheckout, sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { TEST_ENV } from './test-env.ts'
 import { LogsRole, agentSettings, logsBuiltIns, logsSettings, monitorSettings, writerSettings } from './shared-settings.ts'
@@ -52,7 +53,7 @@ const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: Pro
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
-type LogsSpec = Pick<SpecBase, 'cwd' | 'coder' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
+type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
 
@@ -122,6 +123,16 @@ const SETTINGS = '--settings'
 
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === SpecKind.Ticket ? Role.Work : undefined)
 
+const coderOf = (spec: Pick<SpecBase, 'coder'>): CoderId => spec.coder ?? settings()['general.coder']
+
+export const coderRefusal = (spec: Pick<SpecBase, 'coder' | 'sandbox' | 'readOnly'>): string | null => (coderOf(spec) === CoderId.Antigravity ? antigravityRefusal(spec) : null)
+
+export function worktreeRepo(spec: TaskSpec, plan: LaunchPlan): string | null {
+  if (!spec.worktree) return null
+  if (plan.coder === CoderId.Antigravity) return plan.refused ? null : repoRoot(spec.cwd)
+  return plan.refused && isCheckout(spec.cwd) ? spec.cwd : null
+}
+
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
 
 function standingRules(spec: AgentSpec): (string | false | undefined)[] {
@@ -131,7 +142,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   const own = role ? ROLE_PROMPT[role] : spec.kind === SpecKind.Task && spec.agent ? spec.agent : 'task'
   return [
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
-    spec.kind === SpecKind.Task && spec.worktree && OWN_WORKTREE,
+    spec.kind === SpecKind.Task && spec.worktree && coderOf(spec) === CoderId.Claude && OWN_WORKTREE,
     spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
@@ -224,24 +235,18 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
 }
 
 function logsPlan(spec: LogsSpec): LaunchPlan {
-  const coder = spec.coder ?? settings()['general.coder']
   const rules = spec.role === LogsRole.Chat ? [LOGS_CHAT, instructions(PromptFile.Logs)] : [LOGS_WATCHER]
   const rulesText = rules.filter(Boolean).join('\n\n')
   const logSettings = logsSettings(spec.role, spec)
-  if (coder === CoderId.Antigravity) {
-    const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: 'plan', resume: spec.resume, prompt: spec.prompt })
-    return { cwd: spec.cwd, argv: ['agy', ...args, APPEND_SYSTEM, rulesText, SETTINGS, logSettings], name: spec.name, coder: CoderId.Antigravity }
-  }
   const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rulesText, '--settings', logSettings]
   return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
 }
 
 export function launch(spec: LaunchSpec): LaunchPlan {
   if (spec.kind === SpecKind.Logs) return logsPlan(spec)
-  const coder = spec.coder ?? settings()['general.coder']
-  if (coder === CoderId.Antigravity) {
+  if (coderOf(spec) === CoderId.Antigravity) {
     const { prompt: told, name } = job(spec)
-    const resume = spec.kind === SpecKind.Task || spec.kind === SpecKind.Draft ? spec.resume : undefined
+    const resume = spec.kind === SpecKind.Task ? spec.resume : undefined
     const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
     const refused = antigravityRefusal(spec)
     const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })

@@ -3,12 +3,21 @@ import { join } from 'node:path'
 import { NO_FSMONITOR, SAFE_GIT } from '../core/git.ts'
 import type { Logger } from '../core/log.ts'
 import type { Runner } from '../core/proc.ts'
+import { TREES, treeAt } from '../core/repos.ts'
 
 type Io = { run: Runner; log: Pick<Logger, 'info' | 'warn' | 'error'>; fetch?: boolean }
 export type Made = { path: string; branch: string } | { err: string }
 export type TicketTree = { path: string; branch: string; found: boolean } | { err: string }
 
 const worktrees = (repo: string): string => join(repo, '.claude', 'worktrees')
+const flat = (branch: string): string => branch.replaceAll('/', '-')
+const nameAt = (name: string, n: number): string => (n === 1 ? flat(name) : `${flat(name)}-${n}`)
+const isMissing = (path: string): boolean => !existsSync(join(path, '.git'))
+
+async function prune(io: Io, repo: string): Promise<void> {
+  const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'prune'])
+  if (!r.ok) io.log.warn('worktrees not pruned', { path: repo, err: (r.err || r.out).trim() })
+}
 
 const UPLOAD = '--upload-pack=git-upload-pack'
 const NET = { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }
@@ -44,7 +53,7 @@ export async function newWorktree(io: Io, cwd: string, name: string, branchOf: (
   const base = (await fetchOrigin(io, repo)) ? await originDefault(io, repo) : 'HEAD'
   let err = ''
   for (let n = 1; n <= 9; n++) {
-    const dir = n === 1 ? name : `${name}-${n}`
+    const dir = nameAt(name, n)
     const path = join(worktrees(repo), dir)
     if (existsSync(path)) continue
     const branch = branchOf(dir)
@@ -71,23 +80,24 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   await fetchOrigin(io, repo)
   const list = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'list', '--porcelain'])
   if (!list.ok) return { err: (list.err || list.out).trim() }
-  let own: { path: string; branch: string } | null = null
-  for (const entry of list.out.split('\n\n')) {
+  const listed = list.out.split('\n\n').flatMap(entry => {
     const path = entry.match(/^worktree (.+)$/m)?.[1]
     const branch = entry.match(/^branch refs\/heads\/(.+)$/m)?.[1]
-    if (!path || !branch || !has(branch)) continue
-    if (path !== repo) return { path, branch, found: true }
-    own = { path, branch }
-  }
-  if (own) return { ...own, found: true }
+    return path && branch && has(branch) ? [{ path, branch }] : []
+  })
+  const trees = listed.filter(tree => !isMissing(tree.path))
+  const tree = trees.find(({ path }) => path !== repo) ?? trees[0]
+  if (tree) return { ...tree, found: true }
+  if (listed.length) await prune(io, repo)
   const refs = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
   if (!refs.ok) return { err: (refs.err || refs.out).trim() }
   const names = refs.out.split('\n').filter(Boolean)
   const local = names.filter(r => r.startsWith('refs/heads/')).map(r => r.slice('refs/heads/'.length))
   const remote = names.filter(r => r.startsWith('refs/remotes/origin/')).map(r => r.slice('refs/remotes/origin/'.length))
-  const branch = local.find(has) ?? remote.find(b => b !== 'HEAD' && has(b))
+  const branch = local.find(b => b === listed[0]?.branch) ?? local.find(has) ?? remote.find(b => b !== 'HEAD' && has(b))
   if (branch) {
-    const path = join(worktrees(repo), branch)
+    const path = Array.from({ length: 9 }, (_, i) => join(worktrees(repo), nameAt(branch, i + 1))).find(p => !existsSync(p))
+    if (!path) return { err: 'every name is taken' }
     const add = local.includes(branch) ? [path, branch] : ['--track', '-b', branch, path, `origin/${branch}`]
     const r = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'add', ...add])
     if (!r.ok) {
@@ -103,15 +113,21 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   return 'err' in made ? made : { ...made, found: false }
 }
 
-export const WORKTREE_PATH = /^(.*)\/\.claude\/worktrees\/([^/]+)$/
+export function worktreeOf(cwd: string, branch: string): { repo: string; dir: string } | null {
+  const [, repo, dir] = TREES.exec(cwd) ?? []
+  if (!repo || !dir) return null
+  const tree = treeAt(cwd)
+  const isRoot = tree ? tree.path === cwd : !dir.includes('/') || dir === branch
+  return isRoot ? { repo, dir } : null
+}
 
 export type Reopened = { path: string; branch: string; isMoved: boolean } | { err: string }
 
 export async function reopenWorktree(io: Io, cwd: string, branch: string): Promise<Reopened> {
-  const m = cwd.match(WORKTREE_PATH)
-  if (!m) return { err: `${cwd} is not a worktree` }
-  const repo = m[1] ?? ''
-  const dir = m[2] ?? ''
+  const at = worktreeOf(cwd, branch)
+  if (!at) return { err: `${cwd} is not a worktree` }
+  const repo = at.repo
+  const dir = flat(at.dir)
   const commit = async (ref: string) => (await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok
   const remote = await fetchOrigin(io, repo)
   const local = Boolean(branch) && (await commit(`refs/heads/${branch}`))
@@ -126,8 +142,7 @@ export async function reopenWorktree(io: Io, cwd: string, branch: string): Promi
   }
   const name = branch || `worktree-${dir}`
   if (!existsSync(cwd)) {
-    const pruned = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'worktree', 'prune'])
-    if (!pruned.ok) io.log.warn('worktrees not pruned', { path: repo, err: (pruned.err || pruned.out).trim() })
+    await prune(io, repo)
     const args = local ? [cwd, name] : tracked ? ['--track', '-b', name, cwd, `origin/${name}`] : ['--no-track', '-b', name, cwd, remote ? await originDefault(io, repo) : 'HEAD']
     const made = await add(args, cwd, name)
     if (typeof made !== 'string') return made

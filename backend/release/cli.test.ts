@@ -24,6 +24,22 @@ function release(version: string): string {
   return tarball
 }
 
+function pidFileOf(env: Record<string, string>, name: 'desktopPid' | 'dominusdPid'): string {
+  const path = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(join(import.meta.dirname, '..', 'core', 'contract.ts'))}).then(c => process.stdout.write(c.file('${name}')))`], { env, encoding: 'utf8' }).stdout
+  mkdirSync(dirname(path), { recursive: true })
+  return path
+}
+
+async function written(path: string): Promise<string> {
+  for (const end = Date.now() + 10_000; ; ) {
+    const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+    if (text) return text
+    if (Date.now() > end) assert.fail(`${path} was never written`)
+    // ast-grep-ignore: await-in-loop
+    await new Promise(r => setTimeout(r, 50))
+  }
+}
+
 function dominus(env: Record<string, string>, ...args: string[]) {
   return spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8', timeout: 30_000 })
 }
@@ -170,9 +186,7 @@ setInterval(() => {}, 1000)
 console.log('up')`
   const child = spawn(process.execPath, ['-e', app, 'electron-stand-in'], { cwd: desktop, stdio: ['ignore', 'pipe', 'ignore'] })
   await once(child.stdout, 'data')
-  const pidFile = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(join(import.meta.dirname, '..', 'core', 'contract.ts'))}).then(c => process.stdout.write(c.file('desktopPid')))`], { env, encoding: 'utf8' }).stdout
-  mkdirSync(dirname(pidFile), { recursive: true })
-  writeFileSync(pidFile, String(child.pid))
+  writeFileSync(pidFileOf(env, 'desktopPid'), String(child.pid))
   const cli = spawn(process.execPath, [CLI, 'restart'], { env, stdio: 'ignore' })
   await once(cli, 'close')
   assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { isReady: true, isSwitched: false })
@@ -200,6 +214,120 @@ test('stopFrom stops only the process its pid file names, and kills one that ign
   assert.equal(await stopFrom(pidFile, c => c.includes('not-this-one'), 'other'), 'none', 'another process: left alone')
   assert.equal(await stopFrom(pidFile, c => c.includes('stubborn-marker'), 'stubborn', 500), 'killed')
   await new Promise(r => child.once('exit', r))
+})
+
+test('stopFrom waits longer for one that is finishing something, says so once, and still ends one that hangs', async () => {
+  const pidFile = join(box, 'busy.pid')
+  const start = async (onStop: string) => {
+    const child = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { ${onStop} }); setInterval(() => {}, 1000); console.log('up')`], { stdio: ['ignore', 'pipe', 'ignore'] })
+    await once(child.stdout, 'data')
+    writeFileSync(pidFile, String(child.pid))
+    return child
+  }
+  let said = 0
+  const busy = (waitMs: number, isBusy = true) => ({ is: () => isBusy, waitMs, say: () => void said++ })
+  await start('setTimeout(() => process.exit(), 800)')
+  assert.equal(await stopFrom(pidFile, () => true, 'sending', 200, busy(20_000)), 'stopped')
+  assert.equal(said, 1)
+  await start('')
+  assert.equal(await stopFrom(pidFile, () => true, 'hung', 200, busy(600)), 'killed')
+  await start('')
+  assert.equal(await stopFrom(pidFile, () => true, 'idle', 200, busy(20_000, false)), 'killed', 'nothing under way, so no longer wait')
+  assert.equal(said, 2)
+})
+
+test('a restart run in the app’s own terminal outlives it, and the app opens again', async () => {
+  const { desktop, home, env } = staleCheckout()
+  const reopened = join(home, 'reopened')
+  const electron = join(desktop, 'node_modules', 'electron', 'dist', 'electron')
+  mkdirSync(dirname(electron), { recursive: true })
+  writeFileSync(electron, `#!/bin/sh\necho "dev=$DOMINUS_DEV" > "${reopened}"\n`)
+  chmodSync(electron, 0o755)
+  const later = new Date(Date.now() + 1000)
+  utimesSync(join(desktop, 'node_modules', '.package-lock.json'), later, later)
+  const cliPid = join(home, 'cli.pid')
+  const app = `process.on('SIGTERM', () => {
+  process.kill(Number(require('node:fs').readFileSync(${JSON.stringify(cliPid)}, 'utf8')), 'SIGHUP')
+  console.log('closed')
+  setTimeout(() => process.exit(), 300)
+})
+setInterval(() => {}, 1000)
+console.log('up')`
+  const child = spawn(process.execPath, ['-e', app, 'electron-stand-in'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  writeFileSync(pidFileOf(env, 'desktopPid'), String(child.pid))
+  const cli = spawn(process.execPath, [CLI, 'restart'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  writeFileSync(cliPid, String(cli.pid))
+  child.stdout.once('data', () => {
+    cli.stdout.destroy()
+    cli.stderr.destroy()
+  })
+  cli.stdout.resume()
+  assert.deepEqual(await once(cli, 'close'), [0, null])
+  assert.equal(await written(reopened), 'dev=1\n')
+})
+
+test('a release opened from a shell of the dev app is not in dev mode', async () => {
+  const { home, root, env } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  const opened = join(home, 'opened')
+  const electron = join(root, 'versions', '2.1.0', 'desktop', 'electron', 'electron')
+  mkdirSync(dirname(electron), { recursive: true })
+  writeFileSync(electron, `#!/bin/sh\necho "dev=$DOMINUS_DEV" > "${opened}"\n`)
+  chmodSync(electron, 0o755)
+  assert.equal(dominus({ ...env, DOMINUS_DEV: '1' }).status, 0)
+  assert.equal(await written(opened), 'dev=\n')
+})
+
+test('restart --daemon starts dominusd again when it was running, and leaves it off when it was not', async () => {
+  const { home, root, env } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  const started = join(home, 'started')
+  const launcher = join(root, 'versions', '2.1.0', 'backend', 'bin', 'dominusd')
+  mkdirSync(dirname(launcher), { recursive: true })
+  writeFileSync(launcher, `#!/bin/sh\necho up > "${started}"\n`)
+  chmodSync(launcher, 0o755)
+  assert.match(dominus(env, 'restart', '--daemon').stdout, /dominusd: not running\n$/)
+  const old = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", 'daemon/dominusd.ts'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(old.stdout, 'data')
+  writeFileSync(pidFileOf(env, 'dominusdPid'), String(old.pid))
+  const cli = spawn(process.execPath, [CLI, 'restart', '--daemon'], { env, stdio: ['ignore', 'pipe', 'ignore'] })
+  let out = ''
+  cli.stdout.on('data', d => (out += d))
+  await once(cli, 'close')
+  assert.match(out, /dominusd: stopped\n {2}dominusd: started\n$/)
+  assert.equal(await written(started), 'up\n')
+})
+
+test('without Claude Code, switching versions says nothing about its plugins', () => {
+  const { home, env } = world()
+  const r = dominus({ ...env, AGENT_HUB_CLAUDE: join(home, 'no-claude') }, 'install', release('2.1.0'))
+  assert.equal(r.status, 0, r.stderr)
+  assert.doesNotMatch(r.stdout, /couldn’t run claude/)
+})
+
+test('a second update is refused while one runs, and goes ahead once that one has crashed', async () => {
+  const { home, root, env } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  const net = join(home, 'slow.mjs')
+  const latest = { version: '2.2.0', url: 'https://releases.test/x.tar.gz', sha256: 'f'.repeat(64) }
+  writeFileSync(net, `globalThis.fetch = async url => {
+  if (String(url).endsWith('/latest.json')) return Response.json(${JSON.stringify(latest)})
+  setInterval(() => {}, 1000)
+  return new Promise(() => {})
+}
+`)
+  const first = spawn(process.execPath, ['--import', net, CLI, 'update'], { env, stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(first.stdout, 'data')
+  const second = dominus(env, 'install', release('2.3.0'))
+  assert.equal(second.status, 1)
+  assert.match(second.stderr, /another command is already updating Dominus/)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.1.0'))
+  first.kill('SIGKILL')
+  await once(first, 'exit')
+  assert.equal(dominus(env, 'install', release('2.3.0')).status, 0)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.3.0'))
+  assert.ok(!existsSync(join(root, 'update.pid')))
 })
 
 test('a tarball whose VERSION is no version installs nothing and moves nothing', () => {

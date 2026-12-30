@@ -120,7 +120,7 @@ describe('--once against a fake gh and glab', () => {
       ['gh', 'GET', GH_RUN],
       ['gh', 'GET', `${GH_RUN}/jobs?filter=latest&per_page=100&page=1`],
     ])
-    assert.equal(existsSync(join(b.run, 'agent-hub', 'notes')), false)
+    assert.equal(existsSync(join(b.root, 'state', 'dominus', 'notes')), false)
   })
 
   test('a GitLab pipeline by ref with a manual job, and a finished one', async () => {
@@ -203,7 +203,7 @@ async function watch(target: string, polls: Record<string, unknown>[], argv: str
 }
 
 function notes(): Record<string, unknown>[] {
-  const dir = join(b.run, 'agent-hub', 'notes')
+  const dir = join(b.root, 'state', 'dominus', 'notes')
   return existsSync(dir)
     ? readdirSync(dir)
         .filter(f => f.endsWith('.json'))
@@ -324,7 +324,7 @@ describe('a watch over several polls', () => {
       [`${GL}/merge_requests?state=opened&source_branch=feat&per_page=2`]: [{ iid: 12 }],
       [`${GL}/merge_requests/12/pipelines?per_page=1`]: [{ id: latest, sha }],
     })
-    const dir = join(b.run, 'agent-hub', 'approvals')
+    const dir = join(b.root, 'state', 'dominus', 'approvals')
     mkdirSync(dir, { recursive: true })
     const propose = (id: string, key: string, status = 'pending') =>
       writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, kind: 'manual', status, session: 's1', title: 'Run job', pr: { key, isPipeline: true }, job: { id: '13', name: 'deploy:prod' } }))
@@ -340,6 +340,29 @@ describe('a watch over several polls', () => {
       ],
     )
     assert.deepEqual(readdirSync(dir), ['new.json'])
+  })
+
+  test('another pipeline of the same commit is no newer push, so the watch goes on and its approvals stay', async () => {
+    const dir = join(b.root, 'state', 'dominus', 'approvals')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'old.json'), JSON.stringify({ id: 'old', kind: 'manual', status: 'pending', session: 's1', title: 'Run job', pr: { key: 'gitlab.com/grp/app/pipelines/900', isPipeline: true }, job: { id: '13', name: 'deploy:prod' } }))
+    const pipe = (ref: string, latest: { id: number; sha: string }, head?: string) => ({
+      ...glRoutes('manual', [glJob(13, 'deploy:prod', 'deploy', 'manual')]),
+      [`${GL}/pipelines/900`]: { id: 900, status: 'manual', ref, sha: SHA, web_url: GL_URL },
+      [`${GL}/merge_requests?state=opened&source_branch=feat&per_page=2`]: [{ iid: 12, ...(head ? { sha: head } : {}) }],
+      [`${GL}/merge_requests/12/pipelines?per_page=1`]: [latest],
+    })
+    const again = { id: 905, sha: SHA }
+    const ofTheMergeResult = { id: 905, sha: 'd00dfeed'.repeat(5) }
+    const goesOn = async (routes: Record<string, unknown>) => {
+      const [code, lines] = await watch(GL_URL, [routes, routes])
+      assert.equal(code, 'killed')
+      assert.ok(!lines.some(l => l.startsWith('[superseded]')))
+      assert.deepEqual(readdirSync(dir), ['old.json'])
+    }
+    await goesOn(pipe('feat', again))
+    await goesOn(pipe('refs/merge-requests/12/head', again))
+    await goesOn(pipe('feat', ofTheMergeResult, SHA))
   })
 
   test('a GitHub PR run is superseded once the PR head moves, a merged PR’s run is not, and a finished run asks nothing', async () => {

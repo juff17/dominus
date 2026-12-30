@@ -18,6 +18,7 @@ export const JIRA_SCOPES: readonly Scope[] = [
   { scope: 'write:comment:jira', why: 'the comments you approve' },
   { scope: 'write:attachment:jira', why: 'their screenshots' },
   { scope: 'write:jira-work', why: 'moving a ticket you drag to another column' },
+  { scope: 'write:sprint:jira-software', why: 'adding a ticket you submit to its sprint' },
 ]
 
 export const JIRA_CLASSIC = 'A token made without scopes works too: set the token kind to classic.'

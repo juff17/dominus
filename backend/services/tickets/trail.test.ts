@@ -49,10 +49,19 @@ test('a closed session still finds its ticket a PR, by the branch History kept',
 
 test('a live session finds its PR by its own branch, and nothing changes when the mark is already there', () => {
   const agent = { kind: 'bg', jobId: 'j1', title: 'x', cwd: '/w/live', branch: 'live-branch' } as Agent
-  const w = world({ live: liveOf([agent]), hosts: [host([pr(7, 'live-branch')])] })
+  const w = world({ live: liveOf([agent]), hosts: [host([pr(7, 'live-branch', { mine: true })])] })
   const once = markLinks({ 'ENG-1': { work: link } }, w)
   assert.equal(once?.['ENG-1'].work?.prs?.[0].ref, '#7')
   assert.equal(markLinks(once ?? {}, w), null)
+})
+
+test('a worker on a branch not named for its ticket finds only your PRs, a reviewer finds anyone’s', () => {
+  const agent = { kind: 'bg', jobId: 'j1', title: 'x', cwd: '/w/live', branch: 'main' } as Agent
+  const w = world({ live: liveOf([agent]), hosts: [host([pr(7, 'main', { mine: false })])] })
+  assert.equal(markLinks({ 'ENG-1': { work: link } }, w), null)
+  assert.equal(markLinks({ 'ENG-1': { review: link } }, w)?.['ENG-1'].review?.prs?.[0].ref, '#7')
+  const named = world({ live: liveOf([{ ...agent, branch: 'sam/eng-1-fix' }]), hosts: [host([pr(8, 'sam/eng-1-fix', { mine: false })])] })
+  assert.equal(markLinks({ 'ENG-1': { work: link } }, named)?.['ENG-1'].work?.prs?.[0].ref, '#8')
 })
 
 test('no branch, no remotes or no matching PR leaves the links as they are', () => {

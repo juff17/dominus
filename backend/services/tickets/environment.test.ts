@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -60,6 +60,26 @@ test('a reviewer that tests on an environment is told its values and the names o
   assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['review', '/run/x', '/run/x/secrets.env'])
   assert.equal(sandboxedArgs(args), false, UNSANDBOXED)
   assert.deepEqual(runs, ['open QA 2'])
+})
+
+test('an agent is told the command by its current link, which outlives the version it started on', async t => {
+  const { fx, claudes } = environmentWorld(t)
+  const root = mkdtempSync(join(tmpdir(), 'install-'))
+  const was = process.env.DOMINUS_HOME
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true })
+    if (was === undefined) delete process.env.DOMINUS_HOME
+    else process.env.DOMINUS_HOME = was
+  })
+  const command = join(root, 'current', 'backend', 'bin', 'dominus-env')
+  mkdirSync(join(command, '..'), { recursive: true })
+  writeFileSync(command, '', { mode: 0o755 })
+  process.env.DOMINUS_HOME = root
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'work', false, '', QA.id)
+  assert.ok(claudes().at(-1)?.args.some(a => a.includes(`${command} -- <command>`)))
+  const said = await useEnvironment(caller, 'QA', SETTINGS as Settings, chat().io)
+  assert.ok('line' in said && said.line.includes(`${command} -- <command>`))
 })
 
 test('a worker takes an environment too, outside the sandbox', async t => {

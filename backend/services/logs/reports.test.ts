@@ -95,3 +95,34 @@ test('what needs the user is told once for a cause, even when its first report d
   add('the same again', { watcherId: 'wc', sameAs: first.id })
   assert.deepEqual(notes, ['now it matters'])
 })
+
+test('a note the user dismissed stays gone through updates, a restart and another watcher’s report on the cause', () => {
+  const { book, add, update, notes, dir } = setup()
+  const r = add('API down')
+  book.dismissed('n1')
+  update(r.id, { title: 'API and orders down' })
+  add('customers hit', { watcherId: 'wb', sameAs: r.id })
+  assert.deepEqual(notes, ['API down'])
+  const again = reportBook({ now: () => 1_000_000, log: logger('logs'), dir, note: x => `n${notes.push(x.title)}`, editNote: () => false, dropNote: () => {} })
+  again.update(r.id, { watcherId: 'wa', news: 'more', services: [], lines: [] })
+  assert.deepEqual(notes, ['API down'])
+})
+
+test('a cause whose note was dismissed stays quiet for another watcher when the first one says it recovered', () => {
+  const { book, add, update, notes } = setup()
+  const r = add('API down')
+  book.dismissed('n1')
+  add('customers hit', { watcherId: 'wb', sameAs: r.id })
+  update(r.id, { kind: 'worth_knowing', news: 'It recovered' })
+  assert.deepEqual(notes, ['API down'])
+})
+
+test('a report whose note was dismissed is told again only once it recovered and then needs the user anew', () => {
+  const { book, add, update, notes, drops } = setup()
+  const r = add('API down')
+  book.dismissed('n1')
+  update(r.id, { kind: 'worth_knowing', news: 'It recovered' })
+  assert.deepEqual([notes, drops], [['API down'], []])
+  update(r.id, { kind: 'needs_you', title: 'API down again' })
+  assert.deepEqual(notes, ['API down', 'API down again'])
+})

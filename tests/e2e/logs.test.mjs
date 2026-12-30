@@ -420,6 +420,17 @@ test('a report: limits are refused, refs become their lines, and needs_you leave
   watcher.report = r.body.id
 })
 
+test('a report’s note you dismiss stays gone when the report changes', async () => {
+  const r = await report({ title: 'The disk of petstore-api is full' })
+  const noted = async () => (await d.get('/v1/snapshot')).body.notes.filter(n => /disk/.test(n.title))
+  const [note] = await noted()
+  assert.ok(note)
+  assert.equal((await call('DELETE', `/v1/notes/${encodeURIComponent(note.file)}`)).status, 204)
+  const worse = await call('POST', `/v1/reports/${r.body.id}/updates`, { news: 'Writes fail too' }, watcher.headers)
+  assert.deepEqual([worse.status, 'isDismissed' in worse.body, await noted()], [201, false, []])
+  assert.equal((await patch(`/v1/reports/${r.body.id}`, { state: 'done' })).status, 200)
+})
+
 test('a watcher’s own routes refuse a body they can’t read, and change nothing', async () => {
   const state = async () => (await get('/v1/watchers')).body
   const had = await state()

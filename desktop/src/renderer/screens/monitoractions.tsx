@@ -1,4 +1,5 @@
 import { type Agent, openAgent, stopMonitor } from '../api.ts'
+import { watchesWithSession } from '../../../../backend/agents/coders/coder.ts'
 import { ICON } from '../icons.tsx'
 import { nameOf } from './board.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
@@ -19,7 +20,7 @@ export function MonitorActions({ m, agent, description }: { m: Shown; agent?: Ag
   const stop: MoreAction | undefined =
     m.group === 'ended' || m.standIn
       ? undefined
-      : { label: 'Stop monitor', short: 'Stop monitor', sub: agent ? 'Its session keeps running' : undefined, icon: ICON.stop, isDanger: true, onClick: () => void stopMonitor({ key: m.key, description }, agent ? nameOf(agent) : m.title) }
+      : { label: 'Stop monitor', short: 'Stop monitor', sub: agent ? (watchesWithSession(m.key) ? 'Its session closes too' : 'Its session keeps running') : undefined, icon: ICON.stop, isDanger: true, onClick: () => void stopMonitor({ key: m.key, description }, agent ? nameOf(agent) : m.title) }
   return (
     <>
       <MoreActions links={links} last={stop} />

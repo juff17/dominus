@@ -10,7 +10,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache } from './files.ts'
-import { BOARD, prefsAt } from './fixtures.test.ts'
+import { BOARD, notAsked, prefsAt } from './fixtures.test.ts'
 import { mergeLinks, startModel, takeBoard, waitLeft } from './board.ts'
 import { isBoard } from './tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
@@ -33,7 +33,8 @@ function world(dir: string, clock: { now: number }) {
     },
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: '', components: [], labels: [] } }),
-    text: async () => ({ ok: false, why: 'failed', err: 'not asked' }),
+    text: notAsked,
+    standing: notAsked,
     move: async () => ({ ok: true, value: { status: 'In Progress' } }),
     assign: async () => ({ ok: true, value: null }),
   }

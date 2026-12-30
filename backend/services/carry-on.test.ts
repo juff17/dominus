@@ -220,6 +220,39 @@ test('a message that could not be sent is tried again, and the reason reaches th
   assert.match(h.seen.notes.join(), /no tmux/)
 })
 
+test('an agent closed, or the setting turned off, while others are being told is not told in its turn', async () => {
+  const all = (o: Partial<Agent>) => ['s1', 's2', 's3'].map(id => agent({ id, ...o }))
+  const toldWhen = async (stop: (h: ReturnType<typeof hub>) => void) => {
+    const told: string[] = []
+    const h: ReturnType<typeof hub> = hub(undefined, {
+      nudge: async a => {
+        told.push(a.id)
+        stop(h)
+        return { how: Nudged.Sent, err: '' }
+      },
+    })
+    await h.show(all({ state: 'working' }))
+    await h.show(all({ state: 'done', cut: true }))
+    await h.wait(SETTLE_MS)
+    return told
+  }
+  assert.deepEqual(await toldWhen(h => h.c.closed('s3')), ['s1', 's2'])
+  assert.deepEqual(await toldWhen(h => void (h.seen.isOn = false)), ['s1'])
+})
+
+test('an agent closed while its message goes out is not kept in work', async () => {
+  const h: ReturnType<typeof hub> = hub(undefined, {
+    nudge: async a => {
+      h.c.closed(a.id)
+      return { how: Nudged.Busy, err: '' }
+    },
+  })
+  await h.show([working])
+  await h.show([cut])
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(JSON.parse(readFileSync(h.file, 'utf8')).sessions, {})
+})
+
 test('switched off, nothing is told, restarted or kept running', async () => {
   const h = hub()
   h.seen.isOn = false

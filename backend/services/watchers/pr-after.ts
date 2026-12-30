@@ -8,7 +8,7 @@ import { sharedEngine } from '../proposals/kinds.ts'
 import { loadProposal, removeProposal } from './babysit.ts'
 import type { Job } from './forge.ts'
 import { blockingOf, reportChecks } from './pr-checks.ts'
-import { filled, isDict, show } from './reply.ts'
+import { type Dict, filled, isDict, show } from './reply.ts'
 import { type Emit, type State, settings } from './shared.ts'
 
 const Phase = { Ask: 'ask', Follow: 'follow', Over: 'over' } as const
@@ -96,8 +96,10 @@ function over(cx: AfterCx, a: After, why: string): true {
   return true
 }
 
+const isAnswered = (p: Dict): boolean => p.status === 'done' || p.status === 'rejected'
+
 function waitForAnswer(cx: AfterCx, a: After): boolean {
-  if (cx.now() - a.at > ASK_MS && removeProposal(a.proposal)) return over(cx, a, `nobody answered about watching ${a.base} in ${ASK_MS / HOUR_MS} hours`)
+  if (cx.now() - a.at > ASK_MS && removeProposal(a.proposal, undefined, p => !isAnswered(p))) return over(cx, a, `nobody answered about watching ${a.base} in ${ASK_MS / HOUR_MS} hours`)
   return !loadProposal(a.proposal) && over(cx, a, `the question about watching ${a.base} was withdrawn`)
 }
 

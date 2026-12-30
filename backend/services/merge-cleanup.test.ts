@@ -209,6 +209,7 @@ describe('sessions', () => {
       agents: () => o.agents,
       prsOf: a => (o.prs[a.id] ?? []).map(apr),
       isOpeningPr: () => false,
+      hasProposal: () => false,
       closable: a => o.closable?.[a.id] ?? 'yes',
       close: async a => {
         closed.push(a.id)
@@ -252,6 +253,43 @@ describe('sessions', () => {
     assert.deepEqual(s.closed, [])
     isOpening = false
     await c.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a session with an unanswered approval stays open, also across a restart, and closes once it is settled', async () => {
+    const prs: Record<string, number[]> = { a: [1] }
+    const s = sessions({ agents: [agent('a')], prs })
+    let isWaiting = true
+    const w = { ...s.w, hasProposal: () => isWaiting }
+    const c = mergeCleanup(w)
+    await c.tick()
+    prs.a = []
+    await c.gone({ pr: merged(1), state: 'merged' })
+    await c.tick()
+    assert.deepEqual(s.closed, [])
+    const again = mergeCleanup(w)
+    await again.tick()
+    assert.deepEqual(s.closed, [])
+    isWaiting = false
+    await again.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('two PRs merged weeks apart both count, and a merge no session waits on is forgotten', async () => {
+    const WEEK = 7 * 24 * 3600_000
+    const prs: Record<string, number[]> = { a: [1, 2] }
+    const s = sessions({ agents: [agent('a')], prs })
+    let now = 1000
+    const w = { ...s.w, now: () => now }
+    const c = mergeCleanup(w)
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    await c.gone({ pr: merged(9), state: 'merged' })
+    prs.a = [2]
+    now += 2 * WEEK
+    await c.tick()
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8')).merged), [merged(1).url])
+    await mergeCleanup(w).gone({ pr: merged(2), state: 'merged' })
     assert.deepEqual(s.closed, ['a'])
   })
 
@@ -353,6 +391,15 @@ describe('sessions', () => {
     list = [agent('b')]
     await c.tick()
     assert.deepEqual(s.closed, ['a', 'b'])
+  })
+
+  test('matches an older version saved by branch name alone are not trusted', async () => {
+    writeFileSync(file, JSON.stringify({ v: 1, matched: { a: [merged(1).url] }, merged: {} }))
+    const s = sessions({ agents: [agent('a')], prs: { a: [] } })
+    const c = mergeCleanup(s.w)
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
   })
 
   test('the matches survive a restart', async () => {

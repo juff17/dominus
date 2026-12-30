@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, unlinkSync } from 'node:fs'
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { claim, holds, release } from '../agents/lifetime.ts'
+import { carryOver } from '../agents/carry-over.ts'
+import { claim, claimSoon, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
 import type { Job } from '../agents/stopped.ts'
 import { createAgentd } from '../agents/tick.ts'
@@ -19,6 +20,10 @@ import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import type { CarryOn } from '../services/carry-on.ts'
+import { loginId } from '../services/monitors/resume.ts'
+import { noteLostStarts } from '../services/lost-starts.ts'
+import { monitorsDir } from '../services/monitors/attach.ts'
+import { writeNote } from '../services/notes.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
@@ -60,6 +65,7 @@ export const BUILD = buildVersion()
 export const IDLE_EXIT_MS = 60_000
 const PUBLISH_MS = 1000
 const START_LOCK_MS = 8000
+const CLAIM_WAIT_MS = 4000
 const MCP_DRAIN_MS = 2000
 const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
@@ -120,7 +126,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...mediaRoutes(ctx),
     ...dictationRoutes(ctx),
     ...diagramRoutes(ctx, diagrams),
-    ...noteRoutes(ctx),
+    ...noteRoutes(ctx, logs.reports.dismissed),
     ...logRoutes(ctx, logs),
     ...watcherRoutes(ctx, logs),
     ...historyRoutes(ctx, past, { of: pastLinks.of, version: pastLinks.version, ticketUrl: tickets.svc.url }, reopening),
@@ -303,7 +309,7 @@ async function main(): Promise<void> {
     lastUsed = Date.now()
   }
   try {
-    if (!claim(pidFile, process.pid, isDominusd)) {
+    if (!(await claimSoon(() => claim(pidFile, process.pid, isDominusd), () => answers(sock), CLAIM_WAIT_MS))) {
       log.debug('already running', { pid: process.pid })
       return
     }
@@ -313,10 +319,18 @@ async function main(): Promise<void> {
       return
     }
     retireAgentd()
+    carryOver(loginId(join(RUN, 'login')))
     moveCheckoutEnv(dirname(CONF))
     const made = createContext(log)
     ctx = made
     heldStarts.onChange(() => made.publish())
+    noteLostStarts({
+      holds: heldStarts,
+      file: join(monitorsDir(), 'held-starts.json'),
+      note: (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }),
+      later: (run, ms) => void setTimeout(run, ms).unref(),
+      log,
+    })
     tok = tokens()
     past = openHistory(ctx)
     diagrams = openDiagrams(ctx, past)
@@ -360,6 +374,8 @@ async function main(): Promise<void> {
   const stop = async (reason: string) => {
     if (stopping) {
       log.warn('stopped before tabs cleared', { pid: process.pid, reason })
+      await approvalsSettled()
+      sharedEngine().saveUnsaved()
       process.exit(0)
     }
     stopping = true
@@ -408,7 +424,8 @@ async function main(): Promise<void> {
       if (!stopping && still()) void stop(reason)
     })
   }
-  const idleNow = () => !stay && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const isAskingTrust = () => heldStarts.list().some(r => r.starts.some(s => !s.isAuto))
+  const idleNow = () => !stay && !isAskingTrust() && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()

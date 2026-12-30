@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { CoderId } from '../agents/coders/coder.ts'
 import { type AgainResult, heldStarts } from '../agents/holds.ts'
@@ -8,8 +8,9 @@ import { isTrusted } from '../agents/trust.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { CLAUDE_DIR, RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
+import { CLAUDE_DIR, RUN, bin, expandHome, hasClaude, stable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
+import { t } from '../core/text.ts'
 import type { AgentServices } from '../services/agents.ts'
 import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, CommentState, chatService, readAsked, typedOf } from '../services/logs/chat.ts'
 import { type Pane, TimeMode } from '../services/logs/context.ts'
@@ -39,13 +40,9 @@ const GATHER_MS = 3000
 
 export type Logs = { hub: LogHub; chats: ChatService; watchers: WatcherService; reports: ReportBook }
 
-const stable = (program: string): string => {
-  const link = join(currentLink(installRoot()), 'backend', 'bin', basename(program))
-  return isRunnable(link) ? link : program
-}
 const picked = (v: string, fallback: string): string => (v === 'default' ? fallback : v)
 const started = (r: Result<{ name: string; jobId?: string; isHeld?: boolean }>): ActionResult => ({ ...actionBody(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}), ...(r.data?.isHeld ? { isHeld: true } : {}) })
-const hasClaudeTranscript = (sessionId: string, cwd: string): boolean => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId, cwd }) !== null
+const isAntigravity = (sessionId: string): boolean => sessionId !== '' && findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId, cwd: '', coder: CoderId.Antigravity }) !== null
 const holdKey = (id: string): string => `log watcher ${id}`
 
 export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: string) => boolean = () => false): Logs {
@@ -61,10 +58,15 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
     const st = ctx.state()
     return st?.isListed ? st.agents : null
   }
+  const noClaude = (): ActionResult => {
+    log.warn('logs agent not started', { reason: 'claude not found' })
+    return { isOk: false, message: t('logs.noClaude') }
+  }
   const chats = chatService({
     hub,
     agents: listed,
     start: async (env, again) => {
+      if (!hasClaude()) return noClaude()
       const v = settings()
       return started(await svc.start({ kind: 'logs', role: LogsRole.Chat, cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
     },
@@ -91,8 +93,9 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
   const nameOf = (x: { name: string }): string => `watch ${x.name}`.slice(0, 60)
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
+    if (!hasClaude()) return noClaude()
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume, ...(hasClaudeTranscript(resume, x.cwd) ? { coder: CoderId.Claude } : {}) } : {}) }, again, holdKey(x.id)))
+    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
   }
   const watchers = watcherService({
     hub,
@@ -100,6 +103,7 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
     agents: listed,
     start: begin,
     resume: (x, prompt, again) => begin(x, prompt, again, x.session || x.jobId),
+    isAntigravity,
     dropHold: x => heldStarts.drop(`${holdKey(x.id)}\n${nameOf(x)}`),
     isHeld: x => heldStarts.waiting(`${holdKey(x.id)}\n${nameOf(x)}`) !== null,
     isTrusted: dir => isTrusted(dir),

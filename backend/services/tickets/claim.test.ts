@@ -66,6 +66,54 @@ test('a ticket someone took or moved while the repo was looked for is not taken 
   assert.ok(prompt().includes('\nStatus: In Review\n'))
 })
 
+test('a ticket a teammate took since the board was read is left to them, and the user and the worker are told', async t => {
+  const { tr, s, fx, prompt } = world(t)
+  const calls: string[] = []
+  tr.assign = async key => (calls.push(`assign ${key}`), { ok: true, value: null })
+  tr.move = async key => (calls.push(`move ${key}`), { ok: true, value: { status: 'In Progress' } })
+  await fx.refresh()
+  const taken = structuredClone(BOARD)
+  taken.unassigned = taken.unassigned.filter(x => x.key !== 'ENG-1')
+  tr.board = async () => ({ ok: true, value: structuredClone(taken) })
+  tr.standing = async () => ({ ok: true, value: { statusId: '3', assignee: { id: 'other-1', name: 'Robin Vale' } } })
+  const r = await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.deepEqual([calls, r.isOk, r.tone], [[], true, 'warn'])
+  assert.match(r.message, /Robin Vale has the ticket in Jira now/)
+  assert.ok(prompt().includes('\nStatus: In Progress\n'))
+  assert.match(prompt(), /Note: The ticket is assigned to someone else/)
+  await new Promise(done => setImmediate(done))
+  assert.equal(s.board?.unassigned.some(x => x.key === 'ENG-1'), false, 'the board is read again')
+})
+
+test('a ticket moved on in Jira since the board was read is assigned, not moved back', async t => {
+  const { tr, fx, prompt } = world(t)
+  const calls: string[] = []
+  tr.assign = async key => (calls.push(`assign ${key}`), { ok: true, value: null })
+  tr.move = async key => (calls.push(`move ${key}`), { ok: true, value: { status: 'In Progress' } })
+  await fx.refresh()
+  tr.standing = async () => ({ ok: true, value: { statusId: '4' } })
+  assert.equal((await fx.start(BOARD.unassigned[0], 'work', false)).tone, 'ok')
+  assert.ok(prompt().includes('\nStatus: In Review\n'))
+  tr.standing = async () => ({ ok: true, value: { statusId: 'off the board' } })
+  await fx.start(BOARD.unassigned[1], 'work', false)
+  assert.deepEqual(calls, ['assign ENG-1', 'assign ENG-2'])
+})
+
+test('a ticket Jira can’t be asked about is neither assigned nor moved, and the start says so', async t => {
+  const { tr, fx, prompt } = world(t)
+  tr.assign = async () => assert.fail('it was assigned blindly')
+  tr.move = async () => assert.fail('it was moved blindly')
+  await fx.refresh()
+  for (const standing of [async () => ({ ok: false, why: 'limited', err: 'HTTP 429' }) as const, async () => Promise.reject(new Error('HTTP 429'))]) {
+    tr.standing = standing
+    // ast-grep-ignore: await-in-loop
+    const r = await fx.start(BOARD.unassigned[0], 'work', false)
+    assert.deepEqual([r.isOk, r.tone], [true, 'warn'])
+    assert.match(r.message, /wasn’t assigned to you or moved: HTTP 429/)
+    assert.match(prompt(), /Note: The hub couldn't read the ticket in the tracker \(HTTP 429\)/)
+  }
+})
+
 test('a refused assign or move still starts the worker, and the hub tells it so', async t => {
   const { tr, s, fx, prompt } = world(t)
   tr.assign = async () => ({ ok: false, why: 'auth', err: 'HTTP 403' })

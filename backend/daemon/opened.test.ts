@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -81,6 +81,7 @@ test('a session that opened PRs on several branches closes only once every one o
     agents: () => [parent],
     prsOf: ctx.listedPrsOf,
     isOpeningPr: () => false,
+    hasProposal: () => false,
     closable: () => 'yes' as never,
     close: async a => {
       closed.push(a.id)
@@ -117,6 +118,7 @@ test('a session whose first PR merged stays open while its other PRs wait in App
     agents: () => [parent],
     prsOf: ctx.workPrsOf,
     isOpeningPr: ctx.isOpeningPr,
+    hasProposal: a => waiting.some(p => p.claude_session === a.id),
     closable: () => 'yes' as never,
     close: async a => {
       closed.push(a.id)
@@ -143,7 +145,11 @@ test('a session whose first PR merged stays open while its other PRs wait in App
   read = { ...read, prs: [] }
   waiting = [proposal('p2', { kind: 'jira' }), proposal('p3', { claude_session: 'a2' })]
   await c.gone({ pr: { ...mr('o/web', 5), forge: 'gl' } as never, state: 'merged' })
-  assert.deepEqual(closed, ['a1'], 'only a PR of its own holds a session')
+  assert.deepEqual(closed, [], 'a Jira comment waits in Approvals')
+
+  waiting = waiting.slice(1)
+  await c.tick()
+  assert.deepEqual(closed, ['a1'], 'only a proposal of its own holds a session')
 })
 
 test('a PR just opened on a host that can’t be read holds its session, and one that never got listed doesn’t', () => {
@@ -185,6 +191,7 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
     agents: () => agents,
     prsOf: ctx.workPrsOf,
     isOpeningPr: ctx.isOpeningPr,
+    hasProposal: () => false,
     closable: () => 'yes' as never,
     close: async a => {
       closed.push(a.id)
@@ -198,6 +205,20 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   assert.deepEqual(closed, [])
   await c.gone({ pr: { ...mr('o/api', 4), forge: 'gl' } as never, state: 'merged' })
   assert.deepEqual(closed, ['by-pr', 'by-ticket'])
+})
+
+test('a session on main works on your PR from main, not on someone else’s', () => {
+  const cwd = join(root, 'clone')
+  mkdirSync(join(cwd, '.git'), { recursive: true })
+  writeFileSync(join(cwd, '.git', 'config'), '[remote "origin"]\n\turl = git@gitlab.com:o/api.git\n')
+  const onMain = { ...parent, cwd, branch: 'main' } as Agent
+  const theirs = { ...mr('o/api', 8), head: 'main', mine: false }
+  const ctx = createContext(logger('dominusd'))
+  ctx.prsFrom(() => [{ ...hosts[0], prs: [theirs, { ...mr('o/api', 9), head: 'main', mine: true }] } as unknown as HostResult])
+  assert.deepEqual(ctx.prsOf(onMain).map(p => p.ref), ['!8', '!9'])
+  assert.deepEqual(ctx.workPrsOf(onMain).map(p => p.ref), ['!9'])
+  assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:check ${theirs.url} --review-only` }).map(p => p.ref), ['!8', '!9'])
+  assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:pr-babysit ${mr('o/api', 7).url}` }), [], 'a monitor of another PR only runs in that folder')
 })
 
 test('a ticket’s worker is not counted as a reviewer of its PRs', () => {

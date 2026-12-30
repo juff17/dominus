@@ -17,7 +17,7 @@ const FAILED_KEEP_MS = 3 * 24 * 3600_000
 const STARTING_MS = 30_000
 const FINISHED = new Set(['done', 'stopped'])
 
-export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string; coder?: HookedId }
+export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; branch: string; startedAt: number; live: boolean; state: string; endedAt?: number; coder?: HookedId }
 
 export const isFinished = (j: Pick<Job, 'state'>): boolean => FINISHED.has(j.state)
 
@@ -80,7 +80,7 @@ export function jobPlacer(claudeDir: string): (jobs: readonly Job[]) => Job[] {
 export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>, now: number): Job[] =>
   jobs.filter(j => !j.live && !live.has(j.sessionId) && now - j.startedAt >= STARTING_MS)
 
-export const shown = (j: Job, since: number, now: number): boolean => j.state !== 'failed' || now - since < FAILED_KEEP_MS
+export const shown = (j: Job, since: number, now: number): boolean => j.state !== 'failed' || now - Math.max(since, j.endedAt ?? 0) < FAILED_KEEP_MS
 
 export type Head = { prompt: string; said: string; names: Names; branch: string }
 

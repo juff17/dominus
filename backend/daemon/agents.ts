@@ -14,7 +14,8 @@ import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, TABS_SOCKET, bin, claudeBin, expandH
 import { createHost } from '../agents/coders/host.ts'
 import { isDir } from '../core/repos.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
-import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
+import { type CleanupWorld, closeWithTree } from '../services/close-cleanup.ts'
+import { writeNote } from '../services/notes.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
@@ -38,26 +39,21 @@ export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
-  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
+  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), get claude() { return claudeBin() }, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
 }
 
 function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
-  const w: CloseWorld = {
+  const w: CleanupWorld = {
     settings,
     git: gitSync,
-    agents: () => ctx.agents(),
+    agents: () => (ctx.state()?.isListed ? ctx.agents() : null),
     propose: (req, session) => sharedEngine().propose(req, { session, pane: '', tmux: '' }),
+    note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     log: ctx.log,
   }
   return {
     ...svc,
-    close: async (a, place, o) => {
-      const r = await svc.close(a, place, o)
-      if (!r.isOk) return r
-      const tree = await cleanSessionTree(a, w)
-      const said = tree.kind === 'removed' ? t('hub.notes.treeRemoved', { path: tree.path }) : tree.kind === 'asked' ? t('hub.notes.treeAsked', { path: tree.path }) : ''
-      return said ? { ...r, message: [r.message, said].filter(Boolean).join(' ') } : r
-    },
+    close: (a, place, o) => closeWithTree(a, () => svc.close(a, place, o), o?.isAsked ?? false, w),
   }
 }
 
@@ -192,7 +188,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const q = closeQuestion(a, place, true)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
-      const r = await svc.close(a, place, { whileBusy: true })
+      const r = await svc.close(a, place, { whileBusy: true, isAsked: true })
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
       if (r.isOk) ctx.agentClosed(a)
       return ok(body(r))

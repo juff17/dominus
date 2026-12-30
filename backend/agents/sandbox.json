@@ -56,6 +56,7 @@
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.local/state/agent-hub/test-env-secrets",
+        "~/.local/state/dominus",
         "~/.cache/ghostty-layout",
         "~/.cache/pr-babysit"
       ]

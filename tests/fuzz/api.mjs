@@ -81,7 +81,7 @@ export function hiddenErrors(dir) {
 
 /** @param {Awaited<ReturnType<typeof world>>} w */
 function addData(w) {
-  const state = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
+  const state = join(w.box.env.XDG_STATE_HOME, 'dominus')
   const approvals = join(state, 'approvals')
   const read = id => JSON.parse(readFileSync(join(approvals, `${id}.json`), 'utf8'))
   for (const name of ['api', 'web']) for (const file of ['login.js', 'old.js']) writeFileSync(join(w.root, 'projects', name, file), 'export const x = 1\n')

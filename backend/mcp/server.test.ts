@@ -64,6 +64,14 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   assert.equal(r.tools.find(t => t.name === 'propose_push')?.annotations.readOnlyHint, false)
 })
 
+test('ticket_fields reads the chosen board, or with a draft’s id the board that draft is filed on', async () => {
+  const api = fakeApi()
+  await callTool(api, 'ticket_fields', {})
+  await callTool(api, 'ticket_fields', { id: 'd0mz3k1a2b3c4' })
+  await callTool(api, 'ticket_fields', { id: 'd0mz3k1a2b3c4', fresh: true, all: true })
+  assert.deepEqual(api.calls.map(c => c.path), ['/v1/tickets/fields', '/v1/tickets/fields?draftId=d0mz3k1a2b3c4', '/v1/tickets/fields?draftId=d0mz3k1a2b3c4&fresh=true&all=true'])
+})
+
 test('what it refuses: not JSON, not a request, a method it lacks; a notification gets no answer', async () => {
   const api = fakeApi()
   assert.equal((await handle('{oops', cx(api)))?.error?.code, -32700)

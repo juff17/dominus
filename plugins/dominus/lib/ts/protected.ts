@@ -59,8 +59,12 @@ export function testEnvFiles(): string[] {
 }
 
 const HEADER_SCRIPT = /\bmcp-headers(?:\.ts)?(?![\w.-])/
+const PLAIN_PATH = String.raw`(?:[\w./~][\w./~-]*|'[\w./~][\w./~-]*'|"[\w./~][\w./~-]*")`
+const PLAIN_COUNT = String.raw`(?:-[nc] ?\d+|-\d+)`
+const LINE_RANGE = String.raw`(?:\d+(?:,\d+)?p|'\d+(?:,\d+)?p'|"\d+(?:,\d+)?p")`
+const PLAIN_READ = new RegExp(`^ *(?:cat|(?:head|tail)(?: +${PLAIN_COUNT})?|sed +-n +${LINE_RANGE})(?: +${PLAIN_PATH})+ *$`)
 const MCP_PORT = contract.ports.mcp
-export const mcpWords = (env = process.env): RegExp[] => {
+export const mcpWords = (command: string, env = process.env): RegExp[] => {
   const ports = [String(MCP_PORT.default), env[MCP_PORT.env] ?? ''].filter(p => /^\d{2,5}$/.test(p))
-  return [HEADER_SCRIPT, new RegExp(`(?:127(?:\\.\\d+){3}|localhost|0\\.0\\.0\\.0|\\[::1?\\])[:/](?:${ports.join('|')})\\b|\\$\\{?${MCP_PORT.env}\\b`)]
+  return [...(PLAIN_READ.test(command) ? [] : [HEADER_SCRIPT]), new RegExp(`(?:127(?:\\.\\d+){3}|localhost|0\\.0\\.0\\.0|\\[::1?\\])[:/](?:${ports.join('|')})\\b|\\$\\{?${MCP_PORT.env}\\b`)]
 }

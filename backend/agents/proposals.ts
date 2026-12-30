@@ -73,6 +73,7 @@ export type Proposal = {
   authors?: string[]
   isWatched?: boolean
   pushes_to?: string
+  scheduled_by?: string
   job?: ProposalJob
   result?: { message?: string; at?: number; isFinal?: boolean }
 }

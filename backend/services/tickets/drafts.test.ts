@@ -148,6 +148,24 @@ test('a refused draft whose note is still open goes back to revising when you ch
   assert.equal(editByUser(no, { body: 'mine', version: 1 }, NOW).state, 'revising')
 })
 
+test('a ticket that may already be in Jira keeps its warning through notes, saves, a restart and a try that fails, until it is filed', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
+  const by = (d: typeof v1) => [d.state, d.refused?.by]
+  for (const why of ['unsure', 'stopped'] as const) {
+    const asked = addNote(filedRefused(startFiling(v1, 1, NOW), why, 'timed out after 20 s', NOW), { text: 'shorten it' }, NOW + 1)
+    assert.deepEqual(by(asked.draft), ['revising', why])
+    const same = saveByAgent(asked.draft, { title: 'T', body: 'b', version: 1, answering: [asked.note.id] }, NOW + 2)
+    const v2 = saveByAgent(asked.draft, { title: 'T', body: 's', version: 1, answering: [asked.note.id] }, NOW + 2)
+    assert.deepEqual([by(same), by(v2)], [['ready', why], ['ready', why]])
+    assert.deepEqual(by(draftOf(JSON.parse(JSON.stringify(v2))) ?? v1), ['ready', why])
+    assert.deepEqual(by(filedOk(startFiling(v2, 2, NOW + 3), { key: 'AB-1', url: '', at: NOW, attached: 0 })), ['filed', undefined])
+    const again = filedRefused(startFiling(v2, 2, NOW + 3), 'tracker', 'HTTP 429', NOW + 4)
+    assert.deepEqual([by(again), again.refused?.err], [['refused', why], 'HTTP 429'])
+  }
+  const told = addNote(filedRefused(v1, 'tracker', 'Component is required', NOW), { text: 'set it' }, NOW + 1)
+  assert.deepEqual(by(told.draft), ['revising', undefined], 'a plain refusal is over once the user acts on it')
+})
+
 test('a writer whose start ends after its draft is filed is marked to close', () => {
   const saved = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
   const link = { name: 'draft-t', at: NOW, jobId: 'job2' }

@@ -139,6 +139,8 @@ export async function checkLogin(fetch: FetchLike, c: JiraLogin, timeoutMs = 100
   }
 }
 
+export const isSprintless = (e: unknown): boolean => e instanceof JiraFailed && e.status === 400
+
 export const trimSite = (site: string): string => site.trim().replace(/\/+$/, '')
 export const siteUrl = (site: string): string => {
   const s = trimSite(site)
@@ -197,6 +199,8 @@ export function pickSprint(values: unknown): { sprint: Sprint | null; others: st
   return { sprint: active[0] ?? null, others: active.slice(1).map(s => s.name), next: future[0] }
 }
 
+const personOf = (v: unknown): Person | undefined => (str(rec(v).accountId) ? { id: str(rec(v).accountId), name: str(rec(v).displayName) } : undefined)
+
 function parseTicket(issue: unknown, site: string, columns: readonly Column[], pointsField: string): Ticket | null {
   const i = rec(issue)
   const f = rec(i.fields)
@@ -204,7 +208,6 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
   const statusId = str(rec(f.status).id)
   const column = columns.find(c => c.statusIds.includes(statusId))
   if (!key || !column) return null
-  const a = rec(f.assignee)
   return {
     key,
     title: str(f.summary),
@@ -216,7 +219,7 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
     priorityIcon: iconPath(str(rec(f.priority).iconUrl), site),
     points: pointsField ? maybeNum(f[pointsField]) : undefined,
     parent: str(rec(rec(f.parent).fields).summary) || undefined,
-    assignee: str(a.accountId) ? { id: str(a.accountId), name: str(a.displayName) } : undefined,
+    assignee: personOf(f.assignee),
     updated: str(f.updated),
   }
 }
@@ -304,11 +307,12 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     const [conf, statuses, sprints] = await Promise.all([
       call(`${b}/rest/agile/1.0/board/${id}/configuration`),
       call(`${b}/rest/api/3/status`).catch((e: unknown) => {
-        log.debug('statuses not fetched', { err: errorMessage(e) })
+        if (!(e instanceof JiraFailed && e.why === Why.Auth)) throw e
+        log.warn('statuses not fetched', { err: errorMessage(e) })
         return []
       }),
       call(`${b}/rest/agile/1.0/board/${id}/sprint?state=active,future&maxResults=50`).catch((e: unknown) => {
-        if (!(e instanceof JiraFailed && e.status === 400)) throw e
+        if (!isSprintless(e)) throw e
         log.debug('board has no sprints', { id: config.boardId })
         return { values: [] }
       }),
@@ -423,6 +427,18 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         const f = fail(e)
         log.warn('ticket text not fetched', { id: key, ms: now() - started, why: f.why, err: f.err })
         return f
+      }
+    },
+    async standing(key) {
+      const gone = missing()
+      if (gone) return gone
+      try {
+        const f = rec(rec(await call(`${await base()}/rest/api/3/issue/${encodeURIComponent(key)}?fields=assignee,status`)).fields)
+        const statusId = str(rec(f.status).id)
+        if (!statusId) throw new JiraFailed(Why.Failed, `No status for ${key}`)
+        return { ok: true, value: { statusId, assignee: personOf(f.assignee) } }
+      } catch (e) {
+        return fail(e)
       }
     },
     async assign(key, accountId) {

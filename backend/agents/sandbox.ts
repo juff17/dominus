@@ -48,6 +48,7 @@ const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/logs': null,
   '~/.local/state/agent-hub/images': null,
   '~/.local/state/agent-hub/test-env-secrets': null,
+  '~/.local/state/dominus': null,
   '~/.cache/pr-babysit': null,
   '~/.cache/ghostty-layout': null,
 }

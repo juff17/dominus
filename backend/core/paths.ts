@@ -1,6 +1,6 @@
 import { accessSync, constants, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dir, file, socket } from './contract.ts'
 import { errCode, errorMessage, logger, warnOnce } from './log.ts'
@@ -65,6 +65,8 @@ export function claudeBin({ env: e = env, read = p => readFileSync(p, 'utf8'), r
   return places.find(p => p && runnable(p)) ?? 'claude'
 }
 
+export const hasClaude = (): boolean => isRunnable(claudeBin())
+
 export function agyBin({ env: e = env, runnable = isRunnable }: Pick<ClaudeBinOptions, 'env' | 'runnable'> = {}): string {
   if (e.DOMINUS_AGY) return e.DOMINUS_AGY
   const home = e.HOME || homedir()
@@ -78,6 +80,11 @@ export const JOBS_SOCKET = socket('jobs')
 export const CONF = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export const bin = (name: string): string => join(CONF, 'bin', name)
+
+export const stable = (program: string, root = installRoot()): string => {
+  const link = join(currentLink(root), 'backend', 'bin', basename(program))
+  return isRunnable(link) ? link : program
+}
 
 export const expandHome = (p: string): string => (p === '~' ? homedir() : p.startsWith('~/') ? homedir() + p.slice(1) : p)
 export const tilde = (p: string): string => {

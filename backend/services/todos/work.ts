@@ -3,9 +3,8 @@ import { type Image, renumber } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
-import { launch } from '../../agents/launch.ts'
+import { launch, worktreeRepo } from '../../agents/launch.ts'
 import type { Host } from '../../agents/coders/host.ts'
-import { isCheckout } from '../../agents/sandbox.ts'
 import { type SkillWorld, workSkill } from '../../agents/work-skill.ts'
 import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
@@ -100,9 +99,10 @@ export function todoServices(w: TodoWorld): TodoServices {
     if (refused) return { error: refused }
     let spec = { ...asked, sandbox: sandboxed(Starter.Todo, values), ...(skill ? { skill } : {}) }
     let plan = launch(spec)
-    if (plan.refused && spec.worktree && isCheckout(spec.cwd)) {
-      const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, spec.cwd, plan.name, dir => `worktree-${dir}`)
-      if ('err' in made) return { error: t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: made.err }) }
+    const repo = worktreeRepo(spec, plan)
+    if (repo) {
+      const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, repo, plan.name, dir => `worktree-${dir}`)
+      if ('err' in made) return { error: t('agents.sandbox.worktreeFailed', { path: repo, err: made.err }) }
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }

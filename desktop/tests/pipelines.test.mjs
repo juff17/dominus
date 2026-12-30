@@ -30,7 +30,7 @@ before(async () => {
       const at = new Date(Date.now() - 60_000).toISOString()
       const content = `<task-notification>\n<task-id>t1</task-id>\n<summary>Monitor event: "PR #77 pipeline"</summary>\n<event>${LINES.join('\n').replaceAll('>', '&gt;')}</event>\n</task-notification>`
       appendFileSync(join(projects, file), `${JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content } })}\n`)
-      const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+      const approvals = join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
       const pr = { key: 'github.com/jd/gizmo/pipelines/5', url: 'https://github.com/jd/gizmo/actions/runs/5', host: 'github.com', project: PROJECT, forge: 'github', repo: REPO_NAME, ref: 'run #5', isPipeline: true }
       writeFileSync(join(approvals, '1010-deploy.json'), JSON.stringify({ status: 'pending', session: 's-mon', claude_session: 's-mon', id: '1010-deploy', kind: 'deploy', at: Date.now() - 60_000, title: 'run #5 · Deploy: production', subject: 'run #5', action: 'Deploy', detail: 'production', pr, job: { id: '9', name: 'production', sha: C } }))
     },

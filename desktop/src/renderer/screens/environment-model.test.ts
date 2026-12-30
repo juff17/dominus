@@ -85,4 +85,6 @@ test('what you type while an environment is saved stays, on the environment that
   const other = draftOf(QA)
   assert.equal(afterSave(other, sent, saved), other, 'another one opened meanwhile stays open')
   assert.equal(afterSave(null, sent, saved), null)
+  const blank = draftOf(null)
+  assert.equal(afterSave(blank, sent, saved), blank, 'a new one added meanwhile stays new, so saving it never overwrites the first')
 })

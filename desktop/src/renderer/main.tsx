@@ -27,6 +27,7 @@ import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { UpdateNotice } from './screens/updatenotice.tsx'
 import { linkClicks } from './screens/worklinks.ts'
+import { showSent } from './screens/logs/state.ts'
 import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
 import { Banner, CloseButton } from './parts.tsx'
@@ -136,6 +137,7 @@ function PopOut({ at }: { at: PopAddress }) {
       </div>
       {dialog === Dialog.NewAgent && <NewAgent />}
       {question && <AskDialog key={question.text} q={question} />}
+      <TermPanel />
       <div class="toasts">
         <ToastNote />
       </div>
@@ -212,9 +214,19 @@ function App() {
 
 if (popped?.kind === PopKind.Agent) pin({ screen: Screen.Session, agentId: popped.id, tab: popped.tab })
 else if (popped) pin({ screen: popped.page })
-else pin(routeOfHash(location.hash) ?? { screen: pageOf(location.hash.slice(1)) })
+else {
+  const sent = routeOfHash(location.hash)
+  pin(sent ?? { screen: pageOf(location.hash.slice(1)) })
+  if (sent) showSent(sent)
+}
 let visits = 0
-if (!popped) D().win.onGo(route => void go({ ...route, visit: ++visits }))
+if (!popped)
+  D().win.onGo(
+    route =>
+      void go({ ...route, visit: ++visits }).then(isThere => {
+        if (isThere) showSent(route)
+      }),
+  )
 startLive()
 startWindows()
 if (!(await loadFonts())) say({ isOk: false, message: 'Couldn’t load the app’s fonts, so text may look different.' })

@@ -4,7 +4,7 @@ import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
 import { type TestRun, openTestRun, setTestEnv } from '../../agents/test-env.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { bin, tilde } from '../../core/paths.ts'
+import { bin, stable, tilde } from '../../core/paths.ts'
 import { Browser, SWITCHED, environmentLine } from '../../core/prompts/environment.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -28,7 +28,7 @@ export function pickEnvironment(key: string, role: Role, scope: Scope, id: strin
   }
   let run: TestRun | null = null
   return {
-    line: environmentLine(e, tilde(bin('dominus-env'))),
+    line: environmentLine(e, tilde(stable(bin('dominus-env')))),
     open: () => {
       try {
         run = (io.testRun ?? openTestRun)({ name: e.name, values: e.values })
@@ -69,7 +69,7 @@ export async function useEnvironment(caller: Caller, asked: string, v: Settings,
   const { id, hasSlot } = (io.set ?? setTestEnv)(caller, { name: e.name, values: e.values })
   const browser = hasSlot && (await isBrowserReloaded(caller, io.reload)) ? Browser.Names : Browser.Script
   log.info('environment set from chat', { id: caller.id, job: caller.jobId, env: found.id, browser })
-  const command = `${tilde(bin('dominus-env'))}${hasSlot ? '' : ` --run ${id}`}`
+  const command = `${tilde(stable(bin('dominus-env')))}${hasSlot ? '' : ` --run ${id}`}`
   return { line: [environmentLine(e, command, browser), ...(browser === Browser.Names ? [SWITCHED] : [])].join(' ') }
 }
 

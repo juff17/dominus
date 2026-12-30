@@ -23,7 +23,7 @@ after(async () => {
 })
 
 const mine = (method, path, body) => api.call(method, path, body, mcp)
-const fileOf = id => join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${id}.json`)
+const fileOf = id => join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`)
 const retries = () => w.calls('forge-calls').filter(c => c.includes('-X')).map(c => c.at(-1))
 const flakyGate = async gate => {
   const rules = (await api.get('/v1/automations')).body.rules.filter(r => r.app === 'gitlab' && r.event === 'flaky')

@@ -9,7 +9,8 @@ import { rulesWith } from '../settings/rule-fixtures.test.ts'
 import type { Agent } from '../agents/classify.ts'
 import { runSync } from '../core/proc.ts'
 import type { Settings } from '../settings/catalog.ts'
-import { type CloseWorld, cleanSessionTree, sessionTree } from './close-cleanup.ts'
+import { type CloseWorld, agentsIn, cleanSessionTree, closeWithTree, sessionTree } from './close-cleanup.ts'
+import { ok } from './result.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'close-cleanup-')))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -103,6 +104,8 @@ test('the main checkout, and a worktree another session still uses, are never to
   const other = agent('b', join(path, 'src'))
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true, [agent('a', path), other]).w), { kind: 'shared' })
   assert.ok(existsSync(path))
+  assert.deepEqual(await cleanSessionTree(agent('a', path), world(true, [{ ...other, stopped: true }]).w), { kind: 'shared' }, 'a stopped agent can be restarted, and needs its folder')
+  assert.deepEqual(await cleanSessionTree(agent('a', path), { ...world(true).w, agents: () => null }), { kind: 'shared' }, 'just after a start, who uses it isn’t known yet')
   sh(path, 'checkout', '-q', '--detach')
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true).w), { kind: 'none' })
   assert.ok(existsSync(path) && existsSync(repo))
@@ -123,4 +126,43 @@ test('when git cannot check or remove the worktree, or Approvals refuses the que
     assert.ok(existsSync(path), broken)
     assert.notEqual(sh(repo, 'branch', '--list', 'AB-9-fix'), '', broken)
   }
+})
+
+function nested(repo: string, branch: string, at = join(repo, '.claude', 'worktrees', branch)): string {
+  sh(repo, 'worktree', 'add', '-q', '-b', branch, at, 'HEAD')
+  sh(at, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`)
+  return at
+}
+
+test('a worktree nested under its branch name is the one deleted, never the folder it shares with others', async () => {
+  const { repo } = checkout()
+  const path = nested(repo, 'feature/AB-10-new')
+  const beside = nested(repo, 'feature/AB-11-other')
+  assert.deepEqual(sessionTree(join(path, 'src')), { repo, path })
+  assert.equal(sessionTree(join(repo, '.claude', 'worktrees', 'feature')), null)
+  assert.deepEqual(agentsIn(path, [agent('b', beside), agent('c', join(path, 'src'))]).map(a => a.id), ['c'])
+  const { w } = world(true, [agent('a', path), agent('b', beside)])
+  assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'removed', path, branch: 'feature/AB-10-new' })
+  assert.deepEqual([existsSync(path), existsSync(beside)], [false, true])
+})
+
+test('a worktree that holds another worktree stays', async () => {
+  const { repo, path } = checkout()
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+  const inner = nested(repo, 'AB-12-inner', join(path, 'inner'))
+  assert.deepEqual(await cleanSessionTree(agent('a', path), world(true).w), { kind: 'shared' })
+  assert.ok(existsSync(inner))
+})
+
+test('a close whose worktree could not be deleted says so, and one nobody asked for leaves a note', async () => {
+  const { path } = checkout()
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+  const { w } = world(true)
+  const notes: string[][] = []
+  const failing = { ...w, git: ((cwd, args) => (args.includes('remove') ? { ok: false, out: '', err: 'it is locked\n', exit: 128 } : w.git(cwd, args))) as CloseWorld['git'], note: (...said: string[]) => void notes.push(said) }
+  const said = `Couldn’t delete its worktree ${path}: it is locked`
+  const asked = await closeWithTree(agent('a', path), async () => ok('Closed'), true, failing)
+  assert.deepEqual([asked.isOk, asked.tone, asked.message, notes], [true, 'warn', `Closed ${said}`, []])
+  await closeWithTree(agent('a', path), async () => ok('Closed'), false, failing)
+  assert.deepEqual(notes, [['a', said, 'a']])
 })

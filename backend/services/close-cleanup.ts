@@ -3,10 +3,14 @@ import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
 import { realOf } from '../core/paths.ts'
+import { brief } from '../core/plain.ts'
+import { TREES, treeAt } from '../core/repos.ts'
+import { t } from '../core/text.ts'
 import { App, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { type Git, whatWouldBeLost } from './merge-cleanup.ts'
-import { branchAt, isSessionTree } from './proposals/worktree.ts'
+import { branchAt, holdsTrees, isSessionTree } from './proposals/worktree.ts'
+import { type Result, Tone } from './result.ts'
 
 const TreeOutcomeKind = { Off: 'off', None: 'none', Shared: 'shared' } as const
 type TreeOutcomeKind = (typeof TreeOutcomeKind)[keyof typeof TreeOutcomeKind]
@@ -19,24 +23,21 @@ export type TreeOutcome =
 export type CloseWorld = {
   settings: () => Settings
   git: Git
-  agents: () => readonly Agent[]
+  agents: () => readonly Agent[] | null
   propose: (req: Record<string, unknown>, session: string) => Promise<unknown>
   log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
 }
 
-const TREE = /^(.*)\/\.claude\/worktrees\/([^/]+)/
-
-export function sessionTree(cwd: string): { repo: string; path: string } | null {
-  const m = TREE.exec(cwd)
-  if (!m) return null
-  const repo = realOf(m[1])
-  return { repo, path: join(repo, '.claude', 'worktrees', m[2]) }
+const realCwd = (cwd: string): string => {
+  const m = TREES.exec(cwd)
+  return m ? join(realOf(m[1]), '.claude', 'worktrees', m[2]) : cwd
 }
 
-const inside = (cwd: string, path: string): boolean => {
-  const at = sessionTree(cwd)
-  return at !== null && at.path === path
-}
+export const sessionTree = (cwd: string): { repo: string; path: string } | null => treeAt(realCwd(cwd))
+
+const inside = (cwd: string, path: string): boolean => `${realCwd(cwd)}/`.startsWith(`${path}/`)
+
+export const agentsIn = (path: string, agents: readonly Agent[], but = ''): Agent[] => agents.filter(o => o.id !== but && inside(o.cwd, path))
 
 export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOutcome> {
   const rules = w.settings().automations
@@ -45,8 +46,9 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   const tree = a.cwd ? sessionTree(a.cwd) : null
   if (!tree || !isSessionTree(tree.repo, tree.path) || !statSync(tree.path, { throwIfNoEntry: false })?.isDirectory()) return { kind: TreeOutcomeKind.None }
   const { repo, path } = tree
-  if (w.agents().some(o => o.id !== a.id && !o.stopped && inside(o.cwd, path))) {
-    w.log.info('session worktree kept', { id: a.id, path, why: 'another session uses it' })
+  const agents = w.agents()
+  if (!agents || agentsIn(path, agents, a.id).length) {
+    w.log.info('session worktree kept', { id: a.id, path, why: agents ? 'another session uses it' : 'the sessions are not listed yet' })
     return { kind: TreeOutcomeKind.Shared }
   }
   const list = w.git(repo, ['worktree', 'list', '--porcelain'])
@@ -54,6 +56,10 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   if (!branch) {
     w.log.info('session worktree kept', { id: a.id, path, why: list.ok ? 'not a worktree on a branch' : 'worktrees unreadable' })
     return { kind: TreeOutcomeKind.None }
+  }
+  if (holdsTrees(list.out, path)) {
+    w.log.info('session worktree kept', { id: a.id, path, why: 'another worktree is inside it' })
+    return { kind: TreeOutcomeKind.Shared }
   }
   const lost = whatWouldBeLost(w.git, path, undefined)
   if (lost === null) {
@@ -83,4 +89,25 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   if (!deleted.ok) w.log.warn('session branch not deleted', { id: a.id, branch, err: deleted.err.trim() })
   w.log.info('session worktree removed', { id: a.id, path, branch, ok: deleted.ok })
   return { kind: 'removed', path, branch }
+}
+
+export type CleanupWorld = CloseWorld & { note: (title: string, message: string, session: string) => void }
+
+export async function closeWithTree(a: Agent, close: () => Promise<Result>, isAsked: boolean, w: CleanupWorld): Promise<Result> {
+  const r = await close()
+  if (!r.isOk) return r
+  const tree = await cleanSessionTree(a, w)
+  const say = (said: string): Result => ({ ...r, message: [r.message, said].filter(Boolean).join(' ') })
+  if (tree.kind === 'removed') return say(t('hub.notes.treeRemoved', { path: tree.path }))
+  if (tree.kind === 'asked') return say(t('hub.notes.treeAsked', { path: tree.path }))
+  if (tree.kind !== 'failed') return r
+  const said = t('hub.notes.treeFailed', { path: tree.path, err: brief(tree.err) })
+  if (!isAsked) {
+    try {
+      w.note(a.title, said, a.id)
+    } catch (err) {
+      w.log.error('session worktree note not written', { id: a.id, path: tree.path, err: errorMessage(err) })
+    }
+  }
+  return { ...say(said), tone: Tone.Warn }
 }
