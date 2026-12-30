@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { clickInRow, commentSource, isHeadless, launch, until } from './harness.mjs'
@@ -192,6 +192,8 @@ test('Changes: the files against main, side by side or inline, another base, key
   git('commit', '-qam', 'Set the cookie path')
   writeFileSync(join(api, 'login.js'), `${lines(20).map(l => (l === 'line 3' ? 'cookie path /' : l === 'line 18' ? 'line eighteen' : l)).join('\n')}\n`)
   writeFileSync(join(api, 'notes.md'), 'Why the path\n')
+  const turn = { type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: '**Fixed** the login bug: the session cookie had the wrong path.' }], stop_reason: 'end_turn' } }
+  appendFileSync(join(w.box.claude, 'projects', api.replace(/[^a-zA-Z0-9]/g, '-'), 's-done.jsonl'), `${JSON.stringify(turn)}\n`)
   try {
     await nav('session')
     await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
