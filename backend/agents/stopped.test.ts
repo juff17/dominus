@@ -38,6 +38,14 @@ test('the slug Claude Code gives a job later never replaces its title', t => {
   assert.equal(title(head(t, [...start, filler(600), ai(SLUG), filler(100), agent(SLUG), filler(20), ...turn]), SLUG), 'Fix session titles', 'a pair cut by where the end is read from')
 })
 
+test('the slug a hosted job starts under gives way to the title Claude writes, and a chosen name does not', t => {
+  const named = head(t, [user('Track the agent context'), ai('Agent context tracking')])
+  assert.equal(title(named, 'track-the-agent-context'), 'Agent context tracking')
+  assert.equal(title(named, 'new-session'), 'Agent context tracking', 'a blank start')
+  assert.equal(jobTitle({ name: 'monitor #91', nameSource: 'user' }, named, 'repo'), 'monitor #91')
+  assert.equal(title(head(t, [user('Track the agent context')]), 'track-the-agent-context'), 'track-the-agent-context', 'no title yet')
+})
+
 test('a rename late in a long transcript wins', t => {
   assert.equal(title(head(t, [user('go'), ai('Fix session titles'), filler(600), custom('Titles')])), 'Titles')
 })
