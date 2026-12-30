@@ -113,3 +113,43 @@ test('a browser nobody watches or uses for a while stops, and an old profile goe
   w.hub.sweep()
   assert.deepEqual([link.closed, existsSync(old)], [1, false])
 })
+
+test('a click the page holds, as for a confirm box, doesn’t hold up the answer to it', async () => {
+  const w = world()
+  await w.hub.attach(ID, w.link())
+  const [chrome] = w.launched
+  await until(() => chrome.sent('Page.startScreencast').length + chrome.sent('Page.enable').length > 0)
+  chrome.hold('Input.dispatchMouseEvent')
+  const click = { type: 'mouse', event: 'mousePressed', x: 1, y: 1, button: 'left', buttons: 1, clickCount: 1, modifiers: 0, deltaX: 0, deltaY: 0 } as const
+  assert.equal(await w.hub.act(ID, [click, { type: 'dialog', isAccepted: true }]), null)
+  assert.equal(chrome.sent('Page.handleJavaScriptDialog').length, 1)
+  w.hub.close()
+})
+
+test('a size the agent chose is left alone, and Dominus sizes a page only while watched', async () => {
+  const w = world()
+  await w.hub.act(ID, [size])
+  const agent = await w.hub.attach(ID, w.link())
+  assert.ok(agent)
+  const [chrome] = w.launched
+  await w.hub.act(ID, [size])
+  assert.equal(chrome.sent('Emulation.setDeviceMetricsOverride').length, 0)
+  const unwatch = w.watch()
+  await w.hub.act(ID, [size])
+  await until(() => chrome.sent('Emulation.setDeviceMetricsOverride').length === 1)
+  chrome.emit('Target.attachedToTarget', { sessionId: 'agent-page', targetInfo: { targetId: 'one', type: 'page' } })
+  agent.say(JSON.stringify({ id: 1, method: 'Emulation.setDeviceMetricsOverride', params: { width: 375 }, sessionId: 'agent-page' }))
+  const methods = chrome.got.map(m => m.method)
+  assert.ok(methods.lastIndexOf('Emulation.clearDeviceMetricsOverride') < methods.lastIndexOf('Emulation.setDeviceMetricsOverride'), 'ours is dropped before theirs applies')
+  await w.hub.act(ID, [{ ...size, width: 900 }, { type: 'reload' }])
+  assert.equal(chrome.sent('Emulation.setDeviceMetricsOverride').filter(m => m.sessionId?.startsWith('view')).length, 1)
+  unwatch()
+  w.hub.close()
+})
+
+test('after a failed start, only asking to start again reports it', async () => {
+  const w = world(() => null)
+  w.watch()
+  assert.equal(await w.hub.act(ID, [{ type: 'navigate', url: 'https://example.com' }]), Problem.NoChrome)
+  assert.equal(await w.hub.act(ID, [size]), null)
+})

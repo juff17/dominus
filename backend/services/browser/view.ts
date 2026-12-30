@@ -1,11 +1,11 @@
 import { isRecord } from '../../core/json.ts'
-import type { Logger } from '../../core/log.ts'
+import { type Logger, warnOnce } from '../../core/log.ts'
 import { SCALE } from './chrome.ts'
 import { type Input, type Size, keyEvent } from './input.ts'
 import type { Params, Split } from './split.ts'
 
-const ACK_MS = 40
-const QUALITY = 92
+const ACK_MS = 100
+const QUALITY = 85
 
 export type Frame = { data: string; width: number; height: number }
 type Tab = { id: string; title: string; url: string }
@@ -17,7 +17,7 @@ export type PageView = {
   page: () => Page
   watch: (isWatched: boolean) => void
   resize: (size: Size) => void
-  act: (input: Input) => Promise<void>
+  act: (input: Input) => Promise<boolean>
   settled: () => Promise<void>
 }
 
@@ -27,6 +27,8 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
   const tabs = new Map<string, Tab>()
+  const ownSize = new Set<string>()
+  let isFitted = false
   let shown = ''
   let session = ''
   let size: Size | null = null
@@ -35,15 +37,24 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
   let dialog: Dialog | null = null
   let queue: Promise<void> = Promise.resolve()
 
-  const later = (what: string, run: () => Promise<unknown>): Promise<void> => {
-    queue = queue.then(run).then(
-      () => {},
-      (err: unknown) => log.warn('browser step failed', { id: what, err }),
+  const tried = (what: string, run: () => Promise<unknown>): Promise<boolean> =>
+    run().then(
+      () => true,
+      (err: unknown) => {
+        log.warn('browser step failed', { id: what, err })
+        return false
+      },
     )
-    return queue
+
+  const later = (what: string, run: () => Promise<unknown>): Promise<boolean> => {
+    const step = queue.then(() => tried(what, run))
+    queue = step.then(() => {})
+    return step
   }
 
   const onPage = (method: string, params: Params = {}) => split.call(method, params, session)
+
+  const sent = (method: string, params: Params) => void onPage(method, params).catch((err: unknown) => warnOnce(log, 'browser input failed', err, { id: method }))
 
   async function cast(): Promise<void> {
     if (!session) return
@@ -57,7 +68,19 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
   }
 
   async function fit(): Promise<void> {
-    if (session && size) await onPage('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: SCALE, mobile: false })
+    if (!session) return
+    if (isWatched && size && !ownSize.has(shown)) {
+      isFitted = true
+      await onPage('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: SCALE, mobile: false })
+    } else if (isFitted) {
+      isFitted = false
+      await onPage('Emulation.clearDeviceMetricsOverride')
+    }
+  }
+
+  async function redraw(): Promise<void> {
+    await fit()
+    await cast()
   }
 
   async function show(targetId: string): Promise<void> {
@@ -65,16 +88,23 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
     const was = session
     session = ''
     isCasting = false
+    isFitted = false
     dialog = null
     shown = targetId
-    if (was) await split.call('Target.detachFromTarget', { sessionId: was }).catch((err: unknown) => log.debug('browser tab already gone', { err }))
-    const r = await split.call('Target.attachToTarget', { targetId, flatten: true })
-    session = text(r.sessionId)
-    await onPage('Page.enable')
-    await onPage('Page.bringToFront')
-    await fit()
-    await cast()
-    out.changed()
+    try {
+      if (was) await split.call('Target.detachFromTarget', { sessionId: was }).catch((err: unknown) => log.debug('browser tab already gone', { err }))
+      const r = await split.call('Target.attachToTarget', { targetId, flatten: true })
+      session = text(r.sessionId)
+      await onPage('Page.enable')
+      await onPage('Page.bringToFront')
+      await redraw()
+    } catch (err) {
+      shown = ''
+      session = ''
+      throw err
+    } finally {
+      out.changed()
+    }
   }
 
   const follow = (targetId: string) => void later('show', () => show(targetId))
@@ -102,6 +132,18 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
 
   split.onActive(targetId => {
     if (targetId !== shown) follow(targetId)
+  })
+
+  split.onSized((targetId, isSized) => {
+    if (!isSized) {
+      ownSize.delete(targetId)
+      if (targetId === shown) void later('fit', fit)
+      return
+    }
+    ownSize.add(targetId)
+    if (targetId !== shown || !isFitted) return
+    isFitted = false
+    sent('Emulation.clearDeviceMetricsOverride', {})
   })
 
   split.onView((method, params, from) => {
@@ -140,17 +182,17 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
     switch (input.type) {
       case 'mouse': {
         const { type: _, event, ...at } = input
-        await onPage('Input.dispatchMouseEvent', { type: event, ...at })
+        sent('Input.dispatchMouseEvent', { type: event, ...at })
         break
       }
       case 'key':
-        await onPage('Input.dispatchKeyEvent', keyEvent(input))
+        sent('Input.dispatchKeyEvent', keyEvent(input))
         break
       case 'text':
-        await onPage('Input.insertText', { text: input.text })
+        sent('Input.insertText', { text: input.text })
         break
       case 'navigate':
-        await onPage('Page.navigate', { url: input.url })
+        sent('Page.navigate', { url: input.url })
         break
       case 'back':
         await move(-1)
@@ -176,19 +218,16 @@ export function pageView(split: Split, out: ViewOutput, log: Logger): PageView {
     watch: next => {
       if (next === isWatched && !next) return
       isWatched = next
-      void later('cast', cast)
+      void later('watch', redraw)
     },
     resize: next => {
       if (size && size.width === next.width && size.height === next.height && size.pixelWidth === next.pixelWidth && size.pixelHeight === next.pixelHeight) return
       size = next
-      void later('resize', async () => {
-        await fit()
-        await cast()
-      })
+      void later('resize', redraw)
     },
     act: input => {
-      if (input.type === 'size') return Promise.resolve()
-      if (input.type === 'dialog') return run(input).catch((err: unknown) => log.warn('browser step failed', { id: input.type, err }))
+      if (input.type === 'size') return Promise.resolve(true)
+      if (input.type === 'dialog') return tried(input.type, () => run(input))
       return later(input.type, () => run(input))
     },
     settled: () => queue,

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chromeArgs, chromePath, messageReader } from './chrome.ts'
+import { chromePath } from '../../agents/browser-env.ts'
+import { chromeArgs, messageReader } from './chrome.ts'
 
 test('Chrome comes from the system, never from a folder an agent can write', () => {
   const asked: string[] = []

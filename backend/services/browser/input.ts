@@ -1,4 +1,5 @@
 import { isRecord } from '../../core/json.ts'
+import { webAddress } from './address.ts'
 
 const MOUSE = ['mousePressed', 'mouseReleased', 'mouseMoved', 'mouseWheel'] as const
 const BUTTONS = ['none', 'left', 'middle', 'right', 'back', 'forward'] as const
@@ -20,14 +21,6 @@ export type Input =
 const num = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 0)
 const str = (v: unknown, most: number): string => (typeof v === 'string' ? v.slice(0, most) : '')
 const side = (v: unknown): number => Math.round(num(v, 0, MOST_SIDE))
-
-export function webAddress(typed: string): string | null {
-  const said = typed.trim()
-  if (!said || /\s/.test(said)) return null
-  const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?([/?#]|$)/i.test(said)
-  const full = said === 'about:blank' || /^https?:\/\//i.test(said) ? said : /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(said) ? '' : `${isLocal ? 'http' : 'https'}://${said}`
-  return full && URL.canParse(full) ? full : null
-}
 
 export function readInput(v: unknown): Input | null {
   if (!isRecord(v)) return null

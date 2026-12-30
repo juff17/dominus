@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'browser-env-')), 'settings.json')
+process.env.DOMINUS_CHROME = '/usr/bin/chrome'
 const { launch } = await import('./launch.ts')
 const { browserOfFlags } = await import('./roles.ts')
 

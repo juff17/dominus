@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { bad } from '../../../../backend/services/result.ts'
 import type { BrowserState } from '../../../../backend/services/browser/hub.ts'
+import { webAddress } from '../../../../backend/services/browser/address.ts'
 import type { Input } from '../../../../backend/services/browser/input.ts'
 import type { Frame } from '../../../../backend/services/browser/view.ts'
 import { type Agent, D, call, enc, messageOf, say } from '../api.ts'
@@ -16,6 +17,7 @@ const NOTHING: BrowserState = { isRunning: false, problem: null, tabs: [], tab: 
 const PROBLEM = {
   'no-chrome': 'No Google Chrome or Chromium was found. Install one, then try again.',
   failed: 'The browser didn’t start. Dominus’s log says why.',
+  step: 'The browser couldn’t do that. Dominus’s log says why.',
 }
 
 function useSender(agentId: string): (input: Input) => void {
@@ -27,7 +29,7 @@ function useSender(agentId: string): (input: Input) => void {
       const events = waiting.current.splice(0, MOST_AT_ONCE)
       // ast-grep-ignore: await-in-loop
       const r = await call('POST', `/v1/agents/${enc(agentId)}/browser/input`, { events })
-      if (r.status >= 300) say(messageOf(r))
+      if (r.status === 0 || r.status >= 300) say(messageOf(r))
     }
     isSending.current = false
   }
@@ -37,8 +39,6 @@ function useSender(agentId: string): (input: Input) => void {
   }
 }
 
-const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
-
 export function SessionBrowser({ a }: { a: Agent }) {
   const send = useSender(a.id)
   const stage = useRef<HTMLDivElement>(null)
@@ -46,16 +46,26 @@ export function SessionBrowser({ a }: { a: Agent }) {
   const address = useRef<HTMLInputElement>(null)
   const page = useRef({ width: 0, height: 0 })
   const size = useRef<Input | null>(null)
-  const latest = useRef(0)
+  const cleared = useRef(0)
+  const pending = useRef<Frame | null>(null)
+  const isDrawing = useRef(false)
   const [state, setState] = useState(NOTHING)
   const [hasFrame, setHasFrame] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
+  const [lost, setLost] = useState('')
 
-  async function draw(frame: Frame): Promise<void> {
-    const turn = ++latest.current
-    const picture = await createImageBitmap(new Blob([bytesOf(frame.data)], { type: 'image/jpeg' }))
+  function clear(): void {
+    cleared.current++
+    pending.current = null
+    canvas.current?.getContext('2d')?.clearRect(0, 0, canvas.current.width, canvas.current.height)
+    setHasFrame(false)
+  }
+
+  async function paint(frame: Frame): Promise<void> {
+    const turn = cleared.current
+    const picture = await createImageBitmap(new Blob([Uint8Array.fromBase64(frame.data)], { type: 'image/jpeg' }))
     const el = canvas.current
-    if (el && turn === latest.current) {
+    if (el && turn === cleared.current) {
       if (el.width !== picture.width || el.height !== picture.height) {
         el.width = picture.width
         el.height = picture.height
@@ -67,19 +77,38 @@ export function SessionBrowser({ a }: { a: Agent }) {
     picture.close()
   }
 
+  async function draw(frame: Frame): Promise<void> {
+    pending.current = frame
+    if (isDrawing.current) return
+    isDrawing.current = true
+    try {
+      while (pending.current) {
+        const next = pending.current
+        pending.current = null
+        // ast-grep-ignore: await-in-loop
+        await paint(next)
+      }
+    } finally {
+      isDrawing.current = false
+    }
+  }
+
   useSync(() => {
     const off = D().browser.onEvent((from, e) => {
       if (from !== a.id) return
       if (e.type === 'state') {
         const next = e.data as BrowserState
         setState(next)
-        if (!next.isRunning) {
-          latest.current++
-          canvas.current?.getContext('2d')?.clearRect(0, 0, canvas.current.width, canvas.current.height)
-          setHasFrame(false)
-        }
+        if (!next.isRunning || !next.tab) clear()
       } else if (e.type === 'frame') void draw(e.data as Frame).catch((err: unknown) => say(bad(`Couldn’t draw the page: ${err instanceof Error ? err.message : String(err)}`)))
-      else if (e.type === 'connection' && (e.data as { isUp: boolean }).isUp && size.current) send(size.current)
+      else if (e.type === 'connection') {
+        const { isUp, err: why } = e.data as { isUp: boolean; err?: string }
+        setLost(isUp ? '' : `Lost the browser’s picture: ${why ?? 'no answer'}. Trying again.`)
+        if (!isUp) {
+          setState(NOTHING)
+          clear()
+        } else if (size.current) send(size.current)
+      }
     })
     D().browser.open(a.id)
     return () => {
@@ -128,7 +157,7 @@ export function SessionBrowser({ a }: { a: Agent }) {
 
   const shown = state.tabs.find(t => t.id === state.tab)
   const url = shown?.url === 'about:blank' ? '' : (shown?.url ?? '')
-  const says = state.problem ? PROBLEM[state.problem] : state.isRunning ? '' : `${nameOf(a)} hasn’t opened a page. Type an address to open one yourself.`
+  const says = lost || (state.problem ? PROBLEM[state.problem] : state.tab ? '' : `${nameOf(a)} has no page open. Type an address to open one yourself.`)
 
   return (
     <div class="browser">
@@ -140,6 +169,7 @@ export function SessionBrowser({ a }: { a: Agent }) {
           onSubmit={e => {
             e.preventDefault()
             if (!typed?.trim()) return
+            if (!webAddress(typed)) return say(bad('That isn’t a web address.'))
             send({ type: 'navigate', url: typed })
             setTyped(null)
             canvas.current?.focus()

@@ -10,7 +10,7 @@ import { load as settings } from '../settings/settings.ts'
 import { rec } from '../core/json.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
-import { browserEnv } from './browser-env.ts'
+import { browserEnv, chromePath } from './browser-env.ts'
 import { antigravityLaunchArgs, antigravityRefusal } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
 import { sandboxRefusal } from './sandbox.ts'
@@ -124,7 +124,7 @@ const SETTINGS = '--settings'
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === SpecKind.Ticket ? Role.Work : undefined)
 
 const hasBrowser = (spec: AgentSpec): boolean =>
-  (spec.kind === SpecKind.Task || spec.kind === SpecKind.Ticket) && (spec.coder ?? settings()['general.coder']) === CoderId.Claude && settings()['general.sessionBrowser']
+  (spec.kind === SpecKind.Task || spec.kind === SpecKind.Ticket) && (spec.coder ?? settings()['general.coder']) === CoderId.Claude && settings()['general.sessionBrowser'] && chromePath() !== null
 
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
 

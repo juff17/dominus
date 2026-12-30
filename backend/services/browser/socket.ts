@@ -99,7 +99,10 @@ export function accept(req: IncomingMessage, stream: Duplex, first: Buffer, log:
       }
       pieces.push(payload)
       size += payload.length
-      if (size > MOST_BYTES) return closed()
+      if (size > MOST_BYTES) {
+        log.warn('browser client sent too much', { size })
+        return closed()
+      }
       if (!isLast) return
       const text = Buffer.concat(pieces).toString('utf8')
       pieces = []
@@ -116,6 +119,7 @@ export function accept(req: IncomingMessage, stream: Duplex, first: Buffer, log:
     closed()
   })
   stream.on('close', closed)
+  stream.on('end', closed)
   return {
     send: text => write(Op.Text, Buffer.from(text)),
     close: () => {

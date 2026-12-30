@@ -52,3 +52,10 @@ test('the page the agent acts on is named, and reading one is not acting', async
   assert.deepEqual(w.active, ['t'])
   assert.equal(w.agent.length, 1)
 })
+
+test('a call Chrome never answers fails, and so never holds up what comes after', async () => {
+  const split = splitCdp(() => {}, logger('test'), 5)
+  const keep = setTimeout(() => {}, 1000)
+  await assert.rejects(split.call('Page.enable'), /didn’t answer/)
+  clearTimeout(keep)
+})

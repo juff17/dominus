@@ -122,6 +122,9 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams' && tab !== 'browser'
   const hasBrowser = Boolean(a.hasBrowser) && !ended
+  useAdjust(() => {
+    if (tab === 'browser' && !hasBrowser) setTabState(PopTab.Terminal)
+  }, [tab, hasBrowser])
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)

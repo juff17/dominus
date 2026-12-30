@@ -5,6 +5,7 @@ import { parseJson } from '../../core/parse.ts'
 export type Params = Record<string, unknown>
 type Waiting = { from: 'agent'; id: unknown } | { from: 'view'; method: string; resolve: (result: Params) => void; reject: (err: Error) => void }
 
+const ANSWER_MS = 20_000
 const ACTS = new Set(['Page.navigate', 'Page.bringToFront', 'Page.captureScreenshot'])
 
 export type Split = {
@@ -12,6 +13,7 @@ export type Split = {
   call: (method: string, params?: Params, sessionId?: string) => Promise<Params>
   onView: (fn: (method: string, params: Params, sessionId: string) => void) => void
   onActive: (fn: (targetId: string) => void) => void
+  onSized: (fn: (targetId: string, isSized: boolean) => void) => void
   agent: (send: ((message: string) => void) | null) => void
   agentSays: (message: string) => void
   chromeSays: (message: string) => void
@@ -20,7 +22,7 @@ export type Split = {
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-export function splitCdp(write: (message: string) => void, log: Logger): Split {
+export function splitCdp(write: (message: string) => void, log: Logger, answerMs = ANSWER_MS): Split {
   const waiting = new Map<number, Waiting>()
   const own = new Set<string>()
   const pages = new Map<string, string>()
@@ -30,6 +32,7 @@ export function splitCdp(write: (message: string) => void, log: Logger): Split {
   let toAgent: ((message: string) => void) | null = null
   let view: (method: string, params: Params, sessionId: string) => void = () => {}
   let active: (targetId: string) => void = () => {}
+  let sized: (targetId: string, isSized: boolean) => void = () => {}
 
   const read = (message: string): Params | null => {
     const parsed = parseJson(message)
@@ -42,7 +45,16 @@ export function splitCdp(write: (message: string) => void, log: Logger): Split {
     if (isEnded) return Promise.reject(new Error('the browser stopped'))
     const id = ++next
     return new Promise((resolve, reject) => {
-      waiting.set(id, { from: 'view', method, resolve, reject })
+      const timer = setTimeout(() => {
+        waiting.delete(id)
+        reject(new Error(`${method}: the browser didn’t answer`))
+      }, answerMs)
+      timer.unref()
+      const settle = <T>(done: (value: T) => void) => (value: T) => {
+        clearTimeout(timer)
+        done(value)
+      }
+      waiting.set(id, { from: 'view', method, resolve: settle(resolve), reject: settle(reject) })
       write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
     })
   }
@@ -60,17 +72,22 @@ export function splitCdp(write: (message: string) => void, log: Logger): Split {
     onActive: fn => {
       active = fn
     },
+    onSized: fn => {
+      sized = fn
+    },
     agent: to => {
       toAgent = to
     },
     agentSays: message => {
       const m = read(message)
       if (!m || isEnded) return
+      const page = pages.get(text(m.sessionId))
+      const method = text(m.method)
+      if (page && method === 'Emulation.setDeviceMetricsOverride') sized(page, true)
+      if (page && method === 'Emulation.clearDeviceMetricsOverride') sized(page, false)
       const id = ++next
       waiting.set(id, { from: 'agent', id: m.id })
       write(JSON.stringify({ ...m, id }))
-      const page = pages.get(text(m.sessionId))
-      const method = text(m.method)
       if (page && (ACTS.has(method) || method.startsWith('Input.'))) active(page)
     },
     chromeSays: message => {

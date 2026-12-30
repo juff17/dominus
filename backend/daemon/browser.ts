@@ -13,6 +13,7 @@ import { Problem, type Route, invalid, none, notFound, objectBody, route } from 
 const MOST_INPUTS = 200
 const SWEEP_MS = 60_000
 const PATH = /^\/cdp\/([0-9a-f]{32})$/
+const SAID = { [BrowserProblem.NoChrome]: 'desktop.api.noChrome', [BrowserProblem.Failed]: 'desktop.api.browserFailed', [BrowserProblem.Step]: 'desktop.api.browserStep' } as const
 
 export type SessionBrowsers = { hub: Browsers; routes: Route[]; server: () => Server; start: (listen: (server: Server, path: string) => Promise<void>) => void; close: () => void }
 
@@ -117,7 +118,7 @@ export function sessionBrowsers(ctx: Pick<Context, 'log' | 'agent' | 'hold'>, o:
         const read = inputs.filter((x): x is Input => x !== null)
         if (read.length !== inputs.length) throw invalid('events', 'events the browser knows')
         const problem = await hub.act(id, read)
-        if (problem) throw new Problem(503, 'browser', t(problem === BrowserProblem.NoChrome ? 'desktop.api.noChrome' : 'desktop.api.browserFailed'))
+        if (problem) throw new Problem(503, 'browser', t(SAID[problem]))
         return none()
       }),
     ],

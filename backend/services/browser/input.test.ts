@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Input, keyEvent, readInput, webAddress } from './input.ts'
+import { webAddress } from './address.ts'
+import { type Input, keyEvent, readInput } from './input.ts'
 
 test('a typed address is a web address or nothing', () => {
   const cases: [string, string | null][] = [

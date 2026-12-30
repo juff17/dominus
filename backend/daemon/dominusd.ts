@@ -414,10 +414,10 @@ async function main(): Promise<void> {
       if (!stopping && still()) void stop(reason)
     })
   }
-  const idleNow = () => !stay && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const idleNow = () => !stay && !browser.hub.isAttached() && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
-    if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()
+    if (stay || carrying.isPending() || ctx.streams() || sessions.inUse() || browser.hub.isAttached()) return touch()
     if (idleNow()) stopOnceSettled('idle', approvalsSettled, idleNow)
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))

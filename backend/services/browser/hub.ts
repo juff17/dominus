@@ -1,8 +1,8 @@
 import { readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { BROWSER_ID } from '../../agents/browser-env.ts'
+import { BROWSER_ID, chromePath } from '../../agents/browser-env.ts'
 import { errCode, type Logger } from '../../core/log.ts'
-import { type Chrome, chromePath, launchChrome } from './chrome.ts'
+import { type Chrome, launchChrome } from './chrome.ts'
 import type { Input, Size } from './input.ts'
 import { splitCdp, type Split } from './split.ts'
 import { type Frame, type Page, type PageView, pageView } from './view.ts'
@@ -11,7 +11,7 @@ export const IDLE_MS = 30 * 60_000
 export const PROFILE_DAYS = 14
 const DAY_MS = 24 * 60 * 60_000
 
-export const Problem = { NoChrome: 'no-chrome', Failed: 'failed' } as const
+export const Problem = { NoChrome: 'no-chrome', Failed: 'failed', Step: 'step' } as const
 export type Problem = (typeof Problem)[keyof typeof Problem]
 
 export type BrowserState = Page & { isRunning: boolean; problem: Problem | null }
@@ -24,22 +24,24 @@ export type Browsers = {
   watch: (id: string, watcher: Watcher) => () => void
   act: (id: string, inputs: readonly Input[]) => Promise<Problem | null>
   sweep: () => void
+  isAttached: () => boolean
   close: () => void
 }
 
 type Running = { chrome: Chrome; split: Split; view: PageView }
-type Entry = { id: string; running: Running | null; starting: Promise<Running | Problem> | null; link: AgentLink | null; watchers: Set<Watcher>; size: Size | null; last: Frame | null; problem: Problem | null; usedAt: number }
+type Entry = { id: string; running: Running | null; starting: Promise<Running | Problem> | null; link: AgentLink | null; watchers: Set<Watcher>; size: Size | null; last: Frame | null; tab: string; problem: Problem | null; usedAt: number }
 
 type Options = { dir: string; log: Logger; now?: () => number; find?: () => string | null; launch?: (path: string, profile: string, log: Logger) => Chrome }
 
 export function browsers({ dir, log, now = Date.now, find = chromePath, launch = launchChrome }: Options): Browsers {
   const entries = new Map<string, Entry>()
+  const exiting = new Map<string, Promise<void>>()
   let isClosed = false
 
   const entryOf = (id: string): Entry => {
     let e = entries.get(id)
     if (!e) {
-      e = { id, running: null, starting: null, link: null, watchers: new Set(), size: null, last: null, problem: null, usedAt: now() }
+      e = { id, running: null, starting: null, link: null, watchers: new Set(), size: null, last: null, tab: '', problem: null, usedAt: now() }
       entries.set(id, e)
     }
     return e
@@ -66,7 +68,15 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
     forget(e)
   }
 
+  function quit(id: string, chrome: Chrome): void {
+    exiting.set(
+      id,
+      chrome.close().then(() => void exiting.delete(id)),
+    )
+  }
+
   async function boot(e: Entry): Promise<Running | Problem> {
+    await exiting.get(e.id)
     const path = find()
     if (!path) {
       log.warn('browser not found', { id: e.id })
@@ -77,7 +87,12 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
     const view = pageView(
       split,
       {
-        changed: () => tell(e),
+        changed: () => {
+          const tab = e.running?.view.page().tab ?? ''
+          if (tab !== e.tab) e.last = null
+          e.tab = tab
+          tell(e)
+        },
         frame: frame => {
           e.last = frame
           for (const w of e.watchers) w.frame(frame)
@@ -97,11 +112,11 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
       await view.start()
     } catch (err) {
       log.error('browser not ready', { id: e.id, err })
-      chrome.close()
+      quit(e.id, chrome)
       return Problem.Failed
     }
     if (isDead || isClosed) {
-      chrome.close()
+      quit(e.id, chrome)
       return Problem.Failed
     }
     e.running = running
@@ -131,7 +146,7 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
     const running = e.running
     if (!running) return
     stopped(e, running)
-    running.chrome.close()
+    quit(e.id, running.chrome)
   }
 
   return {
@@ -181,6 +196,8 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
     act: async (id, inputs) => {
       const e = entryOf(id)
       e.usedAt = now()
+      let failed: Problem | null = null
+      let isDone = true
       for (const input of inputs) {
         if (input.type === 'size') {
           const { type: _, ...size } = input
@@ -191,10 +208,14 @@ export function browsers({ dir, log, now = Date.now, find = chromePath, launch =
         // ast-grep-ignore: await-in-loop
         const running = input.type === 'navigate' ? await start(e) : e.running
         // ast-grep-ignore: await-in-loop
-        if (running && typeof running !== 'string') await running.view.act(input)
+        // ast-grep-ignore: await-in-loop
+        if (typeof running === 'string') failed = running
+        // ast-grep-ignore: await-in-loop
+        else if (running) isDone = (await running.view.act(input)) && isDone
       }
-      return e.problem
+      return failed ?? (isDone ? null : Problem.Step)
     },
+    isAttached: () => [...entries.values()].some(e => e.link !== null),
     sweep: () => {
       for (const e of [...entries.values()]) {
         if (e.watchers.size || now() - e.usedAt < IDLE_MS) continue

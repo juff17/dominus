@@ -2,16 +2,8 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, utimesSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import type { Logger } from '../../core/log.ts'
-import { isRunnable } from '../../core/paths.ts'
 
 export const SCALE = 2
-const PLACES = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium']
-
-export function chromePath(env: NodeJS.ProcessEnv = process.env, runnable: (path: string) => boolean = isRunnable): string | null {
-  if (env.DOMINUS_CHROME) return env.DOMINUS_CHROME
-  return PLACES.find(runnable) ?? null
-}
-
 export const chromeArgs = (profile: string): string[] => [
   '--headless=new',
   '--remote-debugging-pipe',
@@ -23,10 +15,17 @@ export const chromeArgs = (profile: string): string[] => [
   '--no-first-run',
   '--no-default-browser-check',
   '--mute-audio',
+  '--disable-component-update',
+  '--disable-background-networking',
+  '--disable-sync',
+  '--disable-features=OptimizationHints,OptimizationGuideModelDownloading',
   'about:blank',
 ]
 
-export type Chrome = { send: (message: string) => void; listen: (onMessage: (message: string) => void, onExit: () => void) => void; close: () => void }
+const KILL_MS = 5000
+const KEPT_ERRORS = 4000
+
+export type Chrome = { send: (message: string) => void; listen: (onMessage: (message: string) => void, onExit: () => void) => void; close: () => Promise<void> }
 
 export function messageReader(onMessage: (message: string) => void): (chunk: Buffer) => void {
   let parts: Buffer[] = []
@@ -47,15 +46,27 @@ export function launchChrome(path: string, profile: string, log: Logger): Chrome
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   const now = new Date()
   utimesSync(profile, now, now)
-  const child = spawn(path, chromeArgs(profile), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const child = spawn(path, chromeArgs(profile), { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   const to = child.stdio[3] as Writable
   const from = child.stdio[4] as Readable
   let isGone = false
+  let isAsked = false
+  let errors = ''
   let onExit: () => void = () => {}
+  let ended: () => void = () => {}
+  const end = new Promise<void>(resolve => {
+    ended = resolve
+  })
+  child.stderr?.on('data', (chunk: Buffer) => {
+    errors = `${errors}${chunk.toString('utf8')}`.slice(-KEPT_ERRORS)
+  })
   const gone = () => {
     if (isGone) return
     isGone = true
-    log.info('browser stopped', { pid: child.pid, exit: child.exitCode })
+    const fields = { pid: child.pid, exit: child.exitCode, signal: child.signalCode }
+    if (isAsked) log.info('browser stopped', fields)
+    else log.error('browser stopped by itself', { ...fields, err: errors.trim() })
+    ended()
     onExit()
   }
   child.on('error', err => {
@@ -75,7 +86,12 @@ export function launchChrome(path: string, profile: string, log: Logger): Chrome
       if (isGone) exit()
     },
     close: () => {
+      isAsked = true
+      if (isGone) return end
       child.kill('SIGTERM')
+      const hard = setTimeout(() => child.kill('SIGKILL'), KILL_MS)
+      hard.unref()
+      return end.then(() => clearTimeout(hard))
     },
   }
 }
