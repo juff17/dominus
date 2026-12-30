@@ -42,7 +42,8 @@
         "~/.npm",
         "~/.cache",
         "~/.local/share/pnpm/store",
-        "~/.local/state/agent-hub"
+        "~/.local/state/agent-hub/runs",
+        "~/.local/state/agent-hub/sandbox-logs"
       ],
       "denyWrite": [
         "~/.local/state/agent-hub/settings.json",
