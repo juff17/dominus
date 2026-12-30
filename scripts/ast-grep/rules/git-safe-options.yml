@@ -2,7 +2,7 @@ id: git-safe-options
 language: Tsx
 severity: error
 message: Start git's arguments with ...SAFE_GIT from backend/core/git.ts, or ...NO_FSMONITOR where the user's own hooks should run.
-note: git runs the programs a repo's config names, such as core.fsmonitor on a plain git status. Agents can write that config, and dominusd runs outside their sandbox.
+note: git runs the programs a repo's config names, such as core.fsmonitor on a plain git status. Agents can write that config, and dominusd runs git by itself, with nobody asked.
 files:
   - backend/**
 ignores:

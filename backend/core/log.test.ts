@@ -120,7 +120,7 @@ test('a log folder removed while a process runs is made again on its next line',
 })
 
 test('a link or FIFO planted at a log path is never written through or waited on, because agents can write some log folders', () => {
-  const why = 'A logger wrote through a planted link or blocked on a FIFO. Open log files with O_NOFOLLOW and O_NONBLOCK and write only to a plain file, because sandboxed agents can write some log folders.'
+  const why = 'A logger wrote through a planted link or blocked on a FIFO. Open log files with O_NOFOLLOW and O_NONBLOCK and write only to a plain file, because agents can write the log folders.'
   const target = join(dir, 'elsewhere')
   writeFileSync(target, 'kept\n')
   symlinkSync(target, join(dir, 'linked.log'))

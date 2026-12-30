@@ -7,8 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 
 import { orphanSweeper } from '../agents/orphans.ts'
 import { roleOfFlags } from '../agents/roles.ts'
-import { realHost } from '../agents/sandbox-host.ts'
-import { mainCheckoutOf } from '../agents/sandbox.ts'
+import { mainCheckoutOf } from '../agents/main-checkout.ts'
 import { splitUrl } from '../core/forge.ts'
 import { logger } from '../core/log.ts'
 import { realOf } from '../core/paths.ts'
@@ -74,7 +73,6 @@ test('files and folders that aren’t there log nothing', async () => {
   assert.equal(lockHeld(none), false)
   assert.deepEqual(stateFiles(join(none, 'pr')), [])
   assert.deepEqual(babysitNotes(PR), [])
-  assert.equal(realHost().read(none), '')
   assert.equal(gitConfigOf(root), null)
   assert.equal(repoRootOf(root), null)
   assert.equal(mainCheckoutOf(root), null)
@@ -96,7 +94,6 @@ const FAILURES: [string, RegExp, () => unknown][] = [
   ['a lock that can’t be read', /WARN watch_state: lock unreadable/, () => lockHeld(loop('d'))],
   ['watch states that can’t be listed', /WARN watch_state: watch states unreadable/, () => stateFiles(join(plain('e'), 'pr'))],
   ['babysit notes that can’t be listed', /WARN monitors: babysit notes unreadable/, () => (plain('cache/pr-babysit'), babysitNotes(PR))],
-  ['a sandbox file that can’t be read', /WARN sandbox: sandbox file unreadable/, () => realHost().read(loop('f'))],
   ['an app entry that can’t be read', /WARN desktop: app entry unreadable/, () => (mkdirSync(join(root, '.local/share/applications/files.desktop'), { recursive: true }), appName(root))],
   ['launch settings that aren’t JSON, without quoting them', /WARN watch: launch settings not JSON \{"err":"SyntaxError"/, () => roleOfFlags(['--settings', '{secret'])],
   ['a process that can’t be read', /WARN watch: process unreadable/, () => ofProcess(1, () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }) })],

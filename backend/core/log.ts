@@ -72,11 +72,6 @@ function write(component: string, line: string): void {
   try {
     writeIn(logDir(), component, line)
   } catch {
-    const alt = process.env.AGENT_HUB_SANDBOX_LOG_DIR
-    try {
-      if (alt) writeIn(alt, component, line)
-    } catch {
-    }
   }
 }
 

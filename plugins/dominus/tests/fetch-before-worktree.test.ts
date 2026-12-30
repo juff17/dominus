@@ -136,7 +136,7 @@ test('repo config that names an fsmonitor, a hooks folder or an upload-pack runs
   assert.deepEqual(
     scripts.filter(path => existsSync(`${path}.ran`)),
     [],
-    "fetch-before-worktree ran something from the repo's config. The fetch runs outside the sandbox in a repo the agent can write, so keep the -c flags that turn off fsmonitor, hooks and ext::, and pass --upload-pack=git-upload-pack on the command line, because git takes the repo's own uploadpack over -c.",
+    "fetch-before-worktree ran something from the repo's config. The fetch runs by itself in a repo the agent can write, so keep the -c flags that turn off fsmonitor, hooks and ext::, and pass --upload-pack=git-upload-pack on the command line, because git takes the repo's own uploadpack over -c.",
   )
   assert.equal(w.fetched(), true)
 })

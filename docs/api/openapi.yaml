@@ -302,7 +302,7 @@ paths:
       operationId: startSession
       x-scope: spawn
       summary: Start a background Claude Code session with no task, as New session does
-      description: It starts in Settings › General › Default folder, or the home folder when that's empty, on the folder's current branch, with New agent's default model, permission mode, effort and sandbox. A folder that isn't a git repo runs outside the sandbox.
+      description: It starts in Settings › General › Default folder, or the home folder when that's empty, on the folder's current branch, with New agent's default model, permission mode and effort.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
       responses:
@@ -1880,8 +1880,7 @@ paths:
         Playwright starts again with the new secrets. No secret is in the
         answer: `instructions` holds the plain values, the secrets' names and
         how to use them. An unknown name is a 404 that lists the names there
-        are. With every agent set to run in the sandbox, or a secret that
-        can't be read, it's refused (409).
+        are. A secret that can't be read is refused (409).
       tags: [Tickets]
       parameters: [{ $ref: '#/components/parameters/Caller' }]
       requestBody:
@@ -2236,7 +2235,7 @@ paths:
                 isFix: { type: boolean, default: false, description: A reviewer fixes what it finds rather than only reporting }
                 scope: { $ref: '#/components/schemas/Scope' }
                 context: { type: string, maxLength: 2000, description: The user's own note for the agent, added to its prompt after the ticket's facts }
-                environmentId: { type: string, description: "The environment the agent uses: its variables, by name for secrets, and its instructions. The agent then runs outside the sandbox. Refused for a reviewer that only reviews" }
+                environmentId: { type: string, description: "The environment the agent uses: its variables, by name for secrets, and its instructions. Refused for a reviewer that only reviews" }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '413': { $ref: '#/components/responses/TooLarge' }
@@ -4099,7 +4098,7 @@ paths:
       x-scope: spawn
       summary: Resume a past agent's session in the background
       description: |
-        Runs `claude --bg --resume <session>` with the settings and sandbox a
+        Runs `claude --bg --resume <session>` with the settings a
         new task gets, so the conversation carries on and the agent shows on
         the board. `same` uses its own folder and is refused (409
         folder-gone) when that folder is gone. `new` makes a worktree first:
@@ -5316,7 +5315,6 @@ components:
         permissionMode: { type: string, enum: [default, auto, acceptEdits, plan] }
         effort: { type: string, enum: [default, low, medium, high, xhigh, max] }
         coder: { type: string, enum: [claude, antigravity] }
-        isSandboxed: { type: boolean }
         inWorktree: { type: boolean }
         skill: { type: string, description: "The installed skill it loads first, as Settings names it. Left out, the one in Settings; empty, none" }
         trustFolder: { type: boolean, description: "Trust the folder's repo for Claude Code first, then also start the agents that wait for it" }

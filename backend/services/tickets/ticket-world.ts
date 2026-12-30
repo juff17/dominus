@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
 import { type Host, createHost } from '../../agents/coders/host.ts'
 import { ROLES } from '../../agents/launch.ts'
-import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled } from '../../core/hub-skills.ts'
 import { logger } from '../../core/log.ts'
@@ -53,7 +52,6 @@ export type World = EnvironmentWorld & {
   later: (fn: () => void, ms: number) => void
   home?: string
   transcript?: (a: Agent) => string | null
-  sandboxHost: (localSockets: boolean) => string | null
 }
 
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
@@ -86,7 +84,6 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
   transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder }),
-  sandboxHost: sockets => sandboxHostRefusal(sockets),
 })
 
 export const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)

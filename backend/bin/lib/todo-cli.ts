@@ -7,7 +7,7 @@ import { parentPid, readStat } from '../../core/procfs.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { attachFiles } from '../../core/images.ts'
 import { isRecord, readJsonFile, str } from '../../core/json.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR, SESSIONS, TABS_SOCKET, claudeBin } from '../../core/paths.ts'
 import { hookedSessions } from '../../agents/sessions.ts'
 import type { RunResult } from '../../core/proc.ts'
@@ -98,7 +98,7 @@ export function tab(env: NodeJS.ProcessEnv = process.env, ask: StartTime = start
   const r = ask(socket, pane)
   const paneServer = r.ok ? r.out.trim() : ''
   if (!r.ok) {
-    if (env.DOMINUS_SANDBOX === '1' || UNREACHABLE.test(r.err)) log.debug('tab server unreachable', { pane, err: r.err })
+    if (UNREACHABLE.test(r.err)) log.debug('tab server unreachable', { pane, err: r.err })
     else log.warn('tab server unreadable', { pane, err: r.err })
   }
   return paneServer ? { pane, paneServer } : { pane }
@@ -383,10 +383,8 @@ export async function main(argv: string[], cli = process.argv[1]): Promise<numbe
     process.stdout.write(`${await run(command, args, cli)}\n`)
     return 0
   } catch (err) {
-    const isShut = process.env.DOMINUS_SANDBOX === '1' && ['EROFS', 'EACCES', 'EPERM'].includes(String(errCode(err) ?? ''))
-    if (isShut) process.stderr.write('dominus-todo: a sandboxed agent can’t change the todo list here. Use the dominus todo tools\n')
-    else if (err instanceof CliError) process.stderr.write(`dominus-todo: ${err.message}\n`)
-    else throw err
+    if (!(err instanceof CliError)) throw err
+    process.stderr.write(`dominus-todo: ${err.message}\n`)
     return 1
   }
 }

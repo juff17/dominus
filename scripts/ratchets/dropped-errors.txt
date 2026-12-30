@@ -1,2 +1,2 @@
-backend/core/log.ts 3
-plugins/dominus/lib/ts/log.ts 3
+backend/core/log.ts 2
+plugins/dominus/lib/ts/log.ts 2

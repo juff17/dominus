@@ -3,7 +3,6 @@ import { join } from 'node:path'
 
 import { errorMessage, logger } from '../../backend/core/log.ts'
 import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
-import { SandboxMode, anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
 import { moveCheckoutEnv } from '../../backend/settings/checkout-env.ts'
@@ -11,7 +10,7 @@ import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
 import { checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Picked, type Prompts, forgeSwitches, forgesOf, runPages } from './pages.ts'
-import { DesktopStep, type Line, LineTone, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
+import { DesktopStep, type Line, LineTone, type Plan, jiraLines, nothingToInstall, PACKAGES, planFile, planOf, reviewLines } from './plan.ts'
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
 import { detectTerminal } from './terminal.ts'
@@ -76,12 +75,9 @@ function current(saved: Answers): Current {
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
     forges: forgesOf(s['monitors.github'], s['monitors.gitlab']),
-    sandbox: anySandboxed(s),
     jira: jiraLogin({ file: envPath() }),
   }
 }
-
-const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox'] as const
 
 function savePicked(now: Current, picked: Picked): void {
   const currentCoder = load()['general.coder']
@@ -95,15 +91,12 @@ function savePicked(now: Current, picked: Picked): void {
     ['terminal.app', now.terminal, picked.terminal],
     ['hub.restartStopped', now.restartStopped, picked.restartStopped],
     ['general.folder', now.folder, picked.folder],
-    ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
   const s = load()
   const on = forgeSwitches(picked.forges)
   changes.push(['monitors.github', s['monitors.github'], on.github], ['monitors.gitlab', s['monitors.gitlab'], on.gitlab])
   const installer = s['terminal.installer']
   if (now.found && picked.desktop && installer !== now.found.path) changes.push(['terminal.installer', installer, now.found.path])
-  const mode = sandboxMode(s)
-  if (picked.sandbox ? mode === SandboxMode.None : mode === SandboxMode.All) changes.push(['sandbox.agents', mode, 'each'])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
 }
 
@@ -137,16 +130,16 @@ async function main(argv: string[]): Promise<number> {
     savePicked(now, picked)
     saveAnswers({ asked: true, desktop: picked.desktop, coders: picked.coders })
     answered = true
-    log.info('answers saved', { coders: picked.coders, desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, forges: picked.forges, sandbox: picked.sandbox, jira: !!picked.jira })
+    log.info('answers saved', { coders: picked.coders, desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, forges: picked.forges, jira: !!picked.jira })
   }
 
-  const choices = { desktop: picked.desktop, sandbox: picked.sandbox, coders: picked.coders }
+  const choices = { desktop: picked.desktop, coders: picked.coders }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, agyPlugin: false, missingCoders: [], plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: DesktopStep.Keep, electron: false, apparmor: false, bwrap: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, agyPlugin: false, missingCoders: [], plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: DesktopStep.Keep, electron: false, apparmor: false, oldSandbox: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }
-  const found = probe(packagesFor(choices), kind)
+  const found = probe(PACKAGES, kind)
   const plan = planOf(choices, found)
   if (tty) process.stdout.write('\x1b[2J\x1b[H')
   out(c(P.gray6, 'dominus setup  ·  review'))
@@ -169,7 +162,7 @@ async function main(argv: string[]): Promise<number> {
     const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message, default: true })))
     if (!yes) {
       out(tty ? 'Nothing installed or saved. Your answers are saved, but not the Jira login; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
-      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap, jira: !!picked.jira })
+      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, oldSandbox: plan.oldSandbox, jira: !!picked.jira })
       return 10
     }
   }
@@ -184,7 +177,7 @@ async function main(argv: string[]): Promise<number> {
     }
   }
   writeFileSync(planPath, planFile(plan))
-  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap })
+  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, oldSandbox: plan.oldSandbox })
   return 0
 }
 

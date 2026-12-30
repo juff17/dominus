@@ -16,9 +16,7 @@ import { ticketsService } from './service.ts'
 import { QA_VALUES } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
-const sandboxedArgs = (args: readonly string[]): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
 const ON_COMMAND_LINE = 'A secret value reached the tester’s command line. Pass only the folder in DOMINUS_TEST_ENV and only secret names in the prompt, because other programs on the machine can read a process’s command line.'
-const UNSANDBOXED = 'A reviewer with an environment must run unsandboxed, because the sandbox can’t read its secret values. With Sandbox set to every agent, pickEnvironment must refuse the start, never turn the sandbox off.'
 
 const QA = {
   id: '0123456789ab',
@@ -46,7 +44,7 @@ function environmentWorld(t: { after(fn: () => void): void }, settings: Partial<
 }
 
 test('a reviewer that tests on an environment is told its values and the names of its secrets, and never a secret', async t => {
-  const { fx, claudes, runs } = environmentWorld(t, { 'tickets.sandbox': true })
+  const { fx, claudes, runs } = environmentWorld(t)
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', false, '', QA.id, 'test')
   const args = claudes().at(-1)?.args ?? []
@@ -58,7 +56,6 @@ test('a reviewer that tests on an environment is told its values and the names o
   assert.ok(!args.join('\n').includes('hunter2'), ON_COMMAND_LINE)
   const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
   assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['review', '/run/x', '/run/x/secrets.env'])
-  assert.equal(sandboxedArgs(args), false, UNSANDBOXED)
   assert.deepEqual(runs, ['open QA 2'])
 })
 
@@ -78,40 +75,33 @@ test('an agent is told the command by its current link, which outlives the versi
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'work', false, '', QA.id)
   assert.ok(claudes().at(-1)?.args.some(a => a.includes(`${command} -- <command>`)))
-  const said = await useEnvironment(caller, 'QA', SETTINGS as Settings, chat().io)
+  const said = await useEnvironment(caller, 'QA', chat().io)
   assert.ok('line' in said && said.line.includes(`${command} -- <command>`))
 })
 
-test('a worker takes an environment too, outside the sandbox', async t => {
-  const { fx, claudes, runs } = environmentWorld(t, { 'tickets.sandbox': true })
+test('a worker takes an environment too', async t => {
+  const { fx, claudes, runs } = environmentWorld(t)
   await fx.refresh()
   assert.ok((await fx.start(BOARD.unassigned[0], 'work', false, '', QA.id)).isOk)
   const args = claudes().at(-1)?.args ?? []
   assert.match(args[args.indexOf('--append-system-prompt') + 1] ?? '', /You test on the QA environment, which I picked\./)
   const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
   assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV], ['work', '/run/x'])
-  assert.equal(sandboxedArgs(args), false, UNSANDBOXED)
   assert.ok(!args.join('\n').includes('hunter2'), ON_COMMAND_LINE)
   assert.deepEqual(runs, ['open QA 2'])
 })
 
-test('a reviewer without an environment gets an empty place for one, and in the sandbox not even that', async t => {
+test('a reviewer without an environment gets an empty place for one', async t => {
   const { fx, claudes, runs } = environmentWorld(t)
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', false)
   const args = claudes().at(-1)?.args ?? []
   assert.ok(!args[args.indexOf('--append-system-prompt') + 1]?.includes('environment, which I picked'))
   assert.equal(readFileSync(JSON.parse(args[args.indexOf('--settings') + 1]).env.PLAYWRIGHT_MCP_SECRETS_FILE, 'utf8'), '')
-  const boxed = environmentWorld(t, { 'tickets.sandbox': true })
-  await boxed.fx.refresh()
-  await boxed.fx.start(BOARD.unassigned[0], 'review', false)
-  const inSandbox = boxed.claudes().at(-1)?.args ?? []
-  assert.equal(sandboxedArgs(inSandbox), true)
-  assert.ok(!inSandbox.join('\n').includes('DOMINUS_TEST_ENV'))
   assert.deepEqual(runs, [])
 })
 
-test('an environment starts nothing when it is gone, unreadable, for a reviewer that only reviews, or every agent must be sandboxed', async t => {
+test('an environment starts nothing when it is gone, unreadable, or for a reviewer that only reviews', async t => {
   const { fx, claudes, w } = environmentWorld(t)
   await fx.refresh()
   const ticket = BOARD.unassigned[0]
@@ -119,10 +109,7 @@ test('an environment starts nothing when it is gone, unreadable, for a reviewer 
   assert.equal((await fx.start(ticket, 'review', false, '', QA.id, 'review')).code, 'invalid')
   w.environment = () => ({ missing: 'PASSWORD', name: 'QA' })
   assert.match((await fx.start(ticket, 'review', false, '', QA.id)).message, /couldn’t read PASSWORD of QA/)
-  w.environment = () => QA
-  w.settings = () => ({ ...SETTINGS, 'sandbox.agents': 'all' }) as Settings
-  assert.equal((await fx.start(ticket, 'review', false, '', QA.id)).code, 'sandboxed', UNSANDBOXED)
-  assert.equal(claudes().length, 0, UNSANDBOXED)
+  assert.equal(claudes().length, 0)
 })
 
 test('the secrets are cleaned up when the agent does not start', async t => {
@@ -174,8 +161,8 @@ function chat(o: { hasSlot?: boolean; reload?: () => Promise<Nudged> } = {}) {
       return o.reload?.() ?? { how: Nudged.Sent, err: '' }
     },
   }
-  const use = async (name: string, v: Record<string, unknown> = {}) => {
-    const r = await useEnvironment(caller, name, { ...SETTINGS, ...v } as Settings, io)
+  const use = async (name: string) => {
+    const r = await useEnvironment(caller, name, io)
     return 'line' in r ? r.line : (r.code ?? r.message)
   }
   return { use, done, io }
@@ -205,10 +192,9 @@ test('when the browser can’t get the new secrets, the agent is told never to t
 
 test('a name that isn’t exactly one of the environments sets nothing and lists them', async () => {
   const { use, done, io } = chat()
-  const r = await useEnvironment(caller, 'prod', SETTINGS as Settings, io)
+  const r = await useEnvironment(caller, 'prod', io)
   assert.ok('isOk' in r)
   assert.match(r.message, /No environment is called prod\. There are: QA, QA 2\./)
   assert.equal(await use('QA E'), 'not-found')
-  assert.equal(await use('QA', { 'sandbox.agents': 'all' }), 'sandboxed')
   assert.deepEqual(done, [])
 })

@@ -123,7 +123,7 @@ test('every section starts with a heading, but the one that is a panel of its ow
 
 test('a choice under 5 options is radio buttons; model, mode, effort and 5 or more are a dropdown', () => {
   const look = (key: string) => (row(key as never) as { look?: string }).look
-  assert.deepEqual(['hub.doneUntil', 'sandbox.agents'].map(look), ['radio', 'radio'])
+  assert.deepEqual(['hub.doneUntil', 'newAgent.task.branch'].map(look), ['radio', 'radio'])
   assert.deepEqual(['newAgent.task.model', 'todo.handoff.mode', 'todo.filing.effort', 'general.codeColors', 'general.coder'].map(look), ['menu', 'menu', 'menu', 'menu', 'menu'])
   assert.deepEqual(['newAgent.recent', 'locate.depth', 'todo.keepDone'].map(look), ['menu', 'menu', undefined], 'a short range of numbers is a dropdown, a long one a box')
 })
@@ -283,8 +283,9 @@ test('adding or removing a project, a branch or a host changes no other setting'
 
 test('Reset to defaults also clears what an older version saved under a key since replaced', () => {
   const file = fresh()
-  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.keepFinished': '7d', 'monitors.pipelines.fromPrs': true, 'tray.noteHours': 3, 'jira.sprintTeam': 'customfield_10050=7' }))
+  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.keepFinished': '7d', 'monitors.pipelines.fromPrs': true, 'tray.noteHours': 3, 'jira.sprintTeam': 'customfield_10050=7', 'sandbox.agents': 'all', 'tickets.sandbox': true }))
   const v = resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
   for (const key of ['monitors.pipelines.keepMins', 'monitors.pipelines.show', 'tray.noteMins', 'jira.fieldDefaults'] as const) assert.deepEqual(v[key], row(key).default, key)
 })
 

@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process'
 import { type History, type Past, history, matches, pastPage, projectsOf } from '../agents/history.ts'
 import { jobRoles } from '../agents/roles.ts'
-import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { join } from 'node:path'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, STATE, claudeBin } from '../core/paths.ts'
 import { createHost } from '../agents/coders/host.ts'
@@ -38,7 +37,6 @@ export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
     log: ctx.log,
     now: Date.now,
     fetchFirst: () => settings()['worktree.fetch'],
-    sandboxHost: sockets => sandboxHostRefusal(sockets),
   }
 }
 

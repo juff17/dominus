@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { BIN } from '../harness.mjs'
@@ -87,10 +87,12 @@ test('an agent is pointed at an environment by its name in the chat, and only an
   const unknown = await use({ name: 'prod' })
   assert.deepEqual([unknown.status, unknown.body.title], [404, 'No environment is called prod. There are: QA.'])
   assert.equal((await use({})).status, 422)
-  await call('PATCH', '/v1/settings', { 'sandbox.agents': 'all' })
-  const boxed = await use({ name: 'qa' })
-  assert.deepEqual([boxed.status, boxed.body.type], [409, 'sandboxed'], 'a sandboxed agent could read the secret from its files')
-  await call('PATCH', '/v1/settings', { 'sandbox.agents': 'each' })
+  const secrets = join(w.env.XDG_CONFIG_HOME, 'dominus', 'environment-secrets.json')
+  const saved = readFileSync(secrets, 'utf8')
+  writeFileSync(secrets, '{}')
+  const unreadable = await use({ name: 'qa' })
+  writeFileSync(secrets, saved)
+  assert.deepEqual([unreadable.status, unreadable.body.type], [409, 'unreadable'])
   const r = await use({ name: 'qa' })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.match(r.body.instructions, /^You test on the QA environment/)

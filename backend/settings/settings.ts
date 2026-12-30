@@ -94,12 +94,12 @@ function readObject(file: string): Record<string, unknown> {
   }
 }
 
-const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder', 'general.codeColours': 'general.codeColors', 'tickets.handoff.sandbox': 'tickets.sandbox', 'tickets.handoff.skill': 'agents.skill' }
+const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder', 'general.codeColours': 'general.codeColors', 'tickets.handoff.skill': 'agents.skill' }
 const RETIRED: Record<string, string> = { [`${HUB_PLUGIN}:ticket-work`]: `${HUB_PLUGIN}:${WORK_SKILL}` }
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
-const REPLACED: readonly string[] = ['monitors.pipelines.keepFinished', 'monitors.pipelines.fromPrs', 'tray.noteHours', 'jira.sprintTeam']
+const REPLACED: readonly string[] = ['monitors.pipelines.keepFinished', 'monitors.pipelines.fromPrs', 'tray.noteHours', 'jira.sprintTeam', 'sandbox.agents', 'sandbox.localSockets', 'newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox', 'tickets.handoff.sandbox']
 const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
 const isListed = (v: unknown): boolean => Array.isArray(v) && v.length > 0
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {

@@ -14,7 +14,7 @@ const CHANGED = {
   'monitors.githubPoll': 300,
   'monitors.githubHosts': ['github.com', 'github.example.com'],
   'newAgent.task.model': 'sonnet',
-  'tickets.sandbox': true,
+  'tickets.findRepo': false,
 }
 const ENV = `# release test\nJIRA_SITE=https://release-test.invalid\nJIRA_EMAIL="tester@example.com"\nMY_OWN_LINE='kept as it is'\n`
 

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { describeTool } from '../classify.ts'
 import { readLines } from '../tail.ts'
 import { Turn, emptyTranscript } from '../transcript.ts'
-import { antigravity, antigravityLaunchArgs, antigravityModel, antigravityRefusal, showsAntigravityPermission } from './antigravity.ts'
+import { antigravity, antigravityLaunchArgs, antigravityModel, showsAntigravityPermission } from './antigravity.ts'
 
 const line = (step: number, o: Record<string, unknown>) => JSON.stringify({ step_index: step, source: 'MODEL', status: 'DONE', created_at: `2026-12-21T10:00:${String(step).padStart(2, '0')}Z`, ...o })
 const asked = (step: number, text: string) => line(step, { source: 'USER_EXPLICIT', type: 'USER_INPUT', content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>` })
@@ -94,12 +94,6 @@ test('antigravityModel maps Claude family IDs to agy model IDs and caps Carbon a
   assert.deepEqual(antigravityModel('haiku', 'low'), { value: 'gemini-helium-low', hasEffort: true })
   assert.equal(antigravityModel('default', 'high'), null)
   assert.deepEqual(antigravityModel('gemini-4-neon-high', 'low'), { value: 'gemini-4-neon-high', hasEffort: false })
-})
-
-test('antigravityRefusal refuses sandboxed and read-only starts until the shared sandbox lands', () => {
-  assert.equal(antigravityRefusal({}), null)
-  assert.match(antigravityRefusal({ sandbox: true }) ?? '', /sandboxed/i)
-  assert.match(antigravityRefusal({ readOnly: ['/repo'] }) ?? '', /read-only/i)
 })
 
 test('showsAntigravityPermission detects an on-screen Allow/Deny prompt only in the bottom lines', () => {

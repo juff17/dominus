@@ -1,13 +1,11 @@
 import { Role } from '../../agents/launch.ts'
 import { type Scope, isTesting } from '../../core/scope.ts'
-import { SandboxMode, sandboxMode } from '../../agents/sandbox-policy.ts'
 import { type TestRun, openTestRun, setTestEnv } from '../../agents/test-env.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { bin, stable, tilde } from '../../core/paths.ts'
 import { Browser, SWITCHED, environmentLine } from '../../core/prompts/environment.ts'
 import { t } from '../../core/text.ts'
-import type { Settings } from '../../settings/catalog.ts'
 import { fillEnvironment, listEnvironments } from '../../settings/environments.ts'
 import { Nudged, type Reached } from '../nudge.ts'
 import { type Result, bad } from '../result.ts'
@@ -17,9 +15,8 @@ const log = logger('tickets')
 export type EnvironmentWorld = { environment?: typeof fillEnvironment; testRun?: typeof openTestRun }
 type Picked = { line: string; open: () => Result | null; env: () => Record<string, string>; started: (jobId: string) => void; failed: () => void }
 
-export function pickEnvironment(key: string, role: Role, scope: Scope, id: string, v: Settings, io: EnvironmentWorld): Picked | Result {
+export function pickEnvironment(key: string, role: Role, scope: Scope, id: string, io: EnvironmentWorld): Picked | Result {
   if (role === Role.Review && !isTesting(scope)) return bad(t('environments.reviewOnly'), 'invalid')
-  if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxed', { key }), 'sandboxed')
   const e = (io.environment ?? fillEnvironment)(id)
   if ('gone' in e) return bad(t('environments.gone'), 'not-found')
   if ('missing' in e) {
@@ -54,8 +51,7 @@ export function pickEnvironment(key: string, role: Role, scope: Scope, id: strin
 type Caller = Reached & Pick<Agent, 'pid'>
 export type UseWorld = { reload: (a: Caller) => Promise<Nudged>; list?: () => readonly { id: string; name: string }[]; environment?: typeof fillEnvironment; set?: typeof setTestEnv }
 
-export async function useEnvironment(caller: Caller, asked: string, v: Settings, io: UseWorld): Promise<{ line: string } | Result> {
-  if (sandboxMode(v) === SandboxMode.All) return bad(t('environments.sandboxedChat'), 'sandboxed')
+export async function useEnvironment(caller: Caller, asked: string, io: UseWorld): Promise<{ line: string } | Result> {
   const all = (io.list ?? (() => listEnvironments().environments))()
   const wanted = asked.trim().toLowerCase()
   const found = all.find(e => e.name.toLowerCase() === wanted)

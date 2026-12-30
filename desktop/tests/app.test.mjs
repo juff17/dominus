@@ -732,7 +732,7 @@ test('settings: reset them all, and search them', async () => {
     const s = (await d.get('/v1/settings')).body
     return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'opus'
   })
-  await page.getByLabel('Filter settings').fill('sandbox')
+  await page.getByLabel('Filter settings').fill('worktree')
   await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
 })
 

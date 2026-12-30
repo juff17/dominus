@@ -16,12 +16,13 @@ const STUBS = {
   'apt-cache': 'printf "Package: %s\\nVersion: 1.0\\nInstalled-Size: 100\\nSize: 2000\\n" "$3"',
   claude: 'case "$*" in *"list --json"*) echo "[]" ;; esac',
   npm: 'echo "npm ran in $(pwd)" >> "$LOG"',
+  apparmor_parser: ':',
 }
 
 const { ELECTRON, electronGlob, needsProfile } = await import('../../install/walkthrough/probe.ts')
 const { packagesCurrent } = await import('../../backend/release/packages.ts')
 const { appCommand } = await import(join(REPO, 'backend', 'release', 'layout.ts'))
-const { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS, nestedUsernsBlocked } = await import(join(REPO, 'backend', 'agents', 'sandbox-host.ts'))
+const { BWRAP_COPY, BWRAP_PROFILE, BWRAP_SETTINGS } = await import('../../install/walkthrough/old-sandbox.ts')
 const ELECTRON_NPM = [
   ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
   ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
@@ -51,7 +52,7 @@ function install(args, { claude = true, more = {}, env: extra = {}, before, box 
   if (answers) box.write(join(box.config, 'dominus', 'install.json'), `${JSON.stringify({ version: 1, ...answers })}\n`)
   const bin = stubs(box, { ...(claude ? STUBS : { ...STUBS, claude: undefined, curl: `cat <<'EOF'\n${CLAUDE_INSTALLER}\nEOF` }), ...more })
   const log = join(box.root, 'calls.log')
-  const env = { ...box.env, LOG: log, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, ...extra }
+  const env = { ...box.env, LOG: log, DOMINUS_SYSTEM_ROOT: join(box.root, 'system'), PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, ...extra }
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k]
   before?.(box)
   const r = spawnSync('bash', [join(REPO, 'install.sh'), ...args], { env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -149,7 +150,7 @@ test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_mod
     const checkout = join(box.root, 'checkout')
     mkdirSync(checkout)
     const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3; ensure_prompts', 'bash', join(REPO, 'install.sh'), checkout, process.execPath], {
-      env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin` },
+      env: { ...box.env, LOG: log, DOMINUS_SYSTEM_ROOT: join(box.root, 'system'), PATH: `${bin}:/usr/bin:/bin` },
       encoding: 'utf8',
     })
     assert.equal(r.status, 0, r.stderr)
@@ -548,7 +549,7 @@ function desktopCheckout() {
   const log = join(box.root, 'calls.log')
   const run = (step, env = {}, fn = 'install_desktop') =>
     spawnSync('bash', ['-c', `source "$1"; HERE=$2 NODE=$3 KIND=dev; ${fn} "$5"`, 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
-      env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin`, ...env },
+      env: { ...box.env, LOG: log, DOMINUS_SYSTEM_ROOT: join(box.root, 'system'), PATH: `${bin}:/usr/bin:/bin`, ...env },
       encoding: 'utf8',
     })
   const steps = () => readFileSync(log, 'utf8').trim().split('\n').filter(l => l.startsWith('npm ci') || l.startsWith('npm ran') || l === 'built')
@@ -659,22 +660,27 @@ test('the Electron appCommand starts, in a checkout and in any release, is the o
   }
 })
 
-test('install.sh and the sandbox host check name the same bwrap copy, profile and settings file', () => {
-  const said = readFileSync(join(REPO, 'install.sh'), 'utf8')
-  for (const [name, path] of Object.entries({ BWRAP_COPY: BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS })) assert.equal(said.match(new RegExp(`^${name}=(.+)$`, 'm'))?.[1], path, `${name} in install.sh and its path in backend/agents/sandbox-host.ts must match, or the sandbox is refused after every install`)
-})
-
-test('install.sh’s bwrap self-test makes the same user namespace the sandbox host check does', () => {
-  const ran = []
-  const host = { read: () => '', executable: path => path.startsWith('/fake/bin/'), path: '/fake/bin', runs: (cmd, args) => ran.push([cmd, args]) > 0 }
-  nestedUsernsBlocked(host)
-  assert.equal(ran.length, 1)
-  const [[cmd, args]] = ran
-  assert.equal(cmd, '/fake/bin/bwrap')
-  const selfTest = readFileSync(join(REPO, 'install.sh'), 'utf8').match(/^ {2}if ! "\$BWRAP_COPY" (.+?) 2>\/dev\/null; then$/m)?.[1] ?? ''
-  assert.deepEqual(
-    selfTest.split(' '),
-    args.map(a => (a === '/fake/bin/unshare' ? 'unshare' : a)),
-    'install.sh’s bwrap self-test no longer makes the user namespace that nestedUserns in backend/agents/sandbox-host.ts checks. Keep them the same, so a profile AppArmor didn’t take is reported at install, not by every sandboxed command.',
-  )
+test('the installer removes every file the old sandbox left, and leaves a settings file someone added to', () => {
+  const box = sandbox('install')
+  const at = path => join(box.root, 'system', path)
+  const left = () => [BWRAP_SETTINGS, BWRAP_PROFILE, BWRAP_COPY].filter(path => existsSync(at(path)))
+  const old = settings => {
+    box.write(at(BWRAP_SETTINGS), JSON.stringify(settings))
+    box.write(at(BWRAP_PROFILE), 'profile')
+    box.write(at(BWRAP_COPY), 'bwrap')
+  }
+  try {
+    const ours = { sandbox: { bwrapPath: BWRAP_COPY } }
+    old({ ...ours, permissions: {} })
+    const kept = install(['--yes'], { box })
+    assert.equal(kept.r.status, 0, kept.r.stderr)
+    assert.equal(left().length, 3)
+    old(ours)
+    const { r, calls } = install(['--yes'], { box })
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(left(), [])
+    assert.ok(calls.includes(`sudo apparmor_parser -R ${at(BWRAP_PROFILE)}`), calls.join('\n'))
+  } finally {
+    box.cleanup()
+  }
 })

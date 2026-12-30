@@ -5,7 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { NO_FSMONITOR } from '../../core/git.ts'
 import type { Rule } from '../../settings/automations.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
@@ -14,7 +13,6 @@ import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/pro
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { systemPrompt } from '../../settings/prompts.ts'
-import { set } from '../../settings/settings.ts'
 import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache, readLinks } from './files.ts'
@@ -37,8 +35,6 @@ function withRules(w: World, extra: readonly Rule[]): void {
   const was = w.settings
   w.settings = () => ({ ...was(), automations: rulesWith({}, extra) })
 }
-
-const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
 
 test('a refresh fetches the board and caches it for the next opening', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
@@ -159,7 +155,6 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   await fx.start(BOARD.unassigned[0], 'work', true)
   const bg = spawned.find(x => x.cmd === 'claude')
   assert.ok(bg)
-  assert.ok(!sandboxedArgs(bg.args), 'the sandbox is off by default')
   const argv = bg.args.join(' ')
   assert.ok(!argv.includes('secret-token'))
   assert.deepEqual(bg.args.slice(0, 3), ['--bg', '--name', 'ENG-1: ENG-1 title'])
@@ -273,7 +268,7 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   const scouted: string[][] = []
   let sure = true
   const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.folder': folder, 'tickets.findRepo': true, 'tickets.sandbox': true, 'locate.model': 'haiku', 'locate.effort': 'low', 'locate.timeoutSecs': 90, 'locate.depth': 3 }) as Settings
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': folder, 'tickets.findRepo': true, 'locate.model': 'haiku', 'locate.effort': 'low', 'locate.timeoutSecs': 90, 'locate.depth': 3 }) as Settings
   w.run = async args => {
     scouted.push(args)
     return { ok: true, out: JSON.stringify({ structured_output: { repo: payouts, sure, candidates: [payouts] } }), err: '', exit: 0 }
@@ -284,49 +279,17 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   await fx.start(BOARD.unassigned[0], 'work', true)
   assert.match(scouted[0].at(-1) ?? '', /The work:\nENG-1: ENG-1 title\nComponents: payouts\n\nRetry payouts that failed/)
   assert.equal(spawned.at(-1)?.cwd, payouts)
-  assert.ok(sandboxedArgs(spawned.at(-1)?.args), 'Run in the sandbox is on')
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Repo: ${payouts}`))
   assert.ok(systemOf(spawned.at(-1)?.args).includes(BRANCH_LINE), 'no branch yet: any skill is told to make one the hub can find')
   await fx.start(BOARD.unassigned[0], 'review', true)
   assert.ok(!systemOf(spawned.at(-1)?.args).includes(BRANCH_LINE), 'a reviewer makes none')
-  await fx.start(BOARD.unassigned[0], 'work', true)
-  assert.match(systemOf(spawned.at(-1)?.args), /\n\nYour shell commands run in a sandbox\./)
   sure = false
   await fx.start(BOARD.unassigned[1], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, folder)
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Folder: ${folder}`))
 })
 
-test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's worktree", async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const checkout = realpathSync(join(import.meta.dirname, '..', '..', '..'))
-  const made = join(checkout, '.claude', 'worktrees', 'ENG-1-eng-1-title')
-  const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.folder': checkout, 'tickets.sandbox': true }) as Settings
-  const ran: string[][] = []
-  w.run = async args => {
-    ran.push(args)
-    return { ok: true, out: args.includes('list') ? `worktree ${checkout}\nHEAD 0\nbranch refs/heads/main\n` : '', err: '', exit: 0 }
-  }
-  const s = start(setup, prefs)
-  const fx = ticketsService(s, w)
-  await fx.refresh()
-  const r = await fx.start(BOARD.unassigned[0], 'work', true)
-  assert.equal(r.tone, 'ok', r.message)
-  assert.deepEqual(ran.at(-1), ['git', ...NO_FSMONITOR, '-C', checkout, 'worktree', 'add', '--no-track', '-b', 'ENG-1-eng-1-title', made, 'HEAD'])
-  assert.equal(spawned.at(-1)?.cwd, made)
-  const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
-  assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (new branch ENG-1-eng-1-title)')))
-  assert.match(systemOf(spawned.at(-1)?.args), /You start in your own worktree, made for this task/)
-  const n = spawned.length
-  const review = await fx.start(BOARD.unassigned[1], 'review', false)
-  assert.equal(review.tone, 'bad')
-  assert.match(review.message, /^ENG-2: a sandboxed reviewer can’t start in Dominus itself/)
-  assert.equal(spawned.length, n)
-})
-
-test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, and in the repo when it has no branch", async t => {
+test("a reviewer or tester starts in the ticket's worktree, and in the repo when it has no branch", async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const repo = join(dir, 'payouts')
@@ -344,7 +307,6 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
     const r = await fx.start(BOARD.unassigned[0], 'review', false, '', '', scope)
     assert.equal(r.tone, 'ok', r.message)
     assert.equal(spawned.at(-1)?.cwd, tree)
-    assert.ok(!sandboxedArgs(spawned.at(-1)?.args), 'the sandbox is off')
     const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
     assert.ok(prompt.includes(`Worktree: ${tree} (existing branch ENG-1-retry)`))
     assert.match(systemOf(spawned.at(-1)?.args), /You start in the worktree of this ticket's existing branch/)
@@ -823,23 +785,4 @@ test('a start a rule makes that fails is kept on the ticket with why, until that
   installed = true
   await fx.start(BOARD.unassigned[0], 'work', false)
   assert.equal(s.failed['ENG-1'], undefined)
-})
-
-test('a sandboxed start Antigravity can’t make is refused before the ticket is claimed', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
-  t.after(() => {
-    rmSync(dir, { recursive: true, force: true })
-    set('general.coder', 'claude')
-  })
-  set('general.coder', 'antigravity')
-  const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.sandbox': true }) as Settings
-  const asked: string[] = []
-  const tracker = w.tracker(configOf(w.env(), w.settings()))
-  w.tracker = () => ({ ...tracker, assign: async () => (asked.push('assign'), { ok: true, value: null }), move: async () => (asked.push('move'), { ok: true, value: { status: 'In Progress' } }) }) as JiraTracker
-  const fx = ticketsService(start(setup, prefs), w)
-  await fx.refresh()
-  const r = await fx.start(BOARD.unassigned[0], 'work', true)
-  assert.deepEqual([r.isOk, asked, spawned], [false, [], []])
-  assert.match(r.message, /sandboxed/)
 })

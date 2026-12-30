@@ -1,9 +1,8 @@
-import { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS } from '../../backend/agents/sandbox-host.ts'
 import { CoderId } from '../../backend/agents/coders/coder.ts'
+import { BWRAP_COPY, BWRAP_PROFILE, BWRAP_SETTINGS } from './old-sandbox.ts'
 
 export type Choices = {
   desktop: boolean
-  sandbox: boolean
   coders?: readonly CoderId[]
 }
 
@@ -23,7 +22,7 @@ export type Probe = {
   desktop: boolean
   electron: boolean
   apparmor: boolean
-  bwrapProfile: boolean
+  oldSandbox: boolean
 }
 
 export const Kind = { Dev: 'dev', Release: 'release' } as const
@@ -44,11 +43,10 @@ export type Plan = {
   desktop: DesktopStep
   electron: boolean
   apparmor: boolean
-  bwrap: boolean
+  oldSandbox: boolean
 }
 
 const ALWAYS = ['tmux', 'jq']
-const SANDBOX = ['bubblewrap', 'socat']
 const DIAGRAMS = ['imagemagick']
 const KEYRING = ['libsecret-tools']
 
@@ -59,12 +57,7 @@ export const TOOLKITS = [
   { id: 'playwright@claude-plugins-official', name: 'playwright', why: 'the reviewer’s browser' },
 ] as const
 
-export const packagesFor = (c: Choices): string[] => [
-  ...ALWAYS,
-  ...DIAGRAMS,
-  ...KEYRING,
-  ...(c.sandbox ? SANDBOX : []),
-]
+export const PACKAGES: readonly string[] = [...ALWAYS, ...DIAGRAMS, ...KEYRING]
 
 export function planOf(c: Choices, probe: Probe): Plan {
   const coders = c.coders?.length ? c.coders : [CoderId.Claude]
@@ -73,7 +66,7 @@ export function planOf(c: Choices, probe: Probe): Plan {
   const missingCoders: string[] = []
   if (wantsClaude && !probe.claude) missingCoders.push('Claude Code (claude)')
   if (wantsAgy && !probe.agy) missingCoders.push('AGY (agy)')
-  const missing = packagesFor(c).filter(p => !probe.installed.has(p))
+  const missing = PACKAGES.filter(p => !probe.installed.has(p))
   const fromApt = probe.apt ? missing.filter(p => probe.aptInfo[p]) : []
   return {
     apt: fromApt,
@@ -88,12 +81,12 @@ export function planOf(c: Choices, probe: Probe): Plan {
     desktop: !c.desktop ? DesktopStep.Off : probe.desktop && !probe.apparmor ? DesktopStep.Build : DesktopStep.Install,
     electron: !c.desktop && (!probe.electron || probe.apparmor),
     apparmor: probe.apparmor,
-    bwrap: c.sandbox && probe.bwrapProfile,
+    oldSandbox: probe.oldSandbox,
   }
 }
 
 export const nothingToInstall = (p: Plan): boolean =>
-  !p.apt.length && !p.missingCoders.length && !p.plugin && !p.agyPlugin && !p.diagrams && !p.toolkits.length && p.desktop !== DesktopStep.Install && !p.electron && !p.bwrap
+  !p.apt.length && !p.missingCoders.length && !p.plugin && !p.agyPlugin && !p.diagrams && !p.toolkits.length && p.desktop !== DesktopStep.Install && !p.electron && !p.oldSandbox
 
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
@@ -123,7 +116,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     const vwidth = Math.max(...p.apt.map(n => probe.aptInfo[n]?.version.length ?? 0))
     for (const name of p.apt) {
       const info = probe.aptInfo[name]
-      const why = SANDBOX.includes(name) ? 'for the agent sandbox' : DIAGRAMS.includes(name) ? 'for diagrams too big to show' : KEYRING.includes(name) ? 'to keep the Jira token in your system keyring' : ''
+      const why = DIAGRAMS.includes(name) ? 'for diagrams too big to show' : KEYRING.includes(name) ? 'to keep the Jira token in your system keyring' : ''
       lines.push({
         text: `  ${name.padEnd(width)}`,
         dim: info ? info.version.padEnd(vwidth) : 'version unknown',
@@ -131,11 +124,11 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
       })
     }
   }
-  if (p.bwrap)
+  if (p.oldSandbox)
     lines.push(
-      { text: 'Agent sandbox', dim: 'AppArmor stops it on Ubuntu, needs sudo', tone: LineTone.Head },
-      { text: '  bwrap copy', dim: `${BWRAP}, with its own AppArmor profile ${BWRAP_PROFILE}` },
-      { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}, a managed setting: every Claude Code sandbox uses the copy` },
+      { text: 'To remove: the old agent sandbox', dim: 'Dominus no longer uses it, needs sudo', tone: LineTone.Head },
+      { text: '  bwrap copy', dim: `${BWRAP_COPY}, and its AppArmor profile ${BWRAP_PROFILE}` },
+      { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}: your own Claude Code sessions go back to the system’s bwrap` },
     )
   if (p.missingCoders.length)
     lines.push({ text: 'Install these coding agents yourself first (Dominus does not install them):', dim: p.missingCoders.join(', '), tone: LineTone.Head })
@@ -169,14 +162,14 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: LineTone.Dim })
   if (!known.length && !p.byHand.length) lines.push({ text: '' })
   const where = kind === Kind.Dev ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
-  lines.push({ text: `${where}, and links ~/.local/bin/dominus. Only plugins for your chosen coding agents are added${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: LineTone.Dim })
+  lines.push({ text: `${where}, and links ~/.local/bin/dominus. Only plugins for your chosen coding agents are added.`, tone: LineTone.Dim })
   return lines
 }
 
 export function planFile(p: Plan): string {
   const steps = [
     p.apt.length ? `apt ${p.apt.join(' ')}` : '',
-    p.bwrap ? 'bwrap' : '',
+    p.oldSandbox ? 'old-sandbox' : '',
     p.claude ? 'claude' : '',
     p.plugin ? 'plugin' : '',
     p.agyPlugin ? 'agy-plugin' : '',

@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg, withEnv } from '../agents/launch.ts'
 import type { Host } from '../agents/coders/host.ts'
 import { type Again, type Holds, heldStarts } from '../agents/holds.ts'
-import { prepareSandbox } from '../agents/sandbox.ts'
 import { SECRETS_ENV, type TestRun, openTestRun } from '../agents/test-env.ts'
 import { isUntrusted, untrustedOf } from '../agents/trust.ts'
 import { readJsonFile, rec } from '../core/json.ts'
@@ -20,7 +19,6 @@ export type BgStart = {
   log: Pick<Logger, 'info' | 'error'>
   now?: () => number
   home?: string
-  sandboxHost: (localSockets: boolean) => string | null
   holds?: Pick<Holds, 'hold' | 'waiting' | 'drop'>
 }
 
@@ -61,7 +59,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const said = MESSAGES[what.kind]
   const started = now()
   const cmd = loggedCmd(plan.argv)
-  const refused = plan.refused ?? (plan.sandboxed ? w.sandboxHost(plan.localSockets ?? false) : null)
+  const { refused } = plan
   if (refused) {
     w.log.error(said.failed, { id: what.id, cmd, err: refused })
     return { err: refused, ran: false, out: '', name: plan.name, jobId: '', refused }
@@ -71,7 +69,6 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const untrusted = (said: string): BgStarted => ({ err: said, ran: false, out: '', name: plan.name, jobId: '', refused: said, isHeld: true })
   const waiting = what.isAuto ? held.waiting(key) : null
   if (waiting) return untrusted(waiting)
-  if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
   const finalPlan = slot ? withEnv(plan, slot.env) : plan
   if (w.host) {

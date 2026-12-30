@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
-import { DOMINUS, GENERAL, SANDBOX } from '../core/prompts/shared.ts'
+import { DOMINUS, GENERAL } from '../core/prompts/shared.ts'
 import { PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
@@ -62,7 +62,6 @@ test('a new session and one reopened from History get the same rules as a task, 
     const open = launch({ kind: 'task', cwd: '/p', ...how })
     assert.equal(systemOf(open.argv), `${DOMINUS}\n\n${GENERAL}\n\nTASK RULES`)
     assert.equal(open.argv.at(-2), '--settings', 'no prompt follows the options')
-    assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', sandbox: true, ...how }).argv), `${DOMINUS}\n\n${SANDBOX}\n\n${GENERAL}\n\nTASK RULES`)
   }
 })
 

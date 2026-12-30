@@ -16,7 +16,7 @@ Create `backend/agents/coders/<id>.ts` implementing `HookedCoder` from [coder.ts
 For launching on the shared host, also provide:
 
 - Launch flag mapping (model, effort, mode, resume, initial prompt).
-- Refusal helper for capabilities the agent cannot enforce yet (for example, sandboxed or read-only starts).
+- Refusal helper for capabilities the agent cannot enforce yet (for example, read-only starts).
 - Permission prompt detector for answering prompts on screen.
 
 ## Where to register it

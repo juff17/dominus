@@ -42,7 +42,7 @@ test('answer: allow and deny each press their own key in the agent’s session, 
   const folder = join(w.root, 'projects', 'api')
   for (const [decision, key] of [['allow', '1'], ['deny', '\x1b']]) {
     const command = `npm run ${decision}-me`
-    const { jobId } = (await api.post('/v1/agents?wait=true', { folder, prompt: `Ask to run ${command}`, inWorktree: false, isSandboxed: false })).body
+    const { jobId } = (await api.post('/v1/agents?wait=true', { folder, prompt: `Ask to run ${command}`, inWorktree: false })).body
     const a = await until('the permission prompt', async () => (await api.snapshot()).agents.find(x => x.jobId === jobId && x.need === 'permission'))
     const keys = () => w.calls('keys').filter(([id]) => id === a.id).map(([, k]) => k)
     assert.match(a.cmd, new RegExp(command))

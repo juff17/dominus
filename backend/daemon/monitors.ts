@@ -15,7 +15,6 @@ import { run } from '../core/proc.ts'
 import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
-import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, disarm, isArming, monitorsDir } from '../services/monitors/attach.ts'
 import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../services/monitors/handoff.ts'
@@ -143,7 +142,7 @@ function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
       const err = await resume(id, s)
       return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }
     }
-    return (await startInBackground({ spawn, claude: claudeBin(), host, log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
+    return (await startInBackground({ spawn, claude: claudeBin(), host, log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
   const resumer = monitorResumer({
     agents: () => ctx.state()?.agents.filter(a => !isHiddenRole(a.role)) ?? null,

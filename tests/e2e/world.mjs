@@ -314,8 +314,6 @@ export async function world({ pushesTo = '' } = {}) {
   program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
   program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
   const terminal = `#!/bin/sh\nexec "${node}" -e 'require("node:fs").appendFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)) + "\\n")' "${join(root, 'terminal-calls')}" "$@"\n`
-  program(bin, 'bwrap', '#!/bin/sh\nexit 0\n')
-  program(bin, 'socat', '#!/bin/sh\nexit 0\n')
   program(bin, 'ghostty', terminal)
   program(bin, 'myterm', terminal)
   writeFileSync(join(root, 'jobs.json'), '[]')

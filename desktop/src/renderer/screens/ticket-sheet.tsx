@@ -192,7 +192,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const [busy, once] = useOnce()
   const environments = useEnvironments()
   const [environmentId, setEnvironmentId] = useState('')
-  const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
+  const environment = environments.list.find(e => e.id === environmentId)
   const takesEnvironment = role === Role.Work || isTesting
   const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
   const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null

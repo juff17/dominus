@@ -28,8 +28,6 @@ import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
-import { SandboxMode, Starter, sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
-import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { RouteScope } from './auth.ts'
 
 const RUN_MS = 30_000
@@ -39,7 +37,7 @@ export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
-  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), get claude() { return claudeBin() }, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
+  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), get claude() { return claudeBin() }, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
 }
 
 function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
@@ -85,7 +83,6 @@ export function taskSpec(body: unknown, w?: SkillWorld): TaskSpec & { cwd: strin
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
     mode: oneOf(o, 'permissionMode', MODE) ?? v['newAgent.task.mode'],
     effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
-    sandbox: sandboxed(Starter.Task, v, bool(o, 'isSandboxed')),
     worktree,
     ...(skill ? { skill } : {}),
     ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),
@@ -97,7 +94,6 @@ export function sessionSpec(v: Settings = settings(), w?: SkillWorld): TaskSpec 
   const folder = defaultFolderSetting(v)
   const cwd = expandHome(folder)
   if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
-  const notRepo = sandboxMode(v) === SandboxMode.Each && repoRoot(cwd) === null
   const coder = v['general.coder']
   const { skill, refused } = workSkill(v, {}, w)
   if (refused) throw invalid('skill', refused)
@@ -109,7 +105,6 @@ export function sessionSpec(v: Settings = settings(), w?: SkillWorld): TaskSpec 
     model: v['newAgent.task.model'],
     mode: v['newAgent.task.mode'],
     effort: v['newAgent.task.effort'],
-    sandbox: sandboxed(Starter.Task, v) && !notRepo,
     worktree: false,
     ...(skill ? { skill } : {}),
   }

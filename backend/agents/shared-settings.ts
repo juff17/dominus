@@ -2,9 +2,8 @@ import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { CONF, currentLink, installRoot } from '../core/paths.ts'
 import sharedFile from './claude-settings.json' with { type: 'json' }
-import { READ_ONLY_DENY, withReadOnly, withoutWrites } from './read-only.ts'
+import { READ_ONLY_DENY, withoutWrites } from './read-only.ts'
 import { ROLE_ENV } from './roles.ts'
-import { sandboxRules } from './sandbox.ts'
 
 type Permissions = { defaultMode?: string; allow?: string[]; ask?: string[]; deny?: string[] }
 export type ClaudeSettings = Record<string, unknown> & { env?: Record<string, string>; permissions?: Permissions }
@@ -19,26 +18,10 @@ export function sharedSettings(marketplace = marketplaceDir()): ClaudeSettings {
   return { ...s, extraKnownMarketplaces: { ...s.extraKnownMarketplaces, dominus: { source: { source: 'directory', path: marketplace } } } }
 }
 
-const WRITES = /^(Edit|Write|MultiEdit|NotebookEdit)(\(|$)/
-
 const union = (...lists: (string[] | undefined)[]): string[] => [...new Set(lists.flatMap(l => l ?? []))]
 
-export function withSandbox(shared: ClaudeSettings, rules: ClaudeSettings): ClaudeSettings {
-  const a = shared.permissions ?? {}
-  const b = rules.permissions ?? {}
-  const permissions: Permissions = {
-    ...a,
-    ...b,
-    allow: union((a.allow ?? []).filter(r => !WRITES.test(r)), b.allow),
-    ask: union(a.ask, b.ask),
-    deny: union(a.deny, b.deny),
-  }
-  return { ...shared, ...rules, env: { ...shared.env, ...rules.env }, permissions }
-}
-
-function settingsOf(sandbox: boolean, localSockets: boolean, readOnly?: readonly string[], cwd?: string, env?: Record<string, string>): ClaudeSettings {
-  const shared = sharedSettings()
-  const s = readOnly ? withReadOnly(withSandbox(shared, sandboxRules(localSockets, cwd)), readOnly) : sandbox ? withSandbox(shared, sandboxRules(localSockets, cwd)) : shared
+function settingsOf(readOnly = false, env?: Record<string, string>): ClaudeSettings {
+  const s = readOnly ? withoutWrites(sharedSettings()) : sharedSettings()
   return env ? { ...s, env: { ...s.env, ...env } } : s
 }
 
@@ -46,11 +29,6 @@ export const agentSettings = (...args: Parameters<typeof settingsOf>): string =>
 
 const BROWSER_PLUGIN = 'playwright@claude-plugins-official'
 export const monitorSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify({ ...settingsOf(...args), enabledPlugins: { ...sharedFile.enabledPlugins, [BROWSER_PLUGIN]: false } })
-
-export function writerSettings(env?: Record<string, string>): string {
-  const s = withoutWrites(sharedSettings())
-  return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
-}
 
 const MCP = 'mcp__plugin_dominus_dominus__'
 export const LogsRole = { Chat: 'chat', Watcher: 'watcher' } as const

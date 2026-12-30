@@ -121,7 +121,7 @@ test('asked to review: fetches the head from the PR’s own remote, makes a deta
     assert.equal(b.starts.length, 1)
     const [spec] = b.starts
     assert.deepEqual([spec.kind, spec.role, spec.fix, spec.url, spec.cwd], ['ticket', 'review', false, PR.url, wt])
-    assert.deepEqual(spec.readOnly, [b.clone, wt])
+    assert.equal(spec.readOnly, true)
     assert.deepEqual(spec.lines, [`Repo: ${b.clone}`, `Worktree: ${wt} (detached at the PR's head, abc123def456)`])
     assert.equal(b.agents.states().get(PR.url)?.state, 'started')
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(b.dir, 'review-agents.json'), 'utf8'))), [PR.url])
@@ -225,19 +225,17 @@ test('a start that can’t be written down is still not started twice', { skip: 
   }
 })
 
-test('the launch of a review only: /dominus:check <PR> --review-only --feedback, read-only and sandboxed, with the read-only rules in its settings', () => {
+test('the launch of a review only: /dominus:check <PR> --review-only --feedback, read-only, with the read-only rules in its settings', () => {
   const spec = reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', load(), 'review')
   const plan = launch(spec)
   const prompt = plan.argv.at(-1)!
   assert.match(prompt, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --review-only --feedback\n/)
   const rules = plan.argv[plan.argv.indexOf('--append-system-prompt') + 1]
   assert.match(rules, /You are read-only/)
-  assert.doesNotMatch(rules, /Stage with git add|This session is for the ticket/, 'no rules for a writer or a ticket')
-  assert.equal(plan.sandboxed, true)
+  assert.doesNotMatch(rules, /This session is for the ticket/, 'no rules for a writer or a ticket')
   assert.equal(plan.name, 'review amy/site #12')
-  const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1]) as { permissions: { allow: string[]; deny: string[] }; sandbox: { excludedCommands: string[]; filesystem: { denyWrite: string[] } } }
+  const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1]) as { permissions: { allow: string[]; deny: string[] } }
   for (const rule of ['Edit', 'Write', 'Bash(git commit*)', 'Bash(git push*)', 'Bash(gh pr merge*)']) assert.ok(settings.permissions.deny.includes(rule), rule)
-  assert.ok(settings.sandbox.filesystem.denyWrite.includes('/c/site'))
 })
 
 test('a review request that tests starts the reviewer able to run the app, in its own worktree', async () => {
@@ -255,15 +253,14 @@ test('a review request that tests starts the reviewer able to run the app, in it
   }
 })
 
-test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with the reviewer’s settings and its sandbox choice', () => {
+test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with the reviewer’s settings', () => {
   const v = load()
   const at = (scope: 'both' | 'test', more: Partial<Settings>) => reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', { ...v, ...more } as Settings, scope)
-  const spec = at('both', { 'tickets.sandbox': false, 'tickets.review.effort': 'low' })
+  const spec = at('both', { 'tickets.review.effort': 'low' })
   const plan = launch(spec)
   assert.match(plan.argv.at(-1)!, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
-  assert.deepEqual([plan.name, plan.sandboxed, spec.effort], ['review amy/site #12', false, 'low'])
+  assert.deepEqual([plan.name, spec.readOnly, spec.effort], ['review amy/site #12', undefined, 'low'])
   assert.match(launch(at('test', {})).argv.at(-1)!, / --test-only --feedback\n/)
-  assert.equal(at('both', { 'tickets.sandbox': true }).sandbox, true)
 })
 
 test('only a reviewer that tests your own new PR is told to propose its proof', async () => {
@@ -288,7 +285,7 @@ test('only a reviewer that tests your own new PR is told to propose its proof', 
   assert.deepEqual(await linesFor(theirs, 'anyone', 'both'), [`${start} --feedback`], 'someone else’s PR gets no proof')
 })
 
-test('a rule that tests with an environment hands the reviewer its values, outside the sandbox, and a gone one starts nothing', async () => {
+test('a rule that tests with an environment hands the reviewer its values, and a gone one starts nothing', async () => {
   const QA = { id: 'a1b2c3d4e5f6', name: 'QA', instructions: '', values: [{ name: 'BASE_URL', value: 'https://qa.example', isSecret: false }] }
   const RUN = { DOMINUS_TEST_ENV: '/run/x', PLAYWRIGHT_MCP_SECRETS_FILE: '/run/x/secrets.env' }
   const runs: string[] = []
@@ -298,10 +295,9 @@ test('a rule that tests with an environment hands the reviewer its values, outsi
   }
   const b = box({ asked: { scope: 'test', env: QA.id }, world })
   try {
-    Object.assign(b.settings, { 'tickets.sandbox': true })
     await b.agents.check([host([PR])], b.checkouts)
     const [spec] = b.starts
-    assert.deepEqual([spec.role, spec.scope, spec.env, spec.sandbox], ['review', 'test', RUN, false])
+    assert.deepEqual([spec.role, spec.scope, spec.env], ['review', 'test', RUN])
     const { argv } = launch(spec)
     const { env } = JSON.parse(argv[argv.indexOf('--settings') + 1])
     assert.deepEqual([env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], [RUN.DOMINUS_TEST_ENV, RUN.PLAYWRIGHT_MCP_SECRETS_FILE], 'The launched session must carry the environment, or Playwright types a secret’s name in place of its value.')

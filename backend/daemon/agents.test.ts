@@ -11,25 +11,18 @@ import { sessionSpec as specOf, taskSpec } from './agents.ts'
 const root = mkdtempSync(join(tmpdir(), 'session-spec-'))
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 const repo = join(root, 'repo')
-const plain = join(root, 'plain')
 mkdirSync(join(repo, '.git'), { recursive: true })
-mkdirSync(plain)
 const skills = { plugin: () => true, skills: () => [{ id: 'my-work', name: 'my-work', plugin: '' }] }
 const sessionSpec = (v: Settings) => specOf(v, skills)
 const values = (over: Partial<Settings>): Settings => ({ ...load(join(root, 'none.json')), ...over })
 
 test('a new session starts in the Default folder with New agent’s defaults, never in a worktree', () => {
-  const v = values({ 'general.folder': repo, 'newAgent.task.model': 'haiku', 'newAgent.task.mode': 'plan', 'newAgent.task.effort': 'high', 'newAgent.task.sandbox': true, 'newAgent.task.branch': 'worktree' })
-  assert.deepEqual(sessionSpec(v), { kind: 'task', blank: true, cwd: repo, model: 'haiku', mode: 'plan', effort: 'high', sandbox: true, worktree: false, skill: 'dominus:work' })
+  const v = values({ 'general.folder': repo, 'newAgent.task.model': 'haiku', 'newAgent.task.mode': 'plan', 'newAgent.task.effort': 'high', 'newAgent.task.branch': 'worktree' })
+  assert.deepEqual(sessionSpec(v), { kind: 'task', blank: true, cwd: repo, model: 'haiku', mode: 'plan', effort: 'high', worktree: false, skill: 'dominus:work' })
 })
 
 test('a new session with no Default folder starts in the home folder', () => {
   assert.equal(sessionSpec(values({ 'general.folder': '' })).cwd, homedir())
-})
-
-test('a new session in a folder that is not a git repo runs outside the sandbox, unless every agent must run in it', () => {
-  assert.equal(sessionSpec(values({ 'general.folder': plain, 'newAgent.task.sandbox': true })).sandbox, false)
-  assert.equal(sessionSpec(values({ 'general.folder': plain, 'sandbox.agents': 'all' })).sandbox, true)
 })
 
 test('a new session in a folder that does not exist is refused on the folder', () => {

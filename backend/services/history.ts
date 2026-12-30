@@ -3,8 +3,7 @@ import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
 import { CoderId } from '../agents/coders/coder.ts'
 import type { Host } from '../agents/coders/host.ts'
-import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, coderRefusal, launch, ticketSessionOf } from '../agents/launch.ts'
-import { Starter, sandboxed } from '../agents/sandbox-policy.ts'
+import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { reopenWorktree, worktreeOf } from '../agents/worktree.ts'
@@ -30,7 +29,6 @@ export type ReopenWorld = {
   now?: () => number
   home?: string
   fetchFirst?: () => boolean
-  sandboxHost: (localSockets: boolean) => string | null
   onReopen?: (p: Past) => void
   values?: () => Readonly<Record<string, unknown>>
 }
@@ -57,7 +55,6 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role' | 'coder'>, cwd
     model: String(v['newAgent.task.model'] ?? ''),
     mode: String(v['newAgent.task.mode'] ?? ''),
     effort: String(v['newAgent.task.effort'] ?? ''),
-    sandbox: sandboxed(Starter.Task, v),
     ...ticket,
     label: p.role,
   }
@@ -88,11 +85,6 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     return { ...info(refused.message, refused.code), data: { jobId: '' } }
   }
   const values = w.values?.() ?? settings()
-  const cannotRun = coderRefusal(reopenSpec(p, p.cwd, values))
-  if (cannotRun) {
-    w.log.info('agent not reopened', { id: p.id, where, reason: 'coder', coder: p.coder })
-    return { ...bad(cannotRun), data: { jobId: '' } }
-  }
   let cwd = p.cwd
   if (where === Where.New) {
     const made = await reopenWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, p.cwd, p.branch)
@@ -109,7 +101,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
 }
 
 async function startReopened(w: ReopenWorld, p: Past, where: Where, plan: LaunchPlan, cwd: string): Promise<Result<{ jobId: string }>> {
-  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
+  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
   const data = { jobId: r.jobId }
   if (r.refused) return { ...bad(r.refused), data }
   if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }

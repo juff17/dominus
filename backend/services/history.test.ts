@@ -11,7 +11,7 @@ import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
-const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high', 'sandbox.mode': 'off' }
+const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high' }
 
 const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', kind: 'agent', role: null, hasFolder: true, ...p })
 
@@ -49,7 +49,7 @@ test('Reopen is refused when the folder is gone; Reopen in new worktree when it 
 
 test('a reopened agent resumes the same session with the shared settings a new task gets', () => {
   const spec = reopenSpec(past({}), '/r/payments', VALUES)
-  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', coder: 'claude', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false, label: null })
+  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', coder: 'claude', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', label: null })
 })
 
 test('a reopened agent runs in the coding agent it ran in, whichever one new agents get', () => {
@@ -59,7 +59,7 @@ test('a reopened agent runs in the coding agent it ran in, whichever one new age
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, sandboxHost: () => null, values: () => VALUES }, past({}), 'same')
+  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => VALUES }, past({}), 'same')
   assert.equal(r.isOk, true, r.message)
   assert.equal(r.data?.jobId, 'job-9')
   assert.equal(s.calls.length, 1)
@@ -77,7 +77,7 @@ test('a reopened ticket session gets its own role’s rules and guard, and anoth
   const reopened = async (said: string) => {
     writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: said } })}\n`)
     const s = spawner()
-    await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, sandboxHost: () => null, values: () => VALUES }, past({}), 'same')
+    await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({}), 'same')
     const args = s.calls[0]?.args ?? []
     return { rules: args[args.indexOf('--append-system-prompt') + 1], env: JSON.parse(args[args.indexOf('--settings') + 1]).env }
   }
@@ -97,14 +97,14 @@ test('a reopened session keeps the role it was started with', async t => {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'tidy the docs' } })}\n`)
   const s = spawner()
-  await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, sandboxHost: () => null, values: () => VALUES }, past({ role: 'todo' }), 'same')
+  await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({ role: 'todo' }), 'same')
   const args = s.calls[0]?.args ?? []
   assert.equal(JSON.parse(args[args.indexOf('--settings') + 1]).env.DOMINUS_ROLE, 'todo')
 })
 
 test('Reopen with its folder gone starts nothing and says why', async () => {
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, sandboxHost: () => null, values: () => VALUES }, past({ hasFolder: false }), 'same')
+  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => VALUES }, past({ hasFolder: false }), 'same')
   assert.deepEqual([r.isOk, r.code, s.calls.length], [false, 'folder-gone', 0])
 })
 
@@ -122,21 +122,9 @@ test('Reopen in new worktree beside a live one carries the transcript over so th
   mkdirSync(join(claudeDir, 'projects', slug(wt)), { recursive: true })
   writeFileSync(join(claudeDir, 'projects', slug(wt), 'sess-1.jsonl'), '{}\n')
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir, log, sandboxHost: () => null, values: () => VALUES, fetchFirst: () => false }, past({ cwd: wt, worktree: 'fix', branch: 'worktree-fix' }), 'new')
+  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir, log, values: () => VALUES, fetchFirst: () => false }, past({ cwd: wt, worktree: 'fix', branch: 'worktree-fix' }), 'new')
   const next = join(repo, '.claude', 'worktrees', 'fix-2')
   assert.equal(r.isOk, true, r.message)
   assert.equal(s.calls[0]?.cwd, next)
   assert.ok(existsSync(join(claudeDir, 'projects', slug(next), 'sess-1.jsonl')))
-})
-
-test('an Antigravity agent that would be sandboxed is refused before a worktree is made for it', async () => {
-  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'reopen-agy-')))
-  const cwd = join(repo, '.claude', 'worktrees', 'fix')
-  mkdirSync(cwd, { recursive: true })
-  writeFileSync(join(cwd, '.git'), 'gitdir: /x\n')
-  const s = spawner()
-  const git: string[][] = []
-  const r = await reopen({ run: async args => (git.push(args), { ok: true, out: '', err: '', exit: 0 }), spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, sandboxHost: () => null, values: () => ({ ...VALUES, 'sandbox.agents': 'all' }) }, past({ cwd, worktree: 'fix', branch: 'worktree-fix', coder: 'antigravity' }), 'new')
-  assert.deepEqual([r.isOk, git, s.calls], [false, [], []])
-  assert.match(r.message, /sandboxed/)
 })

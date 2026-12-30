@@ -2,14 +2,13 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 
 import type { Again } from '../../agents/holds.ts'
-import { type TicketSpec, Role, coderRefusal, launch, roleFact, slug } from '../../agents/launch.ts'
+import { type TicketSpec, Role, launch, roleFact } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
-import { isCheckout } from '../../agents/sandbox.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { pluginMissing } from '../../core/hub-skills.ts'
 import { errorMessage } from '../../core/log.ts'
 import { expandHome, tilde } from '../../core/paths.ts'
-import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
+import { FOUND_WORKTREE } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
 import { updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
@@ -303,7 +302,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   function spawnBg(spec: TicketSpec, key: string, title: string, isAuto: boolean, again: Again): Promise<BgStarted> {
     const what = { id: `${key}:${spec.role ?? Role.Work}`, kind: BgWhatKind.Agent, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
-    return startInBackground({ spawn: io.spawn, claude: io.claude(), host: io.host, log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
+    return startInBackground({ spawn: io.spawn, claude: io.claude(), host: io.host, log, now: io.now, home: io.home }, launch(spec), spec.cwd, what)
   }
 
   async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings): Promise<string | null> {
@@ -358,7 +357,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, scope: NonNullable<TicketSpec['scope']>, isAuto: boolean): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
-    const picked = environmentId ? pickEnvironment(ticket.key, role, scope, environmentId, io.settings(), io) : null
+    const picked = environmentId ? pickEnvironment(ticket.key, role, scope, environmentId, io) : null
     if (picked && 'isOk' in picked) return picked
     const b = s.board
     if (!b) return bad(t('desktop.api.ticketGone'), 'not-found')
@@ -374,28 +373,20 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       log.warn('ticket skill missing', { id: ticket.key, role, skill: chosen })
       return bad(t('tickets.notes.noSkill', { key: ticket.key, role: t(`tickets.roles.${role}`), skill: chosen }), 'no-skill')
     }
-    const run = { ...roleSettings(v, role), ...(picked ? { sandbox: false } : {}) }
-    const cannotRun = coderRefusal({ sandbox: run.sandbox })
-    if (cannotRun) {
-      log.warn('ticket agent not started', { id: ticket.key, role, err: cannotRun })
-      return bad(cannotRun)
-    }
+    const run = roleSettings(v, role)
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
     let cwd = repo ?? folder
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
-    const guarded = run.sandbox && isCheckout(cwd)
-    if (guarded || isRepo(cwd)) {
-      const fresh = guarded && role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
-      const tree = await ticketWorktree({ run: io.run, log, fetch: v['worktree.fetch'] }, cwd, ticket.key, fresh)
-      if (!tree && guarded) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
+    if (isRepo(cwd)) {
+      const tree = await ticketWorktree({ run: io.run, log, fetch: v['worktree.fetch'] }, cwd, ticket.key)
       if (tree && 'err' in tree) {
-        if (guarded || role !== Role.Work) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: tree.err }) }))
+        if (role !== Role.Work) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.worktreeFailed', { path: tilde(cwd), err: tree.err }) }))
         log.warn('ticket worktree lookup failed', { id: ticket.key, role, path: cwd, err: tree.err })
       } else if (tree) {
-        where.push(`Worktree: ${tilde(tree.path)} (${tree.found ? 'existing' : 'new'} branch ${tree.branch})`)
-        if (tree.path !== realpathSync(cwd)) hub.push(tree.found ? FOUND_WORKTREE : MADE_WORKTREE)
+        where.push(`Worktree: ${tilde(tree.path)} (existing branch ${tree.branch})`)
+        if (tree.path !== realpathSync(cwd)) hub.push(FOUND_WORKTREE)
         cwd = tree.path
       }
     }
@@ -417,7 +408,6 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       mode: run.mode,
       effort: run.effort,
       ...(run.skill === roleSkill(role) ? {} : { skill: run.skill }),
-      sandbox: run.sandbox,
       url: ticket.url,
       lines: [...lines, roleFact(role), ...where, ...notes.map(n => `Note: ${n}`), ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,

@@ -31,7 +31,6 @@ export type AgentWorld = StopWorld & {
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
   home?: string
   fetchFirst?: () => boolean
-  sandboxHost: (localSockets: boolean) => string | null
 }
 
 export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
@@ -245,7 +244,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     const repo = spec.kind === SpecKind.Task ? worktreeRepo(spec, plan) : null
     if (spec.kind === SpecKind.Task && repo) {
       const made = await madeWorktree(spec, repo, slug(plan.name))
-      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: repo, err: brief(made.err) })), data: { name: plan.name, jobId: '' } }
+      if ('err' in made) return { ...bad(t('agents.worktreeFailed', { path: repo, err: brief(made.err) })), data: { name: plan.name, jobId: '' } }
       spec = made.spec
       plan = launch(spec)
     }
@@ -253,7 +252,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function startPlan(plan: LaunchPlan, spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string; isHeld?: boolean }>> {
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
     if (r.refused) return { ...bad(r.refused), data: { ...data, ...(r.isHeld ? { isHeld: true } : {}) } }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }

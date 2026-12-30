@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce, useSetting } from '../api.ts'
+import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -189,11 +189,9 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
   )
 }
 
-export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isAllowed: boolean; leavesSandbox: boolean; add: (e: Environment) => void } {
+export function useEnvironments(): { list: Environment[]; isLoaded: boolean; add: (e: Environment) => void } {
   const { data, reload } = useApi<Environments>(PATH)
   const [made, setMade] = useState<Environment | null>(null)
-  const mode = useSetting('sandbox.agents')
-  const isSandboxed = useSetting('tickets.sandbox')
   useAdjust(() => setMade(null), [data])
   const saved = data?.environments ?? []
   const list = made && !saved.some(e => e.id === made.id) ? [...saved, made] : saved
@@ -201,7 +199,7 @@ export function useEnvironments(): { list: Environment[]; isLoaded: boolean; isA
     setMade(e)
     reload()
   }
-  return { list, isLoaded: !!data, isAllowed: mode !== 'all', leavesSandbox: mode === 'each' && isSandboxed === true, add }
+  return { list, isLoaded: !!data, add }
 }
 
 const View = { Shut: 'shut', List: 'list', New: 'new' } as const
@@ -214,7 +212,7 @@ const closeOnEscape = (shut: () => void) => (e: KeyboardEvent) => {
 type PickerProps = { environments: ReturnType<typeof useEnvironments>; value: string; set: (id: string) => void }
 
 export function EnvironmentPicker({ environments, value, set }: PickerProps) {
-  const { list, isAllowed, leavesSandbox, add } = environments
+  const { list, add } = environments
   const [view, setView] = useState<View>(View.Shut)
   const box = useRef<HTMLDivElement>(null)
   const isFirst = useRef(true)
@@ -250,12 +248,11 @@ export function EnvironmentPicker({ environments, value, set }: PickerProps) {
           <button type="button" class="env-change" aria-label={`Change the environment, ${picked.name}`} title={addressOf(picked)} onClick={open}>
             <b class="ellipsis">{picked.name}</b>
             <span class="sub ellipsis">{[addressOf(picked), secretsOf(picked)].filter(Boolean).join(' · ')}</span>
-            {leavesSandbox && <span class="sub">Runs outside the sandbox</span>}
           </button>
           <CloseButton label={`Don’t use ${picked.name}`} onClick={() => set('')} />
         </div>
       ) : (
-        <Button icon={ICON.plus} disabled={!isAllowed} title={isAllowed ? undefined : 'Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it'} onClick={open}>
+        <Button icon={ICON.plus} onClick={open}>
           Add an environment
         </Button>
       )}

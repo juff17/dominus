@@ -156,7 +156,7 @@ test('closing an Antigravity agent names the command that opens it again', async
   assert.equal((await hosted([failed]).svc.close(failed, 'bg')).message, 'Removed Run the suite; agy --conversation fin still opens its conversation')
 })
 
-test('an Antigravity agent starts in a worktree made for it, and one that can’t be sandboxed is refused before any is made', async () => {
+test('an Antigravity agent starts in a worktree made for it, and one that can’t run read-only is refused before any is made', async () => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'agents-repo-')))
   mkdirSync(join(repo, '.git'))
   const spec = { kind: 'task', cwd: repo, prompt: 'Fix the export', worktree: true, coder: 'antigravity' } as const
@@ -166,7 +166,7 @@ test('an Antigravity agent starts in a worktree made for it, and one that can’
   assert.deepEqual([made.calls.some(c => c.includes('worktree') && c.includes(path)), made.started[0]?.cwd], [true, path])
   assert.ok(made.started[0]?.argv.some(x => x.includes(MADE_WORKTREE)))
   const refused = hosted()
-  const r = await refused.svc.start({ ...spec, sandbox: true })
+  const r = await refused.svc.start({ ...spec, readOnly: true })
   assert.deepEqual([r.isOk, refused.calls, refused.started], [false, [], []])
-  assert.match(r.message, /sandboxed/)
+  assert.match(r.message, /read-only/)
 })

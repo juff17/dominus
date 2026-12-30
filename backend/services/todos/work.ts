@@ -13,7 +13,6 @@ import type { Settings } from '../../settings/catalog.ts'
 import { BgWhatKind, startInBackground } from '../launch.ts'
 import { type Result, Tone, bad, ok, warn } from '../result.ts'
 import { FilingState, HandoffWhere, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
-import { Starter, sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('todo')
 const bounded: Runner = (args, opts) => runProc(args, { timeout: 30_000, ...opts })
@@ -27,7 +26,6 @@ export type TodoWorld = {
   host?: Host
   node: string
   todoCli: string
-  sandboxHost: (localSockets: boolean) => string | null
   run?: Runner
   home?: string
   skills?: SkillWorld
@@ -97,16 +95,16 @@ export function todoServices(w: TodoWorld): TodoServices {
     if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
     const { skill, refused } = workSkill(values, {}, w.skills)
     if (refused) return { error: refused }
-    let spec = { ...asked, sandbox: sandboxed(Starter.Todo, values), ...(skill ? { skill } : {}) }
+    let spec = { ...asked, ...(skill ? { skill } : {}) }
     let plan = launch(spec)
     const repo = worktreeRepo(spec, plan)
     if (repo) {
       const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, repo, plan.name, dir => `worktree-${dir}`)
-      if ('err' in made) return { error: t('agents.sandbox.worktreeFailed', { path: repo, err: made.err }) }
+      if ('err' in made) return { error: t('agents.worktreeFailed', { path: repo, err: made.err }) }
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, home: w.home }, plan, spec.cwd, {
       id: item.id,
       kind: BgWhatKind.Agent,
       title: item.title,
