@@ -5,6 +5,7 @@ import type { HISTORY_API } from '../../../backend/services/agents/history-api.t
 import type { APPROVAL_API } from '../../../backend/services/approvals/api.ts'
 import type { DIFF_API } from '../../../backend/services/approvals/diffs/api.ts'
 import type { AUTOMATION_API } from '../../../backend/services/automations/api.ts'
+import type { BROWSER_API } from '../../../backend/services/browser/api.ts'
 import type { CHAT_API } from '../../../backend/services/chat/api.ts'
 import type { LOG_API } from '../../../backend/services/logs/api.ts'
 import type { WATCHER_API } from '../../../backend/services/logs/watchers-api.ts'
@@ -37,6 +38,7 @@ type Served = typeof OWN_API &
   typeof AUTOMATION_API &
   typeof CHAT_API &
   typeof SEARCH_API &
+  typeof BROWSER_API &
   typeof LOG_API &
   typeof WATCHER_API &
   typeof MONITOR_API &

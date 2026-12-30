@@ -41,6 +41,7 @@ const PERIODS = {
   'record usage': 300_000,
   'read chats for search': 600_000,
   'back up data': 3_600_000,
+  'sweep browsers': 60_000,
 }
 
 let d: DaemonBox

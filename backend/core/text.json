@@ -12,6 +12,7 @@
         "where": "What every part of Dominus shares",
         "heads": {
           "startup": "Startup",
+          "browser": "Browser",
           "folders": "Folders",
           "appearance": "Appearance"
         }
@@ -257,6 +258,10 @@
       "general.tray": {
         "label": "Show in the system tray",
         "sub": "GNOME needs its AppIndicator extension, which Ubuntu includes. With no tray to sit in, Dominus quits when you close it.\n**On**: an icon stays in the tray after you close the last window. Click it to open Dominus, and right-click it to quit.\n**Off**: no icon, and closing the last window quits Dominus"
+      },
+      "general.sessionBrowser": {
+        "label": "Browser in each session",
+        "sub": "Needs Google Chrome or Chromium, and Claude as the coding agent. Applies to agents started from now on.\n**On**: an agent browses in its session’s Browser tab, where you can watch, click and type\n**Off**: it opens its own browser window"
       },
       "general.folder": {
         "label": "Default folder",
@@ -1076,6 +1081,10 @@
   "desktop": {
     "api": {
       "agentGone": "That agent isn’t running any more.",
+      "noBrowser": "That agent has no browser of its own.",
+      "noChrome": "No Google Chrome or Chromium was found. Install one, then try again.",
+      "browserFailed": "The browser didn’t start. Dominus’s log says why.",
+      "browserStep": "The browser couldn’t do that. Dominus’s log says why.",
       "noFolder": "There’s no folder {folder}.",
       "notCommit": "commit must be a commit’s id.",
       "promptChanged": "That prompt was answered or replaced: look at the one it shows now.",

@@ -48,6 +48,15 @@ const dominus = {
   diagrams: {
     notReady: (err: string) => ipcRenderer.send('diagrams:notReady', err),
   },
+  browser: {
+    open: (agentId: string) => ipcRenderer.send('browser:open', agentId),
+    close: (agentId: string) => ipcRenderer.send('browser:close', agentId),
+    onEvent: (cb: (agentId: string, e: Event) => void): (() => void) => {
+      const fn = (_: unknown, agentId: string, e: Event) => cb(agentId, e)
+      ipcRenderer.on('browser:event', fn)
+      return () => ipcRenderer.off('browser:event', fn)
+    },
+  },
   hub: {
     widgetFailed: (type: string, id: string, err: string, stack: string) => ipcRenderer.send('hub:widgetFailed', type, id, err, stack),
   },
