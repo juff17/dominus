@@ -29,8 +29,8 @@ export const chromeArgs = (profile: string): string[] => [
 
 const OPENERS = ['xdg-open', 'xdg-email']
 
-export function awayFromDesktop(openers: string, { DISPLAY: _, WAYLAND_DISPLAY: __, ...env }: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, PATH: `${openers}:${env.PATH ?? '/usr/bin:/bin'}`, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }
+export function awayFromDesktop(openers: string, { DISPLAY: _, ...env }: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, PATH: `${openers}:${env.PATH ?? '/usr/bin:/bin'}`, WAYLAND_DISPLAY: 'none', DBUS_SESSION_BUS_ADDRESS: 'disabled:' }
 }
 
 function deadOpeners(profile: string): string {

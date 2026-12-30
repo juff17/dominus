@@ -27,9 +27,9 @@ test('Chrome is the regular one with no window, because sites turn headless Chro
   assert.ok(!args.some(a => a.startsWith('--headless')))
 })
 
-test('Chrome has no screen and no desktop bus, and the rest of its environment stays', () => {
+test('Chrome has no desktop bus and no screen, not even wayland-0, which an unset WAYLAND_DISPLAY means', () => {
   const env = awayFromDesktop('/openers', { DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/bus', PATH: '/usr/bin', LANG: 'C' })
-  assert.deepEqual(env, { PATH: '/openers:/usr/bin', DBUS_SESSION_BUS_ADDRESS: 'disabled:', LANG: 'C' })
+  assert.deepEqual(env, { PATH: '/openers:/usr/bin', WAYLAND_DISPLAY: 'none', DBUS_SESSION_BUS_ADDRESS: 'disabled:', LANG: 'C' })
 })
 
 test('a link for another app goes to an opener that does nothing, never to the desktop', async () => {
