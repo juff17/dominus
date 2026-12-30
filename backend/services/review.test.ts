@@ -90,6 +90,28 @@ test('a resting agent’s changes are read once a minute, and at once when it wo
   assert.equal(await readsAt(64_000, 2), false)
 })
 
+test('a read that failed is tried again after 10 seconds, not a minute', async () => {
+  const cwd = repo()
+  let clock = 1000
+  let isBroken = true
+  const git: typeof gitAsync = async (...args) => {
+    if (isBroken) throw new Error('git took too long')
+    return gitAsync(...args)
+  }
+  const checker = reviewChecker({ dir: temp('viewed-'), git, now: () => clock })
+  const check = async () => {
+    checker.refresh([{ id: 's1', cwd, since: 1 }], clock)
+    await checker.settled()
+    return checker.get('s1')?.left
+  }
+  assert.equal(await check(), undefined)
+  isBroken = false
+  clock += 9_999
+  assert.equal(await check(), undefined)
+  clock += 1
+  assert.equal(await check(), 2)
+})
+
 test('a mark written while the changes are read is counted on the next refresh, not left stale until the next full check', async () => {
   const cwd = repo()
   const marks = temp('viewed-')
