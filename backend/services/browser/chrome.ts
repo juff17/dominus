@@ -1,11 +1,14 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, utimesSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
+import { writeAtomic } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 
 export const SCALE = 2
 export const chromeArgs = (profile: string): string[] => [
-  '--headless=new',
+  '--ozone-platform=headless',
+  '--use-angle=gl-egl',
   '--remote-debugging-pipe',
   `--user-data-dir=${profile}`,
   `--force-device-scale-factor=${SCALE}`,
@@ -15,12 +18,26 @@ export const chromeArgs = (profile: string): string[] => [
   '--no-first-run',
   '--no-default-browser-check',
   '--mute-audio',
+  '--deny-permission-prompts',
+  '--disable-print-preview',
   '--disable-component-update',
   '--disable-background-networking',
   '--disable-sync',
   '--disable-features=OptimizationHints,OptimizationGuideModelDownloading',
   'about:blank',
 ]
+
+const OPENERS = ['xdg-open', 'xdg-email']
+
+export function awayFromDesktop(openers: string, { DISPLAY: _, WAYLAND_DISPLAY: __, ...env }: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, PATH: `${openers}:${env.PATH ?? '/usr/bin:/bin'}`, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }
+}
+
+function deadOpeners(profile: string): string {
+  const dir = join(profile, 'openers')
+  for (const name of OPENERS) writeAtomic(join(dir, name), '#!/bin/sh\n', 0o700)
+  return dir
+}
 
 const KILL_MS = 5000
 const KEPT_ERRORS = 4000
@@ -46,7 +63,7 @@ export function launchChrome(path: string, profile: string, log: Logger): Chrome
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   const now = new Date()
   utimesSync(profile, now, now)
-  const child = spawn(path, chromeArgs(profile), { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
+  const child = spawn(path, chromeArgs(profile), { env: awayFromDesktop(deadOpeners(profile)), stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] })
   const to = child.stdio[3] as Writable
   const from = child.stdio[4] as Readable
   let isGone = false
