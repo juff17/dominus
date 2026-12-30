@@ -696,6 +696,11 @@ test('diagrams: the one the finished agent drew, drawn again from its Mermaid so
   assert.ok((await img.evaluate(i => i.naturalWidth)) > 1, 'mermaid.js drew it, not the 1px PNG')
   assert.equal(await page.evaluate(() => typeof window.mermaid?.render), 'function')
   await page.getByRole('button', { name: 'Zoom in' }).click()
+  const row = page.locator('.dia-side .x-row').first()
+  const remove = row.locator('button.row-x')
+  await remove.hover()
+  const [box, x] = [await row.boundingBox(), await remove.boundingBox()]
+  assert.equal(x.y + x.height / 2, box.y + box.height / 2, 'the × sits in the middle of its row')
   await shot('diagrams')
 })
 

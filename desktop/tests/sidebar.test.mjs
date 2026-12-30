@@ -55,6 +55,14 @@ beforeEach(async () => {
   await t.escape()
 })
 
+test('the stop button on an agent sits in the middle of its row', async () => {
+  await t.nav('board')
+  const row = queue().locator('.x-row:has([data-agent=s-work])')
+  await row.hover()
+  const [r, b] = [await box(row), await box(row.locator('button.row-x'))]
+  assert.equal(b.y + b.height / 2, r.y + r.height / 2)
+})
+
 test('the sidebar shows five agents that need you, and the rest on request', async () => {
   await t.nav('board')
   const rows = queue().locator('[data-group=needs] [data-agent]')

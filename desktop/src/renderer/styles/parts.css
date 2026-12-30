@@ -13,6 +13,7 @@
 .icon-btn { width: var(--size-control); height: var(--size-control); flex-shrink: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--sub); display: flex; align-items: center; justify-content: center; }
 .x-row { position: relative; }
 .x-row .row-x { position: absolute; top: 4px; right: 4px; visibility: hidden; }
+.x-row > :is(.line, .agent-row) ~ .row-x { top: 3px; }
 .x-row:is(:hover, :focus-within, :has(.sel)) .row-x { visibility: visible; }
 .x-row.has-x:is(:hover, :focus-within, :has(.sel)) .age { visibility: hidden; }
 .x-row.has-go .row-x.go { right: 30px; }

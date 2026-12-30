@@ -61,7 +61,7 @@ export function Diagrams() {
                   <Row isLine isOn={on} data-diagram={d.id} onClick={() => show({ group: g, d })}>
                     <b class="ellipsis">{d.title}</b>
                   </Row>
-                  <IconButton icon={ICON.close} class="row-x" label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)} />
+                  <IconButton icon={ICON.close} isSmall class="row-x" label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void remove(g.id, d)} />
                 </div>
               )
             })}
