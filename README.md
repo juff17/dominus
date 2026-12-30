@@ -489,7 +489,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 
 While it runs, Dominus notes every 5 minutes how much memory and CPU it uses itself, and how much your
 agents and what they start use. Each day is a file in `~/.local/state/agent-hub/usage/`, kept for 30 days.
-The files stay on your computer and hold only numbers: no names, paths or prompts. Settings › General turns it off.
+The files stay on your computer and hold only numbers: no names, paths or prompts.
 
 ```bash
 tail -n 1 ~/.local/state/agent-hub/usage/*.jsonl | jq .use   # the newest: memory, swap and CPU seconds for each part

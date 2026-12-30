@@ -4,7 +4,6 @@ import { errorMessage } from '../core/log.ts'
 import { CONF, JOBS_SOCKET, STATE, TABS_SOCKET, realOf } from '../core/paths.ts'
 import { memoryOf } from '../core/proc-usage.ts'
 import { timedProcesses } from '../core/procfs.ts'
-import { load as settings } from '../settings/settings.ts'
 import { usageRecorder } from '../services/usage.ts'
 import type { Context } from './context.ts'
 
@@ -24,7 +23,6 @@ export function openUsage(ctx: Context): void {
   const dir = join(STATE, 'usage')
   const { record } = usageRecorder({
     dir,
-    isOn: () => settings()['general.recordUsage'],
     roots: () => ({ daemon: process.pid, isApp, sockets: [JOBS_SOCKET, TABS_SOCKET], agents: ctx.agents() }),
     processes: () => timedProcesses(),
     memoryOf: pid => memoryOf(pid),

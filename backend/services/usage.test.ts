@@ -77,10 +77,9 @@ function recorder(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'usage-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const dir = join(root, 'usage')
-  const world = { at: Date.parse('2026-12-01T10:00:00Z'), awake: 0, isOn: true, procs: PROCS }
+  const world = { at: Date.parse('2026-12-01T10:00:00Z'), awake: 0, procs: PROCS }
   const { record } = usageRecorder({
     dir,
-    isOn: () => world.isOn,
     roots: () => ROOTS,
     processes: () => world.procs,
     memoryOf: async pid => (pid === 43 ? null : { kb: 2048, swapKb: 1024 }),
@@ -125,14 +124,4 @@ test('recordings older than 30 days go, and other files stay', async t => {
   world.at += 31 * DAY
   await record()
   assert.deepEqual(readdirSync(dir).sort(), ['2027-01-01.jsonl', 'notes.txt'])
-})
-
-test('nothing is recorded while the setting is off, nor for the time it was off', async t => {
-  const { dir, world, record } = recorder(t)
-  await record()
-  world.isOn = false
-  assert.equal(await record(), null)
-  world.isOn = true
-  assert.equal(await record(), null)
-  assert.equal(existsSync(dir), false)
 })

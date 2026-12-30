@@ -112,7 +112,6 @@ const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
 type UsageWorld = {
   dir: string
-  isOn: () => boolean
   roots: () => Roots
   processes: () => TimedProc[]
   memoryOf: (pid: number) => Promise<Memory | null>
@@ -136,10 +135,6 @@ export function usageRecorder(w: UsageWorld): { record: () => Promise<UsageRecor
   }
 
   async function step(): Promise<UsageRecord | null> {
-    if (!w.isOn()) {
-      last = null
-      return null
-    }
     const at = w.now()
     const awake = w.awakeMs()
     const procs = w.processes()
