@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin, hasClaude } from '../core/paths.ts'
 import { contract, file } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
@@ -76,6 +76,7 @@ export type AgentdOptions = {
   scanProcs?: () => string[] | null
   dismiss?: Dismiss
   listJobs?: () => Promise<string | null>
+  isClaudeHere?: () => boolean
   restart?: Restart
   readOnly?: boolean
   review?: ReviewChecker
@@ -116,6 +117,7 @@ export function createAgentd({
   scanProcs = scanAllProcs,
   dismiss,
   listJobs = () => listJobsWith(timed(runner)),
+  isClaudeHere = hasClaude,
   restart = restartWith(timed(runner)),
   readOnly = false,
   review: checker,
@@ -244,6 +246,7 @@ export function createAgentd({
         warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       }
     }
+    if (!isClaudeHere()) legacy ??= []
     if (!hosted.ok) {
       warnOnce(log, 'hosted jobs unreadable', new Error(hosted.err), { dir: jobsDir })
       return

@@ -684,8 +684,9 @@ test('what you ask for yourself runs at once, whatever the rules say', async () 
   }
 })
 
-test('a post that got no answer is sent again only by you, also when its agent proposes it anew', async () => {
+test('a post that got no answer is sent again only by you, also after a try that failed for sure and when its agent proposes it anew', async () => {
   let isAnswered = false
+  let isDown = false
   const sent: string[] = []
   const kind = fakeKind({
     build: async req => ({ kind: String(req.kind), title: 'Comment', key: 'general:0123456789ab', pr, body: String(req.body) }),
@@ -693,6 +694,7 @@ test('a post that got no answer is sent again only by you, also when its agent p
     mustAsk: () => false,
     run: async p => {
       sent.push(String(p.body))
+      if (isDown) throw new Error('no such host')
       if (!isAnswered) throw new OnlyUserError('No answer came back')
       return { message: 'Posted' }
     },
@@ -704,9 +706,14 @@ test('a post that got no answer is sent again only by you, also when its agent p
     assert.equal((await first.started)?.status, 'failed')
     assert.equal(e.mayAgentApprove(w.store.load(first.p.id) as Stored), false)
     assert.deepEqual([(await e.approve(first.p.id, { by: 'agent' })).message, sent], ['No answer came back', ['one']])
+    isDown = true
+    assert.equal((await e.approve(first.p.id)).ok, false)
+    assert.equal((await e.approve(first.p.id, { by: 'agent' })).ok, false)
+    assert.deepEqual(sent, ['one', 'one'])
+    isDown = false
     assert.equal(e.withdraw(first.p.id).ok, true)
     const again = await e.propose({ kind: 'reply', body: 'one' }, who)
-    assert.deepEqual([again.policy, again.started, sent], ['ask', null, ['one']])
+    assert.deepEqual([again.policy, again.started, sent], ['ask', null, ['one', 'one']])
     assert.match(String(again.p.briefing), /may be posted already/)
     isAnswered = true
     assert.equal((await e.approve(again.p.id)).ok, true)

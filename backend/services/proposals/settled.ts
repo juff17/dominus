@@ -26,7 +26,7 @@ export function historyEntry(p: Stored, at: number): HistoryEntry {
 export function mayBePosted(p: Stored, history: readonly HistoryEntry[]): boolean {
   if (!POSTS.has(p.kind)) return false
   const tries = history.filter(h => h.kind === p.kind && h.pr === p.pr?.key && h.place === placeOf(p.key))
-  return tries.at(-1)?.isUnsure === true
+  return tries.findLast(h => h.ok || h.isUnsure)?.isUnsure === true
 }
 
 export function isLongSettled(p: Stored, now: number): boolean {

@@ -13,7 +13,8 @@ type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWri
 const WATCHER = new RegExp(skillAt('pr-babysit|log-watcher'))
 export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim()) || (prompt ?? '').startsWith(`${WATCHER_HEAD} w`)
 const WATCH_KINDS = new Set(['pr-babysit', 'log-watcher'])
-export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWatch(a.prompt) || a.monitors.some(m => m.state !== MonitorState.Ended && WATCH_KINDS.has(m.kind))
+export const isWatcher = (a: Pick<Placed, 'watcher' | 'prompt'>): boolean => Boolean(a.watcher) || startedToWatch(a.prompt)
+export const watches = (a: Placed): boolean => isWatcher(a) || a.monitors.some(m => m.state !== MonitorState.Ended && WATCH_KINDS.has(m.kind))
 
 const DRAFT_WRITER = /^\/\S+ (?:write|revise) draft d[a-z0-9]{6,24}(?!\S)/
 export const startedToDraft = (prompt: string | undefined): boolean => DRAFT_WRITER.test((prompt ?? '').trim())

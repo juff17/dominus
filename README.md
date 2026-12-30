@@ -564,8 +564,7 @@ everything else agents run.
 In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
 backend. To try a worktree's:
 
-- **dominusd:** stop it (`dominus restart --daemon` stops it, and `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`
-  does too) and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
+- **dominusd:** stop it with `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"` and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
   socket. Stop it when you're done, and the next client starts the main checkout's again.
 - **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
 - **The Ghostty workspace:** point the layout's tmux at it with

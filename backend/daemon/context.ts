@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Agent, Last } from '../agents/classify.ts'
+import { isWatcher } from '../agents/board.ts'
 import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
@@ -104,7 +105,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   let reviewedBy: ReviewedBy = () => []
   let linksOf: LinksOf = () => NO_LINKS
   let lastSaid: LastSaid = () => null
-  const workPrsOf: Context['workPrsOf'] = a => withOpened(prsOfAgent(a, prHosts(), remotes, p => p.mine), [...openedBy(a.id).map(o => o.url), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
+  const workPrsOf: Context['workPrsOf'] = a => withOpened(prsOfAgent(a, prHosts(), remotes, p => p.mine && !isWatcher(a)), [...openedBy(a.id).map(o => o.url), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
   let ticketsOf: TicketsOf = () => ({})
   const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
   const publish = () => {

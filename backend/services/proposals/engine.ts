@@ -387,6 +387,8 @@ export function engine(w: World): Engine {
     const work = (async (): Promise<Settled> => {
       if (handed) return finish(p, 'handed', true, handed.message, by, handed.extra)
       if (wasCutOff) return finish(p, 'failed', false, CUT_OFF, by, { isCutOff: true })
+      const was = rec(p.result)
+      const isForUser = was.isForUser === true || was.isCutOff === true
       try {
         const done = await kind.run(p, runCx())
         if (done.isLater) {
@@ -395,7 +397,7 @@ export function engine(w: World): Engine {
         }
         return finish(p, 'done', true, done.message, by, done.extra, a.isDue)
       } catch (err) {
-        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : err instanceof OnlyUserError ? { isForUser: true } : {}, a.isDue)
+        return finish(p, 'failed', false, errorMessage(err), by, err instanceof OutdatedError ? { isFinal: true } : isForUser || err instanceof OnlyUserError ? { isForUser: true } : {}, a.isDue)
       }
     })()
       .catch((err: unknown): Settled => {

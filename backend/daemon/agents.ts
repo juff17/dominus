@@ -39,14 +39,14 @@ export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
   const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
-  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
+  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), get claude() { return claudeBin() }, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
 }
 
 function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
   const w: CleanupWorld = {
     settings,
     git: gitSync,
-    agents: () => ctx.agents(),
+    agents: () => (ctx.state()?.isListed ? ctx.agents() : null),
     propose: (req, session) => sharedEngine().propose(req, { session, pane: '', tmux: '' }),
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     log: ctx.log,

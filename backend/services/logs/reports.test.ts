@@ -108,6 +108,15 @@ test('a note the user dismissed stays gone through updates, a restart and anothe
   assert.deepEqual(notes, ['API down'])
 })
 
+test('a cause whose note was dismissed stays quiet for another watcher when the first one says it recovered', () => {
+  const { book, add, update, notes } = setup()
+  const r = add('API down')
+  book.dismissed('n1')
+  add('customers hit', { watcherId: 'wb', sameAs: r.id })
+  update(r.id, { kind: 'worth_knowing', news: 'It recovered' })
+  assert.deepEqual(notes, ['API down'])
+})
+
 test('a report whose note was dismissed is told again only once it recovered and then needs the user anew', () => {
   const { book, add, update, notes, drops } = setup()
   const r = add('API down')

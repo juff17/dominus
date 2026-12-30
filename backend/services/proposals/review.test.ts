@@ -357,7 +357,8 @@ test('a comment whose send got no answer says to check first; one the forge refu
   const lost = await fails('Post "https://gitlab.com/api/v4/notes": context deadline exceeded')
   assert.ok(lost instanceof OnlyUserError)
   assert.match(lost.message, /^No answer came back .*deadline exceeded.* may be posted already\. Check MR!5 first/)
-  for (const stderr of ['HTTP 502: Bad Gateway', 'dial tcp: lookup gitlab.com: no such host', 'HTTP 401: Unauthorized']) {
+  assert.ok((await fails('HTTP 502: Bad Gateway')) instanceof OnlyUserError)
+  for (const stderr of ['HTTP 422: Unprocessable Entity', 'dial tcp: lookup gitlab.com: no such host', 'HTTP 401: Unauthorized']) {
     // ast-grep-ignore: await-in-loop
     const e = await fails(stderr)
     assert.ok(e && !(e instanceof OnlyUserError), stderr)

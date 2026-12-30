@@ -58,13 +58,12 @@ test('a monitor that could not be stopped is not marked stopped, and says why', 
 const agy = (jobId?: string, stopped?: Set<string>): Agent =>
   classify({ session: { sessionId: 's1', pid: 40, cwd: '/p/app', kind: 'bg', status: 'idle', startedAt: 1, coder: 'antigravity', ...(jobId ? { jobId } : {}) }, t: emptyTranscript(), launched: `/dominus:pr-babysit ${pullUrl(7)}`, stopped, now: 2 })
 
-test('an Antigravity monitor is its whole session, so stopping it closes that and its row goes', async () => {
+test('an Antigravity monitor is its whole session, so stopping it closes that, and no mark is left to hide it once reopened', async () => {
   const closed: string[] = []
   const a = agy('job1')
   const { w, killed, marked } = world({ agents: () => [a], close: async x => (closed.push(x.id), { isOk: true, tone: 'ok', message: 'Stopped' }) })
   assert.equal((await stopMonitor(monitor(a), w)).isOk, true)
-  assert.deepEqual([closed, killed, marked], [['s1'], [], ['s1 watcher']])
-  assert.deepEqual(agy('job1', new Set(['watcher'])).monitors, [])
+  assert.deepEqual([closed, killed, marked], [['s1'], [], []])
 })
 
 test('an Antigravity monitor that can’t be closed, or runs in the user’s own terminal, stays and says so', async () => {

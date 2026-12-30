@@ -105,6 +105,7 @@ test('the main checkout, and a worktree another session still uses, are never to
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true, [agent('a', path), other]).w), { kind: 'shared' })
   assert.ok(existsSync(path))
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true, [{ ...other, stopped: true }]).w), { kind: 'shared' }, 'a stopped agent can be restarted, and needs its folder')
+  assert.deepEqual(await cleanSessionTree(agent('a', path), { ...world(true).w, agents: () => null }), { kind: 'shared' }, 'just after a start, who uses it isn’t known yet')
   sh(path, 'checkout', '-q', '--detach')
   assert.deepEqual(await cleanSessionTree(agent('a', path), world(true).w), { kind: 'none' })
   assert.ok(existsSync(path) && existsSync(repo))

@@ -218,6 +218,7 @@ test('a session on main works on your PR from main, not on someone else’s', ()
   assert.deepEqual(ctx.prsOf(onMain).map(p => p.ref), ['!8', '!9'])
   assert.deepEqual(ctx.workPrsOf(onMain).map(p => p.ref), ['!9'])
   assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:check ${theirs.url} --review-only` }).map(p => p.ref), ['!8', '!9'])
+  assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:pr-babysit ${mr('o/api', 7).url}` }), [], 'a monitor of another PR only runs in that folder')
 })
 
 test('a ticket’s worker is not counted as a reviewer of its PRs', () => {

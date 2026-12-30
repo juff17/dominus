@@ -23,7 +23,7 @@ export type TreeOutcome =
 export type CloseWorld = {
   settings: () => Settings
   git: Git
-  agents: () => readonly Agent[]
+  agents: () => readonly Agent[] | null
   propose: (req: Record<string, unknown>, session: string) => Promise<unknown>
   log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
 }
@@ -46,8 +46,9 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   const tree = a.cwd ? sessionTree(a.cwd) : null
   if (!tree || !isSessionTree(tree.repo, tree.path) || !statSync(tree.path, { throwIfNoEntry: false })?.isDirectory()) return { kind: TreeOutcomeKind.None }
   const { repo, path } = tree
-  if (agentsIn(path, w.agents(), a.id).length) {
-    w.log.info('session worktree kept', { id: a.id, path, why: 'another session uses it' })
+  const agents = w.agents()
+  if (!agents || agentsIn(path, agents, a.id).length) {
+    w.log.info('session worktree kept', { id: a.id, path, why: agents ? 'another session uses it' : 'the sessions are not listed yet' })
     return { kind: TreeOutcomeKind.Shared }
   }
   const list = w.git(repo, ['worktree', 'list', '--porcelain'])

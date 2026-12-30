@@ -18,7 +18,7 @@ const MOST_JOBS = 3
 
 type MainRun = { id: number; name: string; try: string; isPush: boolean; isRed: boolean; title: string; url: string }
 type Place = { forge: ForgeId; host: string; project: string; me: string }
-type Told = Record<string, { run: string; note: string; at: number; login: string }>
+type Told = Record<string, { run: string; note: string; at: number }>
 
 const enc = encodeURIComponent
 
@@ -65,7 +65,7 @@ const idOf = (run: string): number => Number(run.split('@')[0])
 const jobsPath = (p: Place, id: number): string => (p.forge === ForgeId.Gl ? `projects/${enc(p.project)}/pipelines/${id}/jobs?scope[]=failed&per_page=100` : `repos/${p.project}/actions/runs/${id}/jobs?per_page=100`)
 
 const parseTold = (v: unknown): Told =>
-  Object.fromEntries(Object.entries(rec(rec(v).told)).flatMap(([k, x]) => (isRecord(x) && typeof x.run === 'string' && typeof x.note === 'string' && typeof x.at === 'number' ? [[k, { run: x.run, note: x.note, at: x.at, login: str(x.login) }]] : [])))
+  Object.fromEntries(Object.entries(rec(rec(v).told)).flatMap(([k, x]) => (isRecord(x) && typeof x.run === 'string' && typeof x.note === 'string' && typeof x.at === 'number' ? [[k, { run: x.run, note: x.note, at: x.at }]] : [])))
 
 type RedMainWorld = {
   settings: () => Settings
@@ -74,7 +74,6 @@ type RedMainWorld = {
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   note: (title: string, message: string, url: string) => string
   dropNote: (id: string) => void
-  login: string
   file: string
   now: () => number
   log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
@@ -124,18 +123,13 @@ export function redMain(w: RedMainWorld): RedMain {
     const key = `${placeKey(p)}${kindKey(r.name, r.isPush)}`
     const run = `${r.id}@${r.try}`
     const had = told[key]
-    const isTold = had?.run === run
-    if (had && isTold && !had.login) {
-      told[key] = { ...had, login: w.login }
-      return save(told)
-    }
-    if (had && (isTold ? had.login === w.login : r.id < idOf(had.run))) return
+    if (had && (had.run === run || r.id < idOf(had.run))) return
     const jobs = await jobsOf(p, r.id)
     const message = [r.title, jobs ? t('monitors.redMain.jobs', { jobs }) : ''].filter(Boolean).join(' · ') || t('monitors.redMain.open')
     const title = r.name ? t('monitors.redMain.title', { project: p.project, ref: branch, name: r.name }) : t('monitors.redMain.pipeline', { project: p.project, ref: branch })
     const note = w.note(title, message, r.url)
     try {
-      told[key] = { run, note, at: isTold ? had.at : w.now(), login: w.login }
+      told[key] = { run, note, at: w.now() }
       save(told)
     } catch (err) {
       w.dropNote(note)

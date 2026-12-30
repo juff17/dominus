@@ -23,7 +23,6 @@ async function stopSession(m: Monitored, w: StopMonitorWorld): Promise<Result> {
     return warn(t('hub.notes.monitorElsewhere', monitorWords(m)))
   }
   const r = await w.close(m.agent)
-  if (r.isOk) w.markStopped(m.agent.id, m.task, m.command)
   w.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: r.isOk, job: m.agent.jobId })
   return r
 }

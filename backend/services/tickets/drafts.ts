@@ -127,7 +127,8 @@ const unrefused = (d: Draft): Draft => {
 }
 
 const MAY_EXIST: readonly (RefusedBy | undefined)[] = [RefusedBy.Stopped, RefusedBy.Unsure]
-const reworked = (d: Draft): Draft => (MAY_EXIST.includes(d.refused?.by) ? d : unrefused(d))
+const mayExist = (d: Draft): d is Draft & { refused: NonNullable<Draft['refused']> } => MAY_EXIST.includes(d.refused?.by)
+const reworked = (d: Draft): Draft => (mayExist(d) ? d : unrefused(d))
 
 const refuse = (code: string, message: string): never => {
   throw new DraftRefused(code, message)
@@ -263,7 +264,7 @@ const writersOf = (d: Draft): Link[] => [...d.earlier, ...(d.writer && !d.writer
 
 export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: DraftState.Filed, filed: f, updatedAt: f.at, closing: closes ? writersOf(d) : [] })
 
-export const filedRefused = (d: Draft, by: RefusedBy, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: DraftState.Refused, refused: { at: now, err: err.slice(0, 2000), by, ...(fields.length ? { fields } : {}) }, updatedAt: now })
+export const filedRefused = (d: Draft, by: RefusedBy, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: DraftState.Refused, refused: { at: now, err: err.slice(0, 2000), by: mayExist(d) ? d.refused.by : by, ...(fields.length ? { fields } : {}) }, updatedAt: now })
 
 export function withWriter(d: Draft, w: WriterLink): Draft {
   return { ...d, writer: w, writers: d.writers + 1, earlier: writersOf(d).filter(l => !w.jobId || l.jobId !== w.jobId), ...(isOpen(d) ? {} : { closing: [...d.closing, w] }) }

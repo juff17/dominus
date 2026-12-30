@@ -468,13 +468,13 @@ export function watcherService(w: WatcherWorld) {
     else await resumeOne(id, 'Claude Code closed this session while it was idle.')
   }
 
-  function keepMarks(): void {
+  function keepMarks(isDue = false): void {
     savedSeenAt = w.now()
     for (const [id, live] of watches) {
       const x = saved.get(id)
       if (!x || x.state !== WatcherState.Running) continue
       const marks = live.marks()
-      if (JSON.stringify({ ...marks, step: 0 }) !== JSON.stringify({ ...x.marks, step: 0 }) || marks.step - (x.marks?.step ?? 0) > 10 * SEEN_EVERY_MS) saved.put({ ...x, marks })
+      if (isDue || JSON.stringify({ ...marks, step: 0 }) !== JSON.stringify({ ...x.marks, step: 0 }) || marks.step - (x.marks?.step ?? 0) > 10 * SEEN_EVERY_MS) saved.put({ ...x, marks })
     }
   }
 
@@ -511,7 +511,7 @@ export function watcherService(w: WatcherWorld) {
     take: (x: Watcher, wake: (events: WakeEvent[]) => void, ended: (why: Ending) => void): (() => void) =>
       watch(x).take(events => {
         wake(events)
-        keepMarks()
+        keepMarks(true)
       }, ended),
     isOver: (x: Watcher): boolean => x.state !== WatcherState.Running || (x.until !== null && w.now() >= x.until),
     closed: (agentId: string, jobId: string | null): void => {
@@ -520,7 +520,7 @@ export function watcherService(w: WatcherWorld) {
     },
     version: (): unknown => [saved.version(), running().map(x => [x.id, view(x).mood, view(x).say, view(x).problems])],
     close: () => {
-      keepMarks()
+      keepMarks(true)
       for (const live of watches.values()) live.close()
       watches.clear()
     },

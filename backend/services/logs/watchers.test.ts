@@ -82,6 +82,29 @@ test('after a reboot it resumes in its own session, once, and is told to wait ag
   b.w.close()
 })
 
+test('a time of day told just before the computer shuts down is not told again the next morning', async () => {
+  const a = setup()
+  a.at.now = new Date(2026, 11, 1, 17, 56).getTime()
+  const { watcher } = await a.w.start(ask)
+  assert.ok(watcher)
+  const x = await a.w.update(watcher, { wakeOn: [{ on: 'daily', at: '18:00' }] })
+  const told: string[] = []
+  a.w.take(x, events => void told.push(...events.map(e => e.text)), () => {})
+  a.at.now += 4.5 * 60_000
+  await a.w.step()
+  await new Promise(r => setTimeout(r))
+  a.w.close()
+  const b = setup(a.dir)
+  b.at.now = new Date(2026, 11, 2, 9, 0).getTime()
+  const y = b.w.get('wabcde')
+  assert.ok(y)
+  b.w.take(y, events => void told.push(...events.map(e => e.text)), () => {})
+  await b.w.step()
+  await new Promise(r => setTimeout(r))
+  assert.deepEqual(told, ['It is 18:00'])
+  b.w.close()
+})
+
 test('with Restart stopped agents off, a reboot stops it and says why', async () => {
   const a = setup()
   await a.w.start(ask)

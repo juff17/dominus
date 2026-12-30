@@ -95,7 +95,8 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
       const quiet = saved.put({ ...r, note: '', isDismissed: false })
       const root = rootOf(r.id)
       const other = saved.all().find(x => x.state === ReportState.Open && x.kind === ReportKind.NeedsYou && rootOf(x.id) === root)
-      if (other) tell(other)
+      if (other && r.isDismissed) saved.put({ ...other, isDismissed: true })
+      else if (other) tell(other)
       return quiet
     }
     if (r.isDismissed) return r

@@ -393,6 +393,15 @@ describe('sessions', () => {
     assert.deepEqual(s.closed, ['a', 'b'])
   })
 
+  test('matches an older version saved by branch name alone are not trusted', async () => {
+    writeFileSync(file, JSON.stringify({ v: 1, matched: { a: [merged(1).url] }, merged: {} }))
+    const s = sessions({ agents: [agent('a')], prs: { a: [] } })
+    const c = mergeCleanup(s.w)
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
+  })
+
   test('the matches survive a restart', async () => {
     const prs: Record<string, number[]> = { a: [1] }
     const first = sessions({ agents: [agent('a')], prs })

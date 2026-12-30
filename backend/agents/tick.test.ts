@@ -33,7 +33,7 @@ claudeWorld(box, BASE, {
   goneCmd: `python3 -u /s/watch_logs.py gone-${process.pid}`,
 })
 
-type Fake = { fail?: boolean; hosted?: () => string; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
+type Fake = { fail?: boolean; hasClaude?: boolean; hosted?: () => string; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
 
 function fakeTmux({ fail = false, hosted = () => '' }: Fake = {}) {
   const calls: string[][] = []
@@ -80,6 +80,7 @@ function agentd(opts: Fake = {}) {
       jobs.asked++
       return jobs.list === null ? null : JSON.stringify(jobs.list)
     },
+    isClaudeHere: () => opts.hasClaude !== false,
     restart: async id => {
       restarted.push(id)
       return { ok: true, err: '' }
@@ -438,6 +439,22 @@ test('until the job list has been read once, a stopped agent’s approvals stay 
   jobs.list = JOBS
   await pass(12)
   assert.deepEqual([dismissed, seen[0], states.at(-1)?.isListed], [[], ['stop1', 'job1'], true])
+})
+
+test('without Claude Code installed, a closed agent’s approvals leave as on any computer', async () => {
+  setRestart(false)
+  const dismissed: string[] = []
+  const { d, run, tick } = agentd({ jobs: null, hasClaude: false, dismissed })
+  mkdirSync(join(run, 'approvals'))
+  writeFileSync(join(run, 'approvals', 'p-gone.json'), JSON.stringify({ id: 'p-gone', kind: 'retry', status: 'pending', claude_session: 'gone-session', at: BASE }))
+  for (let i = 0; i < 20; i++) {
+    // ast-grep-ignore: await-in-loop
+    await d.step()
+    // ast-grep-ignore: await-in-loop
+    await d.jobsListed()
+    tick(6000)
+  }
+  assert.deepEqual(dismissed, ['p-gone'])
 })
 
 test('where the job list can never be read, the history still gets the hosted jobs after a while', async () => {

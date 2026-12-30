@@ -137,7 +137,7 @@ export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<s
 }
 
 const NOT_SENT = /error connecting to|check your internet connection|no such host|connection refused|network is unreachable|dial tcp/i
-const isUnanswered = (e: unknown): boolean => e instanceof SyntaxError || (e instanceof ApiError && e.why === Why.Failed && !e.http && !NOT_SENT.test(e.message))
+const isUnanswered = (e: unknown): boolean => e instanceof SyntaxError || (e instanceof ApiError && (e.http ? e.http >= 500 : e.why === Why.Failed && !NOT_SENT.test(e.message)))
 
 export async function posting<T>(p: Stored, post: () => Promise<T>): Promise<T> {
   try {
