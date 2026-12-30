@@ -37,6 +37,19 @@ test('hovering shows the title in the app’s own tip, and never the desktop’s
   assert.equal(await approvals.getAttribute('title'), title)
 })
 
+test('every tip waits for the pointer to stay, also right after another one', async () => {
+  const timeToShow = async (el, text) => {
+    const from = performance.now()
+    await el.hover()
+    await tip.filter({ hasText: text }).waitFor()
+    return performance.now() - from
+  }
+  const first = await timeToShow(approvals, 'Approvals')
+  const next = await timeToShow(page.locator('nav[aria-label=Dominus] [data-screen=tickets]'), 'Tickets')
+  assert.ok(first >= 1500, `the first tip came after ${first} ms`)
+  assert.ok(next >= 1500, `the next tip came after ${next} ms`)
+})
+
 test('a title that changes under the pointer changes the tip', async () => {
   const title = await approvals.getAttribute('title')
   await approvals.hover()

@@ -3,8 +3,7 @@ import type { Box } from './tipplace.ts'
 export type Tip = { text: string; of: Box; pointerX: number | null }
 type Held = { el: Element; text: string; isPointer: boolean; isDescribed: boolean }
 
-const DELAY_MS = 400
-const WARM_MS = 300
+const DELAY_MS = 1500
 const MOVES_FOCUS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'])
 
 export function watchTitles(show: (tip: Tip | null) => void): () => void {
@@ -12,7 +11,6 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
   let held: Held | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let isOpen = false
-  let closedAt = Number.NEGATIVE_INFINITY
   let pointerX = 0
   let isByKeys = false
   let isPressed = false
@@ -22,7 +20,6 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
     timer = undefined
     if (!isOpen) return
     isOpen = false
-    closedAt = performance.now()
     show(null)
   }
   const open = () => {
@@ -33,7 +30,7 @@ export function watchTitles(show: (tip: Tip | null) => void): () => void {
   }
   const arm = () => {
     clearTimeout(timer)
-    timer = setTimeout(open, performance.now() - closedAt < WARM_MS ? 0 : DELAY_MS)
+    timer = setTimeout(open, DELAY_MS)
   }
   const take = (h: Held) => {
     h.el.setAttribute('title', '')
