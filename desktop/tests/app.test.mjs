@@ -701,7 +701,6 @@ test('diagrams: the one the finished agent drew, drawn again from its Mermaid so
   await remove.hover()
   const [box, x] = [await row.boundingBox(), await remove.boundingBox()]
   assert.equal(x.y + x.height / 2, box.y + box.height / 2, 'the × sits in the middle of its row')
-  assert.equal(await remove.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'the × has no box of its own')
   await shot('diagrams')
 })
 

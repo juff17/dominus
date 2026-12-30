@@ -57,7 +57,7 @@
 .agent-row .agent-where { flex-wrap: nowrap; overflow: hidden; }
 .agent-row > .agent-doing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 :is(.queue, .queue-fly) .agent-row[data-lane=needs] { background: var(--card); box-shadow: inset 0 0 0 1px var(--warn-line); }
-:is(.queue, .queue-fly) :is(.agent-row[data-lane=needs]:hover, :where(.x-row:hover) > .agent-row[data-lane=needs]):where(:not(.sel)) { background: var(--raised); }
+:is(.queue, .queue-fly) .agent-row[data-lane=needs]:hover { background: var(--raised); }
 :is(.queue, .queue-fly) .agent-row.sel, :is(.queue, .queue-fly) .agent-row.sel:hover { background: var(--selected); }
 .queue-rail { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
 .queue-btn { width: 36px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 600 var(--text-xs)/13px var(--font-ui); font-variant-numeric: tabular-nums; }

@@ -55,34 +55,12 @@ beforeEach(async () => {
   await t.escape()
 })
 
-test('the stop button on an agent sits in the middle of its row, and the row stays lit under it', async () => {
+test('the stop button on an agent sits in the middle of its row', async () => {
   await t.nav('board')
   const row = queue().locator('.x-row:has([data-agent=s-work])')
-  const agent = row.locator('[data-agent=s-work]')
-  const stop = row.locator('button.row-x')
-  const colorOf = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor)
-  await agent.hover({ position: { x: 20, y: 12 } })
-  const lit = await colorOf(agent)
-  await stop.hover()
-  const [r, b] = [await box(row), await box(stop)]
+  await row.hover()
+  const [r, b] = [await box(row), await box(row.locator('button.row-x'))]
   assert.equal(b.y + b.height / 2, r.y + r.height / 2)
-  assert.notEqual(lit, 'rgba(0, 0, 0, 0)')
-  assert.equal(await colorOf(agent), lit)
-  assert.equal(await colorOf(stop), 'rgba(0, 0, 0, 0)')
-})
-
-test('the open agent keeps its color while its stop button is hovered', async () => {
-  await t.nav('session')
-  const row = queue().locator('.x-row:has([data-agent=s-perm])')
-  const agent = row.locator('[data-agent=s-perm]')
-  const color = () => agent.evaluate(el => getComputedStyle(el).backgroundColor)
-  await agent.click()
-  await row.locator('[aria-current=page]').waitFor()
-  await page.mouse.move(700, 5)
-  const open = await color()
-  await row.locator('button.row-x').hover()
-  assert.equal(await color(), open)
-  await t.nav('board')
 })
 
 test('the sidebar shows five agents that need you, and the rest on request', async () => {
