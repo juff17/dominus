@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { MADE_WORKTREE, OWN_WORKTREE } from '../../core/prompts/shared.ts'
+import type { BgSpawn } from '../../agents/launch.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Item } from './store.ts'
 
@@ -15,8 +16,10 @@ const { todoServices } = await import('./work.ts')
 const { add, change } = await import('./store.ts')
 const { set } = await import('../../settings/settings.ts')
 const { heldStarts } = await import('../../agents/holds.ts')
+const { starter } = await import('../../agents/start.ts')
+const { logger } = await import('../../core/log.ts')
 
-const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
+const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, start: () => assert.fail('nothing starts'), node: 'node', todoCli: 'dominus-todo' })
 
 test('what a hand-off says once the agents start, or fail to', () => {
   const a = { title: 'One' }
@@ -39,24 +42,24 @@ const NO_FETCH = { 'worktree.fetch': false } as Settings
 function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded job-1\n', exit: 0 }) {
   const git: string[][] = []
   const spawned: { args: readonly string[]; cwd: string }[] = []
+  const spawn: BgSpawn = (_cmd, args, opts) => {
+    spawned.push({ args, cwd: opts.cwd })
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+    setImmediate(() => {
+      child.stdout.emit('data', answer.out)
+      child.emit('close', answer.exit)
+    })
+    return child as never
+  }
   const w = todoServices({
-    spawn: (_cmd, args, opts) => {
-      spawned.push({ args, cwd: String(opts.cwd) })
-      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
-      setImmediate(() => {
-        child.stdout.emit('data', answer.out)
-        child.emit('close', answer.exit)
-      })
-      return child as never
-    },
+    spawn: () => assert.fail('no filer runs'),
+    start: starter({ spawn, claude: 'claude', log: logger('todo'), home: scratch }),
     kill: () => assert.fail('nothing is killed'),
     isFiler: () => false,
     settings: () => ({ ...NO_FETCH, ...over }),
     skills: { plugin: () => true, skills: () => [] },
-    claude: () => 'claude',
     node: 'node',
     todoCli: 'dominus-todo',
-    home: scratch,
     run: async args => {
       git.push(args)
       if (args.includes('worktree')) return gitOk ? { ok: true, out: '', err: '', exit: 0 } : { ok: false, out: '', err: 'fatal: not allowed', exit: 128 }

@@ -5,7 +5,7 @@ import { fileVersion } from '../core/versions.ts'
 import { reloadPlaywright } from '../services/playwright.ts'
 import { useEnvironment } from '../services/tickets/environment.ts'
 import { type EnvironmentInput, EnvironmentProblem, type VariableInput, environmentsFile, listEnvironments, removeEnvironment, saveEnvironment } from '../settings/environments.ts'
-import { openClients } from './clients.ts'
+import { agentClients } from '../agents/clients.ts'
 import type { Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from './http.ts'
 import { RouteScope } from './auth.ts'
@@ -47,7 +47,7 @@ const checked = <T>(work: () => T): T => {
 }
 
 export function environmentRoutes(ctx: Context): Route[] {
-  const clients = openClients(logger('environments'))
+  const clients = agentClients(logger('environments'))
   ctx.resource('/v1/environments', () => fileVersion(environmentsFile()))
   return [
     route('GET', '/v1/environments', RouteScope.Read, () => ok(listEnvironments())),

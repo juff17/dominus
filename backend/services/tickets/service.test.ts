@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { type ChildProcess, execFileSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Rule } from '../../settings/automations.ts'
+import type { BgChild } from '../../agents/launch.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import { GENERAL } from '../../core/prompts/shared.ts'
@@ -17,7 +18,7 @@ import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache, readLinks } from './files.ts'
 import { configOf } from './jira.ts'
-import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup, starting } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
 import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
@@ -544,8 +545,8 @@ test('a started agent is linked by its job, and the session finds its ticket by 
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
-  w.spawn = () => {
-    const child = new EventEmitter() as ChildProcess
+  w.start = starting(() => {
+    const child = new EventEmitter() as BgChild & EventEmitter
     const stdout = new EventEmitter()
     Object.assign(child, { stdout, stderr: new EventEmitter(), unref: () => {} })
     setImmediate(() => {
@@ -553,7 +554,7 @@ test('a started agent is linked by its job, and the session finds its ticket by 
       child.emit('close', 0)
     })
     return child
-  }
+  }, join(dir, 'home'))
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   await fx.refresh()

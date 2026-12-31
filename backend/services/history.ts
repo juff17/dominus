@@ -2,8 +2,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
 import { CoderId } from '../agents/coders/coder.ts'
-import type { Host } from '../agents/coders/host.ts'
-import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
+import { type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { reopenWorktree, worktreeOf } from '../agents/worktree.ts'
@@ -12,7 +11,7 @@ import { brief, clean } from '../core/plain.ts'
 import type { Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { BgWhatKind, type Start } from '../agents/start.ts'
 import { type Result, bad, info, ok } from '../core/result.ts'
 
 export const Where = { Same: 'same', New: 'new' } as const
@@ -21,13 +20,9 @@ export const WHERE: readonly Where[] = [Where.Same, Where.New]
 
 export type ReopenWorld = {
   run: Runner
-  spawn: BgSpawn
-  claude: string
-  host?: Host
+  start: Start
   claudeDir: string
   log: Pick<Logger, 'info' | 'warn' | 'error'>
-  now?: () => number
-  home?: string
   fetchFirst?: () => boolean
   onReopen?: (p: Past) => void
   values?: () => Readonly<Record<string, unknown>>
@@ -101,7 +96,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
 }
 
 async function startReopened(w: ReopenWorld, p: Past, where: Where, plan: LaunchPlan, cwd: string): Promise<Result<{ jobId: string }>> {
-  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home }, plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
+  const r = await w.start(plan, cwd, { id: p.id, kind: BgWhatKind.Agent, title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
   const data = { jobId: r.jobId }
   if (r.refused) return { ...bad(r.refused), data }
   if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }

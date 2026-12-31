@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
 import { launch } from '../agents/launch.ts'
@@ -8,16 +7,13 @@ import { findTranscript } from '../agents/tail.ts'
 import { Kind, imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, claudeBin, expandHome } from '../core/paths.ts'
-import { createHost } from '../agents/coders/host.ts'
-import { tmuxOf } from '../core/tmux.ts'
-import { run } from '../core/proc.ts'
+import { CLAUDE_DIR, expandHome } from '../core/paths.ts'
 import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
 import { nudge } from '../agents/nudge.ts'
 import { picture, typeOf } from '../services/proposals/pictures.ts'
-import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { BgWhatKind } from '../agents/start.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, type Written, draftsService } from '../services/tickets/draft-service.ts'
 import { DRAFT_ID, type Draft, type DraftFields, DraftRefused, DraftState, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
@@ -25,7 +21,7 @@ import { isCustomId } from '../services/tickets/field-values.ts'
 import { ticketsDir } from '../services/tickets/ticket-world.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
-import { openClients } from './clients.ts'
+import { agentClients } from '../agents/clients.ts'
 import type { Context } from './context.ts'
 import { Why } from '../services/tickets/tracker.ts'
 import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
@@ -48,15 +44,13 @@ function watchFiled(ctx: Context, store: DraftStore): void {
 export function openDrafts(ctx: Context, k: Tickets): DraftsService {
   const store = draftStore(join(ticketsDir(), 'drafts'))
   watchFiled(ctx, store)
-  const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: args => run(args, { timeout: STOP_MS }), socket: JOBS_SOCKET })
-  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
-  const clients = openClients(ctx.log)
+  const clients = agentClients(ctx.log)
   const drafts = draftsService({
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
-    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), host, log: ctx.log }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
-    stop: jobId => (host.has(jobId) ? host.stop(jobId) : run([claudeBin(), 'stop', jobId], { timeout: STOP_MS })),
+    start: (spec, again, title) => clients.start(launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
+    stop: jobId => (clients.host.has(jobId) ? clients.host.stop(jobId) : clients.run([clients.claude, 'stop', jobId], { timeout: STOP_MS })),
     tell: (a, prompt) => {
       const at = Date.now()
       const isMoving = (id: string): boolean => {

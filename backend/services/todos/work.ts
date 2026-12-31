@@ -4,13 +4,12 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
 import { launch, worktreeRepo } from '../../agents/launch.ts'
-import type { Host } from '../../agents/coders/host.ts'
 import { type SkillWorld, workSkill } from '../../agents/work-skill.ts'
 import { newWorktree } from '../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { BgWhatKind, startInBackground } from '../../agents/start.ts'
+import { BgWhatKind, type Start } from '../../agents/start.ts'
 import { type Result, Tone, bad, ok, warn } from '../../core/result.ts'
 import { FilingState, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
 import { HandoffWhere } from './words.ts'
@@ -23,12 +22,10 @@ export type TodoWorld = {
   kill: (pid: number) => void
   isFiler: (pid: number) => boolean
   settings: () => Settings
-  claude: () => string
-  host?: Host
+  start: Start
   node: string
   todoCli: string
   run?: Runner
-  home?: string
   skills?: SkillWorld
 }
 
@@ -105,7 +102,7 @@ export function todoServices(w: TodoWorld): TodoServices {
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, home: w.home }, plan, spec.cwd, {
+    const r = await w.start(plan, spec.cwd, {
       id: item.id,
       kind: BgWhatKind.Agent,
       title: item.title,

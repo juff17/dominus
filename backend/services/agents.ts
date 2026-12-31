@@ -4,7 +4,7 @@ import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
 import type { Host } from '../agents/coders/host.ts'
 import { type Again, holdRestart } from '../agents/holds.ts'
-import { type BgSpawn, type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from '../agents/launch.ts'
+import { type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from '../agents/launch.ts'
 import { newWorktree } from '../agents/worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { NotShown, answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
@@ -16,20 +16,19 @@ import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { homedir } from 'node:os'
-import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { BgWhatKind, type Start } from '../agents/start.ts'
 import { type Check, type Result, bad, info, ok, warn } from '../core/result.ts'
 
 export type AgentWorld = StopWorld & {
   run: Runner
   tabs: Tmux
   host?: Host
-  spawn: BgSpawn
+  start: Start
   claude: string
   claudeDir: string
   agents: () => Agent[]
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
-  home?: string
   fetchFirst?: () => boolean
 }
 
@@ -252,7 +251,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function startPlan(plan: LaunchPlan, spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId: string; isHeld?: boolean }>> {
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, host: w.host, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
+    const r = await w.start(plan, spec.cwd, { id: key ?? plan.name, kind: BgWhatKind.Agent, title: spec.kind === SpecKind.Task && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: again ?? (() => startPlan(plan, spec)), fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
     if (r.refused) return { ...bad(r.refused), data: { ...data, ...(r.isHeld ? { isHeld: true } : {}) } }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }

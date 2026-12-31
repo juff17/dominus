@@ -11,7 +11,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { type PipeFrom, pipeFrom } from '../../settings/pipe-from.ts'
 import { defaultFolder } from '../../settings/settings.ts'
 import type { Again } from '../../agents/holds.ts'
-import { BgWhatKind, startInBackground } from '../../agents/start.ts'
+import { BgWhatKind } from '../../agents/start.ts'
 import { type Result, Tone, bad, ok, warn } from '../../core/result.ts'
 import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, readAttached, recordAttached } from './attach.ts'
 import { DueAct, isDue, openers } from './autostart.ts'
@@ -200,7 +200,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     run: w.run,
     start: async (spec, id, again) => {
       if (!w.plugin()) return { err: pluginMissing(), jobId: '' }
-      const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, now: w.now, home: w.home }, launch(spec), spec.cwd, {
+      const r = await w.start(launch(spec), spec.cwd, {
         id,
         kind: BgWhatKind.Agent,
         title: spec.name,
@@ -222,7 +222,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       return pluginMissing()
     }
     const what = { id, kind: BgWhatKind.Monitor, title: o.title, isAuto: o.isAuto, again: o.again, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...o.fields } }
-    return (await startInBackground({ spawn: w.spawn, claude: w.claude(), host: w.host, log, now: w.now, home: w.home }, launch(spec), spec.cwd, what)).err
+    return (await w.start(launch(spec), spec.cwd, what)).err
   }
 
   async function once(key: string, start: () => Promise<Result>): Promise<Result> {

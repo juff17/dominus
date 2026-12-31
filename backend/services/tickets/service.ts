@@ -16,7 +16,7 @@ import { workSet } from '../../core/work.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED } from '../../settings/env.ts'
 import { defaultFolder } from '../../settings/settings.ts'
-import { type BgStarted, BgWhatKind, startInBackground } from '../../agents/start.ts'
+import { type BgStarted, BgWhatKind } from '../../agents/start.ts'
 import { type Result, Tone, bad, ok, warn } from '../../core/result.ts'
 import { type Link, type Links, type TicketsModel, CheckState, FetchState, STARTING_MS, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { ticketMoves } from './claim.ts'
@@ -302,7 +302,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   function spawnBg(spec: TicketSpec, key: string, title: string, isAuto: boolean, again: Again): Promise<BgStarted> {
     const what = { id: `${key}:${spec.role ?? Role.Work}`, kind: BgWhatKind.Agent, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
-    return startInBackground({ spawn: io.spawn, claude: io.claude(), host: io.host, log, now: io.now, home: io.home }, launch(spec), spec.cwd, what)
+    return io.start(launch(spec), spec.cwd, what)
   }
 
   async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings): Promise<string | null> {

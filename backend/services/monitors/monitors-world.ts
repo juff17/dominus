@@ -1,14 +1,10 @@
-import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { type Host, createHost } from '../../agents/coders/host.ts'
-import type { BgSpawn } from '../../agents/launch.ts'
+import type { Start } from '../../agents/start.ts'
 import { pluginInstalled } from '../../core/hub-skills.ts'
 import { logger } from '../../core/log.ts'
-import { JOBS_DIR, JOBS_SOCKET, claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
-import { tmuxOf } from '../../core/tmux.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { savedRecents } from '../../settings/prefs.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
@@ -24,10 +20,8 @@ export type MonitorsWorld = {
   forge: ForgeClient
   pipelines: PipelinesClient
   jobs: JobsClient
-  spawn: BgSpawn
+  start: Start
   settings: () => Settings
-  claude: () => string
-  host?: Host
   plugin: () => boolean
   cacheFile: string
   attachedFile: string
@@ -38,19 +32,17 @@ export type MonitorsWorld = {
   now: () => number
 }
 
-export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
-  forge: forgeClient({ run: runner, log }),
-  pipelines: pipelinesClient({ run: runner, log }),
-  jobs: jobsClient({ run: runner, log }),
-  spawn,
+export const monitorsWorld = (start: Start): MonitorsWorld => ({
+  forge: forgeClient({ run, log }),
+  pipelines: pipelinesClient({ run, log }),
+  jobs: jobsClient({ run, log }),
+  start,
   settings: loadSettings,
-  claude: () => claudeBin(),
-  host: createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }),
   plugin: pluginInstalled,
   cacheFile: join(monitorsDir(), 'cache.json'),
   attachedFile: attachedFile(),
   reviewAgentsFile: reviewAgentsFile(),
-  run: runner,
+  run,
   known: () => savedRecents(),
   home: homedir(),
   now: Date.now,

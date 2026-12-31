@@ -1,15 +1,13 @@
-import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type Host, createHost } from '../../agents/coders/host.ts'
 import { ROLES } from '../../agents/launch.ts'
+import type { Start } from '../../agents/start.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled } from '../../core/hub-skills.ts'
 import { logger } from '../../core/log.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, claudeBin, tilde } from '../../core/paths.ts'
-import { tmuxOf } from '../../core/tmux.ts'
+import { CLAUDE_DIR, claudeBin, tilde } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
 import { writeStateFile } from '../../core/state-file.ts'
@@ -40,21 +38,19 @@ export type World = EnvironmentWorld & {
   icon?: (site: string, path: string) => Promise<Result<TicketIcon>>
   writer?: (config: JiraConfig, base: () => Promise<string>) => TicketWriter
   run: Runner
-  spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
+  start: Start
   agents: () => Agent[] | null
   claude: () => string
-  host?: Host
   plugin: () => boolean
   skills: () => InstalledSkill[]
   cacheFile: string
   linksFile: string
   now: () => number
   later: (fn: () => void, ms: number) => void
-  home?: string
   transcript?: (a: Agent) => string | null
 }
 
-export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
+export const world = (agents: () => Agent[] | null, start: Start): World => ({
   env: () => readEnv(),
   envSet: () => envSet(),
   envFile: envFile(),
@@ -72,11 +68,10 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
     }),
   icon: ticketIcons({ fetch, log }),
   writer: (config, base) => jiraWriter({ config, fetch, base, log }),
-  run: runner,
-  spawn,
+  run,
+  start,
   agents,
   claude: () => claudeBin(),
-  host: createHost({ dir: JOBS_DIR, tmux: tmuxOf({ log, run: runner, socket: JOBS_SOCKET }).tabs, log }),
   plugin: pluginInstalled,
   skills: () => installedSkills(),
   cacheFile: join(ticketsDir(), 'cache.json'),

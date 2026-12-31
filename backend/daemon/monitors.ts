@@ -1,6 +1,5 @@
-import { spawn } from 'node:child_process'
 import { SESSION_WATCH } from '../agents/coders/coder.ts'
-import { createHost } from '../agents/coders/host.ts'
+import { agentClients } from '../agents/clients.ts'
 import { readHostJob } from '../agents/coders/jobs.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
@@ -12,8 +11,7 @@ import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
 import { jsonCall } from '../core/forge.ts'
 import { run } from '../core/proc.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, claudeBin } from '../core/paths.ts'
-import { tmuxOf } from '../core/tmux.ts'
+import { CLAUDE_DIR, JOBS_DIR, RUN } from '../core/paths.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, disarm, isArming, monitorsDir } from '../services/monitors/attach.ts'
@@ -38,7 +36,7 @@ import { redMain } from '../services/monitors/red-main.ts'
 import { authorLine, authorOf, watchedUrls } from '../services/monitors/links.ts'
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
-import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { BgWhatKind, type Start } from '../agents/start.ts'
 import type { ClosePicks } from '../services/close-picks.ts'
 import { servicesOf } from './agents.ts'
 import { POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
@@ -65,6 +63,7 @@ const WATCH_MAIN_MS = 5 * 60_000
 export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
+  const { start } = agentClients(log)
   const authorLinesOf = (url: string, openedBy?: string): string => {
     const a = authorOf(url, ctx.agents(), ctx.listedPrsOf, openedBy)
     const handoffs = readHandoffs(url, handoffsFile(), log)
@@ -73,7 +72,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     const said = transcript ? readTurns(transcript, a.cwd, a.coder).flatMap(turn => (turn.role === 'user' ? [typedPart(turn.text)] : [])) : []
     return [authorLine(a, transcript), handoffPart(handoffs, said)].filter(Boolean).join('\n')
   }
-  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLinesOf)
+  const m = monitors(monitorsWorld(start), () => ctx.agents(), readProposals, authorLinesOf)
   m.findClones()
   ctx.prsFrom(() => m.data.hosts)
   ctx.job({ name: 'read prs', everyMs: POLL_TICK_MS, run: m.poll })
@@ -98,7 +97,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   })
   watchMerges(ctx, m, picks, log)
   closeEnded(ctx, m, log)
-  resumeMonitors(ctx, log)
+  resumeMonitors(ctx, start, log)
   ctx.onAgentClosed(a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log))
   const watcher = autoWatcher({
     settings,
@@ -132,17 +131,15 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   return m
 }
 
-function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
+function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logger>): void {
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
-  const { tabs: hostTmux } = tmuxOf({ log, run, socket: JOBS_SOCKET })
-  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log })
   const resume = async (id: string, s: Watching): Promise<string> => {
     const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
     const again = async (): Promise<AgainResult> => {
       const err = await resume(id, s)
       return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }
     }
-    return (await startInBackground({ spawn, claude: claudeBin(), host, log }, plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
+    return (await start(plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
   const resumer = monitorResumer({
     agents: () => ctx.state()?.agents.filter(a => !isHiddenRole(a.role)) ?? null,

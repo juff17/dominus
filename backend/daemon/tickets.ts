@@ -1,5 +1,6 @@
 import type { History, Past } from '../agents/history.ts'
 import { type Agent, MonitorState } from '../agents/classify.ts'
+import { agentClients } from '../agents/clients.ts'
 import { ROLES, Role } from '../agents/launch.ts'
 import { jsonCall } from '../core/forge.ts'
 import { SCOPES, isTesting } from '../core/scope.ts'
@@ -86,7 +87,7 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): vo
 }
 
 export function openTickets(ctx: Context): Tickets {
-  const w = world(() => ctx.agents())
+  const w = world(() => ctx.agents(), agentClients(logger('tickets')).start)
   const m = startModel(setupOf(w), prefsOf(settings()))
   const svc = ticketsService(m, w)
   svc.load()

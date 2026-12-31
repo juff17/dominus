@@ -12,7 +12,7 @@ import { brief } from '../core/plain.ts'
 
 const environments = logger('environments')
 
-export type BgStart = {
+type BgStart = {
   spawn: BgSpawn
   claude: string
   host?: Host
@@ -24,7 +24,7 @@ export type BgStart = {
 
 export const BgWhatKind = { Monitor: 'monitor', Agent: 'agent' } as const
 export type BgWhatKind = (typeof BgWhatKind)[keyof typeof BgWhatKind]
-export type BgWhat = { id: string; kind: BgWhatKind; title?: string; isAuto?: boolean; again: Again; fields?: Fields }
+type BgWhat = { id: string; kind: BgWhatKind; title?: string; isAuto?: boolean; again: Again; fields?: Fields }
 
 export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string; refused?: string; isHeld?: boolean }
 
@@ -54,7 +54,10 @@ function claimSlot(slot: TestRun, id: string, jobId: string): void {
 
 const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
 
-export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what: BgWhat): Promise<BgStarted> {
+export type Start = (plan: LaunchPlan, cwd: string, what: BgWhat) => Promise<BgStarted>
+export const starter = (w: BgStart): Start => (plan, cwd, what) => startInBackground(w, plan, cwd, what)
+
+async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what: BgWhat): Promise<BgStarted> {
   const now = w.now ?? Date.now
   const said = MESSAGES[what.kind]
   const started = now()

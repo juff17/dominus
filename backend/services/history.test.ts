@@ -6,6 +6,7 @@ import { test } from 'node:test'
 
 import type { Past } from '../agents/history.ts'
 import type { BgChild } from '../agents/launch.ts'
+import { starter } from '../agents/start.ts'
 import { run } from '../core/proc.ts'
 import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
@@ -59,7 +60,7 @@ test('a reopened agent runs in the coding agent it ran in, whichever one new age
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => VALUES }, past({}), 'same')
+  const r = await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: '/c', log, values: () => VALUES }, past({}), 'same')
   assert.equal(r.isOk, true, r.message)
   assert.equal(r.data?.jobId, 'job-9')
   assert.equal(s.calls.length, 1)
@@ -77,7 +78,7 @@ test('a reopened ticket session gets its own role’s rules and guard, and anoth
   const reopened = async (said: string) => {
     writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: said } })}\n`)
     const s = spawner()
-    await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({}), 'same')
+    await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: root, log, values: () => VALUES }, past({}), 'same')
     const args = s.calls[0]?.args ?? []
     return { rules: args[args.indexOf('--append-system-prompt') + 1], env: JSON.parse(args[args.indexOf('--settings') + 1]).env }
   }
@@ -97,14 +98,14 @@ test('a reopened session keeps the role it was started with', async t => {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'tidy the docs' } })}\n`)
   const s = spawner()
-  await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({ role: 'todo' }), 'same')
+  await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: root, log, values: () => VALUES }, past({ role: 'todo' }), 'same')
   const args = s.calls[0]?.args ?? []
   assert.equal(JSON.parse(args[args.indexOf('--settings') + 1]).env.DOMINUS_ROLE, 'todo')
 })
 
 test('Reopen with its folder gone starts nothing and says why', async () => {
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => VALUES }, past({ hasFolder: false }), 'same')
+  const r = await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: '/c', log, values: () => VALUES }, past({ hasFolder: false }), 'same')
   assert.deepEqual([r.isOk, r.code, s.calls.length], [false, 'folder-gone', 0])
 })
 
@@ -122,7 +123,7 @@ test('Reopen in new worktree beside a live one carries the transcript over so th
   mkdirSync(join(claudeDir, 'projects', slug(wt)), { recursive: true })
   writeFileSync(join(claudeDir, 'projects', slug(wt), 'sess-1.jsonl'), '{}\n')
   const s = spawner()
-  const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir, log, values: () => VALUES, fetchFirst: () => false }, past({ cwd: wt, worktree: 'fix', branch: 'worktree-fix' }), 'new')
+  const r = await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir, log, values: () => VALUES, fetchFirst: () => false }, past({ cwd: wt, worktree: 'fix', branch: 'worktree-fix' }), 'new')
   const next = join(repo, '.claude', 'worktrees', 'fix-2')
   assert.equal(r.isOk, true, r.message)
   assert.equal(s.calls[0]?.cwd, next)

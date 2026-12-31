@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,9 +6,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Settings } from '../../settings/catalog.ts'
+import type { BgChild } from '../../agents/launch.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { startModel } from './board.ts'
-import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import { BOARD, SETTINGS, fakeWorld, prefsAt, setup, starting } from './fixtures.test.ts'
 import { Nudged } from '../../agents/nudge.ts'
 import { useEnvironment } from './environment.ts'
 import { ticketsService } from './service.ts'
@@ -115,14 +115,12 @@ test('an environment starts nothing when it is gone, unreadable, or for a review
 test('the secrets are cleaned up when the agent does not start', async t => {
   const { fx, runs, w } = environmentWorld(t)
   await fx.refresh()
-  const spawn = w.spawn
-  w.spawn = (cmd, args, opts) => {
-    if (cmd !== 'claude') return spawn(cmd, args, opts)
-    const child = new EventEmitter() as ChildProcess
+  w.start = starting(() => {
+    const child = new EventEmitter() as BgChild & EventEmitter
     Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
     setImmediate(() => child.emit('close', 1))
     return child
-  }
+  })
   assert.equal((await fx.start(BOARD.unassigned[0], 'review', false, '', QA.id)).isOk, false)
   assert.deepEqual(runs, ['open QA 2', 'drop'])
 })

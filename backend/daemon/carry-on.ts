@@ -11,14 +11,15 @@ import { startAtLogin } from '../services/login-start.ts'
 import { writeNote } from '../services/notes.ts'
 import { nudge } from '../agents/nudge.ts'
 import { load as settings } from '../settings/settings.ts'
-import { bounded, openClients } from './clients.ts'
+import { agentClients } from '../agents/clients.ts'
 import type { Context } from './context.ts'
 
 const STEP_MS = 1000
+const RESPAWN_MS = 60_000
 
 export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClosed' | 'job'>, jobs: () => readonly Job[] | null): CarryOn {
   const log = logger('carry-on')
-  const clients = openClients(log)
+  const clients = agentClients(log)
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
   const isOn = () => settings()['hub.restartStopped']
   const isMoving = (id: string): boolean => {
@@ -32,7 +33,7 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClose
     isOnline: () => isOnline(),
     wasCut: s => wasCut(transcripts.read(s), Number.POSITIVE_INFINITY),
     nudge: (a, prompt) => nudge({ ...clients, isMoving }, a, prompt),
-    restart: jobId => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : bounded([clients.claude, 'respawn', jobId]))),
+    restart: jobId => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : clients.run([clients.claude, 'respawn', jobId], { timeout: RESPAWN_MS }))),
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     file: join(STATE, 'in-work.json'),
     now: Date.now,

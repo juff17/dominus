@@ -42,7 +42,12 @@ test('imports point down the layers', () => {
 
 test('every background agent starts through agents/start.ts, where an untrusted repo is held for the user', () => {
   const users = modules.filter(f => /\bstartBg\b/.test(readFileSync(join(CONF, f), 'utf8')))
-  assert.deepEqual(users.sort(), ['agents/launch.ts', 'agents/start.ts'], failure('Start agents with startInBackground from backend/agents/start.ts. startBg on its own skips the trust check. These files use it:', users))
+  assert.deepEqual(users.sort(), ['agents/launch.ts', 'agents/start.ts'], failure('Start agents with the start of agentClients in backend/agents/clients.ts. startBg on its own skips the trust check. These files use it:', users))
+})
+
+test('what starts and reaches an agent is put together in one file, so no module gets a start that lacks a check', () => {
+  const makers = modules.filter(f => /\b(?:createHost|starter)\(/.test(readFileSync(join(CONF, f), 'utf8')))
+  assert.deepEqual(makers.sort(), ['agents/clients.ts', 'agents/coders/host.ts', 'agents/tick.ts'], failure('Take start, host, tabs and hidden from agentClients in backend/agents/clients.ts, instead of making your own. These files make them:', makers))
 })
 
 test('the MCP server imports no dominusd code', () => {

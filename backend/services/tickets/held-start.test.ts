@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import type { BgChild } from '../../agents/launch.ts'
 import { heldStarts } from '../../agents/holds.ts'
 import { startModel as start } from './board.ts'
-import { BOARD, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import { BOARD, fakeWorld, prefsAt, setup, starting } from './fixtures.test.ts'
 import { ticketsService } from './service.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
@@ -19,8 +19,8 @@ test('an agent refused for an untrusted folder says where to trust it, and a wor
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
-  w.spawn = () => {
-    const child = new EventEmitter() as ChildProcess
+  w.start = starting(() => {
+    const child = new EventEmitter() as BgChild & EventEmitter
     const stderr = new EventEmitter()
     Object.assign(child, { stdout: new EventEmitter(), stderr, unref: () => {} })
     setImmediate(() => {
@@ -28,7 +28,7 @@ test('an agent refused for an untrusted folder says where to trust it, and a wor
       child.emit('close', 1)
     })
     return child
-  }
+  }, join(dir, 'home'))
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   await fx.refresh()

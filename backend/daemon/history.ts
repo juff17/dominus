@@ -1,11 +1,8 @@
-import { spawn } from 'node:child_process'
 import { type History, type Past, history, matches, pastPage, projectsOf } from '../agents/history.ts'
 import { jobRoles } from '../agents/roles.ts'
 import { join } from 'node:path'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, STATE, claudeBin } from '../core/paths.ts'
-import { createHost } from '../agents/coders/host.ts'
-import { tmuxOf } from '../core/tmux.ts'
-import { type Runner, run as runProc } from '../core/proc.ts'
+import { CLAUDE_DIR, JOBS_DIR, STATE } from '../core/paths.ts'
+import { agentClients } from '../agents/clients.ts'
 import { t } from '../core/text.ts'
 import { pastLinks } from '../services/past-links.ts'
 import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
@@ -16,26 +13,20 @@ import type { PastLinkReader } from './session-links.ts'
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from './auth.ts'
 
-const RUN_MS = 30_000
 const MOST = 5000
 const MOST_IDS = 50
-const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
 export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
   return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir, JOBS_DIR) })
 }
 
 export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
-  const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
-  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
+  const { run, start } = agentClients(ctx.log)
   return {
-    run: bounded,
-    spawn: (cmd, args, opts) => spawn(cmd, args, opts),
-    claude: claudeBin(),
-    host,
+    run,
+    start,
     claudeDir: CLAUDE_DIR,
     log: ctx.log,
-    now: Date.now,
     fetchFirst: () => settings()['worktree.fetch'],
   }
 }

@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { type Agent, Need } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
@@ -10,16 +9,14 @@ import { CoderId } from '../agents/coders/coder.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
 import { foldersIn } from '../core/folders.ts'
 import { gitSync } from '../core/git.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
-import { createHost } from '../agents/coders/host.ts'
+import { CLAUDE_DIR, TABS_SOCKET, bin, expandHome } from '../core/paths.ts'
+import { agentClients } from '../agents/clients.ts'
 import { isDir } from '../core/repos.ts'
-import { type Runner, run as runProc } from '../core/proc.ts'
 import { type CleanupWorld, closeWithTree } from '../services/close-cleanup.ts'
 import { writeNote } from '../services/notes.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
-import { tmuxOf } from '../core/tmux.ts'
 import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
 import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
@@ -30,14 +27,9 @@ import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound,
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from './auth.ts'
 
-const RUN_MS = 30_000
-const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
-
 export function servicesOf(ctx: Context): AgentServices {
-  const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
-  const { tabs: hostTmux } = tmuxOf({ log: ctx.log, run: bounded, socket: JOBS_SOCKET })
-  const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log: ctx.log })
-  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, host, spawn: (cmd, args, opts) => spawn(cmd, args, opts), get claude() { return claudeBin() }, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
+  const { run, tabs, host, start, claude } = agentClients(ctx.log)
+  return withTreeCleanup(ctx, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
 }
 
 function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {

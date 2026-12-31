@@ -8,11 +8,13 @@ import type { Agent } from '../agents/classify.ts'
 import type { RunResult } from '../core/proc.ts'
 import type { Host } from '../agents/coders/host.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
+import { starter } from '../agents/start.ts'
 import { type AgentWorld, agentServices } from './agents.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'agents-settings-')), 'settings.json')
 
 type Call = string[]
+const quiet = { enabled: () => false, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 const okRun = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
 const failRun = (err: string): RunResult => ({ ok: false, out: '', err, exit: 1 })
 
@@ -25,12 +27,12 @@ function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = 
   const w = {
     run: async (args: string[]) => record(['run', ...args]),
     tabs: async (...args: string[]) => record(['tabs', ...args]),
-    spawn: () => assert.fail('nothing is started'),
+    start: () => assert.fail('nothing is started'),
     claude: '/bin/claude',
     claudeDir,
     agents: () => agents,
     now: () => 0,
-    log: { enabled: () => false, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    log: quiet,
     processes: () => [],
     kill: () => {},
     markStopped: () => {},
@@ -146,7 +148,7 @@ function hosted(agents: Agent[] = []) {
     remove: async () => okRun(),
     start: async (spec: Started) => (started.push(spec), { ok: true, job: { id: 'job9' } }),
   } as unknown as Host
-  return { ...world(agents, () => undefined, '/c', { host, fetchFirst: () => false }), started }
+  return { ...world(agents, () => undefined, '/c', { host, start: starter({ spawn: () => assert.fail('it runs in the host'), claude: '/bin/claude', host, log: quiet }), fetchFirst: () => false }), started }
 }
 
 test('closing an Antigravity agent names the command that opens it again', async () => {
