@@ -59,4 +59,6 @@ h2, h3 { margin: 0; }
   .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s steps(60) infinite; }
   .light:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { display: block; animation: shimmer 2s steps(120) infinite; }
   .light > span { animation: shimmer-words 2s steps(120) infinite; }
+  :root:has(.scrim) :is(.glyph.turns, .light, .light > span, .wheel-ring > .live) { animation: none; }
+  :root:has(.scrim) .light { display: none; }
 }
