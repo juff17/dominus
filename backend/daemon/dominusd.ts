@@ -23,7 +23,6 @@ import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import { noteLostStarts } from '../services/lost-starts.ts'
-import { monitorsDir } from '../services/monitors/attach.ts'
 import { type Connected, connect } from './connect.ts'
 import type { Hub } from './context.ts'
 import { forbidden } from './own-routes.ts'
@@ -38,6 +37,7 @@ import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { writeNote } from '../services/workspace/public.ts'
 import { loginId } from '../core/login-id.ts'
 import { reviewChecker } from '../services/approvals/public.ts'
+import { monitorsDir } from '../services/monitors/public.ts'
 
 export const IDLE_EXIT_MS = 60_000
 const START_LOCK_MS = 8000

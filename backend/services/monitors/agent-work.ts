@@ -7,7 +7,7 @@ import { reviewUrl } from './families.ts'
 import { isOpeningPr } from './opening.ts'
 import type { Opened } from '../../clients/forge/opened.ts'
 
-type AgentPrsWorld = {
+export type AgentPrsWorld = {
   hosts: () => readonly HostResult[]
   openedBy: (session: string) => readonly Opened[]
   reviewedBy: (a: Agent) => readonly string[]

@@ -5,12 +5,12 @@ import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr, PrsOf } from '../clients/forge/agent-prs.ts'
-import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
 import { agentOf } from '../agents/owner.ts'
 import { type KeptMonitor, NO_LINKS, type SessionLinks, pastMonitors } from './session-links.ts'
 import { ownsNote } from '../server/caller.ts'
 import { type Note, readNotes } from './workspace/public.ts'
 import { type ProposalSummary, noPrs, summary } from './approvals/public.ts'
+import { type FamilySources, type PrFamily, prFamilies } from './monitors/public.ts'
 
 const BEHIND_MS = 10_000
 

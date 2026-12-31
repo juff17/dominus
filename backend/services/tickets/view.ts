@@ -3,7 +3,7 @@ import { load as settings } from '../../settings/settings.ts'
 import { agentsOf, missing, ticketsOfAgents } from './board.ts'
 import { type TrailWorld, endedOf, prView } from './trail.ts'
 import type { OpenedBy, Tickets } from './open.ts'
-import type { PrMonitor } from '../monitors/attached.ts'
+import type { PrMonitor } from '../monitors/public.ts'
 
 type SessionTicket = { key: string; url: string | null }
 

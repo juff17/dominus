@@ -5,9 +5,9 @@ import { type AgentPr, type RemotesOf, prsOfAgent } from '../../clients/forge/ag
 import type { Pipeline } from '../../clients/forge/checks.ts'
 import { BranchState, type HostResult, type Pr, type Reviews } from '../../clients/forge/prs.ts'
 import { type Link, type Links, isLinked } from './board.ts'
-import type { PrMonitor } from '../monitors/attached.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { PrState } from '../../clients/forge/pr-state.ts'
+import type { PrMonitor } from '../monitors/public.ts'
 
 export type PrMark = AgentPr & { state: PrState; at: number }
 
