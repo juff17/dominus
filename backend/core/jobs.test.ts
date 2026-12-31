@@ -129,6 +129,76 @@ test('a failure is an error once a minute, then debug, and the job runs again', 
   assert.equal(told().at(-1), 'error', 'a failure after a good run is news')
 })
 
+const failures = (lines: Line[]) => lines.filter(l => l.message === 'job failed').map(l => [l.level, (l.fields.err as Error).message])
+
+test('two errors that take turns are each an error once a minute, and both are news after a good run', async t => {
+  let run = 0
+  let isBroken = true
+  const b = bench(t, [{ name: 'reads', everyMs: 10_000, run: () => { if (isBroken) throw new Error(run++ % 2 ? 'no login' : 'no network') } }])
+  b.runner.start()
+  // ast-grep-ignore: await-in-loop
+  for (let i = 0; i < 6; i++) await b.pass(10_000)
+  assert.deepEqual(failures(b.lines), [['error', 'no network'], ['error', 'no login'], ['debug', 'no network'], ['debug', 'no login'], ['debug', 'no network'], ['debug', 'no login']])
+  await b.pass(10_000)
+  await b.pass(10_000)
+  assert.deepEqual(failures(b.lines).slice(-2), [['error', 'no network'], ['error', 'no login']], 'a minute after each was last an error')
+  isBroken = false
+  await b.pass(10_000)
+  isBroken = true
+  await b.pass(10_000)
+  await b.pass(10_000)
+  assert.deepEqual(failures(b.lines).slice(-2), [['error', 'no network'], ['error', 'no login']])
+})
+
+test('a job whose every error is new keeps only the newest of them in mind', async t => {
+  let n = 0
+  const b = bench(t, [{ name: 'reads', everyMs: 100, run: () => { throw new Error(`request ${n} failed`) } }])
+  b.runner.start()
+  const failsWith = async (next: number) => {
+    n = next
+    await b.pass(100)
+    return failures(b.lines).at(-1)?.[0]
+  }
+  // ast-grep-ignore: await-in-loop
+  for (let i = 0; i <= 50; i++) assert.equal(await failsWith(i), 'error')
+  assert.equal(await failsWith(50), 'debug')
+  assert.equal(await failsWith(1), 'debug')
+  assert.equal(await failsWith(0), 'error', 'the oldest of 51 is forgotten')
+})
+
+test('a job still running after five minutes is a warning, once for each run', async t => {
+  let ends = Promise.withResolvers<void>()
+  const b = bench(t, [{ name: 'stuck', everyMs: 1000, run: () => ends.promise }, { name: 'quick', everyMs: 1000, run: () => {} }], false)
+  b.runner.start()
+  await b.pass(1000)
+  await b.pass(299_999)
+  assert.deepEqual(b.lines, [])
+  await b.pass(1)
+  const said = { level: 'warn', message: 'job still running', fields: { id: 'stuck', ms: 300_000 } }
+  assert.deepEqual(b.lines, [said])
+  await b.pass(900_000)
+  assert.deepEqual(b.lines, [said])
+  ends.resolve()
+  await settled()
+  ends = Promise.withResolvers()
+  await b.pass(1000)
+  await b.pass(300_000)
+  assert.deepEqual(b.lines, [said, said])
+})
+
+test('a run that ended, or a runner that stopped, is not called stuck', async t => {
+  const ends = Promise.withResolvers<void>()
+  const b = bench(t, [{ name: 'slow', everyMs: 3_600_000, firstMs: 0, run: () => ends.promise }, { name: 'stuck', everyMs: 3_600_000, firstMs: 0, run: () => new Promise(() => {}) }], false)
+  b.runner.start()
+  await b.pass(0)
+  await b.pass(200_000)
+  ends.resolve()
+  await settled()
+  void b.runner.stop(1_000_000)
+  await b.pass(200_000)
+  assert.deepEqual(b.lines, [])
+})
+
 test('a job that throws before it waits is reported too', async t => {
   const b = bench(t, [{ name: 'reads', everyMs: 1000, run: () => { throw new Error('at once') } }], false)
   b.runner.start()
