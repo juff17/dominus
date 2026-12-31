@@ -114,7 +114,7 @@ test('the header names the PR and ticket only while the details panel is hidden'
   assert.equal(await ref.isVisible(), false)
   await page.getByRole('tab', { name: /^Changes/ }).click()
   await ref.waitFor()
-  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('tab', { name: 'Chat', exact: true }).click()
   await ref.waitFor({ state: 'hidden' })
 })
 

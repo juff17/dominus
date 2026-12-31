@@ -1,26 +1,24 @@
 import { useMemo, useRef } from 'preact/hooks'
-import { type Agent, State, ago, openAgent, useOnce } from '../../api.ts'
+import { type Agent, State, ago, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
-import { useDom, useSync } from '../../effects.ts'
+import { useDom } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
 import { Banner, Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
-import { PopTab } from '../../../main/popaddress.ts'
-import type { Typer } from '../terminal.tsx'
 import { AskCard, TerminalOnly, useAsk } from './ask.tsx'
 import { Composer } from './composer.tsx'
 import { ChatBlock, You } from './items.tsx'
 import { blocksOf, openGroup } from './model.ts'
-import { chatTyper, useTalk } from './talk.ts'
+import { useTalk } from './talk.ts'
 
 const NEAR_END = 60
 const SAME_TURN_MS = 400
 
-type ChatProps = { a: Agent; isShown?: boolean; ended?: boolean; onTyper?: (t: Typer | null) => void; onTerminal?: () => void }
+type ChatProps = { a: Agent; isShown?: boolean; ended?: boolean; onTerminal: () => void }
 
-export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: ChatProps) {
+export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps) {
   const chat = useTalk(a, isShown && !ended)
   const { talk, sending } = chat
   const { ask, reload } = useAsk(a, isShown && !ended)
@@ -31,12 +29,6 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
   const isBusy = !a.isStopped && !ended && a.state === State.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
-  const toTerminal = onTerminal ?? (() => void openAgent(a, PopTab.Terminal))
-  useSync(() => {
-    if (a.isStopped || ended) return null
-    onTyper?.(chatTyper(a.id))
-    return () => onTyper?.(null)
-  }, [a.id, a.isStopped, ended])
   useDom(
     flow,
     el => {
@@ -102,13 +94,13 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
           {sending.map(s => (
             <You key={s.id} text={s.text} isWaiting />
           ))}
-          {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={toTerminal} />}
+          {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={onTerminal} />}
         </div>
       </div>
       {!ended && (
         <div class="chat-foot">
-          {chat.notSent && <TerminalOnly isBad text={`Not sent. ${chat.notSent}`} toTerminal={toTerminal} />}
-          {ask && <AskCard a={a} ask={ask} settled={settled} skip={chat.stop} toTerminal={toTerminal} />}
+          {chat.notSent && <TerminalOnly isBad text={`Not sent. ${chat.notSent}`} toTerminal={onTerminal} />}
+          {ask && <AskCard a={a} ask={ask} settled={settled} skip={chat.stop} toTerminal={onTerminal} />}
           {a.isStopped ? (
             <div class="chat-says">
               <span class="grow">This agent is stopped. Restart it to carry on.</span>

@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
+import { changedRepo } from './changed-repo.mjs'
 import { launch, until } from './harness.mjs'
 
 let t
@@ -19,6 +20,7 @@ before(async () => {
     prepare: w => {
       w.box.settings({ 'general.agentView': 'chat' })
       w.box.write(join(w.root, 'no-commands'), '')
+      changedRepo(join(w.root, 'projects', 'api'))
       chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
       chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
@@ -139,14 +141,51 @@ test('chat: a message goes out on Enter, and a command with a menu points at the
   await box().fill('/model ')
   await box().press('Enter')
   await chat().getByText('/model opened a menu').waitFor()
-  await chat().getByRole('button', { name: 'Open Terminal' }).click()
-  await until('the Terminal tab', async () => (await t.page.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')) === 'true')
+  await chat().getByRole('button', { name: 'Open terminal' }).click()
+  await t.page.getByTestId('terminal').waitFor()
+  assert.equal(await t.page.getByRole('tab', { name: 'Chat', exact: true }).getAttribute('aria-selected'), 'true')
+  assert.equal(await t.page.getByRole('tab', { name: 'Terminal', exact: true }).count(), 0)
+  await t.page.getByRole('button', { name: 'Back to chat' }).click()
+  await box().waitFor()
+  assert.equal(await t.page.getByTestId('terminal').count(), 0)
 })
 
-test('chat: the setting puts the terminal back', async () => {
+test('chat: a note from Changes is refused, not added to unsent text in the terminal you opened', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [said('Fix it')], typed: 'half a thought' })
+  await open('s-done')
+  await box().fill('Carry on')
+  await box().press('Enter')
+  await chat().getByRole('button', { name: 'Open terminal' }).click()
+  await t.page.getByTestId('terminal').waitFor()
+  await t.page.getByRole('tab', { name: /^Changes/ }).click()
+  await t.page.getByRole('radio', { name: 'Inline' }).click()
+  await t.page.getByTestId('diff-body').locator('.cd-line.cd-add').first().hover()
+  await t.page.getByRole('button', { name: /^Note to login-bug on line/ }).first().click()
+  await t.page.getByRole('form', { name: /^Note to login-bug/ }).locator('textarea').fill('Why this line?')
+  await t.page.getByRole('button', { name: 'Send to login-bug' }).click()
+  await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
+})
+
+test('chat: Open terminal in a pop-out brings the terminal there from the main window', async () => {
+  await open('s-perm')
+  await box().fill('/model ')
+  await box().press('Enter')
+  await chat().getByRole('button', { name: 'Open terminal' }).click()
+  await t.page.getByTestId('terminal').waitFor()
+  await t.page.evaluate(() => window.dominus.win.popOut({ kind: 'agent', id: 's-perm', tab: 'chat' }))
+  const pop = await until('the pop-out', () => t.app.windows().find(p => p.url().endsWith('#pop/agent/s-perm/chat')))
+  await pop.getByRole('textbox', { name: /^Message/ }).fill('/model ')
+  await pop.getByRole('textbox', { name: /^Message/ }).press('Enter')
+  await pop.getByRole('button', { name: 'Open terminal' }).click()
+  await pop.getByTestId('terminal').waitFor()
+  await t.page.getByTestId('elsewhere').getByText('This terminal is open in its own window.').waitFor()
+})
+
+test('chat: the setting puts the terminal in the same tab', async () => {
   await t.d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
   await t.nav('board')
   await t.page.locator('main [data-agent=s-work]').first().click()
   await t.page.getByTestId('terminal').waitFor()
-  assert.equal(await t.page.getByRole('tab', { name: 'Chat' }).count(), 0)
+  assert.equal(await t.page.getByRole('tab', { name: 'Chat', exact: true }).getAttribute('aria-selected'), 'true')
+  assert.equal(await t.page.getByRole('tab', { name: 'Terminal', exact: true }).count(), 0)
 })

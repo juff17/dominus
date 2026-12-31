@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
-import { useAdjust, useRetry } from '../effects.ts'
+import { useAdjust, useRetry, useSync } from '../effects.ts'
 import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
@@ -12,8 +12,9 @@ import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
 import { Chat } from './chat/chat.tsx'
+import { chatTyper } from './chat/talk.ts'
 import { PopTab } from '../../main/popaddress.ts'
-import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
+import { claimTab, popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import type { Diagram } from '../../../../backend/services/workspace/diagrams/api.ts'
@@ -23,6 +24,7 @@ import { settled } from '../lastsession.ts'
 import { OpenIn, WorkTree } from './family.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 import { Button } from '../button.tsx'
+import { ICON } from '../icons.tsx'
 import { useAgentList, useStop } from '../agentlist.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
 import { Queue } from './queue.tsx'
@@ -153,16 +155,14 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           label="Session views"
           at={tab}
           tabs={[
-            ...(view === AgentView.Chat ? [{ id: PopTab.Chat, name: 'Chat' }] : []),
-            { id: PopTab.Terminal, name: 'Terminal' },
+            { id: main, name: 'Chat' },
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
             { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
           ]}
           onPick={setTab}
         />
-        {(tab === main || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentPane a={a} isShown={tab === main} ended={ended} onTyper={onTyper} onTerminal={() => setTab(PopTab.Terminal)} />}
-        {tab === PopTab.Terminal && main !== tab && <AgentTerminal a={a} />}
+        {(tab === main || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentPane a={a} isShown={tab === main} ended={ended} onTyper={onTyper} />}
         {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab(main)} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={drawn ?? []} />}
@@ -176,12 +176,39 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   )
 }
 
-type AgentPaneProps = AgentTerminalProps & { ended?: boolean; onTerminal?: () => void }
+type AgentPaneProps = AgentTerminalProps & { ended?: boolean }
 
-export function AgentPane({ ended, onTerminal, ...props }: AgentPaneProps) {
+export function AgentPane({ ended, ...props }: AgentPaneProps) {
   const view = useAgentView()
   if (!view) return <div class="term" hidden={props.isShown === false} />
-  return view === AgentView.Chat ? <Chat key={props.a.id} a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} onTerminal={onTerminal} /> : <AgentTerminal {...props} />
+  return view === AgentView.Chat ? <ChatPane key={props.a.id} a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} /> : <AgentTerminal {...props} />
+}
+
+function ChatPane({ a, isShown = true, ended = false, onTyper }: Omit<AgentPaneProps, 'onLeft'>) {
+  const [isTerminal, setTerminal] = useState(false)
+  const isOver = a.isStopped || ended
+  useAdjust(() => setTerminal(false), [isOver])
+  useSync(() => {
+    if (isOver) return null
+    onTyper?.(chatTyper(a.id))
+    return () => onTyper?.(null)
+  }, [a.id, isOver])
+  const openTerminal = () => {
+    claimTab(a.id, PopTab.Terminal)
+    setTerminal(true)
+  }
+  if (!isTerminal || isOver) return <Chat a={a} isShown={isShown} ended={ended} onTerminal={openTerminal} />
+  return (
+    <div class="chat" hidden={!isShown}>
+      <div class="chat-terminal-bar">
+        <span class="sub grow">The agent’s own terminal</span>
+        <Button size="small" icon={ICON.back} onClick={() => setTerminal(false)}>
+          Back to chat
+        </Button>
+      </div>
+      <AgentTerminal a={a} isShown={isShown} />
+    </div>
+  )
 }
 
 type AgentTerminalProps = { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }

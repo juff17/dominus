@@ -18,5 +18,5 @@ export const mainTab = (view: AgentView | null): PopTab => (view === AgentView.C
 
 export function tabAt(tab: string | undefined, view: AgentView | null): PopTab {
   const known = Object.values(PopTab).find(t => t === tab)
-  return !known || (known === PopTab.Chat && view === AgentView.Terminal) ? mainTab(view) : known
+  return !known || known === PopTab.Chat || known === PopTab.Terminal ? mainTab(view) : known
 }
