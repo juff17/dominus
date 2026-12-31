@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { holds } from '../core/find.ts'
 import { isRecord, num, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { readStateFile, stateVersion, withFileLock, writeStateFile } from '../core/state-file.ts'
@@ -223,4 +224,4 @@ export function pastPage(found: readonly Past[], o: { hasHelpers: boolean; limit
   return { agents: all.slice(0, o.limit), total: all.length, helpers: found.filter(p => p.kind !== PastKind.Agent).length }
 }
 
-export const matches = (p: Past, q: string): boolean => !q || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(q)
+export const matches = (p: Past, q: string): boolean => holds(q, [p.title, p.repo, p.worktree, p.branch, p.ticket])

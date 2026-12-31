@@ -47,6 +47,7 @@ export const DEPENDS_ON = {
   'GET /v1/prs': ['prs', 'approvals', 'settings'],
   'GET /v1/reports': ['reports'],
   'GET /v1/repos': ['todos'],
+  'GET /v1/search': ['search'],
   'GET /v1/settings': ['settings'],
   'GET /v1/snapshot': [],
   'GET /v1/terminal': ['settings'],

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { holds } from '../../../../backend/core/find.ts'
 import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
@@ -92,7 +93,7 @@ export function Board() {
   const hoverProps = (id: string) => ({ onMouseEnter: (e: MouseEvent) => hoverOn(id, e.currentTarget as HTMLElement), onMouseLeave: () => hoverOff(id) })
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
-  const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
+  const match = (a: Agent) => holds(q, [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd])
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
   const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort(laneOrder(l))
   const needs = by(Lane.Needs)

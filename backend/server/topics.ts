@@ -21,6 +21,7 @@ const TOPICS = [
   'prs',
   'recent folders',
   'reports',
+  'search',
   'settings',
   'tickets',
   'todos',

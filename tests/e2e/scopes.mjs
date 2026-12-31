@@ -131,6 +131,7 @@ export const SCOPES = {
   'GET /v1/tickets/icons': 'read',
   'POST /v1/tickets/refresh': 'act',
   'POST /v1/tickets/session-drafts': 'propose',
+  'GET /v1/search': 'read',
   'GET /v1/todos': 'read',
   'POST /v1/todos': 'act',
   'DELETE /v1/todos/{todoId}': 'act',

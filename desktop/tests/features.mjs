@@ -320,9 +320,9 @@ export const FEATURES = [
   },
   {
     id: 'palette',
-    does: 'Ctrl+K: search agents, monitors, PRs, tickets, todos, pages and settings, or run an action, from the keyboard.',
+    does: 'Ctrl+K: search running and past agents, what was said in their chats, monitors, PRs, tickets, todos, pages and settings, or run an action, from the keyboard.',
     code: ['desktop/src/renderer/screens/palette.tsx'],
-    routes: ['/v1/prs', '/v1/tickets', '/v1/todos'],
+    routes: ['/v1/prs', '/v1/tickets', '/v1/todos', '/v1/history', '/v1/search'],
     tests: ['desktop/tests/tickets.test.mjs', 'desktop/tests/app.test.mjs'],
     tasks: [
       { does: 'Find an agent and open it', file: 'desktop/tests/app.test.mjs', test: 'the palette finds agents and runs actions' },

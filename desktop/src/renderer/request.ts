@@ -9,6 +9,7 @@ import type { CHAT_API } from '../../../backend/services/chat/api.ts'
 import type { LOG_API } from '../../../backend/services/logs/api.ts'
 import type { WATCHER_API } from '../../../backend/services/logs/watchers-api.ts'
 import type { MONITOR_API } from '../../../backend/services/monitors/api.ts'
+import type { SEARCH_API } from '../../../backend/services/search/api.ts'
 import type { SETTINGS_API } from '../../../backend/services/settings/api.ts'
 import type { TICKET_API } from '../../../backend/services/tickets/api.ts'
 import type { DRAFT_API } from '../../../backend/services/tickets/drafts-api.ts'
@@ -34,6 +35,7 @@ type Served = typeof OWN_API &
   typeof DIFF_API &
   typeof AUTOMATION_API &
   typeof CHAT_API &
+  typeof SEARCH_API &
   typeof LOG_API &
   typeof WATCHER_API &
   typeof MONITOR_API &

@@ -1,4 +1,5 @@
 import { useRef } from 'preact/hooks'
+import { holds } from '../../../backend/core/find.ts'
 import { type Agent, Screen, type State, currentNav, openAgent, useLive, useNav, useSetting } from './api.ts'
 import { changes } from './effects.ts'
 import { inListOrder, nextAfter } from './lastsession.ts'
@@ -23,7 +24,7 @@ export function useAgentList() {
     LANES,
   )
   const ql = q.toLowerCase()
-  const matching = agents.filter(x => !ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql))
+  const matching = agents.filter(x => holds(q, [x.title, x.repo, x.branch ?? '', x.prompt]))
   return { agents, matching, here, q, ql, setQ }
 }
 

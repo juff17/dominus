@@ -343,6 +343,26 @@ test('the palette finds agents and runs actions', async () => {
   await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
 })
 
+test('the palette and the agent list find a past agent by what was said in its chat', async () => {
+  await nav('board')
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: 'Search or run' })
+  await dialog.waitFor()
+  await page.keyboard.type('twice retries')
+  const hit = dialog.getByRole('option', { name: 'login-retry' })
+  await hit.waitFor()
+  assert.match(await hit.innerText(), /it retries twice/)
+  await shot('palette-chats')
+  await hit.click()
+  await page.getByTestId('session-title').filter({ hasText: 'login-retry' }).waitFor()
+  await page.getByRole('button', { name: 'Find agents' }).click()
+  await page.getByRole('textbox', { name: 'Find an agent' }).fill('twice retries')
+  await page.locator('[data-group=chats] [data-chat=s-past]').waitFor()
+  await shot('sidebar-chats')
+  await page.getByRole('textbox', { name: 'Find an agent' }).fill('')
+  await page.getByRole('button', { name: 'Find agents' }).click()
+})
+
 test('a dialog keeps Tab inside it, and New agent keeps what was chosen while the app reloads', async () => {
   await nav('board')
   await page.keyboard.press('Control+k')

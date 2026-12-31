@@ -1,0 +1,71 @@
+import { useRef } from 'preact/hooks'
+import { fromHit } from '../../../../backend/core/find.ts'
+import { type Agent, ago, useApi, useLive } from '../api.ts'
+import { type Got, urlOf } from '../endpoints.ts'
+import { Glyph } from '../icons.tsx'
+import { useDebounced } from '../paging.tsx'
+import { Ink, Row } from '../parts.tsx'
+import { couldntRead } from '../read-names.ts'
+import { SideGroup } from '../sidegroup.tsx'
+import { type Look, STATE } from '../states.ts'
+import { Hit } from '../ui.tsx'
+import { openSession } from './family.tsx'
+import { HOW } from './past.tsx'
+
+export type FoundChat = Got<'GET /v1/search'>['chats'][number]
+type Chats = { hasFailed: boolean; chats: readonly FoundChat[]; isReading: boolean; note: string }
+
+const MOST_ASKED = 200
+
+export const MOST_SHOWN = 20
+const READING = 'Reading older chats. The first time can take a minute.'
+
+export function useChats(q: string): Chats {
+  const typed = q.trim()
+  const wanted = typed.slice(0, MOST_ASKED).trim()
+  const asked = useDebounced(wanted)
+  const { data, error, isLoading } = useApi<Got<'GET /v1/search'>>(asked ? urlOf('GET /v1/search', { q: asked }) : null)
+  const last = useRef<Got<'GET /v1/search'> | null>(null)
+  if (data) last.current = data
+  const held = typed && !error ? last.current : null
+  const note = error ? couldntRead('your chats', error) : held?.isReading ? READING : isLoading || asked !== wanted ? 'Searching chats…' : `No other chat says “${typed}”.`
+  return { chats: held?.chats ?? [], isReading: held?.isReading ?? false, hasFailed: error !== null, note }
+}
+
+export function useChatAgent(): (c: FoundChat) => { agent: Agent | undefined; look: Look } {
+  const { snapshot } = useLive()
+  return c => {
+    const agent = snapshot?.agents.find(x => x.id === c.id)
+    if (agent) return { agent, look: agent.isStopped ? STATE.stopped : STATE[agent.lane ?? agent.state] }
+    return { agent, look: c.how ? HOW[c.how] : STATE.ended }
+  }
+}
+
+export function ChatGroup({ q, shown, selected }: { q: string; shown: ReadonlySet<string>; selected?: string }) {
+  const { chats, isReading, note } = useChats(q)
+  const agentOf = useChatAgent()
+  const rows = chats.filter(c => !shown.has(c.id)).slice(0, MOST_SHOWN)
+  const typed = q.trim()
+  if (!typed) return null
+  return (
+    <SideGroup id="chats" name="Said in chats" rows={rows} foot={isReading && rows.length > 0 && <p class="sub small">{note}</p>} selected={selected} isSearching isTail first={rows.length} empty={note}>
+      {c => {
+        const { agent, look } = agentOf(c)
+        return (
+          <Row key={c.id} class="agent-row" isOn={c.id === selected} data-chat={c.id} onClick={() => openSession(c.id, agent)}>
+            <span class="agent-top">
+              <Ink title={look.name} tone={look.tone}>
+                <Glyph mark={look.glyph} />
+              </Ink>
+              <b class="ellipsis grow">{c.title}</b>
+              <span class="age">{ago(c.at)}</span>
+            </span>
+            <span class="ellipsis sub agent-doing" title={c.said}>
+              <Hit text={fromHit(c.said, typed)} q={typed} />
+            </span>
+          </Row>
+        )
+      }}
+    </SideGroup>
+  )
+}

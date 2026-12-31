@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { holds } from '../../../../backend/core/find.ts'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
-import { Dialog, MonitorState, Screen, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
+import { Dialog, MonitorState, Screen, ago, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
 import { actOn, useGot } from '../endpoints.ts'
 import { STATE, Tone } from '../states.ts'
 import { Ink } from '../parts.tsx'
@@ -10,9 +11,12 @@ import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { NAV_PAGES } from '../navpages.ts'
 import { nameOf, whereOf } from './board.tsx'
+import { MOST_SHOWN, useChatAgent, useChats } from './chats.tsx'
+import { openSession } from './family.tsx'
+import { HOW, pastFound, usePast } from './past.tsx'
 import { assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
-type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
+type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: string; said?: string; run: () => void; pop?: () => void; isStaying?: boolean }
 
 async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
   const ids = agents.filter(a => a.isStopped && a.jobId && !a.isWatcher).map(a => a.id)
@@ -24,6 +28,7 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 const CAP = 6
 const TICKETS = 'Tickets'
 const ACTIONS = 'Actions'
+const CHATS = 'Said in chats'
 const PAGES_IN_ACTIONS: ReadonlySet<Screen> = new Set([Screen.Logs, Screen.Approvals, Screen.Automations])
 const keyOf = (name: string, r: Pick<Row, 'id'>) => `${name}\0${r.id}`
 
@@ -39,8 +44,11 @@ export function Palette() {
   const todos = useGot('GET /v1/todos', { done: false })
   const tickets = useGot('GET /v1/tickets')
   const settings = useGot('GET /v1/settings')
+  const past = usePast(q)
+  const chats = useChats(q)
+  const agentOf = useChatAgent()
   const ql = q.trim().toLowerCase()
-  const has = (...s: string[]) => !ql || s.some(x => x.toLowerCase().includes(ql))
+  const has = (...s: string[]) => holds(q, s)
   const close = () => openDialog(null)
   const columns = tickets.data?.board?.columns ?? []
   const found = inPalette(tickets.data?.tickets ?? [], columns, q)
@@ -63,15 +71,16 @@ export function Palette() {
           },
         ]
       : []
+  const agents = (snapshot?.agents ?? []).filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt)).slice(0, CAP)
+  const ended = ql ? pastFound(past, new Set(snapshot?.agents.map(a => a.id))).slice(0, CAP) : []
+  const listed = new Set([...agents, ...ended].map(a => a.id))
   const groups: [string, Row[]][] = [
     [
       'Agents',
-      (snapshot?.agents ?? [])
-        .filter(a => !a.isWatcher && a.role !== 'logs' && has(nameOf(a), a.repo, a.prompt))
-        .map(a => {
-          const s = a.isStopped ? STATE.stopped : STATE[a.state]
-          return { id: a.id, glyph: <Glyph mark={s.glyph} />, tone: s.tone, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a), pop: () => popAgent(a) }
-        }),
+      agents.map(a => {
+        const s = a.isStopped ? STATE.stopped : STATE[a.state]
+        return { id: a.id, glyph: <Glyph mark={s.glyph} />, tone: s.tone, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a), pop: () => popAgent(a) }
+      }),
     ],
     [
       'Monitors and PRs',
@@ -101,14 +110,25 @@ export function Palette() {
         { id: 'approvals', glyph: <Icon d={ICON.approvals} size={14} width={2} />, tone: Tone.Quiet, text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: Screen.Approvals }) },
         { id: 'automations', glyph: <Icon d={ICON.automations} size={14} width={2} />, tone: Tone.Quiet, text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: Screen.Automations }) },
         { id: 'restart', glyph: <Icon d={ICON.refresh} size={14} width={2} />, tone: Tone.Quiet, text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
-      ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
+      ].filter(r => has(r.text) || r.text.startsWith('New agent')),
     ],
     [
       'Settings',
       (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
+    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
+    [
+      CHATS,
+      chats.chats
+        .filter(c => !listed.has(c.id))
+        .slice(0, MOST_SHOWN)
+        .map(c => {
+          const { agent, look } = agentOf(c)
+          return { id: c.id, glyph: <Glyph mark={look.glyph} />, tone: look.tone, text: c.title, sub: '', said: c.said, run: () => openSession(c.id, agent), pop: agent && (() => popAgent(agent)) }
+        }),
+    ],
   ]
-  const shown = groups.map(([name, rows]) => [name, name === TICKETS || name === ACTIONS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
+  const shown = groups.map(([name, rows]) => [name, name === TICKETS || name === ACTIONS || name === CHATS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))
@@ -166,7 +186,7 @@ export function Palette() {
                       {r.glyph}
                     </Ink>
                     <span class="ellipsis grow">
-                      <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>
+                      <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.said ? <Hit text={r.said} q={q.trim()} /> : r.sub}</span>
                     </span>
                   </button>
                 )
@@ -178,7 +198,7 @@ export function Palette() {
           <span class="grow">
             <kbd>Ctrl+Enter</kbd> opens an agent in its own window
           </span>
-          <span>Agents, PRs, tickets, todos, pages, settings and actions</span>
+          <span>{chats.isReading || chats.hasFailed ? chats.note : 'Agents, chats, PRs, tickets, todos, pages, settings and actions'}</span>
         </footer>
       </div>
     </>

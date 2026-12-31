@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { holds } from '../../../../backend/core/find.ts'
 import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
 import { type Got, actOn, send, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { useRetry } from '../effects.ts'
@@ -16,7 +17,7 @@ import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 import { Button } from '../button.tsx'
 
-const HOW: Record<PastAgent['how'], Look> = {
+export const HOW: Record<PastAgent['how'], Look> = {
   finished: { ...STATE.done, name: 'Finished' },
   closed: { ...STATE.ended, name: 'Closed' },
   failed: STATE.failed,
@@ -27,7 +28,7 @@ const NEWEST = 5
 const HELPERS = 'dominus.sessions.past.helpers'
 const KIND: Record<PastAgent['kind'], string> = { agent: '', monitor: 'Monitor', drafter: 'Drafter' }
 
-const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
+const pastMatches = (p: PastAgent, ql: string): boolean => holds(ql, [p.title, p.repo, p.worktree, p.branch, p.ticket])
 
 export function usePast(q: string) {
   const ql = q.trim().toLowerCase()
@@ -45,9 +46,12 @@ export function usePastAgent(id: string | undefined, listed: readonly PastAgent[
   return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
 }
 
-export function PastGroup({ past: { ql, typed, page, q, older, isHelpers, showHelpers }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
+export const pastFound = ({ ql, page }: Pick<ReturnType<typeof usePast>, 'ql' | 'page'>, live: ReadonlySet<string>): PastAgent[] => page?.agents.filter(p => !live.has(p.id) && pastMatches(p, ql)) ?? []
+
+export function PastGroup({ past, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
+  const { ql, typed, page, q, older, isHelpers, showHelpers } = past
   if (!page || (!ql && !q && !page.total && !page.helpers)) return null
-  const rows = page.agents.filter(p => !live.has(p.id) && pastMatches(p, ql))
+  const rows = pastFound(past, live)
   const isFound = q === ql
   const total = isFound ? page.total : rows.length
   const helpers = page.helpers > 0 && (

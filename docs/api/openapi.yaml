@@ -927,6 +927,33 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/search:
+    get:
+      operationId: searchChats
+      x-scope: read
+      summary: Agents, running and past, by what you or they said, best match first
+      tags: [ History ]
+      x-depends-on: [ search ]
+      parameters:
+        - in: query
+          name: q
+          description: Words that must all be in the chat, in any order; each may be the start of a longer one. Empty finds nothing
+          schema: { default: '', type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: The 60 best matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chats: { type: array, items: { $ref: '#/components/schemas/FoundChat' } }
+                  isReading: { type: boolean, description: 'Chats are still being read, so more may match; this path’s version changes when it ends' }
+                required: [ chats, isReading ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/history:
     get:
       operationId: listHistory
@@ -5340,6 +5367,19 @@ components:
         from: { type: string, description: 'The plugin it comes with, Claude for a built-in one, or empty for your own' }
         aliases: { type: array, items: { type: string } }
       required: [ name, what, args, from, aliases ]
+      additionalProperties: false
+    FoundChat:
+      type: object
+      properties:
+        id: { type: string, description: The agent’s id }
+        title: { type: string }
+        repo: { type: string }
+        at: { type: number, description: When its chat last changed }
+        how:
+          anyOf: [ { type: string, enum: [ finished, closed, failed ] }, { type: 'null' } ]
+          description: How it ended, null while it is on the board
+        said: { type: string, description: 'The part of the chat that matches, on one line' }
+      required: [ id, title, repo, at, how, said ]
       additionalProperties: false
     PastAgent:
       type: object
