@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Problem, type Reply } from './http.ts'
+import { Problem, type Reply } from '../server/http.ts'
 import { KEEP_MS, idempotency } from './idempotency.ts'
 
 const call = (over: Partial<{ who: string; method: string; path: string; body: string }> = {}) => {

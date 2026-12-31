@@ -8,13 +8,14 @@ import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
-const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, projectsOf, toWatch } = await import('./autowatch.ts')
-const { minePath } = await import('./mine.ts')
+const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, toWatch } = await import('./autowatch.ts')
+const { projectsOf } = await import('../../clients/forge/hosts.ts')
+const { minePath } = await import('../../clients/forge/mine.ts')
 type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow
-type HostResult = import('./forge.ts').HostResult
+type HostResult = import('../../clients/forge/prs.ts').HostResult
 type Settings = import('../../settings/catalog.ts').Settings
-type Result = import('../result.ts').Result
+type Result = import('../../core/result.ts').Result
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()

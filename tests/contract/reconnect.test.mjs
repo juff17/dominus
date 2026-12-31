@@ -11,7 +11,7 @@ import { processes } from '../../backend/core/procfs.ts'
 import { logger } from '../../backend/core/log.ts'
 import { run } from '../../backend/core/proc.ts'
 import { tmuxOf } from '../../backend/core/tmux.ts'
-import { reloadPlaywright } from '../../backend/services/playwright.ts'
+import { reloadPlaywright } from '../../backend/services/settings/playwright.ts'
 import { needs } from '../fixtures/shell/lib.mjs'
 import { REPO, sandbox } from '../harness.mjs'
 
@@ -37,7 +37,7 @@ async function hosted(t, { draft = '', columns = 160 } = {}) {
   for (const end = Date.now() + 20_000; !(pid() && servers().length) && Date.now() < end; ) await sleep(50)
   const jobId = started.job.id
   assert.ok((await tabs('resize-window', '-t', `${jobId}:`, '-x', String(columns), '-y', '30')).ok)
-  const reload = () => reloadPlaywright({ tabs, hidden: tabs, host, claude: '/none/claude', readyMs: draft ? 600 : 5000, sentMs: 10_000 }, { id: 's1', jobId, pid: pid(), cwd: box.home, pane: null })
+  const reload = () => reloadPlaywright({ tabs, hidden: tabs, host, claude: () => '/none/claude', readyMs: draft ? 600 : 5000, sentMs: 10_000 }, { id: 's1', jobId, pid: pid(), cwd: box.home, pane: null })
   return { host, jobId, servers, reload }
 }
 

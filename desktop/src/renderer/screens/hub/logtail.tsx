@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
-import { type LogSpan, isService } from '../../../../../backend/services/hub/layout.ts'
+import { type LogSpan, isService } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { Tone } from '../../../../../backend/services/logs/types.ts'
 import { say } from '../../api.ts'
 import { DOT, LineText } from '../logs/lines.tsx'

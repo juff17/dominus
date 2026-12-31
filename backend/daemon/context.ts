@@ -1,116 +1,52 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Agent, Last } from '../agents/classify.ts'
-import { isWatcher } from '../agents/board.ts'
-import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
-import type { Result, Tone } from '../services/result.ts'
-import type { Opened } from '../services/approval-history.ts'
-import { type AgentPr, checkoutRemotes, prsOfAgent, withOpened } from '../services/monitors/agent-prs.ts'
-import { type Opener, reviewUrl } from '../services/monitors/families.ts'
-import type { HostResult } from '../services/monitors/forge.ts'
-import { NO_LINKS, type SessionLinks } from '../services/session-links.ts'
-import { isOpeningPr } from '../services/monitors/opening.ts'
-import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
-import { type Reply, type Request, type Stream, flag, ok } from './http.ts'
+import type { ActionResult, Context } from '../server/context.ts'
+import { type Stream, flag, ok } from '../server/http.ts'
+import type { Events, Listeners, Module } from '../server/module.ts'
+import type { Snapshot } from './snapshot.ts'
 
-export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
+type Shown = { state: AgentdState | null; steppedAt: number; revs: () => Record<string, string> }
 
-export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
-
-export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unknown): () => string {
-  let was: AgentdState | null | undefined
-  let key = ''
-  return () => {
-    const st = ctx.state()
-    if (st === was) return key
-    was = st
-    key = createHash('sha1').update(JSON.stringify((st?.agents ?? []).map(pick))).digest('hex').slice(0, 16)
-    return key
-  }
+type HubWorld = {
+  log: Logger
+  modules: () => readonly Module[]
+  snapshot: (shown: Shown) => Snapshot
 }
 
-
-type OpenedBy = (session: string) => readonly Opened[]
-type OpenersOf = (url: string) => readonly Opener[]
-type LinksOf = (session: string) => SessionLinks
-type ClosesWhenMerged = (a: Agent) => boolean | null
-type LastSaid = (a: Agent) => Last | null
-type ReviewedBy = (a: Agent) => readonly string[]
-
-export type Context = {
-  log: Logger
-  agents: () => Agent[]
-  agent: (id: string) => Agent | undefined
-  state: () => AgentdState | null
+export type Hub = Context & {
   setState: (s: AgentdState | null) => void
   stepped: (at: number) => void
-  steppedAt: () => number
   snapshot: (o?: { revs?: boolean }) => Snapshot
-  prsOf: PrsOf
-  listedPrsOf: PrsOf
-  workPrsOf: (a: Agent) => AgentPr[]
-  isOpeningPr: (a: Agent) => boolean
-  prsFrom: (hosts: () => readonly HostResult[]) => void
-  openedBy: OpenedBy
-  openedFrom: (by: OpenedBy, openers?: OpenersOf) => void
-  ticketsFrom: (of: TicketsOf) => void
-  reviewedFrom: (by: ReviewedBy) => void
-  linksFrom: (of: LinksOf) => void
-  closesFrom: (of: ClosesWhenMerged) => void
-  lastSaid: LastSaid
-  lastSaidFrom: (of: LastSaid) => void
-  resource: (path: string, version: () => unknown) => void
-  publish: () => void
   subscribe: (s: Stream) => () => void
   streams: () => number
   closeStreams: () => void
-  hold: (s: Stream) => () => void
-  agentClosed: (a: Agent) => void
-  onAgentClosed: (fn: (a: Agent) => void) => void
-  act: (req: Request, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>
   settled: () => Promise<void>
 }
 
-export function createContext(log: Logger, readAll: () => Proposal[] = readProposals): Context {
+const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
+
+export function createHub({ log, modules, snapshot: build }: HubWorld): Hub {
   let state: AgentdState | null = null
   let steppedAt = Date.now()
+  let last = ''
   const streams = new Set<Stream>()
   const held = new Set<Stream>()
-  const onClosed: ((a: Agent) => void)[] = []
-  let last = ''
   const running = new Set<Promise<unknown>>()
+  const run = randomBytes(3).toString('hex')
 
   const agents = () => state?.agents ?? []
-  const resources = new Map<string, () => unknown>()
-  const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
-  const run = randomBytes(3).toString('hex')
-  const revs = (): Record<string, string> =>
-    Object.fromEntries(
-      [...resources].map(([path, version]) => {
-        let v = ''
-        try {
-          v = hash(JSON.stringify(version()) ?? '')
-        } catch (err) {
-          warnOnce(log, 'resource version unreadable', err, { path })
-          v = `x${hash(errorMessage(err))}`
-        }
-        return [path, `${run}.${v}`]
-      }),
-    )
-  const remotes = checkoutRemotes()
-  let prHosts: () => readonly HostResult[] = () => []
-  const prsOf: PrsOf = a => prsOfAgent(a, prHosts(), remotes)
-  let openedBy: OpenedBy = () => []
-  let openersOf: OpenersOf = () => []
-  const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
-  let reviewedBy: ReviewedBy = () => []
-  let linksOf: LinksOf = () => NO_LINKS
-  let closesOf: ClosesWhenMerged = () => null
-  let lastSaid: LastSaid = () => null
-  const workPrsOf: Context['workPrsOf'] = a => withOpened(prsOfAgent(a, prHosts(), remotes, p => p.mine && !isWatcher(a)), [...openedBy(a.id).map(o => o.url), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
-  let ticketsOf: TicketsOf = () => ({})
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), closesOf: a => closesOf(a), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
+  const revOf = (path: string, version: () => unknown): string => {
+    try {
+      return `${run}.${hash(JSON.stringify(version()) ?? '')}`
+    } catch (err) {
+      warnOnce(log, 'resource version unreadable', err, { path })
+      return `${run}.x${hash(errorMessage(err))}`
+    }
+  }
+  const revs = (): Record<string, string> => Object.fromEntries(modules().flatMap(m => m.resources.map(r => [r.path, revOf(r.path, r.version)])))
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => build({ state, steppedAt, revs: withRevs ? revs : () => ({}) })
+
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -127,6 +63,14 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   }
   const broadcast = (event: string, data: unknown) => {
     for (const s of streams) s.send(event, data)
+  }
+
+  function hear<E extends keyof Events>(l: Listeners, event: E, what: Events[E]): void {
+    try {
+      l[event]?.(what)
+    } catch (err) {
+      log.warn('event not handled', { event, id: what.id, err })
+    }
   }
 
   const act: Context['act'] = async (req, name, fields, work) => {
@@ -153,10 +97,6 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   return {
     log,
     agents,
-    prsOf,
-    listedPrsOf,
-    workPrsOf,
-    isOpeningPr: a => isOpeningPr(a.id, readAll(), openedBy(a.id), prHosts()),
     agent: id => agents().find(a => a.id === id),
     state: () => state,
     setState: s => {
@@ -166,33 +106,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     stepped: at => {
       steppedAt = at
     },
-    steppedAt: () => steppedAt,
     snapshot,
-    prsFrom: hosts => {
-      prHosts = hosts
-    },
-    openedBy: session => openedBy(session),
-    openedFrom: (by, openers = () => []) => {
-      openedBy = by
-      openersOf = openers
-    },
-    ticketsFrom: of => {
-      ticketsOf = of
-    },
-    reviewedFrom: by => {
-      reviewedBy = by
-    },
-    linksFrom: of => {
-      linksOf = of
-    },
-    closesFrom: of => {
-      closesOf = of
-    },
-    lastSaid: a => lastSaid(a),
-    lastSaidFrom: of => {
-      lastSaid = of
-    },
-    resource: (path, version) => void resources.set(path, version),
     publish,
     subscribe: s => {
       streams.add(s)
@@ -212,11 +126,10 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       held.add(s)
       return () => void held.delete(s)
     },
-    agentClosed: a => {
-      for (const fn of onClosed) fn(a)
-    },
-    onAgentClosed: fn => void onClosed.push(fn),
     act,
+    tell: (event, what) => {
+      for (const l of modules().flatMap(m => m.on)) hear(l, event, what)
+    },
     settled: async () => {
       while (running.size) await Promise.all([...running])
     },

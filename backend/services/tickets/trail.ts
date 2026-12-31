@@ -1,12 +1,13 @@
 import type { Agent } from '../../agents/classify.ts'
 import { How, type Past } from '../../agents/history.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import { type AgentPr, type RemotesOf, prsOfAgent } from '../monitors/agent-prs.ts'
-import type { Pipeline } from '../monitors/checks.ts'
-import { BranchState, type HostResult, type Pr, type Reviews } from '../monitors/forge.ts'
-import { PrState } from '../monitors/merges.ts'
-import { sameUrl } from '../monitors/rows.ts'
+import { type AgentPr, type RemotesOf, prsOfAgent } from '../../clients/forge/agent-prs.ts'
+import type { Pipeline } from '../../clients/forge/checks.ts'
+import { BranchState, type HostResult, type Pr, type Reviews } from '../../clients/forge/prs.ts'
 import { type Link, type Links, isLinked } from './board.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { PrState } from '../../clients/forge/pr-state.ts'
+import type { PrMonitor } from '../monitors/public.ts'
 
 export type PrMark = AgentPr & { state: PrState; at: number }
 
@@ -26,7 +27,6 @@ type PrView = {
   monitors: PrMonitor[]
 }
 
-export type PrMonitor = { key: string; kind: string; state: string }
 
 export type Ended = { id: string; how: How; at: number; branch: string; hasFolder: boolean }
 

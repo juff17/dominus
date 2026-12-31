@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { logger } from '../core/log.ts'
-import type { Scope, Tokens } from './auth.ts'
-import { type Context, createContext } from './context.ts'
+import type { Scope, Tokens } from '../server/auth.ts'
+import { type Hub, createHub } from './context.ts'
+import type { Snapshot } from './snapshot.ts'
 import { handler, inflight } from './dominusd.ts'
-import { Problem, ok, route } from './http.ts'
+import { Problem, ok, route } from '../server/http.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 
@@ -23,7 +24,7 @@ test('a request whose client hung up counts as under way until its handler settl
     return ok({ done: true })
   })
   const tok = { grantOf: () => ({ scopes: new Set(['act']), isCallerBound: false }), scopesOf: () => new Set(['act']) } as unknown as Tokens
-  const server = createServer(handler({} as Context, [slow], () => {}, tok, undefined, requests))
+  const server = createServer(handler({} as Hub, [slow], () => {}, tok, undefined, requests))
   const hungUp = new Promise<void>(r => server.once('request', (_req, res) => res.once('close', r)))
   const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
   await listening(server, socketPath)
@@ -62,7 +63,7 @@ const reader: Tokens = {
 
 test('a streaming reply leaves the in-flight count once it starts but still counts as an open stream, so a restart for new code needn’t wait for it and a waiting watcher keeps dominusd up', { skip: await socketsBlocked() }, async () => {
   const requests = inflight()
-  const ctx = createContext(logger('dominusd'), () => [])
+  const ctx = createHub({ log: logger('dominusd'), modules: () => [], snapshot: () => ({}) as Snapshot })
   let opened = (): void => {}
   const streaming = new Promise<void>(r => (opened = r))
   const feed = route('GET', '/v1/feed', 'read', () => ({
@@ -107,7 +108,7 @@ test('a change is told once it is answered, and again once its work ends; a read
     route('POST', '/v1/slow', 'act', () => ({ status: 202, json: {}, outcome: work.promise })),
   ]
   const tok: Tokens = { ...reader, grantOf: () => ({ scopes: new Set<Scope>(['act']), isCallerBound: false }) }
-  const server = createServer(handler({} as Context, table, () => {}, tok, undefined, undefined, () => void told++))
+  const server = createServer(handler({} as Hub, table, () => {}, tok, undefined, undefined, () => void told++))
   const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
   await listening(server, socketPath)
   const send = (method: string, path: string) =>

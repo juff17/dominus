@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Past } from '../../agents/history.ts'
-import type { HostResult, Pr } from '../monitors/forge.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import type { Links } from './board.ts'
 import { ASK_AGAIN_MS, followPrs } from './follow.ts'
 

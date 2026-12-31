@@ -53,15 +53,14 @@ export function buildVersion(repo = dirname(CONF)): string {
   return read(join(repo, 'VERSION'))
 }
 
-export function onNewBuild(moved: (from: string, to: string) => void, everyMs = 30_000, build: () => string = installBuild): () => void {
+export function newBuildCheck(moved: (from: string, to: string) => void, build: () => string = installBuild): () => void {
   const from = build()
-  if (!from) return () => {}
-  const timer = setInterval(() => {
+  let isTold = !from
+  return () => {
+    if (isTold) return
     const to = build()
     if (!to || to === from) return
-    clearInterval(timer)
     moved(from, to)
-  }, everyMs)
-  timer.unref()
-  return () => clearInterval(timer)
+    isTold = true
+  }
 }

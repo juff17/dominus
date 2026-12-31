@@ -8,7 +8,7 @@ import { CONF, REPO, sandbox } from '../harness.mjs'
 import { loadReal } from '../../scripts/fakes/shape.ts'
 const { run } = await import(join(CONF, 'core', 'proc.ts'))
 const { containers, inspect } = await import(join(CONF, 'services', 'logs', 'docker.ts'))
-const { dockerState } = await import(join(CONF, 'services', 'watchers', 'logs-docker.ts'))
+const { dockerState } = await import(join(CONF, 'services', 'logs', 'watch', 'logs-docker.ts'))
 const FAKES = join(REPO, 'tests', 'fixtures', 'logs')
 const { flags } = loadReal()
 

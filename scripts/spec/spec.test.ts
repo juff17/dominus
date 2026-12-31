@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { ACCEPTED, type Api, RESULT, flag } from '../../backend/services/endpoint.ts'
+import { ACCEPTED, type Api, RESULT, flag } from '../../backend/server/endpoint.ts'
 import { withApis } from './spec.ts'
 
 const Thing = z.object({ id: z.string(), size: z.number().nullable() }).meta({ id: 'Thing' })

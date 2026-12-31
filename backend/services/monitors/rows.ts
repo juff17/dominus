@@ -2,24 +2,13 @@ import { own } from '../../core/own.ts'
 import { type Agent, AgentKind, AgentState, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
-import { sessionOf } from '../owner.ts'
-import { ForgeId } from '../../core/forge.ts'
-import { LONGEST_LINK, isProject, prRef, sameUrl } from '../../core/pr-label.ts'
-import type { HostResult, Pr } from './forge.ts'
+import { sessionOf } from '../../agents/owner.ts'
+import type { ForgeId } from '../../core/forge.ts'
+import { prRef, sameUrl } from '../../core/pr-label.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
-import { parsePipeTarget, targetLabel } from './pipelines.ts'
-
-export { sameUrl }
-
-export type PrRef = { forge: ForgeId; host: string; repo: string; number: number }
-
-export function parsePrUrl(url: string): PrRef | null {
-  if (url.length > LONGEST_LINK) return null
-  const gh = /^https?:\/\/([^/]+)\/([^?#]+?)\/pull\/(\d+)/i.exec(url)
-  if (gh) return !isProject(gh[2]) ? null : { forge: ForgeId.Gh, host: gh[1].toLowerCase(), repo: gh[2], number: Number(gh[3]) }
-  const gl = /^https?:\/\/([^/]+)\/([^?#]+?)(?:\/-)?\/merge_requests\/(\d+)/i.exec(url)
-  return gl && isProject(gl[2]) ? { forge: ForgeId.Gl, host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
-}
+import { parsePipeTarget, targetLabel } from '../../clients/forge/pipelines.ts'
+import { type PrRef, parsePrUrl } from '../../core/pr-url.ts'
 
 export function refLabel(forge: ForgeId, repo: string, number: number, me = ''): string {
   const shown = me && repo.toLowerCase().startsWith(`${me.toLowerCase()}/`) ? repo.slice(me.length + 1) : repo

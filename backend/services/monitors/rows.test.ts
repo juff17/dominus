@@ -6,11 +6,13 @@ import { GITLAB_HOST, LOGIN, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tes
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
-const { babysitting, monitorFor, monitorUrl, parsePrUrl, refLabel, roleCounts, runRows, sameUrl, hitsIn } = await import('./rows.ts')
+const { babysitting, monitorFor, monitorUrl, refLabel, roleCounts, runRows, hitsIn } = await import('./rows.ts')
+const { parsePrUrl } = await import('../../core/pr-url.ts')
+const { sameUrl } = await import('../../core/pr-label.ts')
 const { monitorsOf } = await import('../../agents/board.ts')
-const { parseGithub } = await import('./forge.ts')
+const { parseGithub } = await import('../../clients/forge/prs.ts')
 type Agent = import('../../agents/classify.ts').Agent
-type HostResult = import('./forge.ts').HostResult
+type HostResult = import('../../clients/forge/prs.ts').HostResult
 type Proposal = import('../../agents/proposals.ts').Proposal
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')

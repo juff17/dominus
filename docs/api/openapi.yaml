@@ -37,7 +37,7 @@ info:
       the agents it watches; without the header, or with a pid that isn't
       one running agent's, the request is `403 unknown-caller`. It reaches
       only the routes the MCP server's tools call, a logs chat's hook and a
-      log watcher's waiting command (`daemon/auth.ts` `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
+      log watcher's waiting command (`server/auth.ts` `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
       sees and changes only its own agent's proposals and notes: another's
       is left out of a list, and asked for by id it's `404`. Your token is
       not caller-bound, so the desktop app sees everything.
@@ -1617,7 +1617,7 @@ paths:
         posted. `drop` leaves those commits out of a push. `always` approves this
         kind from now on, as the Approve always button does.
 
-        dominusd runs the kind's action itself (`backend/services/proposals/`).
+        dominusd runs the kind's action itself (`backend/services/approvals/`).
         A proposal a Python skill's approval.py wrote (it names a `script`) is
         still settled by that script, until stage 7 of the Dominus MCP spec.
       tags: [Proposals]

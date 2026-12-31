@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
-import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import type { BgChild, BgSpawn } from '../../agents/launch.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { ticketsService } from './service.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache } from './files.ts'
-import { BOARD, notAsked, prefsAt } from './fixtures.test.ts'
+import { BOARD, notAsked, prefsAt, starting } from './fixtures.test.ts'
 import { mergeLinks, startModel, takeBoard, waitLeft } from './board.ts'
-import { isBoard } from './tracker.ts'
+import { isBoard } from '../../clients/jira/tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
@@ -46,7 +46,7 @@ function world(dir: string, clock: { now: number }) {
     setSetting: () => {},
     tracker: () => tracker,
     run: async () => ({ ok: true, out: '', err: '', exit: 0 }),
-    spawn: () => {
+    start: () => {
       throw new Error('not here')
     },
     agents: () => [],
@@ -103,13 +103,13 @@ test('links another process wrote since this one read them are kept, and the new
   assert.deepEqual(mergeLinks({ 'PAY-2': { work: { name: 'old', at: 1 } } }, {}, now - 1000, l => l.name === 'old'), { 'PAY-2': { work: { name: 'old', at: 1 } } })
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } } }))
   const { w } = world(dir, { now })
-  const started: World['spawn'] = () => {
+  const spawn: BgSpawn = () => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
     setImmediate(() => child.emit('close', 0))
-    return child as unknown as ChildProcess
+    return child as unknown as BgChild
   }
   const s = startModel(setup, prefsAt('/work'))
-  const svc = ticketsService(s, { ...w, spawn: started })
+  const svc = ticketsService(s, { ...w, start: starting(spawn) })
   svc.load()
   takeBoard(s, structuredClone(BOARD), now)
   s.me = { id: 'me-1', name: 'Me' }

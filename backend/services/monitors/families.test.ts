@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
-import type { AgentPr } from './agent-prs.ts'
-import { type FamilySources, type KeptPr, type Opener, prFamilies, reviewUrl } from './families.ts'
+import type { AgentPr } from '../../clients/forge/agent-prs.ts'
+import { type FamilySources, type KeptPr, prFamilies, reviewUrl } from './families.ts'
 import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
+import type { Opener } from '../../clients/forge/opened.ts'
 
 const url = (n: number) => pullUrl(n, APP_PROJECT)
 const pr = (n: number): AgentPr => ({ forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: n, url: url(n), title: `PR ${n}`, ref: `#${n}` })

@@ -14,8 +14,8 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
 const { RETRY_MS, headRef, prWorktree, reviewAgents, reviewSpec, reviewsDue } = await import('./review-agents.ts')
 const { launch } = await import('../../agents/launch.ts')
 const { load, set } = await import('../../settings/settings.ts')
-type Pr = import('./forge.ts').Pr
-type HostResult = import('./forge.ts').HostResult
+type Pr = import('../../clients/forge/prs.ts').Pr
+type HostResult = import('../../clients/forge/prs.ts').HostResult
 type Settings = import('../../settings/catalog.ts').Settings
 type TicketSpec = import('../../agents/launch.ts').TicketSpec
 

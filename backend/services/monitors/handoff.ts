@@ -1,14 +1,12 @@
 import { join } from 'node:path'
 
-import { isRecord, num, rec, records, str } from '../../core/json.ts'
+import { isRecord, num, records, str } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
-import type { Handoff } from '../../core/prompts/monitor.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
-import type { Stored } from '../proposals/types.ts'
+import type { SavedHandoff } from '../../server/module.ts'
 import { monitorsDir } from './attach.ts'
-import { sameUrl } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
 
-export type SavedHandoff = Handoff & { session: string }
 type Handoffs = Record<string, SavedHandoff[]>
 
 const KEEP_MS = 90 * 24 * 3600 * 1000
@@ -29,14 +27,6 @@ const UNREADABLE = 'handoffs unreadable'
 
 export const readHandoffs = (url: string, file = handoffsFile(), log?: Pick<Logger, 'warn'>): SavedHandoff[] =>
   readStateFile({ file, parse, log, unreadable: UNREADABLE })[sameUrl(url)] ?? []
-
-export function settledHandoff(p: Stored): { url: string; handoff: SavedHandoff } | null {
-  if ((p.kind !== 'open' && p.kind !== 'push') || p.status !== 'done') return null
-  const result = rec(p.result)
-  const url = p.kind === 'open' ? str(result.url) : str(p.pr?.url)
-  const text = str(p.handoff)
-  return url && text ? { url, handoff: { at: num(result.at) || p.at, session: p.session, isOpening: p.kind === 'open', text } } : null
-}
 
 const latest = (list: readonly SavedHandoff[]): number => Math.max(0, ...list.map(h => h.at))
 

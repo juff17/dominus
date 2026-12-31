@@ -1,18 +1,15 @@
-import { ForgeId, failure, quote } from '../../core/forge.ts'
-import { isRecord, rec, str } from '../../core/json.ts'
+import { type ForgeId, failure } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
+import { isRecord, rec } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
-import type { HostResult, Pr } from './forge.ts'
-import { sameUrl } from './rows.ts'
-
-export type MergedPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; head: string }
-export const PrState = { Merged: 'merged', Closed: 'closed', Open: 'open' } as const
-export type PrState = (typeof PrState)[keyof typeof PrState]
-export type GonePr = { pr: MergedPr; state: Exclude<PrState, 'open'> }
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { type GonePr, type MergedPr, PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
 
 export type MergesWorld = {
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
   log: Pick<Logger, 'debug' | 'info' | 'warn'>
   file: string
   now: () => number
@@ -22,19 +19,6 @@ export const MOST_TRIES = 5
 export const ASK_OPEN_MS = 10 * 60_000
 export const KEEP_OPEN_MS = 30 * 24 * 3600_000
 export const MOST_AWAY = 50
-
-export const statePath = (pr: Pick<MergedPr, 'forge' | 'repo' | 'number'>): string =>
-  pr.forge === ForgeId.Gl ? `projects/${quote(pr.repo)}/merge_requests/${pr.number}` : `repos/${pr.repo}/pulls/${pr.number}`
-
-export function stateOf(forge: ForgeId, answer: unknown): PrState {
-  const a = rec(answer)
-  if (forge === ForgeId.Gl) {
-    const s = str(a.state)
-    return s === 'merged' ? PrState.Merged : s === 'closed' ? PrState.Closed : PrState.Open
-  }
-  if (a.merged === true || str(a.merged_at)) return PrState.Merged
-  return str(a.state) === 'closed' ? PrState.Closed : PrState.Open
-}
 
 const hostKey = (h: Pick<HostResult, 'forge' | 'host'>): string => `${h.forge} ${h.host.toLowerCase()}`
 const asMerged = (p: Pr): MergedPr => ({ forge: p.forge, host: p.host, repo: p.repo, number: p.number, url: p.url, head: p.head })

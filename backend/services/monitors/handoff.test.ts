@@ -6,8 +6,8 @@ import { type TestContext, test } from 'node:test'
 
 import { ticketSessionOf } from '../../agents/launch.ts'
 import { handoffEvents, handoffPart, typedByUser } from '../../core/prompts/monitor.ts'
-import type { Stored } from '../proposals/types.ts'
-import { type SavedHandoff, readHandoffs, recordHandoff, settledHandoff } from './handoff.ts'
+import type { SavedHandoff } from '../../server/module.ts'
+import { readHandoffs, recordHandoff } from './handoff.ts'
 import { pullUrl } from '../../../tests/fixtures/names.ts'
 
 const URL = pullUrl(7)
@@ -19,18 +19,6 @@ function fileIn(t: TestContext): string {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return join(dir, 'monitors', 'handoffs.json')
 }
-
-const settled = (o: Record<string, unknown>): Stored =>
-  ({ id: 'p1', kind: 'open', status: 'done', at: 5, session: 's1', title: '', key: 'open', pr: { url: '' }, handoff: 'Retries stay at 7.', result: { url: URL, at: 9 }, ...o }) as unknown as Stored
-
-test('an opened PR is known by the link in its result, a push by its PR', () => {
-  assert.deepEqual(settledHandoff(settled({})), { url: URL, handoff: note(9, 'Retries stay at 7.', true) })
-  assert.deepEqual(settledHandoff(settled({ kind: 'push', pr: { url: URL }, result: { at: 9 } })), { url: URL, handoff: note(9, 'Retries stay at 7.') })
-})
-
-test('nothing is kept of a proposal that did not go out, has no handoff, or is of another kind', () => {
-  for (const o of [{ status: 'failed' }, { status: 'rejected' }, { status: 'handed' }, { handoff: undefined }, { kind: 'reply' }, { result: {} }]) assert.equal(settledHandoff(settled(o)), null, JSON.stringify(o))
-})
 
 test('later handoffs join the first in order, under any spelling of the link', t => {
   const file = fileIn(t)

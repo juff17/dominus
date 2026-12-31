@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 
-import { GH_URL, box, fixture } from '../../backend/services/watchers/fixtures/box.ts'
+import { GH_URL, box, fixture } from '../../backend/services/monitors/watchers/fixtures/box.ts'
 import { CLONE_URL } from '../fixtures/names.ts'
 import { BIN } from '../harness.mjs'
 

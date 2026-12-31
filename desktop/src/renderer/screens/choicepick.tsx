@@ -1,4 +1,4 @@
-import { optionFor } from '../../../../backend/services/tickets/options.ts'
+import { optionFor } from '../../../../backend/clients/jira/options.ts'
 import { useState } from 'preact/hooks'
 import { act, useApi } from '../api.ts'
 import { useAdjust } from '../effects.ts'

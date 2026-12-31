@@ -1,4 +1,4 @@
-import type { Tally } from '../../../../backend/services/monitors/tally.ts'
+import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { Ink } from '../parts.tsx'
 import { ICON } from '../icons.tsx'
 import { WHEEL, wheelOf } from './wheel-model.ts'

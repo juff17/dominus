@@ -13,7 +13,7 @@ const { REVIEWED, RUN } = await import('../core/paths.ts')
 const { alivePid } = await import('../core/procfs.ts')
 const { logger } = await import('../core/log.ts')
 const { markReviewed, markStopped } = await import('./client.ts')
-const { stoppedByUser } = await import('../services/watchers/shared.ts')
+const { stoppedByUser } = await import('./watching/shared.ts')
 
 test('the runtime folder is agent-hub under XDG_RUNTIME_DIR', () => {
   assert.equal(RUN, join(TMP, 'agent-hub'))

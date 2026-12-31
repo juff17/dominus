@@ -1,6 +1,6 @@
+import type { Answer, Asking, Body } from '../../../backend/server/endpoint.ts'
 import type { CHAT_API } from '../../../backend/services/chat/api.ts'
-import type { Answer, Asking, Body } from '../../../backend/services/endpoint.ts'
-import type { TODO_API } from '../../../backend/services/todos/api.ts'
+import type { TODO_API } from '../../../backend/services/workspace/todos/api.ts'
 import { type Reply, act, call, enc, useApi } from './api.ts'
 
 type Served = typeof CHAT_API & typeof TODO_API

@@ -80,7 +80,7 @@ async function answersFast(api, what) {
   assert.ok(ms < ALIVE_MS, `the rest of Dominus took ${Math.round(ms)} ms to answer while ${what}`)
 }
 
-const SETTLES_CUT = { file: '/daemon/proposals.ts', from: 'eng.settleCutOff()', to: '', says: /looks like it was never approved/ }
+const SETTLES_CUT = { file: '/daemon/connect.ts', from: 'approvals.engine.settleCutOff()', to: '', says: /looks like it was never approved/ }
 
 /** @type {[string, string, import('./fault.mjs').Kill, 'waiting' | 'unclear' | 'finished'][]} */
 const STEPS = [
@@ -100,8 +100,8 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
     expected === 'unclear'
       ? [SETTLES_CUT]
       : expected === 'finished'
-        ? [{ file: '/services/proposals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
-        : [{ file: '/services/proposals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
+        ? [{ file: '/services/approvals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
+        : [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
   run: async h => {
     h.faults({ kill })
     const first = await h.start()
@@ -140,7 +140,7 @@ const ASKED_AGAIN = [
   {
     name: 'agent-asks-again-after-crash',
     says: 'an agent whose own approval was cut off after it went out asks again, and nothing goes out twice',
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
     run: async h => {
       const first = await h.start()
       const rules = (await first.get('/v1/automations')).body.rules.filter(x => x.app === 'gitlab' && x.event === 'flaky')
@@ -192,7 +192,7 @@ const DISK = [
   {
     name: 'disk-full-before-approval',
     says: 'an approval that can’t be marked as running sends nothing and still waits',
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
     run: async h => {
       const api = await h.start()
       h.faults({ full: [h.approvals] })
@@ -210,7 +210,7 @@ const DISK = [
     name: 'disk-full-after-send',
     says: 'an outcome a full disk refused is told, never sent again, and saved once there is room',
     isSlow: true,
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'unsaved.set(p.id, { p, running: was })', to: '', says: /timed out waiting for the outcome/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'unsaved.set(p.id, { p, running: was })', to: '', says: /timed out waiting for the outcome/ }],
     run: async h => {
       const hook = join(h.w.origin, 'hooks', 'post-receive')
       const filled = join(h.w.root, 'chaos-full.json')
@@ -291,7 +291,7 @@ const ANSWERS = [
     name: 'jira-hangs',
     says: 'a Jira that never answers is given up on, and the rest keeps working',
     isSlow: true,
-    gaps: [{ file: '/tickets/jira.ts', from: ", signal: AbortSignal.timeout(timeoutMs) })", to: ' })', says: /timed out waiting for Jira to be given up on/ }],
+    gaps: [{ file: '/jira/jira.ts', from: ", signal: AbortSignal.timeout(timeoutMs) })", to: ' })', says: /timed out waiting for Jira to be given up on/ }],
     run: async h => {
       h.w.jiraSaid.set('/configuration', { after: new Promise(() => {}), body: {} })
       const api = await h.start()
@@ -303,7 +303,7 @@ const ANSWERS = [
   {
     name: 'gh-answers-rubbish',
     says: 'a gh that fails or answers with rubbish says so, and the PRs read before stay',
-    gaps: [{ file: '/services/monitors/forge.ts', from: 'const prs = keepsData(why) ? (before?.prs ?? []) : []', to: 'const prs = []', says: /the PRs read before are gone/ }],
+    gaps: [{ file: '/clients/forge/prs.ts', from: 'const prs = keepsData(why) ? (before?.prs ?? []) : []', to: 'const prs = []', says: /the PRs read before are gone/ }],
     run: async h => {
       const api = await h.start()
       await api.get('/v1/prs?refresh=true')
@@ -323,7 +323,7 @@ const ANSWERS = [
   {
     name: 'jira-answers-rubbish',
     says: 'a Jira that fails or answers with rubbish says so, and the board read before stays',
-    gaps: [{ file: '/tickets/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/tickets/jira.ts', from: 'if (!Array.isArray(v.issues)) throw', to: 'if (!Array.isArray(v.issues)) return []; if (!v) throw', says: /after a 200/ }],
+    gaps: [{ file: '/jira/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/jira/jira.ts', from: 'if (!Array.isArray(v.issues)) throw', to: 'if (!Array.isArray(v.issues)) return []; if (!v) throw', says: /after a 200/ }],
     run: async h => {
       const api = await h.start()
       const read = async () => (await api.get('/v1/tickets')).body
@@ -400,7 +400,7 @@ const DEATHS = [
     name: 'computer-sleeps',
     says: 'after a sleep that cut an agent off, it’s told once to carry on, and only when the internet is back',
     isSlow: true,
-    gaps: [{ file: '/services/carry-on.ts', from: 'if (!isOnline) return', to: 'if (isOnline) return', says: /while there was no internet/ }, { file: '/services/carry-on.ts', from: 'await act(agents, jobs, now)', to: '', says: /timed out waiting for Dominus to see it is offline/ }],
+    gaps: [{ file: '/services/agents/carry-on.ts', from: 'if (!isOnline) return', to: 'if (isOnline) return', says: /while there was no internet/ }, { file: '/services/agents/carry-on.ts', from: 'if (!agents || !w.isOn()) return', to: 'return', says: /timed out waiting for Dominus to see it is offline/ }],
     run: async h => {
       const internet = createServer(socket => socket.end())
       const listen = port => /** @type {Promise<void>} */ (new Promise(done => internet.listen(port, '127.0.0.1', () => done())))

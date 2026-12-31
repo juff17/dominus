@@ -5,9 +5,9 @@ import { test } from 'node:test'
 
 import { CONF, REPO, failure } from '../harness.mjs'
 
-const LAYER = { core: 1, settings: 2, agents: 3, services: 4, bin: 5, daemon: 5, mcp: 5, release: 5 }
+const LAYER = { core: 1, settings: 2, clients: 3, agents: 4, server: 5, services: 6, bin: 7, daemon: 7, mcp: 7, release: 7 }
 
-const ORDER = 'core < settings < agents < services < bin, daemon, mcp, release'
+const ORDER = 'core < settings < clients < agents < server < services < bin, daemon, mcp, release'
 const FIX = `Imports may only point down the layers: ${ORDER}. Move the shared code down to the lowest layer that uses it, or pass it in from above.`
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
@@ -40,9 +40,14 @@ test('imports point down the layers', () => {
   assert.deepEqual(bad, [], failure(FIX, bad))
 })
 
-test('every background agent starts through services/launch.ts, where an untrusted repo is held for the user', () => {
+test('every background agent starts through agents/start.ts, where an untrusted repo is held for the user', () => {
   const users = modules.filter(f => /\bstartBg\b/.test(readFileSync(join(CONF, f), 'utf8')))
-  assert.deepEqual(users.sort(), ['agents/launch.ts', 'services/launch.ts'], failure('Start agents with startInBackground from backend/services/launch.ts. startBg on its own skips the trust check. These files use it:', users))
+  assert.deepEqual(users.sort(), ['agents/launch.ts', 'agents/start.ts'], failure('Start agents with the start of agentClients in backend/agents/clients.ts. startBg on its own skips the trust check. These files use it:', users))
+})
+
+test('what starts and reaches an agent is put together in one file, so no module gets a start that lacks a check', () => {
+  const makers = modules.filter(f => /\b(?:createHost|starter)\(/.test(readFileSync(join(CONF, f), 'utf8')))
+  assert.deepEqual(makers.sort(), ['agents/clients.ts', 'agents/coders/host.ts', 'agents/tick.ts'], failure('Take start, host, tabs and hidden from agentClients in backend/agents/clients.ts, instead of making your own. These files make them:', makers))
 })
 
 test('the MCP server imports no dominusd code', () => {
@@ -62,7 +67,7 @@ test('the clone finder runs nothing in a clone it finds: neither it nor what it 
     seen.add(file)
     for (const target of imports(file)) walk(target)
   }
-  walk('services/monitors/checkout.ts')
+  walk('clients/forge/checkout.ts')
   const runs = [...seen].filter(f => f === 'core/proc.ts' || /['"](node:)?child_process['"]/.test(readFileSync(join(CONF, f), 'utf8')))
   assert.deepEqual(
     runs,
@@ -79,8 +84,10 @@ test('nothing a hook or a command runs loads Zod, because each one starts Node a
     for (const target of imports(file)) walk(target, file)
   }
   for (const f of modules.filter(f => f.startsWith('bin/') || f === 'release/cli.ts')) walk(f, '')
+  for (const f of readdirSync(join(CONF, 'bin'), { withFileTypes: true }).filter(e => e.isFile()))
+    for (const m of readFileSync(join(CONF, 'bin', f.name), 'utf8').matchAll(/\$DOMINUS_BACKEND\/(services\/[^"]+\.ts)/g)) walk(m[1], `bin/${f.name}`)
   for (const f of readdirSync(join(REPO, 'plugins/dominus'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')))
     for (const m of readFileSync(join(REPO, 'plugins/dominus', f), 'utf8').matchAll(/from '(?:\.\.\/)+backend\/([^']+)'/g)) walk(m[1], f)
   const bad = [...seen].filter(([f]) => /['"]zod(?:\/[^'"]*)?['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
-  assert.deepEqual(bad, [], failure('Keep endpoint schemas (services/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
+  assert.deepEqual(bad, [], failure('Keep endpoint schemas (server/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
 })

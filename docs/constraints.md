@@ -11,12 +11,12 @@ This page stays short, because a rule nobody tests goes stale. Before you add on
 Agents run as the user, with no sandbox. Deny rules and the approval guard read a command's text, so a script can write any file the user can, git config and Dominus's own state included. Treat what dominusd reads from a repo or its state folders as hostile, most of all where it makes dominusd run something or use the user's login.
 
 - `plugins/diagram-pane/render/draw.mjs`: the drawing can come from anything an agent read, so it must not run script, read a local file or reach the network. The text match in `checkSvg` can miss a spelling, so the page's own limits and Chromium's sandbox have to hold without it.
-- `backend/services/approval-history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
+- `backend/services/approvals/history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
 
 ## Privacy and permissions
 
 - `backend/services/logs/kube.ts`, `backend/services/logs/hub.ts`: kubectl runs with the user's login for any agent. Only run commands that read, and call `allowed()` first in a new entry point, because nothing below it checks the context.
-- `backend/services/dictation/`, `desktop/src/renderer/dictation/`: what someone says is private. Never write audio or words to disk, and never put them in an error message, because errors are logged and shown.
+- `backend/services/workspace/dictation/`, `desktop/src/renderer/dictation/`: what someone says is private. Never write audio or words to disk, and never put them in an error message, because errors are logged and shown.
 - `desktop/src/main/main.ts`, `desktop/src/main/permissions.ts`: Electron allows every permission request that has no handler. A feature that needs another permission allows it for the app's own page only, with a test.
 - `desktop/src/main/popaddress.ts`, `desktop/src/main/windows.ts`: a window opens only an address built from a fixed list, never a URL, a path or a hash a page sends, because any page it loads can call the main process.
 - `plugins/dominus/lib/ts/guard-searches.ts`, `plugins/dominus/lib/ts/guard-words.ts`: the guard reads a command's text, never the files it names. Only the `Read()` deny rules in `backend/agents/claude-settings.json` cover those, so never loosen them because the guard covers a path.

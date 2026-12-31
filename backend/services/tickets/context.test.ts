@@ -1,67 +1,17 @@
 import assert from 'node:assert/strict'
-import type { ChildProcess } from 'node:child_process'
-import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
-import type { Settings } from '../../settings/catalog.ts'
 import { ticketsService } from './service.ts'
-import type { JiraTracker, World } from './ticket-world.ts'
-import { BOARD, notAsked, prefsAt } from './fixtures.test.ts'
+import { BOARD, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import { startModel as start } from './board.ts'
-import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'agents.skill': 'dominus:work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
-const ENV = { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'secret-token' }
-const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 const bgAgent = (id: string, title: string, jobId: string | null): Agent => ({ id, kind: 'bg', title, jobId, state: 'idle', pane: null, monitors: [] }) as unknown as Agent
-
-function fakeWorld(dir: string) {
-  const spawned: { args: readonly string[] }[] = []
-  const tracker: JiraTracker = {
-    id: 'jira',
-    base: async () => SITE_URL,
-    me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
-    board: async () => ({ ok: true, value: structuredClone(BOARD) }),
-    boards: async () => ({ ok: true, value: [] }),
-    details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
-    text: notAsked,
-    standing: notAsked,
-    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
-    assign: async () => ({ ok: true, value: null }),
-  }
-  const w: World = {
-    env: () => ENV,
-    envSet: () => setup.env,
-    envFile: join(dir, '.env'),
-    home: join(dir, 'home'),
-    settings: () => SETTINGS,
-    setSetting: () => {},
-    tracker: () => tracker,
-    run: async () => ({ ok: true, out: '', err: '', exit: 0 }),
-    spawn: (_cmd, args) => {
-      spawned.push({ args })
-      const child = new EventEmitter() as ChildProcess
-      Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
-      setImmediate(() => child.emit('close', 0))
-      return child
-    },
-    agents: () => [],
-    claude: () => 'claude',
-    plugin: () => true,
-    skills: () => [],
-    cacheFile: join(dir, 'cache.json'),
-    linksFile: join(dir, 'links.json'),
-    now: () => 1_000_000,
-    later: () => {},
-  }
-  return { w, spawned }
-}
 
 test('a note from the Start sheet goes into the prompt after the ticket facts, and a blank one adds nothing', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))

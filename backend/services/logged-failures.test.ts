@@ -14,12 +14,12 @@ import { realOf } from '../core/paths.ts'
 import { ofProcess } from '../core/procfs.ts'
 import { isDir, reposUnder } from '../core/repos.ts'
 import { defaultApp } from '../core/windows.ts'
-import { closesDir, closing } from './diagrams.ts'
+import { closesDir, closing } from './workspace/diagrams/diagrams.ts'
 import { forgetContexts, onePod } from './logs/kube.ts'
-import { babysitNotes } from './merge-cleanup.ts'
-import { gitConfigOf, repoRootOf } from './monitors/checkout.ts'
-import { takeLock as takeWatch } from './watchers/pr-lock.ts'
-import { lockHeld, stateFiles, takeLock } from './watchers/shared.ts'
+import { babysitNotes } from './monitors/merge-cleanup.ts'
+import { gitConfigOf, repoRootOf } from '../clients/forge/checkout.ts'
+import { takeLock as takeWatch } from './monitors/watchers/pr-lock.ts'
+import { lockHeld, stateFiles, takeLock } from '../agents/watching/shared.ts'
 import { PROJECT } from '../../tests/fixtures/names.ts'
 
 let root: string
@@ -130,7 +130,7 @@ test('a broken lock holder is logged, and the lock stays with whoever has it', a
 })
 
 test('a cleanup that fails as a watcher exits is logged, and the rest still run', () => {
-  const shared = JSON.stringify(join(import.meta.dirname, 'watchers', 'shared.ts'))
+  const shared = JSON.stringify(join(import.meta.dirname, '..', 'agents', 'watching', 'shared.ts'))
   const code = `const { onExit } = await import(${shared}); onExit(() => process.stdout.write('ran')); onExit(() => { throw new Error('stuck') })`
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' })
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, 'ran', ''])

@@ -1,4 +1,4 @@
-import { LogSpan } from '../../../../../backend/services/hub/layout.ts'
+import { LogSpan } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { type LogLine, RowKind } from './model.ts'
 
 const MINUTE = 60_000

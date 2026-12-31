@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto'
 
 import { type Agent, MonitorState } from '../../agents/classify.ts'
 import type { HookedId } from '../../agents/coders/coder.ts'
 import { isHooked } from '../../agents/coders/hooked.ts'
 import type { TranscriptMonitor } from '../../agents/transcript.ts'
 import { rearm } from '../../core/prompts/monitor.ts'
-import { isRecord, rec, readTextFile, str, writeAtomic } from '../../core/json.ts'
+import { isRecord, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage, warnOnce } from '../../core/log.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
@@ -35,14 +34,6 @@ const parseSaved = (v: unknown): Saved => ({
     }),
   ),
 })
-
-export function loginId(path: string): string {
-  const had = readTextFile(path)?.trim()
-  if (had) return had
-  const id = randomUUID()
-  writeAtomic(path, id)
-  return id
-}
 
 const FINISHED = /^stopped$|\bstream ended$/
 

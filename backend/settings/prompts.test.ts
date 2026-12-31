@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test'
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { DOMINUS, GENERAL } from '../core/prompts/shared.ts'
 import { PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
-import { handoffSpec } from '../services/todos/store.ts'
+import { handoffSpec } from '../services/workspace/todos/store.ts'
 
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 

@@ -5,7 +5,7 @@ import { StopTone, type StopWorld, describeStop, stopMonitor as stopMonitorProce
 import type { Logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
-import { type Check, type Result, bad, info, ok, warn } from '../result.ts'
+import { type Check, type Result, bad, info, ok, warn } from '../../core/result.ts'
 
 export type Monitored = ReturnType<typeof monitorsOf<Agent>>[number]
 export type StopMonitorWorld = StopWorld & { agents(): readonly Agent[]; close: (a: Agent) => Promise<Result>; log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'> }

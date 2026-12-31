@@ -37,12 +37,13 @@ const doc = r => ({ type: 'doc', version: 1, content: Array.from({ length: 1 + r
 const linksIn = shown => (Array.isArray(shown) ? shown.flatMap(linksIn) : typeof shown === 'object' && shown !== null ? [...(typeof shown.href === 'string' ? [shown.href] : []), ...Object.values(shown).flatMap(linksIn)] : [])
 
 export async function open() {
-  const { jiraClient } = await import('../../../backend/services/tickets/jira.ts')
-  const { parseText } = await import('../../../backend/services/tickets/ticket-text.ts')
-  const { fieldSpecs, issueBody, missingRequired, sprintField } = await import('../../../backend/services/tickets/jira-writer.ts')
-  const { fieldValue, refusedFields } = await import('../../../backend/services/tickets/field-values.ts')
-  const { isBoard, scoutText, handoffFacts, factLines } = await import('../../../backend/services/tickets/tracker.ts')
-  const { ticketKey, wiki } = await import('../../../backend/services/proposals/jira.ts')
+  const { jiraClient } = await import('../../../backend/clients/jira/jira.ts')
+  const { parseText } = await import('../../../backend/clients/jira/ticket-text.ts')
+  const { fieldSpecs, issueBody, missingRequired, sprintField } = await import('../../../backend/clients/jira/jira-writer.ts')
+  const { fieldValue, refusedFields } = await import('../../../backend/clients/jira/field-values.ts')
+  const { isBoard, scoutText, handoffFacts, factLines } = await import('../../../backend/clients/jira/tracker.ts')
+  const { ticketKey } = await import('../../../backend/services/approvals/jira.ts')
+const { wiki } = await import('../../../backend/clients/jira/wiki.ts')
   const { blocks } = await fromDesktop('renderer/markdown.ts')
   const notes = { client: 0, documents: 0, fields: 0 }
   let shown = ''

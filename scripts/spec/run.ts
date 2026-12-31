@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../../backend/core/json.ts'
-import { APIS } from '../../backend/services/apis.ts'
+import { APIS } from '../../backend/daemon/apis.ts'
 import { ROOT } from '../files.ts'
 import { withApis } from './spec.ts'
 

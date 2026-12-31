@@ -24,7 +24,7 @@ const MOD = {
 }
 
 const READER = (() => {
-  const names = read('backend', 'services', 'diagrams.ts')
+  const names = read('backend', 'services', 'workspace', 'diagrams', 'diagrams.ts')
   const [env, fallback, dir, panes] = match(names, /export const panesDir = .*?=> `\$\{env\.(\w+) \|\| `\$\{homedir\(\)\}\/([\w.]+)`\}\/([\w-]+)\/(\w+)`/, 'dominusd’s panes folder')
   const [tmux] = match(names, /export const paneFile = [^=]+=> `\$\{panes\}\/(\$\{socket\}-\$\{pane\.replace\('%', ''\)\}\.json)`/, 'dominusd’s tmux file')
   const [job] = match(names, /export const jobFile = [^=]+=> `\$\{panes\}\/(job-\$\{job\}\.json)`/, 'dominusd’s job file')
@@ -39,7 +39,7 @@ test('the mod writes pane files in the folder dominusd reads', () => {
 
 test('dominusd knows the files the mod leaves when a session ends', () => {
   const [ended] = match(read('plugins', 'diagram-pane', 'hooks', 'pane.tsx'), /const endedFile = [^=]+=> `\$\{panes\}\/(ended-)\$\{name\}\.json`/, 'the mod’s ended file')
-  assert.match(read('backend', 'services', 'diagrams.ts'), new RegExp(`isEndedFile = .*\\^${ended}`))
+  assert.match(read('backend', 'services', 'workspace', 'diagrams', 'diagrams.ts'), new RegExp(`isEndedFile = .*\\^${ended}`))
 })
 
 test('the mod and dominusd name a tmux pane’s file and a job’s file alike', () => {
@@ -53,5 +53,5 @@ test('kept diagrams live in the state folder, because the cache may be cleared',
     const { files } = JSON.parse(read(...at))
     assert.equal(files.diagrams?.dir, 'state', `${at.join('/')}: ${why}`)
   }
-  assert.match(read('backend', 'daemon', 'diagrams.ts'), /diagramStore\(\{ dir: file\('diagrams'\)/, why)
+  assert.match(read('backend', 'services', 'workspace', 'diagrams', 'routes.ts'), /diagramStore\(\{ dir: file\('diagrams'\)/, why)
 })

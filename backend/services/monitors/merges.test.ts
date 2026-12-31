@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import type { HostResult, Pr } from './forge.ts'
-import { ASK_OPEN_MS, KEEP_OPEN_MS, MOST_AWAY, MOST_TRIES, mergeWatch, stateOf, statePath } from './merges.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
+import { ASK_OPEN_MS, KEEP_OPEN_MS, MOST_AWAY, MOST_TRIES, mergeWatch } from './merges.ts'
+import { stateOf, statePath } from '../../clients/forge/pr-state.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'merges-'))
 after(() => rmSync(root, { recursive: true, force: true }))

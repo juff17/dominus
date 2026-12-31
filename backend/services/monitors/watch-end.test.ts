@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { CallFailed, Why } from '../../core/forge.ts'
-import type { HostResult } from './forge.ts'
-import { prBase } from '../watchers/babysit.ts'
-import { takeLock } from '../watchers/pr-lock.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
+import { prBase } from './watchers/babysit.ts'
+import { takeLock } from './watchers/pr-lock.ts'
 import { isPrWatched, targetEnd } from './watch-end.ts'
 
 const cache = mkdtempSync(join(tmpdir(), 'watch-end-'))

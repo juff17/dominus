@@ -12,7 +12,7 @@ import { t } from '../../core/text.ts'
 import { row } from '../../settings/catalog.ts'
 import { App, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { Nudged } from '../nudge.ts'
+import { Nudged } from '../../agents/nudge.ts'
 import { isLinked } from './board.ts'
 import {
   type AgentSave,
@@ -40,11 +40,11 @@ import {
   startFiling,
   withWriter, DraftState,
 } from './drafts.ts'
-import { fieldValue, refusedFields } from './field-values.ts'
-import { missingRequired } from './jira-writer.ts'
-import { optionFor } from './options.ts'
-import { type FieldSpec, type IssueType, type NewTicket, type Result, type Sprint, SprintState, type TicketFields, type TicketWriter, Why } from './tracker.ts'
-import { FieldKind } from './field-kind.ts'
+import { fieldValue, refusedFields } from '../../clients/jira/field-values.ts'
+import { missingRequired } from '../../clients/jira/jira-writer.ts'
+import { optionFor } from '../../clients/jira/options.ts'
+import { type FieldSpec, type IssueType, type NewTicket, type Result, type Sprint, SprintState, type TicketFields, type TicketWriter, Why } from '../../clients/jira/tracker.ts'
+import { FieldKind } from '../../clients/jira/field-kind.ts'
 
 const log = logger('drafts')
 

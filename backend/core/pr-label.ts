@@ -1,3 +1,4 @@
+
 export const isGitLab = (forge: string | undefined): boolean => forge === 'gl' || forge === 'gitlab'
 
 export const RefWord = { Pr: 'PR', Mr: 'MR' } as const

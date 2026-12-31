@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { type Api, RESULT, filled, image } from '../endpoint.ts'
+import { type Api, RESULT, filled, image } from '../../server/endpoint.ts'
 import { ChatItem, Question } from './items.ts'
 
 const MOST_CHARS = 100_000

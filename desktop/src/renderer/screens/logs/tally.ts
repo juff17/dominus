@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { LogSpan } from '../../../../../backend/services/hub/layout.ts'
+import type { LogSpan } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { call, messageOf } from '../../api.ts'
 import type { LogLine } from './model.ts'
 import type { Stream } from './stream.ts'

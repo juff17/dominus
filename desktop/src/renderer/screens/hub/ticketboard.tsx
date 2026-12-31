@@ -1,4 +1,4 @@
-import { TicketBoardShow } from '../../../../../backend/services/hub/layout.ts'
+import { TicketBoardShow } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Screen, State, act, go, useApi, useLive } from '../../api.ts'

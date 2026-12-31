@@ -3,7 +3,7 @@ import { notAssigned, notClaimed, notMoved, takenBy } from '../../core/prompts/t
 import { t } from '../../core/text.ts'
 import { ticketOf } from './board.ts'
 import { moveRefused } from './roles.ts'
-import { type Board, type Column, type Person, Phase, type Result, type Standing, type Ticket, type Tracker, Why, startedColumn } from './tracker.ts'
+import { type Board, type Column, type Person, Phase, type Result, type Standing, type Ticket, type Tracker, Why, startedColumn } from '../../clients/jira/tracker.ts'
 
 export type ClaimDeps = {
   tracker: () => Tracker

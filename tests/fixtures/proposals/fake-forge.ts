@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type RunResult, run } from '../../../backend/core/proc.ts'
-import type { Clock, Exec } from '../../../backend/services/proposals/types.ts'
+import type { Clock, Exec } from '../../../backend/services/approvals/types.ts'
 
 import { FLAGS, writeProblem } from '../forge/writes.ts'
 

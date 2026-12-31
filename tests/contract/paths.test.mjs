@@ -38,7 +38,7 @@ function references() {
     ['dominus plugin plugin.json', join(REPO, 'plugins', 'dominus', '.claude-plugin', 'plugin.json')],
     ['antigravity plugin hooks.json', join(REPO, 'plugins', 'antigravity', 'hooks.json')],
     ['backend core/prompts/todo-handoff.ts', join(CONF, 'core', 'prompts', 'todo-handoff.ts')],
-    ['backend services/todos/store.ts', join(CONF, 'services', 'todos', 'store.ts')],
+    ['backend services/workspace/todos/store.ts', join(CONF, 'services', 'workspace', 'todos', 'store.ts')],
     ...tree(join(REPO, 'plugins', 'dominus', 'skills'))
       .filter(f => f.endsWith('.md'))
       .map(f => [`dominus plugin skills/${f}`, join(REPO, 'plugins', 'dominus', 'skills', f)]),
@@ -54,7 +54,7 @@ test('the scan finds references in every kind of file that names one', () => {
   const kinds = {
     'backend/bin/dominusd': /^backend\/daemon\/dominusd\.ts$/,
     'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
-    'backend/daemon/': /^backend\/bin\/dominus-term$/,
+    'backend/services/agents/': /^backend\/bin\/dominus-term$/,
     'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
     'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp-headers$/,
     'antigravity plugin hooks.json': /^backend\/bin\/dominus-session-hook$/,

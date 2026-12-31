@@ -6,7 +6,7 @@ import { type Logger, errorMessage } from '../../core/log.ts'
 import type { LogLine } from '../../core/logline.ts'
 import { type PaneFacts, type Picked, type View, contextBlock, viewText } from './context.ts'
 import type { LogHub } from './hub.ts'
-import { parsePlace } from './place.ts'
+import { parsePlace } from '../../core/log-place.ts'
 import { cut, pickedLabel } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 

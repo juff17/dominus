@@ -1,4 +1,4 @@
-import { optionFor } from '../../../../backend/services/tickets/options.ts'
+import { optionFor } from '../../../../backend/clients/jira/options.ts'
 import { type Draft, FieldKind, type FieldSpec, type TicketFields } from './draft-model.ts'
 
 export type Option = { value: string; label: string }

@@ -1,7 +1,7 @@
 import { type Agent, AgentKind } from '../../agents/classify.ts'
 import { isRecord } from '../../core/json.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import { type Board, type Person, type Ticket, Why } from './tracker.ts'
+import { type Board, type Person, type Ticket, Why } from '../../clients/jira/tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
 import type { PrMark } from './trail.ts'
 

@@ -92,7 +92,7 @@ export const FEATURES = [
   {
     id: 'hub',
     does: 'The home screen: a grid of widgets the user adds, moves and resizes, each a small live copy of another screen. A row opens its item in the side panel.',
-    code: ['desktop/src/renderer/screens/hub/', 'backend/services/hub/'],
+    code: ['desktop/src/renderer/screens/hub/', 'backend/services/workspace/hub/'],
     routes: ['/v1/hub', '/v1/snapshot'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/hubpanel.test.mjs', 'desktop/tests/hublogs.test.mjs', 'tests/e2e/hub.test.mjs'],
     tasks: [
@@ -125,7 +125,7 @@ export const FEATURES = [
   {
     id: 'session',
     does: 'One agent: its live terminal, a shell in its folder, its changes against a base with review flags, and its details.',
-    code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/daemon/agents.ts'],
+    code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/services/agents/routes.ts'],
     routes: ['/v1/agents/{agentId}/terminal', '/v1/agents/{agentId}/changes', '/v1/agents/{agentId}/changes/diff', '/v1/history'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
     tasks: [
@@ -140,7 +140,7 @@ export const FEATURES = [
   {
     id: 'chat',
     does: 'An agent’s session as a chat, in place of its terminal when Settings › General › Show agents as is Chat: messages, tool calls, / for skills, permission prompts and questions. Also in Monitors, Logs, the Hub’s panel and pop-outs.',
-    code: ['desktop/src/renderer/screens/chat/', 'backend/services/chat/', 'backend/agents/screen.ts', 'backend/daemon/chat.ts'],
+    code: ['desktop/src/renderer/screens/chat/', 'backend/services/chat/', 'backend/agents/screen.ts'],
     routes: ['/v1/agents/{agentId}/chat', '/v1/agents/{agentId}/chat/ask', '/v1/agents/{agentId}/commands'],
     tests: ['desktop/tests/chat.test.mjs', 'tests/e2e/chat.test.mjs'],
     tasks: [
@@ -166,7 +166,7 @@ export const FEATURES = [
   {
     id: 'monitors',
     does: 'The agents that watch PRs and pipelines: their events, chat, approvals and pipelines. Also every PR and pipeline the user follows, on GitHub and GitLab alike.',
-    code: ['desktop/src/renderer/screens/monitors.tsx', 'desktop/src/renderer/screens/pipelines-tab.tsx', 'backend/services/monitors/'],
+    code: ['desktop/src/renderer/screens/monitors.tsx', 'desktop/src/renderer/screens/pipelines-tab.tsx', 'backend/services/monitors/', 'backend/clients/forge/'],
     routes: ['/v1/monitors', '/v1/prs', '/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/tasks.test.mjs', 'desktop/tests/family.test.mjs', 'desktop/tests/monitorgroup.test.mjs', 'desktop/tests/pipelines.test.mjs', 'tests/e2e/pipeline-jobs.test.mjs'],
     tasks: [
@@ -191,7 +191,7 @@ export const FEATURES = [
   {
     id: 'approvals',
     does: 'Everything agents want to send under the user’s name, whole, before it goes: pushes and new PRs with their diff and screenshots, replies, comments, jobs. Nothing is sent until the user approves or a rule allows it.',
-    code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
+    code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/approvals/', 'backend/services/approvals/routes.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
     tasks: [
@@ -202,7 +202,7 @@ export const FEATURES = [
   {
     id: 'tickets',
     does: 'The Jira board: move tickets, open one to read it, start a worker, reviewer or tester on it, and write drafts that the user files.',
-    code: ['desktop/src/renderer/screens/tickets.tsx', 'desktop/src/renderer/screens/ticket-sheet.tsx', 'backend/services/tickets/'],
+    code: ['desktop/src/renderer/screens/tickets.tsx', 'desktop/src/renderer/screens/ticket-sheet.tsx', 'backend/services/tickets/', 'backend/clients/jira/'],
     routes: ['/v1/tickets', '/v1/tickets/{ticketKey}/details', '/v1/tickets/{ticketKey}/agents', '/v1/tickets/drafts', '/v1/environments'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/tickets.test.mjs', 'tests/e2e/tickets-context.test.mjs', 'tests/e2e/drafts.test.mjs', 'tests/e2e/environments.test.mjs'],
     tasks: [
@@ -225,7 +225,7 @@ export const FEATURES = [
   {
     id: 'todo',
     does: 'The user’s own list across repos. A todo can be handed to a new agent.',
-    code: ['desktop/src/renderer/screens/todo.tsx', 'backend/services/todos/'],
+    code: ['desktop/src/renderer/screens/todo.tsx', 'backend/services/workspace/todos/'],
     routes: ['/v1/todos', '/v1/todos/handoff'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/layout.test.mjs'],
     tasks: [
@@ -236,7 +236,7 @@ export const FEATURES = [
   {
     id: 'diagrams',
     does: 'The pictures agents draw with the diagram-pane plugin, by session, with zoom and the source.',
-    code: ['desktop/src/renderer/screens/diagrams.tsx', 'backend/services/diagrams.ts'],
+    code: ['desktop/src/renderer/screens/diagrams.tsx', 'backend/services/workspace/diagrams/diagrams.ts'],
     routes: ['/v1/diagrams', '/v1/agents/{agentId}/diagrams/{diagramId}/image'],
     tests: ['desktop/tests/app.test.mjs', 'tests/e2e/diagrams.test.mjs', 'desktop/tests/layout.test.mjs'],
     tasks: [
@@ -287,7 +287,7 @@ export const FEATURES = [
   {
     id: 'new-agent',
     does: 'The dialog that starts an agent: folder, task with pasted images or dictation, model, effort, work skill and worktree.',
-    code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/services/launch.ts'],
+    code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/agents/start.ts'],
     routes: ['/v1/agents', '/v1/folders', '/v1/images', '/v1/dictation/sessions'],
     tests: ['desktop/tests/newagent.test.mjs', 'desktop/tests/dictation.test.mjs', 'desktop/tests/app.test.mjs'],
     tasks: [

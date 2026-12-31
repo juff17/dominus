@@ -1,15 +1,19 @@
 import { SEEDS } from '../../settings/automations.ts'
-import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 
+import type { BgChild, BgSpawn } from '../../agents/launch.ts'
+import { type Start, starter } from '../../agents/start.ts'
+import { logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Prefs } from './board.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
-import type { Board, Ticket } from './tracker.ts'
+import type { Board, Ticket } from '../../clients/jira/tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 const run = { model: 'opus', effort: 'medium' }
+export const starting = (spawn: BgSpawn, home?: string): Start => starter({ spawn, claude: 'claude', log: logger('tickets'), home })
+
 export const prefsAt = (folder: string): Prefs => ({ showDone: false, folder, roles: { work: run, review: { model: 'opus', effort: 'high' } } })
 
 export const tk = (key: string, column: string, assignee = false): Ticket => ({
@@ -84,22 +88,22 @@ export function fakeWorld(dir: string) {
     move: async () => ({ ok: true, value: { status: 'In Progress' } }),
     assign: async () => ({ ok: true, value: null }),
   }
+  const spawn: BgSpawn = (cmd, args, opts) => {
+    spawned.push({ cmd, args, cwd: opts.cwd })
+    const child = new EventEmitter() as BgChild & EventEmitter
+    Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+    setImmediate(() => child.emit('close', 0))
+    return child
+  }
   const w: World = {
     env: () => ENV,
     envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
     envFile: join(dir, '.env'),
-    home: join(dir, 'home'),
     settings: () => SETTINGS,
     setSetting: () => {},
     tracker: () => tracker,
     run: async () => ({ ok: true, out: '', err: '', exit: 0 }),
-    spawn: (cmd, args, opts) => {
-      spawned.push({ cmd, args, cwd: opts.cwd?.toString() })
-      const child = new EventEmitter() as ChildProcess
-      Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
-      setImmediate(() => child.emit('close', 0))
-      return child
-    },
+    start: starting(spawn, join(dir, 'home')),
     agents: () => [],
     claude: () => 'claude',
     plugin: () => true,

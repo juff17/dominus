@@ -23,7 +23,7 @@ const CLIENT = ['-x', '160', '-y', '50']
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
 type Reached = Pick<Agent, 'id' | 'jobId' | 'pane' | 'cwd' | 'coder'>
-type HandsWorld = { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: string; takeMs?: number; menuMs?: number }
+type HandsWorld = { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: () => string; takeMs?: number; menuMs?: number }
 export type Done = { ok: true; isMenu?: boolean } | { ok: false; why: string; isTyped?: boolean }
 
 const done: Done = { ok: true }
@@ -81,7 +81,7 @@ async function through<T>(w: HandsWorld, a: Reached, use: (h: Hands) => Promise<
   if (a.pane) return use(handsOn(w.tabs, a.pane.pane))
   if (!a.jobId || a.coder) throw new HandsError(t('chat.noTerminal'))
   const name = `chat-${randomBytes(4).toString('hex')}`
-  worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', 'timeout', '--foreground', TEMP_SECONDS, w.claude, 'attach', a.jobId))
+  worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', 'timeout', '--foreground', TEMP_SECONDS, w.claude(), 'attach', a.jobId))
   try {
     const hands = handsOn(w.hidden, `=${name}:`)
     await seen(hands, OPEN_MS, s => promptBox(s) !== null || choicesOn(s).length > 0)

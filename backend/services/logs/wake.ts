@@ -1,6 +1,6 @@
 import { LEVELS, Level, type LogLine, LogLineKind, type Query, QueryError, fieldsOf, normalize, parseQuery } from '../../core/logline.ts'
 import type { LogHub } from './hub.ts'
-import { parsePlace } from './place.ts'
+import { parsePlace } from '../../core/log-place.ts'
 import { SlowRegex, filterLines } from './search.ts'
 import { when } from './say.ts'
 import type { StreamEvent } from './stream.ts'

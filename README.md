@@ -691,7 +691,7 @@ code and its tests, or before you trust a change in one of these areas:
 | Area | Code | Time |
 |---|---|---|
 | `guard` | `plugins/dominus/lib/ts` | 5 min |
-| `proposals` | `backend/services/proposals` | 20 min |
+| `proposals` | `backend/services/approvals` | 20 min |
 | `redaction` | `backend/core/redact.ts` | 10 s |
 
 ```bash
@@ -714,7 +714,7 @@ never lowers it, so do that by hand and say why in the PR.
 A survivor is listed with its file, line and kind, then the line as it was and as it was broken:
 
 ```
-  backend/services/proposals/policy.ts:23 [true]
+  backend/services/approvals/policy.ts:23 [true]
     - if (comment?.act === 'ignore') return { policy: Policy.Off, rules: [], isFixed: true, off: comment }
     + if (comment?.act === 'ignore') return { policy: Policy.Off, rules: [], isFixed: false, off: comment }
 ```

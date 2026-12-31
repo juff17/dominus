@@ -16,15 +16,18 @@ const { MOST_PRS, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
 const { disarm } = await import('./attach.ts')
 const { load } = await import('../../settings/settings.ts')
+const { starter } = await import('../../agents/start.ts')
+const { logger } = await import('../../core/log.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).monitorSettings(false, { DOMINUS_ROLE: 'monitor' })
 const { GENERAL } = await import('../../core/prompts/shared.ts')
 const { systemPrompt } = await import('../../settings/prompts.ts')
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
+type BgSpawn = import('../../agents/launch.ts').BgSpawn
 type MonitorsWorld = import('./monitors-world.ts').MonitorsWorld
-type HostResult = import('./forge.ts').HostResult
-type Pr = import('./forge.ts').Pr
-type Pipe = import('./pipelines.ts').Pipe
-type PipeJob = import('./jobs.ts').PipeJob
+type HostResult = import('../../clients/forge/prs.ts').HostResult
+type Pr = import('../../clients/forge/prs.ts').Pr
+type Pipe = import('../../clients/forge/pipelines.ts').Pipe
+type PipeJob = import('../../clients/forge/pipe-jobs.ts').PipeJob
 type Agent = import('../../agents/classify.ts').Agent
 type Settings = import('../../settings/catalog.ts').Settings
 
@@ -97,14 +100,15 @@ function child(code: number, out = '') {
   return c
 }
 
+const starting = (home: string, spawn: BgSpawn) => starter({ spawn, claude: '/bin/claude', log: logger('monitors'), now: () => NOW, home })
+
 function world(dir: string, more: Partial<MonitorsWorld> = {}) {
   const calls: unknown[][] = []
   const settings = { ...load(), 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': [] } as Settings
   const w: MonitorsWorld = {
     forge: { fetch: async (forge, h) => (calls.push(['fetch', forge, h]), host([PR, OTHER])) },
-    spawn: ((cmd: string, args: readonly string[], opts: { cwd?: string }) => (calls.push(['spawn', cmd, args, opts.cwd]), child(0, 'started job 1'))) as unknown as MonitorsWorld['spawn'],
+    start: starting(dir, ((cmd: string, args: readonly string[], opts: { cwd?: string }) => (calls.push(['spawn', cmd, args, opts.cwd]), child(0, 'started job 1'))) as unknown as BgSpawn),
     settings: () => settings,
-    claude: () => '/bin/claude',
     plugin: () => true,
     pipelines: {
       fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url), q.started]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
@@ -226,7 +230,7 @@ test('a PR asked for again while it starts starts no second one', async () => {
 test('a claude that fails to start says why, and nothing is recorded', async () => {
   const { dir, done } = fresh()
   try {
-    const { w } = world(dir, { spawn: (() => child(1, 'Error: not logged in\n')) as unknown as MonitorsWorld['spawn'] })
+    const { w } = world(dir, { start: starting(dir, (() => child(1, 'Error: not logged in\n')) as unknown as BgSpawn) })
     const m = monitors(w, () => [], () => [])
     m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     const r = await m.startPrs([PR], OPTIONS)
@@ -617,7 +621,7 @@ test('auto-start: ones that fail to start let the others go first', async () => 
     const tried: string[] = []
     let now = NOW
     w.now = () => now
-    w.spawn = ((_c: string, args: readonly string[]) => (tried.push(args.at(-1)!.split(' ')[1]), child(1, 'Error: no\n'))) as unknown as MonitorsWorld['spawn']
+    w.start = starting(dir, ((_c: string, args: readonly string[]) => (tried.push(args.at(-1)!.split(' ')[1]), child(1, 'Error: no\n'))) as unknown as BgSpawn)
     const m = monitors(w, () => [], () => [])
     await m.refresh()
     now += 1000
@@ -666,7 +670,7 @@ test('auto-start: a claude that fails to start waits with why, and is tried agai
     cloneOf(dir, REPO_NAME, CLONE_URL)
     let n = 0
     const { w } = autoWorld(dir, [PR])
-    w.spawn = (() => (n++, child(1, 'Error: not logged in\n'))) as unknown as MonitorsWorld['spawn']
+    w.start = starting(dir, (() => (n++, child(1, 'Error: not logged in\n'))) as unknown as BgSpawn)
     const m = monitors(w, () => [], () => [])
     await m.refresh()
     assert.deepEqual([...m.data.autoWaits], [[PR.url, 'Error: not logged in']])

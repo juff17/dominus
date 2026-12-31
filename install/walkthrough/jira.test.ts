@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../backend/settings/scopes.ts'
-import type { JiraLogin, LoginCheck } from '../../backend/services/tickets/jira.ts'
+import type { JiraLogin, LoginCheck } from '../../backend/clients/jira/jira.ts'
 import { type JiraAsk, type JiraNow, askJira } from './jira.ts'
 import { jiraLines } from './plan.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../tests/fixtures/names.ts'

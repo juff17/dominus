@@ -148,7 +148,7 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   assert.match(bg.args.at(-1), /Add a health check/)
   assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
   assert.match(r.body.jobId, /^[0-9a-f]{8}$/)
-  const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
+  const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId && a.title !== 'New session'))
   assert.equal(started.title, 'Add a health check', 'its prompt until Claude Code titles it, never the session file’s copy of it')
   assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
   assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)
@@ -284,12 +284,19 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
   }
 })
 
+const WATCHED = [
+  '/v1/agents/*/diagrams', '/v1/approval-history', '/v1/automations', '/v1/diagrams', '/v1/dictation', '/v1/environments', '/v1/history', '/v1/history/*/links', '/v1/hub',
+  '/v1/jira', '/v1/logins', '/v1/logs/chats', '/v1/logs/comments', '/v1/monitors', '/v1/pipelines', '/v1/prompts', '/v1/proposals', '/v1/prs',
+  '/v1/reports', '/v1/repos', '/v1/settings', '/v1/terminal', '/v1/tickets', '/v1/tickets/drafts', '/v1/todos', '/v1/watchers',
+]
+
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
   const steady = async () => JSON.stringify({ ...(await revs()), '/v1/pipelines': '' })
   await until('two reads in a row with the same versions', async () => new Set([await steady(), await steady()]).size === 1)
   const was = await revs()
-  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams', '/v1/diagrams']) assert.ok(was[path], `no version for ${path}`)
+  assert.deepEqual(Object.keys(was).sort(), WATCHED, 'the app fetches one of these again only when its version here moves')
+  for (const path of WATCHED) assert.ok(was[path], `no version for ${path}`)
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
   const now = await revs()
   assert.notEqual(now['/v1/todos'], was['/v1/todos'])
@@ -685,7 +692,7 @@ test('todos: hand one to an agent, file a message, retry', async () => {
 
 test('todos: replace a failed filing, drop one only while it files, move one, record its tab', async () => {
   const now = Date.now()
-  w.addTodos(
+  await w.addTodos(
     { id: 'f5', title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', created: now - 60_000, done: null, root: '', repo: '', filing: { started: now - 60_000, error: 'claude exited' } },
     { id: 'f6', title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', created: now - 1000, done: null, root: '', repo: '', filing: { started: now - 1000 } },
   )

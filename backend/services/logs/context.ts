@@ -1,6 +1,6 @@
 import type { Level, LogLine } from '../../core/logline.ts'
 import { tilde } from '../../core/paths.ts'
-import { splitKind } from './place.ts'
+import { splitKind } from '../../core/log-place.ts'
 import { cut, fenced, lineText, unfenced, when, zone } from './say.ts'
 import { RolloutState, type Status } from './types.ts'
 

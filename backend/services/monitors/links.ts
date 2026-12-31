@@ -1,6 +1,7 @@
 import type { Agent } from '../../agents/classify.ts'
 import { watches } from '../../agents/board.ts'
-import { monitorUrl, promptPrUrl, sameUrl } from './rows.ts'
+import { monitorUrl, promptPrUrl } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
 
 type Linked = Pick<Agent, 'id' | 'title' | 'cwd' | 'branch' | 'since' | 'prompt' | 'monitors' | 'state' | 'watcher' | 'draftWriter' | 'stopped'>
 type UrlsOf = (a: Linked) => readonly { url: string }[]

@@ -1,4 +1,4 @@
-import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
+import type { JiraLogin } from '../../backend/clients/jira/jira.ts'
 import { CoderId } from '../../backend/agents/coders/coder.ts'
 import { TERMINALS, type TerminalId, problemWith, terminalApp } from '../../backend/settings/apps.ts'
 import { AgentView } from '../../backend/settings/agent-view.ts'

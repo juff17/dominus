@@ -7,13 +7,13 @@ import { test } from 'node:test'
 import { CONF, REPO, failure } from '../harness.mjs'
 
 import { differences, fieldPaths, loadReal, loadShapes, queryFields } from '../../scripts/fakes/shape.ts'
-const { githubArgs, gitlabPr, parseGithub } = await import('../../backend/services/monitors/forge.ts')
-const { gitlabPipeline } = await import(join(CONF, 'services', 'monitors', 'checks.ts'))
-const { JobState, githubJobState, gitlabJobState, gitlabPipe } = await import(join(CONF, 'services', 'monitors', 'pipelines.ts'))
+const { githubArgs, gitlabPr, parseGithub } = await import('../../backend/clients/forge/prs.ts')
+const { gitlabPipeline } = await import(join(CONF, 'clients', 'forge', 'checks.ts'))
+const { JobState, githubJobState, gitlabJobState, gitlabPipe } = await import(join(CONF, 'clients', 'forge', 'pipelines.ts'))
 const { gitlabMine } = await import(join(CONF, 'services', 'monitors', 'autowatch.ts'))
 const { FLAGS } = await import(join(REPO, 'tests', 'fixtures', 'forge', 'writes.ts'))
 const { Why, callFailed } = await import(join(CONF, 'core', 'forge.ts'))
-const { PrGitHub, PrGitLab } = await import(join(CONF, 'services', 'watchers', 'pr-forge.ts'))
+const { PrGitHub, PrGitLab } = await import(join(CONF, 'services', 'monitors', 'watchers', 'pr-forge.ts'))
 
 const FAKES = join(REPO, 'tests', 'fixtures', 'forge')
 const FAKE = join(FAKES, 'fake-forge.mjs')

@@ -1,10 +1,10 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, logger, warnOnce } from '../../core/log.ts'
-import { babysitNotes } from '../merge-cleanup.ts'
-import { type Notes, loadNotes } from '../watchers/babysit.ts'
-import { cacheBase } from '../watchers/shared.ts'
-import { parsePrUrl } from './rows.ts'
+import { babysitNotes } from './merge-cleanup.ts'
+import { type Notes, loadNotes } from './watchers/babysit.ts'
+import { cacheBase } from '../../agents/watching/shared.ts'
+import { parsePrUrl } from '../../core/pr-url.ts'
 
 const KEEP_MS = 24 * 3600_000
 const log = logger('monitors')
