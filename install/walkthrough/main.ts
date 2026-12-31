@@ -14,7 +14,7 @@ import { DesktopStep, type Line, LineTone, type Plan, jiraLines, nothingToInstal
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
 import { detectTerminal } from './terminal.ts'
-import { EDITORS, onPath as pathOf } from '../../backend/settings/apps.ts'
+import { EDITORS, TERMINAL_IDS, onPath as pathOf } from '../../backend/settings/apps.ts'
 
 const log = logger('install')
 const RESET = '\x1b[0m'
@@ -70,7 +70,7 @@ function current(saved: Answers): Current {
     terminal: s['terminal.app'],
     terminalPath: s['terminal.path'],
     terminalArgs: s['terminal.args'],
-    hasGhostty: pathOf('ghostty') !== '',
+    terminals: TERMINAL_IDS.filter(id => pathOf(id)),
     found: detectTerminal(),
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
@@ -95,8 +95,6 @@ function savePicked(now: Current, picked: Picked): void {
   const s = load()
   const on = forgeSwitches(picked.forges)
   changes.push(['monitors.github', s['monitors.github'], on.github], ['monitors.gitlab', s['monitors.gitlab'], on.gitlab])
-  const installer = s['terminal.installer']
-  if (now.found && picked.desktop && installer !== now.found.path) changes.push(['terminal.installer', installer, now.found.path])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
 }
 
@@ -122,7 +120,7 @@ async function main(argv: string[]): Promise<number> {
   if (!process.env.DOMINUS_TARGET) moveCheckoutEnv(join(import.meta.dirname, '..', '..'))
   const saved = loadAnswers()
   const now = current(saved)
-  const { editors: _, jira: __, hasGhostty: ___, found: ____, ...kept } = now
+  const { editors: _, jira: __, terminals: ___, found: ____, ...kept } = now
   let picked: Picked = { ...kept, jira: null }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {

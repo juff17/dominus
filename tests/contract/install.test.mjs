@@ -123,7 +123,6 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     ])
     assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')}`), calls.join('\n'))
     assertDevLayout(box.home)
-    assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
     assert.match(r.stdout, /Need to get 8 kB of archives/)
   } finally {
     box.cleanup()
@@ -248,7 +247,7 @@ for (const [kind, name] of [['release', '1.2.3'], ['checkout', 'dev']])
     }
   })
 
-test('~/.config/ghostty is left as it is: links into ghostty/ stay, a dangling one too', () => {
+test('~/.config/ghostty is left as it is, links into a folder this repo no longer has too', () => {
   const config = ['.config', 'ghostty']
   const { r, box } = install(['--links'], {
     before: b => {
@@ -483,7 +482,7 @@ test('a release, unpacked in versions/, becomes current: no versions/dev, its .e
     const files = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: REPO, encoding: 'buffer' })
     const copy = spawnSync('sh', ['-c', 'tar --null --no-recursion --ignore-failed-read -cf - -T - | tar -xf - -C "$1"', 'sh', release], { cwd: REPO, input: files.stdout })
     assert.equal(copy.status, 0, String(copy.stderr))
-    for (const drop of ['ghostty', 'tests']) spawnSync('rm', ['-rf', join(release, drop)])
+    spawnSync('rm', ['-rf', join(release, 'tests')])
     box.write(join(release, 'VERSION'), '9.9.9\n')
     const run = spawnSync('bash', [join(release, 'install.sh'), '--links'], { env: { ...box.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, DOMINUS_ENV_FILE: '' }, encoding: 'utf8' })
     assert.equal(run.status, 0, run.stderr + run.stdout)

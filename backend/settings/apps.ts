@@ -20,6 +20,10 @@ export const TERMINALS: Readonly<Record<string, TerminalApp>> = {
   terminator: { name: 'Terminator', args: ['-x'] },
 }
 
+export const TERMINAL_IDS = ['ghostty', 'konsole', 'gnome-terminal', 'kitty', 'alacritty', 'wezterm', 'foot', 'xfce4-terminal', 'terminator', 'xterm'] as const
+export type TerminalId = (typeof TERMINAL_IDS)[number]
+export const isTerminalId = (id: string): id is TerminalId => TERMINAL_IDS.some(known => known === id)
+
 export const terminalApp = (path: string): TerminalApp | undefined => TERMINALS[basename(path)]
 
 export type EditorApp = {

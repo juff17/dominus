@@ -3,9 +3,8 @@
 A home for your Claude Code agents. A desktop app shows every running
 session (what each one is doing, what needs you, the monitors they armed),
 your PRs and pipelines, the approvals agents propose, your Jira board and a
-todo list, all from one backend, `dominusd`. A Ghostty workspace (btop above
-tmux tabs) is where Claude's tabs run, and the desktop app shows and attaches
-to them. It also carries what Dominus needs from Claude Code, as one plugin:
+todo list, all from one backend, `dominusd`. Agents run in the terminal built
+into the app, or in any terminal you pick. It also carries what Dominus needs from Claude Code, as one plugin:
 its skills, hooks and MCP server.
 
 ## Install
@@ -19,7 +18,6 @@ its skills, hooks and MCP server.
 - Git credentials that can push, such as an SSH key or a credential helper. Dominus pushes with
   plain `git push`.
 - Optional: a Jira Cloud site, for the Tickets board.
-- Optional: Ghostty, for the [Ghostty workspace](#ghostty-workspace).
 
 The installer brings everything else:
 
@@ -52,8 +50,10 @@ The installer brings everything else:
    the desktop app takes it out of the app menu.
 2. **Editor** the desktop app opens folders in: VS Code, Cursor, VSCodium, Zed, Sublime Text or
    any command. Asked only with the desktop app.
-3. **Terminal** that Show in opens agents in: Ghostty, the terminal you're installing from, or any
-   other. Asked only with the desktop app.
+3. **External terminal** that Show in terminal opens an agent in: one installed on your computer,
+   with the one you're installing from picked already, or any other by its path. The app has its own
+   terminal built in, so this is only for opening an agent outside it. Asked only with the desktop
+   app.
 4. **Agents carry on by themselves after sleep, lost internet or a restart?** Dominus then also
    starts when you log in.
 5. **Default folder** where a new agent starts when nothing names one.
@@ -98,9 +98,7 @@ Your answers are kept:
    ```
 
    The Tickets board itself needs the Jira token from the walkthrough's Jira page.
-4. **Optional: the Ghostty workspace.** Link it by hand, as [Ghostty workspace](#ghostty-workspace)
-   says.
-5. **Optional: log-watcher's Kibana links and deep dives.** Add the Elastic MCP connector once per
+4. **Optional: log-watcher's Kibana links and deep dives.** Add the Elastic MCP connector once per
    machine, as [elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md) says.
 
 Claude Code sends no desktop notifications. What needs you shows in the desktop app.
@@ -139,32 +137,6 @@ icon to bring it to the desktop you're on, and right-click it to quit.
 | `dominus use release` / `dev` / `x.y.z` | Run the newest installed release, your checkout, or one version |
 | `dominus install <file>` | Install a release tarball from disk, as an update would |
 | `dominus version` | The version in use and dominusd's build |
-
-### Ghostty workspace
-
-Optional, and the installer doesn't set it up. A release doesn't include it either, so you need a
-clone of this repo.
-
-1. Install Ghostty, plus `btop` (`sudo apt install btop`) for the header. tmux comes with Dominus.
-2. Clone the repo, if you haven't: `git clone https://github.com/juff17/dominus.git`.
-3. From the clone's root, link each file in `ghostty/` into `~/.config/ghostty/`, so edits apply
-   live:
-
-   ```bash
-   mkdir -p ~/.config/ghostty
-   cp -rs "$PWD"/ghostty/* ~/.config/ghostty/
-   ```
-
-4. If `cp` says a file is in the way, move that file aside and run it again.
-5. Reload Ghostty's config with Ctrl+Shift+, (and again after any change to `config.ghostty`).
-
-Settings go in `~/.config/ghostty/layout.env`, one `NAME=value` a line:
-
-- `GHOSTTY_HEADER=0` leaves btop out.
-- `GHOSTTY_TOP_ROWS` sets btop's height, from 4 to 30 rows (default 10).
-
-Claude's tabs run on the tmux server `-L ghostty`, where Dominus finds them. To move it, export
-`GHOSTTY_TABS_SOCKET` for the workspace and `AGENT_HUB_TABS_SOCKET` with the same name for Dominus.
 
 ## Tokens
 
@@ -474,8 +446,7 @@ agy plugin install ~/.local/share/dominus/current/plugins/antigravity
 
 Every part writes one line per event to `$XDG_STATE_HOME/agent-hub/logs/<component>.log`
 (`~/.local/state/…`, or `$AGENT_HUB_LOG_DIR`): the time, the level, the component, a fixed
-message, then one JSON object. A file past 1 MB is rolled to `<component>.log.1`. The Ghostty
-workspace logs to `~/.local/state/ghostty-layout/logs/`.
+message, then one JSON object. A file past 1 MB is rolled to `<component>.log.1`.
 
 ```bash
 tail -f ~/.local/state/agent-hub/logs/*.log                  # everything, live
@@ -504,12 +475,11 @@ everything else agents run.
 |---|---|---|
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through (on `127.0.0.1:17377`; `DOMINUS_MCP_PORT` moves it, set for dominusd and Claude Code alike), the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
-| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which `./install.sh` runs when you pick AGY |
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
-| [`theme/`](theme) | the theme of the desktop app and the Ghostty workspace (`app.json`, [docs/design.md](docs/design.md)), and the Dominus gear | |
+| [`theme/`](theme) | the theme of the desktop app (`app.json`, [docs/design.md](docs/design.md)), and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | the checks behind `npm run check`, `release.sh`, which makes a release, and `release-test.sh`, which installs, upgrades and rolls one back | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
@@ -562,9 +532,6 @@ backend. To try a worktree's:
 - **dominusd:** stop it with `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"` and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
   socket. Stop it when you're done, and the next client starts the main checkout's again.
 - **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
-- **The Ghostty workspace:** point the layout's tmux at it with
-  `tmux -L ghostty-layout set -g @conf <worktree>/ghostty`, and back at the main checkout's
-  `ghostty/` when you're done.
 
 ### Tests
 
@@ -583,7 +550,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 |---|---|---|
 | `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, after `npm run setup` |
 | `changed` | the `unit` and `hub` tests that import a changed file, or name it in a string, worked out by [`scripts/affected`](scripts/affected). Name files after it to ask about those instead | `node --test` |
-| `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
+| `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml`. It fails when an operation has no test for its normal case or for an error the spec names (`tests/e2e/coverage.mjs`) | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, or `npm test -- tickets popout` for the files you name, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, after `npm run setup` |

@@ -11,6 +11,7 @@ import { expandHome } from '../core/paths.ts'
 import { SKILL_ID } from '../core/skills.ts'
 import { PIPE_FROM_DEFAULT, PipeFrom } from './pipe-from.ts'
 import { type ListRow, RowType, type Setting } from './rows.ts'
+import { withoutInstaller } from './terminal.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
 const log = logger('settings')
@@ -99,7 +100,7 @@ const RETIRED: Record<string, string> = { [`${HUB_PLUGIN}:ticket-work`]: `${HUB_
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
-const REPLACED: readonly string[] = ['monitors.pipelines.keepFinished', 'monitors.pipelines.fromPrs', 'tray.noteHours', 'jira.sprintTeam', 'sandbox.agents', 'sandbox.localSockets', 'newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox', 'tickets.handoff.sandbox']
+const REPLACED: readonly string[] = ['monitors.pipelines.keepFinished', 'monitors.pipelines.fromPrs', 'tray.noteHours', 'jira.sprintTeam', 'sandbox.agents', 'sandbox.localSockets', 'newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox', 'tickets.handoff.sandbox', 'terminal.installer']
 const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
 const isListed = (v: unknown): boolean => Array.isArray(v) && v.length > 0
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
@@ -117,7 +118,7 @@ const derived = (saved: Record<string, unknown>): Record<string, unknown> =>
 
 const raw = (file: string): Record<string, unknown> => {
   const read = readObject(file)
-  const saved = { ...renamed(read), ...read }
+  const saved = withoutInstaller({ ...renamed(read), ...read })
   return { ...derived(saved), ...saved }
 }
 
@@ -177,7 +178,7 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
   let saved: Record<string, unknown>
   try {
     const strict = readObjectStrict(file)
-    const base = { ...renamed(strict), ...strict }
+    const base = withoutInstaller({ ...renamed(strict), ...strict })
     saved = { ...derived(base), ...base }
     for (const from of Object.keys(RENAMED)) delete saved[from]
   } catch (e) {

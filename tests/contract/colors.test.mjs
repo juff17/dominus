@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, GHOSTTY, REPO } from '../harness.mjs'
+import { CONF, REPO } from '../harness.mjs'
 
 const theme = JSON.parse(readFileSync(join(REPO, 'theme', 'app.json'), 'utf8'))
 const P = theme.palette
@@ -25,72 +25,6 @@ test('a Claude tab’s glyph and color are the theme’s state', async () => {
   for (const s of ['needs', 'working', 'done', 'idle']) assert.deepEqual(STATE[s], state(s), s)
   assert.deepEqual(WATCHING, state('watching'))
   assert.deepEqual([STATE.needs, STATE.working, STATE.done, STATE.idle, WATCHING].map(s => s.color), [P.orange, P.blue, P.green, P.gray7, P.violet])
-})
-
-function hexes() {
-  const files = ['layout.conf', 'tmux.conf', 'theme.conf'].map(f => join(GHOSTTY, f))
-  for (const dir of [join(GHOSTTY, 'bin'), join(GHOSTTY, 'bin', 'lib')]) for (const d of readdirSync(dir)) if (statSync(join(dir, d)).isFile()) files.push(join(dir, d))
-  const out = {}
-  for (const f of files)
-    for (const m of readFileSync(f, 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)) (out[m[0].toLowerCase()] ??= new Set()).add(f.slice(GHOSTTY.length + 1))
-  return out
-}
-
-test('every hex the workspace’s tmux configs use is a theme color', () => {
-  const name = Object.fromEntries(Object.entries(P).map(([k, v]) => [v, k]))
-  assert.deepEqual(
-    Object.fromEntries(Object.keys(hexes()).sort().map(h => [h, name[h] ?? null])),
-    {
-      '#151517': 'well',
-      '#2b2b2f': 'gray1',
-      '#38383d': 'gray2',
-      '#8d8d96': 'gray5',
-      '#a6a6af': 'gray7',
-      '#dcc274': 'yellow',
-      '#f0757f': 'red',
-      '#f0f0f2': 'chalk',
-      '#f3f3f5': 'text',
-    },
-  )
-  for (const conf of ['layout.conf', 'tmux.conf']) {
-    const text = readFileSync(join(GHOSTTY, conf), 'utf8')
-    assert.match(text, /^set -g pane-border-style "fg=#38383d"$/m, conf)
-    assert.match(text, /^set -g pane-active-border-style "fg=#\{@accent\}"$/m, conf)
-    assert.match(text, /^set -g mode-style "bg=#38383d,fg=#f3f3f5"$/m, conf)
-    assert.match(text, /^source-file -F "#\{d:current_file\}\/theme\.conf"$/m, conf)
-  }
-  const tabs = readFileSync(join(GHOSTTY, 'tmux.conf'), 'utf8')
-  assert.match(tabs, /^set -g @claude_pane ".*#\{==:#\{pane_current_command\},claude\}/m)
-  for (const key of ['MouseDrag1Pane', 'DoubleClick1Pane', 'TripleClick1Pane']) {
-    assert.match(tabs, new RegExp(`^bind -n ${key} .*#\\{E:@tmux_selects\\}" \\{ copy-mode -[MH]\\b`, 'm'), key)
-  }
-  assert.match(tabs, /window-status-bell-style "bg=#f0757f,/)
-})
-
-test('theme.conf’s accent is the theme’s, for both tmux servers', () => {
-  const conf = readFileSync(join(GHOSTTY, 'theme.conf'), 'utf8')
-  assert.match(conf, new RegExp(`^set -g @accent "${ROLE.accent}"$`, 'm'))
-  assert.match(conf, new RegExp(`^set -g @accent_ink "${ROLE.accentInk}"$`, 'm'))
-})
-
-test('config.ghostty draws the terminal in the theme’s palette', () => {
-  const conf = readFileSync(join(GHOSTTY, 'config.ghostty'), 'utf8')
-  const get = key => conf.match(new RegExp(`^${key} = (#[0-9a-f]{6})$`, 'm'))?.[1]
-  assert.doesNotMatch(conf, /^theme = /m)
-  assert.equal(get('background'), ROLE.window)
-  assert.equal(get('foreground'), ROLE.fg)
-  assert.equal(get('cursor-color'), ROLE.accent)
-  assert.equal(get('cursor-text'), ROLE.accentInk)
-  assert.equal(get('selection-background'), P.gray2)
-  assert.equal(get('selection-foreground'), P.text)
-  const ansi = Object.fromEntries([...conf.matchAll(/^palette = (\d+)=(#[0-9a-f]{6})$/gm)].map(m => [Number(m[1]), m[2]]))
-  assert.equal(Object.keys(ansi).length, 16)
-  const hues = [P.red, P.green, P.yellow, P.blue, P.violet, P.sky]
-  hues.forEach((hex, i) => {
-    assert.equal(ansi[i + 1], hex, `ANSI ${i + 1}`)
-    assert.equal(ansi[i + 9], hex, `ANSI ${i + 9}`)
-  })
-  assert.deepEqual([ansi[0], ansi[7], ansi[8], ansi[15]], [P.gray2, P.gray8, P.gray4, P.gray7])
 })
 
 test('the desktop CSS and the app icon are current with the theme', async () => {

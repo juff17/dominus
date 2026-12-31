@@ -10,7 +10,6 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = join(HERE, '..')
 export const CONF = join(REPO, 'backend')
 export const BIN = join(CONF, 'bin')
-export const GHOSTTY = join(REPO, 'ghostty')
 
 export const failure = (fix, found) => `${fix}\n${found.map(f => `  ${f}`).join('\n')}`
 
@@ -72,9 +71,6 @@ export function sandbox(name = 'test') {
     AGENT_HUB_SETTINGS: join(state, 'agent-hub', 'settings.json'),
     AGENT_HUB_TABS_SOCKET: `test-tabs-${tag}`,
     DOMINUS_JOBS_SOCKET: `test-jobs-${tag}`,
-    GHOSTTY_TABS_SOCKET: `test-tabs-${tag}`,
-    GHOSTTY_LAYOUT_SOCKET: `test-layout-${tag}`,
-    GHOSTTY_LOG_DIR: join(state, 'ghostty-layout', 'logs'),
     TODO_FILE: join(state, 'agent-hub', 'todos.json'),
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
@@ -108,7 +104,7 @@ export function sandbox(name = 'test') {
       writeFileSync(env.AGENT_HUB_SETTINGS, `${JSON.stringify(values, null, 2)}\n`)
     },
     cleanup() {
-      for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.DOMINUS_JOBS_SOCKET, env.GHOSTTY_LAYOUT_SOCKET])
+      for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.DOMINUS_JOBS_SOCKET])
         spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', env })
       rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     },

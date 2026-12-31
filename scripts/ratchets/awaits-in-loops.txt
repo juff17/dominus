@@ -62,7 +62,6 @@ backend/services/monitors/red-main.test.ts 1
 backend/services/monitors/red-main.ts 1
 backend/services/monitors/resume.test.ts 1
 backend/services/monitors/resume.ts 1
-backend/services/navigate.test.ts 1
 backend/services/nudge.test.ts 1
 backend/services/nudge.ts 2
 backend/services/people.test.ts 2

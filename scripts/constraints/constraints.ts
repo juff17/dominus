@@ -4,7 +4,7 @@ export type Rule = { section: string; line: number; paths: string[]; text: strin
 
 export const DOC = 'docs/constraints.md'
 
-const TOP = /^(backend|desktop|plugins|install|scripts|tests|ghostty|docs|theme|\.github)\/[^\s<>]*$/
+const TOP = /^(backend|desktop|plugins|install|scripts|tests|docs|theme|\.github)\/[^\s<>]*$/
 
 export function rulesIn(doc: string): Rule[] {
   const out: Rule[] = []

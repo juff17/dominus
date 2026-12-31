@@ -134,10 +134,13 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
   const dir = join(w.root, 'drag')
   mkdirSync(dir, { recursive: true })
   const sock = join(dir, 'tmux.sock')
-  const conf = readFileSync(new URL('../../ghostty/tmux.conf', import.meta.url), 'utf8')
-    .split('\n')
-    .filter(l => /^set -g (set-clipboard|mouse|@claude_pane|@tmux_selects) |^bind -n MouseDrag1Pane /.test(l))
-  assert.equal(conf.length, 5, 'tmux.conf still has its mouse lines')
+  const conf = [
+    'set -g set-clipboard on',
+    'set -g mouse on',
+    'set -g @claude_pane "#{&&:#{!:#{pane_in_mode}},#{==:#{pane_current_command},claude}}"',
+    'set -g @tmux_selects "#{||:#{E:@claude_pane},#{!:#{||:#{pane_in_mode},#{mouse_any_flag}}}}"',
+    'bind -n MouseDrag1Pane if -F "#{E:@tmux_selects}" { copy-mode -M } { send-keys -M }',
+  ]
   writeFileSync(join(dir, 'tmux.conf'), `${conf.join('\n')}\nset -g status off\n`)
   copyFileSync('/bin/sh', join(dir, 'claude'))
   chmodSync(join(dir, 'claude'), 0o755)

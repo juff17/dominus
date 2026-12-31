@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, GHOSTTY, REPO, sandbox } from '../harness.mjs'
+import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
 
 const read = f => readFileSync(f, 'utf8')
 const files = dir => readdirSync(dir, { withFileTypes: true }).filter(d => d.isFile()).map(d => d.name).sort()
@@ -17,17 +17,11 @@ const exists = f => {
     return false
   }
 }
-const GHOSTTY_BIN = join(GHOSTTY, 'bin')
 const tree = dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => statSync(join(dir, f)).isFile())
 
 function references() {
   const refs = []
   const add = (where, rel) => refs.push([where, rel])
-  for (const conf of ['layout.conf', 'tmux.conf'])
-    for (const m of read(join(GHOSTTY, conf)).matchAll(/#\{@conf\}\/(bin\/[\w.-]+)/g)) add(`ghostty/${conf}`, `ghostty/${m[1]}`)
-  for (const m of read(join(GHOSTTY, 'config.ghostty')).matchAll(/~\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('ghostty/config.ghostty', `ghostty/${m[1]}`)
-  for (const s of files(GHOSTTY_BIN))
-    for (const m of read(join(GHOSTTY_BIN, s)).matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`ghostty/bin/${s}`, `ghostty/bin/${m[1]}`)
   for (const s of [...files(BIN), ...files(join(BIN, 'lib')).map(f => `lib/${f}`)]) {
     const text = read(join(BIN, s))
     for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`backend/bin/${s}`, `backend/bin/${m[1]}`)
@@ -58,10 +52,6 @@ const REFS = references()
 test('the scan finds references in every kind of file that names one', () => {
   const from = where => REFS.filter(([w]) => w === where || w.startsWith(where)).map(r => r[1])
   const kinds = {
-    'ghostty/config.ghostty': /^ghostty\/bin\/ghostty-surface$/,
-    'ghostty/layout.conf': /^ghostty\/bin\/ghostty-tabs$/,
-    'ghostty/tmux.conf': /^ghostty\/bin\/ghostty-surface$/,
-    'ghostty/bin/': /^ghostty\/bin\/lib\/workspace\.sh$/,
     'backend/bin/dominusd': /^backend\/daemon\/dominusd\.ts$/,
     'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
     'backend/daemon/': /^backend\/bin\/dominus-term$/,
@@ -87,29 +77,11 @@ test('every referenced file exists, and every referenced program is executable',
 test('every program in a bin/ is executable and named somewhere; the libraries are only sourced', () => {
   const namedByOlderPlugins = 'backend/bin/dominus-mcp'
   const named = new Set([...REFS.map(r => r[1]), namedByOlderPlugins])
-  for (const [dir, rel] of [
-    [BIN, 'backend/bin'],
-    [GHOSTTY_BIN, 'ghostty/bin'],
-  ]) {
-    for (const s of files(dir)) {
-      assert.ok(named.has(`${rel}/${s}`), `nothing names ${rel}/${s}`)
-      if (s.endsWith('.sh')) assert.equal(executable(join(dir, s)), false, `${rel}/${s}`)
-      else assert.ok(executable(join(dir, s)), `${rel}/${s}`)
-    }
+  for (const s of files(BIN)) {
+    assert.ok(named.has(`backend/bin/${s}`), `nothing names backend/bin/${s}`)
+    if (s.endsWith('.sh')) assert.equal(executable(join(BIN, s)), false, `backend/bin/${s}`)
+    else assert.ok(executable(join(BIN, s)), `backend/bin/${s}`)
   }
-})
-
-test('the Ghostty workspace names nothing outside ghostty/, and the backend runs nothing of it', () => {
-  for (const f of tree(GHOSTTY).filter(f => !f.endsWith('.md'))) {
-    const text = read(join(GHOSTTY, f))
-    const code = text
-      .split('\n')
-      .filter(l => !/^\s*#/.test(l))
-      .join('\n')
-    assert.doesNotMatch(code, /backend\/|\.local\/share\/dominus|dominus-|AGENT_HUB_/, `ghostty/${f}`)
-  }
-  for (const f of tree(CONF).filter(f => !f.endsWith('.test.ts')))
-    assert.doesNotMatch(read(join(CONF, f)), /ghostty-(surface|tabs)|bin\/lib\/workspace\.sh/, `backend/${f}`)
 })
 
 test('the desktop bundle sits where api.ts looks up from it for dominusd', () => {

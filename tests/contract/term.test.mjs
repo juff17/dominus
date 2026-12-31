@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { BIN, GHOSTTY, sandbox } from '../harness.mjs'
+import { BIN, sandbox } from '../harness.mjs'
 import { needs } from '../fixtures/shell/lib.mjs'
 
 const skip = needs('tmux')
@@ -75,7 +75,7 @@ test('another agent has a terminal of its own', { skip }, () => {
   tabs('kill-session', '-t', '=term-job-2')
 })
 
-test('once moved to a Ghostty tab, opening it shows that tab, and letting go leaves it there', { skip }, () => {
+test('once moved to a workspace tab, opening it shows that tab, and letting go leaves it there', { skip }, () => {
   tabs('link-window', '-s', wid, '-t', '=ghostty-1:')
   tabs('kill-session', '-t', '=term-job-1')
   assert.deepEqual(sessionsOf(wid), ['ghostty-1'])
@@ -84,22 +84,6 @@ test('once moved to a Ghostty tab, opening it shows that tab, and letting go lea
   assert.equal(tabs('display', '-p', '-t', '=term-job-1:', '#{session_windows}'), '1')
   close()
   assert.ok(sessionsOf(wid).includes('ghostty-1'), 'the tab stays in the workspace')
-})
-
-test('closing a tab that is gone leaves the active tab open, since tmux resolves a missing window id to the active one', { skip }, () => {
-  tabs('new-session', '-d', '-s', 'ghostty-gone', ';', 'set', '-t', '=ghostty-gone:', 'destroy-unattached', 'off')
-  const active = tabs('display', '-p', '-t', '=ghostty-gone:', '#{window_id}')
-  const gone = tabs('new-window', '-d', '-P', '-F', '#{window_id}', '-t', '=ghostty-gone:')
-  assert.match(gone ?? '', /^@\d+$/)
-  tabs('kill-window', '-t', gone)
-  const r = spawnSync('bash', ['-c', 'source "$1"; close_tab "$2" "$3"', 'bash', join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'ghostty-gone', gone ?? ''], { env: box.env, encoding: 'utf8' })
-  assert.equal(r.status, 0, r.stderr)
-  assert.deepEqual(
-    (tabs('list-windows', '-t', '=ghostty-gone', '-F', '#{window_id}') ?? '').split('\n'),
-    [active],
-    'close_tab closed the active tab when it was given a tab that is gone. Look the tab up in list-windows, not display -t, because tmux resolves a missing window id to the session’s active window.',
-  )
-  tabs('kill-session', '-t', '=ghostty-gone')
 })
 
 test('the tab server never keeps the lock of the terminal that started it, or every later open would wait for it', { skip }, t => {
@@ -115,18 +99,4 @@ test('the tab server never keeps the lock of the terminal that started it, or ev
   const [lock] = readdirSync(own.runtime, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('term-job-9.lock'))
   assert.ok(lock, 'no lock was found')
   assert.equal(spawnSync('flock', ['-n', join(own.runtime, lock), 'true']).status, 0, 'Close the lock’s file descriptor before any command that can start the tab server')
-})
-
-test('a layout session made before its window attaches is still there, so destroy-unattached is on only once a client is', { skip }, t => {
-  const own = sandbox('layout')
-  const layout = (...args) => spawnSync('tmux', ['-L', own.env.GHOSTTY_LAYOUT_SOCKET, ...args], { env: { ...own.env, SHELL: '/bin/sh' }, encoding: 'utf8' })
-  t.after(() => {
-    layout('kill-server')
-    own.cleanup()
-  })
-  const made = layout('-f', join(GHOSTTY, 'layout.conf'), 'new-session', '-d', '-s', 'layout-1')
-  assert.equal(made.status, 0, made.stderr)
-  const why = 'ghostty/layout.conf must turn destroy-unattached on from the client-attached hook. Set at start, it ends each layout session before its window attaches.'
-  assert.equal(layout('has-session', '-t', '=layout-1').status, 0, why)
-  assert.match(layout('show-hooks', '-g', 'client-attached').stdout, /destroy-unattached on/, why)
 })

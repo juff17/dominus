@@ -1,10 +1,10 @@
 import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
 import { CoderId } from '../../backend/agents/coders/coder.ts'
-import { problemWith, terminalApp } from '../../backend/settings/apps.ts'
+import { TERMINALS, type TerminalId, problemWith, terminalApp } from '../../backend/settings/apps.ts'
 import type { Settings } from '../../backend/settings/catalog.ts'
 import { editorOf } from '../../backend/settings/editor.ts'
+import { TerminalChoice } from '../../backend/settings/terminal.ts'
 import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
-import type { Found } from './terminal.ts'
 
 type SelectChoice<V> = { value: V; name: string; description?: string; checked?: boolean }
 
@@ -24,23 +24,21 @@ export type Current = {
   editor: EditorPick
   editorCommand: string
   editors: SelectChoice<EditorPick>[]
-  terminal: TerminalPick
+  terminal: TerminalChoice
   terminalPath: string
   terminalArgs: string
-  hasGhostty: boolean
-  found: Found | null
+  terminals: TerminalId[]
+  found: TerminalId | null
   restartStopped: boolean
   folder: string
   forges: Forges
   jira: JiraNow
 }
 
-export const TerminalPick = { Ghostty: 'ghostty', Installer: 'installer', Other: 'other' } as const
-export type TerminalPick = (typeof TerminalPick)[keyof typeof TerminalPick]
 export const Forges = { Github: 'github', Gitlab: 'gitlab', Both: 'both' } as const
 export type Forges = (typeof Forges)[keyof typeof Forges]
 type EditorPick = Settings['editor.app']
-export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
+export type Picked = Omit<Current, 'editors' | 'terminals' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
 const PAGES = 8
 const DEFAULT_FOLDER = '~'
@@ -77,9 +75,9 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   let terminalPath = now.terminalPath
   let terminalArgs = now.terminalArgs
   if (desktop) {
-    screen.page(++n, of, now.found ? [] : ["Install couldn't tell which terminal it runs in (over ssh, or with no graphical session), so it isn't offered."])
-    terminal = await ask.select({ message: 'Terminal that Show in opens agents in', choices: terminalChoices(now), default: defaultTerminal(now) })
-    if (terminal === TerminalPick.Other) {
+    screen.page(++n, of, ['Agents run in the terminal built into the app. Show in terminal opens one in a terminal of your own.'])
+    terminal = await ask.select({ message: 'External terminal that Show in terminal opens', choices: terminalChoices(now), default: defaultTerminal(now) })
+    if (terminal === TerminalChoice.Other) {
       terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
       const known = terminalApp(terminalPath)
       terminalArgs = (await ask.input({ message: 'Arguments before the command to run (-e for most terminals)', default: known ? known.args.join(' ') : now.terminalArgs })).trim()
@@ -132,17 +130,17 @@ const FORGE_CHOICES: SelectChoice<Forges>[] = [
 export const forgesOf = (github: boolean, gitlab: boolean): Forges => (github && gitlab ? Forges.Both : gitlab ? Forges.Gitlab : Forges.Github)
 export const forgeSwitches = (f: Forges): { github: boolean; gitlab: boolean } => ({ github: f !== Forges.Gitlab, gitlab: f !== Forges.Github })
 
-function terminalChoices(now: Current): SelectChoice<TerminalPick>[] {
+function terminalChoices(now: Current): SelectChoice<TerminalChoice>[] {
   return [
-    { value: TerminalPick.Ghostty, name: 'Ghostty', description: now.hasGhostty ? "switches to the agent's tab when its workspace is open" : "isn't installed yet" },
-    ...(now.found ? [{ value: TerminalPick.Installer, name: `${now.found.name}, the terminal install runs in`, description: now.found.path }] : []),
-    { value: TerminalPick.Other, name: 'Other', description: 'any terminal, by its path' },
+    ...now.terminals.map(id => ({ value: id, name: TERMINALS[id].name, ...(id === now.found ? { description: 'the terminal install runs in' } : {}) })),
+    { value: TerminalChoice.Auto, name: 'First one found', description: 'whichever known terminal is installed when you use it' },
+    { value: TerminalChoice.Other, name: 'Other', description: 'any terminal, by its path' },
   ]
 }
 
-export function defaultTerminal(now: Current): TerminalPick {
-  if (now.terminal === TerminalPick.Other || (now.terminal === TerminalPick.Installer && now.found)) return now.terminal
-  return now.hasGhostty || !now.found ? TerminalPick.Ghostty : TerminalPick.Installer
+export function defaultTerminal(now: Current): TerminalChoice {
+  if (now.terminal === TerminalChoice.Other || now.terminals.some(id => id === now.terminal)) return now.terminal
+  return now.found ?? now.terminals[0] ?? TerminalChoice.Auto
 }
 
 function commandOk(v: string): true | string {
