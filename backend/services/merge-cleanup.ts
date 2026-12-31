@@ -206,7 +206,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
   }
 
-  function track(agents: readonly Agent[]): void {
+  function track(agents: readonly Agent[], mayClose: (id: string) => boolean): void {
     const here = new Set(agents.map(a => a.id))
     const now = w.now()
     for (const id of missing.keys()) if (here.has(id)) missing.delete(id)
@@ -220,7 +220,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
     for (const id of done) if (!here.has(id)) done.delete(id)
     for (const a of agents) {
-      if (done.has(a.id)) continue
+      if (done.has(a.id) || !mayClose(a.id)) continue
       const prs = w.prsOf(a)
       if (!prs.length) continue
       const had = matched.get(a.id) ?? new Set<string>()
@@ -232,15 +232,11 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   const isPicked = (): boolean => w.agents().some(a => w.pickOf(a.id))
 
   async function closeMerged(): Promise<void> {
-    if (!closesAny(w.settings().automations) && !isPicked()) {
-      if (matched.size) {
-        matched.clear()
-        save()
-      }
-      return
-    }
+    const isRuled = closesAny(w.settings().automations)
+    const mayClose = (id: string): boolean => isRuled || w.pickOf(id) === true
+    for (const id of matched.keys()) if (!mayClose(id)) matched.delete(id)
     const agents = w.agents()
-    track(agents)
+    track(agents, mayClose)
     for (const { id } of agents) {
       const urls = matched.get(id)
       const pick = w.pickOf(id)
@@ -290,7 +286,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       const rules = w.settings().automations
       w.log.info('pr ended', { id: pr.url, state })
       const isRuled = closesOn(rules, pr.forge, state)
-      if (isRuled || (state === PrState.Merged && isPicked())) {
+      if (isRuled || state === PrState.Merged) {
         const ended = isRuled ? merged : unruled
         ended.set(sameUrl(pr.url), w.now())
         save()

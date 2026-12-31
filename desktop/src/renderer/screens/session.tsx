@@ -284,7 +284,7 @@ function CloseWhenMerged({ id, isOn }: { id: string; isOn: boolean }) {
     setAsked(null)
   }
   return (
-    <Check on={asked ?? isOn} disabled={asked !== null} onChange={on => void change(on)} title="Closes this agent once it is idle and every PR it has opened is merged. Turn it off when more PRs are coming.">
+    <Check on={asked ?? isOn} disabled={asked !== null} onChange={on => void change(on)} title="Closes this agent once it is idle and its open PRs are merged. Turn it off when more PRs are coming.">
       Close when merged
     </Check>
   )

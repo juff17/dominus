@@ -3,7 +3,7 @@ import { isWatcher } from '../agents/board.ts'
 import type { Agent } from '../agents/classify.ts'
 import type { ForgeId } from '../core/forge.ts'
 import { t } from '../core/text.ts'
-import { Closable, closable } from '../services/agents.ts'
+import { closeQuestion } from '../services/agents.ts'
 import { type ClosePicks, closePicks, closesByRule } from '../services/close-picks.ts'
 import { checkoutRemotes } from '../services/monitors/agent-prs.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
@@ -23,7 +23,7 @@ export function closePickRoutes(ctx: Context, picks: ClosePicks, hosts: () => re
     return hosts().flatMap(h => (keys.some(k => k.startsWith(repoKey(h.host, ''))) ? [h.forge] : []))
   }
   const closesWhenMerged = (a: Agent): boolean | null =>
-    isWatcher(a) || closable(a) === Closable.Never ? null : (picks.of(a.id) ?? closesByRule(settings().automations, forgesOf(a)))
+    isWatcher(a) || closeQuestion(a, '', true).refuse !== undefined ? null : (picks.of(a.id) ?? closesByRule(settings().automations, forgesOf(a)))
   ctx.closesFrom(closesWhenMerged)
 
   return [
