@@ -93,7 +93,7 @@ test('chat: older messages come in above what you read, also when a new line sho
 test('chat: scrolling up a long one with tool calls reaches its very first message, each message once', async () => {
   const out = 'a line of output like any other\n'.repeat(250)
   const entries = Array.from({ length: 400 }, (_, i) => [said(`Ask ${i}`), uses(`u${i}`, 'Bash', { command: `run ${i}` }), got(`u${i}`, out, { stdout: out }), reply(`Reply ${i}`)]).flat()
-  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries })
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries })
   await open('s-work')
   const flow = chat().getByRole('log', { name: 'Chat' })
   await flow.getByText('Reply 399', { exact: true }).waitFor()
