@@ -468,6 +468,8 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   assert.equal(await files.locator('button[aria-expanded="true"]').count(), 0, 'files viewed already come folded')
   assert.equal(await files.getByRole('checkbox', { name: 'Viewed', checked: false }).count(), 0)
   await push.click()
+  await page.locator('[data-proposal="1004-push-fail"]').filter({ hasNotText: 'running…' }).waitFor()
+  await page.locator('[data-proposal="1004-push-fail"]').click()
   await page.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
   await page.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: 'Dismiss' }).click()
   await until('1004 gone', async () => (await d.get('/v1/proposals/1004-push-fail')).status === 404)

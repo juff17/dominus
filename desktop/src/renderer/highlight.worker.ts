@@ -28,7 +28,7 @@ import swift from 'highlight.js/lib/languages/swift'
 import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
-import { type Answer, type Ask, type Colored, linesOfHtml } from './highlight.ts'
+import { type Answer, type Ask, type Colored, linesOfHtml, startOf } from './highlight.ts'
 
 const LANGUAGES = { bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript, json, kotlin, less, lua, makefile, markdown, nix, php, python, qml, ruby, rust, scss, sql, swift, typescript, xml, yaml }
 for (const [name, fn] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, fn)
@@ -37,11 +37,12 @@ const color = (text: string, lang: string): Colored => (hljs.getLanguage(lang) ?
 
 self.onmessage = (e: MessageEvent<Ask>) => {
   const { id, lang, texts } = e.data
-  let answer: Answer
+  const say = (answer: Answer) => self.postMessage(answer)
   try {
-    answer = { id, files: texts.map(t => color(t, lang)) }
+    const starts = texts.map(startOf)
+    if (starts.some(s => s !== null)) say({ id, files: texts.map((t, i) => color(starts[i] ?? t, lang)), isStart: true })
+    say({ id, files: texts.map(t => color(t, lang)), isStart: false })
   } catch (err) {
-    answer = { id, err: err instanceof Error ? err.message : String(err) }
+    say({ id, err: err instanceof Error ? err.message : String(err) })
   }
-  self.postMessage(answer)
 }

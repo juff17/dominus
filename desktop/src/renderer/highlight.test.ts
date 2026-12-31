@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseHunks } from './diffrows.ts'
-import { filesOf, langOf, linesOfHtml, tokensFor } from './highlight.ts'
+import { filesOf, langOf, linesOfHtml, startOf, tokensFor } from './highlight.ts'
 
 test('langOf: the language from the name, the extension, then the shebang', () => {
   const cases: [string, string, string | null][] = [
@@ -81,4 +81,11 @@ test('a file named like something every object has is in no language', () => {
 
 test('a diff that starts at an absurd line number is left uncolored, not filled up to it', () => {
   assert.deepEqual(filesOf(parseHunks('@@ -999999999 +1 @@\n a\n')), { old: '', new: '' })
+})
+
+test('startOf: only a long text has a start to color first, and it ends on a whole line', () => {
+  const lines = Array.from({ length: 1000 }, (_, i) => `line ${i}`)
+  assert.equal(startOf(lines.slice(0, 400).join('\n')), null)
+  assert.equal(startOf(''), null)
+  assert.equal(startOf(lines.join('\n')), lines.slice(0, 400).join('\n'))
 })
