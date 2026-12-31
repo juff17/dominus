@@ -33,15 +33,16 @@ claudeWorld(box, BASE, {
   goneCmd: `python3 -u /s/watch_logs.py gone-${process.pid}`,
 })
 
-type Fake = { fail?: boolean; hasClaude?: boolean; hosted?: () => string; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; onJobs?: (jobs: Job[]) => void }
+type Fake = { fail?: boolean; hasClaude?: boolean; hosted?: () => string; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean; held?: (args: string[]) => Promise<void> | undefined; onJobs?: (jobs: Job[]) => void }
 
-function fakeTmux({ fail = false, hosted = () => '' }: Fake = {}) {
+function fakeTmux({ fail = false, hosted = () => '', held }: Fake = {}) {
   const calls: string[][] = []
   const options = new Map<string, Map<string, string>>()
   const option = (win: string, name: string) => options.get(win)?.get(name) ?? ''
   const answer = (out: string) => ({ ok: true, out, err: '', exit: 0 })
   const runner: Runner = async ([cmd, ...args]) => {
     calls.push([cmd, ...args])
+    await held?.(args)
     if (fail) return { ok: false, out: '', err: 'no server running', exit: 1 }
     const sub = args[2]
     if (sub === 'list-panes' && args.at(-1)?.startsWith('#{session_name}')) return answer(hosted())
@@ -345,6 +346,55 @@ test('clearTabs takes the marks off once agentd stops', async () => {
   tmux.calls.length = 0
   await d.clearTabs()
   assert.deepEqual(tmux.tmuxCalls(), [['tmux', '-L', 'tabs-sock', 'set', '-wu', '-t', '@1', '@agent', ';', 'set', '-wu', '-t', '@1', '@agent_fg']])
+})
+
+const TAB_MARK = ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#f0ab50']
+const TAB_CLEAR = ['tmux', '-L', 'tabs-sock', 'set', '-wu', '-t', '@1', '@agent', ';', 'set', '-wu', '-t', '@1', '@agent_fg']
+
+test('a step still reading the panes when agentd stops marks no tab after they are cleared', async () => {
+  const release = Promise.withResolvers<void>()
+  const reading = Promise.withResolvers<void>()
+  let isHeld = false
+  const { d, tmux, tick } = agentd({
+    held: args => {
+      if (!isHeld || args[2] !== 'list-panes') return
+      isHeld = false
+      reading.resolve()
+      return release.promise
+    },
+  })
+  await d.step()
+  tick(1000)
+  tmux.calls.length = 0
+  isHeld = true
+  const late = d.step()
+  await reading.promise
+  d.stop()
+  await d.clearTabs()
+  release.resolve()
+  await late
+  assert.deepEqual(tmux.tmuxCalls(), [TAB_CLEAR])
+})
+
+test('a mark on its way to tmux when agentd stops lands before the tabs are cleared', async () => {
+  const release = Promise.withResolvers<void>()
+  const marking = Promise.withResolvers<void>()
+  const { d, tmux } = agentd({
+    held: args => {
+      if (args[2] !== 'set' || args[3] !== '-w') return
+      marking.resolve()
+      return release.promise
+    },
+  })
+  const late = d.step()
+  await marking.promise
+  d.stop()
+  const clearing = d.clearTabs()
+  await new Promise(setImmediate)
+  assert.deepEqual(tmux.tmuxCalls(), [TAB_MARK])
+  release.resolve()
+  await Promise.all([late, clearing])
+  assert.deepEqual(tmux.tmuxCalls(), [TAB_MARK, TAB_CLEAR])
 })
 
 test('with tmux failing, a tick still classifies, and no tab is linked or unlinked', async () => {
