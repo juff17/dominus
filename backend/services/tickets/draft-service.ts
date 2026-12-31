@@ -41,7 +41,7 @@ import {
   withWriter, DraftState,
 } from './drafts.ts'
 import { fieldValue, refusedFields } from '../../clients/jira/field-values.ts'
-import { missingRequired } from './jira-writer.ts'
+import { missingRequired } from '../../clients/jira/jira-writer.ts'
 import { optionFor } from '../../clients/jira/options.ts'
 import { type FieldSpec, type IssueType, type NewTicket, type Result, type Sprint, SprintState, type TicketFields, type TicketWriter, Why } from '../../clients/jira/tracker.ts'
 import { FieldKind } from '../../clients/jira/field-kind.ts'

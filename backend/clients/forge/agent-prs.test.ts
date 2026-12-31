@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import { checkoutRemotes, prsOfAgent, withOpened } from './agent-prs.ts'
-import type { HostResult, Pr } from '../../clients/forge/prs.ts'
+import type { HostResult, Pr } from './prs.ts'
 import { APP_PROJECT, GITLAB_HOST, LOGIN, mrUrl, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'agent-prs-'))

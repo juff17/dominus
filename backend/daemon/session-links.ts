@@ -2,22 +2,19 @@ import { join } from 'node:path'
 import { monitorKind } from '../agents/classify.ts'
 import type { Past } from '../agents/history.ts'
 import { transcriptReader } from '../agents/tail.ts'
-import { jsonCall } from '../core/forge.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
-import { run } from '../core/proc.ts'
 import type { ApprovalHistory } from '../services/approval-history.ts'
-import { withOpened } from '../services/monitors/agent-prs.ts'
+import { withOpened } from '../clients/forge/agent-prs.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
-import { forgeCall } from '../services/monitors/autowatch.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { sessionLinksOf } from '../services/past-links.ts'
 import { NO_LINKS, type SessionLinks, linksIn, monitorLinks, sessionLinkStore, withApproved } from '../services/session-links.ts'
 import type { Links } from '../services/tickets/board.ts'
 import type { Context } from './context.ts'
+import { forgeCall } from '../clients/forge/call.ts'
 
 const TICK_MS = 5000
-const CALL_MS = 30_000
 
 type Sources = {
   approved: Pick<ApprovalHistory, 'linkedTo' | 'version'>
@@ -30,7 +27,7 @@ export type PastLinkReader = { of: (p: Past) => SessionLinks; version: () => unk
 
 export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & { carry: (p: Past) => void; step: () => Promise<void> } {
   const log = logger('dominusd')
-  const store = sessionLinkStore({ file: join(monitorsDir(), 'session-links.json'), call: forgeCall(jsonCall(run, CALL_MS)), log, now: Date.now })
+  const store = sessionLinkStore({ file: join(monitorsDir(), 'session-links.json'), call: forgeCall(), log, now: Date.now })
   const projects = src.projects ?? join(CLAUDE_DIR, 'projects')
   const recovered = new Set<string>()
 

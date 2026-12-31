@@ -8,7 +8,8 @@ import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
-const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, projectsOf, toWatch } = await import('./autowatch.ts')
+const { FRESH_MS, MOST_PER_LOOK, UNLISTED_MS, autoWatcher, githubMine, gitlabMine, toWatch } = await import('./autowatch.ts')
+const { projectsOf } = await import('../../clients/forge/hosts.ts')
 const { minePath } = await import('../../clients/forge/mine.ts')
 type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow

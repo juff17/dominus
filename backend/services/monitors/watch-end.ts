@@ -1,19 +1,21 @@
 import { ForgeId, quote } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
 import { type JsonRecord, rec, records, str } from '../../core/json.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { isMissing } from '../../clients/forge/pipe-jobs.ts'
-import { PrState, stateOf, statePath } from './merges.ts'
 import { JobState, type PipeTarget, githubJobState, gitlabJobState, parsePipeTarget } from '../../clients/forge/pipelines.ts'
-import { parsePrUrl, sameUrl } from './rows.ts'
 import { prBase } from '../watchers/babysit.ts'
 import { lockHeld } from '../watchers/shared.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
+import { parsePrUrl } from '../../core/pr-url.ts'
 
 export const WatchEnd = { Fine: 'fine', Failed: 'failed' } as const
 export type WatchEnd = (typeof WatchEnd)[keyof typeof WatchEnd]
 
 type EndWorld = {
   hosts: () => readonly HostResult[]
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
 }
 
 export function isPrWatched(target: string): boolean {

@@ -3,7 +3,7 @@ import { num, rec } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { readStateFile, updateStateFile } from '../core/state-file.ts'
 import { type Rule, appOf, find } from '../settings/automations.ts'
-import { PrState } from './monitors/merges.ts'
+import { PrState } from '../clients/forge/pr-state.ts'
 
 const MOST_PICKS = 1000
 

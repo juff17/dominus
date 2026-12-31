@@ -4,10 +4,11 @@ import { isRecord, rec, str } from '../../core/json.ts'
 import { ApiError, AuthError, ForgeKind, type Repo, api, parsePrUrl } from '../../core/forge.ts'
 import { prRef, prWord } from '../../core/pr-label.ts'
 import { attach, hasFiles, uploaded } from './attachments.ts'
-import { type Caller, call, forgeOf, headNow, lines, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
+import { type Caller, call, forgeOf, headNow, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import type { Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
+import { lines } from '../../core/plain.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 

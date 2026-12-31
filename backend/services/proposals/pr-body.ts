@@ -1,7 +1,8 @@
 import { str } from '../../core/json.ts'
 import { PR_HEADINGS } from '../../core/pr-headings.ts'
-import { type Caller, git, lines } from './forge.ts'
+import { type Caller, git } from './forge.ts'
 import { ProposeError } from './types.ts'
+import { lines } from '../../core/plain.ts'
 
 const TEMPLATE = /^(?:(?:\.github\/|docs\/)?pull_request_template(?:\.(?:md|txt))?|\.gitlab\/merge_request_templates)$/i
 const FENCED = /^ {0,3}(```|~~~)[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm

@@ -1,20 +1,18 @@
 import { statSync } from 'node:fs'
-import { run } from '../core/proc.ts'
-import { type ForgeId, jsonCall } from '../core/forge.ts'
 import { errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
 import { APPS, App, type EnvChoice, type Event, ForgeApp, type Person, Picks, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
 import { environmentsFile, listEnvironments } from '../settings/environments.ts'
 import { load, set, settingsFile } from '../settings/settings.ts'
-import { forgeCall } from '../services/monitors/autowatch.ts'
-import { configuredHosts } from '../services/monitors/cache.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { type Looked, type PeopleWorld, lookUp, seenPeople, unknownNames } from '../services/people.ts'
 import type { Board } from '../clients/jira/tracker.ts'
 import type { Context } from './context.ts'
 import { type Route, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { RouteScope } from './auth.ts'
+import { configuredHosts } from '../clients/forge/hosts.ts'
+import { forgeCall } from '../clients/forge/call.ts'
 
 export type Sources = {
   hosts: () => readonly HostResult[]
@@ -109,7 +107,7 @@ function answer(app: ForgeApp, typed: string, r: Looked) {
 
 export function automationRoutes(ctx: Context, src: Sources): Route[] {
   const seen: Sources = { log: ctx.log, ...src }
-  const call = src.call ?? ((forge: ForgeId, host: string, path: string) => forgeCall(jsonCall(run, LOOK_MS))(forge, host, path))
+  const call = src.call ?? forgeCall(LOOK_MS)
   const people: PeopleWorld = {
     hosts: () => configuredHosts(load()),
     seen: src.hosts,

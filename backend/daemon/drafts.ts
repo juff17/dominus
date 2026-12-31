@@ -12,7 +12,6 @@ import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
 import { nudge } from '../agents/nudge.ts'
-import { picture, typeOf } from '../services/proposals/pictures.ts'
 import { BgWhatKind } from '../agents/start.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, type Written, draftsService } from '../services/tickets/draft-service.ts'
@@ -28,6 +27,7 @@ import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBod
 import type { Tickets } from './tickets.ts'
 import { Tone } from '../core/result.ts'
 import { RouteScope } from './auth.ts'
+import { picture, typeOf } from '../core/pictures.ts'
 
 const CLOSE_TICK_MS = 2000
 const NOTES_TICK_MS = 2000

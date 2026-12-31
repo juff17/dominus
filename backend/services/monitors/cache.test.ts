@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-cache-'))
 
-const { configuredHosts, inUse } = await import('./cache.ts')
+const { configuredHosts, inUse } = await import('../../clients/forge/hosts.ts')
 
 test('the hosts asked: each switched-on forge’s, GitHub’s then GitLab’s', () => {
   const lists = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }

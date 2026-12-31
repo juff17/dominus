@@ -9,11 +9,12 @@ import { isDir } from '../../core/repos.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
-import { type Caller, type Sender, GitError, call, forgeOf, git, isDirty, lines, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
+import { type Caller, GitError, type Sender, call, forgeOf, git, isDirty, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prFacts, pushHeadline, subjectOf } from './headline.ts'
 import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { uiShots } from './ui-shots.ts'
 import { RebaseKind } from './babysit-kinds.ts'
+import { lines } from '../../core/plain.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 

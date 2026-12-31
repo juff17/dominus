@@ -55,5 +55,3 @@ export function findCheckouts(known: readonly string[], home: string): Map<strin
   }
   return map
 }
-
-export { reposUnder }

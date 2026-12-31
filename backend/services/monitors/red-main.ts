@@ -1,4 +1,5 @@
 import { ForgeId, failure } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
 import { type JsonRecord, isRecord, num, rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
@@ -6,10 +7,9 @@ import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { projectsOf } from './autowatch.ts'
-import { configuredHosts } from './cache.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { JobState, githubJobState, gitlabJobState } from '../../clients/forge/pipelines.ts'
+import { configuredHosts, projectsOf } from '../../clients/forge/hosts.ts'
 
 const SINCE_MS = 24 * 3600_000
 const KEEP_MS = 7 * SINCE_MS
@@ -70,7 +70,7 @@ type RedMainWorld = {
   settings: () => Settings
   hosts: () => readonly HostResult[]
   checkouts: () => ReadonlyMap<string, string>
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
   note: (title: string, message: string, url: string) => string
   dropNote: (id: string) => void
   file: string

@@ -2,10 +2,8 @@ import type { History, Past } from '../agents/history.ts'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { agentClients } from '../agents/clients.ts'
 import { ROLES, Role } from '../agents/launch.ts'
-import { jsonCall } from '../core/forge.ts'
 import { SCOPES, isTesting } from '../core/scope.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
 import { JIRA_KEYS, type JiraKey, type JiraValues, KeyringMove, jiraLogin, moveToKeyring } from '../settings/env.ts'
@@ -19,14 +17,15 @@ import { CONTEXT_MAX } from '../services/tickets/context.ts'
 import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView, reviewedUrls } from '../services/tickets/trail.ts'
 import { ticketTexts } from '../clients/jira/ticket-text.ts'
 import { followPrs } from '../services/tickets/follow.ts'
-import { checkoutRemotes, type RemotesOf } from '../services/monitors/agent-prs.ts'
-import { forgeCall } from '../services/monitors/autowatch.ts'
+import { checkoutRemotes, type RemotesOf } from '../clients/forge/agent-prs.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
-import { type RunRow, sameUrl } from '../services/monitors/rows.ts'
+import type { RunRow } from '../services/monitors/rows.ts'
 import { type ReopenWorld, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, flag, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { RouteScope } from './auth.ts'
+import { sameUrl } from '../core/pr-label.ts'
+import { forgeCall } from '../clients/forge/call.ts'
 
 const log = logger('dominusd')
 
@@ -69,7 +68,7 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): vo
     tickets: () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.key) : []),
     setLinks: links => k.svc.setLinks(links),
     trail: () => trailWorld(ctx, src, remotes, pasts),
-    call: forgeCall(jsonCall(run, 30_000)),
+    call: forgeCall(),
     log,
     now: Date.now,
   })

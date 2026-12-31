@@ -1,29 +1,18 @@
 import { isRecord } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { prRef } from '../../core/pr-label.ts'
+import { prRef, sameUrl } from '../../core/pr-label.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { ForgeId } from '../../core/forge.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { PipeFrom, pipeFrom } from '../../settings/pipe-from.ts'
-import { projectsOf } from './autowatch.ts'
 import type { OpenPr, Pipe, PipeHost, PipeQuery, PrSource } from '../../clients/forge/pipelines.ts'
-import { MonitorKind, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
+import { MonitorKind, type RunRow } from './rows.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { MonitorState } from '../../agents/classify.ts'
+import { type HostSettings, configuredHosts, projectsOf } from '../../clients/forge/hosts.ts'
+import { parsePrUrl } from '../../core/pr-url.ts'
 
 const log = logger('monitors')
-
-export type HostSettings = Pick<Settings, 'monitors.github' | 'monitors.githubHosts' | 'monitors.gitlab' | 'monitors.gitlabHosts'>
-
-export const configuredHosts = (v: HostSettings): { forge: ForgeId; host: string }[] => [
-  ...(v['monitors.github'] ? v['monitors.githubHosts'] : []).map(host => ({ forge: ForgeId.Gh, host })),
-  ...(v['monitors.gitlab'] ? v['monitors.gitlabHosts'] : []).map(host => ({ forge: ForgeId.Gl, host })),
-]
-
-export const inUse = <H extends { forge: string; host: string }>(hosts: readonly H[], v: HostSettings): H[] => {
-  const want = configuredHosts(v)
-  return hosts.filter(h => want.some(x => x.forge === h.forge && x.host === h.host))
-}
 
 type PipesCache = { hosts: PipeHost[]; sources: PipeFrom[]; skipped: Record<string, string>; dismissed: string[] }
 export type Cache = { prs: HostResult[]; pipes: PipesCache }

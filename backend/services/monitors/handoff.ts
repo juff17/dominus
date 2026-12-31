@@ -6,7 +6,7 @@ import type { Handoff } from '../../core/prompts/monitor.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import type { Stored } from '../proposals/types.ts'
 import { monitorsDir } from './attach.ts'
-import { sameUrl } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
 
 export type SavedHandoff = Handoff & { session: string }
 type Handoffs = Record<string, SavedHandoff[]>

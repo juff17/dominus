@@ -8,10 +8,10 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { rec } from '../../core/json.ts'
 import { prLabel, prRef } from '../../core/pr-label.ts'
 import { t } from '../../core/text.ts'
-import { multipart, typeOf } from './pictures.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { OnlyUserError, ProposeError } from './types.ts'
-
+import { multipart, typeOf } from '../../core/pictures.ts'
+import { lines } from '../../core/plain.ts'
 
 export const log = logger('approvals')
 
@@ -31,12 +31,6 @@ export const MAX_S = 120
 export const timeoutMs = (clock?: Clock): number => Math.round(Math.min(MAX_S, Math.max(1, clock ? clock.left() : MAX_S)) * 1000)
 
 export const call = (cx: Caller): Call => cliCall(cx.exec, log, () => timeoutMs(cx.clock))
-
-export const lines = (s: string): string[] => {
-  const out = s.split(/\r\n|\n|\r/)
-  if (out.at(-1) === '') out.pop()
-  return out
-}
 
 export const words = (s: string): string[] => s.split(/\s+/).filter(Boolean)
 

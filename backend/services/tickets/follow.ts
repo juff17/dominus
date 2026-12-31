@@ -1,12 +1,12 @@
-import type { ForgeId } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
 import { failure } from '../../core/forge.ts'
 import type { Logger } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
-import { PrState, stateOf, statePath } from '../monitors/merges.ts'
-import { sameUrl } from '../monitors/rows.ts'
 import type { Links } from './board.ts'
 import { type Unmatched, branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'
 import { type TrailWorld, goneMarks, markLinks, settleMark } from './trail.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
 
 export const ASK_AGAIN_MS = 10 * 60_000
 
@@ -15,7 +15,7 @@ export type FollowWorld = {
   tickets: () => readonly string[]
   setLinks: (links: Record<string, Links>) => void
   trail: () => TrailWorld
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
   log: Pick<Logger, 'debug' | 'info' | 'warn'>
   now: () => number
 }

@@ -1,19 +1,16 @@
 import { join } from 'node:path'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { readProposals } from '../agents/proposals.ts'
-import { jsonCall } from '../core/forge.ts'
 import { gitSync } from '../core/git.ts'
 import type { logger } from '../core/log.ts'
-import { run } from '../core/proc.ts'
 import { closable } from '../services/agents.ts'
 import type { ClosePicks } from '../services/close-picks.ts'
 import { mergeCleanup } from '../services/merge-cleanup.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
-import { forgeCall } from '../services/monitors/autowatch.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
 import type { Monitors } from '../services/monitors/model.ts'
-import { MonitorKind, sameUrl } from '../services/monitors/rows.ts'
+import { MonitorKind } from '../services/monitors/rows.ts'
 import { isPrWatched, targetEnd } from '../services/monitors/watch-end.ts'
 import { closeOverWatches } from '../services/monitors/watch-over.ts'
 import { writeNote } from '../services/notes.ts'
@@ -21,6 +18,8 @@ import { sessionOf } from '../services/owner.ts'
 import { load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
 import type { Context } from './context.ts'
+import { sameUrl } from '../core/pr-label.ts'
+import { forgeCall } from '../clients/forge/call.ts'
 
 export const POLL_TICK_MS = 5000
 
@@ -28,7 +27,7 @@ const hasProposal = (a: Agent): boolean => readProposals().some(p => sessionOf(p
 
 export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: ReturnType<typeof logger>): void {
   const svc = servicesOf(ctx)
-  const call = forgeCall(jsonCall(run, 30_000))
+  const call = forgeCall()
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json'), now: Date.now })
   const cleanup = mergeCleanup({
     settings,
@@ -76,7 +75,7 @@ export function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof log
     agents: () => ctx.agents(),
     hasProposal,
     isWatched: isPrWatched,
-    targetEnd: targetEnd({ hosts: () => m.data.hosts, call: forgeCall(jsonCall(run, 30_000)) }),
+    targetEnd: targetEnd({ hosts: () => m.data.hosts, call: forgeCall() }),
     closable,
     close: a => svc.close(a, ''),
     file: join(monitorsDir(), 'closed-monitors.json'),

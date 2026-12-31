@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { findCheckouts, gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf, reposUnder } from './checkout.ts'
+import { findCheckouts, gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf } from './checkout.ts'
 import { CLONE_URL } from '../../../tests/fixtures/names.ts'
+import { reposUnder } from '../../core/repos.ts'
 
 test('a remote’s address as host/path, whatever form it’s in', () => {
   assert.equal(remoteKey('git@github.com:JD/Dot-Demo.git'), 'github.com/jd/dot-demo')

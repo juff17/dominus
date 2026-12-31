@@ -5,9 +5,10 @@ import type { AgentRole } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
-import type { AgentPr } from './agent-prs.ts'
+import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import { watchedUrls } from './links.ts'
-import { monitorUrl, parsePrUrl } from './rows.ts'
+import { monitorUrl } from './rows.ts'
+import { parsePrUrl } from '../../core/pr-url.ts'
 
 export const Part = { Author: 'author', Reviewer: 'reviewer', Watcher: 'watcher' } as const
 export type Part = (typeof Part)[keyof typeof Part]

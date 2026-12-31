@@ -7,12 +7,13 @@ import { type TestContext, test } from 'node:test'
 import { clock } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { engine, fileStore } from './engine.ts'
-import { config, jira, wiki } from './jira.ts'
-import { names } from './pictures.ts'
+import { config, jira } from './jira.ts'
 import type { Exec, Fetch, ProposeCx, Stored } from './types.ts'
 import { OnlyUserError, ProposeError } from './types.ts'
 import { ticketUrl } from '../../../tests/fixtures/names.ts'
 import { cpuMs } from '../../../tests/cpu.ts'
+import { names } from '../../core/pictures.ts'
+import { wiki } from '../../clients/jira/wiki.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-jira-'))
 

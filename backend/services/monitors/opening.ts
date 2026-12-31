@@ -1,7 +1,7 @@
 import type { Proposal } from '../../agents/proposals.ts'
 import type { Opened } from '../approval-history.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
-import { sameUrl } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
 
 const LISTED_AFTER_MS = 60_000
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { AgentPr } from './monitors/agent-prs.ts'
+import type { AgentPr } from '../clients/forge/agent-prs.ts'
 import { pastLinks, sessionLinksOf } from './past-links.ts'
 import { NO_LINKS, keptPr } from './session-links.ts'
 import { PROJECT, pullUrl } from '../../tests/fixtures/names.ts'

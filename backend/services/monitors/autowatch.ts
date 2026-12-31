@@ -1,4 +1,5 @@
-import { CLI, ForgeId, failure } from '../../core/forge.ts'
+import { ForgeId, failure } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
 import { num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
@@ -7,11 +8,13 @@ import { ME, appOf, find, live as rulesOn } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Result } from '../../core/result.ts'
 import { DueAct } from './autostart.ts'
-import { configuredHosts } from './cache.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from '../../clients/forge/mine.ts'
 import { parsePipeTarget, pipeKey } from '../../clients/forge/pipelines.ts'
-import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
+import { MonitorKind, RunGroup, type RunRow } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { configuredHosts, projectsOf } from '../../clients/forge/hosts.ts'
+import { type PrRef, parsePrUrl } from '../../core/pr-url.ts'
 
 export const FRESH_MS = 30 * 60_000
 export const UNLISTED_MS = 5 * 60_000
@@ -54,19 +57,6 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
       pr: githubPrNumber(r),
     }))
     .filter(r => r.id && r.url)
-}
-
-export function projectsOf(forge: ForgeId, host: string, configured: readonly string[], prHosts: readonly HostResult[], checkouts: Iterable<string>): string[] {
-  const h = host.toLowerCase()
-  const bare = h.replace(/:\d+$/, '')
-  const out = new Map<string, string>()
-  const add = (p: string) => {
-    if (p && !out.has(p.toLowerCase())) out.set(p.toLowerCase(), p)
-  }
-  for (const p of configured) if (p.toLowerCase().startsWith(`${h}/`)) add(p.slice(host.length + 1))
-  for (const x of prHosts) if (x.forge === forge && x.host.toLowerCase() === h) for (const pr of x.prs) if (pr.mine) add(pr.repo)
-  for (const k of checkouts) if (k.startsWith(`${bare}/`)) add(k.slice(bare.length + 1))
-  return [...out.values()]
 }
 
 export type Choosing = {
@@ -133,7 +123,7 @@ export type AutoWatchWorld = {
   followed: () => ReadonlySet<string>
   baseOf: (url: string) => string
   checkouts: () => ReadonlyMap<string, string>
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
   watch: (url: string) => Promise<Result>
   file: string
   now: () => number
@@ -214,8 +204,3 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
 
   return { look }
 }
-
-export const forgeCall =
-  (json: (cmd: string[]) => Promise<unknown>) =>
-  (forge: ForgeId, host: string, path: string): Promise<unknown> =>
-    json([CLI[forge], 'api', '--hostname', host, path])

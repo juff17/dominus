@@ -1,7 +1,8 @@
 import { rec, str } from '../../core/json.ts'
 import type { Stored } from '../proposals/types.ts'
 import type { Pr } from '../../clients/forge/prs.ts'
-import { type PrRef, parsePrUrl, sameUrl } from './rows.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import { type PrRef, parsePrUrl } from '../../core/pr-url.ts'
 
 export type OpenedPr = PrRef & { url: string; openedBy?: string }
 export type AutoPr = OpenedPr & Pick<Pr, 'author' | 'mine' | 'createdAt'>

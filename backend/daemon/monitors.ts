@@ -9,8 +9,6 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
-import { jsonCall } from '../core/forge.ts'
-import { run } from '../core/proc.ts'
 import { CLAUDE_DIR, JOBS_DIR, RUN } from '../core/paths.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
@@ -19,8 +17,7 @@ import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../se
 import { handoffPart } from '../core/prompts/monitor.ts'
 import { typedPart } from '../settings/prompts.ts'
 import { readTurns } from './transcript.ts'
-import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
-import { inUse } from '../services/monitors/cache.ts'
+import { autoWatcher } from '../services/monitors/autowatch.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
 import { isHiddenRole } from '../agents/roles.ts'
 import { ProposalStatus, readProposals } from '../agents/proposals.ts'
@@ -44,7 +41,7 @@ import { POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../clients/forge/pipelines.ts'
 import { repoKey } from '../clients/forge/checkout.ts'
-import { monitorUrl, roleCounts, sameUrl } from '../services/monitors/rows.ts'
+import { monitorUrl, roleCounts } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../clients/forge/pipe-jobs.ts'
 import { retryJob } from '../services/monitors/retry.ts'
@@ -56,6 +53,9 @@ import { agentsPart } from './context.ts'
 import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
+import { sameUrl } from '../core/pr-label.ts'
+import { inUse } from '../clients/forge/hosts.ts'
+import { forgeCall } from '../clients/forge/call.ts'
 
 const WATCH_PIPELINES_MS = 2 * 60_000
 const WATCH_MAIN_MS = 5 * 60_000
@@ -109,7 +109,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     followed: () => followedShas(Date.now()),
     baseOf: savedBase,
     checkouts: () => m.data.checkouts,
-    call: forgeCall(jsonCall(run, 30_000)),
+    call: forgeCall(),
     watch: url => m.watchPipe(url, { auto: true }),
     file: join(monitorsDir(), 'autowatch.json'),
     now: Date.now,
@@ -120,7 +120,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     settings,
     hosts: () => m.data.hosts,
     checkouts: () => m.data.checkouts,
-    call: forgeCall(jsonCall(run, 30_000)),
+    call: forgeCall(),
     note: (title, message, url) => writeNote(title, message, { session: '', pane: '', pid: process.pid }, { url, isKept: true }).file,
     dropNote: id => void (readNotes().some(n => n.file === id) && dropNote(id)),
     file: join(monitorsDir(), 'red-main.json'),

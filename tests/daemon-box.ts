@@ -98,11 +98,13 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   }
 }
 
-export async function until(isSo: () => boolean, why: string, ms = 15_000): Promise<void> {
-  for (const end = performance.now() + ms; !isSo(); ) {
+const nextTurn = () => new Promise<void>(r => setImmediate(r))
+
+export async function until(isSo: () => boolean, why: string, turn: () => Promise<void> = nextTurn): Promise<void> {
+  for (const end = performance.now() + 15_000; !isSo(); ) {
     if (performance.now() > end) throw new Error(`timed out: ${why}`)
     // ast-grep-ignore: await-in-loop
-    await new Promise(r => setImmediate(r))
+    await turn()
   }
 }
 
@@ -112,7 +114,7 @@ export function fakeClock(): Clock {
   return {
     pass: async ms => {
       mock.timers.tick(ms)
-      await new Promise(r => setImmediate(r))
+      await nextTurn()
     },
   }
 }

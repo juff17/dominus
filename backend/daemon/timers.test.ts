@@ -150,9 +150,8 @@ test('your own pipelines are looked for every two minutes, main and the memory u
   const reads = () => d.w.calls('forge-calls').filter(c => c.includes('graphql')).length
   const before = reads()
   await clock.pass(300_000)
-  await until(() => reads() > before, 'the PRs read again')
-  await until(() => forge(/actions\/runs\?.*actor=/), 'your own runs read')
-  await until(() => forge(/actions\/runs\?.*branch=main/), 'main’s runs read')
-  await clock.pass(300_000)
-  await until(() => existsSync(usage) && readdirSync(usage).length > 0, 'the memory use saved')
+  await until(() => reads() > before, 'the PRs read again', () => clock.pass(5000))
+  await until(() => forge(/actions\/runs\?.*actor=/), 'your own runs read', () => clock.pass(60_000))
+  await until(() => forge(/actions\/runs\?.*branch=main/), 'main’s runs read', () => clock.pass(60_000))
+  await until(() => existsSync(usage) && readdirSync(usage).length > 0, 'the memory use saved', () => clock.pass(300_000))
 })

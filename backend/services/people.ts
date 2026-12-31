@@ -1,4 +1,5 @@
 import { CallFailed, ForgeId, failure } from '../core/forge.ts'
+import type { ForgeCall } from '../clients/forge/call.ts'
 import { rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { ForgeApp, type Person, type Rule, USER, appOf, personOf } from '../settings/automations.ts'
@@ -14,7 +15,7 @@ export type PeopleWorld = {
   seen: () => readonly HostResult[]
   saved: () => readonly Person[]
   save: (people: readonly Person[]) => void
-  call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
+  call: ForgeCall
   log: Pick<Logger, 'info' | 'warn'>
 }
 

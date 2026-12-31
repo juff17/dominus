@@ -4,8 +4,8 @@ import type { Repo } from '../../core/forge.ts'
 import { rec } from '../../core/json.ts'
 import { type Kept, attach } from './attachments.ts'
 import { type Caller, GitError, git, log } from './forge.ts'
-import { runsDir } from './pictures.ts'
 import { ProposeError } from './types.ts'
+import { runsDir } from '../../core/pictures.ts'
 
 const REASON_MOST = 300
 const TEST = /\.test\.[^/]+$/

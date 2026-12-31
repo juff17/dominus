@@ -14,6 +14,7 @@ backend/clients/forge/pages.ts 2
 backend/clients/forge/pipe-jobs.test.ts 1
 backend/clients/forge/prs.ts 5
 backend/clients/jira/jira-teams.ts 1
+backend/clients/jira/jira-writer.ts 3
 backend/clients/jira/jira.ts 3
 backend/clients/jira/login.test.ts 1
 backend/core/api.test.ts 1
@@ -89,7 +90,6 @@ backend/services/tickets/draft-service.ts 1
 backend/services/tickets/environment.test.ts 1
 backend/services/tickets/filed-cleanup.ts 1
 backend/services/tickets/follow.ts 1
-backend/services/tickets/jira-writer.ts 3
 backend/services/tickets/service.test.ts 5
 backend/services/tickets/service.ts 2
 backend/services/viewed.ts 1

@@ -1,13 +1,12 @@
 import { ROLES, type Role } from '../../agents/launch.ts'
 import { ForgeId, parsePrUrl, quote } from '../../core/forge.ts'
 import { num, rec, records, str } from '../../core/json.ts'
-import { prRef } from '../../core/pr-label.ts'
+import { prRef, sameUrl } from '../../core/pr-label.ts'
 import { repoKey } from '../../clients/forge/checkout.ts'
-import { stateOf } from '../monitors/merges.ts'
-import { sameUrl } from '../monitors/rows.ts'
 import { sameLogin } from '../../settings/automations.ts'
 import type { Links } from './board.ts'
 import { type PrMark, type TrailWorld, isOnlyMine, pastOf } from './trail.ts'
+import { stateOf } from '../../clients/forge/pr-state.ts'
 
 type Place = { forge: ForgeId; host: string; repo: string; onlyBy?: string }
 export type Unmatched = { id: string; key: string; role: Role; jobId: string | undefined; branch: string; places: Place[] }

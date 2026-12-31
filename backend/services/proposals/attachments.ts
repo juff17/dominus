@@ -4,8 +4,9 @@ import { type Caller, PictureRefused, call, log, uploadFile, uploadGithubPicture
 import { join, sep } from 'node:path'
 
 import { file } from '../../core/contract.ts'
-import { type Shots, attachment, realPath, keepFiles, keepShots, lastPart, names, picture, placesOf } from './pictures.ts'
+import { type Shots, keepFiles, keepShots, placesOf } from './pictures.ts'
 import { ProposeError, type ProposeCx, type RunCx, type Stored } from './types.ts'
+import { attachment, lastPart, names, picture, realPath } from '../../core/pictures.ts'
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
 
