@@ -153,6 +153,7 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
   } catch (err) {
     if (isDamaged(err)) return replaceDamaged()
     log.error('database not opened', { path: at.database, err })
+    if (isBusy(err)) return { in: 'nothing', why: t('data.why.busy') }
     return { in: 'nothing', why: t('data.why.closed', { path: at.database, err: errorMessage(err) }) }
   }
 }

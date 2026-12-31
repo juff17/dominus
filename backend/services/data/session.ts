@@ -201,7 +201,6 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
     close: () => {
       if (isClosed) return
       isClosed = true
-      keepStateIn(null)
       for (const stop of stops) stop()
       try {
         giveBack()

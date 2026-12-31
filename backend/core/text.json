@@ -745,6 +745,7 @@
       "import": "The saved files couldn’t be moved into the database: {err}. Dominus tries again the next time it starts.",
       "newer": "Your data was saved by a newer version of Dominus. Update Dominus to use it. Nothing was changed.",
       "closed": "The database couldn’t be opened: {path}: {err}. Your data is still there, and Dominus tries again the next time it starts.",
+      "busy": "The Dominus that ran before is still finishing something, such as a push you approved. This one goes on once it is done.",
       "moving": "Your data is being moved by a command. Dominus comes back once it is done."
     },
     "notes": {

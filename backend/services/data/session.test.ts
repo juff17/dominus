@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { type TestContext, test } from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
-import { hasStateFile, readState, stateFolder, writeStateFile } from '../../core/state-file.ts'
+import { hasStateFile, keepStateIn, readState, stateFolder, writeStateFile } from '../../core/state-file.ts'
 import { backupsIn } from './backups.ts'
 import { type Box, box, quiet } from './old-state.test.ts'
 import { type Data, startData } from './session.ts'
@@ -15,13 +15,16 @@ type Told = [string, string][]
 async function started(t: TestContext, b: Box, more: Parameters<typeof startData>[0] = {}): Promise<{ data: Data; told: Told }> {
   const s = await startData({ at: b.at, kinds: b.kinds, log: quiet().log, watchers: () => [], ...more })
   if ('refused' in s) throw new Error(s.refused)
-  t.after(s.data.close)
+  t.after(() => {
+    s.data.close()
+    keepStateIn(null)
+  })
   const told: Told = []
   s.data.tell((title, message) => void told.push([title, message]))
   return { data: s.data, told }
 }
 
-test('once it is open, everything that reads and saves state goes to the database, and after it closes to the files again', async t => {
+test('once it is open, everything that reads and saves state goes to the database, and once it has closed a late save fails rather than change an old file', async t => {
   const b = box(t)
   const todos = b.path('agent-hub/todos.json')
   const had = readFileSync(todos, 'utf8')
@@ -30,7 +33,8 @@ test('once it is open, everything that reads and saves state goes to the databas
   assert.deepEqual([readState(todos), readFileSync(todos, 'utf8'), told], [{ found: true, value: { v: 1, items: [] } }, had, []])
   assert.equal(hasStateFile(b.path('agent-hub/hub.json')), true)
   data.close()
-  assert.deepEqual(readState(todos), { found: true, value: JSON.parse(had) })
+  assert.throws(() => writeStateFile(todos, { v: 1, items: ['late'] }), /not open/)
+  assert.equal(readFileSync(todos, 'utf8'), had)
 })
 
 test('files that could not be read are told by name, and only when they are found', async t => {

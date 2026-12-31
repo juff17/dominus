@@ -67,7 +67,7 @@ test('two starts at once: one imports, the other waits until it lets go and then
   const second = opened(t, b)
   void second.then(() => assert.ok(isFree, 'both had the database open'))
   const tooSoon = await openData({ ...world(b), waitMs: 60 })
-  assert.equal(tooSoon.in, 'nothing', 'one that waits too long gives up and says so')
+  assert.match('why' in tooSoon ? tooSoon.why : '', /still finishing something/, 'one that waits too long gives up and says so')
   isFree = true
   first.db.close()
   const { db, imported } = await second
