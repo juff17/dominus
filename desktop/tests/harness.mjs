@@ -28,6 +28,21 @@ export const clickToClose = button =>
     if (!/has been closed/.test(err.message)) throw err
   })
 
+export async function holdsPlace(scroller, seen, older) {
+  const topAfter = async scrollTo =>
+    scroller.evaluate(
+      (el, [row, to]) => {
+        if (to !== null) el.scrollTo(0, to)
+        return row.getBoundingClientRect().top
+      },
+      [await seen.elementHandle(), scrollTo],
+    )
+  const was = await topAfter(60)
+  await older.waitFor({ state: 'attached', timeout: 5000 })
+  const moved = Math.abs((await topAfter(null)) - was)
+  if (moved > 2) throw new Error(`what was on screen moved ${moved} px when the older part came in`)
+}
+
 export async function commentSource(page) {
   await page.getByRole('region', { name: 'Comment', exact: true }).getByText('Markdown', { exact: true }).click()
   return page.getByLabel('Body')

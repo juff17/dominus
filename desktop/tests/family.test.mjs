@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { launch, until } from './harness.mjs'
+import { holdsPlace, launch, until } from './harness.mjs'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const PR = pullUrl(77)
@@ -34,13 +34,13 @@ const KEPT = {
 const SAID = 'the session cookie had the wrong path.'
 const LONG = `${SAID}\n\n${'The cookie now covers the whole site, so a login lasts from page to page. '.repeat(8)}\n\n- One row of the list\n- The end of the message`
 
-function transcriptOfDone(claudeDir) {
+function transcriptOf(id, claudeDir) {
   const projects = join(claudeDir, 'projects')
-  return join(projects, readdirSync(projects, { recursive: true }).find(f => f.endsWith('s-done.jsonl')))
+  return join(projects, readdirSync(projects, { recursive: true }).find(f => f.endsWith(`${id}.jsonl`)))
 }
 
 function lengthenLastMessage(claudeDir) {
-  const file = transcriptOfDone(claudeDir)
+  const file = transcriptOf('s-done', claudeDir)
   writeFileSync(file, readFileSync(file, 'utf8').replace(SAID, JSON.stringify(LONG).slice(1, -1)))
 }
 
@@ -202,7 +202,7 @@ test('Monitors groups a PR’s monitor with the agents on it', async () => {
   assert.equal(await line.count(), 0)
   await shot('family-monitors-agent-whole')
   const next = { type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: `The tests pass too. ${'Each one ran twice. '.repeat(20)}That was the newest message.` }], stop_reason: 'end_turn' } }
-  appendFileSync(transcriptOfDone(t.w.box.claude), `${JSON.stringify(next)}\n`)
+  appendFileSync(transcriptOf('s-done', t.w.box.claude), `${JSON.stringify(next)}\n`)
   await whole.getByText('That was the newest message.').waitFor()
   await pane.getByRole('button', { name: 'Show Chat' }).click()
   await pane.getByRole('button', { name: 'Chat only' }).click()
@@ -245,6 +245,24 @@ test('a session keeps its merged and closed PRs, its ticket and its ended monito
   await titled('login-retry')
   await until('the links of the past session', showsAll)
   await shot('family-kept-past')
+})
+
+test('scrolling up in a past transcript reads the older turns by itself, and holds your place', async () => {
+  const turn = i => ({ type: 'assistant', timestamp: new Date(Date.now() - 600_000 + i).toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: `Turn ${i} of the past.` }], stop_reason: 'end_turn' } })
+  appendFileSync(transcriptOf('s-past', t.w.box.claude), Array.from({ length: 450 }, (_, i) => `${JSON.stringify(turn(i))}\n`).join(''))
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await titled('login-bug')
+  await page.locator('aside[aria-label=Agents] [data-past=s-past]').click()
+  const flow = page.getByRole('log', { name: 'Transcript, read-only' }).locator('.transcript-body')
+  const line = n => flow.getByText(`Turn ${n} of the past.`, { exact: true })
+  await line(449).waitFor()
+  await t.settled()
+  assert.equal(await line(249).count(), 0, 'nothing older is read until you scroll')
+  await holdsPlace(flow, line(251), line(249))
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await line(0).waitFor()
+  assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
 })
 
 test('each approval that waits shows under its agent, and opens where it is approved', async () => {
