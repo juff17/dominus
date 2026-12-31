@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { History, Past } from '../../agents/history.ts'
+import type { Snapshot } from '../../daemon/snapshot.ts'
 import type { Module } from '../../server/module.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'search-'))
@@ -17,6 +18,7 @@ const { joined } = await import('../../server/module.ts')
 const { logger } = await import('../../core/log.ts')
 const { createHub } = await import('../../daemon/context.ts')
 const { searchRoutes } = await import('./routes.ts')
+const { SEARCH_API } = await import('./api.ts')
 
 const CHATS = 300
 
@@ -35,7 +37,7 @@ test('while old chats are still being read the answer says so, and a new version
   const claudeDir = join(root, 'claude')
   const chats = pastChats(claudeDir)
   const modules: Module[] = []
-  const ctx = createHub({ log: logger('dominusd'), modules: () => modules, snapshot: ({ revs }) => ({ revs: revs() }) as unknown as ReturnType<Parameters<typeof createHub>[0]['snapshot']> })
+  const ctx = createHub({ log: logger('dominusd'), apis: [SEARCH_API], sendsChanges: () => true, modules: () => modules, snapshot: () => ({ at: 1, agents: [] }) as unknown as Snapshot })
   const past: Pick<History, 'list' | 'version'> = { list: () => chats, version: () => 'v1' }
   const part = searchRoutes(ctx, past, claudeDir, join(root, 'chats.db'), 0)
   modules.push(joined(part))
@@ -47,12 +49,12 @@ test('while old chats are still being read the answer says so, and a new version
     const { chats: found, isReading } = reply.json as { chats: { id: string }[]; isReading: boolean }
     return { ids: found.map(c => c.id), isReading }
   }
-  const revOf = () => ctx.snapshot().revs['search']
   assert.deepEqual(await search(), { ids: [], isReading: false }, 'nothing is read before the agents are known')
   ctx.setState({ at: 1, agents: [] } as unknown as Parameters<typeof ctx.setState>[0])
-  const before = revOf()
+  let onStale = () => {}
+  ctx.subscribe({ send: (_, data) => (data as { reads?: string[] }).reads?.includes('/v1/search') && onStale(), close: () => {} }, { takesChanges: true })
   const readAll = new Promise<void>(resolve => {
-    ctx.subscribe({ send: () => revOf() !== before && resolve(), close: () => {} })
+    onStale = resolve
   })
   assert.deepEqual(await search(), { ids: [], isReading: true })
   await readAll
