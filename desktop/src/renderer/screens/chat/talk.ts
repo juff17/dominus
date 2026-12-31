@@ -1,12 +1,13 @@
 import { useRef, useState } from 'preact/hooks'
-import { type Agent, messageOf, say, useLive } from '../../api.ts'
+import { type Agent, messageOf, say, useLive, useReadAgain } from '../../api.ts'
 import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
-import { send } from '../../endpoints.ts'
+import { send, urlOf } from '../../endpoints.ts'
 import type { Pasted } from '../../ui.tsx'
 import type { Typer } from '../terminal.tsx'
 import { NO_TALK, type Sending, type Talk, isArrived, merged, withOlder } from './model.ts'
 
 const POLL_MS = 1000
+const CALM_MS = 5000
 const SHOWN_MS = 5000
 
 const drafts = new Map<string, string>()
@@ -66,6 +67,8 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
   const { isUp } = useLive()
   const live = useRef(talk)
   const busy = useRef(false)
+  const isOutdated = useRef(false)
+  const pace = useRef(POLL_MS)
   const lastId = useRef(0)
   const keep = useWhileShown((next: Talk) => {
     live.current = next
@@ -76,25 +79,43 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
     setWhy(problem)
     setRead(true)
   })
-  const read = async () => {
+  const read = async (): Promise<void> => {
     if (busy.current) return
     busy.current = true
+    isOutdated.current = false
     try {
       const { version } = live.current
       const r = await send('GET /v1/agents/{agentId}/chat', { ...whose, ...(version ? { since: version } : {}) })
       if (r.status === 200) {
+        pace.current = r.body.isWatched ? CALM_MS : POLL_MS
         if (r.body.version !== version) keep(merged(live.current, r.body))
         heard(r.body.problem)
-      } else if (r.status !== 404 || subagent) heard(messageOf(r).message)
+      } else {
+        pace.current = POLL_MS
+        if (r.status !== 404 || subagent) heard(messageOf(r).message)
+      }
     } finally {
       busy.current = false
     }
+    if (isOutdated.current) await read()
   }
+  useReadAgain(isShown ? urlOf('GET /v1/agents/{agentId}/chat', { agentId: a.id }) : null, () => {
+    isOutdated.current = true
+    void read()
+  })
   useSync(() => {
     if (!isShown || !isUp) return null
-    void read()
-    const t = setInterval(() => void read(), POLL_MS)
-    return () => clearInterval(t)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let isOver = false
+    const next = async () => {
+      await read()
+      if (!isOver) timer = setTimeout(() => void next(), pace.current)
+    }
+    void next()
+    return () => {
+      isOver = true
+      clearTimeout(timer)
+    }
   }, [a.id, isShown, isUp, a.state, a.cmd])
 
   const paged = useWhileShown(setPaging)
@@ -122,6 +143,7 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       const before = firstOf(live.current)
       const r = await send('GET /v1/agents/{agentId}/chat', { ...whose, before })
       if (r.status === 200) {
+        heard(r.body.problem)
         if (firstOf(live.current) === before && holdPlace()) keep(withOlder(live.current, r.body))
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
       paged({ isLoading: false, hasFailed: r.status !== 200 })

@@ -1,12 +1,12 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, go, openAgent, useLive, useOnce } from '../../api.ts'
-import { type Got, actOn, useGot, useGotOn } from '../../endpoints.ts'
+import { type Got, actOn, useGotCurrent, useGotLast, useGotOn } from '../../endpoints.ts'
 import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
-import { aboutOf, actionOf, lookOfApproval } from '../approval-look.ts'
+import { aboutOf, actionOf, hasFailed, lookOfApproval } from '../approval-look.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
 import { Canvas } from '../diagrams.tsx'
@@ -53,7 +53,7 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Approval)
   const cols: Col<ProposalSummary>[] = [
     { key: 'glyph', width: '14px', cell: p => glyph(lookOfApproval(p)) },
-    { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), p.status === 'failed' ? STATE.failed.tone : undefined) },
+    { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), hasFailed(p) ? STATE.failed.tone : undefined) },
     { key: 'action', width: '110px', from: 420, cell: p => txt(actionOf(p).action, Tone.Quiet) },
     { key: 'where', width: '90px', from: 580, cell: p => txt(p.work.repo, Tone.Quiet, true) },
     { key: 'size', width: 'minmax(0, .6fr)', from: 700, cell: p => txt(actionOf(p).detail, Tone.Quiet, true) },
@@ -178,7 +178,7 @@ const reviewOf = (p: Pr): [string, Tone] => {
 const WHEEL = 'minmax(64px, max-content)'
 
 function Prs({ chrome }: WidgetProps) {
-  const r = useRead(useGot('GET /v1/prs'))
+  const r = useRead(useGotLast('GET /v1/prs'))
   const show = optionOf(chrome)
   const list = (r.data?.prs ?? []).filter(p => show === PrsShow.All || (show === PrsShow.Mine ? p.mine : p.review))
   const toReview = (r.data?.prs ?? []).filter(p => p.review).length
@@ -200,7 +200,7 @@ function Prs({ chrome }: WidgetProps) {
 }
 
 function Pipelines({ chrome }: WidgetProps) {
-  const r = useRead(useGot('GET /v1/pipelines'))
+  const r = useRead(useGotCurrent('GET /v1/pipelines'))
   const show = optionOf(chrome)
   const live = (r.data?.pipelines ?? []).filter(p => !p.isAged)
   const waits = (p: Pipeline) => p.gates.some(g => !g.isSkipped)
@@ -229,14 +229,14 @@ function Pipelines({ chrome }: WidgetProps) {
 }
 
 function Monitors({ chrome, peek, peeked }: WidgetProps) {
-  const r = useRead(useGot('GET /v1/monitors'))
+  const r = useRead(useGotLast('GET /v1/monitors'))
   const show = optionOf(chrome)
   const running = (r.data?.monitors ?? []).filter(m => m.group !== RunGroup.Ended)
   const list = running.filter(m => show === MonitorsShow.All || m.group === RunGroup.Needs)
   const needs = running.filter(m => m.group === RunGroup.Needs).length
   const on = isOn(peeked, PeekKind.Monitor)
-  const prs = useRead(useGot('GET /v1/prs')).data?.prs ?? []
-  const pipes = useRead(useGot('GET /v1/pipelines')).data?.pipelines ?? []
+  const prs = useRead(useGotLast('GET /v1/prs')).data?.prs ?? []
+  const pipes = useRead(useGotLast('GET /v1/pipelines')).data?.pipelines ?? []
   const tallyFor = (m: Running) => {
     const pr = prs.find(p => sameUrl(p.url) === sameUrl(m.url ?? ''))
     return pr ? tallyOfPr(pr.pipeline) : (pipes.find(p => p.url === m.url)?.tally ?? null)
@@ -266,7 +266,7 @@ const agentsOn = (t: Ticket) => Object.values(t.agents).filter((x): x is string 
 function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
-  const r = useRead(useGot('GET /v1/tickets'))
+  const r = useRead(useGotCurrent('GET /v1/tickets'))
   useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
   const show = optionOf(chrome)
   const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || (show === TicketsShow.Mine ? t.lane === Lane.Mine : !agentsOn(t).length))
@@ -301,7 +301,7 @@ type DraftRow = Draft
 
 function Drafts({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
-  const r = useRead(useGot('GET /v1/tickets/drafts'))
+  const r = useRead(useGotLast('GET /v1/tickets/drafts'))
   const list = (r.data?.drafts ?? []).filter(d => d.state !== DraftState.Filed)
   const ready = list.filter(d => d.state === DraftState.Ready).length
   const said = (d: DraftRow, word: string) => {
@@ -332,7 +332,7 @@ function TodoBox({ t }: { t: Todo }) {
 }
 
 function TodoList({ chrome }: WidgetProps) {
-  const r = useRead(useGot('GET /v1/todos', { done: false }))
+  const r = useRead(useGotCurrent('GET /v1/todos', { done: false }))
   const list = (r.data?.todos ?? []).filter(t => !t.doneAt)
   const cols: Col<Todo>[] = [
     { key: 'box', width: '14px', cell: t => <TodoBox t={t} /> },
@@ -399,7 +399,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
 }
 
 function DiagramsWidget({ chrome }: WidgetProps) {
-  const r = useRead(useGot('GET /v1/diagrams'))
+  const r = useRead(useGotLast('GET /v1/diagrams'))
   const session = r.data?.sessions.find(s => s.diagrams.length)
   const d = session?.diagrams[session.diagrams.length - 1]
   const shown = readShown(r, 'the diagrams') ?? (d ? null : empty('No diagrams yet.'))
@@ -463,7 +463,7 @@ export const OPENS: Record<WidgetType, { name: string; screen: Screen; tab?: str
 type Count = number | '–'
 export function useNeedsCount(): { needs: Count; working: Count; failed: Count; watching: Count } {
   const { snapshot } = useLive()
-  const pipes = useRead(useGot('GET /v1/pipelines'))
+  const pipes = useRead(useGotLast('GET /v1/pipelines'))
   const live = pipes.data ? pipes.data.pipelines.filter(p => !p.isAged) : null
   const c = snapshot?.counts
   const gates = live ? live.filter(p => p.gates.some(g => !g.isSkipped)).length : 0

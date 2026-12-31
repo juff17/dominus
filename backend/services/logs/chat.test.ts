@@ -26,7 +26,7 @@ function setup(o: { agents?: () => Agent[] | null; hub?: LogHub } = {}) {
     agents: o.agents ?? (() => state.agents),
     start: async env => (calls.push(`start ${env}`), { isOk: true, message: '', jobId: 'job-1' }),
     restart: async a => (calls.push(`restart ${a.jobId}`), { isOk: true, message: '', jobId: a.jobId ?? '' }),
-    turnsOf: () => turns,
+    turnsOf: async () => turns,
     now: () => at.now,
     log: logger('logs'),
     dir,
@@ -54,8 +54,8 @@ test('two comments sent as one prompt are each answered from the chat', () => {
   const a = s.c.comment('prod', selection.id, 'one?')
   const b = s.c.comment('prod', selection.id, 'two?')
   s.turns.push({ role: 'user', text: `${a.typed}\n${b.typed}`, at: s.at.now }, { role: 'assistant', text: 'Both are the same timeout.', at: s.at.now + 1 })
-  return s.c.open('prod').then(() => {
-    s.c.settle()
+  return s.c.open('prod').then(async () => {
+    await s.c.settle()
     assert.deepEqual([s.c.commentOf(a.comment.id)?.state, s.c.commentOf(b.comment.id)?.state], ['answered', 'answered'])
   })
 })
@@ -81,7 +81,7 @@ test('after a restart of dominusd it waits for the job list before starting a se
     agents: () => (isListed ? [agent({ stopped: true })] : null),
     start: async () => (calls.push('start'), { isOk: true, message: '', jobId: 'job-2' }),
     restart: async a => (calls.push(`restart ${a.jobId}`), { isOk: true, message: '', jobId: a.jobId ?? '' }),
-    turnsOf: () => [],
+    turnsOf: async () => [],
     now: () => first.at.now + 1000,
     log: logger('logs'),
     dir: first.dir,
@@ -145,7 +145,7 @@ test('a reply the chat answers in plain text is marked answered', async () => {
   s.at.now += 10_000
   const second = s.c.reply(first.comment.id, 'and api-2?')
   s.turns.push({ role: 'user', text: second.typed, at: s.at.now }, { role: 'assistant', text: 'api-2 too.', at: s.at.now + 1 })
-  s.c.settle()
+  await s.c.settle()
   assert.equal(s.c.commentOf(first.comment.id)?.state, 'answered')
 })
 

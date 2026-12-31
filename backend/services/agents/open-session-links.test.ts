@@ -49,26 +49,44 @@ test('a session stopped and resumed under a new job keeps its PR, ticket and mon
   const two = started()
   two.show(agent('s', { jobId: 'job-new' }))
   assert.deepEqual(two.seen(), { prs: ['#4'], tickets: ['AB-1'], monitors: ['api logs'] })
-  assert.deepEqual(two.links.of(past('s')).tickets, ['AB-1'], 'and its Past page has them too')
+  assert.deepEqual((await two.links.of(past('s'))).tickets, ['AB-1'], 'and its Past page has them too')
 })
 
-test('an older session, never saved, gets its links from approvals and its transcript, and keeps them when reopened', () => {
-  const projects = join(root, 'projects')
-  const dir = join(projects, root.replace(/[^a-zA-Z0-9]/g, '-'))
-  mkdirSync(dir, { recursive: true })
-  const line = (type: string, content: unknown) => JSON.stringify({ type, timestamp: '2026-12-01T10:00:00Z', message: { content } })
-  const arm = (id: string, description: string, command: string) => [
-    line('assistant', [{ type: 'tool_use', id, name: 'Monitor', input: { description, command } }]),
-    line('user', [{ type: 'tool_result', tool_use_id: id, content: `Monitor started (task ${id})` }]),
-  ]
+const projects = join(root, 'projects')
+const dir = join(projects, root.replace(/[^a-zA-Z0-9]/g, '-'))
+mkdirSync(dir, { recursive: true })
+const line = (type: string, content: unknown) => JSON.stringify({ type, timestamp: '2026-12-01T10:00:00Z', message: { content } })
+const arm = (id: string, description: string, command: string) => [
+  line('assistant', [{ type: 'tool_use', id, name: 'Monitor', input: { description, command } }]),
+  line('user', [{ type: 'tool_result', tool_use_id: id, content: `Monitor started (task ${id})` }]),
+]
+
+test('an older session, never saved, gets its links from approvals and its transcript, and keeps them when reopened', async () => {
   writeFileSync(join(dir, 'old.jsonl'), `${[...arm('m1', 'PR 8', `dominus-watch-pr ${url(8)}`), ...arm('m2', 'worker logs', 'tail -f x')].join('\n')}\n`)
 
   const one = started({ projects, linked: [{ url: url(7), title: 'Old', ticket: 'AB-7' }] })
   const old = past('old', { ticket: 'AB-6' })
-  one.links.carry(old)
+  await one.links.carry(old)
 
   const two = started()
   two.show(agent('old', { jobId: 'job-new' }))
   const seen = two.seen()
   assert.deepEqual([seen.prs.sort(), seen.tickets, seen.monitors], [['#7', '#8'], ['AB-6', 'AB-7'], ['worker logs']])
+})
+
+test('other work gets its turn while the links of a long older session are read, and two who ask at once get the same', async () => {
+  const long = Array.from({ length: 1200 }, (_, i) => line('user', `${i} ${'words '.repeat(1500)}`))
+  writeFileSync(join(dir, 'long.jsonl'), `${[...arm('m3', 'web logs', 'tail -f y'), ...long].join('\n')}\n`)
+  const { links } = started({ projects })
+  let turns = 0
+  let isDone = false
+  const turn = () => {
+    turns++
+    if (!isDone) setImmediate(turn)
+  }
+  setImmediate(turn)
+  const both = await Promise.all([links.of(past('long')), links.of(past('long'))])
+  isDone = true
+  assert.deepEqual(both.map(l => l.monitors.map(m => m.description)), [['web logs'], ['web logs']])
+  assert.ok(turns >= 8, `${turns} turns for 10 MB`)
 })

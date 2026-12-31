@@ -1,13 +1,13 @@
 import { sameUrl } from '../../../../backend/core/pr-label.ts'
-import { useGot } from '../endpoints.ts'
+import { useGotCurrent, useGotLast } from '../endpoints.ts'
 import type { Pipe } from './monitor-pipelines-model.ts'
 import { pipesAt } from './pipe-act-model.ts'
 import { PipelineRow } from './pipeline-row.tsx'
 import { sumOf, tallyOfChecks, tallyOfPr } from './wheel-model.ts'
 
 export function Pipelines({ pipes, url }: { pipes: Pipe[]; url: string }) {
-  const listed = useGot('GET /v1/pipelines').data?.pipelines ?? []
-  const prs = useGot('GET /v1/prs').data?.prs
+  const listed = useGotCurrent('GET /v1/pipelines').data?.pipelines ?? []
+  const prs = useGotLast('GET /v1/prs').data?.prs
   const pr = url ? prs?.find(p => sameUrl(p.url) === sameUrl(url)) : undefined
   return (
     <section class="pipe-rows" aria-label="Pipelines">

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { aboutOf, actionLine, drafts, forgetTyped, lookOfApproval, maySkipShots, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
+import { aboutOf, actionLine, drafts, forgetTyped, lookOfApproval, maySkipShots, nameOfApproval, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
 import { STATE } from '../states.ts'
 
 test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
   assert.equal(lookOfApproval({ kind: 'push', status: 'failed' }), STATE.failed)
   const waiting = lookOfApproval({ kind: 'push', status: 'pending' })
   assert.deepEqual([waiting.glyph, waiting.name], ['↑', STATE.needs.name])
+  assert.deepEqual(lookOfApproval({ kind: 'push', status: 'failed', isRunning: true }), waiting, 'one tried again has not failed yet')
 })
 
 test('an approval is titled by its PR or ticket, with what it does under it', () => {
@@ -20,6 +21,12 @@ test('an approval is titled by its PR or ticket, with what it does under it', ()
   const general = { kind: 'general', title: 'Comment on the PR', headline: null, about: { ref: '#42', title: '' } }
   assert.deepEqual([aboutOf(general), actionLine(general)], ['#42', 'Comment on the PR'])
   assert.equal(aboutOf({ kind: 'push', title: 'AB-80 · Push', headline: null }), 'AB-80 · Push')
+})
+
+test('a message about an approval names its PR or ticket and what it does, once', () => {
+  const headline = { subject: 'AB-80', action: 'Push', detail: '2 commits', ref: '#42' }
+  assert.equal(nameOfApproval({ kind: 'push', title: 'old', headline, about: { ref: '#42', title: 'Clearer names' } }), '#42: Clearer names · Push')
+  assert.equal(nameOfApproval({ kind: 'push', title: 'Push 2 commits', headline: null }), 'Push 2 commits')
 })
 
 test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {

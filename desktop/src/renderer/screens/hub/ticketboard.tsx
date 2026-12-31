@@ -2,7 +2,7 @@ import { TicketBoardShow } from '../../../../../backend/services/workspace/hub/l
 import { Ink, Pill } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Screen, State, go, useLive } from '../../api.ts'
-import { actOn, useGot } from '../../endpoints.ts'
+import { actOn, useGotCurrent } from '../../endpoints.ts'
 import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
@@ -20,7 +20,7 @@ import { Marked } from '../../icons.tsx'
 export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
 
 export function useCreateTicket({ chrome, peek }: WidgetProps): MenuAct | undefined {
-  const { data } = useGot('GET /v1/tickets')
+  const { data } = useGotCurrent('GET /v1/tickets')
   return data?.board && !chrome.editing ? { name: 'Create ticket', run: () => peek({ kind: PeekKind.NewTicket, id: '' }) } : undefined
 }
 
@@ -38,7 +38,7 @@ function boardShown(v: TicketView | null): Shown | null {
 export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
-  const r = useRead(useGot('GET /v1/tickets'))
+  const r = useRead(useGotCurrent('GET /v1/tickets'))
   useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
   const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>()
   const show = optionOf(chrome)

@@ -97,7 +97,7 @@ export const FEATURES = [
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/hubpanel.test.mjs', 'desktop/tests/hublogs.test.mjs', 'tests/e2e/hub.test.mjs'],
     tasks: [
       { does: 'Arrange the widgets', file: 'desktop/tests/tasks.test.mjs', test: 'arrange the Hub: drag a widget, make it taller, remove one, undo, and find it so again' },
-      { does: 'Settle an approval or a note without leaving it', file: 'desktop/tests/hubpanel.test.mjs', test: 'Hub: the panel closes once its approval or note is settled, and stays while one still waits' },
+      { does: 'Settle an approval or a note without leaving it', file: 'desktop/tests/hubpanel.test.mjs', test: 'Hub: the panel closes once its approval is sent or its note is settled, and one that failed opens again' },
     ],
     views: { hub: nav('hub') },
   },

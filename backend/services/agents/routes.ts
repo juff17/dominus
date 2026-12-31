@@ -97,10 +97,10 @@ export function agentRoutes(ctx: Context, svc: AgentServices, past: Pick<History
       return answer(200, { argv, cwd: a.cwd || homedir() })
     }),
 
-    serve('GET /v1/agents/{agentId}/transcript', ({ params: { agentId }, query: { cursor = null, limit }, answer }) => {
+    serve('GET /v1/agents/{agentId}/transcript', async ({ params: { agentId }, query: { cursor = null, limit }, answer }) => {
       const found = ctx.agent(agentId) ?? past.find(agentId, new Set(ctx.agents().map(a => a.id)))
       if (!found) throw notFound(t('desktop.api.agentGone'))
-      return answer(200, transcriptPage(found, cursor, limit))
+      return answer(200, await transcriptPage(found, cursor, limit))
     }),
 
     serve('GET /v1/agents/{agentId}/last-message', ({ params, answer }) => answer(200, { message: lastSaid(need(ctx, params.agentId)) })),

@@ -24,10 +24,11 @@ type Props<T extends { id: string }> = {
   first: number
   more?: string
   empty?: string
+  isReading?: boolean
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, look, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutOnRestart = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, look, rows, count = rows.length, total = rows.length, older, foot, selected, isSearching, isShutOnRestart = false, isTail = false, first, more = 'more', empty, isReading, children }: Props<T>) {
   const kept = isShutOnRestart ? sessionStorage : localStorage
   const [isExpanded, setExpanded] = useState(() => (kept.getItem(keyOf(id)) ?? (isShutOnRestart ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
@@ -53,7 +54,7 @@ export function SideGroup<T extends { id: string }>({ id, name, look, rows, coun
         <Pill>{count}</Pill>
       </button>
       {isOpen && shown.map(children)}
-      {isOpen && !rows.length && empty && <Empty isSmall>{empty}</Empty>}
+      {isOpen && !rows.length && empty && <Empty isSmall isLate={isReading}>{empty}</Empty>}
       {isOpen && (isAll || isSearching) && older}
       {isOpen && !isSearching && (hidden > 0 || (isAll && rows.length > first)) && (
         <button type="button" class="link more-btn" aria-expanded={isAll} onClick={() => setAll(!isAll)}>

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { CHOICES, QUESTIONS, chatIn, got, parserTalk, plans, reply, said, subagentIn, task, uses } from './chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from './chat-world.mjs'
 import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -57,6 +57,26 @@ test('the talk comes whole, then only what changed', async () => {
   assert.equal((await chat('s-work', '?before=-1')).status, 422)
 })
 
+test('a new line in a chat that was asked for is named on the stream, and one in another chat is not', async () => {
+  chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: parserTalk })
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
+  const first = (await chat('s-work')).body
+  assert.equal(first.isWatched, true)
+  const stream = d.events('/v1/events?changes=true')
+  const reads = () => stream.events.flatMap(e => e.data.reads ?? [])
+  try {
+    await stream.until(e => e.event === 'snapshot')
+    appendFileSync(transcriptIn(w, 's-done', 'api'), linesOf([reply('Not on screen.')]))
+    appendFileSync(transcriptIn(w, 's-work', 'web'), linesOf([reply('One more thing.')]))
+    await stream.until(e => e.data.reads?.includes('/v1/agents/s-work/chat'))
+    const { isWhole, items: news } = (await chat('s-work', `?since=${encodeURIComponent(first.version)}`)).body
+    assert.deepEqual([isWhole, news.map(i => i.text)], [false, ['One more thing.']])
+    assert.ok(!reads().includes('/v1/agents/s-done/chat'))
+  } finally {
+    stream.stop()
+  }
+})
+
 test('the talk carries the agent’s tasks and subagents, and each subagent’s own conversation', async () => {
   subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers', entries: [said('Find every caller'), uses('g1', 'Grep', { pattern: 'parse' })] })
   const talk = { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [said('Fix it'), ...plans('Fix the loop', 'Add a test'), ...task(1, 'in_progress'), uses('a1', 'Agent', { description: 'Check the callers', prompt: 'Find every caller' }), got('a1', 'Launched')] }
@@ -67,6 +87,16 @@ test('the talk carries the agent’s tasks and subagents, and each subagent’s 
   const own = (await chat('s-work', '?subagent=agent-1')).body
   assert.deepEqual(own.items.map(i => i.kind), ['you', 'tool'])
   assert.equal((await chat('s-work', '?subagent=agent-9')).status, 404)
+  const stream = d.events('/v1/events?changes=true')
+  try {
+    await stream.until(e => e.event === 'snapshot')
+    assert.equal((await chat('s-work', '?subagent=agent-1')).body.isWatched, true)
+    appendFileSync(join(transcriptIn(w, 's-work', 'web').replace(/\.jsonl$/, ''), 'subagents', 'agent-1.jsonl'), linesOf([{ ...reply('Two callers.'), isSidechain: true }]))
+    await stream.until(e => e.data.reads?.includes('/v1/agents/s-work/chat'))
+    assert.deepEqual((await chat('s-work', '?subagent=agent-1')).body.items.map(i => i.kind), ['you', 'tool', 'agent'])
+  } finally {
+    stream.stop()
+  }
   const { startedAt } = await stateOf('s-work')
   chatIn(w, { ...talk, startedAt: Date.now() + 60_000 })
   await until('the subagent of the process before to have stopped', async () => (await chat('s-work')).body.agents[0]?.state === 'stopped')

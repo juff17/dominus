@@ -41,7 +41,7 @@ const params = { agentId: 'The agent’s session id' }
 export const CHAT_API = {
   'GET /v1/agents/{agentId}/chat': {
     id: 'getChat', scope: 'read', tag, params,
-    dependsOn: [],
+    dependsOn: ['chat/{agentId}'],
     summary: 'The conversation with its tool calls, and what changed in it since',
     query: z.object({
       since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
@@ -62,6 +62,7 @@ export const CHAT_API = {
           tasks: z.array(Task).describe('The agent’s own task list, in order. A new list takes the place of one that is all done'),
           agents: z.array(Subagent).describe('The subagents that work now, and the ones started since your last message'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
+          isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells'),
         }),
       },
     },

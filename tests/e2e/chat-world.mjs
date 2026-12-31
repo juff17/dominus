@@ -10,10 +10,13 @@ export const reply = text => ({ type: 'assistant', timestamp: at(), message: { r
 export const uses = (id, name, input) => ({ type: 'assistant', timestamp: at(), message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' } })
 export const got = (id, content, toolUseResult = {}) => ({ ...said([{ type: 'tool_result', tool_use_id: id, content }]), toolUseResult })
 
+export const transcriptIn = (w, id, folder) => join(w.box.claude, 'projects', slug(join(w.root, 'projects', folder)), `${id}.jsonl`)
+export const linesOf = entries => entries.map(e => `${JSON.stringify(e)}\n`).join('')
+
 export function chatIn(w, { id, job, folder, entries, status = 'idle', startedAt = 0, ...screen }) {
   const session = join(w.box.claude, 'sessions', `${id}.json`)
-  const transcript = join(w.box.claude, 'projects', slug(join(w.root, 'projects', folder)), `${id}.jsonl`)
-  writeFileSync(`${transcript}.new`, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
+  const transcript = transcriptIn(w, id, folder)
+  writeFileSync(`${transcript}.new`, linesOf(entries))
   renameSync(`${transcript}.new`, transcript)
   writeFileSync(join(w.root, `chat-${job}.json`), JSON.stringify({ session, transcript, ...screen }))
   const since = Date.now()

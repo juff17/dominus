@@ -38,6 +38,7 @@ test('settling one opens the next, then the one before, then its monitor', () =>
   assert.equal(nextAfter(list, '2'), approvalKey('1'))
   assert.equal(nextAfter(list.slice(0, 1), '1'), 'a')
   assert.equal(nextAfter(list, 'gone'), undefined)
+  assert.equal(nextAfter(list, '1', () => false), 'a', 'its monitor when the rest is being sent')
 })
 
 test('only posts and jobs settle from the list; a push, a notice or an unknown kind opens first', () => {
@@ -53,6 +54,7 @@ test('a row says what it does and the text it would post, or why it failed', () 
   assert.deepEqual(rowText(ask('1', { kind: 'jira', headline: { ...headline, action: 'Jira comment', detail: '' }, about: { ref: 'ENG-1', title: 'Retry payouts' }, preview: 'Tested.' })), { top: 'ENG-1: Retry payouts', sub: 'Jira comment · Tested.', isFailed: false })
   assert.equal(rowText(ask('1', { isRunning: true })).sub, 'running…')
   assert.deepEqual(rowText(ask('1', { status: 'failed', preview: 'Fixed.', result: { isOk: false, message: 'no access', at: 1 } })), { top: '1', sub: 'no access', isFailed: true })
+  assert.deepEqual(rowText(ask('1', { status: 'failed', isRunning: true })), { top: '1', sub: 'running…', isFailed: false })
 })
 
 test('an approval’s key is told from a monitor’s', () => {

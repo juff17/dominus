@@ -8,6 +8,7 @@ type Version = { whole: string; items: ReadonlyMap<string, string> }
 export type StaleReads = {
   look: () => string[]
   touch: (topic: Topic, id?: string) => void
+  readsOf: (topic: Topic, id: string) => string[]
   versionOf: (topic: Topic) => string
 }
 type Read = { path: string; dependsOn: readonly DependsOn[] }
@@ -15,7 +16,7 @@ type Read = { path: string; dependsOn: readonly DependsOn[] }
 const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
 const NONE: Version = { whole: '', items: new Map() }
 
-const readsOf = (apis: readonly Api[]): Read[] =>
+const readsIn = (apis: readonly Api[]): Read[] =>
   apis.flatMap(a => Object.entries(a)).flatMap(([name, e]) => (name.startsWith('GET ') && e.dependsOn?.length ? [{ path: name.slice(4), dependsOn: e.dependsOn }] : []))
 
 function versionFrom(v: unknown): Version {
@@ -26,7 +27,7 @@ function versionFrom(v: unknown): Version {
 const idsBetween = (was: Version, now: Version): string[] => [...new Set([...was.items.keys(), ...now.items.keys()])].filter(id => was.items.get(id) !== now.items.get(id))
 
 export function staleReads({ apis, resources, log }: { apis: readonly Api[]; resources: () => readonly Resource[]; log: Logger }): StaleReads {
-  const reads = readsOf(apis)
+  const reads = readsIn(apis)
   let last = new Map<Topic, Version>()
   let touched = new Map<Topic, Set<string>>()
 
@@ -65,6 +66,7 @@ export function staleReads({ apis, resources, log }: { apis: readonly Api[]; res
       if (id !== undefined) ids.add(id)
       touched.set(topic, ids)
     },
+    readsOf: (topic, id) => reads.flatMap(r => namesFor(r, new Map([[topic, [id]]]))),
     versionOf: topic => last.get(topic)?.whole ?? '',
   }
 }

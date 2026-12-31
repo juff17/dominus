@@ -736,6 +736,7 @@ paths:
       x-scope: read
       summary: The conversation with its tool calls, and what changed in it since
       tags: [ Chat ]
+      x-depends-on: [ 'chat/{agentId}' ]
       parameters:
         - { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } }
         - in: query
@@ -778,7 +779,10 @@ paths:
                     items: { $ref: '#/components/schemas/ChatSubagent' }
                     description: The subagents that work now, and the ones started since your last message
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
-                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, mode ]
+                  isWatched:
+                    type: boolean
+                    description: For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells
+                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, mode, isWatched ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -5291,7 +5295,9 @@ components:
         - type: object
           properties:
             kind: { type: string, const: you }
-            n: { type: integer, description: 'Its place in the conversation, from 0. A tool call keeps its place when its result comes' }
+            n:
+              type: integer
+              description: Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes
             at: { type: number }
             text: { type: string }
             command: { type: string, description: 'The skill or command it ran, such as /dominus:check, or empty' }
@@ -5301,7 +5307,9 @@ components:
         - type: object
           properties:
             kind: { type: string, const: agent }
-            n: { type: integer, description: 'Its place in the conversation, from 0. A tool call keeps its place when its result comes' }
+            n:
+              type: integer
+              description: Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes
             at: { type: number }
             text: { type: string, description: Markdown }
           required: [ kind, n, at, text ]
@@ -5309,7 +5317,9 @@ components:
         - type: object
           properties:
             kind: { type: string, const: tool }
-            n: { type: integer, description: 'Its place in the conversation, from 0. A tool call keeps its place when its result comes' }
+            n:
+              type: integer
+              description: Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes
             at: { type: number }
             id: { type: string }
             name: { type: string }
@@ -5329,7 +5339,9 @@ components:
         - type: object
           properties:
             kind: { type: string, const: notice }
-            n: { type: integer, description: 'Its place in the conversation, from 0. A tool call keeps its place when its result comes' }
+            n:
+              type: integer
+              description: Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes
             at: { type: number }
             text: { type: string }
             isBad: { type: boolean }

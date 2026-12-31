@@ -1,6 +1,8 @@
-import { closeSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { setImmediate as othersTurn } from 'node:timers/promises'
 import { toolParts } from '../../agents/classify.ts'
+import { bytesNow } from '../../agents/lines.ts'
 import { plain, short } from '../../agents/text.ts'
 import { type JsonRecord, isRecord, readJsonFile, rec, records, str } from '../../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../../core/log.ts'
@@ -10,6 +12,7 @@ const log = logger('chat')
 
 const TAIL = 64 * 1024
 const DOING_CHARS = 120
+const AT_ONCE = 16
 const META = '.meta.json'
 const INTERRUPTED = '[Request interrupted'
 const HANDBACK = 'SubagentHandback'
@@ -22,13 +25,12 @@ export type Subagents = Map<string, Known>
 const logPath = (dir: string, id: string): string => join(dir, `${id}.jsonl`)
 
 function lastBytes(path: string, size: number): string {
-  const fd = openSync(path, 'r')
+  const file = openSync(path, 'r')
   try {
-    const buf = Buffer.alloc(Math.min(TAIL, size))
-    const n = readSync(fd, buf, 0, buf.length, size - buf.length)
-    return buf.subarray(0, n).toString('utf8')
+    const length = Math.min(TAIL, size)
+    return bytesNow(file, size - length, length).toString('utf8')
   } finally {
-    closeSync(fd)
+    closeSync(file)
   }
 }
 
@@ -78,7 +80,7 @@ function look(dir: string, id: string, was: Known | undefined, cwd: string): Kno
   return { ...about, tool: now.tool || (was?.tool ?? ''), said: now.said || (was?.said ?? ''), isCut: now.isCut }
 }
 
-export function readSubagents(dir: string, known: Subagents, cwd: string): void {
+export async function readSubagents(dir: string, known: Subagents, cwd: string): Promise<void> {
   let files: string[]
   try {
     files = readdirSync(dir)
@@ -86,13 +88,20 @@ export function readSubagents(dir: string, known: Subagents, cwd: string): void 
     if (errCode(err) !== 'ENOENT') warnOnce(log, 'subagents folder unreadable', err, { path: dir })
     return
   }
+  let read = 0
   for (const id of files.filter(f => f.endsWith(META)).map(f => f.slice(0, -META.length))) {
     try {
-      const now = look(dir, id, known.get(id), cwd)
+      const was = known.get(id)
+      const now = look(dir, id, was, cwd)
       if (now) known.set(id, now)
+      if (now && now.size !== was?.size) read++
     } catch (err) {
       if (errCode(err) !== 'ENOENT') warnOnce(log, 'subagent unreadable', err, { path: logPath(dir, id) })
     }
+    if (read < AT_ONCE) continue
+    read = 0
+    // ast-grep-ignore: await-in-loop
+    await othersTurn()
   }
 }
 

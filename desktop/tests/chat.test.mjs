@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CHOICES, QUESTIONS, chatIn, got, parserTalk, plans, reply, said, subagentIn, task, uses } from '../../tests/e2e/chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
 import { PNG, holdsPlace, launch, until } from './harness.mjs'
 
@@ -15,6 +15,9 @@ const open = async id => {
   await chat().waitFor()
 }
 
+const talkOf = n => Array.from({ length: n }, (_, i) => [said(`Question ${i}`), reply(`Answer ${i}`)]).flat()
+const firstPlace = async id => `before=${(await t.d.get(`/v1/agents/${id}/chat`)).body.items[0].n}`
+const placeOf = async at => Math.round((await at.boundingBox()).y)
 const starts = (id, description) => [uses(id, 'Agent', { description, prompt: description }), got(id, 'Launched')]
 const withHelpers = [...plans('Find where the line is lost', 'Fix the loop', 'Add tests', 'Test Windows newlines', 'Check the import', 'Update the changelog', 'Open the PR'), ...task(1, 'completed'), ...task(2, 'completed'), ...task(3, 'completed'), ...task(4, 'in_progress'), ...starts('a1', 'Check the callers of parse()'), ...starts('a2', 'Find loops with the same bug'), ...['a3', 'a4', 'a5', 'a6'].flatMap(id => starts(id, `Read part ${id}`))]
 
@@ -30,6 +33,7 @@ before(async () => {
       for (const id of ['a3', 'a4', 'a5', 'a6']) subagentIn(w, { id: 's-work', folder: 'web', agent: `agent-${id}`, call: id, name: `Read part ${id}`, isFinished: true, entries: [said('Read it'), reply('Nothing there.')] })
       subagentIn(w, { id: 's-perm', folder: 'api', agent: 'agent-7', call: 'a7', name: 'Read the test', isFinished: true, entries: [said('Read it'), reply('It waits a fixed time.')] })
       chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), ...plans('Find it'), ...task(1, 'completed'), ...starts('a7', 'Read the test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
+      writeFileSync(transcriptIn(w, 's-past', 'api'), linesOf(talkOf(300)))
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
     },
   })
@@ -99,6 +103,24 @@ test('chat: a subagent opens in place of the chat, read only, and Back to chat r
   await taken.click()
 })
 
+test('chat: what an open subagent writes shows soon after, long before the app would ask by itself', async () => {
+  await open('s-work')
+  await chat().getByRole('log', { name: 'Chat' }).getByRole('button', { name: /^Check the callers/ }).click()
+  const log = chat().getByRole('log', { name: /^Check the callers/ })
+  await log.getByText('Find every caller of parse()').waitFor()
+  await t.settled()
+  const file = join(transcriptIn(t.w, 's-work', 'web').replace(/\.jsonl$/, ''), 'subagents', 'agent-1.jsonl')
+  const from = performance.now()
+  for (let i = 0; i < 8; i++) {
+    appendFileSync(file, linesOf([{ ...reply(`Place ${i} is safe.`), isSidechain: true }]))
+    // ast-grep-ignore: await-in-loop
+    await log.getByText(`Place ${i} is safe.`).waitFor()
+  }
+  const ms = performance.now() - from
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+  assert.ok(ms < 4000, `8 lines, each written once the one before showed, took ${Math.round(ms)} ms. An app that only asks once a second takes 8000`)
+})
+
 test('chat: a subagent that ends while you watch shows its report, and the strip stops counting it', async () => {
   await open('s-work')
   const log = chat().getByRole('log')
@@ -120,6 +142,73 @@ test('chat: a / list Claude Code couldn’t give is asked for again the next tim
   await box().fill('/')
   await options().filter({ hasText: '/resume' }).first().waitFor()
   await box().fill('')
+})
+
+test('chat: each new line shows soon after it is written, long before the app would ask by itself', async () => {
+  await open('s-work')
+  await chat().getByText('Checking the callers.').waitFor()
+  await t.settled()
+  const from = performance.now()
+  for (let i = 0; i < 8; i++) {
+    appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply(`Caller ${i} is fine.`)]))
+    // ast-grep-ignore: await-in-loop
+    await chat().getByText(`Caller ${i} is fine.`).waitFor()
+  }
+  const ms = performance.now() - from
+  assert.ok(ms < 4000, `8 lines, each written once the one before showed, took ${Math.round(ms)} ms. An app that only asks once a second takes 8000`)
+})
+
+test('chat: older messages come in above what you read, also when a new line shows meanwhile', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: talkOf(150) })
+  await open('s-work')
+  await chat().getByText('Answer 149', { exact: true }).waitFor()
+  await t.settled()
+  const release = await t.holdReplies(await firstPlace('s-work'))
+  const first = chat().getByText('Question 111', { exact: true })
+  await chat().getByRole('log', { name: 'Chat' }).evaluate(el => el.scrollTo(0, 60))
+  const before = await placeOf(first)
+  await release.isHeld()
+  appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply('A new one below.')]))
+  await chat().getByText('A new one below.').waitFor({ state: 'attached' })
+  await release()
+  await chat().getByText('Question 70', { exact: true }).waitFor({ state: 'attached' })
+  assert.ok(Math.abs((await placeOf(first)) - before) <= 2, 'the message you were at is still there')
+})
+
+test('chat: scrolling up a long one with tool calls reaches its very first message, each message once', async () => {
+  const out = 'a line of output like any other\n'.repeat(250)
+  const entries = Array.from({ length: 400 }, (_, i) => [said(`Ask ${i}`), uses(`u${i}`, 'Bash', { command: `run ${i}` }), got(`u${i}`, out, { stdout: out }), reply(`Reply ${i}`)]).flat()
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  await flow.getByText('Reply 399', { exact: true }).waitFor()
+  await until('the first message', async () => {
+    await flow.evaluate(el => el.scrollTo(0, 0))
+    return (await flow.getByText('Ask 0', { exact: true }).count()) === 1
+  }, 30_000)
+  assert.deepEqual(await flow.getByText(/^Ask \d+$/).allInnerTexts(), entries.filter(e => typeof e.message.content === 'string').map(e => e.message.content))
+  assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
+})
+
+test('a past chat: older messages come in above the ones on screen, which are not drawn again', async () => {
+  await t.nav('session')
+  const past = t.page.locator('[data-past=s-past]')
+  const head = t.page.locator('[data-group=past] .side-group-head')
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+  await past.click()
+  const flow = t.page.getByRole('log', { name: 'Transcript, read-only' }).locator('.transcript-body')
+  const line = n => flow.getByText(`Question ${n}`, { exact: true })
+  await flow.getByText('Answer 299', { exact: true }).waitFor()
+  await t.settled()
+  await flow.evaluate(el => {
+    globalThis.redrawn = 0
+    new MutationObserver(list => (globalThis.redrawn += list.reduce((n, m) => n + [...m.removedNodes].filter(x => x.classList?.contains('turn')).length, 0))).observe(el, { childList: true })
+  })
+  await holdsPlace(flow, line(201), line(199))
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await line(0).waitFor()
+  assert.equal(await t.page.evaluate(() => globalThis.redrawn), 0)
+  assert.equal(await flow.getByText(/^Question \d+$/).count(), 300)
 })
 
 test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {
@@ -376,8 +465,13 @@ test('chat: a failed read of older messages is asked for once, then again on a c
   await failNext()
   await flow.evaluate(el => el.scrollTo(0, 0))
   await again.waitFor()
-  const was = await polls()
-  await until('two more polls', async () => (await polls()) > was + 1)
+  for (const text of ['One more', 'Two more']) {
+    // ast-grep-ignore: await-in-loop
+    const was = await polls()
+    appendFileSync(transcriptIn(t.w, 's-perm', 'api'), linesOf([reply(text)]))
+    // ast-grep-ignore: await-in-loop
+    await until('the chat to be read again', async () => (await polls()) > was)
+  }
   assert.equal(await t.app.evaluate(() => globalThis.failedReads), 1)
   await works()
   await again.click()
@@ -394,6 +488,26 @@ test('chat: a failed read of older messages is asked for once, then again on a c
   await row(200).waitFor()
 })
 
+test('chat: when the older messages come with a problem, the chat says so', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 200 }, (_, i) => reply(`Part ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  await flow.getByText('Part 199 of the talk.', { exact: true }).waitFor()
+  await t.settled()
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      const r = await real(e, method, path, ...rest)
+      if (!path.includes('before=')) return r
+      handlers.set('api:call', real)
+      return { ...r, body: { ...r.body, problem: 'The disk is gone' } }
+    })
+  })
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await flow.getByText('Couldn’t read the chat: The disk is gone').waitFor()
+})
+
 test('chat: older messages that arrive while another tab is open wait until you are back, in the same place', async () => {
   chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 240 }, (_, i) => reply(`Step ${i} of the talk.`)) })
   await open('s-perm')
@@ -401,7 +515,7 @@ test('chat: older messages that arrive while another tab is open wait until you 
   const step = n => flow.getByText(`Step ${n} of the talk.`, { exact: true })
   await step(239).waitFor()
   await t.settled()
-  const release = await t.holdReplies('before=160')
+  const release = await t.holdReplies(await firstPlace('s-perm'))
   await flow.evaluate(el => el.scrollTo(0, 60))
   await release.isHeld()
   await t.page.getByRole('tab', { name: /^Changes/ }).click()

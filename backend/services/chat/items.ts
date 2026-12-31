@@ -7,7 +7,7 @@ export type SubagentState = (typeof SubagentState)[keyof typeof SubagentState]
 export const TaskState = { Todo: 'todo', Doing: 'doing', Done: 'done' } as const
 export type TaskState = (typeof TaskState)[keyof typeof TaskState]
 
-const n = z.int().describe('Its place in the conversation, from 0. A tool call keeps its place when its result comes')
+const n = z.int().describe('Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes')
 const at = z.number()
 
 export const Question = z

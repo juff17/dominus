@@ -27,6 +27,10 @@ Agents run as the user, with no sandbox. Deny rules and the approval guard read 
 - `backend/agents/proposals.ts`: `withProposalLock` works only for short, synchronous work. Give it an async function, take it again inside itself, or run an approval under it, and the lock is lost without an error.
 - `backend/core/prompts/shared.ts`, `backend/core/prompts/ticket.ts`: the user can swap the work skill, so a fixed rule here says only what must come out, and where. How to do the work goes in the skill, and advice the user may drop goes in `GENERAL`, which they can edit.
 
+## What a page remembers
+
+- `desktop/src/renderer/endpoints.ts`: `useGotLast` can show an answer the backend has already said is out of date. Never fill a form, offer a choice or enable a button from it: use `useGotCurrent`, or `useGot` when even a change nobody has announced yet would do harm.
+
 ## Tests
 
 - `tests/e2e/`, `desktop/tests/`: add todos to a running world with `addTodos`, never by writing the file. The filer is its own process, and its next write drops an item added without the store's lock.

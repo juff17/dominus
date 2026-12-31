@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Status, Tone } from '../../../../../backend/services/logs/types.ts'
 import { D, Screen, go, messageOf, say, useLive } from '../../api.ts'
-import { send as request, useGot } from '../../endpoints.ts'
+import { send as request, useGotCurrent } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
@@ -65,7 +65,7 @@ export function Live() {
   const b = useStream(second, s.time, !isFollowing, keep)
   const env = first[0] ?? 'local'
   const chat = useChat(env)
-  const comments = useGot('GET /v1/logs/comments').data?.comments ?? []
+  const comments = useGotCurrent('GET /v1/logs/comments').data?.comments ?? []
   const watchers = useWatchers().data
   const found = useMemo(() => {
     const out = new Map<string, { id: string; watcher: string; watcherId: string }>()

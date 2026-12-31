@@ -1,7 +1,7 @@
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
-import { D, opened } from '../api.ts'
+import { D, First, opened } from '../api.ts'
 import type { Tickets } from '../../../../backend/services/tickets/api.ts'
-import { useGot, useGotIf } from '../endpoints.ts'
+import { useGotFirst, useGotLast } from '../endpoints.ts'
 import { ICON } from '../icons.tsx'
 import type { MoreAction } from './moreactions.tsx'
 
@@ -41,12 +41,12 @@ export function proposalLinks(pr: LinkedPr | null): MoreAction[] {
 }
 
 export function useTicketOf(): (key: string) => TicketOf[] {
-  const site = useGot('GET /v1/jira').data?.site.replace(/\/+$/, '')
+  const site = useGotLast('GET /v1/jira').data?.site.replace(/\/+$/, '')
   return key => (key && site ? [{ key, url: `${site}/browse/${encodeURIComponent(key)}` }] : [])
 }
 
 export function useTicketsOf(agentId: string | undefined): TicketOf[] {
-  const view = useGotIf(agentId, 'GET /v1/tickets')
+  const view = useGotFirst(First.Last, agentId, 'GET /v1/tickets')
   if (!agentId) return []
   const started = view.data?.sessions?.[agentId]
   return [...(started ? [started] : []), ...(view.data?.opened?.[agentId] ?? [])]

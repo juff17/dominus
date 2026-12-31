@@ -1,5 +1,5 @@
 import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useLive, useNav } from '../api.ts'
-import { useGot } from '../endpoints.ts'
+import { useGotCurrent } from '../endpoints.ts'
 import { Ink, Row, Tag } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { MONITORS, Tone } from '../states.ts'
@@ -14,7 +14,7 @@ const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 export function useMonitorRows(ql = '') {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const all = useGot('GET /v1/monitors').data?.monitors ?? []
+  const all = useGotCurrent('GET /v1/monitors').data?.monitors ?? []
   const ownerOf = (m: Running) => snapshot?.agents.find(x => x.id === m.agentId)
   const matches = (m: Running) => {
     const owner = ownerOf(m)

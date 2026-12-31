@@ -1,10 +1,11 @@
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
 import type { HookedId } from './coders/coder.ts'
 import { hooked } from './coders/hooked.ts'
+import { IN_BACKGROUND, linesFrom, withFile } from './lines.ts'
 import type { Session } from './sessions.ts'
 
 const log = logger('watch')
@@ -169,4 +170,14 @@ export function readLines(t: Transcript, text: string, path = '', coder?: Hooked
       warnOnce(log, 'transcript line skipped', err, { path })
     }
   }
+}
+
+export async function readWhole(projects: string, s: SessionRef): Promise<Transcript> {
+  const t = emptyTranscript()
+  const path = findTranscript(projects, s)
+  if (!path) return t
+  await withFile(path, async file => {
+    for await (const { lines } of linesFrom(file, 0, fstatSync(file).size, IN_BACKGROUND)) for (const { text } of lines) readLines(t, text, path, s.coder)
+  })
+  return t
 }

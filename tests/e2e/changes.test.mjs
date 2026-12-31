@@ -131,6 +131,7 @@ test('switched off in settings.json, every message is whole again, with its numb
     const told = await stream.until(e => e.data.reads?.includes('/v1/todos'))
     assert.equal(told.event, 'snapshot')
     assert.ok(told.data.agents.length && told.data.seq > 1)
+    assert.equal((await api.get('/v1/agents/s-work/chat')).body.isWatched, false, 'the app asks for chat news by itself, as each line would send the whole state')
     assert.ok(!stream.events.some(e => e.event === 'changes'))
   } finally {
     stream.stop()
