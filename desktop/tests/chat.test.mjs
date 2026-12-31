@@ -65,6 +65,23 @@ test('the ring turns while an agent works, and holds still on a count and with r
   assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
 })
 
+test('the words shimmer while an agent works, and hold still on a heading and with reduced motion', async () => {
+  const moving = at => at.first().evaluate(n => getComputedStyle(n).animationName)
+  const line = () => chat().getByRole('status').getByText('Working ·')
+  const card = () => t.page.locator('section[aria-label=Working] [data-agent=s-work] .card-doing')
+  const badge = () => t.page.locator('.session-name .badge .ellipsis')
+  await open('s-work')
+  assert.equal(await moving(line()), 'shimmer')
+  assert.equal(await moving(badge()), 'shimmer')
+  await t.page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await moving(line()), 'none')
+  assert.equal(await moving(badge()), 'none')
+  await t.page.emulateMedia({ reducedMotion: 'no-preference' })
+  await t.nav('board')
+  assert.equal(await moving(card()), 'shimmer')
+  assert.equal(await moving(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), 'none')
+})
+
 test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {
   await open('s-work')
   const options = () => chat().getByRole('option')

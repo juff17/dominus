@@ -30,6 +30,7 @@
 .chat-answers dt { font-size: var(--text-sm); }
 .chat-answers dd { margin: 0; overflow-wrap: anywhere; }
 .chat-live { min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: var(--text-sm); }
+.chat-doing { margin-left: 4px; }
 .chat-says { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius-lg); background: var(--card); font-size: var(--text-sm); }
 .chat-ask { min-height: 0; padding: 12px; border: 1px solid var(--warn-line); border-radius: var(--radius-lg); background: var(--card); display: flex; flex-direction: column; gap: 10px; }
 .chat-ask > header, .chat-ask > footer { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }

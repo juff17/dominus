@@ -29,6 +29,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A ticket is drawn from `ticket-marks.tsx`:** `TicketKey`, `TypeIcon`, `JiraIcon` and `Epic`. The icons are the tracker's own, and the word stands in when one won't load. An epic is a `Chip` in a color from `epicColors`.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
 - **The working ring turns** wherever something runs right now. It holds still in headings, counts and the event history, and when the system asks for less motion.
+- **Words shimmer while they say what an agent is doing now:** a light runs along them, left to right. A `Badge` with the working ring does it by itself, and other lines take `shimmer`. It holds still wherever the ring does.
 - **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
 - **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one. Pass `onClose` for tabs the user can close, as in the terminal panel. Tabs that can grow without end stay on one line: `fitTabs` picks the ones that show, and a list button holds them all.
 - **A box to write to an agent in is `PromptBox`,** with the mic, the sound wave and the thumbnails built in. Pass `pictures` where images reach the agent, `send` for a round Send inside the box, or leave `send` out when the dialog has its own button.

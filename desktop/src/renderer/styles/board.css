@@ -9,7 +9,7 @@
 .card-head .agent-where, .card-head .agent-where .sub { font-size: var(--text-xs); }
 .card-head b, .card-top b { font-weight: 500; }
 .card-top { display: flex; align-items: flex-start; gap: 8px; }
-.card-doing { color: var(--sub); }
+.card-doing { align-self: flex-start; max-width: 100%; color: var(--sub); }
 .card-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .mon-row { display: grid; grid-template-columns: 104px 62px minmax(0, 1.1fr) minmax(0, 2fr) 40px 140px; align-items: center; column-gap: 12px; padding: 4px 2px; border-radius: var(--radius-md); }
 .mon-row b { font-weight: 500; }

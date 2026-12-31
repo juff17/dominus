@@ -83,8 +83,9 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
               <Ink tone={Tone.Info}>
                 <Glyph mark={STATE.working.glyph} />
               </Ink>
-              <span class="nowrap">Working · {ago(a.stateSince)}</span>
-              <span class="mono ellipsis">{a.cmd}</span>
+              <span class="ellipsis shimmer">
+                Working · {ago(a.stateSince)} <span class="mono chat-doing">{a.cmd}</span>
+              </span>
             </div>
           )}
           {talk.queued.map((text, i) => (

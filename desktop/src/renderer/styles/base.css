@@ -32,6 +32,7 @@ h2, h3 { margin: 0; }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px var(--accent-line); } 100% { box-shadow: 0 0 0 4px transparent; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .small { font-size: var(--text-sm); }
 .col { display: flex; flex-direction: column; }
 .app-page { flex: 1; min-height: 0; display: flex; }
@@ -47,4 +48,5 @@ h2, h3 { margin: 0; }
 .glyph.lead { margin-right: 5px; }
 @media (prefers-reduced-motion: no-preference) {
   .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s linear infinite; }
+  .shimmer, .badge:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) > .turns + .ellipsis { background: linear-gradient(100deg, currentColor 40%, var(--fg) 50%, currentColor 60%) 0 0 / 250% 100% text; -webkit-text-fill-color: transparent; animation: shimmer 2s linear infinite; }
 }
