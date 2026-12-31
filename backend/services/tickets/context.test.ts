@@ -36,6 +36,7 @@ function fakeWorld(dir: string) {
     assign: async () => ({ ok: true, value: null }),
   }
   const w: World = {
+    sandboxHost: () => null,
     env: () => ENV,
     envSet: () => setup.env,
     envFile: join(dir, '.env'),

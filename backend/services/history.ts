@@ -30,7 +30,7 @@ export type ReopenWorld = {
   now?: () => number
   home?: string
   fetchFirst?: () => boolean
-  sandboxHost?: (localSockets: boolean) => string | null
+  sandboxHost: (localSockets: boolean) => string | null
   onReopen?: (p: Past) => void
   values?: () => Readonly<Record<string, unknown>>
 }

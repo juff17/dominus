@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { isRecord, readJson, readJsonFile, records, str, writeAtomic } from '../core/json.ts'
+import { isRecord, readJson, rec, records, str, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { withFileLock } from '../core/state-file.ts'
+import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
 import { type Keyring, systemKeyring } from './keyring.ts'
 
@@ -70,15 +70,14 @@ export type Place = { file?: string; keyring?: Keyring | null }
 
 function open({ file = environmentsFile(), keyring = keyringNow() }: Place) {
   const fileSecrets = (): Record<string, string> => {
-    const v = readJsonFile(secretsFile(file), log, 'environment secrets unreadable')
     const out: Record<string, string> = Object.create(null)
-    if (isRecord(v)) for (const [k, x] of Object.entries(v)) if (typeof x === 'string') out[k] = x
+    for (const [k, x] of Object.entries(readStateFile({ file: secretsFile(file), parse: rec, log, unreadable: 'environment secrets unreadable' }))) if (typeof x === 'string') out[k] = x
     return out
   }
   const changeFile = (change: (all: Record<string, string>) => void): void => {
     const all = fileSecrets()
     change(all)
-    writeAtomic(secretsFile(file), `${JSON.stringify(all, null, 2)}\n`, 0o600)
+    writeStateFile(secretsFile(file), all, true)
   }
   return {
     file,

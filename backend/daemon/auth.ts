@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { file } from '../core/contract.ts'
-import { isRecord, readJsonFile, writeAtomic } from '../core/json.ts'
+import { isRecord, writeAtomic } from '../core/json.ts'
 import { logger, onceLogger } from '../core/log.ts'
+import { readStateFile, writeStateFile } from '../core/state-file.ts'
 
 export const Scope = { Read: 'read', Act: 'act', Propose: 'propose', Spawn: 'spawn', Approve: 'approve', Admin: 'admin', Local: 'local', Terminal: 'terminal' } as const
 export type Scope = (typeof Scope)[keyof typeof Scope]
@@ -83,13 +84,10 @@ export function readMinted(v: unknown): Minted[] {
   })
 }
 
-function fileStore(path = file('apiTokens')): MintedStore {
+export function fileStore(path = file('apiTokens')): MintedStore {
   return {
-    load: () => {
-      const v = readJsonFile(path, onceLogger(log), 'minted tokens unreadable')
-      return v === undefined ? [] : readMinted(v)
-    },
-    save: list => writeAtomic(path, `${JSON.stringify({ tokens: list }, null, 2)}\n`, 0o600),
+    load: () => readStateFile({ file: path, parse: readMinted, log: onceLogger(log), unreadable: 'minted tokens unreadable' }),
+    save: list => writeStateFile(path, { tokens: list }, true),
   }
 }
 

@@ -135,7 +135,10 @@ test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s'
 test('the sandbox protects the state folder the contract names', () => {
   const state = `${contract.dirs.state.fallback}/${contract.dirs.state.name}`
   const sandboxJson = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-  assert.ok(sandboxJson.allowWrite.includes(state))
+  for (const [name, f] of Object.entries(contract.files)) {
+    const path = `${contract.dirs[f.dir].fallback}/${contract.dirs[f.dir].name}/${f.path}`
+    if (f.dir === 'state') assert.deepEqual(sandboxJson.allowWrite.filter(w => path === w || path.startsWith(`${w}/`)), [], `${name} is under a folder the sandbox opens`)
+  }
   assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
 })
 

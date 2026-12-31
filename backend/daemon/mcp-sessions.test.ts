@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 
@@ -51,7 +51,11 @@ test('the next dominusd still counts the sessions connected to the one before, u
   assert.equal(next.inUse(), false)
   assert.equal(mcpSessions(startOf, file).inUse(), false, 'a pid used again is not the session that was saved')
   writeFileSync(file, '{ broken')
-  assert.equal(mcpSessions(startOf, file).inUse(), false)
+  const after = mcpSessions(startOf, file)
+  assert.equal(after.inUse(), false)
+  after.tokenFor(10)
+  assert.equal(mcpSessions(startOf, file).inUse(), true)
+  assert.deepEqual(readdirSync(dirname(file)).filter(f => f.includes('.broken-')).map(f => readFileSync(join(dirname(file), f), 'utf8')), ['{ broken'])
 })
 
 test('a running process has a start, an ended one does not', async () => {

@@ -80,6 +80,54 @@ test('events: a snapshot first, then each action result', async () => {
   }
 })
 
+test('a change reaches the app at once, not at the next one-second refresh', async () => {
+  const ev = d.events()
+  const revOf = () => ev.events.findLast(e => e.event === 'snapshot')?.data.revs['/v1/todos']
+  const took = []
+  const added = []
+  try {
+    await until('the first snapshot', async () => revOf())
+    for (const n of Array.from({ length: 9 }, (_, i) => i)) {
+      const was = revOf()
+      const asked = performance.now()
+      // ast-grep-ignore: await-in-loop
+      const { status, body } = await post('/v1/todos', { title: `Quick ${n}`, folder: join(w.root, 'projects', 'api') })
+      assert.equal(status, 201)
+      // ast-grep-ignore: await-in-loop
+      while (revOf() === was && performance.now() - asked < 5000) await new Promise(r => setTimeout(r, 2))
+      took.push(Math.round(performance.now() - asked))
+      added.push(body.id)
+    }
+  } finally {
+    ev.stop()
+    await Promise.all(added.map(id => del(`/v1/todos/${id}`)))
+  }
+  assert.ok(took.filter(ms => ms < 400).length >= 7, `took ${took.join(', ')} ms`)
+})
+
+test('an agent that starts or stops working shows at once too', async () => {
+  const path = join(w.box.claude, 'sessions', 's-done.json')
+  const was = readFileSync(path, 'utf8')
+  const ev = d.events()
+  const isAt = status => ev.events.findLast(e => e.event === 'snapshot')?.data.agents.some(a => a.id === 's-done' && (a.state === 'working') === (status === 'busy'))
+  const took = []
+  try {
+    await until('the first snapshot', async () => isAt('idle'))
+    for (const n of Array.from({ length: 8 }, (_, i) => i)) {
+      const status = n % 2 ? 'idle' : 'busy'
+      const at = performance.now()
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(was), status, statusUpdatedAt: Date.now() }))
+      // ast-grep-ignore: await-in-loop
+      while (!isAt(status) && performance.now() - at < 5000) await new Promise(r => setTimeout(r, 2))
+      took.push(Math.round(performance.now() - at))
+    }
+  } finally {
+    ev.stop()
+    writeFileSync(path, was)
+  }
+  assert.ok(took.filter(ms => ms < 400).length >= 6, `took ${took.join(', ')} ms`)
+})
+
 test('refusals: no such route, a method it lacks, a body that is not JSON', async () => {
   assert.equal((await d.get('/v1/nothing')).status, 404)
   assert.equal((await d.call('DELETE', '/v1/health')).status, 405)

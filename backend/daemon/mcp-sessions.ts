@@ -1,8 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { num, readJsonFile, rec, records, str } from '../core/json.ts'
+import { num, rec, records, str } from '../core/json.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { procStart, readStat, statFields } from '../core/procfs.ts'
-import { writeStateFile } from '../core/state-file.ts'
+import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { RouteScope } from './auth.ts'
 import { CALLER_HEADER, callerPidOf, unknownCaller } from './caller.ts'
 import { Problem, type Route, ok, route } from './http.ts'
@@ -24,7 +24,7 @@ export function processStart(pid: number): string | null {
 }
 
 function savedIn(path: string): Map<number, string> {
-  const saved = records(rec(readJsonFile(path, log, 'connected sessions unreadable')).sessions)
+  const saved = records(readStateFile({ file: path, parse: rec, log, unreadable: 'connected sessions unreadable' }).sessions)
   return new Map(saved.flatMap(s => (num(s.pid) > 0 && str(s.start) ? [[num(s.pid), str(s.start)] as const] : [])))
 }
 

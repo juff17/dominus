@@ -4429,7 +4429,18 @@ components:
         coder: { type: string, enum: [antigravity], description: "The coding agent it runs, when that isn't Claude Code; left out for Claude Code" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
+        stopped: { type: boolean, description: "Only its record is left, so it can be started again; left out otherwise" }
         isStopped: { type: boolean }
+        draftWriter: { type: boolean, description: Started to write a ticket draft }
+        lastWatch:
+          type: object
+          description: "A watcher's last watch, once none runs; left out otherwise"
+          required: [kind, command, event, endedAt]
+          properties:
+            kind: { type: string }
+            command: { type: string }
+            event: { type: ['object', 'null'] }
+            endedAt: { type: number }
         isStarting: { type: boolean, description: "Its process runs but has opened no session yet; left out otherwise" }
         failed: { type: boolean, description: "Its background job died mid-turn, so closing it removes it; left out otherwise" }
         lane:
@@ -4936,7 +4947,7 @@ components:
 
     ProposalSummary:
       type: object
-      required: [id, kind, status, at, title, headline, about, preview, agentId, isRunning, isEditable, canAlways, result]
+      required: [id, kind, status, at, title, headline, about, preview, agentId, isRunning, isEditable, isOnApprovals, canAlways, result, work]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
@@ -4973,6 +4984,7 @@ components:
         agentId: { type: [string, 'null'] }
         isRunning: { type: boolean }
         isEditable: { type: boolean, description: Its text may be changed before approving }
+        isOnApprovals: { type: boolean, description: "Waits in Approvals, and is counted in `counts.proposals`; false for a kind only Monitors shows" }
         canAlways: { type: boolean, description: Approve always is offered }
         result:
           type: ['object', 'null']
@@ -4981,6 +4993,7 @@ components:
             isOk: { type: boolean }
             message: { type: string }
             at: { type: number }
+        work: { $ref: '#/components/schemas/Work' }
 
     SettledApproval:
       type: object
@@ -5018,24 +5031,28 @@ components:
               isDropped: { type: boolean, description: You left it out when you approved the push }
         agentId: { type: [string, 'null'], description: The session that proposed it }
         work:
-          type: object
           description: The work it belongs to, with the names as they were when it settled
-          required: [repo, forge, mr, ticket, branch, base, worktree, agent]
+          allOf: [{ $ref: '#/components/schemas/Work' }]
+
+    Work:
+      type: object
+      description: "What a proposal is part of. A field is '' when it isn't known or doesn't apply"
+      required: [repo, forge, mr, ticket, branch, base, worktree, agent]
+      properties:
+        repo: { type: string }
+        forge: { type: string }
+        mr:
+          type: ['object', 'null']
+          required: [ref, title, url]
           properties:
-            repo: { type: string }
-            forge: { type: string }
-            mr:
-              type: ['object', 'null']
-              required: [ref, title, url]
-              properties:
-                ref: { type: string }
-                title: { type: string }
-                url: { type: string }
-            ticket: { type: string }
-            branch: { type: string }
-            base: { type: string }
-            worktree: { type: string }
-            agent: { type: string }
+            ref: { type: string }
+            title: { type: string }
+            url: { type: string }
+        ticket: { type: string }
+        branch: { type: string }
+        base: { type: string }
+        worktree: { type: string }
+        agent: { type: string, description: The title of the session that proposed it }
 
     Proposal:
       allOf:
@@ -5054,6 +5071,12 @@ components:
               properties:
                 path: { type: string }
                 line: { type: integer }
+                side: { type: string, enum: [LEFT, RIGHT], description: "RIGHT for the new file, LEFT for the old one" }
+                sha: { type: string, description: The commit it is pinned to }
+                refs: { type: object, description: "GitLab only: the diff's base, start and head commits", additionalProperties: { type: string } }
+                old_path: { type: string, description: GitLab only }
+                new_path: { type: string, description: GitLab only }
+                lines: { type: array, items: { type: integer }, description: "GitLab only: the line's numbers in the old and new file, when the change kept it" }
                 url: { type: ['string', 'null'], description: "The comment's line in the PR's diff on the web (its file, for a GitLab line the change added or removed)" }
                 around:
                   type: array
@@ -5140,6 +5163,7 @@ components:
               add: { type: integer }
               del: { type: integer }
               binary: { type: boolean }
+              untracked: { type: boolean, description: New and not yet added }
               viewed: { type: boolean, description: 'Marked Viewed as the file is at the push''s head: on a push''s whole file list only' }
               review: { $ref: '#/components/schemas/FileReview' }
         diff: { type: string, description: Unified diff text }
@@ -5404,6 +5428,7 @@ components:
         title: { type: string }
         draft: { type: boolean }
         author: { type: string }
+        isBot: { type: boolean, description: A bot opened it; left out otherwise }
         head: { type: string }
         base: { type: string }
         createdAt: { type: number }
@@ -5526,6 +5551,7 @@ components:
         failed: { type: string }
         at: { type: number }
         settledAt: { type: number, description: "When one that ended did: what Keep finished counts from" }
+        updated: { type: string, description: "When its forge last changed it, as the forge writes it" }
         isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out" }
         pr: { type: string }
         prRef: { type: string }
@@ -5965,6 +5991,7 @@ components:
                   name: { type: string }
                   phase: { type: string, enum: [todo, doing, done] }
                   started: { type: boolean }
+                  statusIds: { type: array, items: { type: string }, description: The Jira statuses it shows }
         links:
           type: object
           description: Each ticket's agents by role, as the session names (and jobs) they were started as, kept 30 days and after that while the agent is listed

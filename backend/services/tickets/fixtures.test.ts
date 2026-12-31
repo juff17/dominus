@@ -85,6 +85,7 @@ export function fakeWorld(dir: string) {
     assign: async () => ({ ok: true, value: null }),
   }
   const w: World = {
+    sandboxHost: () => null,
     env: () => ENV,
     envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
     envFile: join(dir, '.env'),

@@ -76,6 +76,23 @@ export function validate(schema, value, at = '$', nullIsLeftOut = false) {
   return errs
 }
 
+const variants = schema => {
+  const s = resolve(schema)
+  return s ? [s, ...[...(s.allOf ?? []), ...(s.oneOf ?? []), ...(s.anyOf ?? [])].flatMap(variants)] : []
+}
+
+export function unlisted(schema, value, at = '$') {
+  if (!value || typeof value !== 'object') return []
+  const all = Array.isArray(schema) ? schema.flatMap(variants) : variants(schema)
+  if (Array.isArray(value)) return value.flatMap((v, i) => unlisted(all.flatMap(s => s.items ?? []), v, `${at}[${i}]`))
+  const isOpen = !all.some(s => s.properties) || all.some(s => s.additionalProperties)
+  return Object.entries(value).flatMap(([k, v]) => {
+    const under = all.flatMap(s => (s.properties && Object.hasOwn(s.properties, k) ? [s.properties[k]] : typeof s.additionalProperties === 'object' ? [s.additionalProperties] : []))
+    if (under.length) return unlisted(under, v, `${at}.${k}`)
+    return isOpen ? [] : [`${at}: ${k} is served but not in docs/api/openapi.yaml: add it there`]
+  })
+}
+
 export const nameOf = o => `${o.method} ${o.path}`
 
 export function check(method, url, res) {
@@ -89,7 +106,7 @@ export function check(method, url, res) {
   const media = r.content[type]
   if (!media) return [`${method} ${o.path} ${res.status}: ${type} is not one of ${Object.keys(r.content).join(', ')}`]
   if (!type.includes('json')) return []
-  return validate(media.schema, res.body).map(e => `${method} ${o.path} ${res.status} ${e}`)
+  return [...validate(media.schema, res.body), ...unlisted(media.schema, res.body)].map(e => `${method} ${o.path} ${res.status} ${e}`)
 }
 
 export const checkOpened = (url, res) => check('GET', url, { status: res.statusCode, type: res.headers['content-type'] ?? '', raw: Buffer.alloc(0) })

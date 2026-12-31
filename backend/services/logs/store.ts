@@ -1,10 +1,9 @@
-import { copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir } from '../../core/contract.ts'
-import { isRecord, num, readJson, rec, records, str } from '../../core/json.ts'
-import { Level, type Logger, errorMessage } from '../../core/log.ts'
+import { isRecord, num, rec, records, str } from '../../core/json.ts'
+import { Level, type Logger } from '../../core/log.ts'
 import { LEVELS, type LogLine, LogLineKind } from '../../core/logline.ts'
-import { writeStateFile } from '../../core/state-file.ts'
+import { isUnread, readStateFile, writeStateFile } from '../../core/state-file.ts'
 
 export const DAY = 24 * 3600_000
 export const centerDir = (): string => join(dir('state'), 'log-center')
@@ -20,44 +19,35 @@ export type Collection<T extends { id: string }> = {
 }
 
 export function collection<T extends { id: string }>(file: string, parse: (v: Record<string, unknown>) => T | null, log: Pick<Logger, 'warn' | 'error'>): Collection<T> {
-  const read = readJson(file)
-  if (!read.found && !read.missing) {
-    log.error('saved logs data unreadable', { path: file, err: errorMessage(read.err) })
-    try {
-      copyFileSync(file, `${file}.broken`)
-    } catch (err) {
-      log.warn('broken file not kept', { path: file, err: errorMessage(err) })
-    }
-  }
-  const saved = rec(read.found ? read.value : null)
+  const saved = readStateFile({ file, parse: rec, log: { warn: log.error }, unreadable: 'saved logs data unreadable' })
+  const isBroken = isUnread(file)
   let items = records(saved.items).flatMap(v => {
     const item = parse(v)
     return item ? [item] : []
   })
   let n = num(saved.next)
   let version = 0
-  const save = () => {
+  const save = (next: T[]) => {
+    writeStateFile(file, { next: n, items: next })
+    items = next
     version++
-    writeStateFile(file, { next: n, items })
   }
   return {
     all: () => items,
     get: id => items.find(x => x.id === id),
     put: item => {
       const at = items.findIndex(x => x.id === item.id)
-      items = at < 0 ? [...items, item] : items.map((x, i) => (i === at ? item : x))
-      save()
+      save(at < 0 ? [...items, item] : items.map((x, i) => (i === at ? item : x)))
       return item
     },
     keep: want => {
       const left = items.filter(want)
       if (left.length === items.length) return
-      items = left
-      save()
+      save(left)
     },
     next: () => ++n,
     version: () => version,
-    isBroken: !read.found && !read.missing,
+    isBroken,
   }
 }
 

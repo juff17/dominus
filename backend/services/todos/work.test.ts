@@ -16,7 +16,7 @@ const { todoServices } = await import('./work.ts')
 const { add, change } = await import('./store.ts')
 const { heldStarts } = await import('../../agents/holds.ts')
 
-const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
+const svc = todoServices({ sandboxHost: () => null, spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
 
 test('what a hand-off says once the agents start, or fail to', () => {
   const a = { title: 'One' }
@@ -39,6 +39,7 @@ function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded 
   const git: string[][] = []
   const spawned: { args: readonly string[]; cwd: string }[] = []
   const w = todoServices({
+    sandboxHost: () => null,
     spawn: (_cmd, args, opts) => {
       spawned.push({ args, cwd: String(opts.cwd) })
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })

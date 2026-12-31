@@ -20,7 +20,7 @@ export type BgStart = {
   log: Pick<Logger, 'info' | 'error'>
   now?: () => number
   home?: string
-  sandboxHost?: (localSockets: boolean) => string | null
+  sandboxHost: (localSockets: boolean) => string | null
   holds?: Pick<Holds, 'hold' | 'waiting' | 'drop'>
 }
 
@@ -61,7 +61,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const said = MESSAGES[what.kind]
   const started = now()
   const cmd = loggedCmd(plan.argv)
-  const refused = plan.refused ?? (plan.sandboxed ? w.sandboxHost?.(plan.localSockets ?? false) : null)
+  const refused = plan.refused ?? (plan.sandboxed ? w.sandboxHost(plan.localSockets ?? false) : null)
   if (refused) {
     w.log.error(said.failed, { id: what.id, cmd, err: refused })
     return { err: refused, ran: false, out: '', name: plan.name, jobId: '', refused }

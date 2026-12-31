@@ -6,7 +6,7 @@ import { STATE } from '../core/paths.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { named, prLabel, prRef, sameUrl } from '../core/pr-label.ts'
-import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
+import { mayReadLater, readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { Opener } from './monitors/families.ts'
 import { By } from './proposals/engine.ts'
@@ -195,6 +195,8 @@ export type ApprovalHistory = {
 
 export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
+  let isLater = false
+  let unsaved: SettledApproval[] = []
   let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> } | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
@@ -205,8 +207,9 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   function current() {
     const version = fileVersion(w.file)
     if (cached?.version !== version) {
-      const all = readStateFile({ file: w.file, parse, log: w.log, unreadable: 'approval history unreadable' })
-      cached = { version, all, opened: openedIn(all), openers: openersIn(all), linked: linkedIn(all) }
+      const all = readStateFile({ file: w.file, parse, ...(isLater ? {} : { log: w.log }), unreadable: 'approval history unreadable' })
+      isLater = mayReadLater(w.file)
+      cached = { version: isLater ? 'later' : version, all, opened: openedIn(all), openers: openersIn(all), linked: linkedIn(all) }
     }
     return cached
   }
@@ -214,13 +217,17 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
 
   return {
     isNew: () => !existsSync(w.file),
-    add: entries =>
+    add: entries => {
+      unsaved = [...entries, ...unsaved]
       withFileLock(w.file, () => {
-        const approvals = kept([...entries, ...read()])
+        cached = null
+        const approvals = kept([...unsaved, ...read()])
           .sort((a, b) => b.settledAt - a.settledAt)
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
-      }),
+        unsaved = []
+      })
+    },
     list: (q = '', limit = MAX_KEPT, isWhole = false, agentId) => {
       const needle = q.trim().toLowerCase()
       const found = kept(read()).filter(e => (agentId === undefined || e.agentId === agentId) && (!needle || matches(e, needle)))

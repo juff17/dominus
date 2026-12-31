@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
@@ -78,4 +78,16 @@ test('file names come from titles, safe and short on any file system', () => {
   assert.equal(pictureName('../Login / flow: v2?', '1-a', '.png'), 'login-flow-v2-1-a.png')
   assert.equal(pictureName('!!!', '1-a', '.png'), '1-a.png')
   assert.ok(Buffer.byteLength(pictureName('図'.repeat(200), '1700000000000-ab12', '.png')) <= 143, 'Kept diagram file names must stay at most 143 bytes, eCryptfs’s limit, or the copy fails on an encrypted home.')
+})
+
+test('a damaged index or removed list is kept aside, not written over', () => {
+  const asides = (at: string) => readdirSync(at).filter(f => f.includes('.broken-')).map(f => readFileSync(join(at, f), 'utf8'))
+  open().add('s1', 'Fix login', [d('1700000000000-ab')], png)
+  writeFileSync(join(dir, 's1', 'index.json'), '{"diagrams":[')
+  writeFileSync(join(dir, 'removed.json'), '{"ids":[')
+  const store = open()
+  store.add('s1', 'Fix login', [d('1700000000000-cd')], png)
+  store.remove('s1', ['gone'])
+  assert.deepEqual(open().session('s1')?.diagrams.map(x => x.id), ['1700000000000-cd'])
+  assert.deepEqual([asides(join(dir, 's1')), asides(dir)], [['{"diagrams":['], ['{"ids":[']])
 })

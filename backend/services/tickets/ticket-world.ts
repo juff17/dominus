@@ -53,7 +53,7 @@ export type World = EnvironmentWorld & {
   later: (fn: () => void, ms: number) => void
   home?: string
   transcript?: (a: Agent) => string | null
-  sandboxHost?: (localSockets: boolean) => string | null
+  sandboxHost: (localSockets: boolean) => string | null
 }
 
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({

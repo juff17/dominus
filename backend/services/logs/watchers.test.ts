@@ -162,11 +162,13 @@ test('a start that fails leaves nothing behind', async () => {
   assert.deepEqual([r.result.message, s.w.views()], ['Workspace not trusted', []])
 })
 
-test('a broken file is kept beside the new one, never written over', () => {
+test('a broken file is kept beside the new one, never written over', async () => {
   const dir = fresh()
   writeFileSync(join(dir, 'watchers.json'), '{ broken')
-  setup(dir)
-  assert.equal(readFileSync(join(dir, 'watchers.json.broken'), 'utf8'), '{ broken')
+  const s = setup(dir)
+  await s.w.start(ask)
+  const kept = readdirSync(dir).filter(f => f.startsWith('watchers.json.broken-'))
+  assert.deepEqual(kept.map(f => readFileSync(join(dir, f), 'utf8')), ['{ broken'])
   assert.ok(readdirSync(dir).includes('watchers.json'))
 })
 

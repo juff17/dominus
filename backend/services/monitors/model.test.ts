@@ -12,7 +12,7 @@ process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
 
 const { monitors } = await import('./model.ts')
-const { MOST_PRS, configuredHosts, inUse, pipeQueries, readCache } = await import('./cache.ts')
+const { MOST_PRS, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
 const { disarm } = await import('./attach.ts')
 const { load } = await import('../../settings/settings.ts')
@@ -20,7 +20,7 @@ const SHARED = (await import('../../agents/shared-settings.ts')).monitorSettings
 const { GENERAL } = await import('../../core/prompts/shared.ts')
 const { systemPrompt } = await import('../../settings/prompts.ts')
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
-type MonitorsWorld = import('./model.ts').MonitorsWorld
+type MonitorsWorld = import('./monitors-world.ts').MonitorsWorld
 type HostResult = import('./forge.ts').HostResult
 type Pr = import('./forge.ts').Pr
 type Pipe = import('./pipelines.ts').Pipe
@@ -123,6 +123,7 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     known: () => [],
     home: dir,
     now: () => NOW,
+    sandboxHost: () => null,
     ...more,
   }
   return { w, calls, settings }
@@ -166,26 +167,6 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
   } finally {
     done()
   }
-})
-
-test('the hosts asked: each switched-on forge’s, GitHub’s then GitLab’s', () => {
-  const lists = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }
-  const gh = { forge: 'gh', host: 'github.com' }
-  const gl = { forge: 'gl', host: 'gl.example' }
-  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': true, 'monitors.gitlab': true }), [gh, gl])
-  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': true, 'monitors.gitlab': false }), [gh])
-  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': false, 'monitors.gitlab': true }), [gl])
-  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': false, 'monitors.gitlab': false }), [])
-})
-
-test('a forge switched off shows nothing it fetched, at once', () => {
-  const both = [
-    { forge: 'gh', host: 'github.com', n: 1 },
-    { forge: 'gl', host: 'gl.example', n: 2 },
-  ]
-  const lists = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }
-  assert.deepEqual(inUse(both, { ...lists, 'monitors.github': false, 'monitors.gitlab': true }), [both[1]])
-  assert.deepEqual(inUse(both, { ...lists, 'monitors.github': true, 'monitors.gitlab': false }), [both[0]])
 })
 
 test('starting PRs runs claude --bg in each one’s clone with the options in its prompt, records them, and says which it couldn’t', async () => {
@@ -785,6 +766,24 @@ test('polling: a PR that asks you to review gets its reviewer from a poll, with 
     m.poll()
     await settle()
     assert.ok(calls.some(c => c[0] === 'run' && c.includes('refs/pull/78/head')))
+  } finally {
+    done()
+  }
+})
+
+test('a reviewer that would be sandboxed doesn’t start on a computer that can’t run the sandbox', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, REPO_NAME, CLONE_URL)
+    const { w, calls, settings } = world(dir, { sandboxHost: () => 'set the sandbox up' })
+    Object.assign(settings, { automations: rulesWith({ 'github-asked-me-review': { isOn: true } }) })
+    w.forge = { fetch: async () => host([{ ...PR, author: 'sam', mine: false, review: true, asked: true }]) }
+    w.run = async args => ({ ok: true, out: args.includes('remote') ? `origin\t${CLONE_URL} (fetch)` : 'abc123def4567890', err: '', exit: 0 })
+    const m = monitors(w, () => [], () => [])
+    await m.refreshForge('gh')
+    await settle()
+    assert.deepEqual(calls.filter(c => c[0] === 'spawn'), [])
+    assert.match(m.reviewStates().get(PR.url)?.note ?? '', /set the sandbox up/)
   } finally {
     done()
   }

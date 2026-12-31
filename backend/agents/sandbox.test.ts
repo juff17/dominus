@@ -17,12 +17,13 @@ const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
-  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json(\.broken-\*)?|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
   const sent = sandboxRules(false, undefined, mkdtempSync(join(tmpdir(), 'sandbox-checkout-')))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
   assert.ok(!('allowRead' in sent.sandbox.filesystem))
+  assert.ok(sandbox.filesystem.denyRead.includes('~/.config/dominus/environment-secrets.json.broken-*'), 'a damaged secrets file is kept aside under this name, and it still holds secrets')
 })
 
 test('a checkout’s .env that links to the moved file closes the file it links to', () => {
@@ -46,8 +47,9 @@ test('the user’s API and MCP tokens stay unreadable at both places the runtime
   }
 })
 
-test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
-  assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
+test('of the hub state folder, a sandboxed agent may write only its run folders and its own logs', () => {
+  const open = (sandbox.filesystem.allowWrite as string[]).filter(p => STATE.startsWith(p) || p.startsWith(STATE))
+  assert.deepEqual(open, [`${STATE}/runs`, `${STATE}/sandbox-logs`], 'the rest is state dominusd trusts, such as todos.json and history.json: a new store must stay closed')
   for (const name of ['settings.json', 'monitors', 'tickets', 'jobs']) {
     assert.ok(sandbox.filesystem.denyWrite.includes(`${STATE}/${name}`), `${name} is write-protected`)
   }
@@ -88,7 +90,7 @@ test('what the sandbox denies is made before an agent starts, as what it is, and
   for (const d of ['monitors', 'tickets', 'reviewed', 'logs', 'images']) assert.ok(statSync(join(state, d)).isDirectory(), d)
   assert.ok(statSync(join(home, '.cache/ghostty-layout')).isDirectory())
   assert.ok(!existsSync(join(state, 'settings.json.lock')), 'no lock made')
-  for (const d of sandbox.filesystem.denyWrite as string[]) assert.ok(existsSync(join(home, d.slice(2))), d)
+  for (const d of [...sandbox.filesystem.denyWrite, ...sandbox.filesystem.allowWrite.filter((p: string) => p.startsWith(STATE))] as string[]) assert.ok(existsSync(join(home, d.slice(2))), d)
 })
 
 test('every entry of the checkout is closed but .claude, where worktrees are, and .git, less its hooks and config', () => {

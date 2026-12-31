@@ -8,7 +8,7 @@ import { logger } from '../core/log.ts'
 import type { Scope, Tokens } from './auth.ts'
 import { type Context, createContext } from './context.ts'
 import { handler, inflight } from './dominusd.ts'
-import { ok, route } from './http.ts'
+import { Problem, ok, route } from './http.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 
@@ -90,6 +90,41 @@ test('a streaming reply leaves the in-flight count once it starts but still coun
     await until(() => ctx.streams() === 0, 'a stream whose client hung up stops keeping dominusd up')
   } finally {
     server.closeAllConnections()
+    await new Promise(r => server.close(r))
+  }
+})
+
+test('a change is told once it is answered, and again once its work ends; a read, a refusal or dictated audio is not', { skip: await socketsBlocked() }, async () => {
+  let told = 0
+  const work = Promise.withResolvers<{ isOk: boolean }>()
+  const table = [
+    route('GET', '/v1/things', 'act', () => ok({})),
+    route('POST', '/v1/things', 'act', () => ok({})),
+    route('POST', '/v1/refused', 'act', () => {
+      throw new Problem(409, 'no', 'No')
+    }),
+    route('POST', '/v1/dictation/sessions/{dictationId}/audio', 'act', () => ok({})),
+    route('POST', '/v1/slow', 'act', () => ({ status: 202, json: {}, outcome: work.promise })),
+  ]
+  const tok: Tokens = { ...reader, grantOf: () => ({ scopes: new Set<Scope>(['act']), isCallerBound: false }) }
+  const server = createServer(handler({} as Context, table, () => {}, tok, undefined, undefined, () => void told++))
+  const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
+  await listening(server, socketPath)
+  const send = (method: string, path: string) =>
+    new Promise<number>((resolve, reject) => {
+      const req = request({ socketPath, path, method, headers: { authorization: 'Bearer x' } }, res => res.resume().once('end', () => resolve(told)))
+      req.on('error', reject)
+      req.end()
+    })
+  try {
+    assert.equal(await send('GET', '/v1/things'), 0)
+    assert.equal(await send('POST', '/v1/refused'), 0)
+    assert.equal(await send('POST', '/v1/dictation/sessions/d1/audio'), 0)
+    assert.equal(await send('POST', '/v1/things'), 1)
+    assert.equal(await send('POST', '/v1/slow'), 2)
+    work.resolve({ isOk: true })
+    await until(() => told === 3, 'told again once the work ended')
+  } finally {
     await new Promise(r => server.close(r))
   }
 })

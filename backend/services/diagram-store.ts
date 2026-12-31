@@ -1,8 +1,8 @@
 import { lstatSync, mkdirSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { isRecord, num, readJsonFile, rec, records, str, writeAtomic } from '../core/json.ts'
+import { isRecord, num, rec, records, str, writeAtomic } from '../core/json.ts'
 import { type Logger, errCode, errorMessage } from '../core/log.ts'
-import { writeStateFile } from '../core/state-file.ts'
+import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { type Diagram, type DiagramKind, pictureId, sourceOf } from './diagrams.ts'
 
 type KeptDiagram = { id: string; title: string; width: number; height: number; kind?: DiagramKind; source?: string; name: string; at: number }
@@ -72,11 +72,11 @@ export function diagramStore(w: DiagramStoreWorld): DiagramStore {
     }
     for (const id of names) {
       if (!isName(id) || !isPlainDir(join(w.dir, id))) continue
-      const index = rec(readJsonFile(join(w.dir, id, INDEX), w.log, 'diagram index unreadable'))
+      const index = readStateFile({ file: join(w.dir, id, INDEX), parse: rec, log: w.log, unreadable: 'diagram index unreadable' })
       const diagrams = records(index.diagrams).flatMap(keptFrom)
       if (diagrams.length) sessions.set(id, { id, title: str(index.title), diagrams })
     }
-    const gone = readJsonFile(removedFile, w.log, 'removed diagrams unreadable')
+    const gone = readStateFile({ file: removedFile, parse: (v): unknown => v, log: w.log, unreadable: 'removed diagrams unreadable' })
     const ids = isRecord(gone) && Array.isArray(gone.ids) ? gone.ids : []
     loaded = { sessions, removed: new Set(ids.filter((x): x is string => typeof x === 'string')) }
     return loaded

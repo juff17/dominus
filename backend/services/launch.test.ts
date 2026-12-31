@@ -38,7 +38,7 @@ test('an unsandboxed start never asks the host', async () => {
 
 test('a failed start logs its options, never the prompt or the system prompt', async () => {
   const logged: unknown[] = []
-  const w = { spawn: () => assert.fail('spawned'), claude: '/bin/claude', log: { ...log, error: (_: string, fields?: object) => void logged.push(fields) } }
+  const w = { spawn: () => assert.fail('spawned'), claude: '/bin/claude', sandboxHost: () => null, log: { ...log, error: (_: string, fields?: object) => void logged.push(fields) } }
   await startInBackground(w, plan({ argv: ['claude', '--bg', '--model', 'opus', '--append-system-prompt', 'my rules', 'my prompt'], refused: 'no' }), '/p', { id: 'a', kind: 'agent', again })
   assert.deepEqual(logged, [{ id: 'a', cmd: ['claude', '--bg', '--model', 'opus', '--append-system-prompt', '…'], err: 'no' }])
 })
@@ -64,7 +64,7 @@ test('a start of any kind in an untrusted repo is held, then starts once the rep
     trusted.clear()
     spawned = 0
     const go = async (): Promise<{ isOk: boolean; message: string }> => {
-      const r = await startInBackground({ spawn, claude: '/bin/claude', log, holds }, plan({}), '/no/repo', { id: kind, kind, title: `the ${kind}`, isAuto: true, again: go })
+      const r = await startInBackground({ spawn, claude: '/bin/claude', sandboxHost: () => null, log, holds }, plan({}), '/no/repo', { id: kind, kind, title: `the ${kind}`, isAuto: true, again: go })
       return { isOk: !r.err, message: r.refused ?? r.jobId }
     }
     assert.deepEqual(await go(), { isOk: false, message: `Claude doesn’t trust /no/repo yet. Trust it on the Board to start the ${kind}` })
@@ -78,13 +78,13 @@ test('a start of any kind in an untrusted repo is held, then starts once the rep
 test('a start that works clears what waited for it', async () => {
   const dropped: string[] = []
   const holds = { hold: () => assert.fail('held'), waiting: () => null, drop: (key: string) => void dropped.push(key) }
-  await startInBackground({ spawn: () => child(0, 'backgrounded · job1'), claude: '/bin/claude', log, holds }, plan({}), '/no/repo', { id: 'x', kind: 'agent', again })
+  await startInBackground({ spawn: () => child(0, 'backgrounded · job1'), claude: '/bin/claude', sandboxHost: () => null, log, holds }, plan({}), '/no/repo', { id: 'x', kind: 'agent', again })
   assert.deepEqual(dropped, ['x\na'])
 })
 
 test('an agent that can take an environment starts with an empty place for one, and one that can’t starts as planned', async () => {
   const sent: string[][] = []
-  const w = { spawn: (_: string, args: string[]) => (sent.push(args), child(0, 'backgrounded · job1')), claude: '/bin/claude', log }
+  const w = { spawn: (_: string, args: string[]) => (sent.push(args), child(0, 'backgrounded · job1')), claude: '/bin/claude', sandboxHost: () => null, log }
   const argv = ['claude', '--bg', '--settings', JSON.stringify({ env: { A: '1' } }), 'hi']
   await startInBackground(w, plan({ argv, takesEnvironment: true }), '/p', { id: 'a', kind: 'agent', again })
   const { env } = JSON.parse(sent[0][2])

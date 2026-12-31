@@ -27,7 +27,7 @@ export type TodoWorld = {
   host?: Host
   node: string
   todoCli: string
-  sandboxHost?: (localSockets: boolean) => string | null
+  sandboxHost: (localSockets: boolean) => string | null
   run?: Runner
   home?: string
   skills?: SkillWorld

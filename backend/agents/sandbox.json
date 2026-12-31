@@ -31,6 +31,7 @@
         "**/.env.staging",
         "**/.env.stage",
         "~/.config/dominus/environment-secrets.json",
+        "~/.config/dominus/environment-secrets.json.broken-*",
         "/run/user/*/agent-hub/test-env-secrets",
         "/tmp/agent-hub/test-env-secrets",
         "/run/user/*/agent-hub/api.token",
@@ -42,7 +43,8 @@
         "~/.npm",
         "~/.cache",
         "~/.local/share/pnpm/store",
-        "~/.local/state/agent-hub"
+        "~/.local/state/agent-hub/runs",
+        "~/.local/state/agent-hub/sandbox-logs"
       ],
       "denyWrite": [
         "~/.local/state/agent-hub/settings.json",

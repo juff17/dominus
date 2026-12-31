@@ -37,6 +37,8 @@ export function sandboxRefusal(cwd: string, home = homedir(), checkout = real(di
 export const isCheckout = (cwd: string, checkout = real(dirname(CONF))): boolean => real(resolve(cwd)) === checkout
 
 const MADE: Record<string, string | null> = {
+  '~/.local/state/agent-hub/runs': null,
+  '~/.local/state/agent-hub/sandbox-logs': null,
   '~/.local/state/agent-hub/settings.json': '{}\n',
   '~/.local/state/agent-hub/api-tokens.json': '{ "tokens": [] }\n',
   '~/.local/state/agent-hub/monitors': null,
