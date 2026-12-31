@@ -53,7 +53,8 @@ test('the first start takes the files in, says nothing about it, and leaves them
   assert.match((await cli('data', 'export', out)).stdout, /^Wrote \d+ files to /)
   assert.equal(existsSync(join(out, 'approvals', `${PUSH}.json`)), false)
   assert.match((await cli('data', 'export', out)).stderr, /is not empty/)
-  assert.equal((await d.call('POST', '/v1/data/export', { folder: 'out' })).status, 422)
+  const refused = await Promise.all(['out', '/proc/nowhere/out', '/a\0b', w.env.TODO_FILE, join(w.env.TODO_FILE, 'x')].map(async to => (await d.call('POST', '/v1/data/export', { folder: to })).status))
+  assert.deepEqual(refused, [422, 422, 422, 409, 422])
   assert.equal(existsSync(join(folder, 'dominus.db-wal')), true)
 })
 

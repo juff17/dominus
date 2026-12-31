@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { errCode, errorMessage } from '../../core/log.ts'
 import type { Context } from '../../server/context.ts'
 import { conflict, invalid } from '../../server/http.ts'
 import type { Module } from '../../server/module.ts'
@@ -8,6 +9,7 @@ import { FolderTaken } from './export.ts'
 import type { Data, Say } from './session.ts'
 
 const SWEEP_MS = 60_000
+const CANT_WRITE: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOENT', 'ENOTDIR', 'EEXIST', 'ENAMETOOLONG', 'ERR_INVALID_ARG_VALUE'])
 const LOOK_FOR_BACKUP_MS = 60 * 60_000
 const serve = serving(DATA_API)
 
@@ -32,6 +34,7 @@ export function openDataModule(ctx: Context, data: Data, say: Say): Module {
           return answer(200, { files: data.exportTo(folder) })
         } catch (err) {
           if (err instanceof FolderTaken) throw conflict('folder-taken', `${folder} is not empty. Name a new folder`)
+          if (CANT_WRITE.has(String(errCode(err)))) throw invalid('folder', `${folder} can’t be written: ${errorMessage(err)}`)
           throw err
         }
       }),
