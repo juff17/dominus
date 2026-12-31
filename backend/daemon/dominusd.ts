@@ -29,6 +29,7 @@ import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
+import { closePickRoutes, openClosePicks } from './close-picks.ts'
 import { flagRoutes } from './flags.ts'
 import { type Context, createContext } from './context.ts'
 import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, UNWATCHED_ROUTE, isScope, tokens } from './auth.ts'
@@ -72,7 +73,8 @@ const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 const log = logger('dominusd')
 
 export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED, isCut: CarryOn['isWaiting'] = () => false): Route[] {
-  const monitors = openMonitors(ctx)
+  const picks = openClosePicks(ctx)
+  const monitors = openMonitors(ctx, picks)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
   const ticketTrail = { hosts: () => monitors.data.hosts, running: () => monitors.running(), past }
@@ -110,6 +112,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     route('GET', '/v1/snapshot', RouteScope.Read, req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
     route('GET', '/v1/agents', RouteScope.Read, () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
+    ...closePickRoutes(ctx, picks, () => monitors.data.hosts),
     ...changeRoutes(ctx),
     ...flagRoutes(ctx),
     ...proposalRoutes(ctx),

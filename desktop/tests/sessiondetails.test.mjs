@@ -44,6 +44,23 @@ test('the Changes tab hides the details panel until Details opens it', async () 
   await folder.waitFor()
 })
 
+test('Close when merged is picked for one agent, and the pick is still there after another was open', async () => {
+  await nav('session')
+  const open = async (id, title) => {
+    await page.locator(`aside[aria-label=Agents] [data-agent=${id}]`).click()
+    await page.getByTestId('session-title').filter({ hasText: title }).waitFor()
+  }
+  const box = on => page.getByRole('checkbox', { name: 'Close when merged', checked: on, disabled: false })
+  await open('s-done', 'login-bug')
+  await box(false).click()
+  await box(true).waitFor()
+  await open('s-perm', 'flaky-test')
+  await box(false).waitFor()
+  await open('s-done', 'login-bug')
+  await box(true).click()
+  await box(false).waitFor()
+})
+
 test('Stop is offered on an agent that needs you as well as one that is Done', async () => {
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()

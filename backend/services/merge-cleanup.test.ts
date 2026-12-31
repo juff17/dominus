@@ -202,12 +202,13 @@ describe('sessions', () => {
     file = join(root, `state-${++n}.json`)
   })
 
-  function sessions(o: { on?: boolean; agents: Agent[]; prs: Record<string, number[]>; closable?: Record<string, Closable> }) {
+  function sessions(o: { on?: boolean; agents: Agent[]; prs: Record<string, number[]>; closable?: Record<string, Closable>; picks?: Record<string, boolean> }) {
     const closed: string[] = []
     const w: CleanupWorld = {
       ...world({ sessions: o.on ?? true }).w,
       agents: () => o.agents,
       prsOf: a => (o.prs[a.id] ?? []).map(apr),
+      pickOf: id => o.picks?.[id],
       isOpeningPr: () => false,
       hasProposal: () => false,
       closable: a => o.closable?.[a.id] ?? 'yes',
@@ -299,6 +300,67 @@ describe('sessions', () => {
     await s.c.gone({ pr: merged(1), state: 'merged' })
     await s.c.tick()
     assert.deepEqual(s.closed, [])
+  })
+
+  test('a session the user keeps open stays open after its PR merged, also across a restart, and closes once they allow it', async () => {
+    const picks: Record<string, boolean> = { a: false }
+    const s = sessions({ agents: [agent('a'), agent('b')], prs: { a: [1], b: [1] }, picks })
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, ['b'])
+    const again = mergeCleanup({ ...s.w, agents: () => [agent('a')] })
+    await again.tick()
+    assert.deepEqual(s.closed, ['b'])
+    picks.a = true
+    await again.tick()
+    assert.deepEqual(s.closed, ['b', 'a'])
+  })
+
+  test('a session kept open for its next PR closes once that one merged too', async () => {
+    const picks: Record<string, boolean> = { a: false }
+    const prs: Record<string, number[]> = { a: [1] }
+    const s = sessions({ agents: [agent('a')], prs, picks })
+    await s.c.tick()
+    prs.a = []
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    prs.a = [2]
+    await s.c.tick()
+    picks.a = true
+    await s.c.tick()
+    assert.deepEqual(s.closed, [])
+    await s.c.gone({ pr: merged(2), state: 'merged' })
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('with the setting off only the session the user picked closes, and another on the same PR stays', async () => {
+    const s = sessions({ on: false, agents: [agent('a'), agent('b')], prs: { a: [1], b: [1] }, picks: { a: true } })
+    assert.equal(s.c.isWanted(), true)
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    await mergeCleanup({ ...s.w, agents: () => [agent('b')] }).tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('with the setting off a picked session with two PRs closes once both merged, across a restart', async () => {
+    const s = sessions({ on: false, agents: [agent('a')], prs: { a: [1, 2] }, picks: { a: true } })
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
+    await mergeCleanup(s.w).gone({ pr: merged(2), state: 'merged' })
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a picked session whose PR was closed without merging stays open', async () => {
+    const s = sessions({ on: false, agents: [agent('a')], prs: { a: [1] }, picks: { a: true } })
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'closed' })
+    assert.deepEqual(s.closed, [])
+  })
+
+  test('merges are followed only while a rule or a pick needs them', () => {
+    assert.equal(sessions({ on: false, agents: [agent('a')], prs: {} }).c.isWanted(), false)
+    assert.equal(sessions({ on: false, agents: [agent('a')], prs: {}, picks: { a: false, gone: true } }).c.isWanted(), false)
+    assert.equal(sessions({ on: true, agents: [], prs: {} }).c.isWanted(), true)
   })
 
   test('a session with two PRs stays open until both merged, even after they leave the list', async () => {

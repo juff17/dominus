@@ -6,7 +6,8 @@ import { gitSync } from '../core/git.ts'
 import { errorMessage, type logger } from '../core/log.ts'
 import { run } from '../core/proc.ts'
 import { closable } from '../services/agents.ts'
-import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
+import type { ClosePicks } from '../services/close-picks.ts'
+import { mergeCleanup } from '../services/merge-cleanup.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
 import { forgeCall } from '../services/monitors/autowatch.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
@@ -25,7 +26,7 @@ export const POLL_TICK_MS = 5000
 
 const hasProposal = (a: Agent): boolean => readProposals().some(p => sessionOf(p, [a]))
 
-export function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
+export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: ReturnType<typeof logger>): void {
   const svc = servicesOf(ctx)
   const call = forgeCall(jsonCall(run, 30_000))
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json'), now: Date.now })
@@ -39,6 +40,7 @@ export function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof lo
     log,
     agents: () => ctx.agents(),
     prsOf: ctx.workPrsOf,
+    pickOf: picks.of,
     isOpeningPr: ctx.isOpeningPr,
     hasProposal,
     closable,
@@ -51,7 +53,7 @@ export function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof lo
   let busy = false
   setInterval(() => {
     if (busy) return
-    if (!wantsMerges(settings().automations)) {
+    if (!cleanup.isWanted()) {
       seen = null
       return
     }

@@ -70,7 +70,7 @@ test('close: the agent’s own job is stopped, and no other', async () => {
   assert.deepEqual(w.calls('claude-calls').filter(c => c.args[0] === 'stop').map(c => c.args[1]), ['job-done'])
 })
 
-test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled into or closed', async () => {
+test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled into or closed, now or when its PRs merge', async () => {
   const p = spawn('sleep', ['86403'], { stdio: 'ignore' })
   procs.push(p)
   openSession('s-outside', p.pid)
@@ -81,6 +81,9 @@ test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled in
   }
   const close = await api.post('/v1/agents/s-outside/close')
   assert.deepEqual([close.status, close.body.type], [409, 'cannot-close'])
+  const pick = await api.call('PUT', '/v1/agents/s-outside/close-when-merged', { isOn: true })
+  assert.deepEqual([pick.status, pick.body.type], [409, 'cannot-close'])
+  assert.equal((await agentOf('s-outside')).closesWhenMerged, null)
   assert.equal(p.exitCode ?? p.signalCode, null)
 })
 

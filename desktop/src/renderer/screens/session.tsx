@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry } from '../effects.ts'
-import { Tabs } from '../parts.tsx'
+import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
@@ -276,6 +276,20 @@ function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
+function CloseWhenMerged({ id, isOn }: { id: string; isOn: boolean }) {
+  const [asked, setAsked] = useState<boolean | null>(null)
+  const change = async (next: boolean) => {
+    setAsked(next)
+    await act('PUT', `/v1/agents/${enc(id)}/close-when-merged`, { isOn: next })
+    setAsked(null)
+  }
+  return (
+    <Check on={asked ?? isOn} disabled={asked !== null} onChange={on => void change(on)} title="Closes this agent once it is idle and every PR it has opened is merged. Turn it off when more PRs are coming.">
+      Close when merged
+    </Check>
+  )
+}
+
 function Details({ a, ended }: { a: Agent; ended: boolean }) {
   const ctx = Math.round(ctxPct(a))
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
@@ -290,6 +304,7 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
             : undefined
         }
       />
+      {!ended && typeof a.closesWhenMerged === 'boolean' && <CloseWhenMerged id={a.id} isOn={a.closesWhenMerged} />}
       <SessionFacts>
         <dt class="sub">Context</dt>
         <dd class="ctx">

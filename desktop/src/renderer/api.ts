@@ -76,6 +76,7 @@ export type Agent = {
   prs?: AgentPr[]
   tickets?: string[]
   pastMonitors?: PastMonitor[]
+  closesWhenMerged?: boolean | null
   role?: AgentRole
 }
 export type ProposalSummary = {
