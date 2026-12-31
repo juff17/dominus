@@ -17,6 +17,7 @@ import { sameUrl } from './monitors/rows.ts'
 import type { Result } from './result.ts'
 import { loadNotes, prBase, setNotes } from './watchers/babysit.ts'
 import { ForgeId } from '../core/forge.ts'
+import { FORGES } from './close-picks.ts'
 
 export type { MergedPr }
 
@@ -87,9 +88,8 @@ export function whatWouldBeLost(git: Git, worktree: string, lease: string | unde
 const cleansMonitor = (rules: readonly Rule[], pr: Pick<MergedPr, 'forge'>): boolean => find(rules, appOf(pr.forge), 'merged', 'monitor') !== undefined
 const closesOn = (rules: readonly Rule[], forge: MergedPr['forge'], state: GonePr['state']): boolean => find(rules, appOf(forge), state, 'session') !== undefined
 
-const FORGES = ['gh', 'gl'] as const
 const closesAny = (rules: readonly Rule[]): boolean => FORGES.some(f => closesOn(rules, f, PrState.Merged) || closesOn(rules, f, PrState.Closed))
-export const wantsMerges = (rules: readonly Rule[]): boolean => closesAny(rules) || FORGES.some(forge => cleansMonitor(rules, { forge }))
+const wantsMerges = (rules: readonly Rule[]): boolean => closesAny(rules) || FORGES.some(forge => cleansMonitor(rules, { forge }))
 
 export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
   if (!cleansMonitor(w.settings().automations, pr)) return { kind: WorktreeOutcomeKind.Off }
@@ -147,6 +147,7 @@ export function worktreeLine(o: WorktreeOutcome): string {
 export type CleanupWorld = WorktreeWorld & {
   agents: () => readonly Agent[]
   prsOf: (a: Agent) => AgentPr[]
+  pickOf: (session: string) => boolean | undefined
   isOpeningPr: (a: Agent) => boolean
   hasProposal: (a: Agent) => boolean
   closable: (a: Agent) => Closable
@@ -160,9 +161,10 @@ export type MergeCleanup = {
   gone: (g: GonePr) => Promise<void>
   open: (urls: readonly string[]) => void
   tick: () => Promise<void>
+  isWanted: () => boolean
 }
 
-type Saved = { matched: Record<string, string[]>; merged: Record<string, number> }
+type Saved = { matched: Record<string, string[]>; merged: Record<string, number>; unruled: Record<string, number> }
 
 const KEEP_MERGED_MS = 7 * 24 * 3600_000
 export const FORGET_SESSION_MS = 2 * 60_000
@@ -172,9 +174,11 @@ const SAVED_AS = 2
 const parseSaved = (v: unknown): Saved => {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
   const obj = (x: unknown): Record<string, unknown> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
+  const times = (x: Record<string, unknown>) => Object.fromEntries(Object.entries(x).filter((e): e is [string, number] => typeof e[1] === 'number'))
   return {
     matched: Object.fromEntries(Object.entries(o.v === SAVED_AS ? obj(o.matched) : {}).flatMap(([k, urls]) => (Array.isArray(urls) ? [[k, urls.filter((u): u is string => typeof u === 'string')]] : []))),
-    merged: Object.fromEntries(Object.entries(obj(o.merged)).filter((e): e is [string, number] => typeof e[1] === 'number')),
+    merged: times(obj(o.merged)),
+    unruled: times(obj(o.unruled)),
   }
 }
 
@@ -182,6 +186,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   const saved = readStateFile({ file: w.file, parse: parseSaved, log: w.log, unreadable: 'merge cleanup file unreadable' })
   const matched = new Map(Object.entries(saved.matched).map(([id, urls]) => [id, new Set(urls)]))
   const merged = new Map(Object.entries(saved.merged))
+  const unruled = new Map(Object.entries(saved.unruled))
   const done = new Set<string>()
   const missing = new Map<string, number>()
   let closing: Promise<void> | null = null
@@ -190,8 +195,8 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   const save = () => {
     const now = w.now()
     const held = new Set([...matched.values()].flatMap(urls => [...urls]))
-    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS && !held.has(url)) merged.delete(url)
-    const next = JSON.stringify({ v: SAVED_AS, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged) })
+    for (const ended of [merged, unruled]) for (const [url, at] of ended) if (now - at > KEEP_MERGED_MS && !held.has(url)) ended.delete(url)
+    const next = JSON.stringify({ v: SAVED_AS, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged), unruled: Object.fromEntries(unruled) })
     if (next === said) return
     try {
       writeStateFile(w.file, JSON.parse(next))
@@ -201,7 +206,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
   }
 
-  function track(agents: readonly Agent[]): void {
+  function track(agents: readonly Agent[], mayClose: (id: string) => boolean): void {
     const here = new Set(agents.map(a => a.id))
     const now = w.now()
     for (const id of missing.keys()) if (here.has(id)) missing.delete(id)
@@ -215,7 +220,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
     for (const id of done) if (!here.has(id)) done.delete(id)
     for (const a of agents) {
-      if (done.has(a.id)) continue
+      if (done.has(a.id) || !mayClose(a.id)) continue
       const prs = w.prsOf(a)
       if (!prs.length) continue
       const had = matched.get(a.id) ?? new Set<string>()
@@ -224,19 +229,18 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     }
   }
 
+  const isPicked = (): boolean => w.agents().some(a => w.pickOf(a.id))
+
   async function closeMerged(): Promise<void> {
-    if (!closesAny(w.settings().automations)) {
-      if (matched.size) {
-        matched.clear()
-        save()
-      }
-      return
-    }
+    const isRuled = closesAny(w.settings().automations)
+    const mayClose = (id: string): boolean => isRuled || w.pickOf(id) === true
+    for (const id of matched.keys()) if (!mayClose(id)) matched.delete(id)
     const agents = w.agents()
-    track(agents)
+    track(agents, mayClose)
     for (const { id } of agents) {
       const urls = matched.get(id)
-      if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
+      const pick = w.pickOf(id)
+      if (pick === false || !urls?.size || ![...urls].every(u => merged.has(u) || (pick && unruled.has(u)))) continue
       const a = w.agents().find(x => x.id === id)
       if (!a) continue
       const can = w.closable(a)
@@ -266,8 +270,11 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     return closing
   }
 
+  const isWanted = (): boolean => wantsMerges(w.settings().automations) || isPicked()
+
   return {
     tick,
+    isWanted,
     open: urls => {
       const again = urls.map(sameUrl).filter(u => merged.delete(u))
       if (!again.length) return
@@ -275,11 +282,13 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       save()
     },
     gone: async ({ pr, state }) => {
+      if (!isWanted()) return
       const rules = w.settings().automations
-      if (!wantsMerges(rules)) return
       w.log.info('pr ended', { id: pr.url, state })
-      if (closesOn(rules, pr.forge, state)) {
-        merged.set(sameUrl(pr.url), w.now())
+      const isRuled = closesOn(rules, pr.forge, state)
+      if (isRuled || state === PrState.Merged) {
+        const ended = isRuled ? merged : unruled
+        ended.set(sameUrl(pr.url), w.now())
         save()
         await tick()
       }

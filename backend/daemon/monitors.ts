@@ -39,6 +39,7 @@ import { authorLine, authorOf, watchedUrls } from '../services/monitors/links.ts
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { BgWhatKind, startInBackground } from '../services/launch.ts'
+import type { ClosePicks } from '../services/close-picks.ts'
 import { servicesOf } from './agents.ts'
 import { POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
 
@@ -58,7 +59,7 @@ import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, no
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
 
-export function openMonitors(ctx: Context): Monitors {
+export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
   const authorLinesOf = (url: string, openedBy?: string): string => {
@@ -98,7 +99,7 @@ export function openMonitors(ctx: Context): Monitors {
       })
       .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
-  watchMerges(ctx, m, log)
+  watchMerges(ctx, m, picks, log)
   closeEnded(ctx, m, log)
   resumeMonitors(ctx, log)
   ctx.onAgentClosed(a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log))

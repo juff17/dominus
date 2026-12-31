@@ -431,6 +431,37 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/close-when-merged:
+    put:
+      operationId: setAgentCloseWhenMerged
+      x-scope: act
+      summary: Pick whether an agent closes by itself once its PRs have merged
+      description: |
+        Kept for this agent across restarts, over what the automations say.
+        On: it closes once it is idle, every PR it wrote or reviewed has
+        merged, and nothing it proposed waits in Approvals. Off: no PR's end
+        closes it.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isOn]
+              properties:
+                isOn: { type: boolean }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Picked }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
   /v1/untrusted/{repoId}/trust:
     post:
       operationId: trustRepo
@@ -4401,7 +4432,7 @@ components:
 
     Agent:
       type: object
-      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs, tickets, pastMonitors]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs, tickets, pastMonitors, closesWhenMerged]
       properties:
         id: { type: string }
         pid: { type: integer }
@@ -4471,6 +4502,9 @@ components:
           type: array
           description: "Monitors it ran that have ended and watched something other than a PR, newest first, at most 5. Kept when the agent is stopped and reopened"
           items: { $ref: '#/components/schemas/PastMonitor' }
+        closesWhenMerged:
+          type: [boolean, 'null']
+          description: "Whether it closes by itself once every PR it wrote or reviewed has merged: what the user picked for it, else what the automations say for its repo's forge. Null for one Dominus can't close, or a watcher, which ends with what it watches"
 
     PrFamily:
       type: object

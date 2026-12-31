@@ -30,12 +30,12 @@ const isUp = group => {
 const agentOf = async id => (await api.snapshot()).agents.find(a => a.id === id)
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 
-/** @param {string} id @param {number | undefined} pid @param {object[]} entries */
-function openSession(id, pid, entries = []) {
+/** @param {string} id @param {number | undefined} pid @param {object[]} entries @param {string} status */
+function openSession(id, pid, entries = [], status = 'idle') {
   const cwd = join(w.root, 'projects', 'api')
   const now = Date.now()
   w.box.write(join(w.box.claude, 'projects', slug(cwd), `${id}.jsonl`), [{ type: 'user', timestamp: new Date(now - 60_000).toISOString(), message: { role: 'user', content: `Work of ${id}` } }, ...entries].map(e => `${JSON.stringify(e)}\n`).join(''))
-  w.box.write(join(w.box.claude, 'sessions', `${id}.json`), { sessionId: id, pid, cwd, kind: 'interactive', status: 'idle', startedAt: now - 60_000, statusUpdatedAt: now - 30_000 })
+  w.box.write(join(w.box.claude, 'sessions', `${id}.json`), { sessionId: id, pid, cwd, kind: 'interactive', status, startedAt: now - 60_000, statusUpdatedAt: now - 30_000 })
 }
 
 test('answer: allow and deny each press their own key in the agent’s session, once', async () => {
@@ -70,7 +70,7 @@ test('close: the agent’s own job is stopped, and no other', async () => {
   assert.deepEqual(w.calls('claude-calls').filter(c => c.args[0] === 'stop').map(c => c.args[1]), ['job-done'])
 })
 
-test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled into or closed', async () => {
+test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled into or closed, now or when its PRs merge', async () => {
   const p = spawn('sleep', ['86403'], { stdio: 'ignore' })
   procs.push(p)
   openSession('s-outside', p.pid)
@@ -81,6 +81,12 @@ test('an agent in a terminal Dominus doesn’t hold can’t be shown, shelled in
   }
   const close = await api.post('/v1/agents/s-outside/close')
   assert.deepEqual([close.status, close.body.type], [409, 'cannot-close'])
+  const pick = await api.call('PUT', '/v1/agents/s-outside/close-when-merged', { isOn: true })
+  assert.deepEqual([pick.status, pick.body.type], [409, 'cannot-close'])
+  assert.equal((await agentOf('s-outside')).closesWhenMerged, null)
+  openSession('s-outside-busy', p.pid, [], 'busy')
+  await until('it working', async () => (await agentOf('s-outside-busy'))?.state === 'working')
+  assert.equal((await agentOf('s-outside-busy')).closesWhenMerged, null)
   assert.equal(p.exitCode ?? p.signalCode, null)
 })
 

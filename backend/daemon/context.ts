@@ -34,6 +34,7 @@ export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unkn
 type OpenedBy = (session: string) => readonly Opened[]
 type OpenersOf = (url: string) => readonly Opener[]
 type LinksOf = (session: string) => SessionLinks
+type ClosesWhenMerged = (a: Agent) => boolean | null
 type LastSaid = (a: Agent) => Last | null
 type ReviewedBy = (a: Agent) => readonly string[]
 
@@ -56,6 +57,7 @@ export type Context = {
   ticketsFrom: (of: TicketsOf) => void
   reviewedFrom: (by: ReviewedBy) => void
   linksFrom: (of: LinksOf) => void
+  closesFrom: (of: ClosesWhenMerged) => void
   lastSaid: LastSaid
   lastSaidFrom: (of: LastSaid) => void
   resource: (path: string, version: () => unknown) => void
@@ -104,10 +106,11 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
   let reviewedBy: ReviewedBy = () => []
   let linksOf: LinksOf = () => NO_LINKS
+  let closesOf: ClosesWhenMerged = () => null
   let lastSaid: LastSaid = () => null
   const workPrsOf: Context['workPrsOf'] = a => withOpened(prsOfAgent(a, prHosts(), remotes, p => p.mine && !isWatcher(a)), [...openedBy(a.id).map(o => o.url), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), prHosts())
   let ticketsOf: TicketsOf = () => ({})
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf, { openersOf: url => openersOf(url), linksOf: id => linksOf(id), closesOf: a => closesOf(a), prOf: url => withOpened([], [url], prHosts())[0] ?? null })
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -181,6 +184,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     },
     linksFrom: of => {
       linksOf = of
+    },
+    closesFrom: of => {
+      closesOf = of
     },
     lastSaid: a => lastSaid(a),
     lastSaidFrom: of => {

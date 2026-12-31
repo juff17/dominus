@@ -21,7 +21,7 @@ export function staleness(steppedAt: number, now = Date.now()): string {
   return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; tickets: string[]; pastMonitors: KeptMonitor[] }
+export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; tickets: string[]; pastMonitors: KeptMonitor[]; closesWhenMerged: boolean | null }
 export type TicketsOf = () => Readonly<Record<string, readonly string[]>>
 
 export type PrsOf = (a: Pick<Agent, 'id' | 'cwd' | 'branch'>) => AgentPr[]
@@ -85,8 +85,8 @@ function aboutOf(p: Proposal, work: Work, prs: readonly AgentPr[]): ProposalSumm
   return { ref: '', title: p.subject || work.branch || work.agent }
 }
 
-type Openings = Pick<FamilySources, 'openersOf' | 'prOf'> & { linksOf: (id: string) => SessionLinks }
-const noOpenings: Openings = { openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS }
+type Openings = Pick<FamilySources, 'openersOf' | 'prOf'> & { linksOf: (id: string) => SessionLinks; closesOf: (a: Agent) => boolean | null }
+const noOpenings: Openings = { openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS, closesOf: () => null }
 
 type ApiNote = Note & { agentId: string | null }
 
@@ -130,7 +130,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
   }
 }
 
-export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = [], kept: SessionLinks = NO_LINKS): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets], pastMonitors: pastMonitors(kept, a) })
+export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = [], kept: SessionLinks = NO_LINKS, closesWhenMerged: boolean | null = null): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets], pastMonitors: pastMonitors(kept, a), closesWhenMerged })
 
 export function buildSnapshot(
   state: AgentdState | null,
@@ -156,7 +156,7 @@ export function buildSnapshot(
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: list.map(a => apiAgent(a, listed, tickets.get(a.id), kept.get(a.id))),
+    agents: list.map(a => apiAgent(a, listed, tickets.get(a.id), kept.get(a.id), openings.closesOf(a))),
     families: prFamilies(list, { ...openings, prsOf: listed, ticketsOf: id => tickets.get(id) ?? [], keptOf: id => kept.get(id)?.prs ?? [] }),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,

@@ -302,6 +302,32 @@ test('seen moves a finished agent from Done to Idle', async () => {
   await until('s-done idle', async () => (await agentOf('s-done'))?.state === 'idle')
 })
 
+test('close when merged starts as the automation says, and a pick for one agent holds over it', async () => {
+  const closes = async id => (await agentOf(id)).closesWhenMerged
+  const pick = (id, body) => put(`/v1/agents/${id}/close-when-merged`, body)
+  assert.equal(await closes('s-done'), false)
+  assert.equal(await closes('s-work'), false)
+  assert.equal((await pick('s-done', { isOn: true })).status, 204)
+  assert.equal(await closes('s-done'), true)
+  assert.equal(await closes('s-work'), false)
+  assert.equal((await pick('s-done', { isOn: false })).status, 204)
+  assert.equal(await closes('s-done'), false)
+  const { rules } = (await get('/v1/automations')).body
+  const save = isOn =>
+    Promise.all(
+      ['github', 'gitlab'].map(async app => {
+        const merged = rules.filter(r => r.app === app && r.event === 'merged').map(r => (r.which === 'session' ? { ...r, isOn } : r))
+        assert.equal((await put(`/v1/automations/${app}/merged`, { rules: merged })).status, 200)
+      }),
+    )
+  await save(true)
+  assert.deepEqual([await closes('s-work'), await closes('s-done'), await closes('s-mon')], [true, false, null])
+  await save(false)
+  assert.equal(await closes('s-work'), false)
+  assert.equal((await pick('s-done', {})).status, 422)
+  assert.equal((await pick('s-gone', { isOn: true })).status, 404)
+})
+
 test('restart: a stopped agent is respawned, a live one refused; restart-stopped finds none left', async () => {
   assert.equal((await post('/v1/agents/s-work/restart')).status, 409)
   const named = await call('POST', '/v1/agents/restart-stopped?wait=true', { agentIds: ['s-gone'] })
