@@ -60,3 +60,9 @@ test('a changed or shorter guess shows at once, up to the words already there', 
   assert.equal(revealed('look at the', 'look there'), 'look there')
   assert.equal(revealed('look at the', ''), '')
 })
+
+test('a caret right before the dictated words stays there, so typing goes on in front of them', () => {
+  const was = { start: 3, text: 'open a tree' }
+  assert.equal(caretAfter(3, was, { start: 3, text: 'open a tree and' }), 3)
+  assert.equal(caretAfter(3, { start: 3, text: '' }, { start: 3, text: 'open' }), 7, 'the first words push it along')
+})
