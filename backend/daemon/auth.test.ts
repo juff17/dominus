@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { BOUND_ROUTES, type Minted, type MintedStore, readMinted, tokens } from './auth.ts'
+import { BOUND_ROUTES, type Minted, type MintedStore, fileStore, readMinted, tokens } from './auth.ts'
 
 const memory = (): MintedStore & { kept: Minted[] } => {
   const s = {
@@ -66,4 +69,17 @@ test("the MCP server's token is new each start, holds read, act and propose, and
 test('a caller-bound token reaches no route that answers, spawns, approves another way, or acts on the desktop', () => {
   const bad = [...BOUND_ROUTES].filter(r => /\/(answer|approve|reject|go|terminal|transcript|close|restart|stop|run|proposal-records|tokens|settings\/)/.test(r) || r.startsWith('DELETE /v1/proposals/'))
   assert.deepEqual(bad, [])
+})
+
+test('a damaged token file is kept aside when the next token is minted', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'minted-'))
+  const path = join(dir, 'api-tokens.json')
+  try {
+    writeFileSync(path, '{"tokens":[')
+    tokens(() => {}, fileStore(path), () => {}).mint(['read'], 'phone')
+    assert.deepEqual(fileStore(path).load().map(t => t.name), ['phone'])
+    assert.deepEqual(readdirSync(dir).filter(f => f.includes('.broken-')).map(f => readFileSync(join(dir, f), 'utf8')), ['{"tokens":['])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

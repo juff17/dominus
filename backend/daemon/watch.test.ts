@@ -67,20 +67,24 @@ test('a poke runs the next tick at once, and one during a tick is not lost', asy
     ticks++
     await hold
   }, 60_000)
-  await soon(() => ticks === 1)
-  t.poke()
-  await soon(() => ticks === 2)
   const inHand = Promise.withResolvers<void>()
-  hold = inHand.promise
-  t.poke()
-  await soon(() => ticks === 3)
-  t.poke()
-  t.poke()
-  hold = null
-  inHand.resolve()
-  await soon(() => ticks === 4)
-  await stays('pokes during one tick ask for one more', () => ticks === 4, 50)
-  t.stop()
+  try {
+    await soon(() => ticks === 1)
+    t.poke()
+    await soon(() => ticks === 2)
+    hold = inHand.promise
+    t.poke()
+    await soon(() => ticks === 3)
+    t.poke()
+    t.poke()
+    hold = null
+    inHand.resolve()
+    await soon(() => ticks === 4)
+    await stays('pokes during one tick ask for one more', () => ticks === 4, 50)
+  } finally {
+    inHand.resolve()
+    t.stop()
+  }
   await t.ended
 })
 
@@ -130,8 +134,16 @@ test('a folder is watched once it is there, again after it is replaced, and not 
     await replaced()
     w.stop()
     n = 0
-    writeFileSync(join(dir, 'late.json'), '{}')
-    await stays('nothing is told after a stop', () => n === 0, 50)
+    let heard = 0
+    const other = watchFolder(dir, () => void heard++)
+    heard = 0
+    try {
+      writeFileSync(join(dir, 'late.json'), '{}')
+      await soon(() => heard > 0)
+    } finally {
+      other.stop()
+    }
+    assert.equal(n, 0, 'nothing is told after a stop')
   } finally {
     w.stop()
     rmSync(root, { recursive: true, force: true })

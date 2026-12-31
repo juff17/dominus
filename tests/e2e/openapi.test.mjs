@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { unlisted } from './openapi.mjs'
+import { check, unlisted } from './openapi.mjs'
 
 const named = { type: 'object', properties: { id: { type: 'string' } } }
 
@@ -16,4 +16,11 @@ test('a field any part of a combined schema has is listed, and a free-form objec
   assert.match(unlisted(both, { of: { extra: 1 } }).join(), /^\$\.of: extra/)
   assert.deepEqual(unlisted({ type: 'object' }, { anything: 1 }), [])
   assert.deepEqual(unlisted({ type: 'object', additionalProperties: { type: 'string' } }, { anything: 'x' }), [])
+})
+
+test('a reply is checked for fields its spec leaves out', () => {
+  const body = { repos: [], extra: 1 }
+  const found = check('GET', '/v1/repos', { status: 200, type: 'application/json', raw: Buffer.from(JSON.stringify(body)), body })
+  assert.equal(found.length, 1, found.join('\n'))
+  assert.match(found[0], /\$: extra is served but not in/)
 })

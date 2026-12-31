@@ -84,7 +84,7 @@ export function readMinted(v: unknown): Minted[] {
   })
 }
 
-function fileStore(path = file('apiTokens')): MintedStore {
+export function fileStore(path = file('apiTokens')): MintedStore {
   return {
     load: () => readStateFile({ file: path, parse: readMinted, log: onceLogger(log), unreadable: 'minted tokens unreadable' }),
     save: list => writeStateFile(path, { tokens: list }, true),

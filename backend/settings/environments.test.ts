@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { type EnvironmentInput, EnvironmentProblem, type Place, fillEnvironment, listEnvironments, removeEnvironment, saveEnvironment, secretsFile } from './environments.ts'
@@ -134,6 +134,16 @@ test('a broken file is an error, not an empty list the next save would write ove
   assert.throws(() => listEnvironments(p))
   assert.throws(() => saveEnvironment(null, QA, p))
   assert.equal(text(p.file), '{ broken')
+})
+
+test('a damaged secrets file is kept aside when the next secret is saved', () => {
+  const p = place()
+  const secrets = secretsFile(p.file)
+  writeFileSync(secrets, '{ broken')
+  const { id } = saved(p)
+  assert.deepEqual(fillEnvironment(id, p), { id, name: 'QA', instructions: 'Use the tenant "qa-bots".\nDelete what you create.', values: QA_VALUES })
+  const kept = readdirSync(dirname(secrets)).filter(f => f.startsWith(`${basename(secrets)}.broken-`))
+  assert.deepEqual(kept.map(f => text(join(dirname(secrets), f))), ['{ broken'])
 })
 
 test('a variable with no name is named in plain words', () => {
